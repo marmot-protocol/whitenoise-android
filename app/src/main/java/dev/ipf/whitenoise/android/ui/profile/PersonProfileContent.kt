@@ -5,12 +5,9 @@ package dev.ipf.whitenoise.android.ui.profile
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,17 +40,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
-import dev.ipf.whitenoise.android.core.Nip05Address
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.account.StartingAccount
 import dev.ipf.whitenoise.android.ui.account.StartingAccountIndicator
@@ -119,6 +113,7 @@ internal fun PersonProfileContent(
     onNotifications: () -> Unit = {},
     sharedAvatars: @Composable () -> Unit = {},
     error: @Composable () -> Unit = {},
+    website: @Composable () -> Unit = {},
     adminActions: @Composable () -> Unit = {},
     startingAs: StartingAccount? = null,
     onStartGroupMeasured: ((androidx.compose.ui.geometry.Rect?, SettingsContour?) -> Unit)? = null,
@@ -143,45 +138,57 @@ internal fun PersonProfileContent(
             }
         },
     ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            Column(
-                Modifier
-                    .widthIn(max = 520.dp)
-                    .fillMaxSize()
-                    .whiteNoiseVerticalScroll(scroll)
-                    .padding(vertical = WhiteNoiseSpacing.Section)
-                    .testTag(PROFILE_SHEET_CONTENT_TAG),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                PersonProfileIdentity(person, copied, onCopy, onAvatar, onBanner, onCopyLightning)
-                error()
-                if (!person.hasTarget) {
-                    Text(
-                        stringResource(R.string.couldnt_read_profile_code),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (person.hasTarget && !person.self) {
-                    val hasGroupCard = fromGroup || memberMute != null
-                    if (fromGroup) {
-                        adminActions()
-                    } else if (memberMute != null) {
-                        SettingsGroup(modifier = Modifier.padding(top = WhiteNoiseSpacing.FormField)) {
-                            profileMemberMuteRow(memberMute, onMemberMute)
-                        }
-                    }
-                    PersonProfilePrimaryGroup(
-                        follow = follow,
-                        sharedGroupCount = sharedGroupCount,
-                        busy = busy,
-                        hasGroupCardAbove = hasGroupCard,
-                        onFollow = onFollow,
-                        onOpenContactSettings = onOpenContactSettings,
-                        onOpenGroupsHub = onOpenGroupsHub,
-                    )
-                    PersonProfileSafetySection(block = block, onBlock = onBlock, onTeamReport = onTeamReport)
-                }
+        PersonProfileBody(scroll) {
+            PersonProfileIdentity(person, copied, onCopy, onAvatar, onBanner, onCopyLightning, website)
+            error()
+            if (!person.hasTarget) {
+                Text(
+                    stringResource(R.string.couldnt_read_profile_code),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
+            if (person.hasTarget && !person.self) {
+                val hasGroupCard = fromGroup || memberMute != null
+                if (fromGroup) {
+                    adminActions()
+                } else if (memberMute != null) {
+                    SettingsGroup(modifier = Modifier.padding(top = WhiteNoiseSpacing.FormField)) {
+                        profileMemberMuteRow(memberMute, onMemberMute)
+                    }
+                }
+                PersonProfilePrimaryGroup(
+                    follow = follow,
+                    sharedGroupCount = sharedGroupCount,
+                    busy = busy,
+                    hasGroupCardAbove = hasGroupCard,
+                    onFollow = onFollow,
+                    onOpenContactSettings = onOpenContactSettings,
+                    onOpenGroupsHub = onOpenGroupsHub,
+                )
+                PersonProfileSafetySection(block = block, onBlock = onBlock, onTeamReport = onTeamReport)
+            }
+        }
+    }
+}
+
+/** Scrolls the centered profile body while keeping the message action pinned outside it. */
+@Suppress("FunctionNaming")
+@Composable
+private fun PersonProfileBody(
+    scroll: ScrollState,
+    content: @Composable () -> Unit,
+) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier
+                .widthIn(max = 520.dp)
+                .fillMaxSize()
+                .whiteNoiseVerticalScroll(scroll)
+                .padding(vertical = WhiteNoiseSpacing.Section)
+                .testTag(PROFILE_SHEET_CONTENT_TAG),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            content()
         }
     }
 }
@@ -196,6 +203,7 @@ private fun PersonProfileIdentity(
     onAvatar: () -> Unit,
     onBanner: () -> Unit,
     onCopyLightning: () -> Unit,
+    website: @Composable () -> Unit,
 ) {
     IdentityHeader(
         top = { width ->
@@ -267,30 +275,8 @@ private fun PersonProfileIdentity(
                 )
             }
         }
-        person.nip05?.let { address ->
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related / 2),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    Nip05Address.forDisplay(address),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.MiddleEllipsis,
-                )
-                if (person.nip05Verified) {
-                    Icon(
-                        painterResource(R.drawable.ic_verified_filled),
-                        stringResource(R.string.profile_nip05_verified),
-                        Modifier.size(20.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-        person.lightningAddress?.let { address ->
-            PersonProfileLightningRow(address = address, onCopy = onCopyLightning)
-        }
+        website()
+        PersonProfileAddresses(person, onCopyLightning)
         if (keyShown) {
             // One key: short until tapped, then copied and expanded in full (#3321, #3565).
             CopyablePublicKey(
@@ -305,42 +291,10 @@ private fun PersonProfileIdentity(
     }
 }
 
-@Suppress("FunctionNaming")
-@Composable
-private fun PersonProfileLightningRow(
-    address: String,
-    onCopy: () -> Unit,
-) {
-    Row(
-        modifier =
-            Modifier
-                .heightIn(min = 48.dp)
-                .clickable(
-                    role = Role.Button,
-                    onClickLabel = stringResource(R.string.copy),
-                    onClick = onCopy,
-                ).padding(horizontal = WhiteNoiseSpacing.Related)
-                .testTag("person_profile.lightning"),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            stringResource(R.string.person_lightning_display, address),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        Icon(
-            painterResource(R.drawable.ic_content_copy),
-            contentDescription = null,
-            modifier = Modifier.size(16.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
 /**
- * The person's title and, when it differs, their published name. A nameless person is named by the complete key
- * block instead of a second shortened copy, and keeps an accessible heading (#3565).
+ * The person's title and, when it differs, their published name. Generated headings stay separate from published
+ * names; a key fallback uses the complete key block and keeps an accessible heading (#3565). The ready-to-chat badge
+ * stays on any heading that is not the key, so nicknames and generated names keep it beside the name.
  */
 @Suppress("FunctionNaming")
 @Composable
@@ -372,7 +326,7 @@ private fun PersonProfileNames(
             IdentityName(person.title, it, maxLines = Int.MAX_VALUE)
         }
     }
-    if (person.title != person.publishedName && !(person.publishedNameIsPublicKey && keyShown)) {
+    if (person.title != person.publishedName && !person.publishedNameIsFallback) {
         EmojiLabel(
             person.publishedName,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -381,7 +335,7 @@ private fun PersonProfileNames(
     }
     OfficialAccountTrustStatus(
         accountIdHexOrNpub = person.seed.takeIf { it.isNotBlank() } ?: person.publicKey,
-        displayName = person.publishedName.takeUnless { person.publishedNameIsPublicKey },
+        displayName = person.publishedName.takeUnless { person.publishedNameIsFallback },
         nip05 = person.nip05,
         allowImpersonationWarning = !person.self && person.hasTarget,
     )

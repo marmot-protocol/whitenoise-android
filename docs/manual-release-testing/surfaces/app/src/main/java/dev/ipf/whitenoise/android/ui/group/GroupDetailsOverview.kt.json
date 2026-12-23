@@ -64,6 +64,14 @@
         "test_ids": [
           "GRP-001"
         ]
+      },
+      {
+        "surface": "Group details expired invitations notice links to Members",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverview.kt",
+        "anchor": "GroupExpiredInvitesNotice(inputs.members.expiredInvites().count, onOpen = inputs.members.openMembers)",
+        "test_ids": [
+          "GRP-065"
+        ]
       }
     ],
     "composable_surfaces": [
@@ -100,7 +108,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverview.kt",
         "anchor": "fun GroupDetailsNoticesSection(",
         "test_ids": [
-          "GRP-001"
+          "GRP-001",
+          "GRP-068"
         ]
       },
       {
@@ -110,7 +119,8 @@
         "test_ids": [
           "GRP-001",
           "GRP-018",
-          "GRP-051"
+          "GRP-051",
+          "GRP-066"
         ]
       },
       {

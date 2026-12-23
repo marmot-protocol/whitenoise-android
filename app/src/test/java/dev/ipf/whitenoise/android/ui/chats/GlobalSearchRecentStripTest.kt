@@ -178,6 +178,7 @@ class GlobalSearchRecentStripTest {
         assertEquals(2, recents.entries.size)
     }
 
+    /** Mounts the chat list with search open and two recent chats, after [prepare] has set up its account. */
     private fun mount(prepare: (OffWindowActionFixture) -> Unit = {}): MountedRecents {
         val model = OffWindowActionFixture(scope)
         fixture = model
@@ -194,7 +195,7 @@ class GlobalSearchRecentStripTest {
                 model.controller,
                 {},
                 { item, _, _, _ -> opened += item.group.groupIdHex },
-                globalSearchState = search.value,
+                currentSearch = { search.value },
                 searchRecents = recents,
             )
         }

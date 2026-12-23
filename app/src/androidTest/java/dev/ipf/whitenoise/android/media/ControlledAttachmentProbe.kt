@@ -16,9 +16,9 @@ import dev.ipf.marmotkit.MediaUploadAttachmentRequestFfi
 import dev.ipf.marmotkit.MediaUploadRequestFfi
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AttachmentTransferRequest
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.NativeAttachmentProgress
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.cacheKey
 import dev.ipf.whitenoise.android.state.downloadAttachmentPlaintextSource
@@ -144,7 +144,7 @@ internal object ControlledAttachmentProbe {
                     withContext(Dispatchers.Main.immediate) {
                         WhiteNoiseAppState(
                             context = context,
-                            draftStore = DraftStore(DiscardedDrafts),
+                            draftStore = DraftStore(NoOpDraftPersistence),
                             accountIdHexResolver = { account ->
                                 automaticFixtureAccountId(bodyCase, account, receiver.label, receiver.accountIdHex)
                             },
@@ -226,7 +226,7 @@ internal object ControlledAttachmentProbe {
                     withContext(Dispatchers.Main.immediate) {
                         WhiteNoiseAppState(
                             context = context,
-                            draftStore = DraftStore(DiscardedDrafts),
+                            draftStore = DraftStore(NoOpDraftPersistence),
                             accountIdHexResolver = { null },
                             accounts = emptyList(),
                             activeAccountRef = receiver.label,
@@ -486,7 +486,7 @@ internal object ControlledAttachmentProbe {
     }
 
     /** Native history supplies each account's canonical identity without borrowing a peer's receipt. */
-    private suspend fun projectedRequest(
+    internal suspend fun projectedRequest(
         marmot: Marmot,
         account: String,
         group: String,
@@ -585,15 +585,5 @@ internal object ControlledAttachmentProbe {
             0,
             Bundle().apply { putString("controlled_attachment_json", value.toString()) },
         )
-    }
-
-    /** Fixture drafts stay in memory and never touch the installed app's draft store. */
-    private object DiscardedDrafts : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 }

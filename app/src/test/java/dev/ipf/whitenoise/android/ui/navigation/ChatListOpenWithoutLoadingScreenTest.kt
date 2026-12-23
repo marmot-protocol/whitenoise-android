@@ -1,17 +1,28 @@
 package dev.ipf.whitenoise.android.ui.navigation
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.height
+import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
+import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.NotificationScenario
@@ -31,7 +42,9 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_INITIAL_LOADING_TEST_TAG
+import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_TOP_BAR_TAG
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScreen
+import dev.ipf.whitenoise.android.ui.conversation.ConversationSurfaceState
 import dev.ipf.whitenoise.android.ui.conversation.SEARCH_TARGET_RETRY_CHIP_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestTag
 import dev.ipf.whitenoise.android.ui.conversation.nostr.noteBech32
@@ -39,6 +52,7 @@ import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,6 +61,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.math.absoluteValue
 
 /**
  * Invariant gate for #4688: a chat-list tap opens the conversation route without waiting for the first page, the
@@ -69,6 +84,24 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
                 .onNodeWithTag(messageBubbleRowTestTag(rows.last().messageIdHex), useUnmergedTree = true)
                 .assertIsDisplayed()
             assertNoIndicator()
+        }
+    }
+
+    /** An existing DM opened from a profile uses the same held-history presentation as a Chats row. */
+    @Test fun profileDirectChatKeepsChromeWithoutLoaderWhileHistoryIsHeld() {
+        val rows = history()
+        withDelayedPage(rows, unreadCount = 0) { open ->
+            val profileOpen = open.existingDirectChatProfileContext()
+            open.mount(chatListOpen = profileOpen.chatListOpen, amoled = true)
+            open.assertChromeWithoutIndicator()
+            composeRule.onNodeWithTag(CONVERSATION_TOP_BAR_TAG).assertIsDisplayed()
+            composeRule.onNode(hasSetTextAction()).assertIsDisplayed()
+            composeRule.onRoot().captureRoboImage("src/test/snapshots/profile_message_held_history_amoled.png")
+            open.releasePage()
+            open.awaitRevealed()
+            composeRule
+                .onNodeWithTag(messageBubbleRowTestTag(rows.last().messageIdHex), useUnmergedTree = true)
+                .assertIsDisplayed()
         }
     }
 
@@ -122,6 +155,54 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
                 composeRule.mainClock.autoAdvance = true
             }
         }
+    }
+
+    /**
+     * The window an older hit loads is laid out around that hit from its first measure, even while the route still
+     * moves and centering has to wait. Its newest rows, where the list rested before, are never built (#5950). Once
+     * the route rests, centering moves the hit by no more than its own height.
+     */
+    @Test fun olderSearchHitWindowIsNeverLaidOutAtTheOldPosition() {
+        val older = history(count = SEARCH_WINDOW_ROWS)
+        val match = older[older.size / 2].messageIdHex
+        val latest = history(start = SEARCH_WINDOW_ROWS, count = SEARCH_WINDOW_ROWS)
+        val jump = ConversationJumpOutcome.Window(TimelinePageOutcome.Advanced(timelinePage(*older.toTypedArray())))
+        withDelayedPage(latest, unreadCount = 0, jumpOutcomes = listOf(jump)) { open ->
+            open.mount(chatListOpen = true, focusMessageId = match, focusFromSearch = true, routeInMotion = true)
+            open.releasePage()
+            open.awaitJumpRequested(attempt = 1)
+            val hit = composeRule.onNodeWithTag(messageBubbleRowTestTag(match), useUnmergedTree = true)
+            composeRule.mainClock.autoAdvance = false
+            try {
+                open.releaseJump(attempt = 1)
+                awaitCondition {
+                    composeRule.mainClock.advanceTimeByFrame()
+                    composeRule
+                        .onAllNodesWithTag(messageBubbleRowTestTag(older.last().messageIdHex), useUnmergedTree = true)
+                        .assertCountEquals(0)
+                    val shown = hit.isDisplayed()
+                    assertTrue("the first rows built are around the hit", shown || !composeRule.anyRowBuilt(older))
+                    shown
+                }
+                val first = hit.getBoundsInRoot()
+                composeRule.runOnUiThread { open.routeInMotion.value = false }
+                open.awaitRevealed()
+                composeRule.mainClock.autoAdvance = true
+                hit.assertIsDisplayed()
+                val moved = hit.getBoundsInRoot().top - first.top
+                assertTrue("centering moved the hit by $moved", moved.value.absoluteValue <= first.height.value)
+            } finally {
+                composeRule.mainClock.autoAdvance = true
+            }
+        }
+    }
+
+    /** Whether any of [messages] has a row in the tree. */
+    private fun ComposeTestRule.anyRowBuilt(messages: List<TimelineMessageRecordFfi>): Boolean {
+        val tags = messages.map { messageBubbleRowTestTag(it.messageIdHex) }.toSet()
+        val isRow =
+            SemanticsMatcher("is one of the rows") { it.config.getOrNull(SemanticsProperties.TestTag) in tags }
+        return onAllNodes(isRow, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
     }
 
     /** A search hit selected in the same still-blank pane takes over the first reveal. */
@@ -424,6 +505,42 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
         private val focus = mutableStateOf<String?>(null)
         private val focusIsFromSearch = mutableStateOf(false)
         private val focusRequestId = mutableLongStateOf(0L)
+        val routeInMotion = mutableStateOf(false)
+
+        /** Takes the open context from the real shell action, which must distinguish all three profile entry paths. */
+        fun existingDirectChatProfileContext(): ConversationOpenContext =
+            composeRule.runOnIdle {
+                val holder = MainShellStateHolder(fixture.appState, SavedStateHandle())
+                try {
+                    holder.chatsController(fixture.appState.activeAccountRef, fixture.appState.runtimeGeneration)
+                    val open =
+                        holder.profileOpenGroupAction(
+                            surfaceState = ConversationSurfaceState(),
+                            chatListReturnHeadSnap = mutableStateOf(ChatListReturnHeadSnapState.Unarmed),
+                            commitExplicitConversationOpen = {},
+                            clearPresentedProfile = {},
+                        )
+                    val row = requireNotNull(fixture.chat.projection)
+                    val group =
+                        fixture.chat.copy(projection = row.copy(conversationKind = ChatConversationKindFfi.GROUP))
+                    val direct =
+                        fixture.chat.copy(projection = row.copy(conversationKind = ChatConversationKindFfi.DIRECT))
+                    open(group, false, null)
+                    assertEquals(group, holder.selectedChat.value)
+                    assertFalse("a group keeps the ordinary loader", holder.selectedChatOpenContext.value.chatListOpen)
+                    open(direct, true, null)
+                    assertEquals(direct, holder.selectedChat.value)
+                    assertFalse(
+                        "a newly created DM keeps the ordinary loader",
+                        holder.selectedChatOpenContext.value.chatListOpen,
+                    )
+                    open(direct, false, null)
+                    assertEquals(direct, holder.selectedChat.value)
+                    holder.selectedChatOpenContext.value
+                } finally {
+                    holder.release()
+                }
+            }
 
         fun mount(
             chatListOpen: Boolean,
@@ -431,12 +548,14 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
             focusFromSearch: Boolean = false,
             notificationOpenRequestId: Long = 0L,
             routeInMotion: Boolean = false,
+            amoled: Boolean = false,
         ) {
             focus.value = focusMessageId
             focusIsFromSearch.value = focusFromSearch
+            this.routeInMotion.value = routeInMotion
             composeRule.setContent {
                 if (mounted.value) {
-                    WhiteNoiseTheme {
+                    WhiteNoiseTheme(darkTheme = amoled || isSystemInDarkTheme(), amoled = amoled) {
                         ConversationScreen(
                             appState = fixture.appState,
                             chat = fixture.chat,
@@ -447,7 +566,7 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
                             focusMessageRequestId = focusRequestId.longValue,
                             notificationOpenRequestId = notificationOpenRequestId,
                             chatListOpen = chatListOpen,
-                            routeTransitionInProgress = routeInMotion,
+                            routeTransitionInProgress = this@DelayedOpen.routeInMotion.value,
                         )
                     }
                 }

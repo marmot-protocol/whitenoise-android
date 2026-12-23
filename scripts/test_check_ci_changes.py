@@ -317,8 +317,10 @@ class CiChangesTest(unittest.TestCase):
             self.assertFalse(precheck_mode('pull_request', 'merge-queue', [], raw))
 
     def test_required_test_metadata_is_not_docs_only_but_can_use_precheck(self):
+        """Check that valid test metadata uses precheck and invalid inputs use full CI."""
         source = entry('app/src/main/java/example/Screen.kt')
         for path in ('config/maestro-screen-assertions.json', 'docs/invariant-gates.md',
+                     'docs/invariant-gates/ExampleCoverageTest.md',
                      'docs/manual-release-testing-surfaces.json',
                      'docs/manual-release-testing/surfaces/app/src/main/java/example/Screen.kt.json'):
             for raw in (entry(path), source + entry(path)):
@@ -449,11 +451,15 @@ class CiChangesTest(unittest.TestCase):
         """Registry edits cannot skip their Kotlin validator or its test-input campaigns."""
         for status, old, new in [('A', '000000', '100644'), ('M', '100644', '100644'),
                                  ('D', '100644', '000000')]:
-            with self.subTest(status=status):
-                raw = entry('docs/invariant-gates.md', old=old, new=new, status=status)
-                self.assertFalse(docs_only_diff(raw))
-                self.assertFalse(supplemental_campaigns_diff(raw))
-                self.assertFalse(docs_only_diff(entry('README.md') + raw))
+            for path in ('docs/invariant-gates.md', 'docs/invariant-gates/ExampleCoverageTest.md'):
+                with self.subTest(status=status, path=path):
+                    raw = entry(path, old=old, new=new, status=status)
+                    self.assertFalse(docs_only_diff(raw))
+                    self.assertFalse(supplemental_campaigns_diff(raw))
+                    self.assertFalse(docs_only_diff(entry('README.md') + raw))
+        invalid = entry('docs/invariant-gates/nested/ExampleCoverageTest.md')
+        self.assertFalse(docs_only_diff(invalid))
+        self.assertTrue(supplemental_campaigns_diff(invalid))
 
     def test_renamed_or_deleted_code_cannot_be_hidden_as_docs(self):
         self.assertFalse(docs_only_diff(

@@ -295,6 +295,9 @@
     <string name="accept">Aceitar</string>
     <string name="invited_as_account">Conta convidada: %1$s</string>
     <string name="invited_to_chat_by">Convidado para o chat por %1$s</string>
+    <string name="external_tree_invite_body">Os dados do grupo deste convite estão em %1$s, fora dos servidores habituais do White Noise. Carregá-lo conecta ao servidor. Até lá, o nome do grupo não pode ser verificado.</string>
+    <string name="external_tree_invite_body_unknown_host">Os dados do grupo deste convite estão em um servidor fora dos servidores habituais do White Noise. Carregá-lo conecta ao servidor. Até lá, o nome do grupo não pode ser verificado.</string>
+    <string name="external_tree_invite_load">Carregar convite</string>
     <string name="someone">Alguém</string>
     <string name="invitation_pending">Convite pendente</string>
     <string name="invited_to_this_group">Você foi convidado para este grupo.</string>
@@ -339,7 +342,6 @@
     <string name="edit_group_info_title">Editar grupo</string>
     <string name="group_description">Descrição (opcional)</string>
     <string name="save_group">Salvar grupo</string>
-    <string name="saving_group">Salvando grupo...</string>
     <string name="info">Informações</string>
     <string name="group_identifiers">Identificadores do grupo</string>
     <string name="mls_group_id">ID do grupo MLS</string>
@@ -385,11 +387,10 @@
     <string name="no_share_target_available">Nenhum destino de compartilhamento disponível</string>
     <string name="outbound_share_failed">Não foi possível abrir o compartilhamento</string>
     <string name="mls">MLS</string>
-    <string name="loading_mls_state">Carregando estado MLS...</string>
     <string name="mls_state_unavailable">Estado MLS indisponível.</string>
     <string name="epoch">Época</string>
-    <string name="mls_members">MLS membros</string>
-    <string name="required_components">Componentes necessários</string>
+    <string name="mls_members">Contas de membros</string>
+    <string name="required_components">Recursos necessários</string>
     <string name="push_delivery">Entrega push</string>
     <string name="loading_push_debug_info">Carregando informações de entrega push...</string>
     <string name="push_debug_info_unavailable">Informações de entrega push indisponíveis.</string>
@@ -575,7 +576,7 @@
     <string name="settings">Configurações</string>
     <string name="account">Perfil</string>
     <string name="key_packages">Gerenciamento de pacotes de chaves</string>
-    <string name="key_packages_settings_subtitle">Pacotes de chaves publicados e rotação</string>
+    <string name="key_packages_settings_subtitle">Verifique se este dispositivo está pronto para conversas com segurança quântica</string>
     <string name="notifications">Notificações</string>
     <string name="require_app_unlock">Bloqueio do app</string>
     <string name="app_lock_delay_immediately">Imediatamente</string>
@@ -630,6 +631,7 @@
     <string name="seed_fixture_no_groups">Esta conta não tem conversas para preencher.</string>
     <string name="seed_fixture_stopped">Parado · %1$d de %2$d enviadas</string>
     <string name="developer_testing_only_detail">Pode expor informações técnicas e alterar o comportamento do app.</string>
+    <string name="review_demo_warning">Apenas para testes. Cria um segundo perfil e envia eventos reais aos seus relays.</string>
     <string name="developer_debugging">Depuração</string>
     <string name="diagnostics">Diagnóstico</string>
     <string name="diagnostics_settings_subtitle">Integridade do relé e componentes internos do MLS</string>
@@ -710,17 +712,14 @@
     <string name="add_relay">Adicionar Relay</string>
     <string name="relay_lists_section">Listas de relays</string>
     <string name="relay_list_published">Publicada</string>
-    <string name="relay_list_missing">Ausente</string>
+    <string name="relay_list_missing">Não encontrada</string>
     <string name="relay_list_status_unavailable">Status indisponível</string>
     <string name="relay_list_refresh">Atualizar listas publicadas</string>
     <string name="relay_list_refreshing">Atualizando…</string>
-    <string name="relay_list_publish">Publicar listas ausentes</string>
     <string name="relay_list_publishing">Publicando…</string>
-    <string name="relay_list_publish_help">Publique as listas ausentes para que outras pessoas saibam como alcançar você.</string>
     <string name="relay_list_refresh_failed">Não foi possível atualizar as listas de relays. Mostrando o último status conhecido.</string>
-    <string name="relay_list_publish_failed">Não foi possível publicar as listas de relays. Suas configurações foram mantidas.</string>
     <string name="relay_lists_published_help">Suas listas de relays estão publicadas.</string>
-    <string name="relay_lists_missing_help">Algumas listas de relays precisam ser publicadas.</string>
+    <string name="relay_lists_missing_help">Atualize o estado para buscar listas publicadas.</string>
     <string name="relay_lists_unavailable_help">Status das listas de relays indisponível. Mostrando suas configurações salvas.</string>
     <string name="relay_imported_issue_title">O endereço do relay precisa de atenção</string>
     <string name="relay_imported_issue_detail">Um relay importado não é um endereço seguro wss://. Remova-o ou adicione um seguro. Suas funções foram mantidas.</string>
@@ -732,7 +731,7 @@
     <string name="relay_unusable_issue_title">Não é possível usar o endereço do relay</string>
     <string name="relay_unusable_issue_detail">Um endereço de relay importado é inválido ou inutilizável. Remova-o ou adicione um wss:// válido.</string>
     <string name="relay_unusable_address">Não pode ser usado</string>
-    <string name="profile_relays">Relays do perfil</string>
+    <string name="profile_relays">Relays da conta</string>
     <string name="relays_explanation">Relays publicam seu perfil, recebem convites e entregam mensagens.</string>
     <string name="restore_default_relays">Restaurar relays padrão</string>
     <string name="restore_default_relays_question">Restaurar os relays padrão?</string>
@@ -905,6 +904,9 @@
     <string name="toast_chat_still_loading">Esta conversa ainda está carregando. Tente de novo em instantes.</string>
     <string name="toast_send_membership_verifying">Verificando sua participação no grupo — sua mensagem não foi enviada. Ela ficou na caixa de texto; tente novamente em instantes.</string>
     <string name="notification_action_unlock_required">Desbloqueie o White Noise e tente novamente.</string>
+    <string name="notification_reply_saved_as_draft">Não enviada. A sua resposta está guardada como rascunho no chat.</string>
+    <string name="notification_action_device_unlock_required">Desbloqueie o dispositivo e tente novamente.</string>
+    <string name="notification_mark_read_app_unlock_required">Abra e desbloqueie o White Noise para marcar esta conversa como lida.</string>
     <string name="toast_reaction_failed">A reação falhou</string>
     <string name="toast_couldnt_delete_message">Falha ao excluir mensagem. Por favor, tente novamente.</string>
     <string name="toast_couldnt_edit_message">Não foi possível editar a mensagem</string>
@@ -942,6 +944,8 @@
     <string name="toast_member_removed">Membro removido</string>
     <string name="toast_couldnt_remove_member">Não foi possível remover o membro. Tente novamente.</string>
     <string name="toast_group_roster_changed">Os membros do grupo mudaram. Verifique o grupo e tente novamente.</string>
+    <string name="toast_group_member_changes_busy">Espere que uma alteração nos membros termine.</string>
+    <string name="toast_group_member_change_unconfirmed">Alteração por confirmar. Atualize a lista de membros antes de tentar novamente.</string>
     <string name="toast_keep_one_admin">Mantenha um administrador</string>
     <string name="toast_promote_before_removing_admin">Promova outro membro antes de remover este administrador.</string>
     <string name="toast_admin_added">Administrador adicionado</string>
@@ -968,6 +972,9 @@
     <string name="toast_no_audit_logs_to_delete">Não há logs de diagnóstico para limpar</string>
     <string name="toast_chat_created">Chat criado</string>
     <string name="group_create_stage_creating">A criar grupo…</string>
+    <string name="group_create_still_running">Este grupo ainda está a ser criado. Vai aparecer nas suas conversas quando estiver pronto.</string>
+    <string name="chat_create_failed_after_leaving">Não foi possível criar “%1$s”</string>
+    <string name="chat_create_outcome_unknown">Pode ter sido criado mesmo assim. Verifique as suas conversas antes de tentar novamente.</string>
     <string name="toast_notification_permission_denied">Permissão de notificação negada</string>
     <string name="toast_signed_out">Sair</string>
     <string name="group_title_invite_from">Convite de %1$s</string>
@@ -1208,6 +1215,7 @@
     <string name="share_contact_title">Compartilhar contato</string>
     <string name="share_location_title">Compartilhar localização</string>
     <string name="location_use_current">Usar localização atual</string>
+    <string name="location_not_found">Não foi possível encontrar sua localização. Mova o mapa ou tente novamente.</string>
     <string name="location_send_this">Enviar esta localização</string>
     <string name="location_open_in_maps">Abrir no Mapas</string>
     <string name="contact_field_phone">Telefone</string>
@@ -1744,6 +1752,10 @@
     <string name="emoji_sets_installed">Instalado</string>
     <string name="emoji_sets_section_installed">Instalados</string>
     <string name="emoji_sets_section_discover">Descobrir</string>
+    <string name="emoji_sets_section_suggested">Da sua lista de emoji</string>
+    <string name="emoji_sets_suggestions_loading">Carregando sugestões de emoji…</string>
+    <string name="emoji_sets_suggestions_error">Não foi possível carregar as sugestões de emoji.</string>
+    <string name="emoji_sets_suggestions_incomplete">Não foi possível carregar algumas sugestões de emoji.</string>
     <string name="emoji_sets_builtin_shown">Pré-instalado · %1$s</string>
     <string name="emoji_sets_builtin_hidden">Oculto no seletor. Continua aparecendo nas mensagens.</string>
     <string name="emoji_sets_update_available">Atualização disponível</string>
@@ -1762,6 +1774,7 @@
     <string name="emoji_sets_emoji_failed">Não foi possível carregar %1$s.</string>
     <string name="emoji_sets_emoji_unavailable">%1$s não está disponível neste dispositivo.</string>
     <string name="emoji_sets_install">Instalar conjunto</string>
+    <string name="emoji_sets_suggestion_install_description">Instalar %1$s</string>
     <string name="emoji_sets_update">Atualizar conjunto</string>
     <string name="emoji_sets_check_update">Verificar atualização</string>
     <string name="emoji_sets_preparing_install">Preparando instalação…</string>
@@ -2264,8 +2277,9 @@
     <string name="group_recovery_review_invitation_from">Oferta de recuperação de %1$s</string>
     <string name="group_recovery_check_failed">Não foi possível verificar a recuperação do grupo. Tente novamente.</string>
     <string name="group_convergence_parked">Esta conversa parou de sincronizar. As mensagens que você enviar vão aguardar até ela se atualizar.</string>
-    <string name="group_sync_delayed">Esta conversa está atrasada. Novas mensagens podem demorar a chegar.</string>
+    <string name="group_sync_details">Detalhes da sincronização</string>
     <string name="group_sync_stalled">Esta conversa não consegue se atualizar agora. Mensagens podem atrasar ou estar faltando.</string>
+    <string name="group_sync_stalled_explanation">Este dispositivo não conseguiu se atualizar após várias tentativas. O aviso desaparece quando o dispositivo chega a uma versão mais recente do grupo.</string>
     <string name="group_sync_may_be_missing">Algumas mensagens desta conversa podem estar faltando.</string>
     <string name="group_convergence_retrying">Tentando novamente…</string>
     <string name="group_convergence_retry_still_parked">Esta conversa ainda não está sincronizando. Tente novamente mais tarde.</string>
@@ -2320,9 +2334,9 @@
     <string name="profile_lightning_address">Endereço Lightning</string>
     <string name="profile_image_failed">Não foi possível carregar esta imagem. Escolha outra imagem ou tente novamente.</string>
     <string name="profile_publish_failed">Não foi possível salvar o perfil. Tente novamente.</string>
-    <string name="developer_republish_help">Republica o material local atual sem rotacionar.</string>
+    <string name="developer_republish_help">Envia de novo aos seus relays os pacotes de chaves atuais deste dispositivo. Nada neles muda.</string>
     <string name="developer_publish_new">Publicar novo pacote de chaves</string>
-    <string name="developer_rotate_help">Cria novo material para convites futuros. O existente é mantido.</string>
+    <string name="developer_rotate_help">Cria um novo pacote de chaves e o publica para convites futuros. Os existentes são mantidos.</string>
     <string name="developer_not_published">Nenhum pacote de chaves publicado. Publique um para receber convites de grupo.</string>
     <string name="developer_seen_on">Visto em</string>
     <string name="developer_delete_package">Excluir pacote de chaves</string>
@@ -2353,14 +2367,11 @@
     <string name="signup_generated_name_hint">O cadastro começa com um nome aleatório. Mantenha-o, jogue os dados para gerar outro ou digite o seu.</string>
     <string name="signup_about_prompt">Conte um pouco sobre você</string>
     <string name="signup_preparing_photo">Preparando foto…</string>
-    <string name="signup_publishing_profile">Publicando perfil…</string>
     <string name="signup_create_failed">A criação da identidade não foi concluída. Verifique sua conexão e tente novamente.</string>
-    <string name="signup_photo_failed">Sua identidade foi criada, mas o envio da foto não foi concluído. A nova tentativa usa a mesma identidade.</string>
     <string name="signup_publish_failed">Sua identidade foi criada, mas a publicação do perfil não foi concluída. A nova tentativa usa a mesma identidade.</string>
     <string name="signup_owner_changed">Você trocou de conta durante o cadastro. Feche este formulário e escolha um perfil para continuar. Os perfis que você já criou continuam lá.</string>
     <string name="signup_profile_incomplete_title">As alterações do perfil estão incompletas</string>
     <string name="signup_leave_profile_detail">Sua identidade será mantida. Estas alterações podem estar incompletas; você poderá editar o perfil depois.</string>
-    <string name="signup_continue_without_profile">Continuar sem estas alterações</string>
     <string name="qr_camera_access_needed">Acesso à câmara necessário</string>
     <string name="qr_private_key_permission_detail">Permita o acesso à câmara para ler o código QR de uma chave privada.</string>
     <string name="qr_turn_flashlight_on">Ligar a lanterna</string>
@@ -2446,6 +2457,8 @@
         <item quantity="other">%1$d relays do chat</item>
     </plurals>
     <string name="profile_actions">Ações do perfil</string>
+    <string name="profile_open_website">Abrir site</string>
+    <string name="profile_website_display">Site: %1$s</string>
     <string name="profile_groups_section">Grupos</string>
     <string name="group_actions">Ações do grupo</string>
     <string name="profile_last_message_section">Neste grupo</string>
@@ -2680,6 +2693,11 @@
     <string name="group_change_continue_anyway">Continuar mesmo assim</string>
     <string name="group_change_refused_title">Um relay recusou sua última alteração</string>
     <string name="group_change_refused_message">Pelo menos um relay deste grupo recusou definitivamente sua última alteração. Se você continuar, membros que usam apenas esse relay podem não recebê-la nem conseguir acompanhar o grupo. Aguardar não vai resolver. Continuar também dispensa o aviso nesta conversa.</string>
+    <string name="group_pending_commit_sending_title">Enviando alteração do grupo</string>
+    <string name="group_pending_commit_sending_body">Outras alterações aguardam a conclusão.</string>
+    <string name="group_pending_commit_stuck_title">Alteração do grupo atrasada</string>
+    <string name="group_pending_commit_stuck_body">Tentando novamente. Outras alterações aguardam a conclusão.</string>
+
     <string name="group_commit_refused_title">Alteração do grupo recusada</string>
     <string name="group_commit_refused_relay_too_large">%1$s recusou uma alteração do grupo que você fez porque ela era grande demais. Membros que usam apenas esse relay podem não recebê-la.</string>
     <string name="group_commit_refused_relay">%1$s recusou uma alteração do grupo que você fez. Membros que usam apenas esse relay podem não recebê-la.</string>
@@ -2879,6 +2897,9 @@
     <string name="remote_signer_code_copied">Copiado. O White Noise remove o código da área de transferência após um minuto.</string>
     <string name="remote_signer_code_description">Código de conexão para o seu aplicativo de assinatura</string>
     <string name="remote_signer_waiting">À espera do teu aplicativo de assinatura...</string>
+    <string name="remote_signer_relays_detail">Seu assinador responde por estes relays. Quando ele se conectar, você vai conferir a qual conta ele corresponde.</string>
+    <string name="remote_signer_confirm_title">Esta é a sua conta?</string>
+    <string name="remote_signer_confirm_body">Seu assinador respondeu por esta conta. Continue somente se ela for sua.</string>
     <string name="remote_signer_approval_title">Seu assinador precisa de uma verificação adicional</string>
     <string name="remote_signer_approval_body">Abra %1$s no navegador, conclua a verificação e volte para o White Noise.</string>
     <string name="remote_signer_approval_open">Página de aprovação aberta</string>

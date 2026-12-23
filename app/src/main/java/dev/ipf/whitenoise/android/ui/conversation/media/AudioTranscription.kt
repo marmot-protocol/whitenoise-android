@@ -26,11 +26,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +54,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.AttachmentSpeechException
 import dev.ipf.whitenoise.android.audio.AttachmentSpeechFailure
 import dev.ipf.whitenoise.android.audio.transcribeAttachment
+import dev.ipf.whitenoise.android.media.AttachmentBodyFence
 import dev.ipf.whitenoise.android.translation.MessageSideDisc
 import dev.ipf.whitenoise.android.translation.MessageSideDiscProgress
 import dev.ipf.whitenoise.android.ui.common.APP_MOTION_CLOSE_MILLIS
@@ -164,7 +167,8 @@ internal fun rememberReceivedAudioTranscription(
  * row once it is ready. Turning the disc off hides it and cancels pending work. Leaving the foreground clears
  * the conversation cache and cancels work. An automatic attempt that
  * fails stays quiet. An explicit request retries and can show guidance. Transcripts never enter the message
- * store or composer.
+ * store or composer. [file] is read when recognition starts, so a copy prepared or retired for playback leaves a
+ * running recognition alone.
  */
 @Composable
 internal fun ReceivedAudioTranscription(
@@ -172,11 +176,12 @@ internal fun ReceivedAudioTranscription(
     attachmentKey: String,
     toggle: AudioTranscriptionToggleState,
     completedInFooter: Boolean = false,
+    fallbackScope: VoiceTranscriptionScope? = null,
     locallyAvailable: Boolean = false,
     rematerializeForTranscription: (suspend () -> EphemeralMaterializationResult?)? = null,
 ) {
     val context = LocalContext.current
-    val provided = LocalVoiceTranscription.current
+    val provided = LocalVoiceTranscription.current ?: fallbackScope
     val scope = toggle.scope(provided)
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val started = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
@@ -184,8 +189,9 @@ internal fun ReceivedAudioTranscription(
     val shown = toggle.requested(provided)
     val explicit = toggle.explicitlyRequested(provided)
     val complete = scope.result(attachmentKey)
-    var pending by remember(scope, attachmentKey, file) { mutableStateOf<AudioTranscriptUi?>(null) }
-    var attempt by remember(scope, attachmentKey, file) { mutableIntStateOf(0) }
+    var pending by remember(scope, attachmentKey) { mutableStateOf<AudioTranscriptUi?>(null) }
+    var attempt by remember(scope, attachmentKey) { mutableIntStateOf(0) }
+    val tried = remember(scope, attachmentKey) { TriedAudioCopy() }
     var listingFailed by remember { mutableStateOf(false) }
     val failedAutomatically = shown && !explicit && pending?.phase == AudioTranscriptPhase.FAILED
     val ui = if (shown) complete ?: pending.takeUnless { failedAutomatically } else null
@@ -198,22 +204,27 @@ internal fun ReceivedAudioTranscription(
     }
     DisposableEffect(toggle) { onDispose { toggle.unregister(slotKey) } }
 
+    val reconciliationChange by AttachmentBodyFence.reconciliationChanges.collectAsState()
     val canRecognize = shown && complete == null && hasAudioSource && started
-    LaunchedEffect(scope, attachmentKey, canRecognize, explicit, file, attempt) {
+    val currentFile by rememberUpdatedState(file)
+    val currentRematerialize by rememberUpdatedState(rematerializeForTranscription)
+    LaunchedEffect(file) { tried.retryWith(file, pending) { attempt++ } }
+    LaunchedEffect(scope, attachmentKey, canRecognize, explicit, attempt, reconciliationChange) {
         listingFailed = false
-        if (!canRecognize) {
-            pending = null
-            return@LaunchedEffect
-        }
-        pending = AudioTranscriptUi(AudioTranscriptPhase.WORKING)
-        val result = loadAudioTranscript(context, file, scope, rematerializeForTranscription)
-        coroutineContext.ensureActive()
-        if (result?.phase == AudioTranscriptPhase.COMPLETE) {
-            scope.storeResult(attachmentKey, result)
-            pending = null
-        } else {
-            pending = result
-        }
+        val source = currentFile
+        tried.file = source
+        pending =
+            if (canRecognize) {
+                runRecognizedTranscriptEffect(
+                    file = source,
+                    attachmentKey = attachmentKey,
+                    scope = scope,
+                    onPending = { pending = it },
+                    load = { loadAudioTranscript(context, source, scope, currentRematerialize) },
+                )
+            } else {
+                null
+            }
     }
 
     AudioTranscriptBody(
@@ -225,6 +236,20 @@ internal fun ReceivedAudioTranscription(
         },
         onGetProvider = { listingFailed = !openOfflineSpeechToTextListing(context) },
     )
+}
+
+/** The copy the latest recognition read. A failure may lie with it, so a different one earns one new attempt. */
+private class TriedAudioCopy {
+    var file: File? = null
+
+    /** Calls [retry] when [next] is a different copy and the [latest] attempt failed. */
+    fun retryWith(
+        next: File?,
+        latest: AudioTranscriptUi?,
+        retry: () -> Unit,
+    ) {
+        if (next != null && next != file && latest?.phase == AudioTranscriptPhase.FAILED) retry()
+    }
 }
 
 /**

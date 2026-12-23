@@ -159,22 +159,22 @@ private fun ContentDrawScope.drawNativeBody(
     if (!visible.isEmpty && presence > 0f) drawNativeLayer(visible, presence)
 }
 
+/** Draws a clipped native page slot, allocating an offscreen layer only when [presence] is below full opacity. */
 private fun ContentDrawScope.drawNativeLayer(
     slot: Rect,
     presence: Float,
     offsetY: Float = 0f,
 ) {
+    val alpha = presence.coerceIn(0f, 1f)
     clipRect(slot.left, slot.top, slot.right, slot.bottom) {
-        val canvas = drawContext.canvas
-        val paint = Paint()
-        paint.alpha = presence.coerceIn(0f, 1f)
-        canvas.saveLayer(slot, paint)
+        val layered = alpha < 1f
+        if (layered) drawContext.canvas.saveLayer(slot, Paint().apply { this.alpha = alpha })
         if (offsetY != 0f) {
             translate(top = offsetY) { this@drawNativeLayer.drawContent() }
         } else {
             this@drawNativeLayer.drawContent()
         }
-        canvas.restore()
+        if (layered) drawContext.canvas.restore()
     }
 }
 

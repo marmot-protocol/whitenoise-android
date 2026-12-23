@@ -1,8 +1,6 @@
 package dev.ipf.whitenoise.android.ui.settings
 
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -20,23 +18,16 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AccountRelayListsFfi
-import dev.ipf.marmotkit.MissingRelayListKindFfi
 import dev.ipf.marmotkit.RelayHealthRowFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.RelayListChange
 import dev.ipf.whitenoise.android.state.RelayListKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.addAccountRelay
 import dev.ipf.whitenoise.android.state.canRemoveRelay
 import dev.ipf.whitenoise.android.state.loadAccountRelayLists
-import dev.ipf.whitenoise.android.state.publishMissingRelayLists
 import dev.ipf.whitenoise.android.state.refreshAccountRelayLists
-import dev.ipf.whitenoise.android.state.removeAccountRelay
-import dev.ipf.whitenoise.android.state.restoreDefaultAccountRelays
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilledTonalButton
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -53,7 +44,7 @@ import kotlinx.coroutines.launch
  * relay page passes its URL as [selectedUrl]. A relay that is no longer in the account's lists, as after Remove,
  * returns to the list.
  */
-@Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod", "LongParameterList")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun RelaysScreen(
     appState: WhiteNoiseAppState,
@@ -62,6 +53,7 @@ internal fun RelaysScreen(
     destination: SettingsDetail = SettingsDetail.Relays,
     selectedUrl: String? = null,
     onOpenRelay: (String) -> Unit = {},
+    review: List<RelayListChange>? = null,
 ) {
     val account = appState.activeAccountRef
     val feedbackRuntime = appState.runtimeGeneration
@@ -72,36 +64,27 @@ internal fun RelaysScreen(
         val fresh = appState.toast?.takeIf { it !== previous }
         if (sameOwner && fresh != null) onFeedback(fresh)
     }
-    var lists by remember(account) { mutableStateOf<AccountRelayListsFfi?>(null) }
-    var publication by remember(account) { mutableStateOf(RelayPublicationState()) }
+    var lists by remember(account, feedbackRuntime) { mutableStateOf<AccountRelayListsFfi?>(null) }
+    var refresh by remember(account, feedbackRuntime) { mutableStateOf(RelayListRefresh.Idle) }
     val operations = remember(appState, account) { appState.relayOperationState(account) }
     val busy = operations.busy
-    var addSheet by rememberSaveable(account) { mutableStateOf(false) }
-    var rejectedUrl by rememberSaveable(account) { mutableStateOf<String?>(null) }
+    var addingInboxOnly by rememberSaveable(account) { mutableStateOf<Boolean?>(null) }
     var restoreDialog by rememberSaveable(account) { mutableStateOf(false) }
-    var addRoles by remember(account) { mutableStateOf(AccountRelayRole.entries.toSet()) }
     var removeInbox by remember(account) { mutableStateOf<List<String>?>(null) }
     val relayHealth = rememberAccountRelayHealth(appState, account, lists)
     // One scope per health holder, so a check is cancelled when the account or runtime changes.
     val healthScope = key(relayHealth) { rememberCoroutineScope() }
 
-    /** Runs a relay list publication with progress and feedback. */
-    fun runPublication(
-        operation: RelayPublicationOperation,
-        block: suspend () -> AccountRelayListsFfi?,
-    ) {
+    /** Reads relay lists without publishing and keeps the previous projection on failure. */
+    fun runRefresh(block: suspend () -> AccountRelayListsFfi?) {
         operations.launch(
             launcher = appState::launchMutation,
-            onStarted = { publication = RelayPublicationState(running = operation) },
+            onStarted = { refresh = RelayListRefresh.Running },
         ) {
-            val previousToast = appState.toast
             val updated = block()
-            deliverFeedback(previousToast)
-            // A multi-kind publish may have partially succeeded. Always expose the authoritative projection.
-            val projection = updated ?: account?.let { appState.loadAccountRelayLists(it) }
-            if (appState.activeAccountRef != account) return@launch
-            if (projection != null) lists = projection
-            publication = RelayPublicationState(failed = operation.takeIf { updated == null })
+            if (appState.activeAccountRef != account || appState.runtimeGeneration != feedbackRuntime) return@launch
+            if (updated != null) lists = updated
+            refresh = if (updated == null) RelayListRefresh.Failed else RelayListRefresh.Idle
         }
     }
 
@@ -116,10 +99,12 @@ internal fun RelaysScreen(
         }
     }
 
-    LaunchedEffect(account, operations) {
+    val editor = AccountRelayEditor(appState, account, operations)
+
+    LaunchedEffect(account, operations, feedbackRuntime) {
         // Reopening this account during a mutation must load its result after the existing operation finishes.
         snapshotFlow { operations.busy }.first { !it }
-        runPublication(RelayPublicationOperation.Refresh) { account?.let { appState.loadAccountRelayLists(it) } }
+        runRefresh { account?.let { appState.loadAccountRelayLists(it) } }
     }
 
     val relays = lists?.let(::accountRelays).orEmpty()
@@ -128,11 +113,11 @@ internal fun RelaysScreen(
         if (relay == null) {
             RelayDetailsLoadingOrRetry(
                 listsLoaded = lists != null,
-                failed = publication.failed != null,
+                failed = refresh == RelayListRefresh.Failed,
                 busy = busy,
                 onBack = onBack,
                 onRetry = {
-                    runPublication(RelayPublicationOperation.Refresh) {
+                    runRefresh {
                         account?.let { appState.loadAccountRelayLists(it) }
                     }
                 },
@@ -146,19 +131,13 @@ internal fun RelaysScreen(
                 onBack = onBack,
                 health = relayHealth?.health?.rowFor(url),
                 onSetRole = { role, enabled ->
-                    runEdit {
-                        if (enabled) {
-                            appState.addAccountRelay(account, role.kind, url)
-                        } else {
-                            appState.removeAccountRelay(account, role.kind, url)
-                        }
-                    }
+                    runEdit { editor.set(role.kind, url, enabled) }
                 },
                 onRemove = {
                     runEdit {
                         var updated: AccountRelayListsFfi? = lists
                         relay.roles.forEach { role ->
-                            updated = appState.removeAccountRelay(account, role.kind, url) ?: updated
+                            updated = editor.set(role.kind, url, present = false) ?: updated
                         }
                         updated
                     }
@@ -170,19 +149,14 @@ internal fun RelaysScreen(
     }
 
     RelaysContent(
-        state = RelaysUiState(lists = lists, publication = publication, busy = busy),
+        state = RelaysUiState(lists = lists, refresh = refresh, busy = busy),
         destination = destination,
+        review = review,
         onBack = onBack,
         onOpenRelay = onOpenRelay,
-        onAdd = {
-            addRoles = AccountRelayRole.entries.toSet()
-            addSheet = true
-        },
+        onAdd = { addingInboxOnly = false },
         onRefresh = {
-            runPublication(RelayPublicationOperation.Refresh) { account?.let { appState.refreshAccountRelayLists(it) } }
-        },
-        onPublishMissing = {
-            runPublication(RelayPublicationOperation.PublishMissing) { appState.publishMissingRelayLists(account) }
+            runRefresh { account?.let { appState.refreshAccountRelayLists(it) } }
         },
         onRestore = { restoreDialog = true },
         health =
@@ -192,10 +166,7 @@ internal fun RelaysScreen(
                     checking = relayHealth.checking,
                     checkFailed = relayHealth.checkFailed,
                     onCheck = { healthScope.launch { relayHealth.check() } },
-                    onAddInbox = {
-                        addRoles = setOf(AccountRelayRole.Inbox)
-                        addSheet = true
-                    },
+                    onAddInbox = { addingInboxOnly = true },
                     onRemoveInbox = { removeInbox = it },
                 )
             },
@@ -212,7 +183,7 @@ internal fun RelaysScreen(
                 runEdit {
                     var updated = lists
                     lists?.let { inboxEntriesFor(it, urls) }.orEmpty().forEach { entry ->
-                        updated = appState.removeAccountRelay(account, RelayListKind.Inbox, entry) ?: updated
+                        updated = editor.set(RelayListKind.Inbox, entry, present = false) ?: updated
                     }
                     updated
                 }
@@ -220,27 +191,16 @@ internal fun RelaysScreen(
             onDismiss = { removeInbox = null },
         )
     }
-    if (addSheet) {
-        AddRelaySheet(
-            existing = relays,
+    addingInboxOnly?.let { inboxOnly ->
+        RelayAddition(
+            appState = appState,
+            editor = editor,
+            relays = relays,
             busy = busy,
-            rejectedUrl = rejectedUrl,
-            ownerKey = account to appState.runtimeGeneration,
-            initialRoles = addRoles,
-            onDismiss = { addSheet = false },
-            onAdd = { url, roles, finishExit ->
-                rejectedUrl = null
-                runEdit {
-                    var updated: AccountRelayListsFfi? = null
-                    var allAdded = true
-                    missingRelayRoles(relays, url, roles).forEach { role ->
-                        val result = appState.addAccountRelay(account, role.kind, url)
-                        if (result == null) allAdded = false else updated = result
-                    }
-                    if (allAdded) finishExit() else rejectedUrl = url
-                    updated
-                }
-            },
+            ownerKey = account to feedbackRuntime,
+            inboxOnly = inboxOnly,
+            runEdit = ::runEdit,
+            onDismiss = { addingInboxOnly = null },
         )
     }
     if (restoreDialog) {
@@ -250,7 +210,7 @@ internal fun RelaysScreen(
             confirmLabel = stringResource(R.string.restore_defaults),
             onConfirm = {
                 restoreDialog = false
-                runEdit { appState.restoreDefaultAccountRelays(account) }
+                runEdit { editor.restoreDefaults() }
             },
             onDismiss = { restoreDialog = false },
             // Custom relays the person added are discarded and must be re-added by hand.
@@ -261,8 +221,70 @@ internal fun RelaysScreen(
     }
 }
 
+/** Owns the form state for manual relay entry and the optional Inbox repair. */
+@Composable
+private fun RelayAddition(
+    appState: WhiteNoiseAppState,
+    editor: AccountRelayEditor,
+    relays: List<AccountRelay>,
+    busy: Boolean,
+    ownerKey: Any?,
+    inboxOnly: Boolean,
+    runEdit: (suspend () -> AccountRelayListsFfi?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var rejectedUrls by remember(ownerKey) { mutableStateOf(emptyList<String>()) }
+    var suggestionError by remember(ownerKey) { mutableStateOf<String?>(null) }
+
+    /** Sends one edit per missing role and leaves failures visible in this sheet instance. */
+    fun submitRelayAddition(
+        urls: List<String>,
+        roles: Set<AccountRelayRole>,
+        keepExistingInboxRelays: Boolean,
+        finishExit: () -> Unit,
+    ) {
+        runEdit {
+            rejectedUrls = emptyList()
+            suggestionError = null
+            val previousToast = appState.toast
+            var updated: AccountRelayListsFfi? = null
+            var allAdded = true
+            roles.forEach { role ->
+                val missing = urls.filter { role in missingRelayRoles(relays, it, roles) }
+                if (missing.isEmpty()) return@forEach
+                val result = editor.add(role.kind, missing, keepExistingInboxRelays)
+                if (result == null) allAdded = false else updated = result
+            }
+            if (allAdded) {
+                finishExit()
+            } else {
+                rejectedUrls = urls
+                if (keepExistingInboxRelays) {
+                    val currentToast = appState.toast?.takeIf { it !== previousToast }
+                    suggestionError = currentToast?.detail?.resolve(appState.appContext)
+                }
+            }
+            updated
+        }
+    }
+
+    AddRelaySheet(
+        existing = relays,
+        busy = busy,
+        rejectedUrls = rejectedUrls,
+        ownerKey = ownerKey,
+        initialRoles = if (inboxOnly) setOf(AccountRelayRole.Inbox) else AccountRelayRole.entries.toSet(),
+        suggestedInboxRelays = suggestedInboxRelays(relays),
+        suggestionError = suggestionError,
+        onDismiss = onDismiss,
+        onAdd = { urls, roles, finishExit -> submitRelayAddition(urls, roles, false, finishExit) },
+        onAddSuggested = { urls, finishExit ->
+            submitRelayAddition(urls, setOf(AccountRelayRole.Inbox), true, finishExit)
+        },
+    )
+}
+
 /** Loading frame or Retry fallback while [RelaysScreen] waits for a direct relay detail route's lists. */
-@Suppress("FunctionNaming")
 @Composable
 private fun RelayDetailsLoadingOrRetry(
     listsLoaded: Boolean,
@@ -293,7 +315,7 @@ private fun RelayDetailsLoadingOrRetry(
  * The list screen without any state ownership, so tests can render every projection. With [health], invitation delivery
  * leads the screen: MDK's inbox warnings, their repairs and Check inbox relays. Each relay row then carries its status.
  */
-@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
+@Suppress("LongMethod")
 @Composable
 internal fun RelaysContent(
     state: RelaysUiState,
@@ -301,18 +323,21 @@ internal fun RelaysContent(
     onOpenRelay: (String) -> Unit,
     onAdd: () -> Unit,
     onRefresh: () -> Unit,
-    onPublishMissing: () -> Unit,
     onRestore: () -> Unit,
     destination: SettingsDetail = SettingsDetail.Relays,
     health: RelayHealthView? = null,
+    review: List<RelayListChange>? = null,
 ) {
     val lists = state.lists
     val relays = lists?.let(::accountRelays).orEmpty()
     val defaultsInUse = lists != null && lists.usesDefaultRelays()
-    val busy = state.busy || state.publication.running != null
+    val busy = state.busy || state.refresh == RelayListRefresh.Running
     SettingsScaffold(title = stringResource(R.string.relays), onBack = onBack) {
         SettingsList {
             health?.let { relayHealthSection(it, busy, listsLoaded = lists != null) }
+            review.orEmpty().forEach { change ->
+                item(key = "relay.review.${change.kind.name}") { RelayListChangeCallout(change) }
+            }
             // One callout per kind of concern, so an onion relay is never described as an insecure connection.
             relays.map(AccountRelay::attention).distinct().sorted().forEach { attention ->
                 val callout = attention.callout() ?: return@forEach
@@ -328,11 +353,11 @@ internal fun RelaysContent(
             item(key = "search.Relays.2") { SettingsSection(stringResource(R.string.relay_lists_section)) }
             item(key = "search.Relays.3") {
                 SettingsGroup(modifier = Modifier.testTag("relay.publication.group")) {
-                    relayPublicationRows(state, onRefresh, onPublishMissing)
+                    relayPublicationRows(state, onRefresh)
                 }
             }
             item(key = "search.Relays.4") { SettingsExplainer(stringResource(relayListsHelpRes(lists))) }
-            item(key = "search.Relays.5") { SettingsSection(stringResource(R.string.profile_relays)) }
+            accountRelaysHeading(relays.size.takeIf { lists != null })
             item(key = "search.Relays.6") {
                 SettingsGroup(
                     modifier = Modifier.testTag("relays.group"),
@@ -369,128 +394,16 @@ internal fun RelaysContent(
                     )
                 }
             }
-            item(key = "search.Relays.7") { SettingsExplainer(stringResource(R.string.relays_explanation)) }
-            item(key = "search.Relays.8") {
-                WhiteNoiseFilledTonalButton(
-                    onClick = onRestore,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                start = WhiteNoiseSpacing.CompactScreenMargin,
-                                top = WhiteNoiseSpacing.Section,
-                                end = WhiteNoiseSpacing.CompactScreenMargin,
-                            ).testTag("relays.restore")
-                            .explainOnLongPress(R.string.restore_default_relays, R.string.explanation_relays_restore),
-                    enabled = lists != null && !defaultsInUse && !busy,
-                ) { Text(stringResource(R.string.restore_default_relays)) }
-            }
-            item(key = "search.Relays.9") {
-                SettingsExplainer(
-                    stringResource(if (defaultsInUse) R.string.relay_defaults_in_use else R.string.relay_restore_help),
-                )
-            }
-        }
-    }
-}
-
-/** Published / Missing / Status unavailable per list, then the one contextual action the state allows. */
-private fun SettingsGroupScope.relayPublicationRows(
-    state: RelaysUiState,
-    onRefresh: () -> Unit,
-    onPublishMissing: () -> Unit,
-) {
-    val lists = state.lists
-    row("posting") { context ->
-        SettingsValue(
-            context = context,
-            title = stringResource(R.string.nip_65),
-            value = stringResource(relayListStatusRes(lists, MissingRelayListKindFfi.NIP65)),
-            modifier = Modifier.testTag("relay.publication.posting"),
-            explanation = stringResource(R.string.explanation_relays_posting),
-            leading = { SettingsLeadingIcon(R.drawable.ic_send) },
-        )
-    }
-    row("receiving") { context ->
-        SettingsValue(
-            context = context,
-            title = stringResource(R.string.inbox),
-            value = stringResource(relayListStatusRes(lists, MissingRelayListKindFfi.INBOX)),
-            modifier = Modifier.testTag("relay.publication.receiving"),
-            explanation = stringResource(R.string.explanation_relays_receiving),
-            leading = { SettingsLeadingIcon(R.drawable.ic_inbox) },
-        )
-    }
-    relayPublicationAction(state, onRefresh, onPublishMissing)
-}
-
-/** The single action the current publication state allows: progress, Retry, Refresh, or Publish missing. */
-@Suppress("LongMethod")
-private fun SettingsGroupScope.relayPublicationAction(
-    state: RelaysUiState,
-    onRefresh: () -> Unit,
-    onPublishMissing: () -> Unit,
-) {
-    val lists = state.lists
-    val running = state.publication.running
-    val failed = state.publication.failed
-    when {
-        running != null ->
-            row("running") { context ->
-                SettingsAction(
-                    context = context,
-                    title = stringResource(running.progressRes),
-                    onClick = {},
-                    enabled = false,
-                    leading = {
-                        CircularProgressIndicator(
-                            Modifier.size(RelayProgressSize).clearAndSetSemantics {},
-                            strokeWidth = 2.dp,
-                        )
-                    },
-                )
-            }
-        failed != null ->
-            row("retry") { context ->
-                SettingsAction(
-                    context = context,
-                    title = stringResource(R.string.retry),
-                    onClick = if (failed == RelayPublicationOperation.Refresh) onRefresh else onPublishMissing,
-                    modifier = Modifier.testTag("relay.publication.retry"),
-                    subtitle = stringResource(failed.failureRes),
-                    explanation = stringResource(R.string.explanation_relays_retry),
-                    enabled = !state.busy,
-                    leading = { SettingsLeadingIcon(R.drawable.ic_replay) },
-                )
-            }
-        else -> {
-            actionRow(
-                "refresh",
-                R.string.relay_list_refresh,
-                onRefresh,
-                iconRes = R.drawable.ic_refresh,
-                explanationRes = R.string.explanation_relays_refresh,
-                modifier = Modifier.testTag("relay.publication.refresh"),
-                enabled = !state.busy,
-            )
-            if (lists != null && lists.missing.isNotEmpty()) {
-                actionRow(
-                    "publish",
-                    R.string.relay_list_publish,
-                    onPublishMissing,
-                    iconRes = R.drawable.ic_publish,
-                    explanationRes = R.string.explanation_relays_publish_missing,
-                    subtitleRes = R.string.relay_list_publish_help,
-                    modifier = Modifier.testTag("relay.publication.publish"),
-                    enabled = !state.busy,
-                )
+            accountRelaysFooter()
+            if (review == null) {
+                relayRestoreSection(lists != null && !busy, defaultsInUse, onRestore)
             }
         }
     }
 }
 
 /** One relay: host, full address, [health] as connection and delivery, its lists, Use-for switches and Remove. */
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 internal fun RelayDetailsScreen(
     relay: AccountRelay,

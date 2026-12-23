@@ -37,7 +37,6 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /** The form without any store access, so tests can render every draft. */
 @Composable
-@Suppress("LongParameterList")
 internal fun ChatFolderEditContent(
     state: ChatFolderEditFormState,
     onUnreadOnlyChange: (Boolean) -> Unit,
@@ -79,7 +78,13 @@ internal fun ChatFolderEditContent(
             onShowWhenEmptyChange,
         ) {
             SmartFolderRulePanel(
-                state = SmartFolderPanelState(state.advancedRules, state.smartRoot, state.hasSimpleRules()),
+                state =
+                    SmartFolderPanelState(
+                        state.advancedRules,
+                        state.smartRoot,
+                        state.hasSimpleRules(),
+                        state.pendingSendsHydrated,
+                    ),
                 people = people,
                 onChange = onRulesChange,
                 onIncludeAll = { onIncludeAllChange(true) },
@@ -111,7 +116,6 @@ internal fun ChatFolderEditContent(
 
 /** Keeps disclosure state local so opening Filters or Sort cannot change the draft. */
 @Composable
-@Suppress("LongParameterList")
 private fun FolderOverview(
     state: ChatFolderEditFormState,
     onOpenPreview: () -> Unit,
@@ -247,7 +251,6 @@ private fun FolderPreview(
 
 /** Exposes the summary and expanded state on the same accessible row. */
 @Composable
-@Suppress("LongParameterList")
 private fun FolderDisclosure(
     title: String,
     summary: String,

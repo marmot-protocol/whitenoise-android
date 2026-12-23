@@ -244,6 +244,7 @@ internal fun rememberSelectedDurableGroupAvatar(
     personPicture: Boolean,
     domain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
     acquireMissing: Boolean = true,
+    rowCopyEdgePx: Int? = null,
 ): GroupAvatarPresentation {
     val key = accountRef?.let { asset.takeIf { it.isRenderable() }?.cacheKey(it) }
     val ownedSeed = seed?.takeIf { it.source == ChatListAvatarSource.DURABLE && it.key == key }
@@ -258,6 +259,7 @@ internal fun rememberSelectedDurableGroupAvatar(
             seededImage = ownedSeed?.image,
             displayKey = displayKey,
             acquireMissing = acquireMissing,
+            rowCopyEdgePx = rowCopyEdgePx,
         )
     // Live replacements and prepared rows can adopt exact pixels without starting their own load.
     LaunchedEffect(displayKey, image) {

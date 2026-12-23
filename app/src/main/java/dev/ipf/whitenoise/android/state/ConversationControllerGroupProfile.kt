@@ -38,15 +38,19 @@ internal suspend fun ConversationController.runLocalGroupRemoval(
     operationCode: String,
     removal: suspend (account: String) -> Int,
 ): Boolean =
-    mutationPresentation.runIfIdle(false) {
-        lastMutationError = null
-        val account = conversationAccountRef ?: return@runIfIdle false
-        runCatchingCancellable {
-            val success = removal(account)
-            val sameRuntime = appState.runtimeGeneration == conversationRuntimeGeneration
-            if (sameRuntime && appState.activeAccountRef == account) appState.presentTransient(success)
-            true
-        }.onFailure { recordMutationFailure(failureToast, operationCode, it) }.getOrDefault(false)
+    if (rosterMutationInFlight) {
+        false
+    } else {
+        mutationPresentation.runIfIdle(false) {
+            lastMutationError = null
+            val account = conversationAccountRef ?: return@runIfIdle false
+            runCatchingCancellable {
+                val success = removal(account)
+                val sameRuntime = appState.runtimeGeneration == conversationRuntimeGeneration
+                if (sameRuntime && appState.activeAccountRef == account) appState.presentTransient(success)
+                true
+            }.onFailure { recordMutationFailure(failureToast, operationCode, it) }.getOrDefault(false)
+        }
     }
 
 /**
@@ -67,7 +71,10 @@ internal fun ConversationController.applyLocalGroupProfile(
     val newName = updatedName?.takeIf { it != before.name }
     val newDescription = updatedDescription?.takeIf { it != before.description }
     if (newName == null && newDescription == null) return
-    newName?.let { localGroupNames.record(group.groupIdHex, before.name, it) }
+    newName?.let {
+        localGroupNames.record(group.groupIdHex, before.name, it)
+        recordSavedGroupName(it, previous = before.name)
+    }
     newDescription?.let { localGroupDescriptions.record(group.groupIdHex, before.description, it) }
     val clearedName = before.name.takeIf { newName?.isBlank() == true && it.isNotBlank() }
     group =

@@ -100,15 +100,17 @@ class MessageMultiSelectCoverageTest {
                 ?.get(1)
                 .orEmpty()
 
-        val stateKeys = listOf("orderedSelections", "profileRevisionForCompose", "composerGate", "restrictLocalActions")
+        val stateKeys = listOf("orderedSelections", "composerGate", "restrictLocalActions")
         assertTrue(
-            "The remembered UI state follows selected rows, profile names and action policy",
-            stateKeys.all { it in keys },
+            "The remembered UI state follows selected rows and action policy without idle profile ticks",
+            stateKeys.all { it in keys } && "profileRevisionForCompose" !in keys,
         )
         assertTrue(
             "Selection consumers derive labels and actions only when their state is read",
             "derivedStateOf(structuralEqualityPolicy())" in source &&
                 "orderedSelections.value" in source &&
+                "if (selections.isNotEmpty())" in source &&
+                "appState.profileRevisionForCompose" in source &&
                 "appState.displayName(selection.action.senderId)" in source,
         )
         assertTrue(
@@ -142,22 +144,29 @@ class MessageMultiSelectCoverageTest {
     @Test
     fun forwardingClearsSelectionThroughThePickerDismissalBoundary() {
         val source = source("ConversationScreen.kt").replace(Regex("\\s+"), " ")
+        val batchSource = source("ConversationBatchSelection.kt").replace(Regex("\\s+"), " ")
         val forwardHost =
-            source("ConversationBatchSelection.kt")
+            batchSource
                 .substringAfter("internal fun ConversationBatchForwardHost(")
                 .substringBefore("/**")
-                .replace(Regex("\\s+"), " ")
+        val sheetHost =
+            batchSource
+                .substringAfter("internal fun BatchForwardSheetHost(")
+                .substringBefore("internal fun canSubmitBatchForward(")
 
         assertTrue("ConversationBatchForwardHost(batch, controller, appState)" in source)
         assertTrue("onDismiss = { batch.forwardSnapshot = null batch.selectedMessages.clear() }" in forwardHost)
         // The picker forwards the payloads captured when it opened, not the live selection.
-        assertTrue("payloads = payloads" in forwardHost)
+        assertTrue("payloads = payloads" in sheetHost)
         assertTrue("actionStates = batchActionStates" in source)
         assertTrue("var forwardSnapshot by actionStates.forwardSnapshot" in source)
         assertTrue("batch.forwardSnapshot = batch.ui.forwardPayloads" in source)
-        assertTrue("sourceAccountRef = controller.boundAccountRef" in forwardHost)
+        assertTrue("sourceAccountRef = controller.boundAccountRef" in sheetHost)
         assertFalse(
             Regex("onForward.*selectedMessages\\.clear\\(\\)").containsMatchIn(forwardHost),
+        )
+        assertFalse(
+            Regex("onForward.*selectedMessages\\.clear\\(\\)").containsMatchIn(sheetHost),
         )
     }
 

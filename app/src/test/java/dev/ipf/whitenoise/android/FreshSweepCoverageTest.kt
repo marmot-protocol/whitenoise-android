@@ -169,7 +169,7 @@ class FreshSweepCoverageTest {
     @Test
     fun mediaCacheFileProbesRunOffTheComposeThread() {
         val video = mediaVideoSources()
-        val voice = source("ui/conversation/media/MediaVoice.kt")
+        val voice = mediaVoiceSources()
 
         assertFalse(Regex("remember\\([^)]*\\) \\{\\s*cachedVideoAttachmentFile").containsMatchIn(video))
         assertFalse(Regex("remember\\([^)]*\\) \\{\\s*cachedVoiceAttachmentFile").containsMatchIn(voice))
@@ -193,10 +193,7 @@ class FreshSweepCoverageTest {
         val conversationLeave =
             source("state/ConversationControllerGroupManagement.kt").functionBody("leaveGroup")
         val invite =
-            source.section(
-                "suspend fun ConversationController.inviteMembers",
-                "suspend fun ConversationController.removeMember",
-            )
+            source("state/ConversationControllerMembership.kt").functionBody("inviteMembers")
 
         assertTrue(chatListLeave.contains("withContext(NonCancellable)"))
         assertTrue(conversationLeave.contains("leaveWithRoster("))
@@ -204,7 +201,7 @@ class FreshSweepCoverageTest {
         val legacyLeave = "leaveAsAdmin(account, group.groupIdHex) { demoteThenLeave(account, onDemoted) }"
         assertTrue(adminLeave.contains(legacyLeave))
         val resolver =
-            source.section(
+            source("state/ConversationControllerAdministration.kt").section(
                 "suspend fun ConversationController.resolveCanonicalInviteRefs",
                 "fun ConversationController.presentAdminCommitOutcome",
             )
@@ -215,16 +212,13 @@ class FreshSweepCoverageTest {
         assertTrue(resolver.contains("diagnostic?.failed(DmCreationPhase.RECIPIENTS, throwable)"))
         assertTrue(resolver.contains("throwable.rethrowIfCancellation()"))
         assertTrue(resolver.contains("recordMutationFailure("))
-        assertTrue(
-            invite.contains(
-                "resolveCanonicalInviteRefs(memberRefs, diagnostic, resolve) ?: " +
-                    "return@runIfIdle false",
-            ),
-        )
-        assertTrue(
-            invite.contains("resolveCanonicalInviteRefs(initialAdminRefs, diagnostic, resolve) ?: return@track false"),
-        )
-        val adminResolution = invite.indexOf("resolveCanonicalInviteRefs(initialAdminRefs, diagnostic, resolve)")
+        val inviteFlow = invite.replace(Regex("\\s+"), " ")
+        val rejectedRecipients =
+            "resolveCanonicalInviteRefs(memberRefs, diagnostic, resolve) ?: return@traceInvitation false"
+        assertTrue(rejectedRecipients in inviteFlow)
+        val adminResolutionCall = "resolveCanonicalInviteRefs(initialAdminRefs, diagnostic, resolve)"
+        assertTrue("$adminResolutionCall ?: return@track GroupRosterChangeResult(listOf(false))" in inviteFlow)
+        val adminResolution = invite.indexOf(adminResolutionCall)
         val recipientSuccess = "DmCreationPhase.RECIPIENTS, DmCreationOutcome.SUCCESS"
         val acceptedRecipients = invite.indexOf(recipientSuccess, adminResolution)
         assertTrue(adminResolution >= 0)
@@ -298,7 +292,7 @@ class FreshSweepCoverageTest {
         val mainConfinedMutations =
             Regex(
                 """withContext\(Dispatchers\.Main\.immediate\) \{\s*""" +
-                    """application\.appState\.ensureNotificationRuntimeStarted\(\)\s*""" +
+                    """application\.appState\.ensureNotificationActionRuntimeReady\(\)\s*""" +
                     """if \(!application\.appState\.appLock\.notificationActionsAllowed\) \{\s*""" +
                     """return@withContext NotificationMarkReadOutcome\.RetryableOrLocked\.Locked\s*\}\s*""" +
                     """application\.appState\.markNotificationMessageReadIfAllowed\(""",
@@ -394,6 +388,12 @@ class FreshSweepCoverageTest {
     private fun mediaVideoSources(): String =
         listOf("MediaVideo.kt", "MediaVideoGridTile.kt", "MediaVideoCache.kt", "MediaVideoViewer.kt")
             .joinToString("\n") { source("ui/conversation/media/$it") }
+
+    /** Reads the attachment-voice sources split across the bubble and cache files. */
+    private fun mediaVoiceSources(): String {
+        val files = listOf("MediaVoice.kt", "MediaVoiceCache.kt")
+        return files.joinToString("\n") { source("ui/conversation/media/$it") }
+    }
 
     private fun String.section(
         start: String,

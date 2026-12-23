@@ -1,16 +1,32 @@
 package dev.ipf.whitenoise.android.ui.group
 
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.marmotkit.EventsSubscription
+import dev.ipf.marmotkit.InviteDeliveryProblemFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
@@ -18,10 +34,14 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupInviteDeliveries
 import dev.ipf.whitenoise.android.state.InviteDeliveryNote
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.canCancelPendingInvite
 import dev.ipf.whitenoise.android.state.inviteDeliveryNote
+import dev.ipf.whitenoise.android.state.pendingInviteLabel
 import dev.ipf.whitenoise.android.state.queuedInviteesWithoutRow
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.toRecord
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -155,15 +175,17 @@ internal fun groupPendingInvites(
 }
 
 /**
- * The pending row for [invite]. An invitation in flight here copies its key on tap. A Waiting invitee's row is passive
- * and shows only its state on the wrapping status line, never their key.
+ * An unsent local invite offers Remove and Copy. An invite already handed to native still copies the key on tap.
+ * A remote Waiting row is passive and shows only its wrapping status.
  */
 @Composable
 @Suppress("FunctionNaming")
 internal fun GroupPendingInviteRow(
     appState: WhiteNoiseAppState,
     invite: GroupPendingInvite,
+    controller: ConversationController,
     onCopy: (String) -> Unit,
+    onCancel: (String) -> Unit,
 ) {
     if (invite.queued) {
         PendingGroupInviteRow(
@@ -176,14 +198,44 @@ internal fun GroupPendingInviteRow(
         )
         return
     }
-    val inviteNpub = appState.npubForDisplay(invite.memberRef)
-    PendingGroupInviteRow(
-        title = appState.displayName(invite.memberRef),
-        subtitle = stringResource(R.string.invite_pending, IdentityFormatter.short(inviteNpub)),
-        avatarSeed = invite.memberRef,
-        avatarUrl = appState.contactAvatarSource(invite.memberRef),
-        onClick = if (inviteNpub.isBlank()) null else ({ onCopy(inviteNpub) }),
-    )
+    val label = controller.pendingInviteLabel(invite.memberRef)
+    val inviteNpub = label?.npub?.takeIf(String::isNotBlank) ?: appState.npubForDisplay(invite.memberRef)
+    val name = label?.displayName?.takeIf(String::isNotBlank) ?: appState.displayName(invite.memberRef)
+    val canCancel = controller.canCancelPendingInvite(invite.memberRef)
+    var menuOpen by remember(invite.memberRef, canCancel) { mutableStateOf(false) }
+    Box {
+        PendingGroupInviteRow(
+            title = name,
+            subtitle = stringResource(R.string.invite_pending, IdentityFormatter.short(inviteNpub)),
+            avatarSeed = invite.memberRef,
+            avatarUrl = appState.contactAvatarSource(invite.memberRef),
+            onClick =
+                when {
+                    canCancel -> ({ menuOpen = true })
+                    inviteNpub.isNotBlank() -> ({ onCopy(inviteNpub) })
+                    else -> null
+                },
+        )
+        if (canCancel) {
+            WhiteNoiseDropdownMenu(
+                expanded = menuOpen,
+                onDismissRequest = { menuOpen = false },
+                items =
+                    buildList {
+                        if (inviteNpub.isNotBlank()) {
+                            add(WhiteNoiseMenuItem(stringResource(R.string.copy_public_key), { onCopy(inviteNpub) }))
+                        }
+                        add(
+                            WhiteNoiseMenuItem(
+                                stringResource(R.string.remove),
+                                { onCancel(invite.memberRef) },
+                                destructive = true,
+                            ),
+                        )
+                    },
+            )
+        }
+    }
 }
 
 /**
@@ -209,13 +261,43 @@ internal fun invitationStatusLine(note: InviteDeliveryNote): @Composable () -> U
         )
     }
 
+/**
+ * Separate sibling button inside the member card so the inviter can copy inbox-relay fix instructions without nesting
+ * a clickable control inside [PersonRow]'s profile-open click target.
+ */
+@Suppress("FunctionNaming")
+@Composable
+internal fun MemberInboxInstructionsAction(
+    memberIdHex: String,
+    @StringRes instructionsRes: Int,
+    onCopy: (String) -> Unit,
+) {
+    val instructions = stringResource(instructionsRes)
+    TextButton(
+        onClick = { onCopy(instructions) },
+        modifier =
+            Modifier
+                .padding(start = 56.dp, end = 16.dp, bottom = 4.dp)
+                .testTag("group-member-copy-inbox.$memberIdHex"),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_content_copy),
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(R.string.new_message_copy_inbox_instructions))
+    }
+}
+
+/** Localized member-row copy for [note], preserving MDK's typed delivery problem without leaking relay addresses. */
 @Composable
 internal fun inviteDeliveryLabel(note: InviteDeliveryNote): String =
     when (note) {
         InviteDeliveryNote.Queued -> stringResource(R.string.toast_invitation_queued)
         InviteDeliveryNote.Sending -> stringResource(R.string.toast_invitation_sending)
-        InviteDeliveryNote.Delayed -> stringResource(R.string.group_member_invitation_delayed)
-        InviteDeliveryNote.Undeliverable -> stringResource(R.string.group_member_invitation_undeliverable)
+        is InviteDeliveryNote.Delayed -> stringResource(delayedDeliveryLabelRes(note.problem))
+        is InviteDeliveryNote.Undeliverable -> stringResource(undeliverableDeliveryLabelRes(note.cause))
         is InviteDeliveryNote.PartlyStored ->
             pluralStringResource(
                 R.plurals.group_member_invitation_partly_stored,
@@ -223,4 +305,38 @@ internal fun inviteDeliveryLabel(note: InviteDeliveryNote): String =
                 note.stored,
                 note.devices,
             )
+    }
+
+/** Chooses the delayed-delivery string matching MDK's typed [problem] while retries continue. */
+private fun delayedDeliveryLabelRes(problem: InviteDeliveryProblemFfi?): Int =
+    when (problem) {
+        InviteDeliveryProblemFfi.NO_INBOX_RELAYS -> R.string.group_member_invitation_delayed_no_inbox
+        InviteDeliveryProblemFfi.REFUSED_BY_RELAYS,
+        InviteDeliveryProblemFfi.PROOF_OF_WORK_REQUIRED,
+        InviteDeliveryProblemFfi.TOO_LARGE,
+        -> R.string.group_member_invitation_delayed_refused
+        InviteDeliveryProblemFfi.RELAYS_UNREACHABLE,
+        InviteDeliveryProblemFfi.INBOX_LOOKUP_FAILED,
+        -> R.string.group_member_invitation_delayed_unreachable
+        InviteDeliveryProblemFfi.MIXED -> R.string.group_member_invitation_delayed_mixed
+        InviteDeliveryProblemFfi.KEY_PACKAGE_RETIRED,
+        null,
+        -> R.string.group_member_invitation_delayed
+    }
+
+/** Chooses the undeliverable string matching MDK's typed [cause] once retries stop. */
+private fun undeliverableDeliveryLabelRes(cause: InviteDeliveryProblemFfi?): Int =
+    when (cause) {
+        InviteDeliveryProblemFfi.NO_INBOX_RELAYS -> R.string.group_member_invitation_undeliverable_no_inbox
+        InviteDeliveryProblemFfi.REFUSED_BY_RELAYS,
+        InviteDeliveryProblemFfi.PROOF_OF_WORK_REQUIRED,
+        -> R.string.group_member_invitation_undeliverable_refused
+        InviteDeliveryProblemFfi.RELAYS_UNREACHABLE,
+        InviteDeliveryProblemFfi.INBOX_LOOKUP_FAILED,
+        -> R.string.group_member_invitation_undeliverable_unreachable
+        InviteDeliveryProblemFfi.MIXED -> R.string.group_member_invitation_undeliverable_mixed
+        InviteDeliveryProblemFfi.TOO_LARGE -> R.string.error_invite_welcome_too_large
+        InviteDeliveryProblemFfi.KEY_PACKAGE_RETIRED,
+        null,
+        -> R.string.group_member_invitation_undeliverable
     }

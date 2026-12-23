@@ -133,7 +133,7 @@ internal fun ConversationDictationController.fail(
             ConversationDictationDraftRecovery.Result.Unavailable
         }
     if (state.sessionId != sessionId) return
-    notifyBlockedSend(sessionId, retainedTranscript, failure)
+    val blockedSendNoticePublished = publishBlockedSendNotice(sessionId, retainedTranscript, reason)
     val recoverable = failure != ConversationDictationFailure.DeliveryUnknown && !retainedTranscript.isNullOrBlank()
     clearRecognitionSession(
         cancel = captureEnd != DictationFailureCapture.Complete,
@@ -163,6 +163,7 @@ internal fun ConversationDictationController.fail(
             recognitionIncomplete = captureEnd == DictationFailureCapture.CancelIncomplete,
             draftRecovered = recovery.draftRecovered,
             draftSuperseded = recovery == ConversationDictationDraftRecovery.Result.Superseded,
+            blockedSendNoticePublished = blockedSendNoticePublished,
         )
     state = failed
     notificationActionGeneration += 1L
@@ -188,17 +189,28 @@ internal fun ConversationDictationController.protectFailedTranscript(
         }
 }
 
-/** One explicit Send gesture produces at most one notice for useful text held back from transport. */
-internal fun ConversationDictationController.notifyBlockedSend(
+/** Gives the top notice announcement ownership for an explicit Send that retained useful text. */
+internal fun ConversationDictationController.publishBlockedSendNotice(
     sessionId: Long,
     transcript: String?,
-    failure: ConversationDictationFailure? = null,
-) {
-    if (failure == ConversationDictationFailure.DeliveryUnknown) return
-    if (!explicitSendRequested || transcript.isNullOrBlank() || !completion.dispatch.shouldNotifyBlocked(sessionId)) {
-        return
+    reason: ConversationDictationFailure,
+): Boolean {
+    val publish = onSendBlocked ?: return false
+    if (reason == ConversationDictationFailure.DeliveryUnknown ||
+        !explicitSendRequested ||
+        transcript.isNullOrBlank()
+    ) {
+        return false
     }
-    runCatching(onSendBlocked)
+    val cause =
+        when (reason) {
+            ConversationDictationFailure.SendBlocked,
+            ConversationDictationFailure.Unknown,
+            ConversationDictationFailure.ProviderDisconnected,
+            -> null
+            else -> reason
+        }
+    return completion.dispatch.publishBlockedNoticeOnce(sessionId) { publish(cause) }
 }
 
 /** Send failures retain the explicit send choice while uncertain delivery keeps its separate warning. */

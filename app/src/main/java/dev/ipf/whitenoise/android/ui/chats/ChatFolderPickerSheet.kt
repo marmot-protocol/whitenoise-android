@@ -63,7 +63,7 @@ import dev.ipf.whitenoise.android.ui.theme.amoledSurfaceBorder
  * saves any change (or just closes without one). A failed save keeps the sheet open with the error.
  */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun ChatFolderPickerSheet(
     appState: WhiteNoiseAppState,
@@ -191,7 +191,6 @@ private fun ChatFolderAssignmentSession.trySave(): Boolean =
     }
 
 /** The error line a failed save leaves above the folder list. */
-@Suppress("FunctionNaming")
 @Composable
 private fun ChatFolderSaveError() {
     Text(
@@ -205,7 +204,6 @@ private fun ChatFolderSaveError() {
 }
 
 /** One folder: the shared leading checkbox, the folder icon, its name and whether a rule already includes the chat. */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun ChatFolderChoiceRow(
     name: String,

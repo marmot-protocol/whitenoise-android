@@ -10,6 +10,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.media.useClosingOffMain
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.AttachmentDownloadWorkState
 import dev.ipf.whitenoise.android.state.AttachmentInstallerHandoffCoordinator
@@ -120,27 +121,37 @@ private suspend fun processInstallerHandoff(
             return
         }
         coordinator.ensureTransfer(request)
-        when (val outcome = awaitInstallerArtifact(context, appState, request)) {
-            is InstallerArtifactAttempt.Ready -> {
-                if (lifecycle.awaitResumedOrDestroyed()) {
-                    val dispatch =
-                        dispatchInstallerHandoff(
-                            lifecycle,
-                            coordinator,
-                            request,
-                            outcome.artifact,
-                            openAttachment,
-                        )
-                    reportInstallerDispatch(appState, dispatch, messages)
+        var acquiredFile: File? = null
+        try {
+            val outcome =
+                awaitInstallerArtifact(context, appState, request) { file ->
+                    if (acquiredFile !== file) acquiredFile.releaseHandoffIfUndispatched()
+                    acquiredFile = file
+                }
+            when (outcome) {
+                is InstallerArtifactAttempt.Ready -> {
+                    if (lifecycle.awaitResumedOrDestroyed()) {
+                        val dispatch =
+                            dispatchInstallerHandoff(
+                                lifecycle,
+                                coordinator,
+                                request,
+                                outcome.artifact,
+                                openAttachment,
+                            )
+                        reportInstallerDispatch(appState, dispatch, messages)
+                    }
+                }
+                InstallerArtifactAttempt.RetryFromDurableWork -> Unit
+                InstallerArtifactAttempt.UnsupportedPackage -> {
+                    if (coordinator.consume(request)) appState.present(messages.installUnsupported)
+                }
+                InstallerArtifactAttempt.TerminalFailure -> {
+                    if (coordinator.consume(request)) appState.present(messages.couldntLoad)
                 }
             }
-            InstallerArtifactAttempt.RetryFromDurableWork -> Unit
-            InstallerArtifactAttempt.UnsupportedPackage -> {
-                if (coordinator.consume(request)) appState.present(messages.installUnsupported)
-            }
-            InstallerArtifactAttempt.TerminalFailure -> {
-                if (coordinator.consume(request)) appState.present(messages.couldntLoad)
-            }
+        } finally {
+            acquiredFile.releaseHandoffIfUndispatched()
         }
     }
 }
@@ -249,8 +260,9 @@ private suspend fun awaitInstallerArtifact(
     context: Context,
     appState: WhiteNoiseAppState,
     request: AttachmentInstallerHandoffRequest,
+    onAcquired: (File) -> Unit = {},
 ): InstallerArtifactAttempt {
-    val immediate = materializeInstallerArtifact(context, appState, request)
+    val immediate = materializeInstallerArtifact(context, appState, request, onAcquired)
     if (immediate != InstallerArtifactAttempt.RetryFromDurableWork) return immediate
 
     val workState =
@@ -262,7 +274,7 @@ private suspend fun awaitInstallerArtifact(
         .map { state ->
             val cachedAttempt =
                 if (appState.hasCachedAttachmentAfterHydration(request.transfer)) {
-                    materializeInstallerArtifact(context, appState, request)
+                    materializeInstallerArtifact(context, appState, request, onAcquired)
                 } else {
                     null
                 }
@@ -290,6 +302,7 @@ private suspend fun materializeInstallerArtifact(
     context: Context,
     appState: WhiteNoiseAppState,
     request: AttachmentInstallerHandoffRequest,
+    onAcquired: (File) -> Unit = {},
 ): InstallerArtifactAttempt {
     val reference =
         appState.resolveAttachmentReference(request.transfer)
@@ -307,29 +320,67 @@ private suspend fun materializeInstallerArtifact(
                 val removalFence =
                     captureAttachmentRemovalFence(request.transfer.messageIdHex, reference.ciphertextSha256)
                 val file =
-                    materializeDocumentAttachmentSource(
-                        context = context,
-                        accountRef = request.transfer.accountRef,
-                        messageIdHex = request.transfer.messageIdHex,
-                        attachmentIndex = request.transfer.attachmentIndex,
-                        reference = reference,
-                        requireVerification = true,
-                        resolveSource = {
-                            appState.downloadAttachmentPlaintextSource(
-                                request = request.transfer,
-                                reference = reference,
-                                priority = AttachmentDownloadPriority.Interactive,
-                                persistInteractiveIntent = false,
-                                requireVerification = true,
-                            )
-                        },
-                    )
+                    acquireOrMaterializeInstallerFile(context, appState, request, reference, removalFence)
+                        .also(onAcquired)
                 InstallerArtifact(file, reference.mediaType, reference.fileName, removalFence)
             }.fold(
                 onSuccess = { artifact -> InstallerArtifactAttempt.Ready(artifact) },
                 onFailure = { failure -> installerArtifactFailure(failure) },
             )
     }
+}
+
+/** Acquires an MDK handoff lease for an APK install, falling back to legacy staging if MDK lacks a retained body. */
+@Suppress("MissingUseCall") // materializeDocumentAttachmentSource closes the resolved source via .use.
+private suspend fun acquireOrMaterializeInstallerFile(
+    context: Context,
+    appState: WhiteNoiseAppState,
+    request: AttachmentInstallerHandoffRequest,
+    reference: dev.ipf.marmotkit.MediaAttachmentReferenceFfi,
+    removalFence: AttachmentRemovalFence,
+): File {
+    val handoff =
+        acquireAttachmentHandoffForTransfer(
+            appState = appState,
+            transfer = request.transfer,
+            reference = reference,
+            messageFenceGeneration = removalFence.generation,
+            isStillWanted = removalFence::isCurrent,
+            downloadIfMissing = {
+                appState
+                    .downloadAttachmentPlaintextSource(
+                        request = request.transfer,
+                        reference = reference,
+                        priority = AttachmentDownloadPriority.Interactive,
+                        persistInteractiveIntent = false,
+                        requireVerification = true,
+                    ).useClosingOffMain { }
+            },
+        )
+    if (handoff != null) return AttachmentHandoffFile(handoff)
+    return materializeDocumentAttachmentSource(
+        context = context,
+        accountRef = request.transfer.accountRef,
+        messageIdHex = request.transfer.messageIdHex,
+        attachmentIndex = request.transfer.attachmentIndex,
+        reference = reference,
+        ownership =
+            dev.ipf.whitenoise.android.media.SharedMediaOwnership(
+                request.transfer.accountRef,
+                request.transfer.groupIdHex,
+                request.transfer.sourceMessageIdHex ?: request.transfer.messageIdHex,
+            ),
+        requireVerification = true,
+        resolveSource = {
+            appState.downloadAttachmentPlaintextSource(
+                request = request.transfer,
+                reference = reference,
+                priority = AttachmentDownloadPriority.Interactive,
+                persistInteractiveIntent = false,
+                requireVerification = true,
+            )
+        },
+    )
 }
 
 /** Keeps only reference-readiness and conservative network failures retryable. */

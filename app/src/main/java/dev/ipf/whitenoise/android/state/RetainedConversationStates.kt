@@ -4,6 +4,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.media.ByteSizeLruCache
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentQuestionDrafts
 import dev.ipf.whitenoise.android.ui.conversation.media.StagedUploadSource
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -38,6 +39,12 @@ internal class RetainedConversationStates(
     // Transient accepted-reply cleanups deferred only after persistent CAS contention; cleared on reconcile or wipe.
     private val pendingAcceptedReplyCleanups = mutableMapOf<String, MutableList<MediaReplyDraft>>()
 
+    /**
+     * Unfinished answers to agents' questions, outside the conversation window and media session resets above: an
+     * account switch keeps them, as it keeps composer drafts. They end with the question, the chat or the account.
+     */
+    val questionDrafts = AgentQuestionDrafts()
+
     /** Returns the live optimistic-row map retained for this account and group, creating it on first use. */
     fun optimisticMessages(
         accountRef: String?,
@@ -55,6 +62,12 @@ internal class RetainedConversationStates(
         accountRef: String?,
         groupIdHex: String,
     ): AgentRequestProgress = retained(accountRef, groupIdHex) { agentRequests }
+
+    /** Returns this chat's agent row lookups, which hold rows' places only while the chat follows its changes. */
+    fun agentHistory(
+        accountRef: String?,
+        groupIdHex: String,
+    ): AgentHistory = retained(accountRef, groupIdHex) { agentHistory }
 
     /** Every composer and dictation send for this draft waits for the same pending option taps. */
     fun agentAnswerWrites(
@@ -211,16 +224,29 @@ internal class RetainedConversationStates(
         uploadBudget.enforce()
     }
 
-    /**
-     * Account switch and sign-out: empty every retained collection, including the ones controllers
-     * still hold, then drop all records. Retention order and the cleanup sequence are kept.
-     */
-    fun clearAll() {
+    /** Selects retained conversations by key and whether each still holds a media send or its cleanup. */
+    fun conversationsWhere(keep: (conversationKey: String, hasMediaSend: Boolean) -> Boolean) =
         synchronized(lock) {
-            states.values.forEach { it.wipe() }
-            states.clear()
-            nativeComposerCleanupRevisions.clear()
-            pendingAcceptedReplyCleanups.clear()
+            val keys = states.keys + nativeComposerCleanupRevisions.keys + pendingAcceptedReplyCleanups.keys
+            keys.filterTo(mutableSetOf()) { key ->
+                keep(key, states[key]?.hasMediaSend() == true || key in pendingAcceptedReplyCleanups)
+            }
+        }
+
+    /**
+     * A media session reset: empty every retained collection outside [kept], including the ones controllers still
+     * hold, then drop those records from the retention window. Kept records stay in order and the cleanup
+     * sequence continues.
+     */
+    fun clearAllExcept(kept: Set<String>) {
+        synchronized(lock) {
+            states.filterKeys { it !in kept }.forEach { (key, state) ->
+                state.wipe()
+                states.remove(key)
+            }
+            retention.removeAll { it !in kept }
+            nativeComposerCleanupRevisions.keys.retainAll(kept)
+            pendingAcceptedReplyCleanups.keys.retainAll(kept)
         }
     }
 
@@ -273,6 +299,7 @@ internal class RetainedConversationStates(
         // under the same bounded conversation-state lifecycle.
         val durableAcceptanceCallbacks = unguarded { mutableMapOf<String, () -> Unit>() }
         val agentRequests = unguarded { AgentRequestProgress() }
+        val agentHistory = unguarded { AgentHistory() }
         val answerWrites = unguarded { AgentAnswerWrites() }
         val projectedMessageIds = unguarded { mutableSetOf<String>() }
         val timelineOrderOverrides = unguarded { mutableMapOf<String, ULong>() }
@@ -311,6 +338,15 @@ internal class RetainedConversationStates(
         val activeUploadKeys = unguarded { mutableSetOf<String>() }
         val pendingProjectionsAwaitingBridge = unguarded { linkedMapOf<String, TimelineMessageRecordFfi>() }
 
+        /** Keeps queued, uploading and failed emoji sends through an account switch. */
+        fun hasMediaSend(): Boolean =
+            (retainedMediaUploads.existing?.size() ?: 0) > 0 ||
+                optimisticMessages.existing?.values?.any { row ->
+                    val phase = optimisticSendPhases.existing?.get(row.id)
+                    row.mayHaveEmojiArtwork &&
+                        (phase == OptimisticSendPhase.PRE_ACCEPTANCE || phase == OptimisticSendPhase.FAILED)
+                } == true
+
         /**
          * Eviction releases one-shot acceptance cleanups and retained upload sources; a controller that
          * still holds the other collections keeps their contents.
@@ -332,6 +368,7 @@ internal class RetainedConversationStates(
             optimisticMessages.existing?.clear()
             durableAcceptanceCallbacks.existing?.clear()
             agentRequests.existing?.clear()
+            agentHistory.existing?.clear()
             projectedMessageIds.existing?.clear()
             timelineOrderOverrides.existing?.clear()
             timelineTimestampOverrides.existing?.clear()
@@ -348,6 +385,12 @@ internal class RetainedConversationStates(
             accountRef: String?,
             groupIdHex: String,
         ): String = "${accountRef.orEmpty()}\u0000$groupIdHex"
+
+        /** Whether [conversationKey] names one of [accountRef]'s conversations. */
+        fun isForAccount(
+            conversationKey: String,
+            accountRef: String,
+        ): Boolean = conversationKey.startsWith("$accountRef\u0000")
 
         /** Records are only touched under [lock], so their lazy collections need no lock of their own. */
         private fun <T> unguarded(create: () -> T): Lazy<T> = lazy(LazyThreadSafetyMode.NONE, create)

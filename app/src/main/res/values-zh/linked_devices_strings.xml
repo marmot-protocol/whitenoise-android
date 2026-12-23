@@ -116,7 +116,13 @@
     <string name="device_detail_remove_detail">将此设备从你的已关联设备和所有聊天中移除。该设备上的账户会退出登录。</string>
     <string name="device_detail_remove_confirm">要移除 %1$s 吗？它将解除关联并退出账号。你的其他设备会尽可能将它从聊天中移除。</string>
     <string name="device_action_busy">你的设备仍在应用之前的更改。请稍后重试。</string>
-    <string name="device_action_link_pending">此设备仍在关联中。请等待关联完成后再移除。</string>
+    <string name="device_action_link_pending">暂时无法移除设备</string>
+    <string name="device_link_pending_approver_here">请保持 White Noise 打开并让设备在线。此关联由当前设备批准。</string>
+    <string name="device_link_pending_approver_named">请在批准此关联的 %1$s 上打开 White Noise 并保持在线。</string>
+    <string name="device_link_pending_approver_unknown">批准此关联的设备未知。关联完成后，请移除正在关联的设备。</string>
+    <string name="device_link_pending_cleanup_window">未完成的关联可能在开始约一小时后自动清除。</string>
+    <string name="device_link_pending_next_step">关联完成后，请移除正在关联的设备。如果关联被清除，请重新关联该设备。</string>
+    <string name="device_repair_busy">你的设备仍在应用之前的更改。请晚些时候再试。</string>
     <string name="device_action_failed">无法更改此设备</string>
     <string name="devices_closed_chats">未与已关联设备共享的聊天：%1$d</string>
     <string name="devices_closed_chats_detail">这些聊天暂时无法加入此账户的其他设备。聊天管理员可以在聊天详情中开启。为零并不表示每台设备都已加入每个聊天。</string>
@@ -228,4 +234,20 @@
     <string name="devices_repair_auth_title">验证身份以修复此设备的关联</string>
     <string name="link_consent_report_guidance">已拒绝关联。请在“设备”中打开该登录记录以举报。</string>
     <string name="link_touch_blocked">另一个应用遮住了 White Noise。请关闭它的窗口后重试。</string>
+    <string name="link_activity_section">最近的关联请求</string>
+    <string name="link_activity_explanation">此设备收到的请求。已结束的请求会在几分钟后从此列表中移除。连接重新启动时，列表会重置。</string>
+    <string name="link_activity_pending">等待答复</string>
+    <string name="link_activity_linking">正在关联</string>
+    <string name="link_activity_linked">已关联</string>
+    <string name="link_activity_cannot_link">无法关联</string>
+    <string name="link_activity_ended_cancelled">已取消</string>
+    <string name="link_activity_ended_cancelled_elsewhere">已取消</string>
+    <string name="link_activity_ended_codes_differ">表情符号不匹配</string>
+    <string name="link_activity_ended_verification_failed">验证失败</string>
+    <string name="link_activity_ended_timed_out">已超时</string>
+    <string name="link_activity_ended_answered_elsewhere">已在别处答复</string>
+    <string name="link_activity_ended_cannot_link">未能关联</string>
+    <string name="link_activity_ended_update_other">需要更新应用</string>
+    <string name="link_activity_ended_rejected">关联请求被拒绝</string>
+    <string name="link_activity_ended_link_failed">关联未完成</string>
 </resources>

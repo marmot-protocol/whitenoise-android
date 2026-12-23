@@ -79,7 +79,6 @@ internal fun rememberQuarantinedGroupsSummary(appState: WhiteNoiseAppState): Str
     return quarantinedGroupsSummary(state)
 }
 
-@Suppress("FunctionNaming")
 @Composable
 internal fun QuarantinedGroupsScreen(
     appState: WhiteNoiseAppState,
@@ -137,7 +136,6 @@ internal fun quarantineOutcome(outcome: QuarantineRecoveryOutcome): Int =
     }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("FunctionNaming")
 @Composable
 internal fun QuarantinedGroupsContent(
     state: QuarantinedGroupsUiState,

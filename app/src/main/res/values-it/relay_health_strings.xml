@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="chats_inbox_relay_warning">Potresti perdere degli inviti</string>
+    <string name="chats_inbox_relay_warning_detail">Non hai relay in arrivo utilizzabili.</string>
+    <string name="chats_relay_list_changed">Il tuo elenco di relay è cambiato</string>
+    <string name="chats_relay_list_changed_detail">Controlla quali relay sono stati aggiunti o rimossi.</string>
+    <string name="chats_changed_inbox_relay_warning_detail">Potresti perdere degli inviti perché non hai relay in arrivo utilizzabili.</string>
+    <string name="relay_review_action">Controlla i relay</string>
+    <string name="relay_review_inbox_changes">Modifiche ai relay in arrivo</string>
+    <string name="relay_review_profile_changes">Modifiche ai relay del profilo</string>
+    <string name="relay_review_added">Aggiunti: %1$s</string>
+    <string name="relay_review_removed">Rimossi: %1$s</string>
     <string name="relay_health_connected">Connesso</string>
     <string name="relay_health_connecting">Connessione…</string>
     <string name="relay_health_offline">Non in linea</string>
@@ -47,4 +57,8 @@
     <string name="relay_health_previous_result">Risultato precedente: %1$s</string>
     <string name="explanation_relays_health_connection">Se questo dispositivo è connesso al relay in questo momento. Non si connette mai a un relay che rifiuta, e il motivo spiega perché.</string>
     <string name="explanation_relays_health_delivery">Se il relay ha consegnato i tuoi inviti all’ultima verifica, perché no e quando. Un relay connesso può comunque rifiutarli.</string>
+    <string name="relay_inbox_suggestion_title">I relay di White Noise non sono nella tua posta in arrivo</string>
+    <string name="relay_inbox_suggestion_detail">Aggiungerli offre agli inviti un’altra strada per raggiungerti. Gli altri relay in arrivo restano.</string>
+    <string name="relay_add_suggested">Aggiungi %1$s</string>
+    <string name="relay_add_both_whitenoise">Aggiungi entrambi i relay di White Noise</string>
 </resources>

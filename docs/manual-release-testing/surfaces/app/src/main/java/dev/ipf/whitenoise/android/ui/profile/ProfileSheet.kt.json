@@ -57,7 +57,8 @@
         "anchor": "fun ProfileSheet(",
         "test_ids": [
           "PRO-001",
-          "ACC-022"
+          "ACC-022",
+          "PRO-005"
         ]
       },
       {
@@ -90,6 +91,14 @@
         "anchor": "showSharedGroups =",
         "test_ids": [
           "ACC-008"
+        ]
+      },
+      {
+        "surface": "Profile Add to groups busy notice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheet.kt",
+        "anchor": "R.string.profile_group_invite_already_running",
+        "test_ids": [
+          "GRP-034"
         ]
       }
     ],
@@ -183,14 +192,6 @@
         ]
       },
       {
-        "surface": "DM trace attribution and owner-approved diagnostic export",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheet.kt",
-        "anchor": "val profileDmDiagnostic =",
-        "test_ids": [
-          "SEC-009"
-        ]
-      },
-      {
         "surface": "Profile group lookups beyond the loaded chat list",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheet.kt",
         "anchor": "rememberProfileAccountWideGroups(",
@@ -229,6 +230,30 @@
         "anchor": "ProfileSheetGroupSection(",
         "test_ids": [
           "PRO-016"
+        ]
+      },
+      {
+        "surface": "Contact profile target and website refresh ownership",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheet.kt",
+        "anchor": "rememberProfileSheetTarget(",
+        "test_ids": [
+          "PRO-018"
+        ]
+      },
+      {
+        "surface": "Root profile website row and confirmation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheet.kt",
+        "anchor": "PersonProfileWebsite(",
+        "test_ids": [
+          "PRO-018"
+        ]
+      },
+      {
+        "surface": "Unnamed profile heading uses the MDK default name",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheet.kt",
+        "anchor": "fun ProfileSheet(",
+        "test_ids": [
+          "PRO-019"
         ]
       }
     ]

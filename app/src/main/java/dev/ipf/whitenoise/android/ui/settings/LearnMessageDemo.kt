@@ -24,7 +24,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -38,11 +37,13 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.core.ReactionTally
 import dev.ipf.whitenoise.android.core.RecentEmojiList
 import dev.ipf.whitenoise.android.core.ReplyMediaKind
 import dev.ipf.whitenoise.android.state.MessageStatus
-import dev.ipf.whitenoise.android.ui.RecentEmojiPreferences
+import dev.ipf.whitenoise.android.state.QUICK_REACTION_SETTING
+import dev.ipf.whitenoise.android.state.settingForDevice
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.SCROLL_EDGE_FADE_HEIGHT
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
@@ -70,8 +71,6 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.swipeBubble
 import dev.ipf.whitenoise.android.ui.conversation.messages.swipeRow
 import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionPillRow
 import dev.ipf.whitenoise.android.ui.conversation.replies.ReplyPreviewCard
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 private enum class PracticeDialog { Edit, Forward, Select, SelectText, Info, Delete }
 
@@ -107,7 +106,6 @@ private fun rememberPracticeMessage(
     }
 
 /** All message state belongs to the practice sheet. No conversation or account is opened. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun LearnMessageDemo() {
     val question = stringResource(R.string.learn_example_question)
@@ -119,10 +117,9 @@ internal fun LearnMessageDemo() {
             rememberPracticeMessage(answer, "10:25", mine = false),
             rememberPracticeMessage(followUp, "10:26", mine = true),
         )
-    val context = LocalContext.current
-    val quickReactions by produceState(RecentEmojiList.DefaultQuickChoices, context) {
-        value = withContext(Dispatchers.IO) { RecentEmojiPreferences.loadQuickReactions(context) }
-    }
+    val appState = (LocalContext.current.applicationContext as? WhiteNoiseApplication)?.appState
+    val quickReactions =
+        appState?.settingForDevice(QUICK_REACTION_SETTING)?.value ?: RecentEmojiList.DefaultQuickChoices
     var reply by rememberSaveable { mutableStateOf<Int?>(null) }
     var replyRequest by remember { mutableIntStateOf(0) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -167,7 +164,6 @@ internal fun LearnMessageDemo() {
     }
 }
 
-@Suppress("FunctionNaming")
 @Composable
 private fun ColumnScope.LearnDemoBubble(
     message: PracticeMessage,
@@ -243,7 +239,6 @@ private fun Modifier.practiceMenuTarget(press: MessageBubblePressState): Modifie
     )
 }
 
-@Suppress("FunctionNaming")
 @Composable
 private fun ColumnScope.LearnDemoActions(
     message: PracticeMessage,
@@ -280,7 +275,6 @@ private fun MessageBubblePressState.dismissPracticeMenu() {
 }
 
 /** The conversation menu owns labels, ordering, disclosure, preview and reaction controls. */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun LearnDemoMenu(
     message: PracticeMessage,
@@ -348,7 +342,6 @@ private fun LearnDemoMenu(
     )
 }
 
-@Suppress("FunctionNaming")
 @Composable
 private fun LearnDemoMessage(message: PracticeMessage) {
     FocusedTextMessagePreview(
@@ -363,7 +356,6 @@ private fun LearnDemoMessage(message: PracticeMessage) {
     )
 }
 
-@Suppress("FunctionNaming")
 @Composable
 private fun PracticeActionDialog(
     action: PracticeDialog,
@@ -419,7 +411,6 @@ private fun PracticeActionDialog(
 }
 
 /** User edits stay in this composition. Selecting text can only copy the chosen range. */
-@Suppress("FunctionNaming")
 @Composable
 private fun PracticeTextDialog(
     message: PracticeMessage,
@@ -448,7 +439,6 @@ private fun PracticeTextDialog(
     )
 }
 
-@Suppress("FunctionNaming")
 @Composable
 private fun PracticeSelectionDialog(
     message: PracticeMessage,

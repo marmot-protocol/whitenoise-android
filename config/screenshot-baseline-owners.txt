@@ -13,6 +13,8 @@
 
 *ScreenshotTest
 
+*.DeviceLinkActivityScreenshotTest
+
 *.ConversationDictationTranscriptClearanceCoverageTest.newestRowWithFloatingDictationLight
 *.ConversationDictationTranscriptClearanceCoverageTest.newestRowWithFloatingDictationAmoledLargeRtl
 
@@ -20,6 +22,9 @@
 *.ConversationReverseDragSelectionTest.bottomEdgeHoldFromMiddleRevealsNewerRowsAndReversesAcrossAnchor
 *.ConversationReverseDragSelectionTest.naturalHistoryBoundsAndReleaseStopAutoScroll
 *.ConversationReverseDragSelectionTest.olderPageWhileHeldExtendsTheRangeAndAnchorRemovalStopsScrolling
+
+*.ConversationTranscriptRevealFrameTest.newerRowsAfterTheCommitPaintAtTheTailInTheFrameThatInsertsThem
+*.SecondaryAvatarBlockedZeroFetchGuardTest.agentSurfacesDrawTheStoredPictureOnTheirFirstFrameWithoutFetchingTheUrl
 
 *.InviteKeyCheckTest.onlyAcceptWaitsForConfirmation
 *.KeyRefreshBannerTest.opensDevices
@@ -45,6 +50,7 @@
 *.ChatActionSheetTest.actionSheetMarkReadDarkScreenshot
 *.ChatActionSheetTest.actionSheetMarkReadLightScreenshot
 *.ChatActionSheetTest.actionSheetMarkReadRtlLargeScreenshot
+*.ChatListOpenWithoutLoadingScreenTest.profileDirectChatKeepsChromeWithoutLoaderWhileHistoryIsHeld
 *.ChatListPinnedBoundaryTest.pinnedBoundaryAmoled
 *.ChatListPinnedBoundaryTest.pinnedBoundaryDark
 *.ChatListPinnedBoundaryTest.pinnedBoundaryLight
@@ -259,6 +265,8 @@
 *.VoiceTransportBarTest.largeRtl
 *.VoiceTransportBarTest.paused
 
+*.GroupInviteRetrySelectionTest.detailsPickerShowsPendingMembersBeforeNativeAndKeepsFailedAdminSelection
+
 # Persistent playback across actual Chats folder destinations.
 *.ChatContextMenuFlowTest.folderManagerRetainsPlaybackControls
 *.ChatContextMenuFlowTest.directFolderEditorRetainsPlaybackControls
@@ -327,3 +335,10 @@
 
 # The retained Chats viewport stays visible while Jump to top requests the head.
 *.ChatPinFollowToTopCoverageTest.jumpToTopWaitsAtTheCurrentPositionForTheTrueChatsHead
+*.AgentActivityDetailsRelevanceTest.groupOffersAgentActivityOnlyWithAKnownAgentMember
+*.AgentActivityDetailsRelevanceTest.directChatOffersAgentActivityOnlyWithAKnownAgentPeer
+
+# The sign-up card in Chats when the new profile is not published yet.
+*.SignUpProfileReminderTest.retryLight
+*.SignUpProfileReminderTest.lostDark
+*.SignUpProfileReminderTest.retryLargeRtl

@@ -15,6 +15,7 @@
     <string name="setting_this_account">Bu hesap</string>
     <string name="setting_use_account_default">Hesabın varsayılan ayarını kullan</string>
     <string name="setting_use_device_default">Cihazın varsayılan ayarını kullan</string>
+    <string name="setting_reset_to_default_cd">%2$s için %1$s (%3$s)</string>
     <string name="setting_use_theme_colors">Tema renklerini kullan</string>
     <string name="chat_settings_reading_appearance">Okuma ve görünüm</string>
     <string name="chat_settings_controls">Sohbet denetimleri</string>
@@ -26,4 +27,5 @@
         <item quantity="one">%1$d klasör</item>
         <item quantity="other">%1$d klasör</item>
     </plurals>
+    <string name="quick_reactions">Hızlı tepkiler</string>
 </resources>

@@ -19,6 +19,7 @@ import dev.ipf.whitenoise.android.state.ChatListPinMoveResult
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.refreshChatListActionProjection
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.setConversationMuted
 import java.util.Locale
@@ -29,24 +30,22 @@ import java.util.concurrent.atomic.AtomicBoolean
  * move a pinned chat or the selected pinned chats.
  *
  * An instance lasts as long as the screen keeps the owners passed to the constructor: the app state, controller,
- * the action and batch scopes, the pin follower, the folder handoff and the head-demotion state. Every other value
- * comes from [latest], the screen's most recent composition. Each action reads it once when it runs and uses that
- * one set of values throughout, including inside the mutation it launches, as the screen-local functions it
- * replaces did with the values they captured.
+ * the batch scope, the pin follower and the folder handoff. It outlives a change of the search text, so rows whose
+ * content stayed the same need not run again to receive another one (#5951). Every other value, with the guard that
+ * a search or filter change replaces, comes from [latest], the screen's most recent composition. Each action reads
+ * it once when it runs and uses that one set of values throughout, including inside the mutation it launches, as the
+ * screen-local functions it replaces did with the values they captured.
  */
 @Suppress("LongParameterList") // Explicit screen owners, so a stale capture cannot hide in a provider.
 internal class ChatListActions(
     private val appState: WhiteNoiseAppState,
     private val controller: ChatsController,
-    private val actionScope: AtomicBoolean,
     private val batchScope: AtomicBoolean,
     private val pinFollow: ChatPinFollowOwner,
     private val folderHandoff: ChatFolderHandoffState,
-    pendingHeadDemotionState: MutableState<ChatListHeadDemotion?>,
     nextHeadDemotionTransactionIdState: MutableLongState,
     private val latest: State<Inputs>,
 ) {
-    private var pendingHeadDemotion by pendingHeadDemotionState
     private var nextHeadDemotionTransactionId by nextHeadDemotionTransactionIdState
 
     /**
@@ -55,6 +54,8 @@ internal class ChatListActions(
      */
     @Suppress("LongParameterList") // One field per value the old local functions captured.
     internal class Inputs(
+        val actionScope: AtomicBoolean,
+        pendingHeadDemotionState: MutableState<ChatListHeadDemotion?>,
         val context: Context,
         val resources: Resources,
         val ordinaryActiveList: Boolean,
@@ -64,7 +65,9 @@ internal class ChatListActions(
         val viewportGeneration: () -> Long,
         val pinnedIndex: (ChatListItem) -> Int?,
         val clearSelection: () -> Unit,
-    )
+    ) {
+        var pendingHeadDemotion by pendingHeadDemotionState
+    }
 
     /**
      * This composition's values. A swipe commit reads them before it suspends on the native row lookup and passes
@@ -144,7 +147,7 @@ internal class ChatListActions(
                     appState.setConversationMuted(
                         current.group.groupIdHex,
                         !muted,
-                        onCommitted = { controller.refreshChatListActionProjection(owner) },
+                        onCommitted = { controller.refreshChatListActionProjection(owner, current.group.groupIdHex) },
                         isCurrent = { controller.chatListActionIsCurrent(owner) },
                         completionIsCurrent = { controller.chatListActionSessionIsCurrent(owner) },
                     )
@@ -249,8 +252,8 @@ internal class ChatListActions(
 
 /**
  * Remembers [ChatListActions] on the owners its actions capture directly. Each of them is itself remembered by the
- * screen, keyed on the controller, account, runtime generation and list filters, so the instance changes exactly
- * when the old local functions would have captured a different owner. [inputs] is updated on every composition like
+ * screen, keyed on the controller, account and runtime generation, so the instance changes exactly when one of them
+ * does. [inputs] is updated on every composition like
  * `rememberUpdatedState`, but in a state remembered on the same keys: an instance sees the latest values while it is
  * current and keeps its last ones once a new owner replaces it, as the local functions kept the values they
  * captured. Nothing here reads [inputs] during composition.
@@ -260,29 +263,25 @@ internal class ChatListActions(
 internal fun rememberChatListActions(
     appState: WhiteNoiseAppState,
     controller: ChatsController,
-    actionScope: AtomicBoolean,
     batchScope: AtomicBoolean,
     pinFollow: ChatPinFollowOwner,
     folderHandoff: ChatFolderHandoffState,
-    pendingHeadDemotion: MutableState<ChatListHeadDemotion?>,
     inputs: ChatListActions.Inputs,
 ): ChatListActions {
     // Screen lifetime, as before: transaction ids keep increasing across accounts and filters.
     val nextHeadDemotionTransactionId = remember { mutableLongStateOf(0L) }
     val latest =
-        remember(appState, controller, actionScope, batchScope, pinFollow, folderHandoff, pendingHeadDemotion) {
+        remember(appState, controller, batchScope, pinFollow, folderHandoff) {
             mutableStateOf(inputs)
         }
     latest.value = inputs
-    return remember(appState, controller, actionScope, batchScope, pinFollow, folderHandoff, pendingHeadDemotion) {
+    return remember(appState, controller, batchScope, pinFollow, folderHandoff) {
         ChatListActions(
             appState = appState,
             controller = controller,
-            actionScope = actionScope,
             batchScope = batchScope,
             pinFollow = pinFollow,
             folderHandoff = folderHandoff,
-            pendingHeadDemotionState = pendingHeadDemotion,
             nextHeadDemotionTransactionIdState = nextHeadDemotionTransactionId,
             latest = latest,
         )

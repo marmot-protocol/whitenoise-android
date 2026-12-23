@@ -34,8 +34,18 @@
         "anchor": "fun ConversationTopBar(",
         "test_ids": [
           "CON-001",
+          "NTF-038",
           "PRO-006",
+          "SEC-025",
           "SET-058"
+        ]
+      },
+      {
+        "surface": "rememberConversationPeerKeyWarning",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTopBar.kt",
+        "anchor": "fun rememberConversationPeerKeyWarning(",
+        "test_ids": [
+          "SEC-025"
         ]
       },
       {
@@ -60,14 +70,6 @@
         "anchor": "R.string.explanation_conversation_header_details",
         "test_ids": [
           "CON-049"
-        ]
-      },
-      {
-        "surface": "ConversationHeaderWarnings",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTopBar.kt",
-        "anchor": "fun ConversationHeaderWarnings(",
-        "test_ids": [
-          "SEC-025"
         ]
       }
     ],

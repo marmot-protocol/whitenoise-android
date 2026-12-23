@@ -275,6 +275,7 @@ private const val KEY_EXPIRES_AT = "expiresAtSeconds"
 private const val KEY_ATTACHMENTS = "attachments"
 private const val KEY_ATTACHMENT_INDEX = "attachmentIndex"
 private const val KEY_REFERENCE = "reference"
+private const val KEY_NATIVE_SOURCE_MESSAGE = "nativeSourceMessageIdHex"
 private const val KEY_LOCATORS = "locators"
 private const val KEY_LOCATOR_KIND = "kind"
 private const val KEY_LOCATOR_VALUE = "value"
@@ -282,6 +283,7 @@ private const val KEY_CIPHERTEXT_SHA256 = "ciphertextSha256"
 private const val KEY_PLAINTEXT_SHA256 = "plaintextSha256"
 private const val KEY_NONCE_HEX = "nonceHex"
 private const val KEY_FILE_NAME = "fileName"
+private const val KEY_DISPLAY_NAME = "displayName"
 private const val KEY_MEDIA_TYPE = "mediaType"
 private const val KEY_MEDIA_VERSION = "mediaVersion"
 private const val KEY_SOURCE_EPOCH = "sourceEpoch"
@@ -360,7 +362,11 @@ private fun encodePayload(payload: ForwardMessagePayload): JSONObject =
                         payload.attachments.map { attachment ->
                             JSONObject()
                                 .put(KEY_ATTACHMENT_INDEX, attachment.attachmentIndex)
-                                .put(KEY_REFERENCE, encodeReference(attachment.reference))
+                                .put(KEY_REFERENCE, attachment.reference?.let(::encodeReference) ?: JSONObject.NULL)
+                                .put(
+                                    KEY_NATIVE_SOURCE_MESSAGE,
+                                    attachment.nativeSourceMessageIdHex ?: JSONObject.NULL,
+                                )
                         },
                     ),
                 )
@@ -387,7 +393,13 @@ private fun decodePayload(json: JSONObject): ForwardMessagePayload =
                         val attachment = attachments.getJSONObject(index)
                         ForwardAttachmentSource(
                             attachmentIndex = attachment.getInt(KEY_ATTACHMENT_INDEX),
-                            reference = decodeReference(attachment.getJSONObject(KEY_REFERENCE)),
+                            reference =
+                                if (attachment.isNull(KEY_REFERENCE)) {
+                                    null
+                                } else {
+                                    decodeReference(attachment.getJSONObject(KEY_REFERENCE))
+                                },
+                            nativeSourceMessageIdHex = attachment.optNullableString(KEY_NATIVE_SOURCE_MESSAGE),
                         )
                     },
             )
@@ -411,6 +423,7 @@ private fun encodeReference(reference: MediaAttachmentReferenceFfi): JSONObject 
         .put(KEY_PLAINTEXT_SHA256, reference.plaintextSha256)
         .put(KEY_NONCE_HEX, reference.nonceHex)
         .put(KEY_FILE_NAME, reference.fileName)
+        .put(KEY_DISPLAY_NAME, reference.displayName)
         .put(KEY_MEDIA_TYPE, reference.mediaType)
         .put(KEY_MEDIA_VERSION, reference.version.name)
         .put(KEY_SOURCE_EPOCH, reference.sourceEpoch.toString())
@@ -436,6 +449,7 @@ private fun decodeReference(json: JSONObject): MediaAttachmentReferenceFfi {
         plaintextSha256 = json.getString(KEY_PLAINTEXT_SHA256),
         nonceHex = json.getString(KEY_NONCE_HEX),
         fileName = json.getString(KEY_FILE_NAME),
+        displayName = json.optString(KEY_DISPLAY_NAME, ""),
         mediaType = json.getString(KEY_MEDIA_TYPE),
         version = EncryptedMediaVersionFfi.valueOf(json.getString(KEY_MEDIA_VERSION)),
         sourceEpoch = json.getString(KEY_SOURCE_EPOCH).toULong(),

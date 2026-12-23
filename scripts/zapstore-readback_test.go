@@ -5,13 +5,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"github.com/coder/websocket"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
 	"github.com/nbd-wtf/go-nostr"
 )
 
@@ -148,7 +149,7 @@ func TestRelayMustFinishWithEOSE(t *testing.T) {
 	}
 }
 
-func TestBlobRequiresExactSizeHashAndNoRedirect(t *testing.T) {
+func TestBlobRequiresExactSizeHashAndRejectsUnapprovedRedirect(t *testing.T) {
 	data := []byte("reviewed bytes")
 	hash := sha256.Sum256(data)
 	expected := hex.EncodeToString(hash[:])
@@ -167,9 +168,69 @@ func TestBlobRequiresExactSizeHashAndNoRedirect(t *testing.T) {
 				}
 			}))
 			defer server.Close()
-			err := checkBlob(server.URL, expected, int64(len(data)))
+			err := checkBlob(http.DefaultTransport, server.URL, expected, int64(len(data)))
 			if (err == nil) != (mode == "match") {
 				t.Fatalf("blob %s: %v", mode, err)
+			}
+		})
+	}
+}
+
+type blobTransport func(*http.Request) *http.Response
+
+func (f blobTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req), nil
+}
+
+func TestBlobRedirectIsBoundToReviewedAPK(t *testing.T) {
+	const data = "reviewed bytes"
+	digest := sha256.Sum256([]byte(data))
+	hash := hex.EncodeToString(digest[:])
+	legacy := "https://cdn.zapstore.dev/" + hash
+	source := legacy + ".apk"
+	target := "https://zsapk.b-cdn.net/blobs/" + hash + ".apk"
+	redirect := func(status int, locations ...string) *http.Response {
+		return &http.Response{StatusCode: status, Header: http.Header{"Location": locations}, Body: http.NoBody}
+	}
+	download := func(body string) *http.Response {
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}
+	}
+	for _, tc := range []struct {
+		name, from    string
+		first, second *http.Response // nil second means the target must never be contacted.
+		ok            bool
+	}{
+		{"v2", source, redirect(307, target), download(data), true},
+		{"legacy", legacy, redirect(307, target), download(data), true},
+		{"other origin", "https://other.example/" + hash, redirect(307, target), nil, false},
+		{"wrong status", source, redirect(302, target), nil, false},
+		{"other host", source, redirect(307, strings.Replace(target, ".net/", ".net.example/", 1)), nil, false},
+		{"insecure", source, redirect(307, strings.Replace(target, "https:", "http:", 1)), nil, false},
+		{"wrong hash", source, redirect(307, strings.Replace(target, hash, strings.Repeat("a", 64), 1)), nil, false},
+		{"query", source, redirect(307, target+"?extra"), nil, false},
+		{"fragment", source, redirect(307, target+"#fragment"), nil, false},
+		{"credentials", source, redirect(307, strings.Replace(target, "://", "://user@", 1)), nil, false},
+		{"other path", source, redirect(307, strings.Replace(target, "/blobs/", "/", 1)), nil, false},
+		{"ambiguous", source, redirect(307, target, "https://other.example"), nil, false},
+		{"another hop", source, redirect(307, target), redirect(307, target), false},
+		{"corrupt", source, redirect(307, target), download(strings.Repeat("x", len(data))), false},
+		{"oversize", source, redirect(307, target), download(data + "x"), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			requests := 0
+			transport := blobTransport(func(req *http.Request) *http.Response {
+				requests++
+				if requests == 1 && req.URL.String() == tc.from {
+					return tc.first
+				}
+				if requests != 2 || tc.second == nil || req.URL.String() != target {
+					t.Fatalf("unexpected request %d to %s", requests, req.URL)
+				}
+				return tc.second
+			})
+			err := checkBlob(transport, tc.from, hash, int64(len(data)))
+			if (err == nil) != tc.ok || (requests == 2) != (tc.second != nil) {
+				t.Fatalf("got %d requests, error %v", requests, err)
 			}
 		})
 	}

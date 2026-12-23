@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.DeviceLinkPromptStateFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.DeviceLinkActivityController
 import dev.ipf.whitenoise.android.state.DeviceLinkCommand
 import dev.ipf.whitenoise.android.state.DeviceLinkController
 import dev.ipf.whitenoise.android.state.LinkedDeviceRosterState
@@ -23,6 +24,7 @@ import dev.ipf.whitenoise.android.state.LinkedDeviceRow
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.cancel
 import dev.ipf.whitenoise.android.state.confirmMatch
+import dev.ipf.whitenoise.android.state.deviceLinkActivityView
 import dev.ipf.whitenoise.android.state.dismissMoveSibling
 import dev.ipf.whitenoise.android.state.signInsMarkedMine
 import dev.ipf.whitenoise.android.state.withChatProgress
@@ -78,6 +80,7 @@ private fun LinkedDevicesPages(
     val scope = rememberCoroutineScope()
     val key = controller.accountRef to appState.runtimeGeneration
     val auth = rememberLinkedDevicesAuth(appState, controller, key)
+    val activity = rememberDeviceLinkActivity(appState, controller.accountRef)
     var linking by rememberSaveable(key) { mutableStateOf(false) }
     var deviceSlot by rememberSaveable(key) { mutableStateOf<String?>(null) }
     var reviewingSlot by rememberSaveable(key) { mutableStateOf<String?>(null) }
@@ -87,8 +90,8 @@ private fun LinkedDevicesPages(
     val stepFailureMessage = rememberLinkFailureMessage(controller)
     DeviceLinkFailureEffect(appState, controller)
     DeviceLinkOfferSettled(appState, controller)
-    DeviceManagementFailureEffect(appState, management)
     val roster = controller.roster
+    DeviceManagementFailureEffect(appState, management, roster.roster)
     val progress = controller.link?.chatProgress.orEmpty()
     val visibleRoster = remember(roster, progress) { roster.copy(roster = roster.roster?.withChatProgress(progress)) }
     val openDevice = deviceSlot?.let { visibleRoster.roster?.device(it) }
@@ -118,7 +121,7 @@ private fun LinkedDevicesPages(
                         repairing = page.repairing
                     },
                 onShowChatSyncInfo = chatSyncInfoEntry(management.devices.closedChats?.size) { showClosed = true },
-                health = linkedDevicesHealthWithMissed(appState, controller, management),
+                health = linkedDevicesHealthWithMissed(appState, controller, management, activity),
             )
     }
     val onRepaired: () -> Unit = {
@@ -133,19 +136,20 @@ private fun LinkedDevicesPages(
     }
 }
 
-/** Combines roster health with missed incoming link attempts recorded for the active account. */
+/** Reads Compose-backed missed history during composition so live timeouts immediately deduplicate activity. */
 private fun linkedDevicesHealthWithMissed(
     appState: WhiteNoiseAppState,
     controller: DeviceLinkController,
     management: DeviceManagement,
-): LinkedDevicesHealth =
-    linkedDevicesHealth(controller, management, appState.signInsMarkedMine(controller.accountRef))
-        .copy(
-            missedLinks =
-                appState.deviceLinkRequests.attempts
-                    ?.missed(controller.accountRef)
-                    .orEmpty(),
-        )
+    activity: DeviceLinkActivityController,
+): LinkedDevicesHealth {
+    val missed =
+        appState.deviceLinkRequests.attempts
+            ?.missed(controller.accountRef)
+            .orEmpty()
+    return linkedDevicesHealth(controller, management, appState.signInsMarkedMine(controller.accountRef))
+        .copy(missedLinks = missed, linkActivity = deviceLinkActivityView(activity.attempts, missed))
+}
 
 /**
  * False while the screen's first reads are still expected within a moment. It holds the roster, the linking actions

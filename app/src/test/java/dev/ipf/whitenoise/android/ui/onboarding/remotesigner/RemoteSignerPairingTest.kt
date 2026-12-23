@@ -40,8 +40,11 @@ class RemoteSignerPairingTest {
             // A link already entered in the key field goes straight to the review.
             flow.choose(RemoteSignerMethod.BunkerLink, "  $BUNKER  ")
             runCurrent()
-            assertEquals(BUNKER, JSONObject(host.configs.single()).getString("uri"))
+            val config = JSONObject(host.configs.single())
+            assertEquals(BUNKER, config.getString("uri"))
+            assertEquals("White Noise", config.getString("name"))
             val review = flow.step as RemoteSignerStep.Review
+            assertEquals(2u, review.permissions.version)
             assertEquals(mdkRemoteSignerGrants, review.permissions.grants)
             assertEquals(0, session.connects)
             assertNull("nothing is approved before the user confirms", session.approved)
@@ -71,6 +74,7 @@ class RemoteSignerPairingTest {
             flow.choose(RemoteSignerMethod.ConnectionCode)
             runCurrent()
             val config = JSONObject(host.configs.single())
+            assertEquals("White Noise", config.getString("name"))
             val relays = config.getJSONArray("relays")
             assertEquals(remoteSignerOfferRelays, List(relays.length()) { relays.getString(it) })
             assertTrue(flow.step is RemoteSignerStep.Review)
@@ -84,7 +88,89 @@ class RemoteSignerPairingTest {
             assertEquals("the prepared offer is used, not requested again", 1, session.offers)
             session.connectReply.complete(ACCOUNT)
             runCurrent()
+            val confirmation = flow.step as RemoteSignerStep.ConfirmAccount
+            assertEquals("npub1$ACCOUNT", confirmation.publicKey)
+            assertTrue("no account is added before the person confirms it", host.finished.isEmpty())
+            confirmation.confirm()
+            runCurrent()
             assertEquals(RemoteSignerStep.Done, flow.step)
+            assertEquals(ACCOUNT, host.finished.single().second)
+            assertTrue(host.spentLinks.isEmpty())
+        }
+
+    /** Going back at the confirmation, even right after confirming, ends the session and saves no account. */
+    @Test fun leavingTheConfirmationSavesNoAccount() =
+        runTest {
+            for (confirmsFirst in listOf(false, true)) {
+                val session = FakeRemoteSignerSession()
+                val host = FakeRemoteSignerHost(session)
+                val flow = pairing(host)
+                connectWithCode(flow, session)
+                val confirmation = flow.step as RemoteSignerStep.ConfirmAccount
+                if (confirmsFirst) confirmation.confirm()
+                assertTrue(flow.back())
+                confirmation.confirm()
+                runCurrent()
+                assertEquals(RemoteSignerStep.Choose, flow.step)
+                assertTrue(session.cancelled)
+                assertTrue(host.finished.isEmpty())
+            }
+        }
+
+    /** Without a key to compare, the flow asks to try again instead of confirming or saving an account. */
+    @Test fun aKeyThatCannotBeShownIsNeverConfirmed() =
+        runTest {
+            val session = FakeRemoteSignerSession()
+            val host = FakeRemoteSignerHost(session).apply { publicKeyError = IllegalStateException("closed") }
+            val flow = pairing(host)
+            connectWithCode(flow, session)
+            assertEquals(RemoteSignerStep.Failed(RemoteSignerFailure.SignInFailed), flow.step)
+            assertTrue(host.finished.isEmpty())
+            flow.dispose()
+            assertTrue(session.cancelled)
+        }
+
+    /** Pairing an existing account again by code confirms the same details, and another account is still refused. */
+    @Test fun repairByCodeConfirmsItsAccountAndRefusesAnother() =
+        runTest {
+            val session = FakeRemoteSignerSession()
+            val host = FakeRemoteSignerHost(session)
+            val flow = pairing(host, expected = ACCOUNT)
+            connectWithCode(flow, session)
+            assertEquals("npub1$ACCOUNT", (flow.step as RemoteSignerStep.ConfirmAccount).publicKey)
+
+            val otherSession = FakeRemoteSignerSession()
+            val otherHost = FakeRemoteSignerHost(otherSession)
+            val other = pairing(otherHost, expected = "ffff")
+            connectWithCode(other, otherSession)
+            assertEquals(RemoteSignerStep.Failed(RemoteSignerFailure.WrongAccount), other.step)
+            assertTrue(host.finished.isEmpty() && otherHost.finished.isEmpty())
+        }
+
+    /** The relays shown are the hosts in the code, each once, without credentials or paths. */
+    @Test fun theRelaysOfACodeAreShownByHost() =
+        runTest {
+            val relays = listOf("wss://relay.example/a", "wss://user:pw@Relay.Example/b", "wss://two.example")
+            val flow = RemoteSignerPairing(FakeRemoteSignerHost(FakeRemoteSignerSession()), this, offerRelays = relays)
+            assertEquals(listOf("relay.example", "two.example"), flow.offerRelayHosts)
+        }
+
+    /** An offline session failure leaves an unspent invitation available for a fresh permission review. */
+    @Test fun unavailableSessionDoesNotRejectOrSpendTheBunkerLink() =
+        runTest {
+            val session = FakeRemoteSignerSession()
+            val host = FakeRemoteSignerHost(session).apply { failNextSession = true }
+            val flow = pairing(host)
+            flow.choose(RemoteSignerMethod.BunkerLink, BUNKER)
+            runCurrent()
+            assertEquals(RemoteSignerStep.Failed(RemoteSignerFailure.SignInFailed), flow.step)
+            assertNull(flow.linkErrorRes)
+            flow.retry()
+            runCurrent()
+            assertEquals(RemoteSignerMethod.BunkerLink, (flow.step as RemoteSignerStep.Review).method)
+            assertEquals(BUNKER, JSONObject(host.configs.last()).getString("uri"))
+            assertNull(session.approved)
+            assertEquals(0, session.connects)
             assertTrue(host.spentLinks.isEmpty())
         }
 
@@ -339,7 +425,7 @@ class RemoteSignerPairingTest {
             val flow = pairing(host)
             flow.choose(RemoteSignerMethod.ConnectionCode)
             runCurrent()
-            assertEquals(RemoteSignerStep.Failed(RemoteSignerFailure.Unreachable), flow.step)
+            assertEquals(RemoteSignerStep.Failed(RemoteSignerFailure.SignInFailed), flow.step)
             flow.retry()
             runCurrent()
             assertTrue(flow.step is RemoteSignerStep.Review)
@@ -360,6 +446,19 @@ class RemoteSignerPairingTest {
             assertEquals(RemoteSignerStep.Connecting, flow.step)
             assertTrue("nothing was acknowledged", session.completedAuth.isEmpty())
         }
+
+    /** Pairs by connection code until the signer answered for [ACCOUNT]. */
+    private fun TestScope.connectWithCode(
+        flow: RemoteSignerPairing,
+        session: FakeRemoteSignerSession,
+    ) {
+        flow.choose(RemoteSignerMethod.ConnectionCode)
+        runCurrent()
+        flow.approve()
+        session.offerReply.complete("nostrconnect://client")
+        session.connectReply.complete(ACCOUNT)
+        runCurrent()
+    }
 
     private fun approvalStatus(url: String) = Nip46StatusFfi(Nip46StateFfi.APPROVAL, null, url, "req-1", 1u)
 

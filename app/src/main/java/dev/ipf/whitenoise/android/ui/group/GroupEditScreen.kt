@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
@@ -41,7 +40,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import dev.ipf.marmotkit.AppGroupRecordFfi
@@ -57,7 +55,9 @@ import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.state.ScopedGroupImageMutation
 import dev.ipf.whitenoise.android.state.StalenessGuard
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.openGroupEdit
 import dev.ipf.whitenoise.android.state.presentFailure
+import dev.ipf.whitenoise.android.state.saveGroupEdit
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.IMAGE_DOCUMENT_MIME_TYPES
 import dev.ipf.whitenoise.android.ui.common.IdentityHeader
@@ -93,12 +93,11 @@ internal fun safeAvatarUploadUrl(url: String): String =
     ProfileSanitizer.androidOwnedHttpsImageUrl(url)
         ?: error("unsafe upload URL")
 
-/** The name field accepts emoji only for an admin while no save or mutation runs. */
+/** The name field accepts emoji only for an admin while no group change runs. */
 internal fun groupNameEmojiEditable(
     canEdit: Boolean,
-    saving: Boolean,
     mutationInFlight: Boolean,
-): Boolean = canEdit && !saving && !mutationInFlight
+): Boolean = canEdit && !mutationInFlight
 
 /** Edit Group: photo with its sources, name and description, Save in the bottom bar. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -136,26 +135,14 @@ internal fun GroupEditScreen(
             val available = !appState.signOutInProgress && !appState.wipeInProgress
             return imageOwner.isCurrent(imageOwnerEpoch) && ownsController && ownsSession && available
         }
-        // Key only on the group id, not on name/description: the group-state
-        // subscription can converge a backend update (another admin's edit, a
-        // kind-1210 row) while this screen is open, and re-keying on those values
-        // would re-init the fields and discard the user's in-progress edit. State
-        // resets only when navigating to a different group. (CodeRabbit, #512.)
-        val name =
-            rememberSaveable(controller.group.groupIdHex, saver = TextFieldState.Saver) {
-                TextFieldState(controller.group.name, initialSelection = TextRange.Zero)
-            }
-        val description = remember(controller.group.groupIdHex) { TextFieldState(controller.group.description) }
-        // The values the editor opened with: a field the user left alone is not sent, even when
-        // another admin changes it while the editor is open (#3704).
-        val openedName = rememberSaveable(controller.group.groupIdHex) { controller.group.name }
-        val openedDescription = rememberSaveable(controller.group.groupIdHex) { controller.group.description }
+        val draft = remember(controller) { controller.openGroupEdit() }
+        val name = draft.name
+        val description = draft.description
         var showEmojiPicker by rememberSaveable(controller.group.groupIdHex) { mutableStateOf(false) }
         val nameEmojiAnchor = rememberEmojiSheetFieldAnchor()
         var showImageSearch by remember { mutableStateOf(false) }
         var showGroupEmojiImagePicker by remember { mutableStateOf(false) }
         var avatarViewerOpen by remember { mutableStateOf(false) }
-        var saving by remember { mutableStateOf(false) }
         var imageSaving by remember(imageOwner) { mutableStateOf(false) }
         val sheetBusy by rememberUpdatedState(imageSaving || controller.mutationInFlight)
         val searchState =
@@ -198,7 +185,6 @@ internal fun GroupEditScreen(
         val nameEditable =
             groupNameEmojiEditable(
                 canEdit = canEdit,
-                saving = saving,
                 mutationInFlight = controller.mutationInFlight,
             )
         val groupAvatar = rememberConversationGroupAvatar(appState, controller)
@@ -213,8 +199,7 @@ internal fun GroupEditScreen(
                 description.text.toString() != controller.group.description
         // A photo being prepared or uploaded holds Save too, so a save cannot close the editor under it.
         val saveEnabled =
-            !saving &&
-                !imageSaving &&
+            !imageSaving &&
                 !controller.mutationInFlight &&
                 detailsChanged
 
@@ -222,24 +207,11 @@ internal fun GroupEditScreen(
             if (!nameEditable) showEmojiPicker = false
         }
 
+        /** Hands the text over and closes at once; the group shows it while MDK works. */
         fun saveGroupProfile() {
             if (!saveEnabled) return
-            saving = true
-            controller.clearLastMutationError()
-            appState.launchMutation {
-                try {
-                    val saved =
-                        controller.updateGroupProfile(
-                            name.text.toString(),
-                            description.text.toString(),
-                            openedName,
-                            openedDescription,
-                        )
-                    if (saved) onBack()
-                } finally {
-                    saving = false
-                }
-            }
+            controller.saveGroupEdit(draft)
+            onBack()
         }
 
         /** Runs one group image mutation with shared busy gating, failure capture, and sheet dismissal. */
@@ -517,7 +489,6 @@ internal fun GroupEditScreen(
             },
         )
 
-        val saveLabel = stringResource(if (saving) R.string.saving_group else R.string.save_group)
         GroupEditScaffold(
             onBack = {
                 cropRecovery.settled()
@@ -530,10 +501,8 @@ internal fun GroupEditScreen(
                             onClick = { saveGroupProfile() },
                             enabled = saveEnabled,
                             modifier = Modifier.fillMaxWidth(),
-                            loading = saving,
-                            loadingLabel = saveLabel,
                         ) {
-                            Text(saveLabel)
+                            Text(stringResource(R.string.save_group))
                         }
                     }
                 }

@@ -218,7 +218,7 @@ private fun copyPerformanceLogs(clipboard: ClipboardCopier) {
 
 /** Presents real diagnostic events in the prototype's card, split by [AppDivider]; operational data stays in Health. */
 @Composable
-@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
+@Suppress("LongMethod")
 internal fun DiagnosticsContent(
     state: DiagnosticsState,
     entries: List<DiagnosticLogEntry>,
@@ -365,7 +365,6 @@ internal fun DiagnosticsContent(
 
 /** Reports the actual subscription state without a perpetual UI animation or simulated connectivity. */
 @Composable
-@Suppress("FunctionNaming")
 private fun DiagnosticsStreamIndicator(status: DiagnosticsStreamStatus) {
     Row(
         modifier = Modifier.testTag("diagnostics.stream"),
@@ -395,7 +394,7 @@ private fun DiagnosticsStreamIndicator(status: DiagnosticsStreamStatus) {
 /** Keeps refresh, all native counters, runtime identity and opt-in logging reachable in one scrollable sheet. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 private fun DiagnosticsHealthSheet(
     state: DiagnosticsState,
     onDismiss: () -> Unit,
@@ -481,7 +480,6 @@ private fun DiagnosticsHealthSheet(
 
 /** Retains the caller-owned logging switch, bounded-session status and privacy explanation. */
 @Composable
-@Suppress("FunctionNaming")
 private fun PerformanceDiagnosticsGroup(
     status: PerformanceDiagnosticStatus,
     onEnabledChange: (Boolean) -> Unit,
@@ -542,7 +540,7 @@ private fun diagnosticValueLabel(key: DiagnosticValueKey): String =
     )
 
 @Composable
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 internal fun DiagnosticRow(
     label: String,
     value: String,

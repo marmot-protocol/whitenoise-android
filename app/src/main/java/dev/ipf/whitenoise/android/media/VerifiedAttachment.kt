@@ -33,6 +33,21 @@ internal val AttachmentVerificationFfi.verifiedMime: String
             AttachmentKindFfi.EXECUTABLE, AttachmentKindFfi.UNKNOWN -> "application/octet-stream"
         }
 
+/** MDK's MP4 kind names the container. A matching audio declaration (a recorded voice note) holds only audio. */
+private val AttachmentVerificationFfi.audioOnlyMp4: Boolean
+    get() =
+        kind == AttachmentKindFfi.MP4 &&
+            declaredMatch == AttachmentDeclaredMatchFfi.MATCHES &&
+            declaredMediaType.substringBefore('/').trim().equals("audio", ignoreCase = true)
+
+/** MIME for verified bytes that leave by forward, save or share. Audio-only MP4 must not arrive as a video. */
+internal val AttachmentVerificationFfi.exportMime: String
+    get() = if (audioOnlyMp4) "audio/mp4" else verifiedMime
+
+/** MDK names MP4 bytes `.mp4`. Audio-only MP4 takes `.m4a`, so the name agrees with [exportMime]. */
+internal val AttachmentVerificationFfi.exportFileName: String
+    get() = if (audioOnlyMp4) "${fileName.substringBeforeLast('.')}.m4a" else fileName
+
 /**
  * MDK keeps document extensions on ZIP-based formats. Only its final name and DOCUMENT verdict can select
  * a viewer MIME. An archive or macro-capable document must never inherit a document handler.
@@ -58,12 +73,17 @@ internal val AttachmentVerificationFfi.opaqueFile: Boolean
             declaredMatch == AttachmentDeclaredMatchFfi.UNRECOGNIZED &&
             openClass == AttachmentOpenClassFfi.DOCUMENT
 
-/** Even a matching generic declaration says nothing about which decoder may consume these bytes. */
+/**
+ * Even a matching generic declaration says nothing about which decoder may consume these bytes. MDK's MP4 kind
+ * names the container, so audio-only MP4 (a recorded voice note) may also reach an audio player.
+ */
 internal fun AttachmentVerificationFfi.permitsPreview(mediaType: String): Boolean {
     if (declaredMatch != AttachmentDeclaredMatchFfi.MATCHES) return false
     val type = mediaType.substringBefore(';').trim().lowercase()
+    val family = type.substringBefore('/')
     return when (openClass) {
-        AttachmentOpenClassFfi.MEDIA -> verifiedMime.substringBefore('/') == type.substringBefore('/')
+        AttachmentOpenClassFfi.MEDIA ->
+            verifiedMime.substringBefore('/') == family || (kind == AttachmentKindFfi.MP4 && family == "audio")
         AttachmentOpenClassFfi.DOCUMENT ->
             when (kind) {
                 AttachmentKindFfi.PDF -> type == "application/pdf"
@@ -88,6 +108,28 @@ internal fun AttachmentVerificationFfi.requireForwardable() {
     if (refused || (declaredMatch != AttachmentDeclaredMatchFfi.MATCHES && !opaqueFile)) {
         throw UnverifiedForwardException()
     }
+}
+
+/**
+ * Whether a local-only retained slot may be forwarded using only MDK's verified MIME and sanitized name.
+ *
+ * When a retained slot's wire descriptor could not be parsed (e.g. a legacy locator-less `imeta` tag), MDK's
+ * `HandoffSource` leaves `declaredMediaType` empty and sets `declaredMatch = UNRECOGNIZED`. Safe sniffed
+ * bodies are allowed while executables, runnable extensions, and declared-type mismatches stay refused.
+ */
+internal fun AttachmentVerificationFfi.canForwardLocalOnly(): Boolean {
+    val refused = openClass == AttachmentOpenClassFfi.RUNS_CODE || kind == AttachmentKindFfi.EXECUTABLE
+    return !refused &&
+        (
+            declaredMatch == AttachmentDeclaredMatchFfi.MATCHES ||
+                opaqueFile ||
+                (declaredMatch == AttachmentDeclaredMatchFfi.UNRECOGNIZED && declaredMediaType.isEmpty())
+        )
+}
+
+/** Enforces [canForwardLocalOnly] before materializing a local-only retained slot without a remote descriptor. */
+internal fun AttachmentVerificationFfi.requireForwardableLocalOnly() {
+    if (!canForwardLocalOnly()) throw UnverifiedForwardException()
 }
 
 /** A verification refusal is final. It must not trigger another network download. */

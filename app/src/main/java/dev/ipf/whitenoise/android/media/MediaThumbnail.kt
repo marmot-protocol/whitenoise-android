@@ -4,13 +4,31 @@ import android.graphics.Bitmap
 import kotlin.math.ceil
 import kotlin.math.max
 
-/** Pixels together with the decode ceiling that produced them, including naturally small source images. */
+/**
+ * Pixels together with their decode ceiling, optional video duration, and whether their file is animated. [animated]
+ * is null until a decode of the file has said so, because a still of a moving picture must never pass for the whole.
+ */
 internal data class MediaThumbnail(
     val bitmap: Bitmap,
     val maxEdgePx: Int,
+    val durationMs: Long = 0L,
+    val animated: Boolean? = null,
 ) {
     /** A small original can satisfy its requested ceiling without being upscaled to that ceiling. */
     fun satisfies(requestedMaxEdgePx: Int): Boolean = maxEdgePx >= requestedMaxEdgePx
+}
+
+/** Returns the replacement [MediaThumbnail] for an update, or null when the existing entry already dominates. */
+internal fun MediaThumbnail?.mergeThumbnailUpdate(
+    bitmap: Bitmap,
+    maxEdgePx: Int,
+    durationMs: Long = 0L,
+    animated: Boolean? = null,
+): MediaThumbnail? {
+    val effectiveDuration = if (durationMs > 0L) durationMs else this?.durationMs ?: 0L
+    val update = MediaThumbnail(bitmap, maxEdgePx, effectiveDuration, animated ?: this?.animated)
+    if (this == null || this.maxEdgePx <= maxEdgePx) return update
+    return copy(durationMs = update.durationMs, animated = update.animated).takeIf { it != this }
 }
 
 private const val PIXEL_ROUNDING_TOLERANCE = 0.001

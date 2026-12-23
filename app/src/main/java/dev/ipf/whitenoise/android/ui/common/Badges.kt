@@ -72,7 +72,6 @@ internal fun UnreadCountBadge(
 }
 
 /** A manually marked-unread chat carries the same disc as a count, without a number. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun ManualUnreadDot(
     modifier: Modifier = Modifier,
@@ -91,7 +90,6 @@ internal fun ManualUnreadDot(
 }
 
 /** A pending invitation shows the plus glyph inside the same disc; its artboard carries the optical padding. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun InvitationBadge(
     modifier: Modifier = Modifier,
@@ -116,7 +114,6 @@ internal fun InvitationBadge(
 }
 
 /** The last outgoing message failed: the error symbol fills the badge's visible circle, not its artboard. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun FailedDeliveryBadge(modifier: Modifier = Modifier) {
     val diameter = chatRowBadgeDiameter()

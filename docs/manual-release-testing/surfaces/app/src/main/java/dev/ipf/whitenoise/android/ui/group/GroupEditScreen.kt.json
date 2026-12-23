@@ -161,15 +161,6 @@
         ]
       },
       {
-        "surface": "string:saving_group",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt",
-        "anchor": "R.string.saving_group",
-        "test_ids": [
-          "GRP-001",
-          "GRP-025"
-        ]
-      },
-      {
         "surface": "string:toast_couldnt_prepare_image",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt",
         "anchor": "R.string.toast_couldnt_prepare_image",
@@ -248,6 +239,14 @@
         "anchor": "R.string.avatar_preparation_interrupted",
         "test_ids": [
           "STB-001"
+        ]
+      },
+      {
+        "surface": "Edit Group keeps typed text across App Lock and Activity recreation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt",
+        "anchor": "controller.openGroupEdit()",
+        "test_ids": [
+          "SEC-029"
         ]
       }
     ]

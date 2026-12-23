@@ -90,6 +90,17 @@ internal suspend fun reopenOrDownloadVideo(
 }
 
 /**
+ * True when this tile already has locally cached encrypted bytes plus a cached poster and a positive duration, so
+ * scroll-in can render Play immediately without decrypting an ephemeral file until tapped. A poster smaller than the
+ * tile's decode size still counts: copying a whole clip only to sharpen its pre-play picture costs more than it
+ * gives, for example when a clip first seen in a small Shared media tile opens in a larger chat bubble (#5974).
+ */
+internal fun VideoTileState.canDeferCachedMaterialization(
+    localFile: File?,
+    cachedPlaintextOnEntry: Boolean,
+): Boolean = localFile == null && cachedPlaintextOnEntry && !failed && posterBitmap != null && durationMs > 0L
+
+/**
  * Runs lifecycle-gated, serialized video materialization in the foreground only, retiring any non-SingleFlight result
  * if cancellation lands before adoption.
  */
@@ -99,6 +110,7 @@ internal fun videoMaterializationEffect(
     state: VideoTileState,
     intentState: MutableState<AttachmentMaterializationIntent>,
     cachedPlaintextOnEntry: Boolean,
+    deferLocalMaterialization: Boolean = false,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -113,6 +125,7 @@ internal fun videoMaterializationEffect(
         binding.reference.ciphertextSha256,
         materializationIntent,
         cachedPlaintextOnEntry,
+        deferLocalMaterialization,
         state.reloadToken,
         lifecycleStarted,
         backgroundRetry.retryToken,
@@ -121,7 +134,7 @@ internal fun videoMaterializationEffect(
             lifecycleStarted &&
                 binding.cacheAvailability.file.value == null &&
                 materializationIntent.shouldMaterialize
-        if (!readyToLoad) return@LaunchedEffect
+        if (!readyToLoad || deferLocalMaterialization) return@LaunchedEffect
         runVideoTileMaterialization(context, binding, state, intentState, materializationIntent, backgroundRetry)
     }
 }

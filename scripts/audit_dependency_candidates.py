@@ -12,9 +12,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 if __package__:
-    from .check_dependency_inputs import validate_verification, unique_object
+    from .check_dependency_inputs import published_filename, validate_verification, unique_object
 else:
-    from check_dependency_inputs import validate_verification, unique_object
+    from check_dependency_inputs import published_filename, validate_verification, unique_object
 
 REPOSITORIES = ('https://dl.google.com/dl/android/maven2/',
                 'https://repo.maven.apache.org/maven2/', 'https://plugins.gradle.org/m2/')
@@ -81,7 +81,7 @@ def verify_one(record, output, retain, module_hashes):
     """Accept a publisher checksum or independently downloaded payload, never a mismatch."""
     coordinate, name, expected = record
     group, module, version = coordinate.split(':')
-    segments = [*group.split('.'), module, version, name]
+    segments = [*group.split('.'), module, version, published_filename(coordinate, name)]
     suffix = '/'.join(urllib.parse.quote(part, safe='-._') for part in segments)
     for repository in REPOSITORIES:
         url = repository + suffix
@@ -163,6 +163,11 @@ def runtime_identities(path):
     return result
 
 
+def is_captured_runtime(coordinate, name, runtime):
+    """Match a verification record to the capture, which lists the published filename."""
+    return (coordinate, name) in runtime or (coordinate, published_filename(coordinate, name)) in runtime
+
+
 def main():
     """Audit every candidate identity, retaining runtime payloads for attribution review."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -181,11 +186,12 @@ def main():
     previous = json.loads(manifest.read_text()) if manifest.is_file() else []
     known = {(r['coordinate'], r['name'], r['sha256']): r for r in previous}
     records = [r for r in records if r not in known or
-               ((r[0], r[1]) in retained and (not (arguments.output / 'downloads' / r[2]).is_file() or
+               (is_captured_runtime(r[0], r[1], retained) and (not (arguments.output / 'downloads' / r[2]).is_file() or
                 hashlib.sha256((arguments.output / 'downloads' / r[2]).read_bytes()).hexdigest() != r[2]))]
     executor = concurrent.futures.ThreadPoolExecutor(max_workers=8)
     try:
-        futures = {executor.submit(verify_one, r, arguments.output, (r[0], r[1]) in retained, module_hashes): r
+        futures = {executor.submit(verify_one, r, arguments.output, is_captured_runtime(r[0], r[1], retained),
+                                   module_hashes): r
                    for r in records}
         for future in concurrent.futures.as_completed(futures):
             result = future.result()

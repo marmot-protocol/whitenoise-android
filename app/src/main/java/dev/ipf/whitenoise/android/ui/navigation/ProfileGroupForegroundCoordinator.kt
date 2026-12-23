@@ -31,6 +31,7 @@ internal fun ProfileGroupForegroundCoordinator(
     onGroupCreateFlowSuperseded: () -> Unit = {},
     onDismissProfile: () -> Unit,
     onClosePicker: () -> Unit,
+    onReturnToChats: () -> Unit = onDismissProfile,
     content: @Composable () -> Unit,
 ) {
     val foregroundState = profileGroupForegroundState
@@ -81,6 +82,7 @@ internal fun ProfileGroupForegroundCoordinator(
                     foregroundState.open(candidate)
                 },
                 onDismiss = onDismissProfile,
+                onReturnToChats = onReturnToChats,
                 adminController = conversationController,
                 securePolicy = profileSecurePolicy,
                 openGroupsInCommon = appState.pendingProfileGroupsInCommon,

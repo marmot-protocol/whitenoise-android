@@ -203,7 +203,7 @@ class ConversationNonDragScrollIntentCoverageTest {
         assertTrue(started.contains("viewportRestorationOwner.onReaderGestureStarted("))
         val owner = appModuleSource("$CONVERSATION_SOURCE_DIR/ConversationViewportRestorationOwner.kt")
         assertTrue(owner.functionBody("onReaderGestureStarted").contains("coordinator.onUserGestureStarted("))
-        assertTrue(started.contains("controller.onOlderPagingGestureStarted()"))
+        assertTrue(started.contains("controller.onPagingGestureStarted()"))
     }
 
     @Test

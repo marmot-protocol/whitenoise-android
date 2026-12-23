@@ -1,0 +1,11 @@
+# AppPerformanceHotPathCoverageTest
+
+[Test](../../app/src/test/java/dev/ipf/whitenoise/android/AppPerformanceHotPathCoverageTest.kt)
+
+## Invariant
+
+Hot-path UI and state primitives keep recomposition, layout, allocation, and locking bounded: scrolling retained group avatar pins never recomposes stable visible rows; `profilePresentation` subscribes per account rather than globally; `ChatsScreen` preserves its `LazyColumn` across folder/search switches and `nativeFolderMembership` skips global profile reads when no chats are departed; draftless `DraftStore` reads allocate zero empty states; `MediaSupplementEnvelope` lays out with standard `Layout` instead of `SubcomposeLayout`; idle reaction overlays, closed message action menus, attachment-free received emoji, and non-probing tiles skip per-row work; `WhiteNoiseHeaderScroll` and `conversationScrollIndicator` avoid per-pixel allocations; `ConversationScreen` scroll-anchor capture, anchor index resolution, and near-bottom checks reuse `visibleConversationTimeline` without eager full-timeline ID maps; `MainShell` and `KeyFileExport` isolate trace/lifecycle observers; `MarkdownRenderer` fast-paths colon-free text; `PersistentDisplayAvatars` uses a read/write lock so reads run alongside pack writes; and `releasePresentationMemory` trims waveform, media inventory, and emoji caches.
+
+## Owning primitive or boundary
+
+`ui/common/PreparedGroupAvatarContent.kt`, `ui/common/PreparedGroupAvatarPixels.kt`, `state/AppProfilePresentations.kt`, `state/ChatFolderMembership.kt`, `state/DraftStore.kt`, `ui/chats/ChatsScreen.kt`, `ui/chats/ChatFolderPills.kt`, `ui/chats/ChatFolderArrival.kt`, `ui/common/WhiteNoiseHeaderScroll.kt`, `ui/conversation/messages/MessageBubbleFrame.kt`, `ui/conversation/messages/MessageBubbleActionMenu.kt`, `ui/conversation/messages/ReceivedMessageEmoji.kt`, `ui/conversation/messages/BubbleContentBlocks.kt`, `ui/conversation/reactions/LocalReactionMotion.kt`, `ui/conversation/media/TileTransfer.kt`, `ui/conversation/ConversationScrollIndicatorWindow.kt`, `ui/conversation/composer/ComposerEmojiText.kt`, `ui/MarkdownRenderer.kt`, `ui/navigation/MainShell.kt`, `ui/settings/KeyFileExport.kt`, `media/PersistentDisplayAvatars.kt`, `WhiteNoiseApplication.kt`

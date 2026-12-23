@@ -20,11 +20,35 @@
         ]
       },
       {
-        "surface": "Notification action lock feedback",
+        "surface": "Notification reply and reaction App Lock feedback",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationActionReceiver.kt",
         "anchor": "R.string.notification_action_unlock_required",
         "test_ids": [
           "SEC-002",
+          "NTF-030"
+        ]
+      },
+      {
+        "surface": "Notification action feedback when the device is locked",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationActionReceiver.kt",
+        "anchor": "R.string.notification_action_device_unlock_required",
+        "test_ids": [
+          "NTF-030"
+        ]
+      },
+      {
+        "surface": "Mark read feedback when White Noise App Lock blocks the action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationActionReceiver.kt",
+        "anchor": "R.string.notification_mark_read_app_unlock_required",
+        "test_ids": [
+          "SEC-002"
+        ]
+      },
+      {
+        "surface": "Mark read dismisses only the chosen card immediately after durable enqueue",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationActionReceiver.kt",
+        "anchor": "internal fun dismissMarkReadNotification(",
+        "test_ids": [
           "NTF-030"
         ]
       },

@@ -280,7 +280,6 @@ class WarmResumeStateHolderTest {
                 chatId = GROUP_ID,
                 accountRef = ACCOUNT_REF,
                 runtimeGeneration = 4,
-                presentationKey = 0,
             ) { ConversationController(appState = state, initialGroup = selected.group) }
         processState.onTaskRemoved()
         assertNull(holder.selectedChat.value)
@@ -290,7 +289,6 @@ class WarmResumeStateHolderTest {
                 chatId = GROUP_ID,
                 accountRef = ACCOUNT_REF,
                 runtimeGeneration = 4,
-                presentationKey = 0,
             ) { ConversationController(appState = state, initialGroup = selected.group) }
         assertNotSame(retainedConversation, replacementConversation)
         holder.release()
@@ -321,16 +319,16 @@ class WarmResumeStateHolderTest {
     }
 
     /**
-     * The exact early notification route survives its target-account controller
-     * replacement, while every prior presentation owner and scroll hint resets.
+     * The exact early notification route and its matching controller and scroll snapshot survive
+     * target-account controller replacement, while prior-account controllers and scroll hints reset.
      */
     @Test fun sameRuntimeAccountReplacementRetainsOnlyThePinnedNotificationRoute() {
         val state = appState()
-        val processState = MainShellProcessState(state)
-        val holder = MainShellStateHolder(state, SavedStateHandle(), processState)
+        val holder = MainShellStateHolder(state, SavedStateHandle(), MainShellProcessState(state))
         holder.chatsController(ACCOUNT_REF, runtimeGeneration = 4)
         val snapshotController = snapshotController(state)
         val selected = snapshotController.items.single()
+        val priorController = retainConversation(holder, state, selected, ACCOUNT_REF)
         val routeContext =
             ConversationOpenContext(
                 focusMessageId = "notification-message",
@@ -342,37 +340,43 @@ class WarmResumeStateHolderTest {
         holder.openForTest(selected, routeContext)
         holder.selectedChatJustCreated.value = true
         holder.selectedChatOpenedAsDmHint.value = true
-        holder.conversationScrollSnapshots[conversationScrollKey(SECOND_ACCOUNT_REF, GROUP_ID)] =
-            ConversationScrollSnapshot(
-                firstVisibleItemIndex = 3,
-                firstVisibleItemScrollOffset = 11,
-                anchorItemId = "message:notification-message",
-                anchorMessageIdHex = "notification-message",
-            )
-        val earlyConversation =
-            holder.conversationController(
-                chatId = GROUP_ID,
-                accountRef = SECOND_ACCOUNT_REF,
-                runtimeGeneration = 4,
-                presentationKey = 0,
-            ) { ConversationController(appState = state, initialGroup = selected.group) }
+        val survivingScrollKey = conversationScrollKey(SECOND_ACCOUNT_REF, GROUP_ID)
+        val survivingScroll = ConversationScrollSnapshot(3, 11, "message:notification-message", "notification-message")
+        holder.conversationScrollSnapshots[conversationScrollKey(ACCOUNT_REF, GROUP_ID)] =
+            ConversationScrollSnapshot(1, 0, "message:prior", "prior")
+        holder.conversationScrollSnapshots[survivingScrollKey] = survivingScroll
+        val earlyConversation = retainConversation(holder, state, selected, SECOND_ACCOUNT_REF)
         holder.chatsController(SECOND_ACCOUNT_REF, runtimeGeneration = 4)
         assertSame(selected, holder.selectedChat.value)
         assertEquals(routeContext, holder.selectedChatOpenContext.value)
         assertFalse(holder.selectedChatJustCreated.value)
         assertFalse(holder.selectedChatOpenedAsDmHint.value)
-        assertTrue(holder.conversationScrollSnapshots.isEmpty())
-        val replacementConversation =
-            holder.conversationController(
-                chatId = GROUP_ID,
-                accountRef = SECOND_ACCOUNT_REF,
-                runtimeGeneration = 4,
-                presentationKey = 0,
-            ) { ConversationController(appState = state, initialGroup = selected.group) }
-        assertNotSame(earlyConversation, replacementConversation)
+        assertEquals(survivingScroll, holder.conversationScrollSnapshots[survivingScrollKey])
+        assertNull(holder.conversationScrollSnapshots[conversationScrollKey(ACCOUNT_REF, GROUP_ID)])
+        assertSame(earlyConversation, retainConversation(holder, state, selected, SECOND_ACCOUNT_REF))
+        assertNotSame(priorController, retainConversation(holder, state, selected, ACCOUNT_REF))
         holder.release()
         snapshotController.onCleared()
     }
+
+    /** Creates or reuses a conversation controller for [accountRef] at the fixed test runtime generation. */
+    private fun retainConversation(
+        holder: MainShellStateHolder,
+        state: WhiteNoiseAppState,
+        selected: dev.ipf.whitenoise.android.state.ChatListItem,
+        accountRef: String,
+    ): ConversationController =
+        holder.conversationController(
+            chatId = GROUP_ID,
+            accountRef = accountRef,
+            runtimeGeneration = 4,
+        ) {
+            ConversationController(
+                appState = state,
+                initialGroup = selected.group,
+                accountRefOverride = accountRef.takeIf { it != state.activeAccountRef },
+            )
+        }
 
     /** An ordinary account change cannot carry a selected conversation into the target account. */
     @Test fun sameRuntimeAccountReplacementDropsAnOrdinaryRoute() {

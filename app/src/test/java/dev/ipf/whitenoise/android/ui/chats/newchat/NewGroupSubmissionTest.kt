@@ -102,7 +102,148 @@ class NewGroupSubmissionTest {
                 assertNull(options.description)
                 assertNull(options.initialImage)
                 assertEquals(0uL, options.disappearingMessageSecs)
+                assertTrue(options.initialAdmins.isEmpty())
                 "solo"
+            }
+        }
+
+    /** Initial admins default empty and emit a deduplicated, byte-identical subset of members. */
+    @Test fun nativeCreateReceivesInitialAdminsAndDefaultEmpty() =
+        runTest {
+            val memberA = "Ab".repeat(32)
+            val memberB = "cd".repeat(32)
+            val outsider = "ef".repeat(32)
+            NewGroupSubmission(
+                name = "Default Admins",
+                description = null,
+                members = listOf(memberA, memberB),
+                image = null,
+            ).createWith { _, _, options ->
+                assertEquals(emptyList<String>(), options.initialAdmins)
+                "default"
+            }
+
+            NewGroupSubmission(
+                name = "With Co-Admins",
+                description = null,
+                members = listOf(memberA, memberB),
+                image = null,
+                initialAdmins = listOf("  ${memberB.uppercase()}  ", memberA.lowercase(), memberA, outsider, "  "),
+            ).createWith { _, members, options ->
+                assertEquals(listOf(memberA, memberB), options.initialAdmins)
+                assertTrue(members.containsAll(options.initialAdmins))
+                "admins"
+            }
+        }
+
+    /** Draft mutators and submission capture normalize case/whitespace, prune removed members, and exclude creator. */
+    @Test fun captureNewGroupSubmissionPrunesRemovedNormalizesAndExcludesCreator() {
+        val creatorHex = "aa".repeat(32)
+        val adaHex = "bb".repeat(32)
+        val graceHex = "cc".repeat(32)
+        val outsiderHex = "dd".repeat(32)
+        val ada = RecipientSearch.Candidate("  ${adaHex.uppercase()}  ", "Ada", "npub1ada")
+        val grace = RecipientSearch.Candidate(graceHex, "Grace", "npub1grace")
+        val creator = RecipientSearch.Candidate(creatorHex.uppercase(), "Self", "npub1self")
+        val members = mutableListOf(creator, ada, grace)
+        val draft = NewGroupDraft(TextFieldState("Council"), activeAccountIdHex = " ${creatorHex.uppercase()} ")
+
+        draft.setInitialAdmin(members, creatorHex.uppercase(), true)
+        draft.setInitialAdmin(members, outsiderHex, true)
+        draft.setInitialAdmin(members, " ${adaHex.lowercase()} ", true)
+        draft.setInitialAdmin(members, graceHex.uppercase(), true)
+        assertEquals(setOf(adaHex, graceHex), draft.initialAdminIds)
+
+        draft.removeInitialAdmin(" ${graceHex.uppercase()} ")
+        assertEquals(setOf(adaHex), draft.initialAdminIds)
+
+        val submission = captureNewGroupSubmission(draft, members, null, 0L)
+        assertEquals(listOf(adaHex.uppercase()), submission.initialAdmins)
+        assertTrue(submission.members.containsAll(submission.initialAdmins))
+    }
+
+    /** A default group with an uploaded prepared image routes to `createGroupWithPreparedInitialImage`. */
+    @Test fun preparedUploadFastPathRunsWhenDefaultOptionsApply() =
+        runTest {
+            val draft = ImageUploadDraft(byteArrayOf(1, 2, 3), "image/png", "https://example.org/pic", "12x12", "hash")
+            val request =
+                NewGroupSubmission(
+                    name = "Launch",
+                    description = "Notes",
+                    members = listOf("a".repeat(64)),
+                    image = draft,
+                    disappearingMessageSecs = 0L,
+                    preparedImageUploadId = "upload-1",
+                )
+            var preparedCalls = 0
+            var optionCalls = 0
+            val result =
+                request.createWith(
+                    createWithPreparedImage = { name, members, description, uploadId ->
+                        preparedCalls++
+                        assertEquals("Launch", name)
+                        assertEquals(listOf("a".repeat(64)), members)
+                        assertEquals("Notes", description)
+                        assertEquals("upload-1", uploadId)
+                        "canonical-fast"
+                    },
+                    createWithOptions = { _, _, _ ->
+                        optionCalls++
+                        "canonical-inline"
+                    },
+                )
+            assertEquals("canonical-fast", result)
+            assertEquals(1, preparedCalls)
+            assertEquals(0, optionCalls)
+        }
+
+    /** Disappearing messages, explicit initial admins, or missing upload IDs fall back to founding options. */
+    @Test fun preparedUploadFallsBackWhenUnsupportedOptionsOrMissingUploadId() =
+        runTest {
+            val draft = ImageUploadDraft(byteArrayOf(4, 5, 6), "image/png", null, null, null)
+            val cases =
+                listOf(
+                    NewGroupSubmission(
+                        "Retention",
+                        null,
+                        emptyList(),
+                        draft,
+                        disappearingMessageSecs = 300L,
+                        preparedImageUploadId = "u1",
+                    ),
+                    NewGroupSubmission(
+                        "Admins",
+                        null,
+                        listOf("b".repeat(64)),
+                        draft,
+                        initialAdmins = listOf("b".repeat(64)),
+                        preparedImageUploadId = "u1",
+                    ),
+                    NewGroupSubmission("Unuploaded", null, emptyList(), draft, preparedImageUploadId = null),
+                    NewGroupSubmission("NoImage", null, emptyList(), null, preparedImageUploadId = "u1"),
+                )
+            cases.forEach { request ->
+                var preparedCalls = 0
+                var optionCalls = 0
+                val result =
+                    request.createWith(
+                        createWithPreparedImage = { _, _, _, _ ->
+                            preparedCalls++
+                            "fast"
+                        },
+                        createWithOptions = { _, _, options ->
+                            optionCalls++
+                            if (request.image != null) {
+                                assertArrayEquals(draft.plaintext, options.initialImage!!.plaintext)
+                            } else {
+                                assertNull(options.initialImage)
+                            }
+                            "inline"
+                        },
+                    )
+                assertEquals("inline", result)
+                assertEquals(0, preparedCalls)
+                assertEquals(1, optionCalls)
             }
         }
 

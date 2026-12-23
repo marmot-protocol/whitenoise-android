@@ -176,7 +176,7 @@ class CrossAccountForwardProcessRecreationTest {
         )
         val media = restored.payloads[1] as ForwardMessagePayload.Media
         assertEquals(listOf(0, 1), media.attachments.map(ForwardAttachmentSource::attachmentIndex))
-        assertEquals(listOf("first.png", "second.png"), media.attachments.map { it.reference.fileName })
+        assertEquals(listOf("first.png", "second.png"), media.attachments.map { it.reference?.fileName })
     }
 
     /** A request stored before upload branch identity existed still decodes, with no identity. */
@@ -189,8 +189,8 @@ class CrossAccountForwardProcessRecreationTest {
                 .encodeToByteArray()
         val restored = checkNotNull(decodePendingForwardRequest(legacy))
         val media = restored.payloads[1] as ForwardMessagePayload.Media
-        assertEquals(listOf("first.png", "second.png"), media.attachments.map { it.reference.fileName })
-        assertEquals(listOf(null, null), media.attachments.map { it.reference.sourceEpochIdentity })
+        assertEquals(listOf("first.png", "second.png"), media.attachments.map { it.reference?.fileName })
+        assertEquals(listOf(null, null), media.attachments.map { it.reference?.sourceEpochIdentity })
     }
 
     /** No message text, caption, or account ref appears unencrypted on disk. */

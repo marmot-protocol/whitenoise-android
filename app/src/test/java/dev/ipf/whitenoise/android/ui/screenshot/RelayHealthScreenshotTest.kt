@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.RelayHealthFaultFfi
@@ -8,8 +10,11 @@ import dev.ipf.marmotkit.RelayHealthStateFfi
 import dev.ipf.marmotkit.RelayRepairActionFfi
 import dev.ipf.marmotkit.RelayWarningKindFfi
 import dev.ipf.marmotkit.RelayWarningSeverityFfi
+import dev.ipf.whitenoise.android.state.RelayListChange
+import dev.ipf.whitenoise.android.state.RelayListKind
 import dev.ipf.whitenoise.android.ui.settings.AccountRelay
 import dev.ipf.whitenoise.android.ui.settings.AccountRelayRole
+import dev.ipf.whitenoise.android.ui.settings.RELAY_COUNT_GUIDANCE_TAG
 import dev.ipf.whitenoise.android.ui.settings.RelayDetailsScreen
 import dev.ipf.whitenoise.android.ui.settings.RelayHealthView
 import dev.ipf.whitenoise.android.ui.settings.RelaysContent
@@ -32,6 +37,14 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
 
     /** A refused inbox relay beside a working one: its warning, Remove, and each row's status, in light. */
     @Test fun warningsLight() = captureList(name = "relay_health_warnings_light.png")
+
+    /** Four displayed relays, one in both lists, with the total above and guidance below the list. */
+    @Test fun relayCountGuidanceLight() = captureCount("relay_count_guidance_light.png", ShotsLook.Light)
+
+    /** The same count and guidance right to left at twice the font size, wrapping without clipping. */
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h2000dp-mdpi")
+    fun relayCountGuidanceRtlLargeFont() = captureCount("relay_count_guidance_rtl_large_font.png", ShotsLook.LargeRtl)
 
     /** No inbox relay works: the critical warning offers Add, and the check row shows its progress. */
     @Test fun unreachableWhileChecking() =
@@ -85,6 +98,18 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
                 ),
             inbox = listOf(WORKING, BACKUP),
         )
+
+    /** The same Relay Settings as [noWarnings], with the observed changes and the existing Inbox check. */
+    @Test fun reviewChangedInbox() {
+        captureList(
+            name = "relay_health_review_changed_inbox_light.png",
+            view = RelayHealthView(health(rows = listOf(WORKING_ROW, BACKUP_ROW))),
+            inbox = listOf(WORKING, BACKUP),
+            review = listOf(RelayListChange(RelayListKind.Inbox, setOf(BACKUP), setOf(FAILING))),
+        )
+        composeRule.onNodeWithTag("relay.review.Inbox").assertIsDisplayed()
+        composeRule.onNodeWithTag("relays.restore").assertDoesNotExist()
+    }
 
     /** One healthy inbox relay: Add backup inbox relay is the primary action. */
     @Test fun oneHealthyRelay() =
@@ -183,6 +208,7 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
         name: String,
         view: RelayHealthView = DEFAULT_VIEW,
         inbox: List<String> = listOf(WORKING, FAILING),
+        review: List<RelayListChange>? = null,
     ) {
         composeRule.setScaledContent {
             RelaysContent(
@@ -191,11 +217,30 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
                 onOpenRelay = {},
                 onAdd = {},
                 onRefresh = {},
-                onPublishMissing = {},
                 onRestore = {},
                 health = view,
+                review = review,
             )
         }
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/$name")
+    }
+
+    private fun captureCount(
+        name: String,
+        look: ShotsLook,
+    ) {
+        val urls = List(4) { index -> "wss://relay-${index + 1}.example.com" }
+        composeRule.setScaledContent(look) {
+            RelaysContent(
+                state = RelaysUiState(lists = relayLists(nip65 = urls, inbox = urls.take(1))),
+                onBack = {},
+                onOpenRelay = {},
+                onAdd = {},
+                onRefresh = {},
+                onRestore = {},
+            )
+        }
+        composeRule.onNodeWithTag(RELAY_COUNT_GUIDANCE_TAG).assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name")
     }
 

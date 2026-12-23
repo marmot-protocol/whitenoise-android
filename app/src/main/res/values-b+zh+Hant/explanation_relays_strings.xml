@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Hold-to-explain bodies for relays controls; titles reuse each control's own label. -->
-    <string name="explanation_relays_posting">顯示你的「我發布到哪裡」清單是否已發布。該清單告訴他人哪些中繼站保存你的個人檔案和公開事件。中繼站是儲存並轉送事件的伺服器，無法讀取你的加密訊息。如果缺少，他人可能找不到你的個人檔案。使用「發布缺少的清單」即可解決。</string>
+    <string name="explanation_relays_posting">顯示你的「我發布到哪裡」清單是否已發布。該清單告訴他人哪些中繼站保存你的個人檔案和公開事件。中繼站是儲存並轉送事件的伺服器，無法讀取你的加密訊息。如果缺少，他人可能找不到你的個人檔案。</string>
     <string name="explanation_relays_receiving">顯示你的「我在哪裡接收」清單是否已發布。新聊天和群組的邀請會以加密形式傳送到這些中繼站，中繼站無法讀取。如果清單缺少，他人可能不知道把邀請傳到哪裡，邀請也可能無法送達你。</string>
-    <string name="explanation_relays_retry">重試失敗的中繼站清單操作，即檢查狀態或發布缺少的清單。在成功之前，你的中繼站不會有任何變化。</string>
+    <string name="explanation_relays_retry">再次到中繼站尋找你已發布的清單。</string>
     <string name="explanation_relays_refresh">重新檢查你的中繼站，查看「我發布到哪裡」和「我在哪裡接收」清單是否已發布。只讀取，不會發布或變更任何內容。</string>
     <string name="explanation_relays_relay_row">開啟此中繼站的詳細資料，你可以查看其位址，選擇它用於發布、接收還是兩者兼有，或將其移除。中繼站是儲存並轉送加密訊息和公開事件的伺服器。既有聊天保留各自的中繼站。</string>
     <string name="explanation_relays_add">為此個人檔案新增一個中繼站。中繼站是儲存並轉送加密訊息和公開事件的伺服器。你可以選擇它用於發布、接收還是兩者兼有，你的中繼站清單會隨之更新，讓他人看到這項變更。</string>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="group_member_invitation_delayed_too_large">Troppo grande per i suoi relay. Nuovo tentativo in corso.</string>
+    <string name="group_member_invitation_expired">Invito scaduto. Rimuovi e invita di nuovo.</string>
+    <string name="group_member_invitation_expired_off_roster">Invito scaduto</string>
+    <string name="group_member_invitation_expired_own_device">Invito per altro dispositivo scaduto</string>
+    <string name="group_invite_dismiss_expired_description">Chiudi l’invito scaduto per %1$s</string>
+    <string name="group_invite_dismiss_expired_own_device_description">Chiudi l’invito scaduto per il tuo altro dispositivo</string>
+    <string name="group_invite_dismiss_failed">Impossibile chiudere. Riprova.</string>
+    <plurals name="group_expired_invitations_notice">
+        <item quantity="one">%d invito scaduto</item>
+        <item quantity="other">%d inviti scaduti</item>
+    </plurals>
+</resources>

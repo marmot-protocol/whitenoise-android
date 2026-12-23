@@ -267,7 +267,15 @@ class UntrustedInputAndMediaHygieneCoverageTest {
     @Test fun conversationDetailAndWidgetSurfacesScopeLookupsToExactAccount() {
         val agentRow = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/AgentOperationRow.kt")
         assertTrue("appState.displayNameForAccount(accountRef, record.sender)" in agentRow)
-        assertTrue("appState.contactAvatarSource(record.sender, accountRef = accountRef)" in agentRow)
+        assertTrue("conversationSenderAvatarUrl(record.sender, controller, appState)" in agentRow)
+        val senderAvatar =
+            appModuleSource(
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageSenderInlinePhoto.kt",
+            )
+        assertTrue("val account = controller.boundAccountRef" in senderAvatar)
+        assertTrue("if (account != appState.activeAccountRef) return null" in senderAvatar)
+        assertTrue("appState.contactAvatarSource(sender, account)" in senderAvatar)
+        assertTrue("accountRef = controller.boundAccountRef" in senderAvatar)
 
         val reactionHost =
             appModuleSource(

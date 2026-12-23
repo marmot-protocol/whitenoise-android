@@ -113,8 +113,20 @@
     "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt": {
       "controls": [
         {
+          "declaration": "\"relays\"",
+          "represented_by": "home.Relays"
+        },
+        {
           "declaration": "\"repair.${warning.kind.name}\"",
           "excluded": "Per-relay status and state-dependent relay health action; live status excluded, relay management stays indexed."
+        }
+      ]
+    },
+    "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AddRelaySheet.kt": {
+      "controls": [
+        {
+          "declaration": "role.name",
+          "represented_by": "Relays.add"
         }
       ]
     },
@@ -129,32 +141,8 @@
           "excluded": "Per-relay fields or state-dependent publication action; private relay data/live status excluded, relay management stays indexed."
         },
         {
-          "declaration": "\"posting\"",
-          "represented_by": "Relays.posting"
-        },
-        {
-          "declaration": "\"publish\"",
-          "excluded": "Per-relay fields or state-dependent publication action; private relay data/live status excluded, relay management stays indexed."
-        },
-        {
-          "declaration": "\"receiving\"",
-          "represented_by": "Relays.receiving"
-        },
-        {
-          "declaration": "\"refresh\"",
-          "excluded": "Per-relay fields or state-dependent publication action; private relay data/live status excluded, relay management stays indexed."
-        },
-        {
           "declaration": "\"remove\"",
           "excluded": "Per-relay fields or state-dependent publication action; private relay data/live status excluded, relay management stays indexed."
-        },
-        {
-          "declaration": "\"retry\"",
-          "excluded": "Retry, permission-grant failure, storage recovery and update-install progress actions exist only during a transient state and retain their visible parent management entry."
-        },
-        {
-          "declaration": "\"running\"",
-          "excluded": "Retry, permission-grant failure, storage recovery and update-install progress actions exist only during a transient state and retain their visible parent management entry."
         },
         {
           "declaration": "\"url\"",
@@ -167,6 +155,30 @@
         {
           "declaration": "role.name",
           "excluded": "Relay URLs/names, live publication status and per-relay edit/remove rows are user data. Add/restore management remains indexed."
+        }
+      ]
+    },
+    "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayPublicationRows.kt": {
+      "controls": [
+        {
+          "declaration": "\"posting\"",
+          "represented_by": "Relays.posting"
+        },
+        {
+          "declaration": "\"receiving\"",
+          "represented_by": "Relays.receiving"
+        },
+        {
+          "declaration": "\"refresh\"",
+          "excluded": "Per-relay fields or state-dependent publication action; private relay data/live status excluded, relay management stays indexed."
+        },
+        {
+          "declaration": "\"retry\"",
+          "excluded": "Retry, permission-grant failure, storage recovery and update-install progress actions exist only during a transient state and retain their visible parent management entry."
+        },
+        {
+          "declaration": "\"running\"",
+          "excluded": "Retry, permission-grant failure, storage recovery and update-install progress actions exist only during a transient state and retain their visible parent management entry."
         }
       ]
     },
@@ -848,6 +860,10 @@
         {
           "declaration": "spec.key.id",
           "represented_by": "ChatDefaults.bubble_colors"
+        },
+        {
+          "declaration": "spec.key.id",
+          "represented_by": "ChatDefaults.reaction.shortcuts"
         }
       ]
     },
@@ -864,10 +880,6 @@
         {
           "declaration": "\"profile_keys\"",
           "represented_by": "home.ProfileKeys"
-        },
-        {
-          "declaration": "\"relays\"",
-          "represented_by": "home.Relays"
         },
         {
           "declaration": "\"linked_devices\"",
@@ -896,6 +908,10 @@
         {
           "declaration": "\"enter_behavior\"",
           "represented_by": "Chats.enter_behavior"
+        },
+        {
+          "declaration": "\"quick_reactions\"",
+          "represented_by": "Chats.quick_reactions"
         },
         {
           "declaration": "\"custom_emoji\"",

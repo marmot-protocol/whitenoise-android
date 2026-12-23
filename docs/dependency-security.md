@@ -326,7 +326,10 @@ direct evidence only when its path is exactly the registry root and the
 coordinate's group, module and version directories, ending in either the recorded
 artifact name or, for a Gradle module metadata display name such as `animation.aar`
 or `datastore-release.aar`, the coordinate's own canonical
-`animation-android-1.13.0-beta01.aar` file. Any other path, including an inserted
+`animation-android-1.13.0-beta01.aar` file. Gradle also records a POM-only
+`multi-release-jar` artifact under that packaging name, while the registry
+publishes it as `streamex-0.7.2.jar`; only that same-coordinate jar is accepted,
+and its bytes must still match the recorded SHA-256. Any other path, including an inserted
 directory, a classifier or another file, needs an authenticated mapping. Only the
 two Guava publications and one clikt sources jar need that today; their exact
 module JSON files are retained under `gradle/publication-metadata/`, and offline

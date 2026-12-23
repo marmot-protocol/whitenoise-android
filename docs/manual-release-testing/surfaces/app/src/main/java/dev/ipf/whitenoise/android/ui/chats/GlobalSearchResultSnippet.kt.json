@@ -1,0 +1,35 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/GlobalSearchResultSnippet.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "GlobalSearchResultSnippet",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/GlobalSearchResultSnippet.kt",
+        "anchor": "fun GlobalSearchResultSnippet(",
+        "test_ids": [
+          "FIND-025"
+        ]
+      },
+      {
+        "surface": "SearchSnippetLines",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/GlobalSearchResultSnippet.kt",
+        "anchor": "fun SearchSnippetLines(",
+        "test_ids": [
+          "FIND-025"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Global Search reserves a line for the matched text when a wide mention label would hide it or cut through a match that fits on one line",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/GlobalSearchResultSnippet.kt",
+        "anchor": "fun GlobalSearchResultSnippet(",
+        "test_ids": [
+          "FIND-025"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

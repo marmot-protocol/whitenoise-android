@@ -16,6 +16,8 @@
     <string name="setting_value_with_detail" translatable="false">%1$s · %2$s</string>
     <string name="setting_use_account_default">Use account default</string>
     <string name="setting_use_device_default">Use device default</string>
+    <!-- TalkBack label for the reset button beside an overridden boolean scoped setting switch. %1$s is the reset label (e.g. Use account default), %2$s is the setting title, %3$s is the parent value (On or Off). -->
+    <string name="setting_reset_to_default_cd">%1$s for %2$s (%3$s)</string>
     <string name="setting_use_theme_colors">Use theme colors</string>
     <string name="chat_settings_reading_appearance">Reading and appearance</string>
     <string name="chat_settings_controls">Chat controls</string>
@@ -28,4 +30,5 @@
         <item quantity="one">%1$d folder</item>
         <item quantity="other">%1$d folders</item>
     </plurals>
+    <string name="quick_reactions">Quick reactions</string>
 </resources>

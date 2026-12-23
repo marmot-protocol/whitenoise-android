@@ -27,6 +27,7 @@ internal fun NewGroupCreationFlow(
     onCreateSubmitted: () -> Long,
     onCreateFlowSuperseded: () -> Unit,
     initialMembers: List<RecipientSearch.Candidate>,
+    onLeaveWhileCreating: () -> Unit,
 ) {
     if (appState.signOutInProgress || appState.wipeInProgress) return
     key(appState.activeAccountRef, appState.runtimeGeneration) {
@@ -37,6 +38,7 @@ internal fun NewGroupCreationFlow(
             onCreateSubmitted,
             onCreateFlowSuperseded,
             initialMembers,
+            onLeaveWhileCreating,
         )
     }
 }
@@ -52,6 +54,7 @@ private fun NewGroupAccountFlow(
     onCreateSubmitted: () -> Long,
     onCreateFlowSuperseded: () -> Unit,
     initialMembers: List<RecipientSearch.Candidate>,
+    onLeaveWhileCreating: () -> Unit,
 ) {
     val account = appState.activeAccountRef
     val runtime = remember { appState.runtimeGeneration }
@@ -66,15 +69,22 @@ private fun NewGroupAccountFlow(
             appState.runtimeGeneration == runtime &&
             !appState.signOutInProgress &&
             !appState.wipeInProgress
+    val activeHex = appState.accountHexForRef(account)
     val selected =
-        rememberSaveable(saver = GroupMemberSelectionSaver) {
-            mutableStateListOf<RecipientSearch.Candidate>().apply { addAll(initialMembers) }
-        }
+        rememberSaveable(saver = GroupMemberSelectionSaver) { initialGroupMemberSelection(initialMembers, activeHex) }
     val draft =
         rememberNewGroupDraft(
             initialRetentionSeconds = appState.defaultDisappearingMessagesSeconds(account),
+            activeAccountIdHex = activeHex,
         )
+    val preparedImage = rememberNewGroupPreparedImageController(appState, account, ::current)
     var setupOpen by rememberSaveable { mutableStateOf(false) }
+
+    /** Marks the flow inactive and hands over to the caller through [exit]. */
+    fun closeFlow(exit: () -> Unit = onClose) {
+        active = false
+        exit()
+    }
     SettingsRouteMotion(
         target = setupOpen,
         depth = if (setupOpen) 1 else 0,
@@ -86,53 +96,74 @@ private fun NewGroupAccountFlow(
                 appState = appState,
                 members = selected,
                 draft = draft,
-                onRemoveMember = { accountId ->
-                    removeUnacceptedGroupMember(current(), draft.retryGroupIdHex, selected, accountId)
-                },
+                preparedImage = preparedImage,
+                onRemoveMember = { removeUnacceptedGroupMember(current(), draft, selected, it) },
                 onBack = {
-                    if (current()) {
-                        onCreateFlowSuperseded()
-                        if (draft.retryGroupIdHex != null) {
-                            active = false
-                            onClose()
-                        } else {
-                            setupOpen = false
-                        }
-                    }
+                    handleNewGroupSetupBack(
+                        current = current(),
+                        retryGroupIdHex = draft.retryGroupIdHex,
+                        onCreateFlowSuperseded = onCreateFlowSuperseded,
+                        onCloseFlow = { closeFlow() },
+                        onReturnToPicker = { setupOpen = false },
+                    )
                 },
                 onCreateCompletedOpen = { item, token ->
-                    if (current()) {
-                        active = false
-                        onCreateCompletedOpen(item, token)
-                    }
+                    if (current()) closeFlow { onCreateCompletedOpen(item, token) }
                 },
                 onCreateSubmitted = onCreateSubmitted,
+                onLeaveWhileCreating = { if (current()) closeFlow(onLeaveWhileCreating) },
             )
         } else {
             NewGroupRecipientPickerScreen(
                 appState = appState,
                 selected = selected,
-                onBack = {
-                    if (current()) {
-                        active = false
-                        onClose()
-                    }
-                },
+                onBack = { if (current()) closeFlow() },
                 onConfirm = { if (current()) setupOpen = true },
+                onMemberRemoved = { if (current()) draft.removeInitialAdmin(it) },
             )
         }
     }
 }
 
+/** Seeds the mutable selection list while excluding the active creator. */
+private fun initialGroupMemberSelection(
+    initialMembers: List<RecipientSearch.Candidate>,
+    activeHex: String?,
+): SnapshotStateList<RecipientSearch.Candidate> =
+    mutableStateListOf<RecipientSearch.Candidate>().apply {
+        addAll(
+            if (activeHex == null) {
+                initialMembers
+            } else {
+                initialMembers.filterNot { canonicalMemberHex(it.accountIdHex) == activeHex }
+            },
+        )
+    }
+
+/** Closes the flow after a committed canonical retry or returns to recipient selection otherwise. */
+private fun handleNewGroupSetupBack(
+    current: Boolean,
+    retryGroupIdHex: String?,
+    onCreateFlowSuperseded: () -> Unit,
+    onCloseFlow: () -> Unit,
+    onReturnToPicker: () -> Unit,
+) {
+    if (!current) return
+    onCreateFlowSuperseded()
+    if (retryGroupIdHex != null) onCloseFlow() else onReturnToPicker()
+}
+
 /** Edits only a still-owned, unaccepted founding roster; accepted native membership is immutable here. */
 private fun removeUnacceptedGroupMember(
     current: Boolean,
-    canonicalGroupId: String?,
+    draft: NewGroupDraft,
     selected: MutableList<RecipientSearch.Candidate>,
     accountId: String,
 ) {
-    if (current && canonicalGroupId == null) {
-        selected.removeAll { it.accountIdHex == accountId }
+    if (current && draft.retryGroupIdHex == null) {
+        val key = canonicalMemberHex(accountId)
+        selected.removeAll { canonicalMemberHex(it.accountIdHex) == key }
+        draft.removeInitialAdmin(accountId)
     }
 }
 

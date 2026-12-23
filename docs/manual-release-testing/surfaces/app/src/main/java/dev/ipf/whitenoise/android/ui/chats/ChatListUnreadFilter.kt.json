@@ -18,6 +18,14 @@
         "test_ids": [
           "CHL-031"
         ]
+      },
+      {
+        "surface": "Unread snapshot reused across folder switches and search round trips while closed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListUnreadFilter.kt",
+        "anchor": "tryReuseExistingSnapshot(",
+        "test_ids": [
+          "CHL-031"
+        ]
       }
     ],
     "composable_surfaces": [

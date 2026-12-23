@@ -280,6 +280,9 @@
     <string name="accept">接受</string>
     <string name="invited_as_account">受邀帳號：%1$s</string>
     <string name="invited_to_chat_by">%1$s 邀請你加入聊天</string>
+    <string name="external_tree_invite_body">此邀請的群組資料位於 %1$s，不在 White Noise 的常用伺服器上。載入邀請會連線到該伺服器。在此之前，無法核實群組名稱。</string>
+    <string name="external_tree_invite_body_unknown_host">此邀請的群組資料位於 White Noise 常用伺服器以外的伺服器上。載入邀請會連線到該伺服器。在此之前，無法核實群組名稱。</string>
+    <string name="external_tree_invite_load">載入邀請</string>
     <string name="someone">某人</string>
     <string name="invitation_pending">邀請待處理</string>
     <string name="invited_to_this_group">你已受邀加入此群組。</string>
@@ -324,7 +327,6 @@
     <string name="edit_group_info_title">編輯群組</string>
     <string name="group_description">描述（選填）</string>
     <string name="save_group">保存群組</string>
-    <string name="saving_group">正在儲存群組...</string>
     <string name="info">資訊</string>
     <string name="group_identifiers">群組識別碼</string>
     <string name="mls_group_id">MLS 群組 ID</string>
@@ -370,11 +372,10 @@
     <string name="no_share_target_available">沒有可用的分享目標</string>
     <string name="outbound_share_failed">無法開啟分享</string>
     <string name="mls">MLS</string>
-    <string name="loading_mls_state">正在載入 MLS 狀態...</string>
     <string name="mls_state_unavailable">MLS 狀態不可用。</string>
     <string name="epoch">紀元</string>
-    <string name="mls_members">MLS 成員</string>
-    <string name="required_components">所需組件</string>
+    <string name="mls_members">成員帳號</string>
+    <string name="required_components">所需功能</string>
     <string name="push_delivery">推播送達</string>
     <string name="loading_push_debug_info">正在載入推播送達資訊...</string>
     <string name="push_debug_info_unavailable">推播送達資訊不可用。</string>
@@ -556,7 +557,7 @@
     <string name="settings">設定</string>
     <string name="account">個人檔案</string>
     <string name="key_packages">金鑰套件管理</string>
-    <string name="key_packages_settings_subtitle">已發布的密鑰包和輪換</string>
+    <string name="key_packages_settings_subtitle">檢查此裝置是否已準備好進行抗量子安全聊天</string>
     <string name="notifications">通知</string>
     <string name="require_app_unlock">應用程式鎖</string>
     <string name="app_lock_delay_immediately">立即</string>
@@ -611,6 +612,7 @@
     <string name="seed_fixture_no_groups">此帳號沒有可填充的聊天。</string>
     <string name="seed_fixture_stopped">已停止 · 已傳送 %1$d/%2$d</string>
     <string name="developer_testing_only_detail">可能暴露技術資訊並改變應用程式行為。</string>
+    <string name="review_demo_warning">僅用於測試。會建立第二個個人資料，並向你的中繼站傳送真實事件。</string>
     <string name="developer_debugging">除錯</string>
     <string name="diagnostics">診斷</string>
     <string name="diagnostics_settings_subtitle">中繼站健康狀況和 MLS 內部結構</string>
@@ -691,17 +693,14 @@
     <string name="add_relay">新增中繼站</string>
     <string name="relay_lists_section">中繼列表</string>
     <string name="relay_list_published">已發布</string>
-    <string name="relay_list_missing">缺少</string>
+    <string name="relay_list_missing">找不到</string>
     <string name="relay_list_status_unavailable">狀態無法使用</string>
     <string name="relay_list_refresh">重新整理已發布的清單</string>
     <string name="relay_list_refreshing">正在重新整理…</string>
-    <string name="relay_list_publish">發布缺少的列表</string>
     <string name="relay_list_publishing">正在發布…</string>
-    <string name="relay_list_publish_help">發布缺少的列表，讓他人知道如何聯繫你。</string>
     <string name="relay_list_refresh_failed">無法重新整理中繼列表。顯示上次已知狀態。</string>
-    <string name="relay_list_publish_failed">無法發布中繼列表。你的設定已保留。</string>
     <string name="relay_lists_published_help">你的中繼列表已發布。</string>
-    <string name="relay_lists_missing_help">部分中繼列表需要發布。</string>
+    <string name="relay_lists_missing_help">重新整理狀態以尋找已發布的清單。</string>
     <string name="relay_lists_unavailable_help">中繼列表狀態無法使用。顯示你已儲存的設定。</string>
     <string name="relay_imported_issue_title">中繼位址需要注意</string>
     <string name="relay_imported_issue_detail">某個匯入的中繼不是安全的 wss:// 位址。請移除它或新增安全的位址。其角色已保留。</string>
@@ -713,7 +712,7 @@
     <string name="relay_unusable_issue_title">無法使用此中繼位址</string>
     <string name="relay_unusable_issue_detail">某個匯入的中繼位址無效或無法使用。請移除它或新增有效的 wss:// 位址。</string>
     <string name="relay_unusable_address">無法使用</string>
-    <string name="profile_relays">個人資料中繼</string>
+    <string name="profile_relays">帳號中繼</string>
     <string name="relays_explanation">中繼負責發布你的個人檔案、接收邀請並傳遞訊息。</string>
     <string name="restore_default_relays">恢復預設中繼</string>
     <string name="restore_default_relays_question">恢復預設中繼？</string>
@@ -885,6 +884,9 @@
     <string name="toast_chat_still_loading">此聊天仍在載入中，稍後再試。</string>
     <string name="toast_send_membership_verifying">正在確認群組成員身分 — 訊息尚未送出。文字已保留在輸入框中，請稍後再試。</string>
     <string name="notification_action_unlock_required">請解鎖 White Noise 後再試一次。</string>
+    <string name="notification_reply_saved_as_draft">未傳送。您的回覆已在聊天中儲存為草稿。</string>
+    <string name="notification_action_device_unlock_required">請解鎖裝置後再試一次。</string>
+    <string name="notification_mark_read_app_unlock_required">請開啟並解鎖 White Noise，將這則聊天標為已讀。</string>
     <string name="toast_reaction_failed">反應失敗</string>
     <string name="toast_couldnt_delete_message">刪除訊息失敗。請再試一次。</string>
     <string name="toast_couldnt_edit_message">無法編輯訊息</string>
@@ -922,6 +924,8 @@
     <string name="toast_member_removed">會員已刪除</string>
     <string name="toast_couldnt_remove_member">移除成員失敗。請再試一次。</string>
     <string name="toast_group_roster_changed">群組成員已變更。請檢查群組並再試一次。</string>
+    <string name="toast_group_member_changes_busy">請等待一項成員變更完成。</string>
+    <string name="toast_group_member_change_unconfirmed">變更尚未確認。請重新整理成員清單後再試。</string>
     <string name="toast_keep_one_admin">保留一名管理員</string>
     <string name="toast_promote_before_removing_admin">在刪除該管理員之前晉升另一名成員。</string>
     <string name="toast_admin_added">管理員已新增</string>
@@ -948,6 +952,9 @@
     <string name="toast_no_audit_logs_to_delete">沒有可清除的診斷日誌</string>
     <string name="toast_chat_created">聊天已建立</string>
     <string name="group_create_stage_creating">正在建立群組…</string>
+    <string name="group_create_still_running">此群組仍在建立中，完成後會顯示在你的聊天列表中。</string>
+    <string name="chat_create_failed_after_leaving">無法建立「%1$s」</string>
+    <string name="chat_create_outcome_unknown">它可能已經建立成功。請先查看聊天列表，再重試。</string>
     <string name="toast_notification_permission_denied">通知權限被拒絕</string>
     <string name="toast_signed_out">登出</string>
     <string name="group_title_invite_from">來自 %1$s 的邀請</string>
@@ -1183,6 +1190,7 @@
     <string name="share_contact_title">分享聯絡人</string>
     <string name="share_location_title">分享位置</string>
     <string name="location_use_current">使用目前位置</string>
+    <string name="location_not_found">找不到你的位置。請移動地圖或重試。</string>
     <string name="location_send_this">傳送此位置</string>
     <string name="location_open_in_maps">在地圖中開啟</string>
     <string name="contact_field_phone">電話</string>
@@ -1710,6 +1718,10 @@
     <string name="emoji_sets_installed">已安裝</string>
     <string name="emoji_sets_section_installed">已安裝</string>
     <string name="emoji_sets_section_discover">探索</string>
+    <string name="emoji_sets_section_suggested">來自你的表情列表</string>
+    <string name="emoji_sets_suggestions_loading">正在載入表情建議…</string>
+    <string name="emoji_sets_suggestions_error">無法載入表情建議。</string>
+    <string name="emoji_sets_suggestions_incomplete">部分表情建議無法載入。</string>
     <string name="emoji_sets_builtin_shown">預先安裝 · %1$s</string>
     <string name="emoji_sets_builtin_hidden">已從選擇器中隱藏。訊息中仍會顯示。</string>
     <string name="emoji_sets_update_available">有可用更新</string>
@@ -1726,6 +1738,7 @@
     <string name="emoji_sets_emoji_failed">無法載入 %1$s。</string>
     <string name="emoji_sets_emoji_unavailable">這部裝置上沒有 %1$s。</string>
     <string name="emoji_sets_install">安裝表情包</string>
+    <string name="emoji_sets_suggestion_install_description">安裝 %1$s</string>
     <string name="emoji_sets_update">更新表情包</string>
     <string name="emoji_sets_check_update">檢查更新</string>
     <string name="emoji_sets_preparing_install">正在準備安裝…</string>
@@ -2210,8 +2223,9 @@
     <string name="group_recovery_review_invitation_from">來自 %1$s 的復原提議</string>
     <string name="group_recovery_check_failed">無法檢查群組復原狀態，請再試一次。</string>
     <string name="group_convergence_parked">此聊天已停止同步。你傳送的訊息會等到它跟上進度後再送出。</string>
-    <string name="group_sync_delayed">此聊天進度落後。新訊息可能會延遲。</string>
+    <string name="group_sync_details">同步詳情</string>
     <string name="group_sync_stalled">此聊天暫時無法跟上進度。訊息可能會延遲或遺失。</string>
+    <string name="group_sync_stalled_explanation">這部裝置嘗試了多次，仍未能跟上聊天進度。裝置同步至較新的群組版本後，此警告將消失。</string>
     <string name="group_sync_may_be_missing">此聊天中的部分訊息可能遺失。</string>
     <string name="group_convergence_retrying">正在重試…</string>
     <string name="group_convergence_retry_still_parked">此聊天仍未同步，請稍後再試。</string>
@@ -2266,9 +2280,9 @@
     <string name="profile_lightning_address">Lightning 位址</string>
     <string name="profile_image_failed">無法載入此圖片。請選擇其他圖片或重試。</string>
     <string name="profile_publish_failed">您的配置檔案無法儲存 。 檢查你的細節再試一次</string>
-    <string name="developer_republish_help">重新發布目前本機資料，不進行輪替。</string>
+    <string name="developer_republish_help">將此裝置目前的金鑰套件重新傳送到你的中繼站。金鑰套件本身不會改變。</string>
     <string name="developer_publish_new">釋出新 金鑰軟體包</string>
-    <string name="developer_rotate_help">為日後的邀請建立新資料。現有資料會保留。</string>
+    <string name="developer_rotate_help">建立新的金鑰套件並發布，用於日後的邀請。現有金鑰套件會保留。</string>
     <string name="developer_not_published">沒有已發布的金鑰套件。發布一個才能接收群組邀請。</string>
     <string name="developer_seen_on">看見了</string>
     <string name="developer_delete_package">刪除金鑰包</string>
@@ -2299,14 +2313,11 @@
     <string name="signup_generated_name_hint">註冊時會提供一個隨機名字。你可以保留它、擲骰子換一個，或輸入自己的名字。</string>
     <string name="signup_about_prompt">介紹一下自己</string>
     <string name="signup_preparing_photo">正在準備照片…</string>
-    <string name="signup_publishing_profile">正在發布個人資料…</string>
     <string name="signup_create_failed">身分建立未完成。請檢查連線後重試。</string>
-    <string name="signup_photo_failed">身分已建立，但照片上傳未完成。重試將使用同一身分。</string>
     <string name="signup_publish_failed">身分已建立，但個人資料發布未完成。重試將使用同一身分。</string>
     <string name="signup_owner_changed">你在註冊過程中切換了帳戶。請關閉此表單並選擇一個個人檔案以繼續。你已建立的個人檔案仍然存在。</string>
     <string name="signup_profile_incomplete_title">個人資料變更未完成</string>
     <string name="signup_leave_profile_detail">您的身分將被保留。這些個人資料變更可能不完整，您可以稍後編輯。</string>
-    <string name="signup_continue_without_profile">不套用這些變更並繼續</string>
     <string name="qr_camera_access_needed">需要相機權限</string>
     <string name="qr_private_key_permission_detail">允許存取相機以掃描私鑰 QR 碼。</string>
     <string name="qr_turn_flashlight_on">開啟手電筒</string>
@@ -2388,6 +2399,8 @@
         <item quantity="other">%1$d 個聊天中繼</item>
     </plurals>
     <string name="profile_actions">資料操作</string>
+    <string name="profile_open_website">開啟網站</string>
+    <string name="profile_website_display">網站：%1$s</string>
     <string name="profile_groups_section">群組</string>
     <string name="group_actions">群組操作</string>
     <string name="profile_last_message_section">在此群組中</string>
@@ -2620,6 +2633,11 @@
     <string name="group_change_continue_anyway">仍要繼續</string>
     <string name="group_change_refused_title">有中繼拒絕了你的上一次變更</string>
     <string name="group_change_refused_message">此群組至少有一個中繼永久拒絕了你的上一次變更。如果繼續，只使用該中繼的成員可能收不到它，也可能無法繼續跟上群組。等待無法解決此問題。繼續也會關閉此聊天中的警告。</string>
+    <string name="group_pending_commit_sending_title">正在傳送群組變更</string>
+    <string name="group_pending_commit_sending_body">完成後才能進行其他變更。</string>
+    <string name="group_pending_commit_stuck_title">群組變更延遲</string>
+    <string name="group_pending_commit_stuck_body">仍在重試。完成後才能進行其他變更。</string>
+
     <string name="group_commit_refused_title">群組變更遭拒絕</string>
     <string name="group_commit_refused_relay_too_large">%1$s 因你所做的群組變更過大而拒絕了它。只使用該中繼的成員可能收不到此變更。</string>
     <string name="group_commit_refused_relay">%1$s 拒絕了你所做的群組變更。只使用該中繼的成員可能收不到此變更。</string>
@@ -2816,6 +2834,9 @@
     <string name="remote_signer_code_copied">已複製。White Noise 將在一分鐘後從剪貼簿清除該程式碼。</string>
     <string name="remote_signer_code_description">簽名應用程式的連線程式碼</string>
     <string name="remote_signer_waiting">等待你的簽名應用程式...</string>
+    <string name="remote_signer_relays_detail">你的簽名器透過這些中繼回應。連線後，你需要核對它對應的帳號。</string>
+    <string name="remote_signer_confirm_title">這是你的帳號嗎？</string>
+    <string name="remote_signer_confirm_body">簽名器以此帳號作出回應。只有在這是你的帳號時才繼續。</string>
     <string name="remote_signer_approval_title">你的簽名器需要額外驗證</string>
     <string name="remote_signer_approval_body">在瀏覽器中開啟 %1$s，完成驗證後返回 White Noise。</string>
     <string name="remote_signer_approval_open">開放批准頁面</string>

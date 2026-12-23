@@ -30,6 +30,7 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -68,14 +69,7 @@ internal object ConversationMsgMediaFixtures {
         )
     }
 
-    object NoDrafts : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
+    object NoDrafts : DraftPersistence by NoOpDraftPersistence
 
     fun runningLocalAccount(
         label: String,
@@ -311,8 +305,6 @@ internal object ConversationMsgMediaFixtures {
                     showStatus = false,
                     editedLabel = null,
                     onEditedClick = null,
-                    footerOnVisualMedia = false,
-                    footerOnPendingVisual = false,
                     invalidationWarning = null,
                     mine = false,
                     onExpand = {},
@@ -384,7 +376,6 @@ internal object ConversationMsgMediaFixtures {
                 onEmojiUsed = {},
                 isActionMenuOpen = isActionMenuOpen,
                 onActionMenuOpenChange = onActionMenuOpenChange,
-                onQuickReactionsSave = {},
                 onReplyPreviewClick = {},
                 showSenderAvatar = showSenderAvatar,
                 collapseLongMessages = collapseLongMessages,
@@ -442,7 +433,6 @@ internal object ConversationMsgMediaFixtures {
                 isActionMenuOpen = isActionMenuOpen,
                 onActionMenuOpenChange = onActionMenuOpenChange,
                 onForwardMenuHandoff = onForwardMenuHandoff,
-                onQuickReactionsSave = {},
                 onReplyPreviewClick = {},
                 showSenderName = false,
                 showSenderAvatar = false,

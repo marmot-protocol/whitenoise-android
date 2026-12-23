@@ -442,16 +442,3 @@ internal fun DmCreationAttempt.projectionFinished(current: Boolean) {
         record(DmCreationPhase.PROJECTION, DmCreationOutcome.REPLACED, DmCreationFailure.OWNER_REPLACED)
     }
 }
-
-internal fun DmCreationAttempt.invitationFailed(
-    error: Throwable,
-    invoked: Boolean,
-    accepted: Boolean,
-) = failed(
-    when {
-        accepted -> DmCreationPhase.PROJECTION
-        invoked -> DmCreationPhase.CREATE
-        else -> DmCreationPhase.RECIPIENTS
-    },
-    error,
-)

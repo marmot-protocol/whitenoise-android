@@ -40,7 +40,6 @@ internal fun learnTopicRowTag(screen: LearnScreen) = "learn.topic.${screen.name}
  * Choosing a screen jumps there, and the tour continues in order from it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("FunctionNaming")
 @Composable
 internal fun LearnTopicsSheet(
     current: LearnScreen,
@@ -60,7 +59,6 @@ internal fun LearnTopicsSheet(
 }
 
 /** Announces the current or seen state and jumps to the lesson when selected. */
-@Suppress("FunctionNaming")
 @Composable
 private fun LearnTopicRow(
     screen: LearnScreen,

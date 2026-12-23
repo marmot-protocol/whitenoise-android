@@ -114,7 +114,6 @@ private val ProfileNameLimit =
     }
 
 /** Name, allowed notifications, schedule and delete for one profile. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun NotificationProfileEditContent(
     state: NotificationProfileEditFormState,
@@ -147,7 +146,6 @@ internal fun NotificationProfileEditContent(
     }
 }
 
-@Suppress("FunctionNaming")
 @Composable
 private fun ProfileNameField(
     state: NotificationProfileEditFormState,
@@ -197,7 +195,7 @@ private fun ProfileNameField(
     }
 }
 
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 private fun ScheduleSection(
     schedule: NotificationProfileSchedule,
@@ -270,7 +268,6 @@ private fun ScheduleSection(
 }
 
 /** Inline schedule validation at the helper-text line, announced when it appears. */
-@Suppress("FunctionNaming")
 @Composable
 private fun ScheduleError(text: String) {
     Text(
@@ -290,7 +287,6 @@ private fun ScheduleError(text: String) {
  * Seven day toggles in the locale's week order, wrapping when the row is too narrow for independent 48 dp targets.
  * Each announces its full day name to TalkBack.
  */
-@Suppress("FunctionNaming")
 @Composable
 private fun DayPicker(
     days: Set<DayOfWeek>,
@@ -333,7 +329,6 @@ private fun DayPicker(
 }
 
 /** One weekday cell: the whole cell toggles, while its circle shows the selection and the press highlight. */
-@Suppress("FunctionNaming")
 @Composable
 private fun DayToggle(
     label: String,
@@ -385,7 +380,6 @@ private fun DayToggle(
     }
 }
 
-@Suppress("FunctionNaming")
 @Composable
 private fun DeleteProfileGroup(
     onDelete: () -> Unit,
@@ -406,7 +400,6 @@ private fun DeleteProfileGroup(
 
 /** Picks one schedule time with the Material clock in the user's 12- or 24-hour choice. */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("FunctionNaming")
 @Composable
 internal fun NotificationProfileTimeDialog(
     title: String,
@@ -437,7 +430,7 @@ internal fun NotificationProfileTimeDialog(
 }
 
 /** Who and what still notifies while the profile is on: chats, people and the switchable exceptions. */
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 internal fun AllowedNotificationsSection(
     state: NotificationProfileEditFormState,

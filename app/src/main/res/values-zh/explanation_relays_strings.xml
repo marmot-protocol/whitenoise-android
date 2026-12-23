@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Hold-to-explain bodies for relays controls; titles reuse each control's own label. -->
-    <string name="explanation_relays_posting">显示你的“我发布到哪里”列表是否已发布。该列表告诉他人哪些中继保存你的个人资料和公开事件。中继是存储并转发事件的服务器，无法读取你的加密消息。如果缺失，他人可能找不到你的个人资料。使用“发布缺失的列表”即可解决。</string>
+    <string name="explanation_relays_posting">显示你的“我发布到哪里”列表是否已发布。该列表告诉他人哪些中继保存你的个人资料和公开事件。中继是存储并转发事件的服务器，无法读取你的加密消息。如果缺失，他人可能找不到你的个人资料。</string>
     <string name="explanation_relays_receiving">显示你的“我在哪里接收”列表是否已发布。新聊天和群组的邀请会以加密形式发送到这些中继，中继无法读取。如果列表缺失，他人可能不知道把邀请发到哪里，邀请也可能无法送达你。</string>
-    <string name="explanation_relays_retry">重试失败的中继列表操作，即检查状态或发布缺失的列表。在成功之前，你的中继不会有任何变化。</string>
+    <string name="explanation_relays_retry">再次到中继查找你已发布的列表。</string>
     <string name="explanation_relays_refresh">重新检查你的中继，查看“我发布到哪里”和“我在哪里接收”列表是否已发布。只读取，不会发布或更改任何内容。</string>
     <string name="explanation_relays_relay_row">打开此中继的详情，你可以查看其地址，选择它用于发布、接收还是两者兼有，或将其移除。中继是存储并转发加密消息和公开事件的服务器。已有聊天保留各自的中继。</string>
     <string name="explanation_relays_add">为此个人资料添加一个中继。中继是存储并转发加密消息和公开事件的服务器。你可以选择它用于发布、接收还是两者兼有，你的中继列表会随之更新，让他人看到这项更改。</string>

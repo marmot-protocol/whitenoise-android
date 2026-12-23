@@ -116,7 +116,13 @@
     <string name="device_detail_remove_detail">Entfernt dieses Gerät aus deinen verknüpften Geräten und aus allen Chats. Das Konto wird dort abgemeldet.</string>
     <string name="device_detail_remove_confirm">%1$s entfernen? Die Verknüpfung wird aufgehoben und das Gerät abgemeldet. Deine anderen Geräte entfernen es nach Möglichkeit aus den Chats.</string>
     <string name="device_action_busy">Deine Geräte wenden noch eine frühere Änderung an. Versuche es gleich noch einmal.</string>
-    <string name="device_action_link_pending">Dieses Gerät wird noch verknüpft. Warte, bis die Verknüpfung abgeschlossen ist, und entferne es dann.</string>
+    <string name="device_action_link_pending">Gerät kann noch nicht entfernt werden</string>
+    <string name="device_link_pending_approver_here">Lass White Noise offen und bleib online. Dieses Gerät hat die Verknüpfung freigegeben.</string>
+    <string name="device_link_pending_approver_named">%1$s hat die Verknüpfung freigegeben. Öffne dort White Noise und bleib online.</string>
+    <string name="device_link_pending_approver_unknown">Das freigebende Gerät ist unbekannt. Entferne das ausstehende Gerät nach der Verknüpfung.</string>
+    <string name="device_link_pending_cleanup_window">Unvollständige Verknüpfungen können etwa eine Stunde nach Beginn gelöscht werden.</string>
+    <string name="device_link_pending_next_step">Sobald die Verknüpfung abgeschlossen ist, entferne das zu verknüpfende Gerät. Wird sie gelöscht, verknüpfe es erneut.</string>
+    <string name="device_repair_busy">Deine Geräte wenden noch eine frühere Änderung an. Versuche es später erneut.</string>
     <string name="device_action_failed">Dieses Gerät konnte nicht geändert werden</string>
     <string name="devices_closed_chats">Chats, die nicht mit verknüpften Geräten geteilt werden: %1$d</string>
     <string name="devices_closed_chats_detail">Diese Chats können noch kein weiteres Gerät dieses Kontos aufnehmen. Ein Chat-Admin kann das in den Chat-Details aktivieren. Null bedeutet nicht, dass jedes Gerät jeden Chat erreicht hat.</string>
@@ -229,4 +235,20 @@
     <string name="devices_repair_auth_title">Bestätige deine Identität, um die Verknüpfung dieses Geräts zu reparieren</string>
     <string name="link_consent_report_guidance">Kopplung abgelehnt. Öffne die Anmeldung unter „Geräte“, um sie zu melden.</string>
     <string name="link_touch_blocked">Eine andere App verdeckt White Noise. Schließe ihr Fenster und versuche es erneut.</string>
+    <string name="link_activity_section">Letzte Verknüpfungsanfragen</string>
+    <string name="link_activity_explanation">Anfragen, die dieses Gerät erhalten hat. Beendete Anfragen verschwinden nach wenigen Minuten aus dieser Liste. Die Liste wird zurückgesetzt, wenn die Verbindung neu gestartet wird.</string>
+    <string name="link_activity_pending">Warten auf eine Antwort</string>
+    <string name="link_activity_linking">Wird verknüpft</string>
+    <string name="link_activity_linked">Verknüpft</string>
+    <string name="link_activity_cannot_link">Verknüpfung nicht möglich</string>
+    <string name="link_activity_ended_cancelled">Abgebrochen</string>
+    <string name="link_activity_ended_cancelled_elsewhere">Abgebrochen</string>
+    <string name="link_activity_ended_codes_differ">Emojis stimmten nicht überein</string>
+    <string name="link_activity_ended_verification_failed">Überprüfung fehlgeschlagen</string>
+    <string name="link_activity_ended_timed_out">Zeit abgelaufen</string>
+    <string name="link_activity_ended_answered_elsewhere">An anderer Stelle beantwortet</string>
+    <string name="link_activity_ended_cannot_link">Verknüpfung war nicht möglich</string>
+    <string name="link_activity_ended_update_other">App-Update erforderlich</string>
+    <string name="link_activity_ended_rejected">Verknüpfungsanfrage abgelehnt</string>
+    <string name="link_activity_ended_link_failed">Verknüpfung nicht abgeschlossen</string>
 </resources>

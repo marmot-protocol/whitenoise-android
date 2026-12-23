@@ -92,10 +92,8 @@ import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
 import dev.ipf.whitenoise.android.ui.share.DestinationFilterIncomplete
 import dev.ipf.whitenoise.android.ui.share.DestinationFolderFilterState
 import dev.ipf.whitenoise.android.ui.share.DestinationFolderFilters
-import dev.ipf.whitenoise.android.ui.share.DestinationPickerConfirmButton
 import dev.ipf.whitenoise.android.ui.share.ShareChatPickerAccountSheet
-import dev.ipf.whitenoise.android.ui.share.destinationFolderInputsComplete
-import dev.ipf.whitenoise.android.ui.share.rememberDestinationFolderRows
+import dev.ipf.whitenoise.android.ui.share.rememberDestinationFolderBundle
 import dev.ipf.whitenoise.android.ui.share.rememberShareChatPickerDataSource
 import dev.ipf.whitenoise.android.ui.share.selectedDestinationsHidden
 import dev.ipf.whitenoise.android.ui.theme.Dimens
@@ -132,6 +130,7 @@ internal fun ForwardMessagePickerFullScreen(
 ) {
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val onDismissStart = LocalForwardOnDismissStart.current
     var dismissing by remember { mutableStateOf(false) }
     val dismissPicker = {
         if (!dismissing) {
@@ -144,15 +143,12 @@ internal fun ForwardMessagePickerFullScreen(
     MeasuredPlaybackDialog(
         origin = origin,
         onDismissStart = {
+            onDismissStart()
             focusManager.clearFocus(force = true)
             keyboardController?.hide()
         },
         onDismissRequest = dismissPicker,
-        properties =
-            DialogProperties(
-                usePlatformDefaultWidth = false,
-                decorFitsSystemWindows = false,
-            ),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         ForwardMessagePickerContent(
             appState = appState,
@@ -298,14 +294,12 @@ internal fun ForwardMessagePickerContent(
                 .filterNot { it.group.groupIdHex.equals(originGroupIdHex, ignoreCase = true) }
         }
     val targetIds = remember(targets) { targets.mapTo(hashSetOf()) { it.group.groupIdHex.lowercase(Locale.ROOT) } }
+    val onSelectionMutated = LocalForwardOnSelectionMutated.current
     LaunchedEffect(destination.selectedAccountRef, targetLoading, targetIds) {
         if (!targetLoading) {
-            selected = ArrayList(selected.filter(targetIds::contains))
-            if (dataSource.controller != null) {
-                dataSource.controller.requestMemberSnapshots(targetIds)
-            } else {
-                appState.requestForwardTargetMembers(targetIds)
-            }
+            val filtered = selected.filter(targetIds::contains)
+            if (filtered != selected) applyForwardSelection(onSelectionMutated, selectedState, filtered)
+            dataSource.controller?.requestMemberSnapshots(targetIds) ?: appState.requestForwardTargetMembers(targetIds)
         }
     }
     val titleOwner = destination.selectedAccountRef
@@ -322,23 +316,17 @@ internal fun ForwardMessagePickerContent(
         onPickerStateChanged(destination.selectedAccountRef, selected.toList(), selectedTitles)
     }
     val filter = remember(destination.selectedAccountRef, originGroupIdHex) { DestinationFolderFilterState() }
-    val folderRows =
-        rememberDestinationFolderRows(
-            appState,
-            targets,
-            destination.selectedAccountRef,
-            destination.selectedAccountIdHex,
-            memberRevision,
+    val (folderRows, folderComplete) =
+        rememberDestinationFolderBundle(
+            appState = appState,
+            targets = targets,
+            accountRef = destination.selectedAccountRef,
+            accountIdHex = destination.selectedAccountIdHex,
+            memberRevision = memberRevision,
+            folderId = filter.folderId,
+            targetsComplete = dataSource.targetsComplete,
+            controller = dataSource.controller,
         )
-    val folderComplete =
-        dataSource.targetsComplete &&
-            destinationFolderInputsComplete(
-                appState,
-                targets,
-                destination.selectedAccountRef,
-                filter.folderId,
-                folderRows,
-            )
     val searched = rememberForwardSearch(appState, titledTargets, titleOwner, destination.selectedAccountIdHex, query)
     val activeSelected = if (filter.reviewingSelected) selected else emptyList()
     val filteredTargets =
@@ -444,7 +432,9 @@ internal fun ForwardMessagePickerContent(
                                     .semantics { contentDescription = description }
                             if (destination.accounts.size > 1) {
                                 IconButton(
-                                    onClick = { accountSelectorOpen = true },
+                                    onClick = {
+                                        openForwardAccountSheet(onSelectionMutated) { accountSelectorOpen = true }
+                                    },
                                     modifier = avatarModifier,
                                 ) {
                                     Avatar(
@@ -473,25 +463,22 @@ internal fun ForwardMessagePickerContent(
         },
         bottomBar = {
             StickyFormActionBar {
-                DestinationPickerConfirmButton(
-                    label = forwardConfirmLabel(selected.size),
-                    icon = R.drawable.ic_forward,
+                ForwardPickerConfirmBar(
+                    selected = selected,
                     needsReview = needsReview,
-                    enabled = selected.isNotEmpty() && (!needsReview || query.isNotBlank() || filter.folderId != null),
-                    onClick = {
-                        if (needsReview) {
-                            filter.reviewSelected()
-                            closeSearch()
-                            listState.requestScrollToItem(0)
-                        } else {
-                            val owner = destination.selectedAccountRef?.takeIf { appState.isForwardOwnerSignedIn(it) }
-                            val recipients = forwardRecipientGroupIds(selected, originGroupIdHex)
-                            startFailed =
-                                owner == null ||
-                                !confirmForwardTargets(recipients, { onForward(owner, it) }, onDismiss)
-                        }
+                    query = query,
+                    folderId = filter.folderId,
+                    selectedAccountRef = destination.selectedAccountRef,
+                    originGroupIdHex = originGroupIdHex,
+                    appState = appState,
+                    onReview = {
+                        filter.reviewSelected()
+                        closeSearch()
+                        listState.requestScrollToItem(0)
                     },
-                    modifier = Modifier.fillMaxWidth().testTag("forward.confirm"),
+                    onForward = onForward,
+                    onDismiss = onDismiss,
+                    onStartFailed = { startFailed = true },
                 )
             }
         },
@@ -518,11 +505,11 @@ internal fun ForwardMessagePickerContent(
                         selected = selected,
                         visibleIds = visibleIds,
                         complete = folderComplete && dataSource.targetsComplete,
-                        onSelectionChange = { selected = ArrayList(it) },
+                        onSelectionChange = { applyForwardSelection(onSelectionMutated, selectedState, it) },
                     )
                 }
             }
-            if (startFailed) {
+            if (startFailed || LocalForwardAsyncStartFailed.current) {
                 Text(
                     text = stringResource(R.string.forward_start_failed),
                     style = MaterialTheme.typography.bodySmall,
@@ -547,7 +534,7 @@ internal fun ForwardMessagePickerContent(
                 ownerAccountRef = destination.selectedAccountRef,
                 ownerAccountIdHex = destination.selectedAccountIdHex,
                 selected = selected,
-                onSelectionChange = { selected = ArrayList(it) },
+                onSelectionChange = { applyForwardSelection(onSelectionMutated, selectedState, it) },
                 modifier = Modifier.weight(1f),
             )
         }
@@ -561,8 +548,8 @@ internal fun ForwardMessagePickerContent(
                 if (accountRef != destination.selectedAccountRef &&
                     destination.accounts.any { it.label == accountRef }
                 ) {
+                    applyForwardSelection(onSelectionMutated, selectedState, emptyList())
                     selectedAccountRefState.value = accountRef
-                    selected = arrayListOf()
                 }
                 accountSelectorOpen = false
             },
@@ -573,7 +560,7 @@ internal fun ForwardMessagePickerContent(
 
 /** Labels confirmation with the number of selected forward destinations. */
 @Composable
-private fun forwardConfirmLabel(count: Int): String =
+internal fun forwardConfirmLabel(count: Int): String =
     if (count == 0) {
         stringResource(R.string.forward)
     } else {

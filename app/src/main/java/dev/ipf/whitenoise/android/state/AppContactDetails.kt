@@ -130,8 +130,6 @@ internal class AppContactDetails(
         return contactPictureStore.records.nickname(account, accountIdHex)
     }
 
-    private fun isLocalAccount(accountIdHex: String): Boolean = isLocalContactAccount(host.accounts, accountIdHex)
-
     internal fun contactDisplayNameCachedOrNull(accountIdHex: String): String? =
         contactDisplayNameCachedOrNull(
             accountRef = host.activeAccountRef,
@@ -187,14 +185,14 @@ internal class AppContactDetails(
 
     fun contactDisplayNameCached(accountIdHex: String): String {
         val cachedName = contactDisplayNameCachedOrNull(accountIdHex)
-        return cachedName ?: host.profiles.cachedShortNpubOrUnknown(accountIdHex)
+        return cachedName ?: host.profiles.cachedUnnamedTitle(accountIdHex)
     }
 
     @Suppress("MaxLineLength")
     internal fun contactDisplayNameCached(
         accountRef: String?,
         accountIdHex: String,
-    ): String = contactDisplayNameCachedOrNull(accountRef, accountIdHex) ?: host.profiles.cachedShortNpubOrUnknown(accountIdHex)
+    ): String = contactDisplayNameCachedOrNull(accountRef, accountIdHex) ?: host.profiles.cachedUnnamedTitle(accountIdHex)
 
     /**
      * Pure cache snapshot used at the final Android write, including a cleared private choice. Without private pixels
@@ -305,7 +303,7 @@ internal class AppContactDetails(
                         !host.signOutInProgress &&
                         !host.wipeInProgress &&
                         !host.isContactRefBeingCleared(account) &&
-                        !isLocalAccount(contact)
+                        contactNicknameAccountRefForAccess(account, host.accounts, contact) != null
                 }
             }
         if (saved) {

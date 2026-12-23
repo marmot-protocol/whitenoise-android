@@ -15,6 +15,7 @@
     <string name="setting_this_account">Dieses Konto</string>
     <string name="setting_use_account_default">Kontostandard verwenden</string>
     <string name="setting_use_device_default">Gerätestandard verwenden</string>
+    <string name="setting_reset_to_default_cd">%1$s für %2$s (%3$s)</string>
     <string name="setting_use_theme_colors">Designfarben verwenden</string>
     <string name="chat_settings_reading_appearance">Lesen und Darstellung</string>
     <string name="chat_settings_controls">Chat-Bedienung</string>
@@ -26,4 +27,5 @@
         <item quantity="one">%1$d Ordner</item>
         <item quantity="other">%1$d Ordner</item>
     </plurals>
+    <string name="quick_reactions">Schnellreaktionen</string>
 </resources>

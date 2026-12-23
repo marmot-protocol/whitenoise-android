@@ -23,10 +23,11 @@ import dev.ipf.whitenoise.android.core.discoverableWebLinkTargets
 import dev.ipf.whitenoise.android.core.discoverableWebLinks
 import dev.ipf.whitenoise.android.media.MediaInventory
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.HiddenMessageStoreUnavailableException
 import dev.ipf.whitenoise.android.state.MessageHidePreferences
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.hiddenMessageIdsInGroup
 import dev.ipf.whitenoise.android.state.messageSearchNativeGate
+import dev.ipf.whitenoise.android.state.requireHiddenMessageIdsInGroup
 import dev.ipf.whitenoise.android.state.retentionDeadlineForSearch
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.searchPage
@@ -286,7 +287,10 @@ private fun rememberUnexpiredSharedLinkRows(rows: SharedLinkRows): SharedLinkRow
 private const val LINK_HISTORY_PAGE_SIZE = 200u
 private const val MILLIS_PER_SECOND = 1_000L
 
-/** Resolve the chat's local hides, then read one bounded native page at a time. */
+/**
+ * Resolve the chat's local hides, then read one bounded native page at a time. An unreadable hide list fails the
+ * read with [HiddenMessageStoreUnavailableException], so no link from a message hidden with "Delete for me" shows.
+ */
 @Suppress("LongParameterList")
 private suspend fun readChatLinkHistory(
     appState: WhiteNoiseAppState,
@@ -297,14 +301,14 @@ private suspend fun readChatLinkHistory(
     firstRows: ((SharedLinkRows) -> Boolean)?,
 ): SharedLinkRows =
     withContext(Dispatchers.Default) {
-        val hidden = withContext(Dispatchers.IO) { appState.hiddenMessageIdsInGroup(account, group) }
+        val hidden = withContext(Dispatchers.IO) { appState.requireHiddenMessageIdsInGroup(account, group) }
         val links =
             readSharedLinkHistory(
                 group,
                 hidden + suppressed,
                 stopAfterFirstMatch = !fullHistory,
                 readCanonicalHides = { canonical ->
-                    withContext(Dispatchers.IO) { appState.hiddenMessageIdsInGroup(account, canonical) }
+                    withContext(Dispatchers.IO) { appState.requireHiddenMessageIdsInGroup(account, canonical) }
                 },
                 onFirstLinks =
                     if (firstRows == null) {

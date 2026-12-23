@@ -239,6 +239,8 @@ integration testing. Required source regressions and
 baseline review still apply. Drafts have the same precheck cost and report under
 the distinct draft aggregate context. The `master` queue requires ready PRs.
 
+For saved-state bugs after Android stops the process, exercise restoration through the production route container with changed ancestor keys, or record a background process stop and same-task return.
+
 Only `develop` and `master` write Gradle home cache entries. The writers are
 Zapstore unit shard 0 (a single writer across both flavors' shards), the tooling
 and baseline `build-contracts` phases (with `cache-cleanup: always` so

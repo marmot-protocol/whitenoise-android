@@ -45,6 +45,7 @@ import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
 import dev.ipf.whitenoise.android.state.cacheKey
+import dev.ipf.whitenoise.android.state.cacheThumbnail
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.localTimelineMessage
 import dev.ipf.whitenoise.android.state.timelineAppMessage
@@ -340,7 +341,7 @@ class MediaImageBubbleLatencyTest {
             composeRule.runOnIdle {
                 assertTrue(transport.animations.single().isRunning)
                 assertEquals(0, fixture.calls.size)
-                assertEquals(null, controller.thumbnailFor(request(0).messageIdHex, 0))
+                assertEquals(true, controller.thumbnailEntryFor(request(0).messageIdHex, 0)?.animated)
                 shown = false
             }
             composeRule.runOnIdle {

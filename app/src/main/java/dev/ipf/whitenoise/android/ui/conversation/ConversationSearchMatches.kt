@@ -10,7 +10,8 @@ import dev.ipf.whitenoise.android.core.MessageSearchConstraints
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.hiddenMessageIdsInGroup
+import dev.ipf.whitenoise.android.state.hiddenMessageIdsInGroupOrNull
+import dev.ipf.whitenoise.android.state.rememberHiddenMessageStoreRecoveryRevision
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchLookupResult
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchState
 import dev.ipf.whitenoise.android.ui.chats.messageSearchConstraintsFor
@@ -27,6 +28,14 @@ internal class ConversationSearchMatches(
     val scanStatus: ConversationSearchScanStatus,
 )
 
+private val EMPTY_CONVERSATION_SEARCH_MATCHES =
+    ConversationSearchMatches(
+        matches = emptyList(),
+        matchIds = emptyList(),
+        activeIndex = -1,
+        scanStatus = ConversationSearchScanStatus.IDLE,
+    )
+
 /**
  * Matches the open conversation's search query and filters against the loaded timeline for instant feedback, scans
  * the full local history behind it, and keeps the navigation state's pinned match on a real match.
@@ -41,6 +50,8 @@ internal fun rememberConversationSearchMatches(
     searchControls: ConversationSearchControls,
     renderedTimeline: List<TimelineMessage>,
 ): ConversationSearchMatches {
+    val hasSearchRequest = navigationState.searchQuery.isNotBlank() || conversationSearchState.messageFiltersActive
+    if (!navigationState.searchOpen && !hasSearchRequest) return EMPTY_CONVERSATION_SEARCH_MATCHES
     val searchConstraints =
         remember(
             conversationSearchState.senderFilters,
@@ -49,7 +60,6 @@ internal fun rememberConversationSearchMatches(
         ) {
             messageSearchConstraintsFor(conversationSearchState)
         }
-    val hasSearchRequest = navigationState.searchQuery.isNotBlank() || conversationSearchState.messageFiltersActive
     val historySearchResult =
         rememberConversationHistoryScan(
             appState = appState,
@@ -106,7 +116,10 @@ private fun rememberConversationHistoryScan(
     hasSearchRequest: Boolean,
 ): GlobalSearchLookupResult<List<ConversationSearchMatch>?>? {
     val conversationAccountRef = controller.boundAccountRef
-    val hiddenIds = appState.hiddenMessageIdsInGroup(conversationAccountRef, controller.group.groupIdHex)
+    val hiddenIds = appState.hiddenMessageIdsInGroupOrNull(conversationAccountRef, controller.group.groupIdHex)
+    // A scan withholds every group whose hide list it could not read, alias groups included, so any recovered list
+    // reruns the unchanged query (#5909).
+    val hideListRecoveries = rememberHiddenMessageStoreRecoveryRevision(appState)
     val historySearchRequest =
         remember(
             controller,
@@ -116,6 +129,7 @@ private fun rememberConversationHistoryScan(
             appState.runtimeGeneration,
             navigationState.historySearchRetryGeneration,
             hiddenIds,
+            hideListRecoveries,
         ) { Any() }
     return rememberGlobalSearchLookup(
         historySearchRequest,

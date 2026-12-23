@@ -20,6 +20,8 @@ import dev.ipf.whitenoise.android.state.disbandGroup
 import dev.ipf.whitenoise.android.state.enableAccountDevices
 import dev.ipf.whitenoise.android.state.enableGroupDisbanding
 import dev.ipf.whitenoise.android.state.offersLocalAbandonment
+import dev.ipf.whitenoise.android.state.pendingGroupEdit
+import dev.ipf.whitenoise.android.state.presentedRetentionSeconds
 import dev.ipf.whitenoise.android.state.updateMessageRetention
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsExplainer
@@ -40,6 +42,7 @@ internal fun GroupManagementScreen(
     inputs: GroupDetailsOverviewInputs,
     actions: GroupDetailsActions,
     onOpenRelays: () -> Unit,
+    onOpenMediaServers: () -> Unit,
     onBack: () -> Unit,
     feedback: @Composable () -> Unit = {},
 ) {
@@ -66,7 +69,7 @@ internal fun GroupManagementScreen(
     ) {
         SettingsList {
             item(key = "feedback") { feedback() }
-            item(key = "policy_group") { GroupPolicySectionGroup(inputs, onOpenRelays) }
+            item(key = "policy_group") { GroupPolicySectionGroup(inputs, onOpenRelays, onOpenMediaServers) }
             if (!showAdminSection) {
                 item(key = "policy_admin_only") {
                     SettingsExplainer(text = stringResource(R.string.group_policy_admin_only_hint))
@@ -93,10 +96,12 @@ internal fun GroupManagementScreen(
     GroupManagementDialogs(inputs, actions)
 }
 
+/** Group-wide policy controls: edit info, disappearing messages, relays, media servers, and linked devices. */
 @Composable
 private fun GroupPolicySectionGroup(
     inputs: GroupDetailsOverviewInputs,
     onOpenRelays: () -> Unit,
+    onOpenMediaServers: () -> Unit,
 ) {
     val controller = inputs.sheets.controller
     val activeMutation by inputs.sheets.activeMutationState
@@ -123,7 +128,8 @@ private fun GroupPolicySectionGroup(
             }
         }
         groupDisappearingPolicyRow(
-            disappearingSecs = controller.group.disappearingMessageSecs,
+            disappearingSecs = controller.presentedRetentionSeconds,
+            saving = controller.pendingGroupEdit?.retentionSeconds != null,
             canEdit = inputs.canEdit,
             mutationsBlocked = mutationsBlocked,
             onOpenPicker = { showDisappearingPicker = true },
@@ -140,6 +146,7 @@ private fun GroupPolicySectionGroup(
                 leading = { SettingsLeadingIcon(R.drawable.ic_settings_cell_tower) },
             )
         }
+        groupMediaServersRow(controller, onOpenMediaServers)
         if (controller.isSelfMember) {
             groupAccountDevicesRows(inputs.accountDevicesReadiness, controller.waitingNames(), !mutationsBlocked) {
                 accountDevicesConfirmOpen = true
@@ -148,9 +155,13 @@ private fun GroupPolicySectionGroup(
     }
 }
 
-/** The chat's timer row: editable for admins, read-only for members, with the offline notice while a timer is on. */
-private fun SettingsGroupScope.groupDisappearingPolicyRow(
+/**
+ * The chat's timer row: editable for admins, read-only for members, with the offline notice while a timer is on. A
+ * timer MDK has not confirmed yet says that it is being saved.
+ */
+internal fun SettingsGroupScope.groupDisappearingPolicyRow(
     disappearingSecs: ULong,
+    saving: Boolean,
     canEdit: Boolean,
     mutationsBlocked: Boolean,
     onOpenPicker: () -> Unit,
@@ -158,14 +169,18 @@ private fun SettingsGroupScope.groupDisappearingPolicyRow(
     row("disappearing") { rowContext ->
         val timerValue = disappearingMessagesLabel(disappearingSecs)
         // An active timer keeps its offline risk readable without opening the picker, for members who cannot edit it.
-        val offlineNotice =
-            if (disappearingSecs > 0UL) stringResource(R.string.disappearing_offline_notice) else null
+        val supporting =
+            when {
+                saving -> stringResource(R.string.photo_editor_saving_action)
+                disappearingSecs > 0UL -> stringResource(R.string.disappearing_offline_notice)
+                else -> null
+            }
         if (canEdit) {
             SettingsLink(
                 context = rowContext,
                 title = stringResource(R.string.disappearing_messages),
                 value = timerValue,
-                subtitle = offlineNotice,
+                subtitle = supporting,
                 explanation = stringResource(R.string.explanation_chat_info_disappearing),
                 onClick = onOpenPicker,
                 enabled = disappearingTimerEditable(canEdit, mutationsBlocked),
@@ -176,7 +191,7 @@ private fun SettingsGroupScope.groupDisappearingPolicyRow(
                 context = rowContext,
                 title = stringResource(R.string.disappearing_messages),
                 value = timerValue,
-                supporting = offlineNotice,
+                supporting = supporting,
                 explanation = stringResource(R.string.explanation_chat_info_disappearing),
                 leading = { SettingsLeadingIcon(R.drawable.ic_timer) },
             )

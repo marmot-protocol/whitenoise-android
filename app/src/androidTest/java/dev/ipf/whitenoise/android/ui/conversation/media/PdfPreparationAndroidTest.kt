@@ -20,9 +20,9 @@ import dev.ipf.whitenoise.android.media.editor.MarmotMessageDraftGateway
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
 import dev.ipf.whitenoise.android.media.pdf.PdfMetadataResult
 import dev.ipf.whitenoise.android.share.PrivateShareFiles
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.LoopbackNostrRelay
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.requireCreatedGroupId
 import dev.ipf.whitenoise.android.ui.conversation.ContextDraftPresentation
@@ -373,22 +373,11 @@ class PdfPreparationAndroidTest {
     private fun preparationState(context: Context): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(EmptyPreparationDrafts),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = { null },
             accounts = emptyList(),
             activeAccountRef = "",
             preferences = context.getSharedPreferences("fixture-pdf-preparation", Context.MODE_PRIVATE),
             marmotRuntimeFactory = { error("PDF preparation must not open a native runtime") },
         )
-}
-
-private object EmptyPreparationDrafts : DraftPersistence {
-    /** No persisted drafts are needed to qualify the prepared-draft copy. */
-    override fun read(): Map<String, String> = emptyMap()
-
-    /** This test never writes a native draft. */
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
 }

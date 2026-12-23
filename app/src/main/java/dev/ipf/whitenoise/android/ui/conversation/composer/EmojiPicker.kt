@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.ipf.whitenoise.android.ui.LocalRecentEmojiRecentsOwner
 import dev.ipf.whitenoise.android.ui.common.BottomPanelSurface
 import dev.ipf.whitenoise.android.ui.common.EmojiSheetFieldAnchor
 import dev.ipf.whitenoise.android.ui.common.EmojiSheetFieldGap
@@ -44,7 +45,7 @@ internal val EmojiPickerMaximumWidth = 600.dp
 private val ComposerEmojiPaneTopInset = 4.dp
 
 /** Same side padding as the composer, so the pane is exactly as wide as the composer above it. */
-internal val ComposerEmojiPaneHorizontalPadding = 16.dp
+internal val ComposerEmojiPaneHorizontalPadding = ComposerViewportHorizontalPadding
 
 /**
  * Full-height emoji sheet: search field on top, adaptive grid, category bar along the bottom.
@@ -74,10 +75,11 @@ internal fun EmojiPickerSheet(
         val sheetView = LocalView.current
         val fieldGap = with(LocalDensity.current) { EmojiSheetFieldGap.roundToPx() }
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            val resolvedRecents = recentEmojis.ifEmpty { LocalRecentEmojiRecentsOwner.current?.recents.orEmpty() }
             EmojiPickerContent(
                 onEmojiPicked = { if (closeOnPick) terminal.close(it, onEmojiPicked) else onEmojiPicked(it) },
                 purpose = purpose,
-                recentEmojis = recentEmojis,
+                recentEmojis = resolvedRecents,
                 onEmojiUsed = onEmojiUsed,
                 onConfigure = onConfigure?.let { configure -> { terminal.close(configure) } },
                 modifier =
@@ -140,10 +142,11 @@ internal fun ComposerEmojiPickerPane(
         modifier = modifier.emojiRevealViewport(browseHeight, height).alpha(alpha).emojiInputGate(acceptsInput),
         horizontalPadding = ComposerEmojiPaneHorizontalPadding,
     ) {
+        val resolvedRecents = recentEmojis.ifEmpty { LocalRecentEmojiRecentsOwner.current?.recents.orEmpty() }
         EmojiPickerContent(
             onEmojiPicked = { if (acceptsInput()) onEmojiPicked(it) },
             purpose = EmojiPickerPurpose.USE,
-            recentEmojis = recentEmojis,
+            recentEmojis = resolvedRecents,
             onEmojiUsed = { if (acceptsInput()) onEmojiUsed(it) },
             onBackspace = { if (acceptsInput()) onBackspace() },
             onSearchActiveChange = onSearchActiveChange,

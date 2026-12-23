@@ -1,14 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="peer_key_invite_blocked">Review the key change before joining.</string>
+    <string name="peer_key_checking">Checking keys…</string>
+    <string name="peer_key_check_failed">Couldn’t check keys</string>
     <string name="peer_key_retry">Retry checking keys</string>
     <string name="peer_key_missing">A contact’s quantum-safe key is missing</string>
     <string name="peer_key_changed">A contact’s quantum-safe key changed</string>
     <string name="peer_key_failed">Couldn’t verify the key. Try again.</string>
     <string name="peer_key_review">Review</string>
+    <string name="peer_key_review_missing_title">Key could not be verified</string>
+    <string name="peer_key_review_missing_named">White Noise didn’t see the quantum-safe key it previously had for %1$s.</string>
+    <string name="peer_key_review_missing_unnamed">White Noise didn’t see the quantum-safe key it previously had for this contact.</string>
+    <string name="peer_key_review_unseen_named">White Noise didn’t see a quantum-safe key for %1$s.</string>
+    <string name="peer_key_review_unseen_unnamed">White Noise didn’t see a quantum-safe key for this contact.</string>
+    <string name="peer_key_review_missing_consequence">Accepting continues without quantum-safe protection.</string>
+    <string name="peer_key_review_missing_requirement">Accept only if you’ve independently confirmed this was expected.</string>
+    <string name="peer_key_review_missing_wait_to_join">If you cancel, you still can’t accept this invite.</string>
+    <string name="peer_key_review_missing_accept">Accept change</string>
+    <string name="peer_key_hide_warning">Hide warning</string>
     <string name="peer_key_confirm">I verified this</string>
     <string name="peer_key_hide">Hide this warning for %1$s? This won’t accept the change.</string>
-    <string name="peer_key_verify_missing">Check with %1$s another way. Only continue if they confirm they no longer have a quantum-safe key. This accepts the loss of that protection.</string>
     <string name="peer_key_verify">Check with %1$s another way. Only accept if they confirm this new key fingerprint.\n\n%2$s</string>
     <string name="peer_key_contact_blocked">Check the key change on the contact’s profile before inviting them.</string>
     <string name="peer_key_changed_named">%1$s’s quantum-safe key changed</string>

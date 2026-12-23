@@ -15,6 +15,7 @@
     <string name="setting_this_account">Tämä tili</string>
     <string name="setting_use_account_default">Käytä tilin oletusta</string>
     <string name="setting_use_device_default">Käytä laitteen oletusta</string>
+    <string name="setting_reset_to_default_cd">%1$s asetukselle %2$s (%3$s)</string>
     <string name="setting_use_theme_colors">Käytä teeman värejä</string>
     <string name="chat_settings_reading_appearance">Lukeminen ja ulkoasu</string>
     <string name="chat_settings_controls">Keskustelun toiminnot</string>
@@ -26,4 +27,5 @@
         <item quantity="one">%1$d kansio</item>
         <item quantity="other">%1$d kansiota</item>
     </plurals>
+    <string name="quick_reactions">Pikareaktiot</string>
 </resources>

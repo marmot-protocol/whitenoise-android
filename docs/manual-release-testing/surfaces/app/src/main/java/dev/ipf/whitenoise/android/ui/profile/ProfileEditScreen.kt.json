@@ -277,6 +277,14 @@
         "test_ids": [
           "STB-001"
         ]
+      },
+      {
+        "surface": "Unsaved profile edits return after App Lock and same-account Activity or process recreation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileEditScreen.kt",
+        "anchor": "rememberProfileEditFields(",
+        "test_ids": [
+          "SEC-029"
+        ]
       }
     ]
   },

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
@@ -25,10 +26,46 @@ import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.Avatar
+import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+
+/** Scrollable review body holding destination rows (with optional role switches) and member rows. */
+@Composable
+internal fun GroupMembersReviewBody(
+    appState: WhiteNoiseAppState,
+    groups: List<MemberReviewGroup>,
+    members: List<RecipientSearch.Candidate>,
+    busy: Boolean,
+    description: String?,
+    initialAdminIds: Set<String>,
+    onInitialAdminChange: ((RecipientSearch.Candidate, Boolean) -> Unit)?,
+    destinationRoles: GroupReviewDestinationRoles?,
+) {
+    Column(
+        Modifier.fillMaxWidth().fadingVerticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (groups.size > 1 || destinationRoles != null) {
+            GroupReviewDestinationList(groups, destinationRoles, busy)
+        }
+        description?.let { EmojiLabel(it, Modifier.padding(bottom = 8.dp)) }
+        if (groups.isNotEmpty()) {
+            members.forEach { member ->
+                key(member.accountIdHex) {
+                    GroupMemberReviewRow(
+                        appState = appState,
+                        member = member,
+                        busy = busy,
+                        initialAdminIds = initialAdminIds,
+                        onInitialAdminChange = onInitialAdminChange,
+                    )
+                }
+            }
+        }
+    }
+}
 
 /** One compact member row; the admin switch trails it, or drops below when text is large or space is narrow. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun GroupMemberReviewRow(
     appState: WhiteNoiseAppState,
     member: RecipientSearch.Candidate,
@@ -87,38 +124,79 @@ internal fun GroupMemberReviewRow(
     }
 }
 
-/**
- * Several destinations at the top of the scrolling body, in their frozen order with their own pictures.
- * The dialog title cannot scroll, so a long list there would push the actions off screen.
- */
+/** Lists the reviewed destinations and their optional role controls inside the scrolling body. */
 @Composable
-@Suppress("FunctionNaming")
-internal fun GroupReviewDestinationList(groups: List<MemberReviewGroup>) {
+internal fun GroupReviewDestinationList(
+    groups: List<MemberReviewGroup>,
+    roles: GroupReviewDestinationRoles?,
+    busy: Boolean,
+) {
     Column(
         Modifier.fillMaxWidth().padding(bottom = 8.dp).testTag("group.members.review.destination"),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         groups.forEach { destination ->
             key(destination.id) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    GroupReviewAvatar(destination, 24.dp)
-                    EmojiLabel(
-                        destination.name,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                if (roles == null) {
+                    GroupReviewDestinationLabel(destination)
+                } else {
+                    GroupReviewDestinationRoleRow(destination, roles, busy)
                 }
             }
         }
     }
 }
 
+/** Provides one Admin switch per group and stacks it below the name when space is limited. */
+@Composable
+private fun GroupReviewDestinationRoleRow(
+    destination: MemberReviewGroup,
+    roles: GroupReviewDestinationRoles,
+    busy: Boolean,
+) {
+    val admin = destination.id in roles.adminGroupIds
+    val toggle: @Composable (Boolean) -> Unit = { compact ->
+        SelectedMemberRoleControl(destination.name, admin, !busy, compact, inset = 0.dp) {
+            roles.onAdminChange(destination.id, it)
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (groupReviewStacked(maxWidth)) {
+            Column {
+                GroupReviewDestinationLabel(destination, Modifier.fillMaxWidth())
+                toggle(false)
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                GroupReviewDestinationLabel(destination, Modifier.weight(1f))
+                toggle(true)
+            }
+        }
+    }
+}
+
+/** Shows the destination's group name and avatar. */
+@Composable
+private fun GroupReviewDestinationLabel(
+    destination: MemberReviewGroup,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        GroupReviewAvatar(destination, 24.dp)
+        EmojiLabel(
+            destination.name,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
 /** A destination group's own picture, decoded single-use because no public-profile worker owns it. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun GroupReviewAvatar(
     group: MemberReviewGroup,
     size: Dp,

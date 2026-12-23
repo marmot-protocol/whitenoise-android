@@ -398,6 +398,7 @@ class MarmotTransferDispatcherIsolationCoverageTest {
         val set = fixtureEmojiSet()
         emojiBackend.sets(null)
         emojiBackend.discover(null)
+        emojiBackend.userList()
         emojiBackend.fetch("coord")
         emojiBackend.current(set.coordinate)
         emojiBackend.cover(set)
@@ -493,6 +494,7 @@ class MarmotTransferDispatcherIsolationCoverageTest {
                 "downloadGroupBlossomImage",
                 "uploadProfileImage",
                 "syncEmojiSets",
+                "userEmojiList",
                 "fetchEmojiSet",
                 "fetchEmojiSetCover",
                 "fetchEmojiSetAsset",

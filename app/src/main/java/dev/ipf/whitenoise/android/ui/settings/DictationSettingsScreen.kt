@@ -46,7 +46,7 @@ private enum class DictationSetting { Finish, Result }
  * automatic completion does with the transcript, followed by Android's own voice-input settings. Sending on finish
  * keeps its safety note (D04: provider precedence and the delivery default stay production's).
  */
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 internal fun DictationSettingsScreen(
     appState: WhiteNoiseAppState,
@@ -239,7 +239,6 @@ internal fun DictationSettingsScreen(
 }
 
 /** Shows provider-specific privacy copy only after the effective provider is known. */
-@Suppress("FunctionNaming")
 @Composable
 private fun DictationProviderExplainer(
     providerResolved: Boolean,

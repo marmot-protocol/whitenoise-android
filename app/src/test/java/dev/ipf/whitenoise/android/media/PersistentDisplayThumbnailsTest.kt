@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.media
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -51,6 +52,30 @@ class PersistentDisplayThumbnailsTest {
         assertTrue(Color.red(result.bitmap.getPixel(3, 3)) >= 250)
         assertEquals(255, Color.alpha(result.bitmap.getPixel(3, 3)))
         assertNull(reader.read(source, 1024, reader.captureGeneration(source)))
+    }
+
+    /**
+     * A video poster keeps its length across a restart, so a tile can skip copying the clip out (#5974), and it is
+     * removed with its message, so a deleted video leaves no picture in the store.
+     */
+    @Test
+    fun videoPosterKeepsItsLengthAcrossARestartAndGoesWithItsMessage() {
+        val writer = cache()
+        writer.write(source, MediaThumbnail(bitmap, 384, durationMs = 12_345L), writer.captureGeneration(source))
+
+        val restarted = cache()
+        val read = checkNotNull(restarted.read(source, 0, restarted.captureGeneration(source)))
+        assertEquals(12_345L, read.durationMs)
+        read.bitmap.recycle()
+        val stored = checkNotNull(restarted.readStoredByAttachmentKey(source.attachmentKey))
+        assertEquals(12_345L, stored.thumbnail.durationMs)
+        stored.thumbnail.bitmap.recycle()
+
+        restarted.queueMessageRemoval("account:chat:message:")
+        restarted.removeQueuedMessages()
+        assertNull(restarted.read(source, 0, restarted.captureGeneration(source)))
+        assertNull(cache().read(source, 0, cache().captureGeneration(source)))
+        assertEquals(0L, restarted.residentBytes())
     }
 
     /** Account, attachment index, source epoch and ciphertext replacement cannot reuse old pixels. */
@@ -323,6 +348,40 @@ class PersistentDisplayThumbnailsTest {
         deletes.forEach { it.join(5_000) }
         assertEquals(emptySet<DisplayThumbnailSource>(), cache.storedSources())
     }
+
+    /** Active AttachmentBodyFence reconciliation suspends awaitRemovals and resumes cleanly on endReconciliation. */
+    @Test
+    fun awaitRemovalsSuspendsDuringAttachmentBodyFenceReconciliationAndResumesOnEnd() =
+        kotlinx.coroutines.runBlocking {
+            val account =
+                "acct-fence-await-${
+                    java.util.UUID
+                        .randomUUID()
+                }"
+            val fencedSource = source.copy(attachmentKey = "$account|chat|message|0")
+            val cache = cache()
+            assertTrue(AttachmentBodyFence.beginReconciliation(account))
+            val resumed = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val waiter =
+                launch(kotlinx.coroutines.Dispatchers.Default) {
+                    cache.awaitRemovals(fencedSource)
+                    resumed.complete(Unit)
+                }
+            try {
+                try {
+                    assertTrue(!cache.captureGeneration(fencedSource).admitted)
+                    kotlinx.coroutines.delay(50)
+                    assertTrue(!resumed.isCompleted)
+                } finally {
+                    AttachmentBodyFence.endReconciliation(account)
+                }
+                kotlinx.coroutines.withTimeout(5_000) { resumed.await() }
+                waiter.join()
+            } finally {
+                waiter.cancel()
+            }
+            assertTrue(cache.captureGeneration(fencedSource).admitted)
+        }
 
     /** Independent instances share encrypted bytes and a test-only key, as across process restart. */
     private fun cache(

@@ -131,7 +131,6 @@ internal class GlobalSearchViewport(
 
 /** A new attachment dataset resets once; returning to the same dataset does not. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun GlobalSearchGridResetEffect(
     viewport: GlobalSearchViewport?,
     datasetKey: ChatListDatasetKey,

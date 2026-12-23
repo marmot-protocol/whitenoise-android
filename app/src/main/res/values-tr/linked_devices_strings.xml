@@ -116,7 +116,13 @@
     <string name="device_detail_remove_detail">Bu cihazı bağlı cihazlarınızdan ve tüm sohbetlerden kaldırır. Hesap o cihazda oturumu kapatır.</string>
     <string name="device_detail_remove_confirm">%1$s kaldırılsın mı? Cihazın bağlantısı kesilecek ve oturumu kapatılacak. Diğer cihazlarınız mümkün olduğunda bu cihazı sohbetlerden kaldıracak.</string>
     <string name="device_action_busy">Cihazlarınız hâlâ önceki bir değişikliği uyguluyor. Birazdan tekrar deneyin.</string>
-    <string name="device_action_link_pending">Bu cihaz hâlâ bağlanıyor. Bağlama bitene kadar bekleyin, sonra kaldırın.</string>
+    <string name="device_action_link_pending">Cihaz henüz kaldırılamıyor</string>
+    <string name="device_link_pending_approver_here">White Noise açık kalsın ve çevrimiçi kalın. Bağlantıyı bu cihaz onayladı.</string>
+    <string name="device_link_pending_approver_named">Bağlantıyı onaylayan %1$s cihazında White Noise açık kalsın ve çevrimiçi kalın.</string>
+    <string name="device_link_pending_approver_unknown">Onaylayan cihaz bilinmiyor. Bağlama bittiğinde bağlanan cihazı kaldırın.</string>
+    <string name="device_link_pending_cleanup_window">Tamamlanmamış bağlantılar, başladıktan yaklaşık bir saat sonra temizlenebilir.</string>
+    <string name="device_link_pending_next_step">Bağlama bittiğinde bağlanan cihazı kaldırın. Bağlantı temizlenirse cihazı tekrar bağlayın.</string>
+    <string name="device_repair_busy">Cihazlarınız hâlâ önceki bir değişikliği uyguluyor. Daha sonra tekrar deneyin.</string>
     <string name="device_action_failed">Bu cihaz değiştirilemedi</string>
     <string name="devices_closed_chats">Bağlı cihazlarla paylaşılmayan sohbetler: %1$d</string>
     <string name="devices_closed_chats_detail">Bu sohbetler henüz bu hesabın başka bir cihazını alamıyor. Bir sohbet yöneticisi bunu sohbet ayrıntılarından açabilir. Sıfır, her cihazın her sohbete ulaştığı anlamına gelmez.</string>
@@ -229,4 +235,20 @@
     <string name="devices_repair_auth_title">Bu cihazın bağlantısını onarmak için kimliğinizi doğrulayın</string>
     <string name="link_consent_report_guidance">Bağlantı reddedildi. Bildirmek için oturum açma kaydını Cihazlar bölümünde açın.</string>
     <string name="link_touch_blocked">Başka bir uygulama White Noise’u kapatıyor. Uygulamanın penceresini kapatıp tekrar deneyin.</string>
+    <string name="link_activity_section">Son bağlama istekleri</string>
+    <string name="link_activity_explanation">Bu cihazın aldığı istekler. Sona eren istekler birkaç dakika sonra bu listeden kaldırılır. Bağlantı yeniden başlatıldığında liste sıfırlanır.</string>
+    <string name="link_activity_pending">Yanıt bekleniyor</string>
+    <string name="link_activity_linking">Bağlanıyor</string>
+    <string name="link_activity_linked">Bağlandı</string>
+    <string name="link_activity_cannot_link">Bağlanamıyor</string>
+    <string name="link_activity_ended_cancelled">İptal edildi</string>
+    <string name="link_activity_ended_cancelled_elsewhere">İptal edildi</string>
+    <string name="link_activity_ended_codes_differ">Emojiler eşleşmedi</string>
+    <string name="link_activity_ended_verification_failed">Doğrulama başarısız oldu</string>
+    <string name="link_activity_ended_timed_out">Zaman aşımına uğradı</string>
+    <string name="link_activity_ended_answered_elsewhere">Başka bir yerde yanıtlandı</string>
+    <string name="link_activity_ended_cannot_link">Bağlanamadı</string>
+    <string name="link_activity_ended_update_other">Uygulama güncellemesi gerekiyor</string>
+    <string name="link_activity_ended_rejected">Bağlama isteği reddedildi</string>
+    <string name="link_activity_ended_link_failed">Bağlama tamamlanmadı</string>
 </resources>

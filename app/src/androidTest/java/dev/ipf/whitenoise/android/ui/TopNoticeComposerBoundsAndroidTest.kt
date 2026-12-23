@@ -102,11 +102,13 @@ class TopNoticeComposerBoundsAndroidTest {
         assertTheComposerSurvivesClearing(composerBefore)
     }
 
-    /** A blocked dictation send presents its failure at the top, and the composer keeps its place and focus. */
+    /** A blocked dictation send overlays the transcript without moving the editor, transcript or real keyboard. */
     @Test
     fun transcriptionFailureLandsBelowTheHeaderWithoutMovingTheComposer() {
         showConversation()
         val composerBefore = openTheKeyboard()
+        val transcript = composeRule.onNodeWithTag(TRANSCRIPT_TAG)
+        val transcriptBefore = transcript.fetchSemanticsNode().boundsInRoot
 
         composeRule.runOnUiThread {
             appState.presentTransient(R.string.dictation_send_blocked, kind = TransientNoticeKind.Information)
@@ -114,7 +116,9 @@ class TopNoticeComposerBoundsAndroidTest {
 
         assertBannerBelowTheHeader(GLOBAL_TRANSIENT_NOTICE_TAG, composerBefore)
         composeRule.onNodeWithText(context.getString(R.string.dictation_send_blocked)).assertIsDisplayed()
+        assertEquals(transcriptBefore, transcript.fetchSemanticsNode().boundsInRoot)
         assertTheComposerSurvivesClearing(composerBefore)
+        assertEquals(transcriptBefore, transcript.fetchSemanticsNode().boundsInRoot)
     }
 
     /**
@@ -214,7 +218,7 @@ class TopNoticeComposerBoundsAndroidTest {
                                 groupIdHex = GROUP_ID,
                                 modifier = Modifier.fillMaxWidth().weight(1f),
                             ) {
-                                Text("Earlier messages")
+                                Text("Earlier messages", Modifier.testTag(TRANSCRIPT_TAG))
                             }
                             var draft by remember { mutableStateOf("") }
                             Box(
@@ -262,6 +266,7 @@ class TopNoticeComposerBoundsAndroidTest {
     private companion object {
         const val HEADER_TAG = "top-notice.header"
         const val PLAYBACK_TAG = "top-notice.playback"
+        const val TRANSCRIPT_TAG = "top-notice.transcript"
         const val COMPOSER_TAG = "top-notice.composer"
         const val FIELD_TAG = "top-notice.field"
         const val ACCOUNT_LABEL = "alice"

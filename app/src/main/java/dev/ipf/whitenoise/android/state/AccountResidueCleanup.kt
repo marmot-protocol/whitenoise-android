@@ -32,12 +32,27 @@ internal fun clearProcessImageCaches() {
     ImageSearchCache.shared.clear()
 }
 
+/**
+ * Clears account-scoped stored avatars, group avatars, and search images across an interactive signed-in
+ * switch while preserving the public-profile pixel lifetime so top-bar avatars do not flicker.
+ */
+internal fun clearProcessImageCachesForInteractiveSwitch() {
+    AvatarImageLoader.clearStoredAvatarsWithPrefix(
+        dev.ipf.whitenoise.android.core.STORED_AVATAR_KEY_PREFIX,
+        retirePublicProfileLifetime = false,
+    )
+    GroupAvatarImageLoader.clear()
+    ImageSearchCache.shared.clear()
+}
+
 /** Plain sign-out: clears owned sensitive clipboard copies, stops queued actions and retires session media. */
 internal suspend fun WhiteNoiseAppState.clearSignedOutAccountResidue(accountRef: String): Boolean {
     ImageSearchCache.shared.clear()
     attemptResidueCleanup("clipboard") { clearOwnedSensitiveClipboard(appContext) }
     cancelNotificationActionsFor(accountRef)
-    return wipeSignedOutMedia(accountRef)
+    val cursorCleared = clearAttachmentRemovalAccount(accountRef)
+    val mediaCleared = wipeSignedOutMedia(accountRef)
+    return cursorCleared && mediaCleared
 }
 
 /**
@@ -53,6 +68,7 @@ internal suspend fun WhiteNoiseAppState.clearWipedAccountResidue(
     wipedShareAccount: String?,
     knownGroupIds: Set<String>,
 ): WipeFailureItem? {
+    evictWipedAccountSwitchCaches(wipedRef)
     ImageSearchCache.shared.clear()
     attemptResidueCleanup("clipboard") { clearOwnedSensitiveClipboard(appContext) }
     val editorCleanup = purgeWipedAccountSources(wipedRef, wipedShareAccount)
@@ -105,8 +121,10 @@ internal suspend fun WhiteNoiseAppState.removeWipedScopedSettings(
     scopedSettings.saveOrder.withLock {
         val match = AccountResidueMatch.departing(account, shareAccount)
         runCatchingCancellable {
+            val welcome = runCatchingCancellable { firstRunChats.forgetWipedAccount(account) }
             removeWipedLegacyAutoRead(match)
             removeScopedSettings(match).getOrThrow()
+            welcome.getOrThrow()
         }
     }
 
@@ -120,9 +138,17 @@ internal fun WhiteNoiseAppState.scheduleAccountResidueReconciliation(
     scheduleScopedSettingsMigration(accounts, accountListToken)
     val absent = AccountResidueMatch.absentFrom(accounts)
     mutationsScope.launch(Dispatchers.IO) {
+        attemptResidueCleanup("signed-out attachment cursor") {
+            clearSignedOutAttachmentRemovalCursors(accounts, accountListToken)
+        }
         accountResidueStores().forEach { store ->
             attemptResidueCleanup("account choice retention") {
-                accountListLifetime.runIfCurrent(accountListToken) { store.removeAccounts(absent) }
+                val outsideLock = store.removeAccountsIfCurrent
+                if (outsideLock != null) {
+                    outsideLock(absent) { accountListLifetime.isCurrent(accountListToken) }
+                } else {
+                    accountListLifetime.runIfCurrent(accountListToken) { store.removeAccounts(absent) }
+                }
             }
         }
         // Outside runIfCurrent: holding its monitor while waiting for the commit lock could deadlock Main.

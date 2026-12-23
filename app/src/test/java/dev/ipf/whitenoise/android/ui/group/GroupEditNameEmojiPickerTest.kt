@@ -57,6 +57,7 @@ class GroupEditNameEmojiPickerTest {
     val composeRule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
+    /** The emoji action leads the field, and the caret survives restoration and takes the inserted emoji. */
     @Test fun actionIsLeadingAccessibleAndInsertsAtTheRestoredSelection() {
         val restorationTester = StateRestorationTester(composeRule)
         val appState = appState()
@@ -79,10 +80,10 @@ class GroupEditNameEmojiPickerTest {
         )
         assertTrue("Emoji action width must be at least 48dp", actionBounds.right - actionBounds.left >= 48.dp)
         assertTrue("Emoji action height must be at least 48dp", actionBounds.bottom - actionBounds.top >= 48.dp)
-        field.performTextInputSelection(TextRange(0, 6))
+        field.performTextInputSelection(TextRange(6))
         restorationTester.emulateSavedInstanceStateRestore()
         val restored = composeRule.onNode(hasSetTextAction() and hasText("Marmot team"))
-        assertEquals(TextRange(0, 6), restored.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
+        assertEquals(TextRange(6), restored.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
         val family = "👨‍👩‍👧"
         restored.performTextReplacement("A${family}B")
         composeRule.onNode(hasSetTextAction() and hasText("A${family}B")).performTextInputSelection(TextRange(4))
@@ -103,11 +104,11 @@ class GroupEditNameEmojiPickerTest {
         composeRule.onNodeWithTag(EMOJI_PICKER_SEARCH_TEST_TAG).assertDoesNotExist()
     }
 
-    @Test fun savingAndMutationGatesDisableTheEmojiInput() {
-        assertTrue(groupNameEmojiEditable(canEdit = true, saving = false, mutationInFlight = false))
-        assertFalse(groupNameEmojiEditable(canEdit = false, saving = false, mutationInFlight = false))
-        assertFalse(groupNameEmojiEditable(canEdit = true, saving = true, mutationInFlight = false))
-        assertFalse(groupNameEmojiEditable(canEdit = true, saving = false, mutationInFlight = true))
+    /** Only an admin can add emoji to the name, and not while another group change runs. */
+    @Test fun adminAndMutationGatesControlTheEmojiInput() {
+        assertTrue(groupNameEmojiEditable(canEdit = true, mutationInFlight = false))
+        assertFalse(groupNameEmojiEditable(canEdit = false, mutationInFlight = false))
+        assertFalse(groupNameEmojiEditable(canEdit = true, mutationInFlight = true))
     }
 
     @Test fun actualGroupInfoImageEntryOpensEmojiBuilderAndDismissPreservesName() {

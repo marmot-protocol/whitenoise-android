@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.media.editor
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MediaFileTransferControlFfi
+import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.marmotkit.MessageDraftAttachmentFileRequestFfi
 import dev.ipf.marmotkit.MessageDraftAttachmentInputFfi
 import dev.ipf.marmotkit.MessageDraftFfi
@@ -44,6 +45,12 @@ internal class FileBackedDraftNative(
 
     /** When set, the next input save loses a revision race to another writer, as a send saving its caption would. */
     var conflictNextSave = false
+
+    /** Lets another writer change the descriptor set before the next conditional save. */
+    var beforeInputSave: (() -> Unit)? = null
+
+    /** Lets another writer move or change the draft before the next conditional clear. */
+    var beforeClear: (() -> Unit)? = null
 
     /** When set, every input save fails with this, as a save the native layer refuses would. */
     var saveFailure: Exception? = null
@@ -164,6 +171,7 @@ internal class FileBackedDraftNative(
         ): SelectedMessageDraftFfi =
             record("saveMessageDraftInputsIfRevision") {
                 saveFailure?.let { throw it }
+                beforeInputSave?.also { beforeInputSave = null }?.invoke()
                 if (conflictNextSave) {
                     conflictNextSave = false
                     moveRevision()
@@ -178,6 +186,7 @@ internal class FileBackedDraftNative(
             revision: MessageDraftRevisionFfi,
         ): SelectedMessageDraftFfi =
             record("clearMessageDraftIfRevision") {
+                beforeClear?.also { beforeClear = null }?.invoke()
                 requireCurrent(revision)
                 clear()
             }
@@ -225,12 +234,7 @@ internal class FileBackedDraftNative(
                     is MessageDraftAttachmentInputFfi.Inline -> {
                         bodies[input.attachment.id] = input.attachment.plaintext
                         fileBodies -= input.attachment.id
-                        descriptor(
-                            input.attachment.id,
-                            input.attachment.plaintext.size
-                                .toULong(),
-                            fileBacked = false,
-                        )
+                        inlineDescriptor(input.attachment)
                     }
                     is MessageDraftAttachmentInputFfi.Removed -> null
                 }
@@ -279,6 +283,20 @@ internal class FileBackedDraftNative(
     private fun requireCurrent(candidate: MessageDraftRevisionFfi) {
         if (candidate !== revision) throw MarmotKitException.MessageDraftRevisionConflict()
     }
+
+    /** The descriptor MarmotKit keeps for an inline [attachment]: its own metadata and body size. */
+    private fun inlineDescriptor(attachment: MessageDraftAttachmentFfi) =
+        SelectedMessageDraftAttachmentFfi(
+            attachment.id,
+            attachment.fileName,
+            attachment.mediaType,
+            attachment.plaintext.size.toULong(),
+            attachment.dim,
+            attachment.thumbhash,
+            attachment.durationSeconds,
+            attachment.waveformSamples,
+            false,
+        )
 
     /** A descriptor for [id] with [size] bytes. */
     private fun descriptor(

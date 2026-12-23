@@ -49,7 +49,6 @@ class RelaysContentTest {
     private var opened: String? = null
     private var adds = 0
     private var refreshes = 0
-    private var publishes = 0
     private var restores = 0
 
     /** A relay in both lists appears once with both roles; a posting-only relay carries one role. */
@@ -61,12 +60,70 @@ class RelaysContentTest {
         assertEquals("b.example.com", relays[1].name)
     }
 
+    /** The relay count follows list edits while health is stale. */
+    @Test fun accountRelayHeadingFollowsDisplayedRowsWithStaleHealth() {
+        val urls = List(9) { index -> "wss://relay-${index + 1}.example.com" }
+        val total = mutableStateOf(8)
+        val staleHealth = RelayHealthView(health(rows = urls.take(8).map { healthRow(url = it) }))
+        composeRule.setUiOtherContent(darkTheme = false) {
+            val shown = urls.take(total.value)
+            RelaysContent(
+                state = RelaysUiState(lists = relayLists(nip65 = shown, inbox = shown.take(1))),
+                onBack = {},
+                onOpenRelay = {},
+                onAdd = {},
+                onRefresh = {},
+                onRestore = {},
+                health = staleHealth,
+            )
+        }
+
+        composeRule.onNodeWithText("Account relays (8)").assertIsDisplayed()
+        composeRule.onNodeWithTag("relays.row.${urls.first()}").assertIsDisplayed()
+        composeRule.runOnIdle { total.value = 9 }
+        composeRule.onNodeWithText("Account relays (9)").assertIsDisplayed()
+        composeRule.onNodeWithText("Account relays (8)").assertDoesNotExist()
+        composeRule.runOnIdle { total.value = 3 }
+        composeRule.onNodeWithText("Account relays (3)").assertIsDisplayed()
+        composeRule
+            .onNodeWithTag(RELAY_COUNT_GUIDANCE_TAG)
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    /** Shows guidance without a count while loading, then counts every displayed row including an unusable import. */
+    @Test fun accountRelayHeadingCountsTheLoadedListWithoutHealth() {
+        val lists = mutableStateOf<AccountRelayListsFfi?>(null)
+        composeRule.setUiOtherContent(darkTheme = false) {
+            RelaysContent(
+                state = RelaysUiState(lists = lists.value),
+                onBack = {},
+                onOpenRelay = {},
+                onAdd = {},
+                onRefresh = {},
+                onRestore = {},
+            )
+        }
+
+        composeRule.onNodeWithText("Account relays").assertIsDisplayed()
+        composeRule.onNodeWithText("Account relays (0)").assertDoesNotExist()
+        composeRule
+            .onNodeWithText("Aim for 3–5 reliable relays that cover invitations and your profile.")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.runOnIdle { lists.value = relayLists(nip65 = listOf(A, UNUSABLE), inbox = listOf(A)) }
+        composeRule.onNodeWithText("Account relays (2)").assertIsDisplayed()
+        composeRule.onNodeWithTag("relays.row.$UNUSABLE").assertExists()
+        composeRule.runOnIdle { lists.value = relayLists(nip65 = emptyList(), inbox = emptyList()) }
+        composeRule.onNodeWithText("Account relays (0)").assertIsDisplayed()
+    }
+
     /** Both lists published: Published statuses, Refresh status only, and Restore enabled away from the defaults. */
     @Test fun publishedListsOfferRefreshOnly() {
         render(relayLists(nip65 = listOf(POST), inbox = listOf(INBOX)))
         composeRule.onNodeWithTag("relay.publication.posting").assertExists()
         composeRule.onAllNodesWithText(app.getString(R.string.relay_list_published)).assertCountEquals(2)
-        composeRule.onNodeWithText(app.getString(R.string.relay_list_publish)).assertDoesNotExist()
+        composeRule.onNodeWithTag("relay.publication.publish").assertDoesNotExist()
         composeRule.onNodeWithText(app.getString(R.string.relay_lists_published_help)).assertExists()
         composeRule.onNodeWithTag("relay.publication.refresh").performClick()
         composeRule.runOnIdle { assertEquals(1, refreshes) }
@@ -82,12 +139,14 @@ class RelaysContentTest {
         composeRule.runOnIdle { assertEquals(1, restores) }
     }
 
-    @Test fun missingListOffersPublish() {
+    /** An incomplete lookup still offers a read-only refresh. */
+    @Test fun missingListOffersRefresh() {
         render(relayLists(nip65 = listOf(POST), inbox = emptyList(), missing = listOf(MissingRelayListKindFfi.INBOX)))
         composeRule.onNodeWithText(app.getString(R.string.relay_list_missing)).assertExists()
         composeRule.onNodeWithText(app.getString(R.string.relay_lists_missing_help)).assertExists()
-        composeRule.onNodeWithTag("relay.publication.publish").performClick()
-        composeRule.runOnIdle { assertEquals(1, publishes) }
+        composeRule.onNodeWithTag("relay.publication.publish").assertDoesNotExist()
+        composeRule.onNodeWithTag("relay.publication.refresh").performClick()
+        composeRule.runOnIdle { assertEquals(1, refreshes) }
     }
 
     /** Without a projection both statuses are unavailable and the saved-settings explainer shows. */
@@ -97,25 +156,25 @@ class RelaysContentTest {
         composeRule.onNodeWithTag("relays.restore").performScrollTo().assertIsNotEnabled()
     }
 
-    /** While refreshing the progress row replaces the actions; after a failure Retry names the failed operation. */
-    @Test fun runningAndFailedPublicationShowProgressThenRetry() {
+    /** The refresh progress row replaces the action. */
+    @Test fun runningRefreshShowsProgress() {
         render(
             relayLists(nip65 = listOf(POST), inbox = listOf(INBOX)),
-            publication = RelayPublicationState(running = RelayPublicationOperation.Refresh),
+            refresh = RelayListRefresh.Running,
         )
         composeRule.onNodeWithText(app.getString(R.string.relay_list_refreshing)).assertExists()
         composeRule.onNodeWithTag("relay.publication.refresh").assertDoesNotExist()
     }
 
-    /** A failed publish keeps the last status and offers Retry with the publish failure note. */
-    @Test fun failedPublishOffersRetry() {
+    /** A failed refresh keeps the last status and offers Retry. */
+    @Test fun failedRefreshOffersRetry() {
         render(
             relayLists(nip65 = listOf(POST), inbox = emptyList(), missing = listOf(MissingRelayListKindFfi.INBOX)),
-            publication = RelayPublicationState(failed = RelayPublicationOperation.PublishMissing),
+            refresh = RelayListRefresh.Failed,
         )
-        composeRule.onNodeWithText(app.getString(R.string.relay_list_publish_failed)).assertExists()
+        composeRule.onNodeWithText(app.getString(R.string.relay_list_refresh_failed)).assertExists()
         composeRule.onNodeWithTag("relay.publication.retry").performClick()
-        composeRule.runOnIdle { assertEquals(1, publishes) }
+        composeRule.runOnIdle { assertEquals(1, refreshes) }
     }
 
     /** An imported insecure address stays listed, flagged, with the callout above the lists. */
@@ -177,7 +236,7 @@ class RelaysContentTest {
             AddRelaySheet(
                 existing = emptyList(),
                 busy = false,
-                rejectedUrl = null,
+                rejectedUrls = emptyList(),
                 onDismiss = {},
                 onAdd = { _, _, _ -> },
             )
@@ -238,25 +297,24 @@ class RelaysContentTest {
         composeRule.onNodeWithText(app.getString(R.string.relay_restore_help)).assertExists()
     }
 
-    /** Publication disables every path to an edit, including opening a relay's role switches. */
-    @Test fun publicationDisablesAddRestoreAndRelayDetails() {
+    /** Refreshing disables every path to an edit, including opening a relay's role switches. */
+    @Test fun refreshDisablesAddRestoreAndRelayDetails() {
         render(
             relayLists(nip65 = listOf(POST), inbox = emptyList(), missing = listOf(MissingRelayListKindFfi.INBOX)),
-            publication = RelayPublicationState(running = RelayPublicationOperation.PublishMissing),
+            refresh = RelayListRefresh.Running,
         )
         composeRule.onNodeWithText(app.getString(R.string.add_relay)).performScrollTo().assertIsNotEnabled()
         composeRule.onNodeWithTag("relays.restore").performScrollTo().assertIsNotEnabled()
         composeRule.onNodeWithTag("relays.row.$POST").performScrollTo().assertIsNotEnabled()
     }
 
-    /** An in-flight edit disables both refresh and missing-list recovery so their snapshots cannot race. */
-    @Test fun editDisablesPublicationAndRefresh() {
+    /** An in-flight edit disables refresh until the updated list can be read. */
+    @Test fun editDisablesRefresh() {
         render(
             relayLists(nip65 = listOf(POST), inbox = emptyList(), missing = listOf(MissingRelayListKindFfi.INBOX)),
             busy = true,
         )
         composeRule.onNodeWithTag("relay.publication.refresh").assertIsNotEnabled()
-        composeRule.onNodeWithTag("relay.publication.publish").assertIsNotEnabled()
     }
 
     /** Submitting the real Add Relay sheet enters its labelled, disabled progress state without throwing. */
@@ -267,10 +325,10 @@ class RelaysContentTest {
             AddRelaySheet(
                 existing = emptyList(),
                 busy = busy.value,
-                rejectedUrl = null,
+                rejectedUrls = emptyList(),
                 onDismiss = {},
                 onAdd = { url, _, _ ->
-                    submittedUrl = url
+                    submittedUrl = url.single()
                     busy.value = true
                 },
             )
@@ -297,6 +355,103 @@ class RelaysContentTest {
         assertTrue(missingRelayRoles(existing, A, setOf(AccountRelayRole.Profile)).isEmpty())
     }
 
+    /** A default is still useful when it's only configured for posting, even if another default is already in Inbox. */
+    @Test fun suggestedInboxRelaysExcludeEquivalentInboxAddressesButKeepProfileOnlyDefaults() {
+        val (inbox, profile) = MarmotClient.bootstrapRelays
+        val existing =
+            listOf(
+                AccountRelay("$inbox:443/", setOf(AccountRelayRole.Inbox)),
+                AccountRelay(profile, setOf(AccountRelayRole.Profile)),
+            )
+        assertEquals(listOf(profile), suggestedInboxRelays(existing))
+    }
+
+    /** A Unicode address on a custom port leaves the standard-port recommendation available. */
+    @Test fun inboxCustomPortDoesNotHideTheWhiteNoiseRecommendations() {
+        val defaults = MarmotClient.bootstrapRelays
+        val inbox = setOf(AccountRelayRole.Inbox)
+        val custom = defaults.first().replace('.', '。') + ":8443"
+        val existing = listOf(AccountRelay(custom, inbox))
+        assertEquals(defaults, suggestedInboxRelays(existing))
+        assertEquals(inbox, missingRelayRoles(existing, defaults.first(), inbox))
+    }
+
+    /** The warning triangle hides the recommendation until tapped; its dialog submits only Inbox and can retry. */
+    @Test fun tappingSuggestedRelaySubmitsInboxOnlyAndCanRetry() {
+        val url = MarmotClient.bootstrapRelays.first()
+        val busy = mutableStateOf(false)
+        val rejected = mutableStateOf(emptyList<String>())
+        val submitted = mutableListOf<Pair<String, Set<AccountRelayRole>>>()
+        composeRule.setUiOtherContent(darkTheme = false) {
+            AddRelaySheet(
+                existing = emptyList(),
+                busy = busy.value,
+                rejectedUrls = rejected.value,
+                suggestedInboxRelays = listOf(url),
+                onDismiss = {},
+                onAdd = { address, roles, _ ->
+                    submitted += address.single() to roles
+                    busy.value = true
+                },
+            )
+        }
+        composeRule.onNodeWithText(app.getString(R.string.relay_add_suggested, relayName(url))).assertDoesNotExist()
+        composeRule.onNodeWithTag("relay.add.inbox_warning").performClick()
+        composeRule.onNodeWithText(app.getString(R.string.relay_add_both_whitenoise)).assertDoesNotExist()
+        val suggestion = composeRule.onNodeWithText(app.getString(R.string.relay_add_suggested, relayName(url)))
+        suggestion.assertIsEnabled().performClick()
+        suggestion.assertIsNotEnabled()
+        composeRule.runOnIdle {
+            assertEquals(listOf(url to setOf(AccountRelayRole.Inbox)), submitted)
+            busy.value = false
+            rejected.value = listOf(url)
+        }
+        composeRule.onNodeWithText(app.getString(R.string.toast_relay_update_failed)).assertIsDisplayed()
+        suggestion.assertIsEnabled().performClick()
+        composeRule.runOnIdle { assertEquals(2, submitted.size) }
+    }
+
+    /** The warning dialog submits both defaults together, only for Inbox, and can retry the same pair on failure. */
+    @Test fun addingBothWhiteNoiseRelaysSubmitsOneInboxRequest() {
+        val defaults = MarmotClient.bootstrapRelays
+        val busy = mutableStateOf(false)
+        val rejected = mutableStateOf(emptyList<String>())
+        val failedDetail = "Remove invalid relay URLs first.\nwss://relay.nostr.band"
+        val submitted = mutableListOf<List<String>>()
+        composeRule.setUiOtherContent(darkTheme = false) {
+            AddRelaySheet(
+                existing = emptyList(),
+                busy = busy.value,
+                rejectedUrls = rejected.value,
+                suggestedInboxRelays = defaults,
+                suggestionError = failedDetail.takeIf { rejected.value.isNotEmpty() },
+                onDismiss = {},
+                onAdd = { _, _, _ -> error("The recommendation must use the dedicated Inbox action") },
+                onAddSuggested = { urls, _ ->
+                    submitted += urls
+                    busy.value = true
+                },
+            )
+        }
+        composeRule.onNodeWithText(app.getString(R.string.relay_add_both_whitenoise)).assertDoesNotExist()
+        composeRule.onNodeWithTag("relay.add.inbox_warning").performClick()
+        composeRule.onNodeWithText(app.getString(R.string.relay_inbox_suggestion_detail)).assertIsDisplayed()
+        defaults.forEach { url ->
+            composeRule.onNodeWithText(app.getString(R.string.relay_add_suggested, relayName(url))).assertDoesNotExist()
+        }
+        val both = composeRule.onNodeWithText(app.getString(R.string.relay_add_both_whitenoise))
+        both.assertIsEnabled().performClick()
+        both.assertIsNotEnabled()
+        composeRule.runOnIdle {
+            assertEquals(listOf(defaults), submitted)
+            busy.value = false
+            rejected.value = defaults
+        }
+        composeRule.onNodeWithText(failedDetail).assertIsDisplayed()
+        both.assertIsEnabled().performClick()
+        composeRule.runOnIdle { assertEquals(2, submitted.size) }
+    }
+
     /** Reopening a screen shares its account's gate; switching accounts gets an independent operation state. */
     @Test fun operationGateSurvivesScreenVisitsAndSeparatesAccounts() {
         val appState =
@@ -316,17 +471,16 @@ class RelaysContentTest {
     /** Renders the list content with counting callbacks. */
     private fun render(
         lists: AccountRelayListsFfi?,
-        publication: RelayPublicationState = RelayPublicationState(),
+        refresh: RelayListRefresh = RelayListRefresh.Idle,
         busy: Boolean = false,
     ) {
         composeRule.setUiOtherContent(darkTheme = false) {
             RelaysContent(
-                state = RelaysUiState(lists = lists, publication = publication, busy = busy),
+                state = RelaysUiState(lists = lists, refresh = refresh, busy = busy),
                 onBack = {},
                 onOpenRelay = { opened = it },
                 onAdd = { adds++ },
                 onRefresh = { refreshes++ },
-                onPublishMissing = { publishes++ },
                 onRestore = { restores++ },
             )
         }

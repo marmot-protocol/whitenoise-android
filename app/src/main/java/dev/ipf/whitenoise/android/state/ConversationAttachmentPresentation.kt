@@ -327,14 +327,18 @@ internal class ConversationAttachmentPresentation(
     }
 
     /** Cache a decoded thumbnail so re-renders / re-entry skip the decode. */
+    @Suppress("LongParameterList")
     fun cacheThumbnail(
         messageIdHex: String,
         attachmentIndex: Int,
         bitmap: android.graphics.Bitmap,
         maxEdgePx: Int,
-    ) {
-        val account = accountRef ?: return
-        appState.cacheMediaThumbnail(mediaCacheKey(account, messageIdHex, attachmentIndex), bitmap, maxEdgePx)
+        bodyToken: dev.ipf.whitenoise.android.media.AttachmentBodyFence.Token?,
+        durationMs: Long = 0L,
+    ): Boolean {
+        val account = accountRef ?: return false
+        val cacheKey = mediaCacheKey(account, messageIdHex, attachmentIndex)
+        return appState.cacheMediaThumbnail(cacheKey, bitmap, maxEdgePx, bodyToken, durationMs)
     }
 
     private companion object {
@@ -342,3 +346,27 @@ internal class ConversationAttachmentPresentation(
         const val ATTACHMENT_REFERENCE_RESOLVE_BACKOFF_MILLIS = 150L
     }
 }
+
+/** Captures a pre-read body token from [request], or from the bound account only when [request] is absent. */
+internal fun ConversationController.captureThumbnailBodyToken(request: DisplayThumbnailRequest?) =
+    if (request != null) {
+        request.generation.bodyToken
+    } else {
+        boundAccountRef?.let(dev.ipf.whitenoise.android.media.AttachmentBodyFence::capture)
+    }
+
+/** Caches a persisted display thumbnail, with a video poster's length, using the body token captured with [request]. */
+internal fun ConversationController.cachePersistedThumbnail(
+    messageIdHex: String,
+    attachmentIndex: Int,
+    persisted: dev.ipf.whitenoise.android.media.MediaThumbnail,
+    request: DisplayThumbnailRequest,
+): Boolean =
+    cacheThumbnail(
+        messageIdHex,
+        attachmentIndex,
+        persisted.bitmap,
+        persisted.maxEdgePx,
+        request.generation.bodyToken,
+        persisted.durationMs,
+    )

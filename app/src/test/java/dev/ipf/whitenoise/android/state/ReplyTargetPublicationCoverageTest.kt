@@ -117,7 +117,7 @@ class ReplyTargetPublicationCoverageTest {
                 "sendTextWithCustomEmoji <- state/TaggedComposerDraftAdmission.kt#publishTaggedComposerText",
                 "stageMediaReply <- state/MediaReplyDraft.kt#prepareQueuedMediaReply",
                 "submitTaggedMedia <- state/CustomEmojiSending.kt#sendTextWithCustomEmoji",
-                "submitTaggedSticker <- state/StickerConversationActions.kt#sendSticker",
+                "submitTaggedSticker <- state/StickerConversationActions.kt#admitSticker",
             )
         val CALL = Regex("""(?<!\w)(${REPLY_CALLS.joinToString("|")})\s*\(""")
         val DECLARATION_TAIL = Regex("""\bfun\s+(?:<[^>]*>\s*)?(?:[\w<>?,*. ]+\.)?$""")

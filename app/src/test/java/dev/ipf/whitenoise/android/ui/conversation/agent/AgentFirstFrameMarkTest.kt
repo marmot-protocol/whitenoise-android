@@ -31,6 +31,7 @@ class AgentFirstFrameMarkTest {
     private val agent = AgentRecordingFixtures.AGENT_ID
     private val harness = AgentTranscriptHarness()
     private var controller: ConversationController? = null
+    private val models = mutableListOf<String?>()
 
     /** Reads marks through the same bounded presentation that supplies the first frame. */
     private fun windowMarks(
@@ -45,11 +46,13 @@ class AgentFirstFrameMarkTest {
         controller?.onCleared()
     }
 
-    /** The newest usable session row gives the mark, Gemini winning on the Antigravity harness. */
+    /** The newest usable session row gives the mark, Antigravity defaulting to Gemini even before a model is named. */
     @Test
     fun loadedSessionGivesTheMark() {
         val marks = windowMarks(rows("gemini-2.5-pro"), emptySet(), listOf(agent.uppercase()))
-        assertEquals(mapOf(agent.uppercase() to SeenAgentMark(SESSION, AgentLab.Google)), marks)
+        assertEquals(mapOf(agent.uppercase() to SeenAgentMark(SESSION, AgentLab.Google, "gemini-2.5-pro")), marks)
+        val antigravityNoModel = windowMarks(rows(null), emptySet(), listOf(agent))
+        assertEquals(SeenAgentMark(SESSION, AgentLab.Google, null), antigravityNoModel[agent])
         val claude = windowMarks(rows("claude-haiku-5-5", harness = "claude"), emptySet(), listOf(agent))
         assertEquals(AgentLab.Anthropic, claude[agent]?.lab)
     }
@@ -72,7 +75,7 @@ class AgentFirstFrameMarkTest {
         val older = rows("claude-haiku-5-5", harness = "claude", session = "older")
         val newer = rows("gemini-2.5-pro", firstId = 100)
         val marks = windowMarks(older + newer, emptySet(), listOf(agent))
-        assertEquals(SeenAgentMark(SESSION, AgentLab.Google), marks[agent])
+        assertEquals(SeenAgentMark(SESSION, AgentLab.Google, "gemini-2.5-pro"), marks[agent])
     }
 
     /** Nothing is guessed: another sender's session, a deleted session row or an empty window gives no mark. */
@@ -85,11 +88,12 @@ class AgentFirstFrameMarkTest {
         assertEquals(emptyMap<String, SeenAgentMark>(), windowMarks(loaded, setOf(sessionId), listOf(agent)))
     }
 
-    /** The selector's first composition shows the loaded Gemini mark while the read is still loading. */
+    /** The selector's first composition shows the loaded Gemini mark and model while the read is still loading. */
     @Test
     fun firstCompositionShowsTheLoadedMark() {
         val labs = compose(rows("gemini-2.5-pro"))
         assertEquals(AgentLab.Google, labs.first())
+        assertEquals("gemini-2.5-pro", models.first())
     }
 
     /** A window scrolled back from the newest row could hold a replaced session, so it gives no mark. */
@@ -97,9 +101,10 @@ class AgentFirstFrameMarkTest {
     fun windowAwayFromTheNewestRowGivesNoMark() {
         val labs = compose(rows("gemini-2.5-pro"), reachesNewest = false)
         assertEquals(listOf<AgentLab?>(null), labs.distinct())
+        assertEquals(listOf<String?>(null), models.distinct())
     }
 
-    /** The selector keeps the mark it showed when the window moves, and the same session's read naming no model. */
+    /** The selector keeps the mark and model it showed when the window moves and when the read names no model. */
     @Test
     fun sameSessionKeepsTheShownMark() {
         val slots = mutableStateOf(listOf(AgentSelectorSlot(agent, null, loading = true)))
@@ -110,17 +115,30 @@ class AgentFirstFrameMarkTest {
         composeRule.waitForIdle()
         assertTrue("a read landed on the button", labs.size > 1)
         assertEquals(listOf(AgentLab.Google), labs.distinct())
+        assertEquals(listOf<String?>("gemini-2.5-pro"), models.distinct())
     }
 
-    /** A different session that names no model starts from its own data, not the window's mark. */
+    /** A different session that names no model starts from its own data, not the window's mark or model. */
     @Test
     fun differentSessionStartsFromItsOwnData() {
         val slots = mutableStateOf(listOf(AgentSelectorSlot(agent, null, loading = true)))
         val labs = compose(rows("gemini-2.5-pro"), slots = slots)
-        val replaced = overview(rows(null, session = "replaced"))
+        val replaced = overview(rows(null, harness = "opencode", session = "replaced"))
         composeRule.runOnUiThread { slots.value = listOf(AgentSelectorSlot(agent, replaced, false)) }
         composeRule.waitForIdle()
-        assertEquals(listOf(AgentLab.Google, AgentLab.Antigravity), labs.distinct())
+        assertEquals(listOf(AgentLab.Google, null), labs.distinct())
+        assertEquals(listOf("gemini-2.5-pro", null), models.distinct())
+    }
+
+    /** A replaced Antigravity session without a model keeps the Gemini mark instead of flipping away. */
+    @Test
+    fun replacedAntigravitySessionWithoutModelKeepsGeminiMark() {
+        val slots = mutableStateOf(listOf(AgentSelectorSlot(agent, null, loading = true)))
+        val labs = compose(rows("gemini-2.5-pro"), slots = slots)
+        val replaced = overview(rows(null, harness = ANTIGRAVITY_HARNESS, session = "replaced"))
+        composeRule.runOnUiThread { slots.value = listOf(AgentSelectorSlot(agent, replaced, false)) }
+        composeRule.waitForIdle()
+        assertEquals(listOf(AgentLab.Google), labs.distinct())
     }
 
     /** The agent list comes from the rows in the composition they load in, so the button does not lag a frame. */
@@ -144,7 +162,10 @@ class AgentFirstFrameMarkTest {
         assertEquals(listOf(agent), loaded.first().second)
     }
 
-    /** Composes the selector entries over [timeline] and returns the agent's mark from each applied composition. */
+    /**
+     * Composes the selector entries over [timeline] and returns the agent's mark from each applied composition, with
+     * the model text beside it in [models].
+     */
     private fun compose(
         timeline: List<TimelineMessage>,
         reachesNewest: Boolean = true,
@@ -160,8 +181,11 @@ class AgentFirstFrameMarkTest {
         val labs = mutableListOf<AgentLab?>()
         composeRule.setContent {
             WhiteNoiseTheme {
-                val lab = rememberAgentSelectorEntries(appState, conversation, slots.value).first.single().lab
-                SideEffect { labs += lab }
+                val entry = rememberAgentSelectorEntries(appState, conversation, slots.value).first.single()
+                SideEffect {
+                    labs += entry.lab
+                    models += entry.modelValue
+                }
             }
         }
         composeRule.waitForIdle()

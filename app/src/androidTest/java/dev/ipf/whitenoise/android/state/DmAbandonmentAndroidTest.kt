@@ -195,25 +195,13 @@ class DmAbandonmentAndroidTest {
         peer: AccountSummaryFfi,
     ) = WhiteNoiseAppState(
         context = context,
-        draftStore = DraftStore(NoDrafts),
+        draftStore = DraftStore(NoOpDraftPersistence),
         accountIdHexResolver = { owner.accountIdHex },
         accounts = listOf(owner, peer),
         activeAccountRef = owner.label,
         initialMarmotRuntime = AppMarmotRuntime(root.absolutePath, native),
         preferences = context.getSharedPreferences(root.name, Context.MODE_PRIVATE),
     )
-
-    /** Keeps the fixture's draft cleanup in memory instead of the installed app's draft store. */
-    private object NoDrafts : DraftPersistence {
-        /** Starts every fixture app state with no drafts. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Discards draft writes, so cleanup never reaches the installed app's drafts. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     /** Loopback relays are allowed only in this fixture's native configuration. */
     private fun loopbackOptions() =

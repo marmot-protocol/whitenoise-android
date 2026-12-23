@@ -16,6 +16,7 @@ import dev.ipf.whitenoise.android.notifications.InboundRouteGenerations
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
 import dev.ipf.whitenoise.android.notifications.NotificationTargetKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.chatTitle
 import dev.ipf.whitenoise.android.ui.common.ChoiceDialog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job

@@ -1,0 +1,196 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInvitePlanResults.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "settings_controls": [
+      {
+        "surface": "Reviewed group action context: R.string.group_action_add_members",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInvitePlanResults.kt",
+        "anchor": "R.string.group_action_add_members",
+        "test_ids": [
+          "GRP-034",
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "setting:toast_invitation_batch_in_progress",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInvitePlanResults.kt",
+        "anchor": "R.string.toast_invitation_batch_in_progress",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "setting:toast_members_already_in_group",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInvitePlanResults.kt",
+        "anchor": "R.string.toast_members_already_in_group",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "setting:toast_invitation_queued",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInvitePlanResults.kt",
+        "anchor": "R.string.toast_invitation_queued",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "setting:toast_some_members_not_added",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInvitePlanResults.kt",
+        "anchor": "R.string.toast_some_members_not_added",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "setting:toast_couldnt_add_members",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInvitePlanResults.kt",
+        "anchor": "R.string.toast_couldnt_add_members",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "setting:toast_invitation_unconfirmed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInvitePlanResults.kt",
+        "anchor": "R.string.toast_invitation_unconfirmed",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "setting:group_members_not_added_count",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInvitePlanResults.kt",
+        "anchor": "R.string.group_members_not_added_count",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "setting:group_invite_plan_failed_not_admin",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInvitePlanResults.kt",
+        "anchor": "R.string.group_invite_plan_failed_not_admin",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "setting:group_invite_plan_group_not_admin",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInvitePlanResults.kt",
+        "anchor": "R.string.group_invite_plan_group_not_admin",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "setting:group_invite_plan_failed_group_unavailable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInvitePlanResults.kt",
+        "anchor": "R.string.group_invite_plan_failed_group_unavailable",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "setting:group_invite_plan_group_unavailable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInvitePlanResults.kt",
+        "anchor": "R.string.group_invite_plan_group_unavailable",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "setting:group_member_skipped_no_inbox",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInvitePlanResults.kt",
+        "anchor": "R.string.group_member_skipped_no_inbox",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "setting:group_member_skipped_update_needed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInvitePlanResults.kt",
+        "anchor": "R.string.group_member_skipped_update_needed",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "setting:group_member_skipped_lookup_incomplete",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInvitePlanResults.kt",
+        "anchor": "R.string.group_member_skipped_lookup_incomplete",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "setting:group_invite_plan_failed_welcome_too_large",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInvitePlanResults.kt",
+        "anchor": "R.string.group_invite_plan_failed_welcome_too_large",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "setting:group_invite_plan_failed_event_too_large",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInvitePlanResults.kt",
+        "anchor": "R.string.group_invite_plan_failed_event_too_large",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "setting:group_invite_plan_failed_no_relay",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInvitePlanResults.kt",
+        "anchor": "R.string.group_invite_plan_failed_no_relay",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "setting:group_invite_plan_failed_upload",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInvitePlanResults.kt",
+        "anchor": "R.string.group_invite_plan_failed_upload",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "setting:group_invite_plan_failed_prepare",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInvitePlanResults.kt",
+        "anchor": "R.string.group_invite_plan_failed_prepare",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "setting:group_member_skipped_not_ready",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInvitePlanResults.kt",
+        "anchor": "R.string.group_member_skipped_not_ready",
+        "test_ids": [
+          "GRP-066"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Group member invitations run through MDK inviteMembersWithPlan inside runGroupChange",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInvitePlanResults.kt",
+        "anchor": "internal suspend fun WhiteNoiseAppState.inviteGroupMembersWithPlan(",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "Plan member failures and pre-plan resolution skips merge without dropping either source",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupInvitePlanResults.kt",
+        "anchor": "internal fun mergedInvitePlanFailures(",
+        "test_ids": [
+          "GRP-066"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

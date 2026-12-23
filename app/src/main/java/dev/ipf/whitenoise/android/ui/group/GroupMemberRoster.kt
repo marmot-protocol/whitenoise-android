@@ -19,8 +19,13 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.LookalikeCandidate
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupInviteDeliveries
+import dev.ipf.whitenoise.android.state.GroupInviteNotice
+import dev.ipf.whitenoise.android.state.GroupInviteNotices
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
+import dev.ipf.whitenoise.android.state.inboxRelayInstructionsRes
+import dev.ipf.whitenoise.android.state.inviteDeliveryNote
+import dev.ipf.whitenoise.android.state.memberInviteNotice
 import dev.ipf.whitenoise.android.state.presentProfileInGroup
 import dev.ipf.whitenoise.android.state.profileGroupContextFor
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
@@ -38,8 +43,8 @@ import java.util.Locale
 /** Lazy content type shared by every member card on the Members page. */
 internal const val GROUP_MEMBER_ROW_CONTENT_TYPE = "group-member"
 
-/** The Members page lists its roster header as lazy item 0, so the member cards start at item 1. */
-internal const val GROUP_MEMBER_FIRST_LAZY_INDEX = 1
+/** The roster header occupies one lazy item after local pending invitations and before the confirmed cards. */
+private const val GROUP_MEMBER_ROSTER_HEADER_ITEMS = 1
 
 /**
  * #612 order: you first, then other admins, then everyone else, each alphabetical by display name with the
@@ -145,11 +150,12 @@ internal fun rememberMembersPageRoster(
     membersExpanded: Boolean,
     listState: LazyListState,
     memberCount: Int,
+    localInviteCount: Int,
 ): GroupMemberRosterSurface {
     val (viewport, measureViewport) = rememberViewport()
     val roster =
         rememberGroupMemberRosterSurface(morphKey, membersExpanded, viewport) {
-            listState.placedMemberSpan(memberCount)
+            listState.placedMemberSpan(memberCount, GROUP_MEMBER_ROSTER_HEADER_ITEMS + localInviteCount)
         }
     val modifier = measureViewport.then(roster.modifier)
     return GroupMemberRosterSurface(roster.token, modifier, roster.suppressChrome, viewport)
@@ -161,8 +167,11 @@ internal fun rememberMembersPageRoster(
  * pitch. The outline keeps the full roster's geometry: its rounded ends sit at the real first and last card and
  * stay outside the viewport while the list is scrolled into the middle. Null when no member card is placed.
  */
-internal fun LazyListState.placedMemberSpan(memberCount: Int): Pair<Float, Float>? {
-    val members = GROUP_MEMBER_FIRST_LAZY_INDEX until GROUP_MEMBER_FIRST_LAZY_INDEX + memberCount
+private fun LazyListState.placedMemberSpan(
+    memberCount: Int,
+    firstMemberIndex: Int,
+): Pair<Float, Float>? {
+    val members = firstMemberIndex until firstMemberIndex + memberCount
     val info = layoutInfo
     val origin = info.viewportStartOffset
     // Only cards crossing the viewport: a pinned item can be laid out next to them away from its real position.
@@ -212,6 +221,78 @@ internal fun GroupMemberRosterRow(
     suppressChrome: () -> Boolean,
     inviteDeliveries: GroupInviteDeliveries? = null,
     accountDeviceBlock: AccountDevicesBlockFfi? = null,
+    onCopy: (String) -> Unit = {},
+    inviteNotices: GroupInviteNotices? = null,
+    onDismissExpired: (String) -> Unit = {},
+) {
+    val deliveries = inviteDeliveries?.deliveries.orEmpty()
+    val notice =
+        memberInviteNotice(
+            deliveries = deliveries,
+            notices = inviteNotices,
+            memberIdHex = member.memberIdHex,
+            isSelf = isSelfRow,
+            mutationPending = mutationPending,
+            queuedInviteRefs = controller.pendingInviteMemberRefs,
+        )
+    // An expired invitation replaces the delivery note: a stored Welcome cannot help once the group data is gone.
+    val invitationNote =
+        if (notice is GroupInviteNotice.Expired) {
+            null
+        } else {
+            inviteDeliveryNote(deliveries, member.memberIdHex, mutationPending)
+        }
+    val canRemove = controller.canRemoveRosterMember(member, isSelfRow)
+    val statusLine =
+        invitationNote?.let(::invitationStatusLine)
+            ?: notice?.let { inviteNoticeStatusLine(it, member.memberIdHex, canRemove) }
+    val deviceBlock = accountDeviceBlock.takeIf { controller.isSelfAdmin && !isSelfRow }
+    val secondary = memberSecondaryContent(statusLine, deviceBlock)
+    ChatInfoMemberCard(
+        index = index,
+        count = count,
+        suppressChrome = suppressChrome,
+        nativeGroup = nativeGroup,
+        nativeKey = member.memberIdHex,
+        modifier = Modifier.testTag("chat_info.member.${member.memberIdHex}"),
+    ) {
+        Column {
+            GroupMemberPersonRow(appState, controller, member, index, isSelfRow, mutationPending, secondary)
+            invitationNote?.inboxRelayInstructionsRes()?.let { instructionsRes ->
+                MemberInboxInstructionsAction(member.memberIdHex, instructionsRes, onCopy)
+            }
+            if (notice is GroupInviteNotice.Expired) {
+                val title = controller.memberDisplayName(member)
+                MemberExpiredInviteDismissAction(member.memberIdHex, title, inviteNotices, onDismissExpired)
+            }
+        }
+    }
+}
+
+/** Whether the viewer's member menu offers Remove for [member], gating the remove-and-reinvite prompt. */
+private fun ConversationController.canRemoveRosterMember(
+    member: AppGroupMemberRecordFfi,
+    isSelfRow: Boolean,
+): Boolean =
+    GroupMemberMenuAction.RemoveMember in
+        groupMemberMenuActions(
+            viewerIsMember = isSelfMember,
+            viewerIsAdmin = isSelfAdmin,
+            targetIsSelf = isSelfRow,
+            targetIsAdmin = isAuthoritativeAdmin(member),
+        )
+
+/** Renders the clickable profile row inside a member card without nesting sibling card actions. */
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+private fun GroupMemberPersonRow(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    member: AppGroupMemberRecordFfi,
+    index: Int,
+    isSelfRow: Boolean,
+    mutationPending: Boolean,
+    secondary: (@Composable () -> Unit)?,
 ) {
     // Only another member with a presentable identity has a profile to
     // open, so self and unresolved rows stay inert and chevron-free.
@@ -220,9 +301,6 @@ internal fun GroupMemberRosterRow(
     val memberTitle = if (isSelfRow) stringResource(R.string.you) else controller.memberDisplayName(member)
     // The title actually shown decides: a member titled by their own key copies it (#3565).
     val titleIsKey = opensProfile && abbreviatesPublicKey(memberTitle, profileNpub)
-    val invitationLine = memberInvitationLine(inviteDeliveries, member.memberIdHex, mutationPending)
-    val deviceBlock = accountDeviceBlock.takeIf { controller.isSelfAdmin && !isSelfRow }
-    val secondary = memberSecondaryContent(invitationLine, deviceBlock)
     val profileLaunch =
         rememberMeasuredControlClick { origin ->
             // The member list is already the group context (#4892); the sheet keeps it for this
@@ -233,42 +311,33 @@ internal fun GroupMemberRosterRow(
                 origin = origin,
             )
         }
-    ChatInfoMemberCard(
-        index = index,
-        count = count,
-        suppressChrome = suppressChrome,
-        nativeGroup = nativeGroup,
-        nativeKey = member.memberIdHex,
-        modifier = Modifier.testTag("chat_info.member.${member.memberIdHex}"),
-    ) {
-        PersonRow(
-            segmented = false,
-            title = memberTitle,
-            subtitle = memberRoleLabel(controller.isAdmin(member), mutationPending),
-            secondaryContent =
-                lookalikeSecondaryContent(
-                    if (isSelfRow) null else LookalikeCandidate(member.memberIdHex, emptyList()),
-                    secondary,
-                ),
-            publicKey = profileNpub.takeIf { titleIsKey },
-            publicKeyInTitle = true,
-            avatarSeed = member.memberIdHex,
-            avatarUrl = controller.memberAvatarUrl(member),
-            followedAccount = member.memberIdHex,
-            officialAccount = member.memberIdHex,
-            agentAccount = member.memberIdHex.takeUnless { isSelfRow },
-            modifier =
-                if (index == 0) {
-                    profileLaunch.first.performanceTestTag(PerformanceTestTags.MEMBER_LIST)
-                } else {
-                    profileLaunch.first
-                },
-            onClick = if (opensProfile) profileLaunch.second else null,
-            trailing = if (opensProfile) ({ ChatInfoRowChevron() }) else null,
-            avatarDomain = AvatarImageLoader.publicProfiles(),
-            allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(member.memberIdHex),
-        )
-    }
+    PersonRow(
+        segmented = false,
+        title = memberTitle,
+        subtitle = memberRoleLabel(controller.isAdmin(member), mutationPending),
+        secondaryContent =
+            lookalikeSecondaryContent(
+                if (isSelfRow) null else LookalikeCandidate(member.memberIdHex, emptyList()),
+                secondary,
+            ),
+        publicKey = profileNpub.takeIf { titleIsKey },
+        publicKeyInTitle = true,
+        avatarSeed = member.memberIdHex,
+        avatarUrl = controller.memberAvatarUrl(member),
+        followedAccount = member.memberIdHex,
+        officialAccount = member.memberIdHex,
+        agentAccount = member.memberIdHex.takeUnless { isSelfRow },
+        modifier =
+            if (index == 0) {
+                profileLaunch.first.performanceTestTag(PerformanceTestTags.MEMBER_LIST)
+            } else {
+                profileLaunch.first
+            },
+        onClick = if (opensProfile) profileLaunch.second else null,
+        trailing = if (opensProfile) ({ ChatInfoRowChevron() }) else null,
+        avatarDomain = AvatarImageLoader.publicProfiles(),
+        allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(member.memberIdHex),
+    )
 }
 
 private fun memberSecondaryContent(

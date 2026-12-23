@@ -116,7 +116,13 @@
     <string name="device_detail_remove_detail">Poistaa tämän laitteen linkitetyistä laitteistasi ja kaikista keskusteluista. Tili kirjataan siellä ulos.</string>
     <string name="device_detail_remove_confirm">Poistetaanko laite %1$s? Sen linkitys poistetaan ja se kirjataan ulos. Muut laitteesi poistavat sen keskusteluista, joissa voivat.</string>
     <string name="device_action_busy">Laitteesi ottavat vielä käyttöön aiempaa muutosta. Yritä hetken kuluttua uudelleen.</string>
-    <string name="device_action_link_pending">Tätä laitetta linkitetään vielä. Odota, kunnes linkitys on valmis, ja poista se sitten.</string>
+    <string name="device_action_link_pending">Laitetta ei voi vielä poistaa</string>
+    <string name="device_link_pending_approver_here">Pidä White Noise avoinna ja pysy verkossa. Tämä laite hyväksyi linkityksen.</string>
+    <string name="device_link_pending_approver_named">Avaa White Noise ja pysy verkossa laitteella %1$s, joka hyväksyi linkityksen.</string>
+    <string name="device_link_pending_approver_unknown">Hyväksynyt laite ei ole tiedossa. Poista linkitettävä laite, kun linkitys on valmis.</string>
+    <string name="device_link_pending_cleanup_window">Keskeneräinen linkitys voi poistua noin tunnin kuluttua sen alkamisesta.</string>
+    <string name="device_link_pending_next_step">Kun linkitys on valmis, poista linkitettävä laite. Jos linkitys poistuu, linkitä laite uudelleen.</string>
+    <string name="device_repair_busy">Laitteesi ottavat vielä käyttöön aiempaa muutosta. Yritä myöhemmin uudelleen.</string>
     <string name="device_action_failed">Tätä laitetta ei voitu muuttaa</string>
     <string name="devices_closed_chats">Keskustelut, joita ei jaeta linkitetyille laitteille: %1$d</string>
     <string name="devices_closed_chats_detail">Näihin keskusteluihin ei voi vielä lisätä toista tämän tilin laitetta. Keskustelun ylläpitäjä voi sallia sen keskustelun tiedoissa. Nolla ei tarkoita, että jokainen laite olisi päässyt jokaiseen keskusteluun.</string>
@@ -229,4 +235,20 @@
     <string name="devices_repair_auth_title">Vahvista henkilöllisyytesi korjataksesi tämän laitteen linkityksen</string>
     <string name="link_consent_report_guidance">Linkitys hylätty. Voit ilmoittaa siitä avaamalla kirjautumisen kohdassa Laitteet.</string>
     <string name="link_touch_blocked">Toinen sovellus peittää White Noisen. Sulje sen ikkuna ja yritä uudelleen.</string>
+    <string name="link_activity_section">Viimeaikaiset linkityspyynnöt</string>
+    <string name="link_activity_explanation">Tämän laitteen vastaanottamat pyynnöt. Päättyneet pyynnöt poistuvat tästä luettelosta muutaman minuutin kuluttua. Luettelo nollautuu, kun yhteys käynnistyy uudelleen.</string>
+    <string name="link_activity_pending">Odotetaan vastausta</string>
+    <string name="link_activity_linking">Linkitetään</string>
+    <string name="link_activity_linked">Linkitetty</string>
+    <string name="link_activity_cannot_link">Linkitys ei onnistu</string>
+    <string name="link_activity_ended_cancelled">Peruttu</string>
+    <string name="link_activity_ended_cancelled_elsewhere">Peruttu</string>
+    <string name="link_activity_ended_codes_differ">Emojit eivät täsmänneet</string>
+    <string name="link_activity_ended_verification_failed">Vahvistus epäonnistui</string>
+    <string name="link_activity_ended_timed_out">Aikakatkaisu</string>
+    <string name="link_activity_ended_answered_elsewhere">Vastattu muualla</string>
+    <string name="link_activity_ended_cannot_link">Linkitys ei onnistunut</string>
+    <string name="link_activity_ended_update_other">Sovellus on päivitettävä</string>
+    <string name="link_activity_ended_rejected">Linkityspyyntö hylätty</string>
+    <string name="link_activity_ended_link_failed">Linkitys ei valmistunut</string>
 </resources>

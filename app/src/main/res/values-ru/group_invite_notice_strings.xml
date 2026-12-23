@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="group_member_invitation_delayed_too_large">Слишком большое для реле. Повторяем отправку.</string>
+    <string name="group_member_invitation_expired">Приглашение истекло. Удалите и пригласите снова.</string>
+    <string name="group_member_invitation_expired_off_roster">Приглашение истекло</string>
+    <string name="group_member_invitation_expired_own_device">Приглашение на другое устройство истекло</string>
+    <string name="group_invite_dismiss_expired_description">Закрыть истёкшее приглашение для %1$s</string>
+    <string name="group_invite_dismiss_expired_own_device_description">Закрыть истёкшее приглашение для вашего другого устройства</string>
+    <string name="group_invite_dismiss_failed">Не удалось закрыть. Попробуйте снова.</string>
+    <plurals name="group_expired_invitations_notice">
+        <item quantity="one">%d истёкшее приглашение</item>
+        <item quantity="few">%d истёкших приглашения</item>
+        <item quantity="many">%d истёкших приглашений</item>
+        <item quantity="other">%d истёкшего приглашения</item>
+    </plurals>
+</resources>

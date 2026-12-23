@@ -1,14 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="peer_key_invite_blocked">Tarkista avaimen muutos ennen liittymistä.</string>
+    <string name="peer_key_checking">Tarkistetaan avaimia…</string>
+    <string name="peer_key_check_failed">Avaimia ei voitu tarkistaa</string>
     <string name="peer_key_retry">Tarkista avaimet uudelleen</string>
     <string name="peer_key_missing">Yhteystiedon kvanttiturvallinen avain puuttuu</string>
     <string name="peer_key_changed">Yhteystiedon kvanttiturvallinen avain muuttui</string>
     <string name="peer_key_failed">Avainta ei voitu vahvistaa. Yritä uudelleen.</string>
     <string name="peer_key_review">Tarkista</string>
+    <string name="peer_key_review_missing_title">Avainta ei voitu varmistaa</string>
+    <string name="peer_key_review_missing_named">White Noise ei nähnyt henkilön %1$s aiemmin tallennettua kvanttiturvallista avainta.</string>
+    <string name="peer_key_review_missing_unnamed">White Noise ei nähnyt tämän yhteyshenkilön aiemmin tallennettua kvanttiturvallista avainta.</string>
+    <string name="peer_key_review_unseen_named">White Noise ei nähnyt henkilöllä %1$s kvanttiturvallista avainta.</string>
+    <string name="peer_key_review_unseen_unnamed">White Noise ei nähnyt tällä yhteyshenkilöllä kvanttiturvallista avainta.</string>
+    <string name="peer_key_review_missing_consequence">Jos hyväksyt muutoksen, jatkat ilman kvanttiturvallista suojausta.</string>
+    <string name="peer_key_review_missing_requirement">Hyväksy vain, jos olet varmistanut riippumattomasti, että muutos oli odotettu.</string>
+    <string name="peer_key_review_missing_wait_to_join">Jos peruutat, kutsua ei edelleenkään voi hyväksyä.</string>
+    <string name="peer_key_review_missing_accept">Hyväksy muutos</string>
+    <string name="peer_key_hide_warning">Piilota varoitus</string>
     <string name="peer_key_confirm">Tarkistin asian</string>
     <string name="peer_key_hide">Piilotetaanko henkilön %1$s varoitus? Muutosta ei hyväksytä.</string>
-    <string name="peer_key_verify_missing">Ota yhteys henkilöön %1$s toisella tavalla. Jatka vain, jos hän vahvistaa, ettei hänellä enää ole kvanttiturvallista avainta. Hyväksyt suojauksen menettämisen.</string>
     <string name="peer_key_verify">Ota yhteys henkilöön %1$s toisella tavalla. Hyväksy vain, jos hän vahvistaa tämän uuden avaimen sormenjäljen.\n\n%2$s</string>
     <string name="peer_key_contact_blocked">Tarkista avaimen muutos yhteystiedon profiilissa ennen kutsua.</string>
     <string name="peer_key_changed_named">Käyttäjän %1$s kvanttiturvallinen avain muuttui</string>

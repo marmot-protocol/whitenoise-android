@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.core.RecentEmojiList
@@ -16,6 +17,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+
+/**
+ * Provides the conversation's [RecentEmojiRecentsOwner] so emoji pickers can read recents only when opened
+ * without subscribing message rows or the composer bar to disk-hydration updates.
+ */
+internal val LocalRecentEmojiRecentsOwner = staticCompositionLocalOf<RecentEmojiRecentsOwner?> { null }
 
 class RecentEmojiRecentsOwner(
     private val scope: CoroutineScope,

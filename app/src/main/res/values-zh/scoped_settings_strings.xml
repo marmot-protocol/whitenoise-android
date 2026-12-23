@@ -14,6 +14,7 @@
     <string name="setting_this_account">此账户</string>
     <string name="setting_use_account_default">沿用账户默认设置</string>
     <string name="setting_use_device_default">沿用设备默认设置</string>
+    <string name="setting_reset_to_default_cd">为“%2$s”%1$s（%3$s）</string>
     <string name="setting_use_theme_colors">使用主题颜色</string>
     <string name="chat_settings_reading_appearance">阅读与外观</string>
     <string name="chat_settings_controls">聊天控件</string>
@@ -24,4 +25,5 @@
     <plurals name="chat_settings_folder_count">
         <item quantity="other">%1$d 个文件夹</item>
     </plurals>
+    <string name="quick_reactions">快捷表情回应</string>
 </resources>

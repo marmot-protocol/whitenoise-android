@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.EmojiSetInstallControlFfi
 import dev.ipf.marmotkit.EmojiSetInstallProgressFfi
 import dev.ipf.marmotkit.EmojiSetInstallResultFfi
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.UserEmojiListFfi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -45,6 +46,9 @@ internal interface EmojiSetsBackend {
 
     /** A fresh install control. The caller closes it. */
     fun newInstall(): EmojiSetInstall
+
+    /** Reads the account's own emoji list and the sets it points to from relays. Text only; never edits the list. */
+    suspend fun userList(): UserEmojiListFfi
 
     /** Uninstalls [coordinate] from the account's library. */
     suspend fun remove(coordinate: String)
@@ -124,25 +128,34 @@ internal fun WhiteNoiseAppState.emojiSetsBackend(
         ): ByteArray = scoped { readInstalledCustomEmoji(account, set.coordinate, shortcode).bytes }
 
         /** Creates a cancellable install handle whose remote downloads execute on the transfer lane. */
-        override fun newInstall(): EmojiSetInstall {
-            val control = EmojiSetInstallControlFfi()
-            return object : EmojiSetInstall {
-                /** Downloads and installs [set] on the transfer lane. */
-                override suspend fun run(set: EmojiSetFfi): EmojiSetInstallResultFfi =
-                    scopedTransfer { installEmojiSet(account, set.coordinate, set.eventIdHex, control) }
-
-                override fun progress(): EmojiSetInstallProgressFfi = control.progress()
-
-                override fun cancel() = control.cancel()
-
-                override fun close() = control.close()
+        override fun newInstall(): EmojiSetInstall =
+            NativeEmojiSetInstall { set, control ->
+                scopedTransfer { installEmojiSet(account, set.coordinate, set.eventIdHex, control) }
             }
-        }
+
+        /** Reads the account's emoji list on the transfer lane: MDK fetches it and its sets from relays. */
+        override suspend fun userList(): UserEmojiListFfi = scopedTransfer { userEmojiList(account) }
 
         override suspend fun remove(coordinate: String) {
             scoped { uninstallEmojiSet(account, coordinate) }
         }
     }
+}
+
+/** One native install control, whose downloads [install] runs on the transfer lane. */
+private class NativeEmojiSetInstall(
+    private val install: suspend (EmojiSetFfi, EmojiSetInstallControlFfi) -> EmojiSetInstallResultFfi,
+) : EmojiSetInstall {
+    private val control = EmojiSetInstallControlFfi()
+
+    /** Downloads and installs exactly this version of [set]. */
+    override suspend fun run(set: EmojiSetFfi): EmojiSetInstallResultFfi = install(set, control)
+
+    override fun progress(): EmojiSetInstallProgressFfi = control.progress()
+
+    override fun cancel() = control.cancel()
+
+    override fun close() = control.close()
 }
 
 /** The typed outcome of the last operation the screen reports. */
@@ -161,12 +174,18 @@ internal data class EmojiSetsState(
     val installedWithSkips: Int? = null,
     /** True while [sets] holds the results of a search rather than the full library. */
     val searched: Boolean = false,
+    /** The account's own emoji list, read only for the browser opened from Settings or the composer. */
+    val suggestions: EmojiSetSuggestions = EmojiSetSuggestions(),
 )
 
-/** Owns presentation for one screen. Installed state and the version check remain in MarmotKit. */
+/**
+ * Owns presentation for one screen. Installed state and the version check remain in MarmotKit. [personalList] lets
+ * the unfiltered browser suggest the sets from the account's own emoji list.
+ */
 @Suppress("TooManyFunctions") // The browser, preview and install share one screen owner.
 internal class EmojiSetsController(
     private val backend: EmojiSetsBackend,
+    private val personalList: Boolean = false,
     private val libraryChanged: () -> Unit,
 ) {
     var state by mutableStateOf(EmojiSetsState())
@@ -176,6 +195,8 @@ internal class EmojiSetsController(
     private var search: String? = null
     private var reads = 0
     private var appliedRead = 0
+    private var suggestionReads = 0
+    private var pendingSuggestionLoad = false
 
     /** The opening sync's notice, held while a preview or an operation covers the list. */
     private var heldSyncNotice: EmojiSetNotice? = null
@@ -183,17 +204,77 @@ internal class EmojiSetsController(
     /** Loads the existing projection without contacting relays or image hosts. */
     suspend fun load() = operate { refresh() }
 
-    /** Contacts only the account's discovery relays, then rereads the local projection. Waits out the opening sync. */
+    /**
+     * Contacts only the account's discovery relays, then rereads the local projection. Waits out the opening sync.
+     * The unfiltered listing then rereads the emoji list too, after discovery, which prunes sets outside its window.
+     */
     suspend fun discover(search: String) {
         if (state.discovering) return
+        val query = search.trim().ifBlank { null }
+        var succeeded = false
         operate {
+            pendingSuggestionLoad = false
+            invalidateSuggestions()
             heldSyncNotice = null
-            val query = search.trim().ifBlank { null }
             val complete = backend.discover(query)
             this.search = query
             refresh()
             if (!complete) state = state.copy(notice = EmojiSetNotice.DiscoveryIncomplete)
+            succeeded = true
         }
+        if (succeeded && query == null) loadSuggestions()
+    }
+
+    /**
+     * Reads the account's emoji list for the browser's suggestions. Run it after any discovery: discovery prunes
+     * stored sets outside its window, while this read keeps the ones the list points to. Each read replaces the
+     * last; a failure clears the rows behind a Retry notice, and a read retired by [close] never lands.
+     */
+    suspend fun loadSuggestions(deferIfBusy: Boolean = false) {
+        val eligible = personalList && !closed && !state.searched
+        if (!eligible) {
+            pendingSuggestionLoad = false
+            return
+        }
+        if (state.busy) {
+            if (deferIfBusy) pendingSuggestionLoad = true
+            return
+        }
+        if (!canLoadSuggestionsNow()) return
+        pendingSuggestionLoad = false
+        val read = ++suggestionReads
+        state = state.copy(suggestions = state.suggestions.copy(loading = true, notice = null))
+        val next = readSuggestions(read)
+        if (!closed && read == suggestionReads) {
+            state = state.copy(suggestions = next.copy(installing = state.suggestions.installing))
+        }
+    }
+
+    /** True when no discovery or suggestion read is already running. */
+    private fun canLoadSuggestionsNow(): Boolean = !state.discovering && !state.suggestions.loading
+
+    /** Runs the native emoji-list read and clears loading if cancelled before settling. */
+    @Suppress("TooGenericExceptionCaught") // Any failure leaves only the retryable notice.
+    private suspend fun readSuggestions(read: Int): EmojiSetSuggestions {
+        var settled = false
+        return try {
+            backend.userList().toSuggestions().also { settled = true }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            settled = true
+            EmojiSetSuggestions(notice = EmojiSetSuggestionNotice.Error)
+        } finally {
+            if (!settled && read == suggestionReads) {
+                state = state.copy(suggestions = state.suggestions.copy(loading = false))
+            }
+        }
+    }
+
+    /** Retires a list read before discovery or a row decision changes the metadata it could overwrite. */
+    private fun invalidateSuggestions() {
+        suggestionReads++
+        state = state.copy(suggestions = state.suggestions.copy(loading = false))
     }
 
     /**
@@ -204,6 +285,7 @@ internal class EmojiSetsController(
     @Suppress("TooGenericExceptionCaught") // Failure only leaves the local projection, which Refresh retries.
     suspend fun discoverInBackground(): Boolean {
         if (closed || state.busy || state.discovering) return false
+        invalidateSuggestions()
         heldSyncNotice = null
         state = state.copy(discovering = true, notice = null)
         var notice: EmojiSetNotice? = null
@@ -242,14 +324,20 @@ internal class EmojiSetsController(
         }
 
     /**
-     * Opens the set at [coordinate] for its own page: the version in the local projection when it has one, else the
-     * one fetched as [open] does for a pasted address.
+     * Opens the set at [coordinate] for its own page: the version in the local projection or stored metadata when
+     * available, else the one fetched from relays as [open] does for a pasted address.
      */
-    suspend fun preview(coordinate: String) {
-        operate { refresh() }
-        val local = state.sets.firstOrNull { it.coordinate == coordinate }
-        if (local != null) show(local) else open(coordinate)
-    }
+    suspend fun preview(coordinate: String) =
+        operate {
+            refresh()
+            val local = state.sets.firstOrNull { it.coordinate == coordinate } ?: backend.current(coordinate)
+            if (local != null) {
+                show(local)
+            } else {
+                show(backend.fetch(coordinate))
+                refresh()
+            }
+        }
 
     /** Opens a version from the current projection. */
     fun show(set: EmojiSetFfi) {
@@ -266,30 +354,59 @@ internal class EmojiSetsController(
     /** Refreshes the native projection, installs a new version and updates the composer on completion. */
     suspend fun install() {
         val set = state.preview ?: return
-        operate(set) {
-            val current = backend.current(set.coordinate)
-            if (closed) return@operate
-            if (current == null) {
-                state = state.copy(preview = null, notice = EmojiSetNotice.NotFound)
-                return@operate
-            }
-            if (current.eventIdHex != set.eventIdHex) {
-                state = state.copy(preview = current, notice = EmojiSetNotice.Changed)
-                return@operate
-            }
-            state = state.copy(preview = current)
-            val installed = current.installed
-            if (installed != null &&
-                (installed.eventIdHex == current.eventIdHex || !installed.updateAvailable)
-            ) {
-                return@operate
-            }
-            val result = installWithProgress(current)
-            libraryChanged()
-            show(result.set)
-            state = state.copy(installedWithSkips = result.skipped.size.takeIf { it > 0 })
-            refresh()
+        installVersion(set, suggested = false)
+    }
+
+    /**
+     * Installs a suggested set from its row without opening its preview. The browser stays in place with its rows
+     * locked until the install ends, and a changed version waits for another tap.
+     */
+    suspend fun installSuggestion(set: EmojiSetFfi) {
+        if (state.preview != null || state.searched) return
+        installVersion(set, suggested = true)
+    }
+
+    /** The version check and install shared by the preview and a [suggested] row. */
+    private suspend fun installVersion(
+        set: EmojiSetFfi,
+        suggested: Boolean,
+    ) = operate(set, suggested) {
+        if (suggested) invalidateSuggestions()
+        val current = backend.current(set.coordinate)
+        if (closed) return@operate
+        if (suggested && current?.installed != null) refresh()
+        if (current == null || current.eventIdHex != set.eventIdHex) {
+            showVersion(set.coordinate, current, suggested)
+            state = state.copy(notice = if (current == null) EmojiSetNotice.NotFound else EmojiSetNotice.Changed)
+            return@operate
         }
+        if (!suggested) state = state.copy(preview = current)
+        val installed = current.installed
+        if (installed != null &&
+            (installed.eventIdHex == current.eventIdHex || !installed.updateAvailable)
+        ) {
+            return@operate
+        }
+        val result = installWithProgress(current, row = set.coordinate.takeIf { suggested })
+        libraryChanged()
+        if (!suggested) show(result.set)
+        state = state.copy(installedWithSkips = result.skipped.size.takeIf { it > 0 })
+        refresh()
+    }
+
+    /** Puts [current] where the user decides about [coordinate]: the preview or its suggestion row. Null drops it. */
+    private fun showVersion(
+        coordinate: String,
+        current: EmojiSetFfi?,
+        suggested: Boolean,
+    ) {
+        state =
+            if (suggested) {
+                invalidateSuggestions()
+                state.copy(suggestions = state.suggestions.replacing(coordinate, current))
+            } else {
+                state.copy(preview = current)
+            }
     }
 
     /** Cancels native work while keeping the progress surface until the result is known. */
@@ -303,6 +420,8 @@ internal class EmojiSetsController(
     /** Cancels an unfinished install when its UI or account owner disappears. */
     fun close() {
         closed = true
+        pendingSuggestionLoad = false
+        suggestionReads++
         cancelInstall()
     }
 
@@ -327,8 +446,14 @@ internal class EmojiSetsController(
         }
     }
 
-    /** Runs one install, polling MDK's progress until it finishes, and cancels it if this coroutine is cancelled. */
-    private suspend fun installWithProgress(set: EmojiSetFfi): EmojiSetInstallResultFfi =
+    /**
+     * Runs one install, polling MDK's progress until it finishes, and cancels it if this coroutine is cancelled. A
+     * suggestion [row] shows the progress in place.
+     */
+    private suspend fun installWithProgress(
+        set: EmojiSetFfi,
+        row: String?,
+    ): EmojiSetInstallResultFfi =
         backend.newInstall().use { install ->
             activeInstall = install
             try {
@@ -337,7 +462,8 @@ internal class EmojiSetsController(
                     install.cancel()
                     throw MarmotKitException.EmojiSetInstallCancelled()
                 }
-                state = state.copy(progress = install.progress())
+                state =
+                    state.copy(progress = install.progress(), suggestions = state.suggestions.copy(installing = row))
                 coroutineScope {
                     val poll =
                         launch {
@@ -357,7 +483,8 @@ internal class EmojiSetsController(
                 throw cancelled
             } finally {
                 activeInstall = null
-                state = state.copy(progress = null, cancelling = false)
+                val suggestions = state.suggestions.copy(installing = null)
+                state = state.copy(progress = null, cancelling = false, suggestions = suggestions)
             }
         }
 
@@ -365,6 +492,7 @@ internal class EmojiSetsController(
     @Suppress("TooGenericExceptionCaught") // FFI and runtime failures share a retryable presentation.
     private suspend fun operate(
         set: EmojiSetFfi? = null,
+        suggested: Boolean = false,
         action: suspend () -> Unit,
     ) {
         if (closed || state.busy) return
@@ -374,10 +502,11 @@ internal class EmojiSetsController(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: MarmotKitException.EmojiSetChanged) {
-            reloadChanged(set)
+            reloadChanged(set, suggested)
         } catch (_: MarmotKitException.EmojiSetInstallCancelled) {
             state = state.copy(notice = EmojiSetNotice.Cancelled)
         } catch (_: MarmotKitException.EmojiSetNotFound) {
+            if (suggested && set != null) showVersion(set.coordinate, null, true)
             state = state.copy(notice = EmojiSetNotice.NotFound)
         } catch (_: Exception) {
             state = state.copy(notice = EmojiSetNotice.Error)
@@ -385,6 +514,13 @@ internal class EmojiSetsController(
             state = state.copy(busy = false)
             releaseHeldSyncNotice()
         }
+        runDeferredSuggestionsIfReady()
+    }
+
+    /** Runs a deferred opening suggestion read once the blocking operation finishes. */
+    private suspend fun runDeferredSuggestionsIfReady() {
+        if (!pendingSuggestionLoad || closed || state.searched) return
+        if (canLoadSuggestionsNow()) loadSuggestions()
     }
 
     /** Shows the held sync notice once the list is visible, unless another notice already reports there. */
@@ -396,15 +532,19 @@ internal class EmojiSetsController(
 
     /** Never retries the install with a different version without a second user decision. */
     @Suppress("TooGenericExceptionCaught") // Refresh failure must not make the old version actionable again.
-    private suspend fun reloadChanged(set: EmojiSetFfi?) {
-        state = state.copy(preview = null, notice = EmojiSetNotice.Changed)
+    private suspend fun reloadChanged(
+        set: EmojiSetFfi?,
+        suggested: Boolean,
+    ) {
+        state = state.copy(preview = state.preview.takeIf { suggested }, notice = EmojiSetNotice.Changed)
         try {
             val current = set?.let { backend.current(it.coordinate) }
-            state = state.copy(preview = current)
+            if (set != null) showVersion(set.coordinate, current, suggested)
             refresh()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
+            if (suggested && set != null) showVersion(set.coordinate, null, true)
             // Keep the changed-version notice and require reopening the set.
         }
     }

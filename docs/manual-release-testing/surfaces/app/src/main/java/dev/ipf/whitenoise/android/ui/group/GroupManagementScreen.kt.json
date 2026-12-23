@@ -83,6 +83,15 @@
         ]
       },
       {
+        "surface": "Group media servers row",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+        "anchor": "groupMediaServersRow(controller, onOpenMediaServers)",
+        "test_ids": [
+          "GRP-001",
+          "GRP-067"
+        ]
+      },
+      {
         "surface": "string:edit_group_info_title",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
         "anchor": "R.string.edit_group_info_title",
@@ -184,6 +193,14 @@
         "anchor": "GroupDisbandOverviewStatus(controller, appState, actions)",
         "test_ids": [
           "GRP-001"
+        ]
+      },
+      {
+        "surface": "The timer row says that a new timer is being saved",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+        "anchor": "R.string.photo_editor_saving_action",
+        "test_ids": [
+          "GRP-071"
         ]
       }
     ]

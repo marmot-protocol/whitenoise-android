@@ -1,0 +1,33 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerInvitePlans.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Conversation controller owns a shared account-fenced durable invite-plan holder",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerInvitePlans.kt",
+        "anchor": "internal fun ConversationController.createGroupInvitePlans(",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "Accepted invite-plan replies refresh management state under the group commit lock when the roster changes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerInvitePlans.kt",
+        "anchor": "internal suspend fun ConversationController.refreshPlanInviteRoster(",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "Uncertain invite-reply reconciliation treats active-plan invitees as queued rather than failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerInvitePlans.kt",
+        "anchor": "internal suspend fun ConversationController.queuedInPlans(",
+        "test_ids": [
+          "GRP-066"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

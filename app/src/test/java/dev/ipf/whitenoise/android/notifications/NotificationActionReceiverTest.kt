@@ -19,7 +19,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -28,6 +27,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Executes [NotificationActionReceiver.onReceive] through a real broadcast
@@ -106,6 +109,34 @@ class NotificationActionReceiverTest {
         assertEquals(1, failureFinishes.get())
     }
 
+    /** Validation finishing past the monotonic deadline never dispatches even before the watchdog wakes. */
+    @Test
+    fun expiredTokenValidationNeverDispatchesEvenBeforeWatchdogFires() {
+        val receiver = NotificationActionReceiver()
+        val action = testNotificationAction(NotificationActionKind.MARK_READ)
+        val finishes = AtomicInteger(0)
+        val dispatched = AtomicBoolean(false)
+        val clockNanos = AtomicLong(1_000L)
+        val budgetMs = 60_000L
+
+        receiver.launchInboundActionOrchestration(
+            appContext = application,
+            intent = markReadIntent(action),
+            finish = { finishes.incrementAndGet() },
+            budgetMs = budgetMs,
+            parseAction = { _, _ ->
+                // Advance the monotonic clock past the deadline while the 60s watchdog is still asleep.
+                clockNanos.addAndGet(TimeUnit.MILLISECONDS.toNanos(budgetMs))
+                action
+            },
+            dispatchAction = { dispatched.set(true) },
+            monotonicClockNanos = clockNanos::get,
+        )
+        awaitFinishCount("expired validation must finish immediately without waiting on the watchdog", finishes)
+        assertEquals(1, finishes.get())
+        assertFalse("action dispatch must not execute once monotonic deadline elapsed", dispatched.get())
+    }
+
     /** The orchestration runs on real Default threads, so this waits for its finish callback. */
     private fun awaitFinishCount(
         description: String,
@@ -156,7 +187,7 @@ class NotificationActionReceiverTest {
 
             assertEquals(0, allReceiverWorkCount())
             assertEquals(
-                application.getString(R.string.notification_action_unlock_required),
+                application.getString(R.string.notification_mark_read_app_unlock_required),
                 ShadowToast.getTextOfLatestToast(),
             )
         }
@@ -236,11 +267,11 @@ class NotificationActionReceiverTest {
         }
 
     /**
-     * Under app lock a reply is refused before its text is read, whatever its length, so an over-limit
-     * reply gets the lock's refusal rather than a length notice that would require reading it while locked.
+     * Under App Lock a refused reply is read so that it can be kept as a draft (#5977). An over-limit one is still
+     * never stored, and its notice names the length, because unlocking would not make it sendable.
      */
     @Test
-    fun anOverLimitReplyUnderAppLockIsRefusedUnreadAndNotQueued() =
+    fun anOverLimitReplyUnderAppLockIsRefusedForItsLengthAndNotQueued() =
         runTest {
             application.appState.setAppLockScreenVisibleForTest(true)
             val action = testNotificationAction(NotificationActionKind.REPLY)
@@ -249,8 +280,14 @@ class NotificationActionReceiverTest {
 
             dispatch(intent)
 
+            val notice = application.getString(R.string.toast_message_too_long)
+            // The card restore retries in real time before the toast, so wait off the virtual clock.
+            pumpingMainLooper {
+                withTimeout(10_000L) {
+                    while (ShadowToast.getTextOfLatestToast() != notice) delay(10L)
+                }
+            }
             assertEquals(0, replyWorkCount())
-            assertNotEquals(application.getString(R.string.toast_message_too_long), ShadowToast.getTextOfLatestToast())
         }
 
     @Test

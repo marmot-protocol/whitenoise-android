@@ -67,15 +67,6 @@
         ]
       },
       {
-        "surface": "Account teardown notification lifecycle",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
-        "anchor": "internal suspend fun stopNotificationListenerForAccountTeardown()",
-        "test_ids": [
-          "ACC-014",
-          "NTF-011"
-        ]
-      },
-      {
         "surface": "source:app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
         "anchor": "class WhiteNoiseAppState",
@@ -151,15 +142,15 @@
       {
         "surface": "Account replacement revokes retained speech",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
-        "anchor": "internal fun clearCrossAccountCaches()",
+        "anchor": "internal fun clearCrossAccountCaches(interactiveSwitch: Boolean = false)",
         "test_ids": [
           "TTS-001"
         ]
       },
       {
-        "surface": "R.string.dictation_send_blocked",
+        "surface": "Blocked dictation send notice delegation",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
-        "anchor": "R.string.dictation_send_blocked",
+        "anchor": "transientNotices.publishDictationSendBlocked(cause)",
         "test_ids": [
           "DIC-002"
         ]
@@ -269,6 +260,14 @@
         "anchor": "internal val pendingProfileSheet",
         "test_ids": [
           "PRO-016"
+        ]
+      },
+      {
+        "surface": "Shared member titles use the MDK default name after authored names",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
+        "anchor": "fun chatMemberTitle(",
+        "test_ids": [
+          "PRO-019"
         ]
       }
     ]

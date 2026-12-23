@@ -18,6 +18,14 @@
         "test_ids": [
           "MED-082"
         ]
+      },
+      {
+        "surface": "Photo picks read only their own draft entry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/media/editor/PhotoDraftStager.kt",
+        "anchor": "drafts.draftWithBodiesOf(accountRef, groupIdHex, candidateIds)",
+        "test_ids": [
+          "MED-003"
+        ]
       }
     ]
   },

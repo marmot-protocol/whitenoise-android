@@ -17,10 +17,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
+import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
@@ -31,6 +31,7 @@ import dev.ipf.whitenoise.android.ui.common.AgentAccountBadge
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.isKnownAgentAccount
 import dev.ipf.whitenoise.android.ui.conversation.LocalTailAvatarMotion
+import dev.ipf.whitenoise.android.ui.conversation.messages.conversationSenderAvatarUrl
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 
 /**
@@ -85,13 +86,7 @@ internal fun AgentItemTimelineRow(
         }
         if (showAvatarGutter && context.showSenderAvatar) {
             Box(Modifier.align(Alignment.BottomStart).then(LocalTailAvatarMotion.current)) {
-                AgentRowAvatar(
-                    agentItem,
-                    agentName,
-                    appState,
-                    account,
-                    allowRemoteFetch = !controller.automaticMediaBlockedFor(agentItem.agentPubkeyHex),
-                )
+                AgentRowAvatar(agentItem, agentName, appState, controller)
             }
         }
     }
@@ -158,23 +153,28 @@ private fun rememberTimelineActions(
         secretAnswers = secretAnswersFor(controller, agentItem),
         onSendSecret = rememberSecretCheckedSend(controller, agentItem, requests),
         viewerPubkeyHex = controller.conversationAccountIdHex,
+        questionDraft = rememberQuestionDraft(agentItem, controller),
     ).withDraftContext(controller, agentItem.agentPubkeyHex)
 }
 
+/** Draws an agent’s conversation-owned picture using the sender’s fetch policy. */
 @Composable
 private fun AgentRowAvatar(
     agentItem: AgentItem,
     agentName: String,
     appState: WhiteNoiseAppState,
-    account: String?,
-    allowRemoteFetch: Boolean = true,
+    controller: ConversationController,
 ) {
+    val hex = agentItem.agentPubkeyHex
+    val allowRemoteFetch = !controller.automaticMediaBlockedFor(hex)
+    val picture = rememberAgentAvatarPicture(hex, controller, appState, AgentRowAvatarSize)
     Avatar(
         title = agentName,
-        seed = agentItem.agentPubkeyHex,
-        size = 30.dp,
-        pictureUrl = appState.contactAvatarSource(agentItem.agentPubkeyHex, accountRef = account),
-        pictureDomain = AvatarImageLoader.publicProfiles(),
+        seed = hex,
+        size = AgentRowAvatarSize,
+        pictureUrl = conversationSenderAvatarUrl(hex, controller, appState),
+        picture = picture,
+        pictureDomain = MediaTrustDomain.publicProfiles(controller.boundAccountRef),
         allowRemoteFetch = allowRemoteFetch,
     )
 }
@@ -219,3 +219,4 @@ internal fun AgentItemContent(
 private val AgentAvatarGutter = 36.dp
 private val AgentTrailingGutter = 24.dp
 private val AgentContentMaxWidth = 560.dp
+private val AgentRowAvatarSize = 30.dp

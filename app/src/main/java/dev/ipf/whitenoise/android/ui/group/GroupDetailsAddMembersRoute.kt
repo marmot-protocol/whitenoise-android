@@ -14,8 +14,10 @@ import androidx.compose.ui.res.vectorResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.invitationInFlight
+import dev.ipf.whitenoise.android.state.GroupInvitePlans
 import dev.ipf.whitenoise.android.state.inviteMembers
+import dev.ipf.whitenoise.android.state.otherGroupMutationInFlight
+import dev.ipf.whitenoise.android.state.submittedMemberLabels
 import dev.ipf.whitenoise.android.ui.chats.newchat.ContactPickerScreen
 import dev.ipf.whitenoise.android.ui.chats.newchat.MemberReviewGroup
 import dev.ipf.whitenoise.android.ui.common.rememberConversationGroupAvatar
@@ -32,7 +34,6 @@ internal fun GroupDetailsAddMembersRoute(
     actions: GroupDetailsActions,
 ) {
     val controller = inputs.controller
-    val activeMutation by inputs.activeMutationState
     val onBack = inputs.onBack
     val canAdministerMembers = inputs.addMember.canAdministerMembers
     val rosterReady = inputs.addMember.rosterReady
@@ -41,18 +42,11 @@ internal fun GroupDetailsAddMembersRoute(
     val addReviewOpen = inputs.addMember.addReviewOpen
     val addSelection = inputs.addMember.addSelection
     val addAdminSelection = inputs.addMember.addAdminSelection
-    val inviteProjection = addMembersInviteProjection(inputs)
+    val invitePlans = rememberGroupInvitePlans(inputs.appState, controller)
+    val inviteProjection = addMembersInviteProjection(inputs, invitePlans)
 
-    // The controller outlives recreation, which resets this screen's own record of the running invitation. Read at
-    // use, so a Back in the same frame as Confirm sees the invitation it started.
-    fun inviting() = activeMutation?.action == GroupMutationAction.InviteMember || controller.invitationInFlight
-    val adding = inviting()
-
-    // Back returns to where the picker was opened from. An accepted invitation always returns to the chat (via the
-    // details onBack) so the user can keep talking while it commits. Details then leave composition with the picker
-    // still showing, so its body never flashes and the picker cannot reopen by itself.
-    // This picker's own exit. A reservation landing after Back, App Lock or recreation removed this picker must not
-    // close a details screen opened since; the invitation itself keeps running.
+    var submitting by remember { mutableStateOf(false) }
+    // Admission may finish after the picker is dismissed. Only its still-mounted owner may navigate.
     val exited = rememberPickerExited()
 
     fun leaveAddMembers(toChat: Boolean = addMemberAutoOpened) {
@@ -62,7 +56,7 @@ internal fun GroupDetailsAddMembersRoute(
     }
 
     val reviewGroup = rememberAddMembersReviewGroup(inputs)
-    val excludeAccountIdHexes = rememberAddMembersExcludedIds(controller)
+    val excludeAccountIdHexes = rememberAddMembersExcludedIds(controller, invitePlans)
     inputs.detailsRoute {
         ContactPickerScreen(
             reviewGroup = reviewGroup,
@@ -71,13 +65,17 @@ internal fun GroupDetailsAddMembersRoute(
             selected = addSelection,
             reviewOpen = addReviewOpen,
             onBack = {
-                // An invitation still in flight retries from this selection if it fails, so keep it until it settles.
-                if (!inviting()) inputs.addMember.clearStaged()
+                if (!submitting) inputs.addMember.clearStagedExcept(controller.pendingInviteMemberRefs)
                 leaveAddMembers()
             },
             onConfirm = {
                 if (canAdministerMembers && rosterReady) {
-                    actions.submitSelectedInvites(inputs) { if (!exited.value) leaveAddMembers(toChat = true) }
+                    actions.submitSelectedInvites(inputs, excludeAccountIdHexes, { submitting = it }) {
+                        if (!exited.value) {
+                            leaveAddMembers(toChat = false)
+                            inputs.addMember.openMembers(addMemberAutoOpened)
+                        }
+                    }
                 }
             },
             reviewDescription =
@@ -86,13 +84,13 @@ internal fun GroupDetailsAddMembersRoute(
             confirmIcon = ImageVector.vectorResource(R.drawable.ic_check),
             initialAdminIds = addAdminSelection.toSet(),
             onInitialAdminChange = { member, admin ->
-                if (!inviting() && canAdministerMembers) addAdminSelection.setInitialAdmin(addSelection, member, admin)
+                if (!submitting && canAdministerMembers) addAdminSelection.setInitialAdmin(addSelection, member, admin)
             },
             confirmLabel = stringResource(R.string.add_member),
             // The picker opens optimistically from the seed, but the commit
             // needs the authoritative roster: hold the confirm busy until it
             // lands instead of letting a tap hit the controller's gate silently.
-            busy = adding || controller.mutationInFlight || !rosterReady,
+            busy = submitting || controller.otherGroupMutationInFlight || !rosterReady,
             // Leaving never interrupts a background invitation, so Back stays available while Confirm waits.
             backEnabled = true,
             autoSelectResolvedIdentifier = true,
@@ -102,35 +100,57 @@ internal fun GroupDetailsAddMembersRoute(
     }
 }
 
-/**
- * Submits the currently staged, normalized recipients and calls [onReserved] to leave the picker once the invitation
- * holds the group's commit lock. Recipients resolve first, and messages sent after the picker closes then commit
- * after the invitation, so the new members can read them. The commit continues in the background while the
- * conversation shows it as pending. The staged selection stays until the roster shows it, so a failed invitation
- * can be retried from the picker.
- */
+/** Freezes the eligible selection and hands it to the app-owned roster queue. */
 private fun GroupDetailsActions.submitSelectedInvites(
     inputs: GroupDetailsSheetInputs,
-    onReserved: () -> Unit,
+    excludedIds: Set<String>,
+    submitting: (Boolean) -> Unit,
+    onAdmitted: () -> Unit,
 ) {
-    val refs = inputs.addMember.addSelection.map { it.accountIdHex }
+    val selected =
+        inputs.addMember.addSelection.filter { member ->
+            excludedIds.none { it.equals(member.accountIdHex, ignoreCase = true) }
+        }
+    val refs = selected.map { it.accountIdHex }
+    if (refs.isEmpty()) return
+    val memberLabels = submittedMemberLabels(selected)
     val selectedAdmins = inputs.addMember.addAdminSelection.toList()
     val admins = refs.filter { id -> selectedAdmins.any { it.equals(id, ignoreCase = true) } }
     runMutation(
         action = GroupMutationAction.InviteMember,
-        mutation = { inputs.controller.inviteMembers(refs, initialAdminRefs = admins, onCommitReserved = onReserved) },
+        onAccepted = { submitting(true) },
+        mutation = {
+            try {
+                inputs.controller.inviteMembers(
+                    refs,
+                    initialAdminRefs = admins,
+                    memberLabels = memberLabels,
+                    onAdmitted = onAdmitted,
+                )
+            } finally {
+                submitting(false)
+            }
+        },
     )
 }
 
-/** Memoizes the set of existing members and pending invitees excluded from the Add members picker. */
+/**
+ * Memoizes the existing members, pending invitees and people an active invite plan has yet to add, all excluded from
+ * the Add members picker. People a finished plan could not add stay selectable so they can be invited again.
+ */
 @Composable
-private fun rememberAddMembersExcludedIds(controller: ConversationController): Set<String> {
-    val presentedMembers = controller.presentedMembers
+private fun rememberAddMembersExcludedIds(
+    controller: ConversationController,
+    plans: GroupInvitePlans?,
+): Set<String> {
+    val members = controller.members
     val pendingInviteMemberRefs = controller.pendingInviteMemberRefs
-    return remember(presentedMembers, pendingInviteMemberRefs) {
-        buildSet(presentedMembers.size + pendingInviteMemberRefs.size) {
-            presentedMembers.forEach { add(it.memberIdHex) }
+    val planned = plans?.presentation?.activeInviteeIds.orEmpty()
+    return remember(members, pendingInviteMemberRefs, planned) {
+        buildSet(members.size + pendingInviteMemberRefs.size + planned.size) {
+            members.forEach { add(it.memberIdHex) }
             addAll(pendingInviteMemberRefs)
+            addAll(planned)
         }
     }
 }
@@ -143,21 +163,34 @@ private fun rememberPickerExited(): MutableState<Boolean> {
     return exited
 }
 
-/** Clears the staged recipients and their Admin choices. */
-private fun GroupDetailsAddMemberInputs.clearStaged() {
-    addSelection.clear()
-    addAdminSelection.clear()
+/** Back clears this picker while preserving admitted candidates that may need a retry. */
+private fun GroupDetailsAddMemberInputs.clearStagedExcept(pending: List<String>) {
+    addSelection.removeAll { member -> pending.none { it.equals(member.accountIdHex, ignoreCase = true) } }
+    addAdminSelection.removeAll { admin -> pending.none { it.equals(admin, ignoreCase = true) } }
 }
 
+/** Pending invitees counted toward the large-group warning: in-flight commits plus active invite-plan invitees. */
+internal fun addMembersPendingInviteIds(
+    pendingInviteMemberRefs: List<String>,
+    plans: GroupInvitePlans?,
+): List<String> =
+    pendingInviteMemberRefs +
+        plans
+            ?.presentation
+            ?.activeInviteeIds
+            .orEmpty()
+
 /** Projects whether inviting the staged recipients makes the group large enough to warn. */
-private fun addMembersInviteProjection(inputs: GroupDetailsSheetInputs) =
-    largeGroupInviteProjection(
-        rosterReady = inputs.addMember.rosterReady,
-        authoritativeMemberIds = inputs.controller.members.map { it.memberIdHex },
-        activeAccountIdHex = inputs.addMember.activeAccountIdHex,
-        pendingInviteMemberIds = inputs.controller.pendingInviteMemberRefs,
-        stagedRecipientIds = inputs.addMember.addSelection.map { it.accountIdHex },
-    )
+private fun addMembersInviteProjection(
+    inputs: GroupDetailsSheetInputs,
+    plans: GroupInvitePlans?,
+) = largeGroupInviteProjection(
+    rosterReady = inputs.addMember.rosterReady,
+    authoritativeMemberIds = inputs.controller.members.map { it.memberIdHex },
+    activeAccountIdHex = inputs.addMember.activeAccountIdHex,
+    pendingInviteMemberIds = addMembersPendingInviteIds(inputs.controller.pendingInviteMemberRefs, plans),
+    stagedRecipientIds = inputs.addMember.addSelection.map { it.accountIdHex },
+)
 
 /** The group header shown in the Add members review dialog. */
 @Composable

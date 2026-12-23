@@ -5,7 +5,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
-import dev.ipf.marmotkit.GroupInviteResultFfi
 import dev.ipf.marmotkit.GroupManagementStateFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.R
@@ -35,10 +34,24 @@ internal fun ConversationController.presentRosterChanged(
 ) {
     lastMutationError =
         ErrorPresentation(
-            message = AppText.Plain(copy.groupRosterChanged),
+            message = AppText.Resource(R.string.toast_group_roster_changed),
             report = "White Noise error report\noperation=GROUP_ROSTER_UPDATE\nerror=STALE_STATE",
         )
     appState.present(title, R.string.toast_group_roster_changed)
+}
+
+/** Keeps a returned but unverifiable member change visible in Details and Members. */
+internal fun ConversationController.presentUnconfirmedRosterChange(
+    @StringRes title: Int,
+    operationCode: String,
+) {
+    val detail = R.string.toast_group_member_change_unconfirmed
+    lastMutationError =
+        ErrorPresentation(
+            message = AppText.Resource(detail),
+            report = "White Noise error report\noperation=$operationCode\nerror=UNCONFIRMED",
+        )
+    appState.present(title, detail)
 }
 
 internal suspend fun ConversationController.resolveCanonicalInviteRefs(
@@ -97,7 +110,7 @@ internal fun ConversationController.presentInviteFailure(
             R.string.toast_couldnt_add_members,
             "GROUP_INVITE_DUPLICATE_MEMBER",
             throwable,
-            AppText.Plain(copy.couldntAddMemberDuplicate(name)),
+            AppText.Resource(R.string.toast_couldnt_add_member_duplicate_detail, listOf(name)),
         )
     } else {
         val singleName =
@@ -114,21 +127,6 @@ internal fun ConversationController.presentInviteFailure(
         )
     }
     return false
-}
-
-/** A newer details read requires a fresh native snapshot after this commit, not its older result. */
-internal suspend fun ConversationController.publishInitialAdminInviteResult(
-    account: String,
-    result: GroupInviteResultFfi,
-    authorityEpoch: Long,
-    runtimeGeneration: Int,
-) {
-    if (appState.runtimeGeneration != runtimeGeneration || controllerCleared || isAccountTeardownRequested()) return
-    if (mutationPresentation.groupAuthorityEpoch == authorityEpoch) {
-        applyManagementSnapshot(account, result.details, result.managementState)
-    } else {
-        refreshManagementState()
-    }
 }
 
 /**
@@ -183,18 +181,31 @@ internal fun ConversationController.canReconcileInviteReply(
         failure !is NoGroupMembersSelectedException &&
         inviteReplyNeedsReconciliation(failure)
 
-/** Read actual membership after an uncertain reply and return the requested people still absent. */
+/**
+ * Read actual membership after an uncertain reply and return the requested people still absent. Someone an active
+ * invite plan still holds as pending or in flight counts as accepted: MDK queued them and adds them in a later batch.
+ * Initial admin roles are checked only for people already on the roster.
+ */
 internal suspend fun ConversationController.reconcileInitialAdminInvite(
     refs: List<String>,
     admins: List<String>,
+    excludePlanIds: Set<String>? = emptySet(),
 ): List<String>? {
     val beforeRead = mutationPresentation.groupAuthorityEpoch
     if (!refreshManagementState() || mutationPresentation.groupAuthorityEpoch == beforeRead || !membersVerified) {
         return null
     }
-    val absent = refs.filterNot { ref -> members.any { it.memberIdHex.equals(ref, ignoreCase = true) } }
-    val presentAdmins = admins.filterNot { admin -> absent.any { it.equals(admin, ignoreCase = true) } }
-    val rolesMatch = presentAdmins.all { ref -> group.admins.any { it.equals(ref, ignoreCase = true) } }
+    var rostered = refs.filter { ref -> members.any { it.memberIdHex.equals(ref, ignoreCase = true) } }
+    val planMatch = queuedInPlans(refs - rostered.toSet(), admins, excludePlanIds)
+    if (planMatch.settledInPlan) {
+        val beforeRecheck = mutationPresentation.groupAuthorityEpoch
+        if (refreshManagementState() && mutationPresentation.groupAuthorityEpoch != beforeRecheck && membersVerified) {
+            rostered = refs.filter { ref -> members.any { it.memberIdHex.equals(ref, ignoreCase = true) } }
+        }
+    }
+    val absent = refs.filterNot { it in rostered || it in planMatch.queued }
+    val rosteredAdmins = admins.filter { admin -> rostered.any { it.equals(admin, ignoreCase = true) } }
+    val rolesMatch = rosteredAdmins.all { ref -> group.admins.any { it.equals(ref, ignoreCase = true) } }
     return absent.takeIf { it.size < refs.size && rolesMatch }
 }
 
@@ -207,7 +218,10 @@ internal fun ConversationController.applyManagementSnapshot(
     androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
         val applied = applyMutationDetails(account, details, freshLeaveReadback = true)
         if (applied) {
-            managementState = management.takeIf { group == details.group }
+            // Local edits affect presentation only. Any other divergence still invalidates capabilities.
+            val native = details.group
+            val displayed = native.copy(name = group.name, description = group.description)
+            managementState = management.takeIf { group == displayed }
         }
         applied && managementState != null
     }
@@ -216,11 +230,25 @@ internal fun ConversationController.applyManagementSnapshot(
 internal suspend fun ConversationController.refreshRemovalAuthority(
     refresh: Boolean,
     ownsPresentation: () -> Boolean,
+    retrySuperseded: Boolean = false,
 ): Boolean {
     if (!refresh) return true
-    val epoch = mutationPresentation.groupAuthorityEpoch
-    val applied = refreshManagementState()
-    return applied && mutationPresentation.groupAuthorityEpoch != epoch && ownsPresentation()
+    return ownsPresentation() &&
+        run {
+            val epoch = mutationPresentation.groupAuthorityEpoch
+            when (readManagementSnapshot()) {
+                ManagementSnapshotRead.APPLIED ->
+                    mutationPresentation.groupAuthorityEpoch != epoch && ownsPresentation()
+                ManagementSnapshotRead.SUPERSEDED ->
+                    retrySuperseded &&
+                        refreshRemovalAuthority(
+                            refresh = true,
+                            ownsPresentation = ownsPresentation,
+                            retrySuperseded = false,
+                        )
+                ManagementSnapshotRead.UNAVAILABLE -> false
+            }
+        }
 }
 
 /**

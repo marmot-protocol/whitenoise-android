@@ -4,6 +4,16 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "RelayAddition",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
+        "anchor": "fun RelayAddition(",
+        "test_ids": [
+          "SET-093",
+          "SYS-002",
+          "SYS-003"
+        ]
+      },
+      {
         "surface": "RelayDetailsLoadingOrRetry",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
         "anchor": "fun RelayDetailsLoadingOrRetry(",
@@ -30,10 +40,13 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
         "anchor": "fun RelaysContent(",
         "test_ids": [
+          "CHL-053",
+          "CHL-052",
           "SYS-001",
           "SYS-002",
           "SYS-003",
-          "SYS-014"
+          "SYS-014",
+          "SET-125"
         ]
       },
       {
@@ -41,18 +54,12 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
         "anchor": "fun RelaysScreen(",
         "test_ids": [
+          "CHL-053",
+          "CHL-052",
+          "SET-083",
           "SYS-001",
           "SYS-002",
-          "SYS-003",
-          "SET-083"
-        ]
-      },
-      {
-        "surface": "Relays hold-to-explain: publish missing",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
-        "anchor": "R.string.explanation_relays_publish_missing",
-        "test_ids": [
-          "SET-053"
+          "SYS-003"
         ]
       }
     ],
@@ -61,16 +68,6 @@
         "surface": "string:add_relay",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
         "anchor": "R.string.add_relay",
-        "test_ids": [
-          "SYS-001",
-          "SYS-002",
-          "SYS-003"
-        ]
-      },
-      {
-        "surface": "string:inbox",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
-        "anchor": "R.string.inbox",
         "test_ids": [
           "SYS-001",
           "SYS-002",
@@ -88,49 +85,9 @@
         ]
       },
       {
-        "surface": "string:nip_65",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
-        "anchor": "R.string.nip_65",
-        "test_ids": [
-          "SYS-001",
-          "SYS-002",
-          "SYS-003"
-        ]
-      },
-      {
-        "surface": "string:profile",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
-        "anchor": "R.string.profile",
-        "test_ids": [
-          "SYS-001",
-          "SYS-002",
-          "SYS-003"
-        ]
-      },
-      {
-        "surface": "string:profile_relays",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
-        "anchor": "R.string.profile_relays",
-        "test_ids": [
-          "SYS-001",
-          "SYS-002",
-          "SYS-003"
-        ]
-      },
-      {
         "surface": "string:relay",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
         "anchor": "R.string.relay",
-        "test_ids": [
-          "SYS-001",
-          "SYS-002",
-          "SYS-003"
-        ]
-      },
-      {
-        "surface": "string:relay_defaults_in_use",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
-        "anchor": "R.string.relay_defaults_in_use",
         "test_ids": [
           "SYS-001",
           "SYS-002",
@@ -151,36 +108,6 @@
         "anchor": "R.string.relay_health_remove_title",
         "test_ids": [
           "SET-093"
-        ]
-      },
-      {
-        "surface": "string:relay_list_publish",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
-        "anchor": "R.string.relay_list_publish",
-        "test_ids": [
-          "SYS-001",
-          "SYS-002",
-          "SYS-003"
-        ]
-      },
-      {
-        "surface": "string:relay_list_publish_help",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
-        "anchor": "R.string.relay_list_publish_help",
-        "test_ids": [
-          "SYS-001",
-          "SYS-002",
-          "SYS-003"
-        ]
-      },
-      {
-        "surface": "string:relay_list_refresh",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
-        "anchor": "R.string.relay_list_refresh",
-        "test_ids": [
-          "SYS-001",
-          "SYS-002",
-          "SYS-003"
         ]
       },
       {
@@ -224,29 +151,9 @@
         ]
       },
       {
-        "surface": "string:relay_restore_help",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
-        "anchor": "R.string.relay_restore_help",
-        "test_ids": [
-          "SYS-001",
-          "SYS-002",
-          "SYS-003"
-        ]
-      },
-      {
         "surface": "string:relays",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
         "anchor": "R.string.relays",
-        "test_ids": [
-          "SYS-001",
-          "SYS-002",
-          "SYS-003"
-        ]
-      },
-      {
-        "surface": "string:relays_explanation",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
-        "anchor": "R.string.relays_explanation",
         "test_ids": [
           "SYS-001",
           "SYS-002",
@@ -363,30 +270,6 @@
         ]
       },
       {
-        "surface": "R.string.explanation_relays_posting",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
-        "anchor": "R.string.explanation_relays_posting",
-        "test_ids": [
-          "SET-056"
-        ]
-      },
-      {
-        "surface": "R.string.explanation_relays_receiving",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
-        "anchor": "R.string.explanation_relays_receiving",
-        "test_ids": [
-          "SET-056"
-        ]
-      },
-      {
-        "surface": "R.string.explanation_relays_refresh",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
-        "anchor": "R.string.explanation_relays_refresh",
-        "test_ids": [
-          "SET-056"
-        ]
-      },
-      {
         "surface": "R.string.explanation_relays_relay_row",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
         "anchor": "R.string.explanation_relays_relay_row",
@@ -422,14 +305,6 @@
         "surface": "R.string.explanation_relays_restore_confirm",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
         "anchor": "R.string.explanation_relays_restore_confirm",
-        "test_ids": [
-          "SET-056"
-        ]
-      },
-      {
-        "surface": "R.string.explanation_relays_retry",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
-        "anchor": "R.string.explanation_relays_retry",
         "test_ids": [
           "SET-056"
         ]

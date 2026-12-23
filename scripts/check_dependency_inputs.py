@@ -145,6 +145,20 @@ def payload_url(source):
     return source[:-len('.sha256')] if source.endswith('.sha256') else source
 
 
+# Gradle records a POM-only artifact under its declared packaging. The jar plugin
+# behind this one publishes the payload itself as an ordinary jar.
+PACKAGING_EXTENSIONS = {'multi-release-jar': 'jar'}
+
+
+def published_filename(coordinate, name):
+    """Return the repository filename for an artifact recorded under its Maven packaging."""
+    _, module, version = coordinate.split(':')
+    for packaging, extension in PACKAGING_EXTENSIONS.items():
+        if name == f'{module}-{version}.{packaging}':
+            return f'{module}-{version}.{extension}'
+    return name
+
+
 def is_standard_supplier_path(coordinate, name, source):
     """Whether the URL is the registry's exact coordinate path to this artifact's canonical file.
 
@@ -162,7 +176,8 @@ def is_standard_supplier_path(coordinate, name, source):
     stem, dot, extension = name.rpartition('.')
     base = stem.removesuffix('-release')
     display_name = bool(dot) and (base == module or module.startswith(base + '-'))
-    return filename == name or display_name and filename == f'{module}-{version}.{extension}'
+    return (filename in [name, published_filename(coordinate, name)] or
+            display_name and filename == f'{module}-{version}.{extension}')
 
 
 def validate_publication_mapping(coordinate, name, sha, source, records, suppliers, root):

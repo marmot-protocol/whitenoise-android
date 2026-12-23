@@ -496,10 +496,14 @@ internal class NotificationAvatarCoordinator(
     private val senderAvatarUrl: suspend (NotificationUpdateFfi) -> String?,
     private val groupAvatarUrl: suspend (NotificationUpdateFfi) -> String?,
 ) {
-    /** Warms the pictures used by the posted card; a reaction needs only its sender's picture. */
+    /**
+     * Warms the pictures used by the posted card; a reaction needs only its sender's picture. With [senderStored]
+     * MDK already holds the sender's picture, so its address is resolved as a fallback but not contacted (#6081).
+     */
     suspend fun preWarm(
         update: NotificationUpdateFfi,
         engineMuted: Boolean,
+        senderStored: Boolean = false,
     ): PreWarmedNotificationAvatars {
         val eligible =
             shouldPreWarmNotificationAvatars(
@@ -512,14 +516,14 @@ internal class NotificationAvatarCoordinator(
         val published =
             dev.ipf.whitenoise.android.media.MediaTrustDomain
                 .publicProfiles(update.accountRef)
-        preWarmIfUnlocked(target.senderAvatarUrl, published, target.senderAccountIdHex)
+        preWarmIfUnlocked(target.senderAvatarUrl.takeUnless { senderStored }, published, target.senderAccountIdHex)
         val sender =
             if (target.senderAccountIdHex != null && !remoteAvatarFetchLocked()) {
                 bestEffort { senderAvatarUrl(update) }
             } else {
                 null
             }
-        preWarmIfUnlocked(sender, published, target.senderAccountIdHex)
+        preWarmIfUnlocked(sender.takeUnless { senderStored }, published, target.senderAccountIdHex)
         val group =
             if (target.resolveGroupAvatar && !remoteAvatarFetchLocked()) {
                 bestEffort { groupAvatarUrl(update) }

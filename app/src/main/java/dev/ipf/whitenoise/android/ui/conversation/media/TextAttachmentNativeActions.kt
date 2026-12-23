@@ -246,12 +246,16 @@ private suspend fun shareOwnedTextAttachment(
     runCatchingCancellable {
         shareAttachmentExternally(
             context = context,
-            accountRef = checkNotNull(controller.boundAccountRef),
+            accountRef = controller.requireShareAccountRef(),
             attachmentIndex = attachmentIndex,
             reference = reference,
             chooserTitle = shareTitle,
             isCurrent = isCurrent,
             messageIdHex = messageIdHex,
+            acquireHandoff = {
+                acquireAttachmentHandoffForShare(controller, messageIdHex, attachmentIndex, reference, mine)
+            },
+            ownership = controller.sharedAttachmentOwnership(messageIdHex),
         ) { attachmentSource(controller, messageIdHex, attachmentIndex, reference, mine) }
     }.onFailure { failure ->
         if (isCurrent()) controller.appState.presentOutboundShareFailure("TEXT_READER_SHARE", failure)

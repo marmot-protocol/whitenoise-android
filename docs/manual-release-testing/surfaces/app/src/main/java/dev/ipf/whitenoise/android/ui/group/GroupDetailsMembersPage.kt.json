@@ -47,11 +47,28 @@
     ],
     "source_coverage": [
       {
-        "surface": "Members screen reads this account's invitation records for the group",
+        "surface": "Members screen reads this account's invitation records and durable invite plans for the group",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsMembersPage.kt",
-        "anchor": "if (isDm) null else rememberGroupInviteDeliveries(appState, controller)",
+        "anchor": "val invites = rememberGroupInviteTracking(appState, controller, isDm)",
         "test_ids": [
-          "GRP-051"
+          "GRP-051",
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "Members header shows durable invite-plan cards above the roster",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsMembersPage.kt",
+        "anchor": "GroupInvitePlanCards(sections.invites.plans)",
+        "test_ids": [
+          "GRP-066"
+        ]
+      },
+      {
+        "surface": "Members screen reads pending Welcomes and expired invitations and renders below-roster expired rows",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsMembersPage.kt",
+        "anchor": "if (isDm) null else rememberGroupInviteNotices(appState, controller)",
+        "test_ids": [
+          "GRP-065"
         ]
       },
       {
@@ -61,7 +78,9 @@
         "test_ids": [
           "GRP-001",
           "GRP-005",
-          "GRP-051"
+          "GRP-051",
+          "GRP-055",
+          "GRP-070"
         ]
       },
       {

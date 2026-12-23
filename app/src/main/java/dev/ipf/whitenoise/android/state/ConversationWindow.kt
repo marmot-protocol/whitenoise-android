@@ -26,7 +26,6 @@ import dev.ipf.whitenoise.android.state.TimelinePageOutcome.Advanced
 import dev.ipf.whitenoise.android.state.TimelinePageOutcome.Unchanged
 import dev.ipf.whitenoise.android.ui.conversation.returnToLatestUnderGuard
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.sync.withLock
 
 /** Rows requested per conversation page and at opening; MDK accepts 1–200 and retains at most 200. */
 internal const val CONVERSATION_WINDOW_MAX_ROWS: UInt = 200u
@@ -81,6 +80,12 @@ internal class ConversationWindowState {
     /** Newest installed frame, or null before the window delivered one or when the seam has no window. */
     var frame by mutableStateOf<ConversationWindowFrame?>(null)
         private set
+
+    /** The saved group name this window was opened after, until its first frame. */
+    var savedNameAtOpen: SavedGroupName? = null
+
+    val pagePosition = ConversationPagePosition()
+    val pageMessageIds: List<String> get() = pagePosition.messageIds
 
     /** Prepared header of the newest frame. */
     val header: ConversationHeaderFfi? get() = frame?.header
@@ -175,6 +180,7 @@ internal class ConversationWindowState {
     /** Forgets the frame when the window is retired. */
     fun clear() {
         frame = null
+        pagePosition.clearMessageIds()
         readySubscription = null
         retainedMentionsViewer.clear()
     }
@@ -357,8 +363,13 @@ internal class FfiConversationWindowHandle(
     /** Extends the window towards older history from the installed revision. */
     override suspend fun paginateBackwards(count: UInt): TimelinePageOutcome = pageOutcome(OLDER, count)
 
-    /** Extends the window towards newer history from the installed revision. */
-    override suspend fun paginateForwards(count: UInt): TimelinePageOutcome = pageOutcome(NEWER, count)
+    /** Extends the window towards newer history, reanchoring a saturated window first. */
+    override suspend fun paginateForwards(count: UInt): TimelinePageOutcome {
+        val tailId = installer.installed?.forwardPagingAnchor() ?: return pageOutcome(NEWER, count)
+        val anchored =
+            installer.commandOutcome { window.setVisibleAnchor(it, tailId, CONVERSATION_WINDOW_DEFAULT_DEADLINE) }
+        return if (anchored is Unchanged) anchored else pageOutcome(NEWER, count)
+    }
 
     /** Page and sidecar of the newest installed replacement as one revision. */
     override fun latestInstalledWindow(): InstalledConversationWindow? = installer.installed
@@ -545,7 +556,7 @@ internal fun ConversationController.installWindowFrame(
             if (reactors.isNotEmpty()) appState.requestProfiles(reactors.distinct())
             reactionChanges
         }
-    }
+    }.also { frame?.let(::settleSavedGroupName) }
 
 /** Wakes retained screen observers after the first authoritative page of this subscription is installed. */
 internal fun ConversationController.publishReadyTimelineSubscription(
@@ -572,15 +583,7 @@ internal suspend fun ConversationController.reportVisibleMessage(
     messageIdHex: String,
     expectedSubscription: ConversationTimelineSubscriptionHandle? = window.readySubscription,
     newestWhenSeen: Boolean = false,
-): Boolean =
-    timelineSubscriptionActiveCallMutex.withLock {
-        val handle = expectedSubscription ?: return@withLock false
-        if (!ownsTimelineHandle(handle) || !retainsTimelineRecord(messageIdHex)) return@withLock false
-        if (handle.latestInstalledWindow()?.keepsNewestInView(messageIdHex, newestWhenSeen) == true) {
-            return@withLock true
-        }
-        anchorWindowAt(handle, messageIdHex)
-    }
+): Boolean = reportVisibleAnchor(messageIdHex, expectedSubscription, newestWhenSeen)
 
 /**
  * Replaces a bounded history window with its newest page under the active-call guard (#4805).

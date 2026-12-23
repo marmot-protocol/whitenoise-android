@@ -7,12 +7,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import dev.ipf.whitenoise.android.media.ByteSizeLruCache
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.StalenessGuard
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import java.util.concurrent.atomic.AtomicInteger
 
 @Suppress("TooManyFunctions") // Cohesive process-wide avatar cache, fetch, and lifecycle boundary.
 object AvatarImageLoader {
@@ -509,11 +507,14 @@ object AvatarImageLoader {
     internal fun clearStoredAvatars() = clearStoredAvatarsWithPrefix(STORED_AVATAR_KEY_PREFIX)
 
     /** A narrower private edit retires reads but preserves unrelated public and stored pictures (#3635). */
-    internal fun clearStoredAvatarsWithPrefix(keyPrefix: String) {
+    internal fun clearStoredAvatarsWithPrefix(
+        keyPrefix: String,
+        retirePublicProfileLifetime: Boolean = !keyPrefix.startsWith(PRIVATE_CONTACT_KEY_PREFIX),
+    ) {
         val retired = { key: String -> isStoredAvatarKey(key) && key.startsWith(keyPrefix) }
         synchronized(lock) {
             observedCacheLifetime.longValue = cacheLifetime.advance()
-            if (!keyPrefix.startsWith(PRIVATE_CONTACT_KEY_PREFIX)) publicProfileLifetime = cacheLifetime.capture()
+            if (retirePublicProfileLifetime) publicProfileLifetime = cacheLifetime.capture()
             cache.evictStoredAvatars(retired)
             animatedSources.keysSnapshot().filter(retired).forEach(animatedSources::remove)
             retireRequestsLocked()
@@ -701,56 +702,4 @@ private sealed interface AvatarImageFetchResult {
     data object Failed : AvatarImageFetchResult
 
     data object Unavailable : AvatarImageFetchResult
-}
-
-private sealed interface AvatarRequest {
-    suspend fun await(waitForDetachedFetch: Boolean): ImageBitmap?
-}
-
-private class CompletedAvatarRequest(
-    private val image: ImageBitmap?,
-) : AvatarRequest {
-    override suspend fun await(waitForDetachedFetch: Boolean): ImageBitmap? = image
-}
-
-/**
- * One shared fetch or decode for [key]. It stays [abandonable] only while every caller that joined it allowed a skip,
- * and [waiters] counts the callers still waiting for its result.
- */
-private class AvatarInFlightRequest(
-    /** The [AvatarImageLoader] cache key this request is registered under while in flight. */
-    val key: ProfileFetchKey,
-    /** Whether every caller so far may leave it unfinished; any other caller clears this under the loader lock. */
-    @Volatile var abandonable: Boolean,
-) {
-    val result = CompletableDeferred<ImageBitmap?>()
-    val fetchCompleted = CompletableDeferred<Unit>()
-
-    /** Callers still awaiting [result]; counted under the loader lock, released when each one returns or leaves. */
-    val waiters = AtomicInteger()
-}
-
-/**
- * Created under the loader lock, so a stored decode's skip check always sees this caller counted, and a caller that
- * is not [abandonable] pins the decode before that check can run.
- */
-private class PendingAvatarRequest(
-    private val request: AvatarInFlightRequest,
-    abandonable: Boolean,
-) : AvatarRequest {
-    init {
-        request.waiters.incrementAndGet()
-        if (!abandonable) request.abandonable = false
-    }
-
-    /** Waits for the shared result, counting this caller as waiting until it returns or is cancelled. */
-    override suspend fun await(waitForDetachedFetch: Boolean): ImageBitmap? {
-        try {
-            val image = request.result.await()
-            if (waitForDetachedFetch) request.fetchCompleted.await()
-            return image
-        } finally {
-            request.waiters.decrementAndGet()
-        }
-    }
 }

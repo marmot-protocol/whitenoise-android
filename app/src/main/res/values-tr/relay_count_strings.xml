@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="relay_count_heading_with_total">Hesap röleleri (%1$d)</string>
+    <string name="relay_count_guidance">Davetleriniz ve profiliniz için 3 ila 5 güvenilir röle kullanmayı hedefleyin.</string>
+</resources>

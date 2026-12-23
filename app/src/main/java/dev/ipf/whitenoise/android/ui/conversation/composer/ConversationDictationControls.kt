@@ -49,16 +49,12 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationController
 import dev.ipf.whitenoise.android.audio.ConversationDictationDeliveryMode
 import dev.ipf.whitenoise.android.audio.ConversationDictationFailure
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
-import dev.ipf.whitenoise.android.audio.DictationProviderRecoveryGuidance
-import dev.ipf.whitenoise.android.audio.OFFLINE_SPEECH_TO_TEXT_PACKAGE
 import dev.ipf.whitenoise.android.audio.canContinueDictation
 import dev.ipf.whitenoise.android.audio.continueDictation
-import dev.ipf.whitenoise.android.audio.dictationProviderRecoveryGuidance
 import dev.ipf.whitenoise.android.audio.followUpAwaitingPrevious
 import dev.ipf.whitenoise.android.audio.requiresCompletionControls
-import dev.ipf.whitenoise.android.audio.speechProviderInstallation
 import dev.ipf.whitenoise.android.audio.supportsFollowUpCapture
-import dev.ipf.whitenoise.android.state.ConversationDictationPreferences
+import dev.ipf.whitenoise.android.state.dictationFailureLabelResource
 import dev.ipf.whitenoise.android.ui.common.AccountActionColors
 import dev.ipf.whitenoise.android.ui.common.SlotIconButton
 import dev.ipf.whitenoise.android.ui.common.accountActionColors
@@ -140,7 +136,14 @@ internal fun ConversationDictationPersistentControl(
         modifier =
             modifier
                 .testTag(if (embedded) "composer-dictation-shell-control" else APP_DICTATION_CONTROL_TAG)
-                .persistentDictationChrome(fill, border, status, chromeVisibility, movingChromeSize),
+                .persistentDictationChrome(
+                    fill,
+                    border,
+                    status,
+                    chromeVisibility,
+                    movingChromeSize,
+                    announceStatusChanges = state.announcesStatusChanges,
+                ),
     ) {
         Layout(
             content = {
@@ -209,7 +212,7 @@ internal fun ConversationDictationCompactActions(
                     layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
                 }.testTag(COMPOSER_DICTATION_COMPACT_ACTIONS_TAG)
                 .semantics {
-                    liveRegion = LiveRegionMode.Polite
+                    if (state.announcesStatusChanges) liveRegion = LiveRegionMode.Polite
                     stateDescription = status
                 },
     ) {
@@ -418,15 +421,11 @@ private fun ConversationDictationDismissAction(
     }
 }
 
-/**
- * Maps controller phases to concise, localized live-region announcements.
- *
- * The Failed label is the control's persistent state, kept beside Cancel, Paste and Send with the retained
- * transcript until it is dismissed or acted on. A blocked send also raises one temporary banner at the top of the
- * owning screen through the controller's `onSendBlocked`, that banner is the notification of the event and times
- * out, this label is the recovery state, so the two are one event with its notice and its control, not a duplicate
- * presentation (#3312, manual case CON-034).
- */
+/** Keeps the recovery status accessible after the top notice announces the same failure. */
+private val ConversationDictationState.announcesStatusChanges: Boolean
+    get() = (this as? ConversationDictationState.Failed)?.blockedSendNoticePublished != true
+
+/** Maps controller phases to the localized status exposed by the controls. */
 @Composable
 private fun dictationStatusLabel(
     state: ConversationDictationState,
@@ -457,55 +456,11 @@ private fun dictationStatusLabel(
         is ConversationDictationState.Idle -> ""
     }
 
-/**
- * Maps terminal recognition failures to actionable, localized status text.
- *
- * NoSpeech and NoMatch share "No speech was recognized"; the label does not claim the PCM was silent.
- * Their internal distinction controls retry policy and diagnostics without changing recovery copy.
- */
+/** Resolves the shared failure label using the current composition resources. */
 @Composable
-@Suppress("CyclomaticComplexMethod") // Exhaustive enum-to-resource mapping is intentionally flat.
 internal fun dictationFailureLabel(reason: ConversationDictationFailure): String {
     val context = LocalContext.current
-    // OSTT advice applies only when OSTT is the provider in use; another chosen provider gets generic copy.
-    val chosenPackage = ConversationDictationPreferences(context).current().providerSelection?.packageName
-    val offlineInstallation =
-        if (chosenPackage == null || chosenPackage == OFFLINE_SPEECH_TO_TEXT_PACKAGE) {
-            context.packageManager.speechProviderInstallation(OFFLINE_SPEECH_TO_TEXT_PACKAGE)
-        } else {
-            null
-        }
-    val providerUnavailable =
-        when (dictationProviderRecoveryGuidance(chosenPackage, offlineInstallation)) {
-            DictationProviderRecoveryGuidance.MissingOfflineProvider -> R.string.dictation_provider_missing
-            DictationProviderRecoveryGuidance.VerifiedOfflineSetupNeeded -> R.string.dictation_provider_setup_needed
-            DictationProviderRecoveryGuidance.GenericUnavailable -> R.string.dictation_provider_unavailable
-        }
-    return stringResource(
-        when (reason) {
-            ConversationDictationFailure.ProviderUnavailable -> providerUnavailable
-            ConversationDictationFailure.ProviderAccessRejected -> R.string.dictation_provider_access_rejected
-            ConversationDictationFailure.PermissionDenied -> R.string.dictation_permission_denied
-            ConversationDictationFailure.PermissionPermanentlyDenied -> R.string.dictation_permission_denied_permanently
-            ConversationDictationFailure.MicrophoneMuted -> R.string.dictation_microphone_muted
-            ConversationDictationFailure.MicrophoneInUse -> R.string.dictation_microphone_in_use
-            ConversationDictationFailure.AudioFocusUnavailable -> R.string.dictation_audio_focus_unavailable
-            ConversationDictationFailure.Interrupted -> R.string.dictation_interrupted
-            ConversationDictationFailure.NoSpeech,
-            ConversationDictationFailure.NoMatch,
-            -> R.string.dictation_no_speech
-            ConversationDictationFailure.Network -> R.string.dictation_network_error
-            ConversationDictationFailure.ProviderDisconnected -> R.string.dictation_failed
-            ConversationDictationFailure.RecognizerBusy -> R.string.dictation_recognizer_busy
-            ConversationDictationFailure.AudioBufferFull -> R.string.dictation_audio_buffer_full
-            ConversationDictationFailure.TimedOut -> R.string.dictation_timed_out
-            ConversationDictationFailure.SendBlocked -> R.string.dictation_send_blocked
-            ConversationDictationFailure.DeliveryUnknown -> R.string.delivery_not_confirmed
-            ConversationDictationFailure.Unknown -> R.string.dictation_failed
-            ConversationDictationFailure.DraftWriteDeferred -> R.string.dictation_waiting_for_unlock
-            ConversationDictationFailure.DraftWriteRefused -> R.string.toast_draft_save_failed
-        },
-    )
+    return stringResource(dictationFailureLabelResource(context, reason))
 }
 
 /** Keeps Continue and the passive listening pulse centered in the same leading slot. */

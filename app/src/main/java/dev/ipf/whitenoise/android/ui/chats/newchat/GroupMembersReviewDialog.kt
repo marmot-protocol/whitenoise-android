@@ -10,9 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -46,7 +44,6 @@ import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.account.AccountAvatarButton
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
-import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
 import dev.ipf.whitenoise.android.ui.emojiPlainText
 import dev.ipf.whitenoise.android.ui.icons.Icons
@@ -62,9 +59,15 @@ internal data class MemberReviewGroup(
     val groupAnimation: dev.ipf.whitenoise.android.ui.common.GroupAvatarAnimation? = null,
 )
 
+/** Initial Admin choices for one invited person, keyed by destination. */
+internal data class GroupReviewDestinationRoles(
+    val adminGroupIds: Set<String>,
+    val onAdminChange: (groupId: String, admin: Boolean) -> Unit,
+)
+
 /** Destination and acting account head one compact row per member; actions stay outside the scrolling body. */
 @Composable
-@Suppress("FunctionNaming", "LongMethod", "LongParameterList", "CyclomaticComplexMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 // Keep ticket ownership, exit completion, and conditional dialog slots together at the confirmation boundary.
 internal fun GroupMembersReviewDialog(
     appState: WhiteNoiseAppState,
@@ -82,6 +85,7 @@ internal fun GroupMembersReviewDialog(
     dismissEnabled: Boolean = !busy,
     showProgress: Boolean = busy,
     destructive: Boolean = false,
+    destinationRoles: GroupReviewDestinationRoles? = null,
 ) {
     val actingAccount = remember(appState) { appState.activeAccountRef }
     val runtime = remember(appState) { appState.runtimeGeneration }
@@ -118,7 +122,10 @@ internal fun GroupMembersReviewDialog(
                 onDismiss()
             }
         },
-        title = { GroupMembersReviewTitle(appState, title, groups, invitation, actingAccount) },
+        title = {
+            val titleGroups = if (destinationRoles == null) groups else emptyList()
+            GroupMembersReviewTitle(appState, title, titleGroups, invitation, actingAccount)
+        },
         confirmButton = {
             TextButton(
                 onClick = {
@@ -166,26 +173,16 @@ internal fun GroupMembersReviewDialog(
             TextButton(onClick = dismiss, enabled = dismissEnabled) { Text(stringResource(R.string.cancel)) }
         },
         text = {
-            Column(
-                Modifier.fillMaxWidth().fadingVerticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                if (groups.size > 1) GroupReviewDestinationList(groups)
-                description?.let { EmojiLabel(it, Modifier.padding(bottom = 8.dp)) }
-                if (groups.isNotEmpty()) {
-                    members.forEach { member ->
-                        key(member.accountIdHex) {
-                            GroupMemberReviewRow(
-                                appState = appState,
-                                member = member,
-                                busy = busy,
-                                initialAdminIds = initialAdminIds,
-                                onInitialAdminChange = onInitialAdminChange,
-                            )
-                        }
-                    }
-                }
-            }
+            GroupMembersReviewBody(
+                appState = appState,
+                groups = groups,
+                members = members,
+                busy = busy,
+                description = description,
+                initialAdminIds = initialAdminIds,
+                onInitialAdminChange = onInitialAdminChange,
+                destinationRoles = destinationRoles,
+            )
         },
     )
 }
@@ -210,7 +207,6 @@ internal fun groupReviewAddMembersLabel(memberCount: Int): Int {
  * Large text or a narrow dialog moves both pictures above the headline so it keeps the full width.
  */
 @Composable
-@Suppress("FunctionNaming")
 private fun GroupMembersReviewTitle(
     appState: WhiteNoiseAppState,
     title: String,
@@ -267,7 +263,6 @@ private fun GroupMembersReviewTitle(
  * without one it is a plain picture, so it never offers an action that does nothing.
  */
 @Composable
-@Suppress("FunctionNaming")
 private fun GroupReviewActingAvatar(
     appState: WhiteNoiseAppState,
     actingAccount: String?,
@@ -312,7 +307,7 @@ private fun GroupReviewActingAvatar(
 
 /** Shows one public identity beside its destinations; arrows are reserved for invitations. */
 @Composable
-@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
+@Suppress("LongMethod")
 internal fun GroupMemberReviewPair(
     appState: WhiteNoiseAppState,
     group: MemberReviewGroup,
@@ -383,7 +378,6 @@ internal fun GroupMemberReviewPair(
 
 /** Preserve each frozen destination and its order, even when names are identical. */
 @Composable
-@Suppress("FunctionNaming")
 private fun GroupReviewDestinations(groups: List<MemberReviewGroup>) {
     Column(
         Modifier.testTag("group.members.review.destination"),

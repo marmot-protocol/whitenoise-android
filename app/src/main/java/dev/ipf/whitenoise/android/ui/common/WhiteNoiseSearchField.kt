@@ -34,7 +34,7 @@ import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
  * The leading search glyph can be swapped, for example for a back action that leaves the search.
  * [emptyTrailingIcon] is the slot for paste or QR actions that show only while the field is empty.
  */
-@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
+@Suppress("LongMethod")
 @Composable
 fun WhiteNoiseCompactSearchField(
     value: String,
@@ -83,7 +83,7 @@ fun WhiteNoiseCompactSearchField(
  * [WhiteNoiseCompactSearchField] over a [TextFieldState], for callers that keep native selection and IME state or
  * intercept paste. [onClear] runs instead of emptying the state, when a caller must route the clear through its policy.
  */
-@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
+@Suppress("LongMethod")
 @Composable
 fun WhiteNoiseCompactSearchField(
     state: TextFieldState,
@@ -132,7 +132,6 @@ fun WhiteNoiseCompactSearchField(
  * [emptyTrailingIcon], on the container colour, with the AMOLED outline when [outlined].
  */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun CompactSearchDecoration(
     value: String,

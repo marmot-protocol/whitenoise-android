@@ -1,12 +1,7 @@
 package dev.ipf.whitenoise.android.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,7 +22,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -37,8 +31,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -49,9 +43,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.LinkInteractionListener
@@ -88,16 +79,10 @@ import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.nostrEventRepeatRevision
 import dev.ipf.whitenoise.android.core.onlyRepeatsRepresentedEventsCached
 import dev.ipf.whitenoise.android.core.withoutRepeatsOfCached
-import dev.ipf.whitenoise.android.ui.common.DisclosureChevron
 import dev.ipf.whitenoise.android.ui.common.boundedIntrinsicHeight
-import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardTextActionsToMessageRow
-import dev.ipf.whitenoise.android.ui.conversation.messages.MAX_ROW_CUSTOM_ACTIONS
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageSearchHighlight
 import dev.ipf.whitenoise.android.ui.conversation.messages.TtsReadAloudHighlightStyle
-import dev.ipf.whitenoise.android.ui.conversation.messages.messageSearchHighlight
-import dev.ipf.whitenoise.android.ui.conversation.messages.messageSearchMatchRanges
 import dev.ipf.whitenoise.android.ui.conversation.messages.rememberTtsReadAloudHighlightStyle
-import dev.ipf.whitenoise.android.ui.conversation.messages.ttsReadAloudHighlight
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.PillShape
 import dev.ipf.whitenoise.android.ui.theme.Radii
@@ -189,10 +174,10 @@ internal fun MarkdownMessageBody(
         LocalMarkdownLinkTextLayoutReporter provides onLinkTextLayoutChanged,
         LocalMarkdownLinkCopyHandler provides onCopyLink,
         LocalTtsSentenceActions provides ttsSentenceActions,
-        LocalTtsLeafHighlightResolver provides ttsLeafHighlightResolver,
+        LocalTtsLeafHighlights provides rememberTtsLeafHighlights(ttsLeafHighlightResolver),
         LocalMessageSearchHighlight provides searchHighlight,
         LocalTtsReadAloudHighlightStyle provides ttsReadAloudHighlightStyle,
-        LocalTtsSentenceLayoutReporter provides ttsSentenceLayoutReporter,
+        LocalTtsSentenceLayoutReporter provides rememberTtsSentenceLayoutRelay(ttsSentenceLayoutReporter),
     ) {
         MarkdownBlockList(
             blocks = document.blocks,
@@ -275,51 +260,27 @@ internal data class MarkdownLinkTextLayout(
     val coordinates: LayoutCoordinates,
 )
 
-private val LocalSelectableTextLayoutReporter =
+internal val LocalSelectableTextLayoutReporter =
     staticCompositionLocalOf<SelectableTextLayoutReporter?> { null }
 
-private val LocalTtsSentenceActions = staticCompositionLocalOf<TtsSentenceActions?> { null }
+internal val LocalTtsSentenceActions = staticCompositionLocalOf<TtsSentenceActions?> { null }
 
-private val LocalMessageSearchHighlight = compositionLocalOf<MessageSearchHighlight?> { null }
+internal val LocalMessageSearchHighlight = compositionLocalOf<MessageSearchHighlight?> { null }
 
-/** Marks this leaf's own search matches, or nothing at all when search is closed. */
-@Composable
-private fun rememberMessageSearchHighlightModifier(
-    layoutResult: () -> TextLayoutResult?,
-    leafText: String,
-): Modifier {
-    val highlight = LocalMessageSearchHighlight.current
-    val ranges =
-        remember(highlight?.needle, leafText) {
-            highlight?.let { messageSearchMatchRanges(leafText, it.needle) }.orEmpty()
-        }
-    // Read the layout only for a match, so an unmarked leaf does not recompose after every measurement.
-    val layout = if (highlight != null && ranges.isNotEmpty()) layoutResult() else null
-    return Modifier.messageSearchHighlight(layout, ranges, highlight)
-}
-
-internal val LocalTtsLeafHighlightResolver =
-    compositionLocalOf<TtsLeafHighlightResolver?> { null }
-
-private val LocalTtsReadAloudHighlightStyle =
+internal val LocalTtsReadAloudHighlightStyle =
     compositionLocalOf<TtsReadAloudHighlightStyle?> { null }
 
 internal val LocalTtsSentenceLayoutReporter =
     compositionLocalOf<TtsSentenceLayoutReporter?> { null }
 
-private val LocalMarkdownLinkTextLayoutReporter =
+internal val LocalMarkdownLinkTextLayoutReporter =
     staticCompositionLocalOf<MarkdownLinkTextLayoutReporter?> { null }
 
-private val LocalMarkdownLinkCopyHandler =
+internal val LocalMarkdownLinkCopyHandler =
     staticCompositionLocalOf<((String) -> Unit)?> { null }
 
-private class MarkdownTextLayoutTracker {
-    var layoutResult: TextLayoutResult? = null
-    var coordinates: LayoutCoordinates? = null
-}
-
 @Composable
-private fun rememberMarkdownFallbackHighlightStyle(): TtsReadAloudHighlightStyle {
+internal fun rememberMarkdownFallbackHighlightStyle(): TtsReadAloudHighlightStyle {
     val colorScheme = MaterialTheme.colorScheme
     return rememberTtsReadAloudHighlightStyle(
         background = colorScheme.surfaceVariant,
@@ -330,9 +291,14 @@ private fun rememberMarkdownFallbackHighlightStyle(): TtsReadAloudHighlightStyle
     )
 }
 
+/** Resolves the copy-link accessibility label only when destinations exist and a link handler is active. */
+@Composable
+private fun rememberMarkdownCopyLinkLabel(hasDestinations: Boolean): String =
+    if (hasDestinations && LocalMarkdownLinkCopyHandler.current != null) stringResource(R.string.copy) else ""
+
 /** Text leaf used by the rendered Markdown document (dialog chrome excluded). */
 @Composable
-private fun MarkdownBodyText(
+internal fun MarkdownBodyText(
     leafId: String,
     text: AnnotatedString,
     modifier: Modifier = Modifier,
@@ -341,118 +307,55 @@ private fun MarkdownBodyText(
     onTextLayout: ((TextLayoutResult) -> Unit)? = null,
 ) {
     val reporter = LocalSelectableTextLayoutReporter.current
-    val highlightResolver = LocalTtsLeafHighlightResolver.current
     val sentenceLayoutReporter = LocalTtsSentenceLayoutReporter.current
     val linkReporter = LocalMarkdownLinkTextLayoutReporter.current
-    val onCopyLink = LocalMarkdownLinkCopyHandler.current
-    val copyLabel = stringResource(R.string.copy)
-    val linkDestinations = remember(text) { markdownLinkDestinations(text) }
-    val reportsLinks = remember(text) { text.getLinkAnnotations(0, text.length).isNotEmpty() }
+    val leafLinks = remember(text) { markdownLeafLinks(text) }
+    val reportsLinks = leafLinks.hasAnnotations
     val tracker = remember(leafId, text) { MarkdownTextLayoutTracker() }
-    val highlightStyle = LocalTtsReadAloudHighlightStyle.current ?: rememberMarkdownFallbackHighlightStyle()
-    var layoutResult by remember(leafId, text) { mutableStateOf<TextLayoutResult?>(null) }
-    val highlight =
-        remember(highlightResolver, leafId, text.text) {
-            highlightResolver?.invoke(leafId, text.text)
-        }
+    var highlightLayoutVersion by remember(leafId, text) { mutableIntStateOf(0) }
+    val highlightModifier =
+        rememberMarkdownBodyTextHighlightModifier(leafId, text.text, tracker) { highlightLayoutVersion }
+    val needsPosition =
+        reporter != null || (linkReporter != null && reportsLinks) || sentenceLayoutReporter != null
+    if (!needsPosition) tracker.coordinates = null
 
-    rememberMarkdownLayoutDisposal(leafId, text, reporter, linkReporter, sentenceLayoutReporter)
+    rememberMarkdownLayoutDisposal(leafId, text, reporter, linkReporter, reportsLinks, sentenceLayoutReporter)
 
     fun reportIfReady() {
         val measuredLayout = tracker.layoutResult ?: return
-        val coordinates = tracker.coordinates ?: return
-        layoutResult = measuredLayout
+        val coordinates = tracker.coordinates?.takeIf { it.isAttached } ?: return
         reporter?.invoke(leafId, measuredLayout, coordinates)
-        if (reportsLinks) {
-            linkReporter?.invoke(leafId, text, measuredLayout, coordinates)
-        } else {
-            linkReporter?.invoke(leafId, text, null, null)
-        }
+        if (reportsLinks) linkReporter?.invoke(leafId, text, measuredLayout, coordinates)
         sentenceLayoutReporter?.invoke(leafId, text.text, measuredLayout, coordinates)
     }
 
-    val sentenceOwner = LocalTtsSentenceActions.current
-    val speech = ttsSentenceLeafAndRowActions(leafId, text.text, sentenceOwner)
-    // A newly attached read-aloud reporter needs the layout that was already measured.
     if (sentenceLayoutReporter != null) LaunchedEffect(sentenceLayoutReporter) { reportIfReady() }
-    val linkActions =
-        if (onCopyLink == null) {
-            emptyList()
-        } else {
-            linkDestinations.zip(markdownCopyLinkLabels(copyLabel, linkDestinations)) { destination, label ->
-                CustomAccessibilityAction(label) {
-                    onCopyLink(destination)
-                    true
-                }
+    val copyLabel = rememberMarkdownCopyLinkLabel(leafLinks.destinations.isNotEmpty())
+    val accessibilityModifier =
+        rememberMarkdownBodyTextAccessibilityModifier(leafId, text.text, leafLinks.destinations, copyLabel)
+    val positionedModifier =
+        if (needsPosition) {
+            Modifier.onGloballyPositioned { coordinates ->
+                tracker.coordinates = coordinates
+                reportIfReady()
             }
+        } else {
+            Modifier
         }
-    // A paragraph with many links must stay below Compose's custom-action limit too.
-    val leafActions =
-        (speech.own + linkActions)
-            .distinctBy(CustomAccessibilityAction::label)
-            .take(MAX_ROW_CUSTOM_ACTIONS)
-    // Inside a merged message row this leaf is not focusable, so the row republishes its links, keyed by address,
-    // and one chooser over the whole message's sentences.
-    ForwardTextActionsToMessageRow(speech.row + linkActions, rowActionKeys(speech.row, linkDestinations, linkActions))
-    val accessibilityModifier = Modifier.semantics { customActions = leafActions }
 
     MarkdownTimestampText(
         text = text,
-        modifier =
-            modifier
-                .then(accessibilityModifier)
-                .ttsReadAloudHighlight(if (highlight != null) layoutResult else null, highlight, highlightStyle)
-                .then(rememberMessageSearchHighlightModifier({ layoutResult }, text.text))
-                .onGloballyPositioned { coordinates ->
-                    tracker.coordinates = coordinates
-                    reportIfReady()
-                },
+        modifier = modifier.then(accessibilityModifier).then(highlightModifier).then(positionedModifier),
         style = style,
         textAlign = textAlign,
         onTextLayout = { measuredLayout ->
+            val changed = textLayoutGeometryChanged(tracker.layoutResult, measuredLayout)
             tracker.layoutResult = measuredLayout
-            layoutResult = measuredLayout
+            if (changed && tracker.needsHighlight) highlightLayoutVersion++
             onTextLayout?.invoke(measuredLayout)
             reportIfReady()
         },
     )
-}
-
-/** Prefixes a copy-link action's destination to form its row key, apart from any read-aloud label. */
-private const val COPY_LINK_KEY_PREFIX = "copy-link:"
-
-/**
- * One row key per forwarded action: each read-aloud action is keyed by its label and each copy-link action by its
- * address, so the row keeps one action for an address that several paragraphs link.
- */
-private fun rowActionKeys(
-    readAloud: List<CustomAccessibilityAction>,
-    destinations: List<String>,
-    linkActions: List<CustomAccessibilityAction>,
-): List<String> =
-    readAloud.map(CustomAccessibilityAction::label) +
-        destinations.take(linkActions.size).map { "$COPY_LINK_KEY_PREFIX$it" }
-
-/** Each layout consumer keeps its own lifetime; sentence progress must not clear hit testing. */
-@Composable
-private fun rememberMarkdownLayoutDisposal(
-    leafId: String,
-    text: AnnotatedString,
-    reporter: SelectableTextLayoutReporter?,
-    linkReporter: MarkdownLinkTextLayoutReporter?,
-    sentenceReporter: TtsSentenceLayoutReporter?,
-) {
-    if (reporter != null) {
-        DisposableEffect(reporter, leafId, text) { onDispose { reporter(leafId, null, null) } }
-    }
-    if (linkReporter != null) {
-        DisposableEffect(linkReporter, leafId, text) { onDispose { linkReporter(leafId, text, null, null) } }
-    }
-    if (sentenceReporter != null) {
-        DisposableEffect(sentenceReporter, leafId, text) {
-            onDispose { sentenceReporter(leafId, text.text, null, null) }
-        }
-    }
 }
 
 internal fun markdownLinkDestinationAt(
@@ -798,7 +701,8 @@ private fun MarkdownNativeDetailsView(
 ) {
     val summary = rememberMarkdownInlineText(block.summary, ctx)
     MarkdownDetailsScaffold(
-        stateKey = block,
+        ctx = ctx,
+        path = path,
         summary = null,
         initiallyExpanded = block.open,
         summaryInlineText = summary.takeIf { it.isNotEmpty() },
@@ -862,6 +766,8 @@ private fun MarkdownCodeBlockView(
     var viewportWidthPx by remember { mutableIntStateOf(0) }
     val sentenceReporter =
         rememberMarkdownCodeHorizontalFollowReporter(scrollState, leafId, text, layoutResult, viewportWidthPx)
+    val shape = RoundedCornerShape(Radii.sm)
+    val background = if (useDecorativeBackground) LocalContentColor.current.copy(alpha = 0.08f) else Color.Transparent
 
     CompositionLocalProvider(
         LocalLayoutDirection provides LayoutDirection.Ltr,
@@ -871,14 +777,9 @@ private fun MarkdownCodeBlockView(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .background(
-                        if (useDecorativeBackground) {
-                            LocalContentColor.current.copy(alpha = 0.08f)
-                        } else {
-                            Color.Transparent
-                        },
-                        RoundedCornerShape(Radii.sm),
-                    ).padding(horizontal = Dimens.spaceMd, vertical = Dimens.spaceSm),
+                    .background(background, shape)
+                    .clip(shape)
+                    .padding(vertical = Dimens.spaceSm),
         ) {
             MarkdownBodyText(
                 leafId = leafId,
@@ -893,7 +794,8 @@ private fun MarkdownCodeBlockView(
                     Modifier
                         .onSizeChanged { viewportWidthPx = it.width }
                         .codeOverflowFade(scrollState)
-                        .horizontalScroll(scrollState, enabled = scrollState.maxValue > 0),
+                        .horizontalScroll(scrollState, enabled = scrollState.maxValue > 0)
+                        .padding(horizontal = MARKDOWN_CODE_CONTENT_INSET),
             )
         }
     }
@@ -907,61 +809,7 @@ internal fun MarkdownRenderGroup.onlyRepeatsRepresentedEvents(represented: Set<S
 
 private val DETAILS_CONTENT_INDENT = Dimens.spaceXl + Dimens.spaceXs
 
-/** Keeps disclosure expansion local to its content, honoring the native open state and active TTS targets. */
-@Suppress("FunctionNaming", "LongParameterList")
-@Composable
-private fun MarkdownDetailsScaffold(
-    stateKey: Any?,
-    summary: String?,
-    initiallyExpanded: Boolean = false,
-    summaryInlineText: AnnotatedString? = null,
-    summaryLeafId: String? = null,
-    activeLeafPrefixes: List<String> = emptyList(),
-    content: @Composable () -> Unit,
-) {
-    val highlightResolver = LocalTtsLeafHighlightResolver.current
-    val activeInDetails =
-        remember(highlightResolver, activeLeafPrefixes) {
-            (highlightResolver as? TtsActiveLeafPrefixMatcher)?.hasActiveLeafUnder(activeLeafPrefixes) == true
-        }
-    var expanded by remember(stateKey, initiallyExpanded) { mutableStateOf(initiallyExpanded || activeInDetails) }
-    LaunchedEffect(activeInDetails) { if (activeInDetails) expanded = true }
-    val summaryText = summary?.let { markdownSafeDisplayText(it) } ?: stringResource(R.string.details)
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier
-                .clickable { expanded = !expanded }
-                .padding(vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            DisclosureChevron(expanded)
-            Spacer(Modifier.width(Dimens.spaceXs))
-            if (summaryLeafId != null) {
-                MarkdownBodyText(
-                    leafId = summaryLeafId,
-                    text = summaryInlineText ?: AnnotatedString(summaryText),
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                )
-            } else {
-                Text(
-                    summaryText,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-        }
-        AnimatedVisibility(
-            visible = expanded,
-            enter = if (activeInDetails) EnterTransition.None else expandVertically(),
-            exit = shrinkVertically(),
-        ) {
-            content()
-        }
-    }
-}
-
-// Single-paragraph disclosure: content is the same paragraph's inline run, so
-// it keeps full inline treatment (formatting, links, mentions).
+/** Renders a single-paragraph disclosure with its inline formatting, links, and mentions. */
 @Suppress("FunctionNaming")
 @Composable
 private fun MarkdownDetailsView(
@@ -969,7 +817,7 @@ private fun MarkdownDetailsView(
     ctx: MarkdownBodyContext,
     path: String,
 ) {
-    MarkdownDetailsScaffold(stateKey = section, summary = section.summary, activeLeafPrefixes = listOf(path)) {
+    MarkdownDetailsScaffold(ctx = ctx, path = path, summary = section.summary, activeLeafPrefixes = listOf(path)) {
         MarkdownBodyText(
             leafId = path,
             text = rememberMarkdownInlineText(section.content, ctx),
@@ -979,8 +827,7 @@ private fun MarkdownDetailsView(
     }
 }
 
-// Multi-block disclosure: the enclosed blocks render through the normal block
-// renderer, so lists, code blocks, and quotes inside keep full treatment.
+/** Renders a grouped disclosure's body through the normal block renderer. */
 @Suppress("FunctionNaming")
 @Composable
 private fun MarkdownDetailsBlocksView(
@@ -996,7 +843,8 @@ private fun MarkdownDetailsBlocksView(
         remember(contentPathPrefix, contentSourceIndexOffset, content.size) {
             detailsBlockActiveLeafPrefixes(contentPathPrefix, contentSourceIndexOffset, content.size)
         }
-    MarkdownDetailsScaffold(stateKey = content, summary = summary, activeLeafPrefixes = activeLeafPrefixes) {
+    val openerPath = markdownRenderedBlockPath(contentPathPrefix, null, contentSourceIndexOffset - 1)
+    MarkdownDetailsScaffold(ctx = ctx, path = openerPath, summary = summary, activeLeafPrefixes = activeLeafPrefixes) {
         MarkdownBlockList(
             blocks = content,
             ctx = ctx,

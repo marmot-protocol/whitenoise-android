@@ -78,6 +78,19 @@ internal fun captureAndroidTtsServices(
     return TtsServicesSnapshot(services, defaultEngine, bindable, ownerRoute)
 }
 
+/** Android's installed engines and its default, read from the package list so that no engine starts. */
+internal fun androidTtsEngineChoice(context: Context): TtsEngineChoice {
+    val installed = captureAndroidTtsServices(context)
+    val engines =
+        installed.services
+            .map { service ->
+                val name = service.serviceInfo.packageName
+                val label = service.loadLabel(context.packageManager)?.toString().orEmpty()
+                TtsEngineInfo(name, label.ifBlank { name }, EngineTrust.Unknown)
+            }.sortedBy { it.label.lowercase() }
+    return TtsEngineChoice(installed.defaultEngine, engines)
+}
+
 internal fun androidTtsServices(context: Context): List<ResolveInfo> =
     context.packageManager
         .queryIntentServices(Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE), PackageManager.MATCH_DEFAULT_ONLY)

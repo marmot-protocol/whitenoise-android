@@ -360,6 +360,9 @@
     <string name="decline">Hylkää</string>
     <string name="accept">Hyväksy</string>
     <string name="invited_to_chat_by">Keskusteluun kutsunut: %1$s</string>
+    <string name="external_tree_invite_body">Tämän kutsun ryhmätiedot ovat palvelimella %1$s, White Noisen tavallisten palvelinten ulkopuolella. Lataaminen muodostaa yhteyden kyseiseen palvelimeen. Siihen asti ryhmän nimeä ei voi tarkistaa.</string>
+    <string name="external_tree_invite_body_unknown_host">Tämän kutsun ryhmätiedot ovat White Noisen tavallisten palvelinten ulkopuolisella palvelimella. Lataaminen muodostaa yhteyden kyseiseen palvelimeen. Siihen asti ryhmän nimeä ei voi tarkistaa.</string>
+    <string name="external_tree_invite_load">Lataa kutsu</string>
     <string name="someone">Joku</string>
     <string name="invitation_pending">Kutsu odottaa</string>
     <string name="invited_to_this_group">Sinut kutsuttiin tähän ryhmään.</string>
@@ -404,7 +407,6 @@
     <string name="edit_group_info_title">Muokkaa ryhmää</string>
     <string name="group_description">Kuvaus (valinnainen)</string>
     <string name="save_group">Tallenna ryhmä</string>
-    <string name="saving_group">Tallennetaan ryhmää...</string>
     <string name="info">Tiedot</string>
     <string name="group_identifiers">Ryhmän tunnisteet</string>
     <string name="mls_group_id">MLS-ryhmätunnus</string>
@@ -453,11 +455,10 @@
     <string name="no_share_target_available">Jakokohdetta ei ole saatavilla</string>
     <string name="outbound_share_failed">Jakamista ei voitu avata</string>
     <string name="mls">MLS</string>
-    <string name="loading_mls_state">Ladataan MLS-tilaa...</string>
     <string name="mls_state_unavailable">MLS-tila ei ole saatavilla.</string>
     <string name="epoch">Epoch</string>
-    <string name="mls_members">MLS-jäsenet</string>
-    <string name="required_components">Vaaditut osat</string>
+    <string name="mls_members">Jäsentilit</string>
+    <string name="required_components">Vaaditut ominaisuudet</string>
     <string name="push_delivery">Push-toimitus</string>
     <string name="loading_push_debug_info">Ladataan push-toimituksen tietoja...</string>
     <string name="push_debug_info_unavailable">Push-toimituksen tiedot eivät ole saatavilla.</string>
@@ -679,7 +680,7 @@
     <string name="settings">Asetukset</string>
     <string name="account">Tili</string>
     <string name="key_packages">Avainpaketit</string>
-    <string name="key_packages_settings_subtitle">Julkaistut avainpaketit ja niiden kierto</string>
+    <string name="key_packages_settings_subtitle">Tarkista, onko tämä laite valmis kvanttiturvallisiin keskusteluihin</string>
     <string name="notifications">Ilmoitukset</string>
     <string name="require_app_unlock">Sovelluksen lukitus</string>
     <string name="app_lock_delay_immediately">Heti</string>
@@ -745,6 +746,7 @@
     <string name="seed_fixture_no_groups">Tällä tilillä ei ole täytettäviä keskusteluja.</string>
     <string name="seed_fixture_stopped">Pysäytetty · %1$d/%2$d lähetetty</string>
     <string name="developer_testing_only_detail">Voi paljastaa teknisiä tietoja ja muuttaa sovelluksen toimintaa.</string>
+    <string name="review_demo_warning">Vain testaukseen. Luo toisen profiilin ja lähettää oikeita tapahtumia releisiisi.</string>
     <string name="developer_debugging">Vianetsintä</string>
     <string name="diagnostics">Diagnostiikka</string>
     <string name="diagnostics_settings_subtitle">Releiden tila ja MLS:n sisäiset tiedot</string>
@@ -965,17 +967,14 @@
     <string name="add_relay">Lisää rele</string>
     <string name="relay_lists_section">Relelistat</string>
     <string name="relay_list_published">Julkaistu</string>
-    <string name="relay_list_missing">Puuttuu</string>
+    <string name="relay_list_missing">Ei löytynyt</string>
     <string name="relay_list_status_unavailable">Tila ei saatavilla</string>
     <string name="relay_list_refresh">Päivitä julkaistut listat</string>
     <string name="relay_list_refreshing">Päivitetään…</string>
-    <string name="relay_list_publish">Julkaise puuttuvat listat</string>
     <string name="relay_list_publishing">Julkaistaan…</string>
-    <string name="relay_list_publish_help">Julkaise puuttuvat listat, jotta muut löytävät, mistä sinut tavoittaa.</string>
     <string name="relay_list_refresh_failed">Relelistoja ei voitu päivittää. Näytetään viimeisin tunnettu tila.</string>
-    <string name="relay_list_publish_failed">Relelistoja ei voitu julkaista. Asetuksesi säilytettiin.</string>
     <string name="relay_lists_published_help">Relelistasi on julkaistu.</string>
-    <string name="relay_lists_missing_help">Osa relelistoista pitää julkaista.</string>
+    <string name="relay_lists_missing_help">Etsi julkaistuja listoja päivittämällä tila.</string>
     <string name="relay_lists_unavailable_help">Relelistojen tila ei ole saatavilla. Näytetään tallennetut asetuksesi.</string>
     <string name="relay_imported_issue_title">Releen osoite vaatii huomiota</string>
     <string name="relay_imported_issue_detail">Tuotu rele ei ole suojattu wss://-osoite. Poista se tai lisää suojattu osoite. Sen roolit säilytettiin.</string>
@@ -987,7 +986,7 @@
     <string name="relay_unusable_issue_title">Releen osoitetta ei voi käyttää</string>
     <string name="relay_unusable_issue_detail">Tuotu releen osoite on virheellinen tai käyttökelvoton. Poista se tai lisää kelvollinen wss://-osoite.</string>
     <string name="relay_unusable_address">Ei käytettävissä</string>
-    <string name="profile_relays">Profiilin releet</string>
+    <string name="profile_relays">Tilin releet</string>
     <string name="relays_explanation">Releet julkaisevat profiilisi, vastaanottavat kutsut ja välittävät viestit.</string>
     <string name="restore_default_relays">Palauta oletusreleet</string>
     <string name="restore_default_relays_question">Palautetaanko oletusreleet?</string>
@@ -1152,6 +1151,9 @@
     </plurals>
     <string name="toast_couldnt_publish_profile">Profiilia ei voitu julkaista</string>
     <string name="notification_action_unlock_required">Avaa White Noisen lukitus ja yritä uudelleen.</string>
+    <string name="notification_reply_saved_as_draft">Ei lähetetty. Vastauksesi on tallennettu luonnoksena keskusteluun.</string>
+    <string name="notification_action_device_unlock_required">Avaa laitteen lukitus ja yritä uudelleen.</string>
+    <string name="notification_mark_read_app_unlock_required">Avaa White Noise ja poista sen lukitus, jotta voit merkitä tämän keskustelun luetuksi.</string>
     <string name="toast_send_failed">Lähetys epäonnistui</string>
     <string name="toast_message_too_long">Viesti on liian pitkä. Lyhennä viestiä ja lähetä se uudelleen.</string>
     <string name="toast_send_storage_full">Tallennustila ei riitä lähettämiseen. Vapauta tilaa ja yritä uudelleen.</string>
@@ -1199,6 +1201,8 @@
     <string name="toast_member_removed">Jäsen poistettu</string>
     <string name="toast_couldnt_remove_member">Jäsentä ei voitu poistaa</string>
     <string name="toast_group_roster_changed">Ryhmän jäsenyys muuttui. Tarkista ryhmä ja yritä uudelleen.</string>
+    <string name="toast_group_member_changes_busy">Odota, että jäsenmuutos valmistuu.</string>
+    <string name="toast_group_member_change_unconfirmed">Muutosta ei ole vahvistettu. Päivitä jäsenluettelo ennen uutta yritystä.</string>
     <string name="toast_keep_one_admin">Säilytä yksi ylläpitäjä</string>
     <string name="toast_promote_before_removing_admin">Ylennä toinen jäsen ylläpitäjäksi ennen kuin poistat tältä ylläpitäjän oikeudet.</string>
     <string name="toast_admin_added">Ylläpitäjä lisätty</string>
@@ -1229,6 +1233,9 @@
     <string name="toast_couldnt_save_audit_logs">Diagnostiikkalokeja ei voitu tallentaa</string>
     <string name="toast_chat_created">Keskustelu luotu</string>
     <string name="group_create_stage_creating">Luodaan ryhmää…</string>
+    <string name="group_create_still_running">Tätä ryhmää luodaan vielä. Se näkyy keskusteluissasi, kun se on valmis.</string>
+    <string name="chat_create_failed_after_leaving">Kohdetta ”%1$s” ei voitu luoda</string>
+    <string name="chat_create_outcome_unknown">Se on silti voitu luoda. Tarkista keskustelusi ennen kuin yrität uudelleen.</string>
     <string name="toast_notification_permission_denied">Ilmoituslupa evätty</string>
     <string name="toast_signed_out">Kirjautunut ulos</string>
     <string name="group_title_invite_from">Kutsu käyttäjältä %1$s</string>
@@ -1248,8 +1255,9 @@
     <string name="group_recovery_review_invitation_from">Palautustarjous käyttäjältä %1$s</string>
     <string name="group_recovery_check_failed">Ryhmän palautusta ei voitu tarkistaa. Yritä uudelleen.</string>
     <string name="group_convergence_parked">Tämän keskustelun synkronointi pysähtyi. Lähettämäsi viestit odottavat, kunnes se on ajan tasalla.</string>
-    <string name="group_sync_delayed">Tämä keskustelu on jäljessä. Uudet viestit voivat viivästyä.</string>
+    <string name="group_sync_details">Synkronoinnin tiedot</string>
     <string name="group_sync_stalled">Tämä keskustelu ei pääse nyt ajan tasalle. Viestit voivat viivästyä tai puuttua.</string>
+    <string name="group_sync_stalled_explanation">Tämä laite ei päässyt ajan tasalle useista yrityksistä huolimatta. Varoitus poistuu, kun laite saavuttaa ryhmän uudemman version.</string>
     <string name="group_sync_may_be_missing">Tästä keskustelusta voi puuttua viestejä.</string>
     <string name="group_convergence_retrying">Yritetään uudelleen…</string>
     <string name="group_convergence_retry_still_parked">Tämä keskustelu ei vieläkään synkronoidu. Yritä myöhemmin uudelleen.</string>
@@ -1518,6 +1526,7 @@
     <string name="share_contact_title">Jaa yhteystieto</string>
     <string name="share_location_title">Jaa sijainti</string>
     <string name="location_use_current">Käytä nykyistä sijaintia</string>
+    <string name="location_not_found">Sijaintiasi ei löytynyt. Siirrä karttaa tai yritä uudelleen.</string>
     <string name="location_send_this">Lähetä tämä sijainti</string>
     <string name="location_open_in_maps">Avaa Kartoissa</string>
     <string name="contact_field_phone">Puhelin</string>
@@ -1949,6 +1958,10 @@
     <string name="emoji_sets_installed">Asennetut</string>
     <string name="emoji_sets_section_installed">Asennetut</string>
     <string name="emoji_sets_section_discover">Löydä</string>
+    <string name="emoji_sets_section_suggested">Emojiluettelostasi</string>
+    <string name="emoji_sets_suggestions_loading">Ladataan emojiehdotuksia…</string>
+    <string name="emoji_sets_suggestions_error">Emojiehdotuksia ei voitu ladata.</string>
+    <string name="emoji_sets_suggestions_incomplete">Joitakin emojiehdotuksia ei voitu ladata.</string>
     <string name="emoji_sets_builtin_shown">Esiasennettu · %1$s</string>
     <string name="emoji_sets_builtin_hidden">Piilotettu valitsimesta. Näkyy yhä viesteissä.</string>
     <string name="emoji_sets_update_available">Päivitys saatavilla</string>
@@ -1967,6 +1980,7 @@
     <string name="emoji_sets_emoji_failed">%1$s ei latautunut.</string>
     <string name="emoji_sets_emoji_unavailable">%1$s ei ole saatavilla tällä laitteella.</string>
     <string name="emoji_sets_install">Asenna sarja</string>
+    <string name="emoji_sets_suggestion_install_description">Asenna %1$s</string>
     <string name="emoji_sets_update">Päivitä sarja</string>
     <string name="emoji_sets_check_update">Tarkista päivitys</string>
     <string name="emoji_sets_preparing_install">Valmistellaan asennusta…</string>
@@ -2411,9 +2425,9 @@
     <string name="profile_lightning_address">Lightning-osoite</string>
     <string name="profile_image_failed">Kuvaa ei voitu ladata. Valitse toinen kuva tai yritä uudelleen.</string>
     <string name="profile_publish_failed">Profiilia ei voitu tallentaa. Tarkista tietosi ja yritä uudelleen.</string>
-    <string name="developer_republish_help">Julkaisee nykyisen paikallisen materiaalin uudelleen vaihtamatta sitä.</string>
+    <string name="developer_republish_help">Lähettää tämän laitteen nykyiset avainpaketit releisiisi uudelleen. Ne eivät muutu.</string>
     <string name="developer_publish_new">Julkaise uusi avainpaketti</string>
-    <string name="developer_rotate_help">Luo uutta materiaalia tulevia kutsuja varten. Olemassa oleva materiaali säilyy.</string>
+    <string name="developer_rotate_help">Luo uuden avainpaketin ja julkaisee sen tulevia kutsuja varten. Olemassa olevat säilyvät.</string>
     <string name="developer_not_published">Avainpakettia ei ole julkaistu. Julkaise se, jotta voit vastaanottaa ryhmäkutsuja.</string>
     <string name="developer_seen_on">Nähty releissä</string>
     <string name="developer_delete_package">Poista avainpaketti</string>
@@ -2444,14 +2458,11 @@
     <string name="signup_generated_name_hint">Rekisteröityminen alkaa satunnaisella nimellä. Pidä se, heitä noppaa saadaksesi toisen tai kirjoita oma.</string>
     <string name="signup_about_prompt">Kerro itsestäsi</string>
     <string name="signup_preparing_photo">Valmistellaan kuvaa…</string>
-    <string name="signup_publishing_profile">Julkaistaan profiilia…</string>
     <string name="signup_create_failed">Identiteetin luonti ei valmistunut. Tarkista yhteys ja yritä uudelleen.</string>
-    <string name="signup_photo_failed">Identiteettisi luotiin, mutta kuvan lähetys ei valmistunut. Uusi yritys käyttää samaa identiteettiä.</string>
     <string name="signup_publish_failed">Identiteettisi luotiin, mutta profiilin julkaisu ei valmistunut. Uusi yritys käyttää samaa identiteettiä.</string>
     <string name="signup_owner_changed">Vaihdoit tiliä kesken rekisteröitymisen. Sulje tämä lomake ja jatka valitsemalla profiili. Jo luomasi profiilit ovat yhä tallessa.</string>
     <string name="signup_profile_incomplete_title">Profiilin muutokset ovat keskeneräisiä</string>
     <string name="signup_leave_profile_detail">Identiteettisi säilyy. Nämä profiilin muutokset voivat olla keskeneräisiä. Voit muokata profiiliasi myöhemmin.</string>
-    <string name="signup_continue_without_profile">Jatka ilman näitä muutoksia</string>
     <string name="qr_camera_access_needed">Kameran käyttöoikeus tarvitaan</string>
     <string name="qr_private_key_permission_detail">Salli kameran käyttö, jotta voit skannata yksityisen avaimen QR-koodin.</string>
     <string name="qr_turn_flashlight_on">Sytytä taskulamppu</string>
@@ -2531,6 +2542,8 @@
         <item quantity="other">%1$d keskustelurelettä</item>
     </plurals>
     <string name="profile_actions">Profiilin toiminnot</string>
+    <string name="profile_open_website">Avaa verkkosivusto</string>
+    <string name="profile_website_display">Verkkosivusto: %1$s</string>
     <string name="profile_groups_section">Ryhmät</string>
     <string name="group_actions">Ryhmän toiminnot</string>
     <string name="profile_last_message_section">Tässä ryhmässä</string>
@@ -2766,6 +2779,11 @@
     <string name="group_change_continue_anyway">Jatka silti</string>
     <string name="group_change_refused_title">Rele hylkäsi viimeisimmän muutoksesi</string>
     <string name="group_change_refused_message">Ainakin yksi tämän ryhmän releistä hylkäsi viimeisimmän muutoksesi pysyvästi. Jos jatkat, jäsenet, jotka käyttävät vain sitä relettä, eivät ehkä saa muutosta tai pysy ryhmän mukana. Odottaminen ei korjaa tätä. Jatkaminen sulkee myös tämän keskustelun varoituksen.</string>
+    <string name="group_pending_commit_sending_title">Lähetetään ryhmän muutosta</string>
+    <string name="group_pending_commit_sending_body">Muut muutokset odottavat sen valmistumista.</string>
+    <string name="group_pending_commit_stuck_title">Ryhmän muutos viivästyy</string>
+    <string name="group_pending_commit_stuck_body">Yritetään edelleen. Muut muutokset odottavat valmistumista.</string>
+
     <string name="group_commit_refused_title">Ryhmämuutos hylättiin</string>
     <string name="group_commit_refused_relay_too_large">Rele %1$s hylkäsi tekemäsi ryhmämuutoksen, koska se oli liian suuri. Jäsenet, jotka käyttävät vain sitä relettä, eivät ehkä saa sitä.</string>
     <string name="group_commit_refused_relay">Rele %1$s hylkäsi tekemäsi ryhmämuutoksen. Jäsenet, jotka käyttävät vain sitä relettä, eivät ehkä saa sitä.</string>
@@ -2969,6 +2987,9 @@
     <string name="remote_signer_code_copied">Kopioitu. White Noise tyhjentää sen leikepöydältä minuutin kuluttua.</string>
     <string name="remote_signer_code_description">Allekirjoittajasi yhteyskoodi</string>
     <string name="remote_signer_waiting">Odotetaan allekirjoittajaasi…</string>
+    <string name="remote_signer_relays_detail">Allekirjoittajasi vastaa näiden releiden kautta. Kun se yhdistää, tarkistat, mitä tiliä se koskee.</string>
+    <string name="remote_signer_confirm_title">Onko tämä tilisi?</string>
+    <string name="remote_signer_confirm_body">Allekirjoittajasi vastasi tämän tilin puolesta. Jatka vain, jos se on sinun.</string>
     <string name="remote_signer_approval_title">Allekirjoittajasi tarvitsee lisätarkistuksen</string>
     <string name="remote_signer_approval_body">Avaa %1$s selaimessasi, viimeistele siellä ja palaa sitten takaisin.</string>
     <string name="remote_signer_approval_open">Avaa hyväksyntäsivu</string>

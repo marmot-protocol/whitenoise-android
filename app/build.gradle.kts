@@ -331,6 +331,12 @@ val productionPushServerPubkeyHex =
         suffix = "PUSH_SERVER_PUBKEY_HEX",
         includeGlobalFallbacks = true,
     )
+val productionPushServerKemPublicKeyHex =
+    environmentRuntimeConfigProperty(
+        environment = "production",
+        suffix = "PUSH_SERVER_KEM_PUBLIC_KEY_HEX",
+        includeGlobalFallbacks = true,
+    )
 val productionPushRelayHint =
     runtimeConfigProperty("WHITENOISE_PUSH_RELAY_HINT", "wss://relay.eu.whitenoise.chat")
 
@@ -386,8 +392,8 @@ android {
         applicationId = "dev.ipf.whitenoise.android"
         minSdk = 30
         targetSdk = 36
-        versionCode = 27
-        versionName = "2026.11.17"
+        versionCode = 32
+        versionName = "2026.12.21"
         manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher"
         manifestPlaceholders["appRoundIcon"] = "@mipmap/ic_launcher_round"
 
@@ -488,6 +494,11 @@ android {
             )
             buildConfigField(
                 "String",
+                "WHITENOISE_PUSH_SERVER_KEM_PUBLIC_KEY_HEX",
+                environmentRuntimeConfigProperty("dev", "PUSH_SERVER_KEM_PUBLIC_KEY_HEX").asBuildConfigString(),
+            )
+            buildConfigField(
+                "String",
                 "WHITENOISE_PUSH_RELAY_HINT",
                 environmentRuntimeConfigProperty("dev", "PUSH_RELAY_HINT").asBuildConfigString(),
             )
@@ -509,6 +520,7 @@ android {
             buildConfigField("boolean", "ENABLE_LOCAL_PERFORMANCE_DIAGNOSTICS", "true")
             buildConfigField("String", "WHITENOISE_TELEMETRY_TENANT", "whitenoise-android-preview".asBuildConfigString())
             buildConfigField("String", "WHITENOISE_PUSH_SERVER_PUBKEY_HEX", "".asBuildConfigString())
+            buildConfigField("String", "WHITENOISE_PUSH_SERVER_KEM_PUBLIC_KEY_HEX", "".asBuildConfigString())
             buildConfigField("String", "WHITENOISE_PUSH_RELAY_HINT", "".asBuildConfigString())
             versionCode = prPreviewVersionCode
             when (previewChannel) {
@@ -589,6 +601,11 @@ android {
             )
             buildConfigField(
                 "String",
+                "WHITENOISE_PUSH_SERVER_KEM_PUBLIC_KEY_HEX",
+                productionPushServerKemPublicKeyHex.asBuildConfigString(),
+            )
+            buildConfigField(
+                "String",
                 "WHITENOISE_PUSH_RELAY_HINT",
                 productionPushRelayHint.asBuildConfigString(),
             )
@@ -653,6 +670,11 @@ android {
                 "String",
                 "WHITENOISE_PUSH_SERVER_PUBKEY_HEX",
                 environmentRuntimeConfigProperty("staging", "PUSH_SERVER_PUBKEY_HEX").asBuildConfigString(),
+            )
+            buildConfigField(
+                "String",
+                "WHITENOISE_PUSH_SERVER_KEM_PUBLIC_KEY_HEX",
+                environmentRuntimeConfigProperty("staging", "PUSH_SERVER_KEM_PUBLIC_KEY_HEX").asBuildConfigString(),
             )
             buildConfigField(
                 "String",
@@ -977,6 +999,7 @@ fun releaseSigningHintForPackageTask(taskName: String): String =
 
 val productionApplicationId = "dev.ipf.whitenoise.android"
 val mip05PubkeyRegex = Regex("^[0-9a-fA-F]{64}$")
+val mip05KemPublicKeyRegex = Regex("^[0-9a-fA-F]{2432}$")
 
 fun isValidProductionPushRelayHint(rawRelayHint: String): Boolean {
     val relayUri = runCatching { URI(rawRelayHint) }.getOrNull() ?: return false
@@ -1059,6 +1082,17 @@ val verifyProductionPushConfig =
                     "Production release packaging requires " +
                         "WHITENOISE_PRODUCTION_PUSH_SERVER_PUBKEY_HEX " +
                         "(or WHITENOISE_PUSH_SERVER_PUBKEY_HEX) to be exactly 64 hexadecimal characters.",
+                )
+            }
+            if (
+                productionPushServerKemPublicKeyHex.isNotBlank() &&
+                !mip05KemPublicKeyRegex.matches(productionPushServerKemPublicKeyHex.trim())
+            ) {
+                throw GradleException(
+                    "Production release packaging requires " +
+                        "WHITENOISE_PRODUCTION_PUSH_SERVER_KEM_PUBLIC_KEY_HEX " +
+                        "(or WHITENOISE_PUSH_SERVER_KEM_PUBLIC_KEY_HEX), when set, to be " +
+                        "exactly 2432 hexadecimal characters (1216 bytes).",
                 )
             }
             if (!isValidProductionPushRelayHint(productionPushRelayHint)) {
@@ -1399,11 +1433,13 @@ tasks.withType<Test>().configureEach {
     // Two GC threads per fork keep collector bursts within the CI CPU budget.
     maxHeapSize = "2g"
     jvmArgs("-XX:+UseParallelGC", "-XX:ParallelGCThreads=2")
-    // InvariantGateRegistryTest reads the registry from disk, so a registry-only edit must invalidate cached test
-    // results (CI restores the build cache) instead of leaving every unit-test variant UP-TO-DATE.
+    // InvariantGateRegistryTest reads the registry from disk, so a registry-only edit must invalidate local
+    // incremental/cached unit-test results instead of leaving every unit-test variant UP-TO-DATE.
     inputs
-        .file(rootProject.file("docs/invariant-gates.md"))
-        .withPropertyName("invariantGateRegistry")
+        .files(
+            rootProject.file("docs/invariant-gates.md"),
+            rootProject.fileTree("docs/invariant-gates"),
+        ).withPropertyName("invariantGateRegistry")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     // DependencySecurityPolicyCoverageTest reads the policy and both enforcers from disk for the same reason.
     inputs
@@ -1413,12 +1449,11 @@ tasks.withType<Test>().configureEach {
             rootProject.file("scripts/verify_dependency_security.py"),
         ).withPropertyName("dependencySecurityPolicy")
         .withPathSensitivity(PathSensitivity.RELATIVE)
-    // AndroidReleaseRuntimeWorkflowCoverageTest reads the workflows that enforce DEX method budgets and the ART
-    // verifier from disk, so a workflow-only edit must rerun it instead of reusing a cached pass.
+    // AndroidPrPreviewWorkflowCoverageTest scans every workflow file under .github/workflows, and
+    // AndroidReleaseRuntimeWorkflowCoverageTest reads the release-runtime workflow and shell verifier from disk.
     inputs
         .files(
-            rootProject.file(".github/workflows/android-ci.yml"),
-            rootProject.file(".github/workflows/android-release-runtime.yml"),
+            rootProject.fileTree(".github/workflows") { include("*.yml", "*.yaml") },
             rootProject.file("scripts/verify-release-runtime.sh"),
         ).withPropertyName("releaseRuntimeWorkflowGates")
         .withPathSensitivity(PathSensitivity.RELATIVE)
@@ -1427,6 +1462,13 @@ tasks.withType<Test>().configureEach {
     inputs
         .files(rootProject.fileTree("app/src/androidTest") { include("**/*.kt") })
         .withPropertyName("instrumentedInvariantGates")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    // AndroidManifestShareTargetTest and VideoMetadataScrubberFixtureTest read non-Kotlin androidTest files.
+    inputs
+        .files(
+            rootProject.file("app/src/androidTest/AndroidManifest.xml"),
+            rootProject.fileTree("app/src/androidTest/assets/video-metadata"),
+        ).withPropertyName("androidTestFixtureFiles")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     // CI verifies goldens in the complete variant test suites; these inputs also
     // keep focused local verifyRoborazzi tasks correct.

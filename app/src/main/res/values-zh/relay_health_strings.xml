@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="chats_inbox_relay_warning">你可能会错过邀请</string>
+    <string name="chats_inbox_relay_warning_detail">你的收件箱没有可用的中继器。</string>
+    <string name="chats_relay_list_changed">你的中继器列表已更改</string>
+    <string name="chats_relay_list_changed_detail">查看添加或移除的中继器。</string>
+    <string name="chats_changed_inbox_relay_warning_detail">你的收件箱没有可用的中继器，因此你可能会错过邀请。</string>
+    <string name="relay_review_action">查看中继器</string>
+    <string name="relay_review_inbox_changes">收件中继器变更</string>
+    <string name="relay_review_profile_changes">个人资料中继器变更</string>
+    <string name="relay_review_added">已添加：%1$s</string>
+    <string name="relay_review_removed">已移除：%1$s</string>
     <string name="relay_health_connected">已连接</string>
     <string name="relay_health_connecting">正在连接…</string>
     <string name="relay_health_offline">离线</string>
@@ -47,4 +57,8 @@
     <string name="relay_health_previous_result">上次结果：%1$s</string>
     <string name="explanation_relays_health_connection">此设备当前是否已连接到该中继器。此设备拒绝的中继器永远不会连接，原因会说明。</string>
     <string name="explanation_relays_health_delivery">上次收件箱检查时该中继器是否送达了你的邀请、未送达的原因以及检查时间。已连接的中继器仍可能拒绝送达。</string>
+    <string name="relay_inbox_suggestion_title">White Noise 中继器不在你的收件箱中</string>
+    <string name="relay_inbox_suggestion_detail">添加后，邀请多了一条到达你的途径。你的其他收件中继器会保留。</string>
+    <string name="relay_add_suggested">添加 %1$s</string>
+    <string name="relay_add_both_whitenoise">添加两个 White Noise 中继器</string>
 </resources>

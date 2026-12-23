@@ -11,6 +11,20 @@
           "GRP-001",
           "GRP-049",
           "GRP-051",
+          "GRP-065",
+          "SEC-014",
+          "PRO-014",
+          "SEC-028"
+        ]
+      },
+      {
+        "surface": "GroupMemberPersonRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberRoster.kt",
+        "anchor": "fun GroupMemberPersonRow(",
+        "test_ids": [
+          "GRP-001",
+          "GRP-049",
+          "GRP-051",
           "SEC-014",
           "PRO-014",
           "SEC-028"
@@ -47,9 +61,18 @@
       {
         "surface": "Member row role with the inviter's invitation status below it",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberRoster.kt",
-        "anchor": "memberInvitationLine(inviteDeliveries, member.memberIdHex, mutationPending)",
+        "anchor": "inviteDeliveryNote(deliveries, member.memberIdHex, mutationPending)",
         "test_ids": [
-          "GRP-051"
+          "GRP-051",
+          "GRP-065"
+        ]
+      },
+      {
+        "surface": "Member row expired invitation dismiss action below the profile row",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberRoster.kt",
+        "anchor": "MemberExpiredInviteDismissAction(member.memberIdHex, title, inviteNotices, onDismissExpired)",
+        "test_ids": [
+          "GRP-065"
         ]
       },
       {

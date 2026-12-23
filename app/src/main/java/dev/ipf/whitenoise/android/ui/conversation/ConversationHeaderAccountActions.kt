@@ -49,5 +49,6 @@ internal fun toggleHeaderReadAloud(
     on: Boolean?,
 ) {
     if (!controller.isCurrentGroupMutationOwner(appState, appState.runtimeGeneration)) return
-    appState.toggleTtsAutoReadInChat(controller.group.groupIdHex, on == true, controller.boundAccountRef)
+    if (on == null) return
+    appState.toggleTtsAutoReadInChat(controller.group.groupIdHex, controller.boundAccountRef)
 }

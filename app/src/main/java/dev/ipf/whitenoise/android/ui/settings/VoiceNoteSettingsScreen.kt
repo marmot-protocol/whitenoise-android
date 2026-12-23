@@ -14,7 +14,6 @@ import dev.ipf.whitenoise.android.ui.rememberOfflineSpeechReady
 
 /** Voice note settings: send on release, and automatic transcription, which follows readiness until it is set. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun VoiceNoteSettingsScreen(
     appState: WhiteNoiseAppState,
     onBack: () -> Unit,

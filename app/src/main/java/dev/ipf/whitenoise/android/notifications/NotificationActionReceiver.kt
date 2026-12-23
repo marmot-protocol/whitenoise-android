@@ -20,22 +20,84 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 class NotificationActionReceiver : BroadcastReceiver() {
-    /** Verifies inbound intent readability and live action signature before calling [goAsync]. */
+    /** Verifies inbound intent readability and cheap action envelope before calling [goAsync]. */
     override fun onReceive(
         context: Context,
         intent: Intent,
     ) {
         val safeIntent = readableInboundIntent(intent) ?: return
+        if (!hasPlausibleNotificationActionEnvelope(safeIntent)) return
         val appContext = context.applicationContext
-        val tokens = NotificationTapTokens.create(appContext)
-        val action = NotificationActions.parse(safeIntent, tokens::isValidAction) ?: return
         val pending = goAsync()
-        launchActionOrchestration(appContext, action, safeIntent, finish = pending::finish)
+        launchInboundActionOrchestration(appContext, safeIntent, finish = pending::finish)
+    }
+
+    /**
+     * Parses and verifies [intent]'s HMAC signature off the main thread under one shared monotonic
+     * [budgetMs] deadline covering both token validation and dispatch. Guarantees [finish] runs
+     * exactly once even if token validation blocks on I/O past [budgetMs], and prevents dispatch
+     * after expiry even before the watchdog coroutine runs.
+     */
+    @Suppress("LongParameterList") // Testability seam for off-main signature parsing, clock, lock state, and finish.
+    @VisibleForTesting
+    internal fun launchInboundActionOrchestration(
+        appContext: Context,
+        intent: Intent,
+        finish: () -> Unit,
+        budgetMs: Long = GO_ASYNC_BUDGET_MS,
+        parseAction: (Context, Intent) -> NotificationAction? = ::parseTrustedNotificationAction,
+        deviceLocked: () -> Boolean = { isNotificationDeviceLocked(appContext) },
+        dispatchAction: (suspend (NotificationAction) -> Unit)? = null,
+        monotonicClockNanos: () -> Long = System::nanoTime,
+    ) {
+        // Keep token verification, receiver orchestration, and WorkManager persistence off Main;
+        // workers hop to Main only for AppState mutations.
+        val deadlineNanos = monotonicClockNanos() + TimeUnit.MILLISECONDS.toNanos(budgetMs)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val finished = AtomicBoolean(false)
+        val finishOnce = { if (finished.compareAndSet(false, true)) finish() }
+        val workJob =
+            scope.launch {
+                var parsedAction: NotificationAction? = null
+                try {
+                    val action = withContext(Dispatchers.IO) { parseAction(appContext, intent) } ?: return@launch
+                    ensureActive()
+                    if (finished.get() || monotonicClockNanos() >= deadlineNanos) return@launch
+                    parsedAction = action
+                    if (dispatchAction != null) {
+                        dispatchAction(action)
+                    } else {
+                        dispatchNotificationAction(appContext, action, intent, deviceLocked)
+                    }
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (throwable: Throwable) {
+                    logActionOrchestrationFailure(parsedAction, throwable)
+                } finally {
+                    finishOnce()
+                    scope.cancel()
+                }
+            }
+        scope.launch {
+            val remainingNanos = (deadlineNanos - monotonicClockNanos()).coerceAtLeast(0L)
+            val remainingMs = TimeUnit.NANOSECONDS.toMillis(remainingNanos)
+            if (remainingMs > 0L) delay(remainingMs)
+            if (finished.compareAndSet(false, true)) {
+                notificationWarning("DMNotifyAction", "notification action timed out") {
+                    "action=${intent.action}"
+                }
+                workJob.cancel()
+                finish()
+                scope.cancel()
+            }
+        }
     }
 
     /**
@@ -45,6 +107,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
      * deadline. Exposed with an injectable [finish] and budget because [goAsync]'s framework
      * PendingResult offers no completion observability under Robolectric.
      */
+    @Suppress("LongParameterList") // Preserves the existing testability seam for parsed-action dispatch.
     @VisibleForTesting
     internal fun launchActionOrchestration(
         appContext: Context,
@@ -54,68 +117,79 @@ class NotificationActionReceiver : BroadcastReceiver() {
         budgetMs: Long = GO_ASYNC_BUDGET_MS,
         deviceLocked: () -> Boolean = { isNotificationDeviceLocked(appContext) },
         dispatchAction: suspend () -> Unit = {
-            when {
-                deviceLocked() ->
-                    when (action.kind) {
-                        NotificationActionKind.REPLY ->
-                            surfaceNotificationReplyFailure(
-                                appContext,
-                                action,
-                                R.string.notification_action_unlock_required,
-                            )
-                        NotificationActionKind.REACT,
-                        NotificationActionKind.MARK_READ,
-                        -> showNotificationActionToast(appContext, R.string.notification_action_unlock_required)
-                    }
-                action.kind == NotificationActionKind.REPLY -> enqueueReplyAction(appContext, action, intent)
-                action.kind == NotificationActionKind.REACT -> enqueueReactionAction(appContext, action, intent)
-                else -> enqueueMarkReadAction(appContext, action)
-            }
+            dispatchNotificationAction(appContext, action, intent, deviceLocked)
         },
     ) {
-        // Keep receiver orchestration and WorkManager persistence off the main
-        // thread; workers hop to main only for AppState mutations.
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        scope.launch {
-            try {
-                val completed =
-                    withTimeoutOrNull(budgetMs) {
-                        dispatchAction()
-                        true
-                    }
-                if (completed == null) {
-                    notificationWarning("DMNotifyAction", "notification action timed out kind=${action.kind}") {
-                        "group=${action.target.groupIdHex.take(LOGGED_GROUP_ID_PREFIX)}"
-                    }
+        launchInboundActionOrchestration(
+            appContext = appContext,
+            intent = intent,
+            finish = finish,
+            budgetMs = budgetMs,
+            parseAction = { _, _ -> action },
+            deviceLocked = deviceLocked,
+            dispatchAction = { dispatchAction() },
+        )
+    }
+
+    /** Dispatches one verified notification action after enforcing the device-lock boundary. */
+    private suspend fun dispatchNotificationAction(
+        appContext: Context,
+        action: NotificationAction,
+        intent: Intent,
+        deviceLocked: () -> Boolean,
+    ) {
+        when {
+            deviceLocked() ->
+                when (action.kind) {
+                    NotificationActionKind.REPLY ->
+                        surfaceNotificationReplyFailure(
+                            appContext,
+                            action,
+                            R.string.notification_action_device_unlock_required,
+                        )
+                    NotificationActionKind.REACT,
+                    NotificationActionKind.MARK_READ,
+                    -> showNotificationActionToast(appContext, R.string.notification_action_device_unlock_required)
                 }
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (throwable: Throwable) {
-                notificationWarning("DMNotifyAction", "notification action failed kind=${action.kind}", throwable) {
-                    val group = action.target.groupIdHex.take(LOGGED_GROUP_ID_PREFIX)
-                    val message =
-                        action.target.messageIdHex
-                            .orEmpty()
-                            .take(LOGGED_GROUP_ID_PREFIX)
-                    "group=$group message=$message"
-                }
-            } finally {
-                finish()
-                scope.cancel()
-            }
+            action.kind == NotificationActionKind.REPLY -> enqueueReplyAction(appContext, action, intent)
+            action.kind == NotificationActionKind.REACT -> enqueueReactionAction(appContext, action, intent)
+            else -> enqueueMarkReadAction(appContext, action)
         }
     }
 
+    /** Parses and verifies an inbound notification action intent against live revocable tokens off Main. */
+    private fun parseTrustedNotificationAction(
+        appContext: Context,
+        intent: Intent,
+    ): NotificationAction? {
+        val tokens = NotificationTapTokens.create(appContext)
+        return NotificationActions.parse(intent, tokens::isValidAction)
+    }
+
+    /** Logs an unexpected receiver orchestration failure without exposing sensitive message content. */
+    private fun logActionOrchestrationFailure(
+        action: NotificationAction?,
+        throwable: Throwable,
+    ) {
+        notificationWarning("DMNotifyAction", "notification action failed kind=${action?.kind}", throwable) {
+            val target = action?.target
+            val group = target?.groupIdHex.orEmpty().take(LOGGED_GROUP_ID_PREFIX)
+            val message = target?.messageIdHex.orEmpty().take(LOGGED_GROUP_ID_PREFIX)
+            "group=$group message=$message"
+        }
+    }
+
+    /**
+     * Queues a typed reply. While App Lock refuses it, the queued work only saves the text to the chat's draft
+     * (#5977), and that work shows the notice, so the refusal shows one here only when there is no such work.
+     */
     private suspend fun enqueueReplyAction(
         appContext: Context,
         action: NotificationAction,
         intent: Intent,
     ) {
         val application = appContext as? WhiteNoiseApplication ?: return
-        if (!notificationActionsAllowed(application)) {
-            surfaceNotificationReplyFailure(appContext, action, R.string.notification_action_unlock_required)
-            return
-        }
+        val sendAllowed = notificationActionsAllowed(application)
         val reply =
             RemoteInput
                 .getResultsFromIntent(intent)
@@ -123,9 +197,10 @@ class NotificationActionReceiver : BroadcastReceiver() {
                 ?.toString()
                 ?.trim()
                 .orEmpty()
-        if (reply.isBlank()) return
+        if (reply.isBlank() && sendAllowed) return
         val refusalNotice =
             when {
+                reply.isBlank() -> R.string.notification_action_unlock_required
                 // Refused before queueing: an over-limit reply is never stored and may not fit in work input.
                 exceedsOutgoingMessageLimit(reply) -> R.string.toast_message_too_long
                 // Refused before queueing: a private key requires the in-app confirmation dialog.
@@ -136,8 +211,15 @@ class NotificationActionReceiver : BroadcastReceiver() {
             surfaceNotificationReplyFailure(appContext, action, refusalNotice)
             return
         }
-        val enqueued = withContext(Dispatchers.IO) { NotificationReplyWorker.enqueue(appContext, action, reply) }
-        if (!enqueued) showNotificationActionToast(appContext, R.string.toast_send_failed)
+        val enqueued =
+            withContext(Dispatchers.IO) {
+                NotificationReplyWorker.enqueue(appContext, action, reply, draftOnly = !sendAllowed)
+            }
+        when {
+            enqueued -> Unit
+            sendAllowed -> showNotificationActionToast(appContext, R.string.toast_send_failed)
+            else -> surfaceNotificationReplyFailure(appContext, action, R.string.notification_action_unlock_required)
+        }
     }
 
     private suspend fun enqueueReactionAction(
@@ -147,7 +229,8 @@ class NotificationActionReceiver : BroadcastReceiver() {
     ) {
         val application = appContext as? WhiteNoiseApplication ?: return
         val actionStartedAtMs = System.currentTimeMillis()
-        val reaction = notificationReactionChoice(intent, notificationQuickReactionChoices(appContext)) ?: return
+        val choices = withContext(Dispatchers.IO) { notificationActionQuickReactions(application, action) }
+        val reaction = notificationReactionChoice(intent, choices) ?: return
         val outcome =
             withContext(Dispatchers.IO) {
                 submitNotificationReaction(
@@ -179,21 +262,41 @@ class NotificationActionReceiver : BroadcastReceiver() {
         }
     }
 
-    /** Checks App Lock admission before queueing the background mark-read worker. */
+    /** Checks App Lock admission, enqueues durable mark-read work, and dismisses the card immediately. */
     private suspend fun enqueueMarkReadAction(
         appContext: Context,
         action: NotificationAction,
     ) {
         val application = appContext as? WhiteNoiseApplication ?: return
-        if (!notificationActionsAllowed(application)) {
-            showNotificationActionToast(appContext, R.string.notification_action_unlock_required)
-            return
-        }
-        val enqueued = withContext(Dispatchers.IO) { NotificationMarkReadWorker.enqueue(appContext, action) }
-        if (!enqueued) {
-            notificationWarning("DMNotifyAction", "failed to persist notification mark-read") {
-                "group=${action.target.groupIdHex.take(LOGGED_GROUP_ID_PREFIX)}"
+        val actionStartedAtMs = System.currentTimeMillis()
+        val outcome =
+            withContext(Dispatchers.IO) {
+                submitNotificationMarkRead(
+                    action = action,
+                    actionStartedAtMs = actionStartedAtMs,
+                    notificationActionsAllowed = { notificationActionsAllowed(application) },
+                    enqueueMarkRead = { queuedAction, startedAtMs ->
+                        NotificationMarkReadWorker.enqueue(appContext, queuedAction, actionStartedAtMs = startedAtMs)
+                    },
+                    dismissNotification = { queuedAction, startedAtMs ->
+                        dismissMarkReadNotification(
+                            presenter = LocalNotificationPresenter(appContext),
+                            action = queuedAction,
+                            dismissalBaselineMs = startedAtMs,
+                        )
+                    },
+                )
             }
+        when (outcome) {
+            NotificationMarkReadSubmissionOutcome.BlockedByAppLock ->
+                showNotificationActionToast(appContext, R.string.notification_mark_read_app_unlock_required)
+            NotificationMarkReadSubmissionOutcome.PersistenceFailed ->
+                notificationWarning("DMNotifyAction", "failed to persist notification mark-read") {
+                    "group=${action.target.groupIdHex.take(LOGGED_GROUP_ID_PREFIX)}"
+                }
+            NotificationMarkReadSubmissionOutcome.Rejected,
+            NotificationMarkReadSubmissionOutcome.Submitted,
+            -> Unit
         }
     }
 }
@@ -253,20 +356,71 @@ internal suspend fun submitNotificationReaction(
     return NotificationReactionSubmissionOutcome.Submitted
 }
 
+internal enum class NotificationMarkReadSubmissionOutcome {
+    Submitted,
+    BlockedByAppLock,
+    Rejected,
+    PersistenceFailed,
+}
+
+/** Persist the durable mark-read worker before dismissing the acted-on card and older siblings. */
+@Suppress("ReturnCount") // Guard outcomes must not mutate or dismiss the card.
+internal suspend fun submitNotificationMarkRead(
+    action: NotificationAction,
+    actionStartedAtMs: Long = System.currentTimeMillis(),
+    notificationActionsAllowed: suspend () -> Boolean,
+    enqueueMarkRead: suspend (NotificationAction, Long) -> Boolean,
+    dismissNotification: suspend (NotificationAction, Long) -> Unit,
+): NotificationMarkReadSubmissionOutcome {
+    if (action.kind != NotificationActionKind.MARK_READ || actionStartedAtMs <= 0L) {
+        return NotificationMarkReadSubmissionOutcome.Rejected
+    }
+    if (!notificationActionsAllowed()) return NotificationMarkReadSubmissionOutcome.BlockedByAppLock
+    if (!enqueueMarkRead(action, actionStartedAtMs)) {
+        return NotificationMarkReadSubmissionOutcome.PersistenceFailed
+    }
+    dismissNotification(action, actionStartedAtMs)
+    return NotificationMarkReadSubmissionOutcome.Submitted
+}
+
+/** Dismisses only the acted-on conversation card and older siblings while keeping other cards in the shade. */
+internal fun dismissMarkReadNotification(
+    presenter: LocalNotificationPresenter,
+    action: NotificationAction,
+    dismissalBaselineMs: Long,
+) {
+    runCatchingCancellable {
+        presenter.dismissActionNotificationAndOlderSiblings(
+            notificationTag = action.notificationTag,
+            notificationId = action.notificationId,
+            actedMessageIdHex = action.target.messageIdHex,
+            accountRef = action.target.accountRef,
+            groupIdHex = action.target.groupIdHex,
+            sinceMs = dismissalBaselineMs,
+        )
+    }.onFailure { failure ->
+        notificationWarning("DMNotifyAction", "notification mark-read cleanup failed", failure) {
+            "group=${action.target.groupIdHex.take(LOGGED_GROUP_ID_PREFIX)}"
+        }
+    }
+}
+
 /**
  * Clear the RemoteInput lifetime extension and then cancel only the card generation that offered the
  * selected reaction. Sibling cleanup uses the tap timestamp so work delayed by connectivity can never
- * consume newer events.
+ * consume newer events. Callers running as a post-dismissal fallback pass [restoreAttempts] = 1 so an
+ * already-dismissed card does not burn 500ms of retries.
  */
 internal suspend fun dismissReactedNotification(
     presenter: LocalNotificationPresenter,
     action: NotificationAction,
     reaction: String,
     dismissalBaselineMs: Long,
+    restoreAttempts: Int = REPLY_DISMISS_RETRIES,
 ) {
     val handled =
         runCatchingCancellable {
-            retryReplyCardRestore {
+            retryReplyCardRestore(attempts = restoreAttempts) {
                 presenter.markReactionHandledIfSameGeneration(
                     notificationTag = action.notificationTag,
                     notificationId = action.notificationId,

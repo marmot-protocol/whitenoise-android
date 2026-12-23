@@ -44,7 +44,6 @@ import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /** Refreshes Android permission, battery policy, push capability and local settings now and on subsequent resumes. */
-@Suppress("FunctionNaming")
 @Composable
 private fun NotificationStateRefresh(appState: WhiteNoiseAppState) {
     val firstRun = LocalFirstRunSettings.current != null
@@ -66,7 +65,6 @@ private fun NotificationStateRefresh(appState: WhiteNoiseAppState) {
 }
 
 /** Shows the request or blocked row only until Android allows notifications. */
-@Suppress("FunctionNaming")
 @Composable
 private fun NotificationPermissionPrompt(appState: WhiteNoiseAppState) {
     val context = LocalContext.current
@@ -93,7 +91,7 @@ private fun NotificationPermissionPrompt(appState: WhiteNoiseAppState) {
  * Android settings pages. Detailed controls live on the child pages so this screen stays short. Profiles are their
  * own Settings page, opened through [onOpenProfiles] (#4095).
  */
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 // One declarative settings screen retains its existing permission and refresh owner.
 
@@ -188,7 +186,6 @@ internal fun NotificationsScreen(
 }
 
 /** Notification categories, the bundled White Noise sounds and the podcast quiet switch. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun NotificationSoundsScreen(
     appState: WhiteNoiseAppState,
@@ -226,7 +223,6 @@ internal fun NotificationSoundsScreen(
 }
 
 /** Delivery method (push or local) plus the Android permission and battery controls that affect it. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun NotificationDeliveryScreen(
     appState: WhiteNoiseAppState,
@@ -293,7 +289,6 @@ internal fun NotificationDeliveryScreen(
 }
 
 /** One radio group: local delivery always exists and push delivery exists only when usable. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun NotificationDeliverySelector(
     selectedMode: NotificationDeliveryMode,
@@ -343,7 +338,6 @@ internal fun NotificationDeliverySelector(
 }
 
 /** Live Android permission and background-policy status with explicit user-requested settings actions. */
-@Suppress("FunctionNaming")
 @Composable
 private fun NotificationDevicePolicyGroup(
     permissionGranted: Boolean,
@@ -394,7 +388,6 @@ internal fun NotificationBatteryPolicy.subtitleResource(): Int =
     }
 
 /** Until Android allows notifications: a request action, or, once denied, a link into Android's settings. */
-@Suppress("FunctionNaming")
 @Composable
 private fun NotificationPermissionGroup(
     denied: Boolean,
@@ -439,7 +432,6 @@ internal fun NativePushCapability.subtitleResource(): Int =
     }
 
 /** One link per Android notification channel; each opens that channel's system settings. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun GlobalNotificationCategories(
     onOpenChannel: (NotificationChannelSpec) -> Unit,
@@ -473,7 +465,6 @@ private fun openAppNotificationSettings(context: Context) {
 }
 
 /** Explains retained push recovery work without exposing identity, tokens, exceptions, or a destructive reset. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun PushStorageRecoveryControl(
     state: PushStorageRecovery,
@@ -507,7 +498,6 @@ private fun PushStorageRecovery.detailResource(): Int? =
     }
 
 /** The device-wide choice to keep message alerts silent while a podcast or audiobook plays (#1717). */
-@Suppress("FunctionNaming")
 @Composable
 internal fun SpokenAudioAlertControl() {
     val context = LocalContext.current
@@ -522,7 +512,6 @@ internal fun SpokenAudioAlertControl() {
 }
 
 /** One switch row; the caller owns the stored value. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun SpokenAudioAlertSwitch(
     checked: Boolean,

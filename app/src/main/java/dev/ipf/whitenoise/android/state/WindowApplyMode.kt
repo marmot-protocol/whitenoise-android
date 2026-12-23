@@ -69,7 +69,7 @@ private fun preparedProjectedItemId(messageIdHex: String): String = "msg:$messag
 /** Pure result of interpreting a native window before the main-thread commit. */
 internal data class PreparedWindowRow(
     val record: TimelineMessageRecordFfi,
-    val actionRecord: AppMessageRecordFfi,
+    val actionRecord: AppMessageRecordFfi?,
     val projectedItemId: String,
     val needsProjection: Boolean,
     val reconcilesOptimistic: Boolean,
@@ -134,6 +134,7 @@ internal data class PreparedWindowApply(
     val mentionBech32s: Set<String> = emptySet(),
     val eventReferenceTokens: Set<String> = emptySet(),
     val records: List<TimelineMessageRecordFfi> = rows.map(PreparedWindowRow::record),
+    val rawMessageIds: List<String> = records.map(TimelineMessageRecordFfi::messageIdHex),
     val rowsNeedingProjection: List<PreparedWindowRow> = rows.filter(PreparedWindowRow::needsProjection),
     val projectedRowIds: Set<String> = rowsNeedingProjection.mapTo(linkedSetOf()) { it.record.messageIdHex },
     val changedAuthoritativeOrder: Map<String, ULong> = authoritativeOrder,
@@ -307,16 +308,16 @@ private object WindowApplyPreparationSupport {
         page.messages.map { record ->
             val carried = record.withCarriedMarkdownTokens(carriedTokens, heldBefore)
             val current = heldBefore[record.messageIdHex]
-            val actionRecord = TimelineProjector.toAppMessageRecord(carried)
+            val needsProjection =
+                mode == WindowApplyMode.REPLACE ||
+                    current == null ||
+                    record.messageIdHex in snapshot.unprojectedRecordIds ||
+                    !timelineRecordsRenderEqual(current, carried)
             PreparedWindowRow(
                 record = carried,
-                actionRecord = actionRecord,
+                actionRecord = if (needsProjection) TimelineProjector.toAppMessageRecord(carried) else null,
                 projectedItemId = preparedProjectedItemId(record.messageIdHex),
-                needsProjection =
-                    mode == WindowApplyMode.REPLACE ||
-                        current == null ||
-                        record.messageIdHex in snapshot.unprojectedRecordIds ||
-                        !timelineRecordsRenderEqual(current, carried),
+                needsProjection = needsProjection,
                 reconcilesOptimistic =
                     mode.reconcilesOptimistic ||
                         (reconcileNewExtendedRecords && record.messageIdHex !in heldBefore),

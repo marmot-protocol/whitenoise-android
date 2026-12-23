@@ -46,6 +46,8 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.HostPerformanceAttemptSlot
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.cachePersistedThumbnail
+import dev.ipf.whitenoise.android.state.captureThumbnailBodyToken
 import dev.ipf.whitenoise.android.state.displayAttachmentNativeState
 import dev.ipf.whitenoise.android.state.displayThumbnailRequest
 import dev.ipf.whitenoise.android.state.displayThumbnailRequestCurrent
@@ -529,23 +531,6 @@ internal fun MediaImageGridTile(
     }
 }
 
-/** Everything an image surface's layout reads from [rememberImageLoadState]. */
-internal class ImageLoadState(
-    val decodeRequest: ThumbnailDecodeRequest,
-    val presentation: DecodedAttachmentPresentation?,
-    val failed: Boolean,
-    val storageFailed: Boolean,
-    val tooLargeToPreview: Boolean,
-    val transfer: TileTransfer,
-    val startDownload: Boolean,
-    val downloadActionReady: Boolean,
-    val cachedPlaintextOnEntry: Boolean,
-    val retainedPlaintextOnEntry: Boolean,
-    val animationSource: InlineAnimationSource,
-    val mediaApplyHostAttempt: HostPerformanceAttemptSlot,
-    val markFailed: (Throwable?) -> Unit,
-)
-
 /**
  * The image load shared by the single bubble and album tiles: thumbnail cache seed, failed, storage-parked and
  * too-large state, the automatic download gate, the materialization intent, the bytes-to-decode effect and the
@@ -581,17 +566,9 @@ internal fun rememberImageLoadState(
     val requestedMaxEdgePx = decodeRequest.maxEdgePx
     var presentationMaxEdgePx by remember(*keys) { mutableIntStateOf(cachedThumbnail?.maxEdgePx ?: 0) }
     // Reuse verified memory pixels on the first frame, including recreation and account-override controllers.
-    // Animated and ambiguous sources retain their animation-aware decoder path.
+    // Ambiguous sources retain their animation-aware decoder path until a decode has said whether they move.
     var presentation by remember(*keys) {
-        val cached =
-            if (MediaPipeline.canSeedStaticThumbnailFromMediaType(reference.mediaType)) {
-                cachedThumbnail?.bitmap
-            } else {
-                null
-            }
-        mutableStateOf<DecodedAttachmentPresentation?>(
-            cached?.let { DecodedAttachmentPresentation.Static(it) },
-        )
+        mutableStateOf<DecodedAttachmentPresentation?>(cachedThumbnail?.knownStill(reference.mediaType))
     }
     val animationSource =
         rememberInlineAnimationSource(
@@ -689,8 +666,9 @@ internal fun rememberImageLoadState(
             return@AdoptWarmedThumbnailEffect
         }
         // L1 does not record where pixels came from, so the L2 write effect re-checks the store before writing.
+        val still = warmed.knownStill(reference.mediaType) ?: return@AdoptWarmedThumbnailEffect
         presentationPersisted = false
-        presentation = DecodedAttachmentPresentation.Static(warmed.bitmap)
+        presentation = still
         presentationMaxEdgePx = warmed.maxEdgePx
         decodeRequest.onDecodedSize(warmed.bitmap.width, warmed.bitmap.height)
     }
@@ -703,9 +681,10 @@ internal fun rememberImageLoadState(
         }
     }
 
-    LaunchedEffect(*keys, materializationIntent, reloadToken, requestedMaxEdgePx, owner) {
+    LaunchedEffect(*keys, materializationIntent, reloadToken, requestedMaxEdgePx, owner, animationSource.fileMissing) {
         if (isSeededPreview || requestedMaxEdgePx == 0) return@LaunchedEffect
         val thumbnailRequest = controller.displayThumbnailRequest(messageIdHex, attachmentIndex, reference)
+        val bodyToken = controller.captureThumbnailBodyToken(thumbnailRequest)
         val sourceCurrent = {
             ownerCurrent() && (thumbnailRequest == null || appState.displayThumbnailRequestCurrent(thumbnailRequest))
         }
@@ -720,14 +699,21 @@ internal fun rememberImageLoadState(
             return false
         }
         val seedStatic = MediaPipeline.canSeedStaticThumbnailFromMediaType(reference.mediaType)
-        if (presentation != null && presentationMaxEdgePx >= requestedMaxEdgePx) return@LaunchedEffect
+        // An animated still without its file can't start playing, so that file is loaded and decoded again.
+        val canPlay: suspend (DecodedAttachmentPresentation?) -> Boolean = {
+            controller.holdsFileToPlay(it, messageIdHex, attachmentIndex, retainedPlaintextOnEntry, animationSource)
+        }
+        var playable = canPlay(presentation)
+        if (playable && presentation != null && presentationMaxEdgePx >= requestedMaxEdgePx) return@LaunchedEffect
         val cached = controller.thumbnailEntryFor(messageIdHex, attachmentIndex)
-        if (cached != null && seedStatic) {
+        val cachedStill = cached?.knownStill(reference.mediaType)
+        if (cachedStill != null) {
             presentationPersisted = false
-            presentation = DecodedAttachmentPresentation.Static(cached.bitmap)
+            presentation = cachedStill
             presentationMaxEdgePx = cached.maxEdgePx
             decodeRequest.onDecodedSize(cached.bitmap.width, cached.bitmap.height)
-            if (cached.maxEdgePx >= requestedMaxEdgePx) {
+            playable = canPlay(cachedStill)
+            if (playable && cached.maxEdgePx >= requestedMaxEdgePx) {
                 return@LaunchedEffect
             }
         }
@@ -736,7 +722,7 @@ internal fun rememberImageLoadState(
             if (seedStatic) awaitInFlightDisplayThumbnailWarm(controller, messageIdHex, attachmentIndex) else null
         if (coalesced != null && loadCurrent()) {
             presentationPersisted = false
-            presentation = DecodedAttachmentPresentation.Static(coalesced.bitmap)
+            presentation = coalesced.knownStill(reference.mediaType)
             presentationMaxEdgePx = coalesced.maxEdgePx
             decodeRequest.onDecodedSize(coalesced.bitmap.width, coalesced.bitmap.height)
             if (coalesced.maxEdgePx >= requestedMaxEdgePx) return@LaunchedEffect
@@ -751,14 +737,9 @@ internal fun rememberImageLoadState(
                 withContext(NonCancellable) { controller.evictCachedAttachment(messageIdHex, attachmentIndex) }
                 return@LaunchedEffect
             }
-            val persisted =
-                if (nativeState != null) {
-                    appState.readDisplayThumbnail(thumbnailRequest, requestedMaxEdgePx, nativeState)
-                } else {
-                    null
-                }
+            val persisted = nativeState?.let { appState.readDisplayThumbnail(thumbnailRequest, requestedMaxEdgePx, it) }
             if (persisted != null) {
-                controller.cacheThumbnail(messageIdHex, attachmentIndex, persisted.bitmap, persisted.maxEdgePx)
+                controller.cachePersistedThumbnail(messageIdHex, attachmentIndex, persisted, thumbnailRequest)
                 presentationPersisted = true
                 presentation = DecodedAttachmentPresentation.Static(persisted.bitmap)
                 presentationMaxEdgePx = persisted.maxEdgePx
@@ -790,7 +771,7 @@ internal fun rememberImageLoadState(
                     return@LaunchedEffect
                 }
             if (!loadCurrent()) return@LaunchedEffect
-            if (presentation != null && presentationMaxEdgePx >= requestedMaxEdgePx) return@LaunchedEffect
+            if (playable && presentation != null && presentationMaxEdgePx >= requestedMaxEdgePx) return@LaunchedEffect
             val decodeResult =
                 measureImagePreviewDecode(appState) {
                     decodeBubbleAttachmentImage(
@@ -808,7 +789,7 @@ internal fun rememberImageLoadState(
             availabilityProbe++
             if (decoded != null) {
                 presentationPersisted = false
-                recordDecodedStaticThumbnail(loadTarget, decoded, requestedMaxEdgePx, decodeRequest)
+                recordDecodedStaticThumbnail(loadTarget, decoded, requestedMaxEdgePx, decodeRequest, bodyToken)
                 mediaApplyHostAttempt.replace(appState.beginHostPerformance(HostPerformanceOperationFfi.MEDIA_APPLY))
                 presentation = decoded
                 presentationMaxEdgePx = requestedMaxEdgePx

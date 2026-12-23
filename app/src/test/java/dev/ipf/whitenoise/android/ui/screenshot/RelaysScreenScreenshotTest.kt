@@ -5,10 +5,15 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.ipf.marmotkit.AccountRelayListsFfi
 import dev.ipf.marmotkit.MissingRelayListKindFfi
+import dev.ipf.whitenoise.android.core.MarmotClient
+import dev.ipf.whitenoise.android.ui.settings.AccountRelayRole
 import dev.ipf.whitenoise.android.ui.settings.AddRelaySheet
 import dev.ipf.whitenoise.android.ui.settings.RelaysContent
 import dev.ipf.whitenoise.android.ui.settings.RelaysUiState
@@ -17,7 +22,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Test
 import org.robolectric.annotation.Config
 
-/** Relays with a missing inbox list: statuses, Refresh and Publish actions, three relays and Restore defaults. */
+/** Relays with a missing inbox list: statuses, the Refresh action, posting relays and Restore defaults. */
 @Config(qualifiers = "en-w360dp-h1100dp-mdpi")
 class RelaysScreenScreenshotTest : ShotsComposeTest() {
     @Test fun lightTheme() = capture(name = "relay_settings_light.png")
@@ -33,7 +38,7 @@ class RelaysScreenScreenshotTest : ShotsComposeTest() {
                 AddRelaySheet(
                     existing = emptyList(),
                     busy = busy.value,
-                    rejectedUrl = null,
+                    rejectedUrls = emptyList(),
                     onDismiss = {},
                     onAdd = { _, _, _ -> },
                 )
@@ -43,6 +48,56 @@ class RelaysScreenScreenshotTest : ShotsComposeTest() {
         composeRule.runOnIdle { busy.value = true }
         composeRule.onNodeWithText("Publishing…").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/relay_add_loading_light.png")
+    }
+
+    /** The current manual-only sheet, also reached when all defaults already belong to Inbox. */
+    @Test fun addInboxRelayManualAmoled() = captureInboxSheet("relay_add_inbox_manual_amoled.png", emptyList())
+
+    /** Missing White Noise Inbox relays add only a warning triangle to the sheet header. */
+    @Test fun addInboxRelayWarningAmoled() {
+        captureInboxSheet("relay_add_inbox_warning_amoled.png", MarmotClient.bootstrapRelays)
+    }
+
+    /** Tapping the warning triangle explains the gap and offers the one Inbox repair. */
+    @Test fun addInboxRelayWarningDialogAmoled() {
+        captureInboxSheet("relay_add_inbox_warning_amoled.png", MarmotClient.bootstrapRelays, record = false)
+        composeRule.onNodeWithTag("relay.add.inbox_warning").performClick()
+        composeRule.onNodeWithTag("relay.add.suggested").assertIsDisplayed()
+        captureScreenRoboImage("src/test/snapshots/relay_add_inbox_warning_dialog_amoled.png")
+    }
+
+    /** Large RTL text on a compact display scrolls while the submit button stays visible. */
+    @Config(qualifiers = "en-w360dp-h640dp-mdpi")
+    @Test
+    fun addInboxRelayWarningRtlLarge() =
+        captureInboxSheet(
+            "relay_add_inbox_warning_rtl_large.png",
+            MarmotClient.bootstrapRelays,
+            ShotsLook.LargeRtl,
+        )
+
+    /** Renders the real sheet with Inbox selected, as opened from an inbox warning. */
+    private fun captureInboxSheet(
+        name: String,
+        suggestions: List<String>,
+        look: ShotsLook = ShotsLook.Amoled,
+        record: Boolean = true,
+    ) {
+        composeRule.setThemedContent(look) {
+            AddRelaySheet(
+                existing = emptyList(),
+                busy = false,
+                rejectedUrls = emptyList(),
+                onDismiss = {},
+                onAdd = { _, _, _ -> },
+                initialRoles = setOf(AccountRelayRole.Inbox),
+                suggestedInboxRelays = suggestions,
+            )
+        }
+        composeRule.onNodeWithTag("relay.add.submit").assertIsDisplayed()
+        if (record) composeRule.onRoot().captureRoboImage("src/test/snapshots/$name")
+        composeRule.onNodeWithTag("relay.add.url").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("relay.add.submit").assertIsDisplayed()
     }
 
     private fun capture(
@@ -57,7 +112,6 @@ class RelaysScreenScreenshotTest : ShotsComposeTest() {
                     onOpenRelay = {},
                     onAdd = {},
                     onRefresh = {},
-                    onPublishMissing = {},
                     onRestore = {},
                 )
             }
@@ -69,7 +123,7 @@ class RelaysScreenScreenshotTest : ShotsComposeTest() {
         val DEFAULT_LISTS =
             relayLists(
                 nip65 = listOf("wss://relay.example.com", "wss://relay.us.whitenoise.chat"),
-                inbox = listOf("wss://relay.example.com", "wss://inbox.example.com"),
+                inbox = emptyList(),
                 missing = listOf(MissingRelayListKindFfi.INBOX),
                 defaults = listOf("wss://relay.us.whitenoise.chat"),
             )

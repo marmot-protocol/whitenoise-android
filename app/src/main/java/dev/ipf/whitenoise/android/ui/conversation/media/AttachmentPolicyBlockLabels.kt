@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
@@ -185,7 +184,7 @@ internal fun rememberAppliedAllowingRevision(
     return appliedPermission.takeIf { it.allows(type) }?.revision
 }
 
-/** Observes and cleanly releases a controller-owned host [AttachmentTransferState] subscription for one tile slot. */
+/** Observes a controller-owned host [AttachmentTransferState] for one tile slot, released on abandon and dispose. */
 @Composable
 internal fun rememberTileHostTransferState(
     controller: ConversationController,
@@ -196,11 +195,11 @@ internal fun rememberTileHostTransferState(
     val initiallyAvailable =
         remember(controller, key) { controller.hasCachedAttachmentInMemory(messageIdHex, attachmentIndex) }
     val hostFlow =
-        remember(controller, key, initiallyAvailable) {
-            controller.attachmentTransferState(messageIdHex, attachmentIndex, initiallyAvailable)
-        }
-    DisposableEffect(controller, key, initiallyAvailable) {
-        onDispose { controller.releaseAttachmentTransferState(messageIdHex, attachmentIndex) }
-    }
+        rememberAttachmentTransferStateFlow(
+            controller = controller,
+            messageIdHex = messageIdHex,
+            attachmentIndex = attachmentIndex,
+            initiallyAvailable = initiallyAvailable,
+        )
     return hostFlow.collectAsStateWithLifecycle().value
 }

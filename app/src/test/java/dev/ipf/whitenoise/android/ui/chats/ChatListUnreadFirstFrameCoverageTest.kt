@@ -239,7 +239,7 @@ class ChatListUnreadFirstFrameCoverageTest {
                         {},
                         { _, _, _, _ -> },
                         selectedFolderId = folderId,
-                        globalSearchState = search.value,
+                        currentSearch = { search.value },
                         onGlobalSearchStateChange = { update -> search.value = update(search.value) },
                     )
                 }

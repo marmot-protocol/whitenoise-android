@@ -34,7 +34,8 @@ internal suspend fun WhiteNoiseAppState.projectActivation(
     coroutineScope {
         val target = accounts.firstOrNull { it.label == request.label }
         val wanted = request.shouldActivate() && isAccountSwitchCurrent(generation)
-        val plan = accountSwitchPreloadPlan(switchingAccounts, wanted, request.preloadPolicy)
+        val plan =
+            withoutUnseenFirstList(accountSwitchPreloadPlan(switchingAccounts, wanted, request.preloadPolicy))
         val snapshot =
             if (plan.loadLocalRows) {
                 async { loadAccountSwitchLocalSnapshot(request.label, generation, plan) }
@@ -63,12 +64,16 @@ internal suspend fun WhiteNoiseAppState.loadAccountSwitchLocalSnapshot(
     plan: AccountSwitchPreloadPlan,
 ): AccountSwitchLocalSnapshot? =
     try {
-        coroutineScope {
+        takeWarmShortcutAccountSwitchSnapshot(accountRef, plan)?.also { warm ->
+            ensureAccountSwitchRequestIsCurrent(generation)
+            recordAccountSwitchPreloadStage(accountRef, "cached-chat-rows-ready", warm.rows.size)
+        } ?: coroutineScope {
             // The picker identities depend only on the account list. Start their bounded read
             // alongside the target rows and discard it if the visible accounts change.
             val initial = startPickerRead(this, switchTopBarIds(accountRef, plan))
-            val prefetched =
-                if (plan.startupRestoration) awaitStartupChatListPrefetch(accountRef) else null
+            val prefetch = if (plan.startupRestoration) awaitStartupChatListPrefetch(accountRef) else null
+            val prefetched = prefetch?.rows
+            val rowsRevision = prefetch?.rowsRevision ?: accountSwitchHandoff.firstList.capture(accountRef)
             val presentedRows =
                 prefetched ?: marmotIo(MarmotTraceSection.CHAT_LIST_READ) {
                     presentedChatList(accountRef, includeArchived = true)
@@ -77,7 +82,8 @@ internal suspend fun WhiteNoiseAppState.loadAccountSwitchLocalSnapshot(
             val rows = presentedRows.map { it.row }
             recordAccountSwitchPreloadStage(accountRef, "cached-chat-rows-ready", rows.size)
             val avatarsDeferred =
-                async { prewarmSwitchAvatars(accountRef, presentedRows, generation, plan, prefetched == null) }
+                startSwitchAvatarPrewarm(this, accountRef, presentedRows, generation, plan, prefetched == null)
+            val mentionsDeferred = async { loadSwitchPreviewMentions(rows) }
             val currentIds = switchTopBarIds(accountRef, plan)
             val picker =
                 if (initial.ids == currentIds) {
@@ -88,6 +94,7 @@ internal suspend fun WhiteNoiseAppState.loadAccountSwitchLocalSnapshot(
                 }
             val presentation = loadAccountSwitchPresentationSeeds(accountRef, generation, rows, plan, picker)
             val firstFrameAvatars = avatarsDeferred.await()
+            val mentions = mentionsDeferred.await()
             ensureAccountSwitchRequestIsCurrent(generation)
 
             AccountSwitchLocalSnapshot(
@@ -96,10 +103,13 @@ internal suspend fun WhiteNoiseAppState.loadAccountSwitchLocalSnapshot(
                 rows = rows,
                 groups = emptyList(),
                 memberIds = presentation.memberIds,
-                profiles = presentation.profiles,
+                profiles = mergePreviewMentionSeeds(presentation.profiles, mentions),
                 presentedRows = presentedRows,
+                rowsRevision = rowsRevision,
                 firstFrameAvatars = firstFrameAvatars,
                 pickerRevisions = picker.revisions,
+                prewarmAvatarsAfterPublish = !plan.awaitColdAvatarWorkers && !plan.startupRestoration,
+                previewMentionAccountIds = mentions.accountIds,
             ).also { snapshot ->
                 if (plan.includePresentationSeeds) recordAccountSwitchIdentityState(accountRef, snapshot)
             }
@@ -115,7 +125,7 @@ internal suspend fun WhiteNoiseAppState.loadAccountSwitchLocalSnapshot(
         null
     }
 
-private suspend fun WhiteNoiseAppState.prewarmSwitchAvatars(
+internal suspend fun WhiteNoiseAppState.prewarmSwitchAvatars(
     accountRef: String,
     rows: List<PresentedChatRowFfi>,
     generation: Long,
@@ -142,13 +152,18 @@ private suspend fun WhiteNoiseAppState.prewarmSwitchAvatars(
             },
     )
 
-/** The bounded shortlist of other-account identities the top-bar picker renders. */
+/** The bounded shortlist of top-bar identities rendered on the switched account's first frame. */
 private fun WhiteNoiseAppState.switchTopBarIds(
     accountRef: String,
     plan: AccountSwitchPreloadPlan,
 ): List<String> {
     if (!plan.includeTopBarProfileSeeds) return emptyList()
-    return accountSwitchProfileSeedIds(emptyList(), accounts, accountRef)
+    return accountSwitchProfileSeedIds(
+        directPeerIds = emptyList(),
+        accounts = accounts,
+        targetAccountRef = accountRef,
+        includeTargetSelf = !plan.includePresentationSeeds,
+    )
 }
 
 /** Keeps the picker shortlist and its freshness checks together even when the account list changes. */
@@ -238,7 +253,7 @@ private suspend fun WhiteNoiseAppState.loadAccountSwitchMemberIds(
     }.getOrDefault(emptyList())
 }
 
-private suspend fun WhiteNoiseAppState.loadSwitchProfileSeeds(ids: List<String>): List<AccountSwitchProfileSeed> =
+internal suspend fun WhiteNoiseAppState.loadSwitchProfileSeeds(ids: List<String>): List<AccountSwitchProfileSeed> =
     if (profileReader != null || profileDisplayNameReader != null) {
         // Existing injected single-identity readers retain their fixture contract.
         coroutineScope {
@@ -270,6 +285,9 @@ internal fun WhiteNoiseAppState.stageAccountSwitchLocalSnapshot(
             )
         }
         localSnapshot.profiles.forEach(::applyAccountSwitchProfileSeed)
+        localSnapshot.previewMentionAccountIds.forEach { (reference, accountIdHex) ->
+            profiles.publishNostrEntityAccountId(reference, accountIdHex)
+        }
         accountSwitchHandoff.publish(requestGeneration, localSnapshot)
     } else if (switchingAccounts) {
         // A failed or intentionally deferred local snapshot cannot certify

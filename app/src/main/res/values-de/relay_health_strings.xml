@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="chats_inbox_relay_warning">Du könntest Einladungen verpassen</string>
+    <string name="chats_inbox_relay_warning_detail">Dein Posteingang hat kein nutzbares Relay.</string>
+    <string name="chats_relay_list_changed">Deine Relay-Liste hat sich geändert</string>
+    <string name="chats_relay_list_changed_detail">Prüfe, welche Relays hinzugefügt oder entfernt wurden.</string>
+    <string name="chats_changed_inbox_relay_warning_detail">Du könntest Einladungen verpassen, weil dein Posteingang kein nutzbares Relay hat.</string>
+    <string name="relay_review_action">Relays prüfen</string>
+    <string name="relay_review_inbox_changes">Änderungen an Posteingangs-Relays</string>
+    <string name="relay_review_profile_changes">Änderungen an Profil-Relays</string>
+    <string name="relay_review_added">Hinzugefügt: %1$s</string>
+    <string name="relay_review_removed">Entfernt: %1$s</string>
     <string name="relay_health_connected">Verbunden</string>
     <string name="relay_health_connecting">Verbinde…</string>
     <string name="relay_health_offline">Nicht verbunden</string>
@@ -47,4 +57,8 @@
     <string name="relay_health_previous_result">Vorheriges Ergebnis: %1$s</string>
     <string name="explanation_relays_health_connection">Ob dieses Gerät gerade mit dem Relay verbunden ist. Mit einem Relay, das dieses Gerät ablehnt, verbindet es sich nie; der Grund steht dabei.</string>
     <string name="explanation_relays_health_delivery">Ob das Relay deine Einladungen bei der letzten Posteingangsprüfung zugestellt hat, warum nicht und wann. Ein verbundenes Relay kann sie trotzdem ablehnen.</string>
+    <string name="relay_inbox_suggestion_title">White Noise-Relays fehlen in deinem Posteingang</string>
+    <string name="relay_inbox_suggestion_detail">Damit erreichen dich Einladungen auf einem weiteren Weg. Deine anderen Posteingangs-Relays bleiben.</string>
+    <string name="relay_add_suggested">%1$s hinzufügen</string>
+    <string name="relay_add_both_whitenoise">Beide White Noise-Relays hinzufügen</string>
 </resources>

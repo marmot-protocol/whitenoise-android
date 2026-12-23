@@ -30,6 +30,8 @@ MODIFIERS = {
     'public', 'private', 'internal', 'protected', 'override', 'open', 'abstract', 'final', 'suspend',
     'inline', 'operator', 'infix', 'tailrec', 'external', 'actual', 'expect',
 }
+# Keywords that take a `@label` suffix, as in `this@Outer` or `return@forEach`.
+LABELLED = {'break', 'continue', 'return', 'super', 'this'}
 HUNK = re.compile(r'@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@')
 
 
@@ -43,25 +45,31 @@ def touched_lines(base, head):
     """Map each changed head path to (edited lines, deletion points), following renames.
 
     Lines are 1-based. A deletion point `n` means lines were removed between head lines
-    `n` and `n + 1`. File headers are read only between `diff --git` and the first hunk.
+    `n` and `n + 1`; it maps to the indentation of the first removed non-blank line, or
+    None. The first line decides which side of a Python boundary the deletion starts on. File headers are read only between `diff --git` and the first hunk.
     """
     diff = git('diff', '-U0', '-M', '--no-color', '--no-ext-diff', base, head)
-    changes, current, in_header = {}, None, False
+    changes, current, in_header, point = {}, None, False, None
     for row in diff.split('\n'):
         if row.startswith('diff --git '):
-            current, in_header = None, True
+            current, in_header, point = None, True, None
             continue
         if in_header and row.startswith('+++ '):
             # git ends the path with a tab when it contains a space.
             path = row[4:].removesuffix('\t')
             current = path[2:] if path.startswith('b/') else None
             if current:
-                changes.setdefault(current, (set(), set()))
+                changes.setdefault(current, (set(), {}))
             continue
         match = HUNK.match(row)
         if not match:
+            if current and point is not None and row.startswith('-') and row[1:].strip():
+                deleted = changes[current][1]
+                indent = len(row[1:]) - len(row[1:].lstrip())
+                if deleted[point] is None:
+                    deleted[point] = indent
             continue
-        in_header = False
+        in_header, point = False, None
         if current:
             start = int(match.group(1))
             count = int(match.group(2) if match.group(2) is not None else 1)
@@ -69,7 +77,8 @@ def touched_lines(base, head):
             if count:
                 edited.update(range(start, start + count))
             else:
-                deleted.add(start)
+                point = start
+                deleted[point] = None
     return changes
 
 
@@ -97,7 +106,11 @@ def _matching_back(tokens, close_index, open_, close):
 
 
 def _annotation_start(tokens, last):
-    """Index of the `@` of an annotation that ends at token `last`, or None."""
+    """Index of the `@` of an annotation that ends at token `last`, or None.
+
+    An `@` right after `this`, `super`, `return`, `break` or `continue` starts a label
+    reference such as `this@Outer.call()`, not an annotation.
+    """
     k = last
     if tokens[k].text in ')]':
         k = _matching_back(tokens, k, '(' if tokens[k].text == ')' else '[', tokens[k].text)
@@ -109,6 +122,8 @@ def _annotation_start(tokens, last):
     while k >= 2 and tokens[k - 1].text == '.' and _is_name(tokens[k - 2]):
         k -= 2
     if k >= 1 and tokens[k - 1].text == '@':
+        if k >= 2 and tokens[k - 2].text in LABELLED and tokens[k - 2].last_line == tokens[k - 1].line:
+            return None
         return k - 1
     if k >= 3 and tokens[k - 1].text == ':' and _is_name(tokens[k - 2]) and tokens[k - 3].text == '@':
         return k - 3  # a use-site target such as `@get:JvmName("x")`
@@ -149,6 +164,8 @@ def _documented(lines, code_lines, first, last):
     """True when a `/** ... */` block sits on lines `first` to `last` outside code."""
     for number in range(first, last + 1):
         text = lines[number - 1]
+        if text.lstrip().startswith('//'):
+            continue
         if text.lstrip().startswith('/**') or (number not in code_lines and re.search(r'/\*\*(?!/)', text)):
             return True
     return False
@@ -212,8 +229,15 @@ def coverage(base, head):
         if functions is None:
             unparsed.append(path)
             continue
+        lines = text.split('\n')
         for name, first, last, documented in functions:
-            if any(first <= line <= last for line in edited) or any(first <= point < last for point in deleted):
+            # A Python body has no closing line, so lines removed from its end sit at `last`.
+            # They belong to it only when they were indented deeper than its `def`.
+            def_indent = len(lines[first - 1]) - len(lines[first - 1].lstrip())
+            if (any(first <= line <= last for line in edited)
+                    or any(first <= point < last for point in deleted)
+                    or any(point == last and indent is not None and indent > def_indent
+                           for point, indent in deleted.items() if path.endswith('.py'))):
                 total += 1
                 if not documented:
                     missing.append(f'{path}:{first} {name}')

@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.whitenoise.android.appMainKotlinFiles
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.mainSource
+import dev.ipf.whitenoise.android.ui.RecentEmojiPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -59,6 +60,7 @@ class ScopedSettingsCoverageTest {
                 "translation.enabled",
                 "translation.target",
                 "composer.toolbar",
+                "reaction.shortcuts",
                 "tts_auto_read",
                 "bubble_colors",
             ),
@@ -150,6 +152,7 @@ class ScopedSettingsCoverageTest {
             mapOf(
                 "HeaderShortcutPreferences.kt" to HeaderShortcutPreferences.LEGACY_KEY,
                 "ComposerToolbarPreference.kt" to ComposerToolbarPreferences.LEGACY_KEY,
+                "RecentEmojiPreferences.kt" to RecentEmojiPreferences.QuickReactionEmojiKey,
             )
     }
 }

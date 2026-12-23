@@ -55,7 +55,6 @@ internal const val NOTIFICATION_PROFILES_LIST_TAG = "notification-profiles.list"
  * Notification profiles: every profile with its status, a way to turn the active one off, and `+` to add one.
  * Creating or editing swaps in [NotificationProfileEditScreen] in place, as Chat folders does.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun NotificationProfilesScreen(
     appState: WhiteNoiseAppState,
@@ -66,7 +65,6 @@ internal fun NotificationProfilesScreen(
 }
 
 /** Owns the editor, profile chooser and turn-off action for one runtime generation. */
-@Suppress("FunctionNaming")
 @Composable
 private fun NotificationProfilesSession(
     appState: WhiteNoiseAppState,
@@ -112,7 +110,6 @@ private fun NotificationProfilesSession(
 }
 
 /** The list without state ownership, so tests can render each arrangement with a fixed clock. */
-@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun NotificationProfilesContent(
     profiles: List<NotificationProfile>,
@@ -165,7 +162,6 @@ internal fun NotificationProfilesContent(
 }
 
 /** First-run state: what a profile is for and the one action that makes one. */
-@Suppress("FunctionNaming")
 @Composable
 private fun NotificationProfilesEmpty(
     createLabel: String,
@@ -198,7 +194,6 @@ private fun NotificationProfilesEmpty(
 }
 
 /** The profile that is on now, with the action that turns it off. */
-@Suppress("FunctionNaming")
 @Composable
 private fun ActiveProfileGroup(
     active: ActiveNotificationProfile,
@@ -222,7 +217,6 @@ private fun ActiveProfileGroup(
 }
 
 /** Every profile with its live status or schedule; tapping one opens the editor. */
-@Suppress("FunctionNaming")
 @Composable
 private fun ProfileListGroup(
     profiles: List<NotificationProfile>,
@@ -258,7 +252,6 @@ private fun ProfileListGroup(
 }
 
 /** The profile's emoji in the row's icon slot, or [fallback] when it has none. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun NotificationProfileLeading(
     emoji: String?,
@@ -333,7 +326,6 @@ internal fun rememberNotificationProfileQuickAccess(
 }
 
 /** "Show in chat list" and, where Android offers it, "Add to Quick Settings". */
-@Suppress("FunctionNaming")
 @Composable
 internal fun NotificationProfileQuickAccessSection(quickAccess: NotificationProfileQuickAccess) {
     SettingsSection(stringResource(R.string.notification_profiles_quick_access))

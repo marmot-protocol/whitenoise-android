@@ -9,6 +9,47 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class NativeAttachmentDemandTest {
+    /** Both local removal states require readmission, and a superseded tap stops before the second fetch. */
+    @Test
+    fun removedLibraryDownloadRetriesOnlyAfterReadmission() =
+        runTest {
+            for (state in listOf(AttachmentTransferStateFfi.REMOVED, AttachmentTransferStateFfi.CLEANED_BY_SETTING)) {
+                for (admitted in listOf(true, false)) {
+                    var attempts = 0
+                    var admissions = 0
+                    retryRemovedLibraryDownload(
+                        fetch = {
+                            attempts += 1
+                            if (attempts == 1) throw NativeAttachmentTerminalException(state)
+                            assertEquals(1, admissions)
+                        },
+                        readmit = {
+                            admissions += 1
+                            admitted
+                        },
+                    )
+                    assertEquals(1, admissions)
+                    assertEquals(if (admitted) 2 else 1, attempts)
+                }
+            }
+        }
+
+    /** Ordinary first downloads and other terminal failures do not reset native demand. */
+    @Test
+    fun ordinaryLibraryDownloadKeepsItsResult() =
+        runTest {
+            retryRemovedLibraryDownload(fetch = {}, readmit = { error("Unexpected readmission") })
+            val failure = NativeAttachmentTerminalException(AttachmentTransferStateFfi.STORAGE_BLOCKED)
+            val result =
+                runCatchingCancellable {
+                    retryRemovedLibraryDownload(
+                        fetch = { throw failure },
+                        readmit = { error("Unexpected readmission") },
+                    )
+                }
+            assertEquals(failure, result.exceptionOrNull())
+        }
+
     /** Ordinary taps join scheduled work or override automatic policy without requesting a restart. */
     @Test
     fun activeTransfersNeverChooseRestart() =

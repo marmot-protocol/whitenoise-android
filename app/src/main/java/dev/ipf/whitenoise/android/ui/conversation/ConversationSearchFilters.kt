@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchAccountScope
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchChatFilter
+import dev.ipf.whitenoise.android.ui.chats.GlobalSearchFilterCategory
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchFilterOptions
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchFilterScope
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchFolderOption
@@ -121,7 +122,7 @@ internal fun rememberConversationSearchControls(
             SearchFolderContext(emptyList()) { emptySet() }
         }
     val lists = rememberConversationSearchLists(ownedController, folders, chat, state)
-    val needsOptions = state.needsChatOrSenderOptions()
+    val needsOptions = state.needsChatOrSenderOptions() && needsConversationSearchFilterOptions(state, chat.id)
     LaunchedEffect(ownedController, needsOptions, lists.scoped) {
         if (needsOptions) ownedController?.requestMemberSnapshots(lists.scoped.map { it.group.groupIdHex })
     }
@@ -140,7 +141,7 @@ internal fun rememberConversationSearchControls(
                     accountScope = state.accountScopeToken,
                 ),
             enabled = needsOptions,
-            state = state,
+            state = state.takeIf { needsOptions },
         )
     val includesConversation =
         remember(lists.scoped, chat.id) {
@@ -153,6 +154,17 @@ internal fun rememberConversationSearchControls(
 /** Clear is a filter operation; the conversation's explicit scope remains selected. */
 internal fun clearConversationSearchFilters(state: GlobalSearchState): GlobalSearchState =
     GlobalSearchTransitions.clearAllFilters(state).copy(chatFilters = state.chatFilters)
+
+/** Plain in-chat search holds only this chat preset, skipping all-chat options until a picker or extra filter opens. */
+internal fun needsConversationSearchFilterOptions(
+    state: GlobalSearchState,
+    chatId: String,
+): Boolean {
+    val pickerOpen =
+        state.openFilterCategory == GlobalSearchFilterCategory.Chat ||
+            state.openFilterCategory == GlobalSearchFilterCategory.Sender
+    return pickerOpen || state.senderFilters.isNotEmpty() || !keepsConversationSearchNavigator(state, chatId)
+}
 
 /** Only this explicit action changes the conversation search to account-wide local search. */
 internal fun broadenConversationSearch(state: GlobalSearchState): GlobalSearchState =

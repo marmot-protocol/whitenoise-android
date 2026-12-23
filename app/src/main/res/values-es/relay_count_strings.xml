@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="relay_count_heading_with_total">Relés de la cuenta (%1$d)</string>
+    <string name="relay_count_guidance">Procura usar de 3 a 5 relés fiables para tus invitaciones y tu perfil.</string>
+</resources>

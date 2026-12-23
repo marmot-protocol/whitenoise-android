@@ -94,6 +94,7 @@ internal fun SmartFolderEditor(
     people: FolderPeople,
     onChange: (SmartFolderFilter.Group) -> Unit,
     presets: @Composable () -> Unit = {},
+    pendingSendsHydrated: Boolean = false,
 ) {
     // Add and edit paths belong to separate dialogs; dismissing either leaves the draft untouched.
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
@@ -113,6 +114,7 @@ internal fun SmartFolderEditor(
         val path = token.split(',').filter(String::isNotEmpty).map(String::toInt)
         SmartFolderAddFilter(
             people,
+            pendingSendsHydrated = pendingSendsHydrated,
             onDismiss = { adding = null },
             onDone = { condition ->
                 val group = root.nodeAt(path) as? SmartFolderFilter.Group
@@ -138,6 +140,7 @@ internal fun SmartFolderEditor(
                         onChange(root.updateAt(path, condition))
                         editing = null
                     },
+                    pendingSendsHydrated = pendingSendsHydrated,
                 )
             }
         }
@@ -146,7 +149,6 @@ internal fun SmartFolderEditor(
 
 /** Opening a group never rewrites its child order, match mode or negation. */
 @Composable
-@Suppress("LongParameterList") // Each level shares the draft and callbacks but owns its path and disclosure.
 private fun SmartFolderGroup(
     group: SmartFolderFilter.Group,
     path: List<Int>,
@@ -251,6 +253,7 @@ internal fun conditionSummary(
 @Composable
 @Suppress(
     "LongMethod",
+    "LongParameterList",
     "CyclomaticComplexMethod",
 ) // Transient form state and property controls share one dialog lifetime.
 internal fun SmartFolderConditionDialog(
@@ -259,6 +262,7 @@ internal fun SmartFolderConditionDialog(
     onDismiss: () -> Unit,
     onRemove: (() -> Unit)?,
     onDone: (SmartFolderFilter.Condition) -> Unit,
+    pendingSendsHydrated: Boolean = false,
 ) {
     if (initial.field == FolderField.PARTICIPANTS) {
         SmartFolderPeopleConditionPage(initial, people, onDismiss, onRemove, onDone)
@@ -336,7 +340,7 @@ internal fun SmartFolderConditionDialog(
                             Text(hint, style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    if (field == FolderField.PENDING_SEND) {
+                    if (field == FolderField.PENDING_SEND && !pendingSendsHydrated) {
                         Text(
                             stringResource(R.string.smart_folder_pending_hint),
                             style = MaterialTheme.typography.bodySmall,

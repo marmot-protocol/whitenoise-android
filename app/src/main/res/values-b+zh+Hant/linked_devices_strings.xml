@@ -116,7 +116,13 @@
     <string name="device_detail_remove_detail">將此裝置從你的已連結裝置和所有聊天中移除。該裝置上的帳號會登出。</string>
     <string name="device_detail_remove_confirm">要移除 %1$s 嗎？它將解除連結並登出帳號。你的其他裝置會盡可能將它從聊天中移除。</string>
     <string name="device_action_busy">你的裝置仍在套用先前的變更。請稍後再試一次。</string>
-    <string name="device_action_link_pending">此裝置仍在連結中。請等待連結完成後再移除。</string>
+    <string name="device_action_link_pending">暫時無法移除裝置</string>
+    <string name="device_link_pending_approver_here">請保持 White Noise 開啟並維持連線。此連結由這部裝置核准。</string>
+    <string name="device_link_pending_approver_named">請在核准此連結的 %1$s 上開啟 White Noise 並維持連線。</string>
+    <string name="device_link_pending_approver_unknown">核准此連結的裝置未知。連結完成後，請移除正在連結的裝置。</string>
+    <string name="device_link_pending_cleanup_window">未完成的連結可能在開始約一小時後自動清除。</string>
+    <string name="device_link_pending_next_step">連結完成後，請移除正在連結的裝置。如果連結被清除，請重新連結該裝置。</string>
+    <string name="device_repair_busy">你的裝置仍在套用先前的變更。請之後再試一次。</string>
     <string name="device_action_failed">無法變更此裝置</string>
     <string name="devices_closed_chats">未與已連結裝置共享的聊天：%1$d</string>
     <string name="devices_closed_chats_detail">這些聊天暫時無法加入此帳號的其他裝置。聊天管理員可以在聊天詳細資料中開啟。為零並不表示每部裝置都已加入每個聊天。</string>
@@ -228,4 +234,20 @@
     <string name="devices_repair_auth_title">驗證身分以修復此裝置的連結</string>
     <string name="link_consent_report_guidance">已拒絕連結。請在「裝置」中開啟該登入記錄以回報。</string>
     <string name="link_touch_blocked">另一個應用程式遮住了 White Noise。請關閉它的視窗後再試一次。</string>
+    <string name="link_activity_section">最近的連結請求</string>
+    <string name="link_activity_explanation">此裝置收到的請求。已結束的請求會在幾分鐘後從此清單中移除。連線重新啟動時，清單會重設。</string>
+    <string name="link_activity_pending">等待回覆</string>
+    <string name="link_activity_linking">正在連結</string>
+    <string name="link_activity_linked">已連結</string>
+    <string name="link_activity_cannot_link">無法連結</string>
+    <string name="link_activity_ended_cancelled">已取消</string>
+    <string name="link_activity_ended_cancelled_elsewhere">已取消</string>
+    <string name="link_activity_ended_codes_differ">表情符號不符</string>
+    <string name="link_activity_ended_verification_failed">驗證失敗</string>
+    <string name="link_activity_ended_timed_out">已逾時</string>
+    <string name="link_activity_ended_answered_elsewhere">已在別處回覆</string>
+    <string name="link_activity_ended_cannot_link">未能連結</string>
+    <string name="link_activity_ended_update_other">需要更新 App</string>
+    <string name="link_activity_ended_rejected">連結請求遭拒</string>
+    <string name="link_activity_ended_link_failed">連結未完成</string>
 </resources>

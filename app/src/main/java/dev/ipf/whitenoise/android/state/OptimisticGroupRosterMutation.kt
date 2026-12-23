@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
@@ -14,6 +16,7 @@ import java.util.UUID
 internal sealed interface OptimisticGroupRosterMutation {
     data class Invite(
         val memberRefs: List<String>,
+        val memberLabels: Map<String, SubmittedMemberLabel> = emptyMap(),
     ) : OptimisticGroupRosterMutation
 
     data class Remove(
@@ -44,37 +47,59 @@ internal suspend fun canonicalGroupInviteRefs(
     return canonicalRefs
 }
 
+/** Hides locally confirmed removals while every other row uses the current roster. */
 internal fun projectedGroupMembers(
     authoritativeMembers: List<AppGroupMemberRecordFfi>,
-    mutation: OptimisticGroupRosterMutation?,
-): List<AppGroupMemberRecordFfi> =
-    if (mutation is OptimisticGroupRosterMutation.Remove) {
-        authoritativeMembers.filterNot {
-            it.memberIdHex.equals(mutation.memberIdHex, ignoreCase = true)
+    mutations: List<OptimisticGroupRosterMutation>,
+): List<AppGroupMemberRecordFfi> {
+    val removedIds =
+        mutations.filterIsInstance<OptimisticGroupRosterMutation.Remove>().mapTo(HashSet()) {
+            it.memberIdHex.lowercase()
         }
-    } else {
+    return if (removedIds.isEmpty()) {
         authoritativeMembers
+    } else {
+        authoritativeMembers.filterNot { it.memberIdHex.lowercase() in removedIds }
     }
-
-internal fun pendingGroupInviteRefs(
-    authoritativeMembers: List<AppGroupMemberRecordFfi>,
-    mutation: OptimisticGroupRosterMutation?,
-): List<String> {
-    val refs = (mutation as? OptimisticGroupRosterMutation.Invite)?.memberRefs.orEmpty()
-    if (refs.isEmpty()) return emptyList()
-    val memberIds = authoritativeMembers.map { it.memberIdHex.lowercase() }.toSet()
-    return refs.filterNot { it.lowercase() in memberIds }
 }
 
+/** Exposes local pending peers until confirmed native membership covers them. */
+internal fun pendingGroupInviteRefs(
+    authoritativeMembers: List<AppGroupMemberRecordFfi>,
+    mutations: List<OptimisticGroupRosterMutation>,
+): List<String> {
+    if (mutations.none { it is OptimisticGroupRosterMutation.Invite }) return emptyList()
+    val memberIds = authoritativeMembers.mapTo(HashSet()) { it.memberIdHex.lowercase() }
+    val pending = linkedMapOf<String, String>()
+    for (mutation in mutations) {
+        when (mutation) {
+            is OptimisticGroupRosterMutation.Invite ->
+                mutation.memberRefs.forEach { ref ->
+                    val id = ref.lowercase()
+                    if (id !in memberIds) pending.putIfAbsent(id, ref)
+                }
+            is OptimisticGroupRosterMutation.Remove -> {
+                val id = mutation.memberIdHex.lowercase()
+                memberIds.remove(id)
+                pending.remove(id)
+            }
+            is OptimisticGroupRosterMutation.SetAdmin -> Unit
+        }
+    }
+    return pending.values.toList()
+}
+
+/** Uses the latest admitted role change for display while native settles the role. */
 internal fun projectedGroupAdmin(
     authoritativeAdmin: Boolean,
     memberIdHex: String,
-    mutation: OptimisticGroupRosterMutation?,
+    mutations: List<OptimisticGroupRosterMutation>,
 ): Boolean =
-    (mutation as? OptimisticGroupRosterMutation.SetAdmin)
-        ?.takeIf { it.memberIdHex.equals(memberIdHex, ignoreCase = true) }
-        ?.admin
-        ?: authoritativeAdmin
+    mutations.asReversed().firstNotNullOfOrNull { mutation ->
+        (mutation as? OptimisticGroupRosterMutation.SetAdmin)
+            ?.takeIf { it.memberIdHex.equals(memberIdHex, ignoreCase = true) }
+            ?.admin
+    } ?: authoritativeAdmin
 
 /** Immutable local action identity; never an authoritative timeline row or permission grant. */
 internal data class PendingGroupMembershipActivity(
@@ -82,18 +107,20 @@ internal data class PendingGroupMembershipActivity(
     val mutation: OptimisticGroupRosterMutation,
 )
 
-/** Projects against the latest authoritative roster and rejects completion from superseded attempts. */
+/** Projects Main-confined local actions against the latest authoritative roster. Each completion owns one action. */
 internal class OptimisticGroupRosterMutationTracker(
     private val onMembershipStarted: (String) -> Unit = {},
     private val onMembershipSettled: (String) -> Unit = {},
 ) {
-    var current by mutableStateOf<OptimisticGroupRosterMutation?>(null)
-        private set
+    private class Entry(
+        val mutation: OptimisticGroupRosterMutation,
+    )
+
+    private val entries = mutableStateListOf<Entry>()
+    val pending by derivedStateOf { entries.map(Entry::mutation) }
 
     var pendingMembershipActivity by mutableStateOf<PendingGroupMembershipActivity?>(null)
         private set
-
-    private val mutations = StalenessGuard()
 
     /** Retires only this invitation/removal presentation; late results cannot retire a newer attempt. */
     fun settleMembershipActivity(id: String?) {
@@ -103,30 +130,28 @@ internal class OptimisticGroupRosterMutationTracker(
         }
     }
 
-    /** Projects [mutation] until its own completion, without clearing a newer mutation. */
+    /** Projects [mutation] until its own completion. The transcript still displays one membership activity. */
     suspend fun <T> track(
         mutation: OptimisticGroupRosterMutation,
         block: suspend () -> T,
     ): T {
-        val token =
-            mutations.advance {
-                current = mutation
-                pendingMembershipActivity =
-                    if (mutation is OptimisticGroupRosterMutation.SetAdmin) {
-                        null
-                    } else {
-                        PendingGroupMembershipActivity(UUID.randomUUID().toString(), mutation).also {
-                            onMembershipStarted(it.id)
-                        }
-                    }
+        val entry = Entry(mutation)
+        val activity =
+            if (mutation is OptimisticGroupRosterMutation.SetAdmin) {
+                null
+            } else {
+                PendingGroupMembershipActivity(UUID.randomUUID().toString(), mutation)
             }
+        entries.add(entry)
         return try {
+            if (activity != null) {
+                pendingMembershipActivity = activity
+                onMembershipStarted(activity.id)
+            }
             block()
         } finally {
-            mutations.runIfCurrent(token) {
-                current = null
-                settleMembershipActivity(pendingMembershipActivity?.id)
-            }
+            entries.remove(entry)
+            settleMembershipActivity(activity?.id)
         }
     }
 }

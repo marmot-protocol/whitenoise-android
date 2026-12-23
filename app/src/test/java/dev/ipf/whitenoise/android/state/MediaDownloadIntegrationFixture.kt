@@ -1,11 +1,13 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
+import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AttachmentAutomaticPermissionFfi
 import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.marmotkit.AttachmentEntryFfi
+import dev.ipf.marmotkit.AttachmentHandoffFfi
 import dev.ipf.marmotkit.AttachmentHistoryChangeFfi
 import dev.ipf.marmotkit.AttachmentHistoryVersion
 import dev.ipf.marmotkit.AttachmentKindFfi
@@ -24,17 +26,23 @@ import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.marmotkit.MessageDraftRevisionFfi
 import dev.ipf.marmotkit.NoPointer
 import dev.ipf.marmotkit.PolicyBlockReasonFfi
 import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.whitenoise.android.media.AttachmentHandoffRegistry
 import dev.ipf.whitenoise.android.media.DiskByteCache
 import dev.ipf.whitenoise.android.media.DiskByteCacheKeyProvider
 import dev.ipf.whitenoise.android.media.PersistentDisplayThumbnails
+import dev.ipf.whitenoise.android.media.attachmentHandoffAccountsRoot
+import dev.ipf.whitenoise.android.media.attachmentHandoffAuthority
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
@@ -46,6 +54,7 @@ import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import java.io.File
 import java.io.RandomAccessFile
 import java.lang.reflect.Proxy
 import java.nio.file.Files
@@ -64,12 +73,19 @@ internal class MediaDownloadIntegrationFixture(
     profileDisplayNameReader: suspend (String) -> String? = { null },
     profileRefreshRequest: suspend (String) -> Unit = {},
     seedEmptyBlockList: Boolean = true,
+    diskBodyFenceAccount: ((String) -> String)? = null,
 ) : AutoCloseable {
     private val root = Files.createTempDirectory("media-host-regression").toFile()
     private val keyProvider = DiskByteCacheKeyProvider { SecretKeySpec(ByteArray(32) { 7 }, "AES") }
     private val diskRoot = java.io.File(root, "encrypted")
 
-    val disk = DiskByteCache(diskRoot, maxBytes = 4L * 1024 * 1024, keyProvider = keyProvider)
+    val disk =
+        DiskByteCache(
+            diskRoot,
+            maxBytes = 4L * 1024 * 1024,
+            keyProvider = keyProvider,
+            bodyFenceAccount = diskBodyFenceAccount,
+        )
     val thumbnailRoot = java.io.File(root, "thumbnails")
     val thumbnails =
         PersistentDisplayThumbnails(
@@ -236,6 +252,12 @@ internal class MediaDownloadIntegrationFixture(
     /** Counts attachment history page lookups so tests can prove blocked/pending work stops before lookup. */
     val historyPageReads = AtomicInteger()
 
+    private val handoffScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val handoffLeaseSeq = AtomicInteger()
+    private val handoffLeaseFiles = ConcurrentHashMap<String, File>()
+    private val handoffAccountsRoot =
+        attachmentHandoffAccountsRoot(ApplicationProvider.getApplicationContext()).apply { mkdirs() }
+
     var explicitDemandFailure: Throwable? = null
     val state =
         WhiteNoiseAppState(
@@ -252,6 +274,7 @@ internal class MediaDownloadIntegrationFixture(
             field("marmotRuntime").set(it, AppMarmotRuntime("test", nativeBoundary()))
             field("diskMediaCache").set(it, disk)
             field("displayThumbnails").set(it, thumbnails)
+            it.installAttachmentHandoffsForTesting(createSyntheticHandoffCoordinator(it.appContext))
             if (seedEmptyBlockList) {
                 it.runtimeMirrors.blocks.install(BlockListSnapshotFfi(0uL, emptyList()), accountRef = ACCOUNT)
             }
@@ -737,11 +760,86 @@ internal class MediaDownloadIntegrationFixture(
 
     /** Cancels only fixture-owned work and deletes only its fresh temporary directory. */
     override fun close() {
+        state.attachmentHandoffs.retireAccountsExcept(null)
+        handoffScope.cancel()
+        handoffLeaseFiles.clear()
+        handoffAccountsRoot.deleteRecursively()
         state.mutationsScope.cancel()
         calls.forEach { it.result.cancel() }
         entered.close()
         root.deleteRecursively()
     }
+
+    /** Builds a Robolectric-safe MDK handoff coordinator backed by this fixture's retained job bytes. */
+    private fun createSyntheticHandoffCoordinator(appContext: Context): AttachmentHandoffCoordinator =
+        AttachmentHandoffCoordinator(
+            authority = attachmentHandoffAuthority(appContext),
+            gateway =
+                object : AttachmentHandoffGateway {
+                    /** Materializes a confined handoff file from retained fixture bytes, or returns null if absent. */
+                    override suspend fun openMessageHandoff(
+                        accountRef: String,
+                        groupIdHex: String,
+                        target: AttachmentLocalTargetFfi,
+                        control: HandoffTransferControl,
+                    ): AttachmentHandoffFfi? {
+                        val entryKey = key(accountRef, groupIdHex, target)
+                        val bytes = jobs[entryKey]?.bytes ?: return null
+                        val verification = nativeVerification
+                        val lease = handoffLeaseSeq.incrementAndGet().toString(16).padStart(32, '0')
+                        val file =
+                            File(handoffAccountsRoot, "$accountRef/handoff/$lease/${verification.fileName}").apply {
+                                parentFile?.mkdirs()
+                                writeBytes(bytes)
+                            }
+                        handoffLeaseFiles[lease] = file
+                        return AttachmentHandoffFfi(
+                            lease = lease,
+                            path = file.absolutePath,
+                            byteCount = bytes.size.toULong(),
+                            mediaType = verification.declaredMediaType,
+                            fileName = verification.fileName,
+                            verification = verification,
+                        )
+                    }
+
+                    /** Unused in download-fixture tests. */
+                    override suspend fun openDraftHandoff(
+                        accountRef: String,
+                        revision: MessageDraftRevisionFfi,
+                        attachmentId: String,
+                        control: HandoffTransferControl,
+                    ): AttachmentHandoffFfi? = null
+
+                    /** Deletes the synthetic handoff lease directory on release. */
+                    override suspend fun releaseHandoff(lease: String) {
+                        handoffLeaseFiles.remove(lease)?.parentFile?.deleteRecursively()
+                    }
+                },
+            revokeGrant = { uri -> appContext.revokeUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) },
+            allowedRoot = { handoffAccountsRoot },
+            registry = AttachmentHandoffRegistry.shared,
+            newControl = {
+                object : HandoffTransferControl {
+                    private val cancelled = AtomicBoolean(false)
+
+                    /** Records transfer cancellation. */
+                    override fun cancel() = cancelled.set(true)
+
+                    /** Reports whether cancellation was requested. */
+                    override fun isCancelled(): Boolean = cancelled.get()
+
+                    /** Returns zero synthetic progress bytes. */
+                    override fun processedBytes(): ULong = 0uL
+
+                    /** No-op close for synthetic control. */
+                    override fun close() = Unit
+                }
+            },
+            releaseRetryDelaysMs = listOf(1L),
+            ioDispatcher = Dispatchers.IO,
+            coordinatorScope = handoffScope,
+        )
 
     /** Closes and drains cancelled acquisitions on [main]; call before `Dispatchers.resetMain()`. */
     fun closeAndDrain(main: TestDispatcher) {

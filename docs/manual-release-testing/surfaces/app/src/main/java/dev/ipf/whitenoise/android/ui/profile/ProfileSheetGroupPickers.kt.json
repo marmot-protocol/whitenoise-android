@@ -126,22 +126,6 @@
         ]
       },
       {
-        "surface": "Stored group-avatar surface: R.string.profile_add_to_groups_description",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupPickers.kt",
-        "anchor": "R.string.profile_add_to_groups_description",
-        "test_ids": [
-          "CHL-017"
-        ]
-      },
-      {
-        "surface": "Stored group-avatar surface: R.string.profile_add_to_groups_title",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupPickers.kt",
-        "anchor": "R.string.profile_add_to_groups_title",
-        "test_ids": [
-          "CHL-017"
-        ]
-      },
-      {
         "surface": "Stored group-avatar surface: R.string.profile_make_admin_description",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupPickers.kt",
         "anchor": "R.string.profile_make_admin_description",
@@ -153,14 +137,6 @@
         "surface": "Stored group-avatar surface: R.string.profile_make_admin_title",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupPickers.kt",
         "anchor": "R.string.profile_make_admin_description",
-        "test_ids": [
-          "CHL-017"
-        ]
-      },
-      {
-        "surface": "Stored group-avatar surface: R.string.profile_no_addable_groups",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupPickers.kt",
-        "anchor": "R.string.profile_no_addable_groups",
         "test_ids": [
           "CHL-017"
         ]

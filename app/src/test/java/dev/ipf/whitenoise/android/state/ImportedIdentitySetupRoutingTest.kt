@@ -187,13 +187,13 @@ class ImportedIdentitySetupRoutingTest {
                             }
                         }
                     }
-                checkNotNull(wipe).await()
+                runWithMainLooperPumping { checkNotNull(wipe).await() }
                 assertTrue(result.exceptionOrNull() is kotlinx.coroutines.CancellationException)
                 assertFalse(fixture.state.activeAccountRef == fixture.imported.label)
                 assertTrue(fixture.calls.contains("signOutAndWipe"))
             } finally {
                 wipe?.cancel()
-                wipe?.join()
+                runWithMainLooperPumping { wipe?.join() }
                 runWithMainLooperPumping { fixture.state.accountSetup.close() }
             }
         }

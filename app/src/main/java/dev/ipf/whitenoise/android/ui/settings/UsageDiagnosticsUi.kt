@@ -316,7 +316,6 @@ private fun IndependentAuditLogChoice(
 }
 
 /** The failed usage-diagnostics read or save, with the Retry that re-runs it. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun UsageDiagnosticsFailure(
     busy: Boolean,

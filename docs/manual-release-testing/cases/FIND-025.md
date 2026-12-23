@@ -1,5 +1,11 @@
 <!-- legacy-sha256: none -->
 
 1. [ ] **FIND-025 — Mention labels in global message search snippets** — In Chats, open global search and search for a word in a sent group message that also contains an `@` mention (and try a filter-only search matching that message).
-    Check a message whose search window clips partway through a mention, and switch to another signed-in account with a different contact nickname for the mentioned member.
-    → **Expected:** Complete mentions in the snippet show the current account's resolved member name (or a short public key while loading) instead of a raw npub, cut mentions stay abbreviated, and the bold match highlight stays aligned on the matched word.
+    Send a message starting with a member mention followed by `mention snippet verification ping`, then search for that phrase.
+    Switch to another signed-in account with a different contact nickname for the mentioned member.
+    Send a message starting with a long-named member mention followed by `trail just beyond the bend by the stream`, search for `trail`, and repeat at several window widths, including a narrow split-screen window.
+    Send a message with a member mention followed by `x interpretation at dawn`, search for `interpretation`, and narrow the window until the word barely fits one line.
+    Repeat at 200% font scale in a narrow window. Use a long member nickname and search for `trail` in a message starting with the mention followed by `the little hill is still a small trail just beyond the bend by the stream this afternoon`.
+    → **Expected:** The Messages row shows the current account's resolved member name or a short public key while loading, including when the window originally started inside the mention. Right-clipped mentions stay abbreviated, and the bold highlight covers the matched phrase.
+    When the wide nickname would fill the available space, its line can end in an ellipsis while `trail` stays visible in bold on the second line.
+    A matched word that fits on one line is never cut through: it shows whole in bold, on a line of its own when the second line would otherwise end inside it, without the text after it when an ellipsis would not fit beside it, while a longer matched phrase that needs two lines keeps the two-line preview.

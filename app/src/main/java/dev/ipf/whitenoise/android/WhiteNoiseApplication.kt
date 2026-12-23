@@ -27,6 +27,7 @@ import dev.ipf.whitenoise.android.state.HistoryBackupScheduleSignals
 import dev.ipf.whitenoise.android.state.HistoryBackupWorker
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.applyApplicationLanguageTag
+import dev.ipf.whitenoise.android.state.onChatListScreenExpected
 import dev.ipf.whitenoise.android.state.openMarmotRuntime
 import dev.ipf.whitenoise.android.state.persistedApplicationLanguageTag
 import dev.ipf.whitenoise.android.state.readHistoryBackupEnabled
@@ -111,6 +112,7 @@ open class WhiteNoiseApplication :
         lazy {
             prewarmNativeLibraryOnce()
             WhiteNoiseAppState(this).also { state ->
+                state.accountSwitchHandoff.firstList.hasScreen = { foregroundActivities.expectsConversationHost }
                 dev.ipf.whitenoise.android.widget.ConversationWidgets
                     .observe(this, state)
                 applicationScope.launch(Dispatchers.IO) {
@@ -164,12 +166,22 @@ open class WhiteNoiseApplication :
         createRecentEmojiRecentsOwner()
     }
 
-    internal val customEmojiStore by lazy {
-        CustomEmojiStore(File(filesDir, CustomEmojiStore.DIRECTORY)) {
-            dev.ipf.whitenoise.android.ui
-                .customEmojiDomain(this)
+    private val customEmojiStoreDelegate =
+        lazy {
+            CustomEmojiStore(File(filesDir, CustomEmojiStore.DIRECTORY)) {
+                dev.ipf.whitenoise.android.ui
+                    .customEmojiDomain(this)
+            }
         }
-    }
+    internal val customEmojiStore: CustomEmojiStore by customEmojiStoreDelegate
+
+    /** Returns the custom emoji store only if already initialized, so trims never touch disk when cold. */
+    internal fun initializedCustomEmojiStore(): CustomEmojiStore? =
+        if (customEmojiStoreDelegate.isInitialized()) {
+            customEmojiStore
+        } else {
+            null
+        }
 
     internal val builtinEmojiSetChoices by lazy { BuiltinEmojiSetChoices(this) }
 
@@ -184,6 +196,7 @@ open class WhiteNoiseApplication :
             tracks = { it is MainActivity || it is ConversationCameraActivity },
             hostsConversation = { it is MainActivity },
             onConversationHostChanged = { visible -> initializedAppState()?.setConversationHostVisible(visible) },
+            onConversationHostExpected = { expected -> initializedAppState()?.onChatListScreenExpected(expected) },
             onChanged = { activity, foreground ->
                 if (!activity.isChangingConfigurations) {
                     setEphemeralPlaybackAppBackgrounded(!foreground, cacheDir)
@@ -342,6 +355,7 @@ open class WhiteNoiseApplication :
             .trimMemory(trim)
         dev.ipf.whitenoise.android.ui.EmojiData
             .trimMemory(trim)
+        initializedCustomEmojiStore()?.trimMemory(trim)
         dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
             .trimMemory(uiHidden = uiHidden)
         initializedAppState()?.trimPresentationMemory(trim)

@@ -12,6 +12,24 @@
           "MED-045",
           "MED-090"
         ]
+      },
+      {
+        "surface": "PendingMembershipTailFollowEffect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationReverseTailVisibility.kt",
+        "anchor": "fun PendingMembershipTailFollowEffect(",
+        "test_ids": [
+          "CON-002"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Keep a chat opened at its newest message pinned while newer rows arrive",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationReverseTailVisibility.kt",
+        "anchor": "newestTail.arrivedAfter(observedTail.value, renderedTimeline)",
+        "test_ids": [
+          "CON-002"
+        ]
       }
     ]
   },

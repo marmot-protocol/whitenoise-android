@@ -56,6 +56,7 @@ class AccountWipePrivateCleanupTest {
 
     private val context: Application = RuntimeEnvironment.getApplication()
     private var wiped = false
+    private var cleanupCompleted = true
 
     @Suppress("UNCHECKED_CAST")
     private val marmot =
@@ -65,13 +66,13 @@ class AccountWipePrivateCleanupTest {
         ) { proxy, method, arguments ->
             when (method.name) {
                 "signOutAndWipe" -> {
-                    wiped = true
+                    wiped = cleanupCompleted
                     WipeOutcomeFfi(
                         groupsLeft = 0u,
                         groupLeaveFailures = emptyList(),
                         keyPackagesDeleted = 1u,
                         keyPackageFailures = emptyList(),
-                        localCleanup = LocalCleanupReportFfi(completed = true, reason = null),
+                        localCleanup = LocalCleanupReportFfi(completed = cleanupCompleted, reason = null),
                         groupsLeftToSiblings = 0u,
                         siblingsNotReached = false,
                     )
@@ -100,10 +101,69 @@ class AccountWipePrivateCleanupTest {
         ShortcutManagerCompat.removeAllDynamicShortcuts(context)
     }
 
+    /** A restart between native removal and local cleanup must not leave the welcome destination behind. */
+    @Test
+    fun startupResumesConfirmedWipeAndClearsFirstRunStateBeforeSettling() =
+        runBlocking {
+            val original = appState()
+            original.firstRunChats.recordCreated(WIPED, "Linden")
+            original.firstRunChats.complete(WIPED)
+            val edit = original.preferences.edit()
+            edit.putString(FirstRunChats.PENDING_ACTION, "ShareProfile")
+            edit.putString(FirstRunChats.PENDING_PROFILE, "npub1friend")
+            assertTrue(edit.commit())
+            val cleanup = AccountWipeCleanup(WIPED, shareAccount = null, removed = true)
+            assertTrue(original.accountWipeCleanupJournal().record(cleanup))
+
+            val restarted = appState(listOf(account(SURVIVING)))
+            assertEquals(WIPED, restarted.firstRunChats.createdAccount)
+            restarted.scheduleAccountResidueReconciliation(restarted.accounts, restarted.accountListLifetime.advance())
+            withTimeout(RETRY_TIMEOUT_MS) {
+                while (restarted.readAccountWipeCleanup { pendingFor(WIPED) } != null) delay(RETRY_POLL_MS)
+            }
+            for (snapshot in listOf(restarted.firstRunChats, FirstRunChats(restarted.preferences))) {
+                assertNull(snapshot.createdAccount)
+                assertNull(snapshot.createdName)
+                assertNull(snapshot.pendingAction)
+                assertNull(snapshot.pendingProfile)
+            }
+            assertTrue(restarted.preferences.getBoolean(FirstRunChats.COMPLETE, false))
+        }
+
+    /** Only a confirmed wipe of the account that owns the welcome tap can remove it. */
+    @Test
+    fun confirmedWipeClearsItsFirstRunSnapshot() = verifyFirstRunWipe(WIPED, completed = true)
+
+    /** A second profile must retain its own welcome destination. */
+    @Test
+    fun wipingAnotherAccountKeepsTheFirstRunProfile() = verifyFirstRunWipe(SURVIVING, completed = true)
+
+    /** A failed native cleanup must leave local onboarding state intact. */
+    @Test
+    fun incompleteWipeKeepsTheFirstRunProfile() = verifyFirstRunWipe(WIPED, completed = false)
+
+    /** Check both the active state and the snapshot a new process would read. */
+    private fun verifyFirstRunWipe(
+        owner: String,
+        completed: Boolean,
+    ) = runMainLooperTest {
+        cleanupCompleted = completed
+        val state = appState()
+        state.firstRunChats.recordCreated(owner, "Linden")
+        state.firstRunChats.complete(owner)
+        val completion = checkNotNull(state.signOutAndWipeActiveAccount())
+        assertEquals(completed, completion.native.localCleanup.completed)
+        val removed = completed && owner == WIPED
+        for (snapshot in listOf(state.firstRunChats, FirstRunChats(state.preferences))) {
+            assertEquals(if (removed) null else owner, snapshot.createdAccount)
+            assertEquals(if (removed) null else "Linden", snapshot.createdName)
+        }
+    }
+
     /** A take the filesystem refuses to delete makes the receipt incomplete and is deleted by the next retry. */
     @Test
     fun failedVoiceDraftDeletionPreventsACleanReceiptAndIsRetried() =
-        runBlocking {
+        runMainLooperTest {
             val removed = saveVoiceDraft(WIPED)
             val retained = saveVoiceDraft(SURVIVING)
             val chatDirectory = checkNotNull(removed.parentFile)
@@ -126,7 +186,7 @@ class AccountWipePrivateCleanupTest {
     /** A share original the filesystem refuses to delete keeps its lease and makes the receipt incomplete. */
     @Test
     fun failedInboundShareCleanupPreventsACleanReceipt() =
-        runBlocking {
+        runMainLooperTest {
             val files = PrivateShareFiles(context)
             val uri = stagedFile(files, account(WIPED).accountIdHex)
             val root = File(context.noBackupFilesDir, "inbound-share-files")
@@ -393,14 +453,14 @@ class AccountWipePrivateCleanupTest {
     /** A failed editor-session persistence keeps WipeReport incomplete, retries, and preserves surviving leases. */
     @Test
     fun failedEditorSessionRemovalPreventsACleanReceiptAndRetriesWhilePreservingSurvivingAccountSources() =
-        runBlocking {
+        runMainLooperTest {
             verifyFailedEditorWipeCleanupRetries(failSessionRemoval = true, failSourceReconcile = false)
         }
 
     /** A failed source-lease reconciliation keeps WipeReport incomplete, retries, and preserves surviving leases. */
     @Test
     fun failedEditorSourceReconciliationPreventsACleanReceiptAndRetriesWhilePreservingSurvivingAccountSources() =
-        runBlocking {
+        runMainLooperTest {
             verifyFailedEditorWipeCleanupRetries(failSessionRemoval = false, failSourceReconcile = true)
         }
 

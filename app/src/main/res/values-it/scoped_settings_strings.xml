@@ -15,6 +15,7 @@
     <string name="setting_this_account">Questo account</string>
     <string name="setting_use_account_default">Usa il valore predefinito dell\'account</string>
     <string name="setting_use_device_default">Usa il valore predefinito del dispositivo</string>
+    <string name="setting_reset_to_default_cd">%1$s per %2$s (%3$s)</string>
     <string name="setting_use_theme_colors">Usa i colori del tema</string>
     <string name="chat_settings_reading_appearance">Lettura e aspetto</string>
     <string name="chat_settings_controls">Comandi della chat</string>
@@ -26,4 +27,5 @@
         <item quantity="one">%1$d cartella</item>
         <item quantity="other">%1$d cartelle</item>
     </plurals>
+    <string name="quick_reactions">Reazioni rapide</string>
 </resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="group_member_invitation_delayed_too_large">Grande demais para os relays. Ainda tentando.</string>
+    <string name="group_member_invitation_expired">Convite expirado. Remova e convide novamente.</string>
+    <string name="group_member_invitation_expired_off_roster">Convite expirado</string>
+    <string name="group_member_invitation_expired_own_device">Convite para outro dispositivo expirado</string>
+    <string name="group_invite_dismiss_expired_description">Fechar convite expirado para %1$s</string>
+    <string name="group_invite_dismiss_expired_own_device_description">Fechar convite expirado para o seu outro dispositivo</string>
+    <string name="group_invite_dismiss_failed">Não foi possível fechar. Tente novamente.</string>
+    <plurals name="group_expired_invitations_notice">
+        <item quantity="one">%d convite expirado</item>
+        <item quantity="other">%d convites expirados</item>
+    </plurals>
+</resources>

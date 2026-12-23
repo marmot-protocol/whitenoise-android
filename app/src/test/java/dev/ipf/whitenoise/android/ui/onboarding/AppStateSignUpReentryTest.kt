@@ -6,6 +6,7 @@ import android.os.Looper
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -27,16 +28,19 @@ import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.AppProfileSignUp
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.FirstRunChats
+import dev.ipf.whitenoise.android.state.SignUpProfileNotice
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.signUpProfileDelivery
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.WhiteNoiseApp
 import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
+import dev.ipf.whitenoise.android.ui.profile.ProfileEditDraft
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -57,10 +61,10 @@ class AppStateSignUpReentryTest {
     @get:Rule val composeRule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
-    /** Recreating the root during upload and after publication failure never hides Retry or creates another account. */
+    /** Chats opens while the photo still uploads; recreating the root keeps its Retry and makes no other account. */
     @Suppress("LongMethod", "CyclomaticComplexMethod") // Single native callback/re-entry scenario.
     @Test
-    fun resumedBootstrapKeepsAcceptedProfileAttemptVisibleUntilExplicitRetry() {
+    fun chatsOpensBeforeThePhotoIsPublishedAndKeepsItsRetry() {
         val created = UiOtherFixtures.account("created", "11".repeat(32))
         val creations = AtomicInteger()
         val uploads = AtomicInteger()
@@ -99,10 +103,11 @@ class AppStateSignUpReentryTest {
                             inbox = RelayListFfi(kind = 10_050uL, relays = listOf("wss://relay.example")),
                         )
                     "accountNip65Relays" -> listOf("wss://relay.example")
-                    "publishUserProfile" -> {
+                    "userProfile" -> null
+                    "publishUserProfileUsingAccountRelays" -> {
                         assertEquals("created", args!![0])
                         if (publications.incrementAndGet() == 1) error("Synthetic publication failure")
-                        Unit
+                        UiOtherFixtures.publishedProfile(args)
                     }
                     "listAccounts" -> listOf(created)
                     "attachmentDownloadPolicy" -> AttachmentDownloadPolicyFfi(true, 2_000uL, 300uL, 40uL)
@@ -147,18 +152,18 @@ class AppStateSignUpReentryTest {
                 )
             }
             waitFor { uploadEntered.count == 0L }
-            recreate(visible)
-            waitFor { app.phase == AppPhase.Ready }
-            assertSame(controller, app.profileSignUpForPresentation)
-            composeRule.onNodeWithTag("onboarding.sign_up.name").assertExists()
-            uploadRelease.countDown()
-            waitFor { controller.stage == SignUpStage.PublishFailed }
-            recreate(visible)
-            assertSame(controller, app.profileSignUpForPresentation)
-            composeRule.onNodeWithTag("onboarding.sign_up.action").assertExists()
-            composeRule.runOnIdle { controller.retry() }
-            waitFor { controller.stage == SignUpStage.Complete }
+            assertEquals(SignUpStage.Complete, controller.stage)
             assertNull(app.profileSignUpForPresentation)
+            waitFor { app.phase == AppPhase.Ready }
+            recreate(visible)
+            composeRule.onNodeWithTag("onboarding.sign_up.name").assertDoesNotExist()
+            assertNull(app.signUpProfileDelivery.notice(created.accountIdHex))
+            uploadRelease.countDown()
+            waitFor { app.signUpProfileDelivery.notice(created.accountIdHex) == SignUpProfileNotice.Retry }
+            recreate(visible)
+            composeRule.runOnIdle { app.signUpProfileDelivery.retry(created.accountIdHex) }
+            waitFor { publications.get() == 2 }
+            waitFor { app.signUpProfileDelivery.notice(created.accountIdHex) == null }
             assertEquals(1, creations.get())
             assertEquals(1, uploads.get())
             assertEquals(2, publications.get())
@@ -171,53 +176,99 @@ class AppStateSignUpReentryTest {
         }
     }
 
-    /** A teardown during the actual adapter's setup wait stops the form without a profile save or second account. */
-    @Test fun teardownDuringSetupWaitStopsTheFormWithoutPublishing() {
+    /** With relay setup held and no photo, the form ends for the new account and publishes nothing. */
+    @Test fun theFormEndsWhileRelaySetupIsHeld() {
         val f = SetupWaitFixture { AccountSetupReadinessFfi.PUBLISHING }
-        // A wait that ignored the teardown would expire into PublishFailed instead.
-        f.signUp.setupWaitTimeoutMillis = 1_000
         f.controller.submit(SignUpProfileDraft("Alice", "About"))
+        idleUntil { f.controller.stage == SignUpStage.Complete }
+        assertEquals(AppPhase.Ready, f.app.phase)
+        assertEquals("created", f.app.activeAccountRef)
         idleUntil { f.readinessReads.get() > 0 }
-        f.app.wipeInProgress = true
-        idleUntil { f.controller.stage == SignUpStage.OwnerChanged || f.controller.stage == SignUpStage.PublishFailed }
-        assertEquals(SignUpStage.OwnerChanged, f.controller.stage)
         assertEquals(1, f.creations.get())
         assertEquals(0, f.publications.get())
     }
 
-    /** A profile that differs from the one created with the account is published only once relay setup is ready. */
-    @Test fun changedProfileIsPublishedOnlyAfterSetupIsReady() {
+    /** Nothing is read or sent while an account is being wiped; the photo follows once that ended. */
+    @Test fun teardownDuringTheSetupWaitHoldsThePhotoBack() {
+        val ready = AtomicBoolean(false)
+        val f =
+            SetupWaitFixture {
+                if (ready.get()) AccountSetupReadinessFfi.NETWORK_READY else AccountSetupReadinessFfi.PUBLISHING
+            }
+        f.controller.submit(SignUpProfileDraft("Alice", "About", PHOTO))
+        idleUntil { f.readinessReads.get() > 0 }
+        f.app.wipeInProgress = true
+        ready.set(true)
+        letWorkersRun()
+        assertEquals(0, f.publications.get())
+        f.app.wipeInProgress = false
+        idleUntil { f.publications.get() == 1 }
+    }
+
+    /** A profile edit that is still being saved goes first, so the photo is added to it instead of replacing it. */
+    @Test fun thePhotoWaitsForAProfileEditBeingSaved() {
+        val ready = AtomicBoolean(false)
+        val f =
+            SetupWaitFixture {
+                if (ready.get()) AccountSetupReadinessFfi.NETWORK_READY else AccountSetupReadinessFfi.PUBLISHING
+            }
+        f.controller.submit(SignUpProfileDraft("Alice", "About", PHOTO))
+        idleUntil { f.readinessReads.get() > 0 }
+        val saved = CompletableDeferred<UserProfileMetadataFfi>()
+        val edit = ProfileEditDraft(displayName = "Alicia")
+        val intent = checkNotNull(f.app.profileSave.capture(f.app.profileSave.owner))
+        assertTrue(f.app.profileSave.submit(intent, ProfileEditDraft(), edit, edit.metadata()) { saved.await() })
+        ready.set(true)
+        letWorkersRun()
+        assertEquals(0, f.publications.get())
+        saved.complete(edit.metadata())
+        idleUntil { f.publications.get() == 1 }
+    }
+
+    /** An edit saved while the photo is being published waits for it, and then keeps the photo. */
+    @Test fun anEditSavedWhileThePhotoGoesOutKeepsThePhoto() {
+        val f = SetupWaitFixture { AccountSetupReadinessFfi.NETWORK_READY }
+        val release = CountDownLatch(1)
+        f.beforePublish = { release.await(5, TimeUnit.SECONDS) }
+        f.controller.submit(SignUpProfileDraft("Alice", "About", PHOTO))
+        try {
+            idleUntil { f.publications.get() == 1 }
+            val shown = ProfileEditDraft(displayName = "Alice", about = "About")
+            val edit = shown.copy(about = "Edited")
+            val intent = checkNotNull(f.app.profileSave.capture(f.app.profileSave.owner))
+            assertTrue(f.app.profileSave.submit(intent, shown, edit, edit.metadata(), publish = null))
+            letWorkersRun()
+            assertNull(f.editPublication)
+        } finally {
+            release.countDown()
+        }
+        idleUntil { f.editPublication != null }
+        assertEquals("Edited", f.editPublication?.about)
+        assertEquals("https://images.example/profile.jpg", f.editPublication?.picture)
+    }
+
+    /** A photo is published only once relay setup is ready, also when another account is active by then. */
+    @Test fun thePhotoIsPublishedForItsAccountOnlyAfterSetupIsReady() {
         // The readiness read runs on an IO thread, so the flag needs a visible write.
         val ready = AtomicBoolean(false)
         val f =
             SetupWaitFixture {
                 if (ready.get()) AccountSetupReadinessFfi.NETWORK_READY else AccountSetupReadinessFfi.PUBLISHING
             }
-        val photo = ImageUploadDraft(byteArrayOf(1, 2), "image/jpeg", null, null, null)
-        f.controller.submit(SignUpProfileDraft("Alice", "About", photo))
+        f.controller.submit(SignUpProfileDraft("Alice", "About", PHOTO))
         idleUntil { f.readinessReads.get() > 0 }
         assertEquals(0, f.publications.get())
+        WhiteNoiseAppState::class.java
+            .getDeclaredMethod("setActiveAccountRef", String::class.java)
+            .apply { isAccessible = true }
+            .invoke(f.app, "other")
         ready.set(true)
-        idleUntil { f.controller.stage == SignUpStage.Complete }
-        assertEquals(1, f.publications.get())
+        idleUntil { f.publications.get() == 1 }
+        assertEquals("created", f.publishedAccount)
     }
 
-    /** A teardown that lands while the final readiness read is suspended still blocks the profile save. */
-    @Test fun teardownDuringTheReadyReadBlocksTheProfileSave() {
-        lateinit var f: SetupWaitFixture
-        f =
-            SetupWaitFixture {
-                f.app.wipeInProgress = true
-                AccountSetupReadinessFfi.NETWORK_READY
-            }
-        f.controller.submit(SignUpProfileDraft("Alice", "About"))
-        idleUntil { f.controller.stage == SignUpStage.OwnerChanged }
-        assertEquals(1, f.creations.get())
-        assertEquals(0, f.publications.get())
-    }
-
-    /** After the actual adapter's setup wait expires, Retry restarts MDK setup through start() for the same account. */
-    @Test fun expiredSetupWaitRetryResumesThroughStart() {
+    /** After the setup wait expires, MDK's setup is restarted through start() without the user or a new account. */
+    @Test fun expiredSetupWaitRestartsSetupByItself() {
         lateinit var f: SetupWaitFixture
         // MDK's background attempts stopped; only start() resumes the journaled setup.
         f =
@@ -225,14 +276,10 @@ class AppStateSignUpReentryTest {
                 if (f.starts.get() == 0) AccountSetupReadinessFfi.PUBLISHING else AccountSetupReadinessFfi.NETWORK_READY
             }
         f.signUp.setupWaitTimeoutMillis = 1_000
-        f.controller.submit(SignUpProfileDraft("Alice", "About"))
-        idleUntil { f.controller.stage == SignUpStage.PublishFailed }
-        assertEquals(0, f.starts.get())
-        f.controller.retry()
-        idleUntil { f.controller.stage == SignUpStage.Complete }
+        f.controller.submit(SignUpProfileDraft("Alice", "About", PHOTO))
+        idleUntil { f.publications.get() == 1 }
         assertEquals(1, f.starts.get())
         assertEquals(1, f.creations.get())
-        assertEquals(0, f.publications.get())
     }
 
     /** Ordinary sign-up ends a prepared first-run entry, so a later sign-out returns to Welcome. */
@@ -326,7 +373,20 @@ class AppStateSignUpReentryTest {
     private fun settle() {
         repeat(SETTLE_ROUNDS) {
             composeRule.waitForIdle()
+            Snapshot.sendApplyNotifications()
             shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50))
+        }
+    }
+
+    /**
+     * Gives the main looper and the IO workers time for work that must not happen. [settle] would wait two seconds a
+     * round while a native call is held.
+     */
+    private fun letWorkersRun() {
+        repeat(SETTLE_ROUNDS) {
+            Snapshot.sendApplyNotifications()
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50))
+            Thread.sleep(10)
         }
     }
 
@@ -338,6 +398,17 @@ class AppStateSignUpReentryTest {
         val readinessReads = AtomicInteger()
         val starts = AtomicInteger()
         val publications = AtomicInteger()
+
+        @Volatile var publishedAccount: String? = null
+
+        /** Runs inside the native publication of the photo, before it counts as published. */
+        @Volatile var beforePublish: () -> Unit = {}
+
+        /** The profile native last accepted from sign-up, which reads then return. */
+        @Volatile var storedProfile: UserProfileMetadataFfi? = null
+
+        /** The profile Edit Profile last sent. */
+        @Volatile var editPublication: UserProfileMetadataFfi? = null
         val app: WhiteNoiseAppState
         val signUp: AppProfileSignUp
         val controller: SignUpController
@@ -361,7 +432,15 @@ class AppStateSignUpReentryTest {
                         "accountSetupReadiness" -> readinessReads.incrementAndGet().let { readiness() }
                         "start" -> starts.incrementAndGet().let { Unit }
                         "uploadProfileImage" -> "https://images.example/profile.jpg"
-                        "publishUserProfile" -> publications.incrementAndGet().let { Unit }
+                        "userProfile" -> storedProfile
+                        "publishUserProfileUsingAccountRelays" -> {
+                            publishedAccount = args!![0] as String
+                            publications.incrementAndGet()
+                            beforePublish()
+                            UiOtherFixtures.publishedProfile(args).also { storedProfile = it }
+                        }
+                        "publishUserProfile" ->
+                            UiOtherFixtures.publishedProfile(args!!).also { editPublication = it }
                         "accountRelayLists" ->
                             AccountRelayListsFfi(
                                 complete = true,
@@ -432,9 +511,13 @@ class AppStateSignUpReentryTest {
         composeRule.waitForIdle()
     }
 
-    /** Advances the paused main looper, so the wait's poll delays fire, while IO-side adapter work completes. */
+    /**
+     * Advances the paused main looper, so the wait's poll delays fire, while IO-side adapter work completes. It also
+     * announces state changes, which a composition does in the app but nothing does in a test without one.
+     */
     private fun idleUntil(condition: () -> Boolean) {
         composeRule.waitUntil(5_000) {
+            Snapshot.sendApplyNotifications()
             shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50))
             condition()
         }
@@ -450,3 +533,4 @@ class AppStateSignUpReentryTest {
 }
 
 private const val SETTLE_ROUNDS = 20
+private val PHOTO = ImageUploadDraft(byteArrayOf(1, 2), "image/jpeg", null, null, null)

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +39,11 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
@@ -92,21 +98,22 @@ internal fun PersonGroupsInCommonContent(
     removeLabel: ((PersonSharedGroupRow) -> String)? = null,
     onRemove: ((String) -> Unit)? = null,
     canRemove: (String) -> Boolean = { false },
-    busy: Boolean = false,
+    removingGroupId: String? = null,
     groupAnimation: @Composable (String) -> GroupAvatarAnimation? = { null },
     appState: WhiteNoiseAppState? = null,
 ) {
-    // The overflow offers the single destructive membership action, only where this person can be removed.
-    val menu: (@Composable (PersonSharedGroupRow) -> Unit)? =
+    val rowAction: (@Composable (PersonSharedGroupRow) -> Unit)? =
         if (onRemove != null && removeLabel != null) {
             { group ->
-                var expanded by remember(group.id) { mutableStateOf(false) }
                 val label = removeLabel(group)
-                if (canRemove(group.id)) {
+                if (removingGroupId == group.id) {
+                    SharedGroupRemovalProgress(group.id, label)
+                } else if (canRemove(group.id)) {
+                    var expanded by remember(group.id) { mutableStateOf(false) }
                     Box {
                         IconButton(
                             onClick = { expanded = true },
-                            enabled = !busy,
+                            enabled = removingGroupId == null,
                             modifier = Modifier.testTag("groups_in_common.menu.${group.id}"),
                         ) {
                             Icon(painterResource(R.drawable.ic_more_vert), contentDescription = emojiPlainText(label))
@@ -153,25 +160,63 @@ internal fun PersonGroupsInCommonContent(
             Modifier.fillMaxSize().testTag("groups_in_common.list"),
             contentPadding = PaddingValues(vertical = WhiteNoiseSpacing.Section),
         ) {
-            sharedGroupLinks(rows.isEmpty() && !unresolved, linkRows, onOpen, avatar, groupAnimation, canRemove, menu)
+            sharedGroupLinks(
+                rows.isEmpty() && !unresolved,
+                linkRows,
+                onOpen,
+                avatar,
+                groupAnimation,
+                { id -> id == removingGroupId || canRemove(id) },
+                rowAction,
+            )
             if (appState != null) {
                 items(chatRows, key = { "chat:${it.id}" }) { group ->
-                    SharedGroupChatRow(appState, group, checkNotNull(group.chat), onOpen, menu)
+                    SharedGroupChatRow(appState, group, checkNotNull(group.chat), onOpen, rowAction)
                 }
             }
             if (unresolved) {
-                item("unresolved") {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            stringResource(R.string.person_group_memberships_unavailable),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        TextButton(onRetry, Modifier.testTag("groups_in_common.retry")) {
-                            Text(stringResource(R.string.retry))
-                        }
-                    }
-                }
+                item("unresolved") { SharedGroupsRetryNotice(onRetry) }
             }
+        }
+    }
+}
+
+/** Shows the selected group's progress in its usual action slot. */
+@Composable
+@Suppress("FunctionNaming")
+private fun SharedGroupRemovalProgress(
+    groupId: String,
+    label: String,
+) {
+    val inProgress = stringResource(R.string.button_in_progress)
+    val actionDescription = emojiPlainText(label)
+    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(
+            modifier =
+                Modifier
+                    .size(WhiteNoiseSizes.ProgressInline)
+                    .testTag("groups_in_common.removing.$groupId")
+                    .semantics {
+                        contentDescription = actionDescription
+                        stateDescription = inProgress
+                        liveRegion = LiveRegionMode.Polite
+                    },
+            strokeWidth = WhiteNoiseSizes.ProgressInlineStroke,
+        )
+    }
+}
+
+/** Offers a retry below the confirmed groups when some membership reads did not finish. */
+@Composable
+@Suppress("FunctionNaming")
+private fun SharedGroupsRetryNotice(onRetry: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            stringResource(R.string.person_group_memberships_unavailable),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(onRetry, Modifier.testTag("groups_in_common.retry")) {
+            Text(stringResource(R.string.retry))
         }
     }
 }
@@ -229,7 +274,7 @@ private fun SharedGroupChatRow(
     group: PersonSharedGroupRow,
     chat: ChatListItem,
     onOpen: (String) -> Unit,
-    menu: (@Composable (PersonSharedGroupRow) -> Unit)?,
+    rowAction: (@Composable (PersonSharedGroupRow) -> Unit)?,
 ) {
     // The row and its overflow share one surface, so the menu sits inside the row instead of beside it.
     Row(
@@ -250,7 +295,7 @@ private fun SharedGroupChatRow(
             modifier = Modifier.weight(1f).withoutChatRowInset(),
             rowTestTag = "groups_in_common.group.${group.id}",
         )
-        menu?.invoke(group)
+        rowAction?.invoke(group)
     }
 }
 
@@ -262,8 +307,8 @@ private fun LazyListScope.sharedGroupLinks(
     onOpen: (String) -> Unit,
     avatar: @Composable (String) -> ImageBitmap?,
     groupAnimation: @Composable (String) -> GroupAvatarAnimation?,
-    canRemove: (String) -> Boolean,
-    menu: (@Composable (PersonSharedGroupRow) -> Unit)?,
+    hasRowAction: (String) -> Boolean,
+    rowAction: (@Composable (PersonSharedGroupRow) -> Unit)?,
 ) {
     if (linkRows.isEmpty() && !empty) return
     item("groups") {
@@ -296,7 +341,7 @@ private fun LazyListScope.sharedGroupLinks(
                             )
                         },
                         trailing =
-                            menu?.takeIf { canRemove(group.id) }?.let { { it(group) } },
+                            rowAction?.takeIf { hasRowAction(group.id) }?.let { { it(group) } },
                     )
                 }
             }

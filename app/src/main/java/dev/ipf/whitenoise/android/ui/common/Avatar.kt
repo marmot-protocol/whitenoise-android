@@ -145,7 +145,6 @@ private fun avatarAnimationKey(
 
 /** The clipped picture or monogram; [Avatar] decides which pixels and who they show. */
 @Composable
-@Suppress("FunctionNaming", "LongParameterList")
 private fun AvatarCircle(
     title: String,
     size: Dp,
@@ -175,7 +174,6 @@ private fun AvatarCircle(
 
 /** Fits initials to the fixed-dp circle, including when the system font is enlarged. */
 @Composable
-@Suppress("FunctionNaming")
 private fun AvatarMonogram(
     title: String,
     size: Dp,
@@ -205,7 +203,6 @@ private fun AvatarMonogram(
  * picked like a Unicode emoji and drawn as artwork; a blank title shows [blank] when one is given.
  */
 @Composable
-@Suppress("FunctionNaming")
 internal fun IdentityMonogram(
     title: String,
     style: TextStyle,
@@ -227,7 +224,6 @@ internal fun IdentityMonogram(
  * a single-use worker by omission.
  */
 @Composable
-@Suppress("FunctionNaming", "LongParameterList")
 internal fun PersonAvatar(
     title: String,
     seed: String,
@@ -249,7 +245,6 @@ internal fun PersonAvatar(
 
 /** Keeps group admission and person-picture intent separate while sharing the avatar's pixels. */
 @Composable
-@Suppress("FunctionNaming")
 private fun AvatarAnimationLayers(
     animatedKey: String?,
     image: ImageBitmap,

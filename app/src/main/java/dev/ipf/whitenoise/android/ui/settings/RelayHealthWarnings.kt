@@ -4,12 +4,17 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import dev.ipf.marmotkit.AccountRelayHealthFfi
 import dev.ipf.marmotkit.AccountRelayWarningFfi
@@ -19,6 +24,7 @@ import dev.ipf.marmotkit.RelayWarningSeverityFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
+import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /** A warning's title and its detail, which names the relays it is about when the kind has any. */
@@ -42,6 +48,50 @@ private fun RelayWarningKindFfi.copy(): RelayWarningCopy =
         RelayWarningKindFfi.SINGLE_INBOX_RELAY ->
             RelayWarningCopy(R.string.relay_health_single_title, R.string.relay_health_single_detail, true)
     }
+
+/** The most severe confirmed warning, kept visible during a recheck that may end without a new event. */
+@StringRes
+internal fun AccountRelayHealthFfi.inboxWarningTitleRes(): Int? =
+    (
+        warnings.firstOrNull { it.severity == RelayWarningSeverityFfi.CRITICAL }
+            ?: warnings.firstOrNull { it.severity == RelayWarningSeverityFfi.WARNING }
+    )?.kind
+        ?.copy()
+        ?.titleRes
+
+/**
+ * Opens relay settings. A current inbox warning adds only a warning triangle before the chevron, named by
+ * [relayWarning] for screen readers; the Relays screen shows the warning itself and its repair.
+ */
+internal fun SettingsGroupScope.accountRelaysRow(
+    relayWarning: String?,
+    onOpenRelays: () -> Unit,
+) {
+    row("relays") { context ->
+        SettingsLink(
+            context = context,
+            title = stringResource(R.string.relays),
+            routeKey = SettingsDetail.Relays,
+            explanation = stringResource(R.string.explanation_settings_relays),
+            onClick = onOpenRelays,
+            leading = { SettingsLeadingIcon(R.drawable.ic_settings_cell_tower) },
+            trailing =
+                relayWarning?.let { warning ->
+                    {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                painterResource(R.drawable.ic_warning),
+                                warning,
+                                Modifier.testTag("settings.relays.warning"),
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                            Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null)
+                        }
+                    }
+                },
+        )
+    }
+}
 
 /**
  * The one repair a warning offers. MDK lists its repairs in order and, when it lists both, asks for one list edit,

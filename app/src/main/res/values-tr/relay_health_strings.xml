@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="chats_inbox_relay_warning">Davetleri kaçırabilirsiniz</string>
+    <string name="chats_inbox_relay_warning_detail">Gelen kutunuzda kullanılabilir röle yok.</string>
+    <string name="chats_relay_list_changed">Röle listeniz değişti</string>
+    <string name="chats_relay_list_changed_detail">Hangi rölelerin eklendiğini veya kaldırıldığını inceleyin.</string>
+    <string name="chats_changed_inbox_relay_warning_detail">Gelen kutunuzda kullanılabilir röle olmadığı için davetleri kaçırabilirsiniz.</string>
+    <string name="relay_review_action">Röleleri incele</string>
+    <string name="relay_review_inbox_changes">Gelen kutusu rölelerindeki değişiklikler</string>
+    <string name="relay_review_profile_changes">Profil rölelerindeki değişiklikler</string>
+    <string name="relay_review_added">Eklenenler: %1$s</string>
+    <string name="relay_review_removed">Kaldırılanlar: %1$s</string>
     <string name="relay_health_connected">Bağlı</string>
     <string name="relay_health_connecting">Bağlanıyor…</string>
     <string name="relay_health_offline">Çevrimdışı</string>
@@ -47,4 +57,8 @@
     <string name="relay_health_previous_result">Önceki sonuç: %1$s</string>
     <string name="explanation_relays_health_connection">Bu cihazın şu anda röleye bağlı olup olmadığı. Cihaz reddettiği bir röleye hiç bağlanmaz; nedeni açıklanır.</string>
     <string name="explanation_relays_health_delivery">Rölenin son gelen kutusu denetiminde davetlerini teslim edip etmediği, neden etmediği ve ne zaman. Bağlı bir röle yine de onları reddedebilir.</string>
+    <string name="relay_inbox_suggestion_title">White Noise röleleri gelen kutunda yok</string>
+    <string name="relay_inbox_suggestion_detail">Eklemek, davetlere sana ulaşmak için bir yol daha açar. Diğer gelen kutusu rölelerin kalır.</string>
+    <string name="relay_add_suggested">%1$s ekle</string>
+    <string name="relay_add_both_whitenoise">İki White Noise rölesini de ekle</string>
 </resources>

@@ -6,7 +6,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -272,14 +271,13 @@ private val INLINE_CONNECTIVITY_MIN_LABELED_WIDTH = 56.dp
 private val INLINE_CONNECTIVITY_ICON_GAP = 6.dp
 
 /**
- * All transient connectivity states render in one stable slot beside the
- * active account avatar; steady-state connected renders nothing.
+ * Transient connectivity states share the center title slot in the Chats top bar.
+ * Steady-state connected renders nothing.
  * When narrow widths leave too little room for readable text (for example three
  * quick-switch avatars at 200% font scale), the indicator collapses cleanly to
  * its glyph while keeping the full accessible label.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Suppress("FunctionNaming")
 @Composable
 internal fun ChatListInlineConnectivityIndicator(
     state: ConnectivityBannerState,
@@ -300,7 +298,7 @@ internal fun ChatListInlineConnectivityIndicator(
         if (renderedState == ConnectivityBannerState.Hidden) return@AnimatedVisibility
         val label = connectivityIndicatorLabelRes(renderedState)?.let { stringResource(it) }.orEmpty()
         val labelColor = connectivityIndicatorLabelColor(renderedState)
-        BoxWithConstraints(modifier = Modifier.padding(end = 8.dp)) {
+        BoxWithConstraints {
             val showLabel = maxWidth >= INLINE_CONNECTIVITY_MIN_LABELED_WIDTH
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -351,7 +349,6 @@ private fun connectivityIndicatorLabelColor(state: ConnectivityBannerState) =
 
 /** Renders the icon or expressive loading glyph for a visible connectivity state. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Suppress("FunctionNaming")
 @Composable
 private fun ConnectivityIndicatorGlyph(state: ConnectivityBannerState) {
     when (state) {

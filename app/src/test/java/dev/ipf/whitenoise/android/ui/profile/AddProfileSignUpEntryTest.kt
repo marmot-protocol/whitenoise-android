@@ -5,10 +5,8 @@ import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -22,7 +20,6 @@ import dev.ipf.marmotkit.IdentityCreationResultFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.RelayListFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
-import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AccountSwitchLocalSnapshot
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AppPhase
@@ -30,7 +27,10 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.PendingForwardRequest
 import dev.ipf.whitenoise.android.state.PendingForwardRequestStore
 import dev.ipf.whitenoise.android.state.SerializedPendingForwardRequestStore
+import dev.ipf.whitenoise.android.state.SignUpProfileNotice
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.signUpProfileDelivery
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.WhiteNoiseApp
 import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
 import dev.ipf.whitenoise.android.ui.onboarding.SignUpController
@@ -96,8 +96,8 @@ class AddProfileSignUpEntryTest {
         assertEquals(listOf(alice, carol), app.accounts)
     }
 
-    /** A real form double-submit creates once; publication retry retains Bob and Alice without another creation. */
-    @Test fun acceptedExistingAccountFormRetriesOnlyFailedPublication() {
+    /** A real form double-submit creates once and opens Bob; changed text follows, and its retry makes no account. */
+    @Test fun acceptedExistingAccountFormEndsAndRetriesOnlyThePublication() {
         failPublishOnce = true
         val app = app()
         show(app)
@@ -115,35 +115,18 @@ class AddProfileSignUpEntryTest {
             click()
             click()
         }
-        waitFor { controller.stage == SignUpStage.PublishFailed }
-        assertSame(controller, app.profileSignUpForPresentation)
-        assertEquals("bob", app.activeAccountRef)
-        assertEquals(setOf("alice", "carol", "bob"), app.accounts.map { it.label }.toSet())
-        assertEquals(1, creates.get())
-        composeRule.runOnIdle { allowValidatedInternet(app) }
-        val retry = composeRule.onNodeWithTag("onboarding.sign_up.action")
-        val retryBounds = retry.getUnclippedBoundsInRoot()
-        val feedbackBounds =
-            composeRule
-                .onNodeWithText(
-                    context.getString(R.string.toast_couldnt_publish_profile),
-                    substring = true,
-                    useUnmergedTree = true,
-                ).getUnclippedBoundsInRoot()
-        assertTrue(
-            "Publication feedback $feedbackBounds must clear Retry $retryBounds",
-            feedbackBounds.bottom <= retryBounds.top,
-        )
-        // Keep the actual pointer click: invoking SemanticsActions.OnClick would conceal an overlapping snackbar.
-        retry.performClick()
         waitFor { controller.stage == SignUpStage.Complete }
+        assertNull(app.profileSignUpForPresentation)
+        assertEquals("bob", app.activeAccountRef)
+        assertEquals(AppPhase.Ready, app.phase)
+        assertEquals(setOf("alice", "carol", "bob"), app.accounts.map { it.label }.toSet())
+        waitFor { app.signUpProfileDelivery.notice(bob.accountIdHex) == SignUpProfileNotice.Retry }
+        composeRule.runOnIdle { app.signUpProfileDelivery.retry(bob.accountIdHex) }
+        waitFor { publishes.get() == 2 }
         assertEquals(1, creates.get())
-        assertEquals(2, publishes.get())
         assertEquals("bob", publishedAccount)
         assertEquals("Bob", published?.name)
         assertEquals("Local about", published?.about)
-        assertEquals(AppPhase.Ready, app.phase)
-        assertNull(app.profileSignUpForPresentation)
     }
 
     /** A callback captured for Alice cannot adopt a different live account before its first native entry. */
@@ -176,25 +159,7 @@ class AddProfileSignUpEntryTest {
         assertEquals("carol", app.activeAccountRef)
         assertEquals(0, publishes.get())
         assertFalse(controller.canPresent())
-        controller.retry()
         assertEquals(1, creates.get())
-    }
-
-    /** Retry checks the accepted account again and cannot publish after another account becomes active. */
-    @Test fun accountChangeAfterAcceptanceRevokesFailedStageRetry() {
-        failPublishOnce = true
-        val app = app()
-        app.beginProfileSignUp()
-        val controller = checkNotNull(app.pendingProfileSignUp)
-        controller.submit(SignUpProfileDraft("Bob", ""))
-        waitFor { controller.stage == SignUpStage.PublishFailed }
-        changeActiveAccount(app, "alice")
-        controller.retry()
-        assertEquals(SignUpStage.OwnerChanged, controller.stage)
-        assertEquals("alice", app.activeAccountRef)
-        assertEquals(1, creates.get())
-        assertEquals(1, publishes.get())
-        assertEquals(bob, controller.acceptedIdentity)
     }
 
     /** A failed unaccepted creation may retry explicitly, while a rapid duplicate never queues another create. */
@@ -338,6 +303,17 @@ class AddProfileSignUpEntryTest {
         }
     }
 
+    /** Relay lists that need no further setup. */
+    private fun completeRelayLists() =
+        AccountRelayListsFfi(
+            complete = true,
+            missing = emptyList(),
+            defaultRelays = listOf("wss://relay.example"),
+            bootstrapRelays = emptyList(),
+            nip65 = RelayListFfi(10_002uL, listOf("wss://relay.example")),
+            inbox = RelayListFfi(10_050uL, listOf("wss://relay.example")),
+        )
+
     /** Native fixture returns receipts without mutating app state or manufacturing route completion. */
     @Suppress("CyclomaticComplexMethod") // Explicit native dispatch keeps unsupported calls fail-closed.
     private fun app(): WhiteNoiseAppState {
@@ -361,21 +337,14 @@ class AddProfileSignUpEntryTest {
                         )
                     }
                     "accountSetupReadiness" -> AccountSetupReadinessFfi.NETWORK_READY
-                    "accountRelayLists" ->
-                        AccountRelayListsFfi(
-                            complete = true,
-                            missing = emptyList(),
-                            defaultRelays = listOf("wss://relay.example"),
-                            bootstrapRelays = emptyList(),
-                            nip65 = RelayListFfi(10_002uL, listOf("wss://relay.example")),
-                            inbox = RelayListFfi(10_050uL, listOf("wss://relay.example")),
-                        )
+                    "accountRelayLists" -> completeRelayLists()
                     "accountNip65Relays" -> listOf("wss://relay.example")
-                    "publishUserProfile" -> {
+                    "userProfile" -> null
+                    "publishUserProfileUsingAccountRelays" -> {
                         publishedAccount = args!![0] as String
-                        published = args[1] as UserProfileMetadataFfi
+                        val metadata = UiOtherFixtures.publishedProfile(args).also { published = it }
                         if (publishes.incrementAndGet() == 1 && failPublishOnce) error("Controlled publish failure")
-                        Unit
+                        metadata
                     }
                     "listAccounts" ->
                         if (creates.get() > 0 && !failCreate) listOf(alice, carol, bob) else listOf(alice, carol)

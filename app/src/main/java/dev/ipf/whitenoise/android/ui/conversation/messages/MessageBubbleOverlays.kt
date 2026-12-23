@@ -5,6 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.NonRestartableComposable
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.media.MediaReferenceSupport
 import dev.ipf.whitenoise.android.media.attachmentLabel
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -13,13 +14,20 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.authoritativeEditHistory
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.dismissReports
+import dev.ipf.whitenoise.android.state.localForwardSlots
+import dev.ipf.whitenoise.android.state.nativeOnlyForwardSlots
+import dev.ipf.whitenoise.android.state.nativeSourceMessageIdsByMessage
+import dev.ipf.whitenoise.android.state.ownsForwardProbe
 import dev.ipf.whitenoise.android.state.reportsFor
 import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
 import dev.ipf.whitenoise.android.state.teamReportingAvailable
+import dev.ipf.whitenoise.android.ui.ComposerEmojiLibrary
 import dev.ipf.whitenoise.android.ui.common.allowedAvatarSource
-import dev.ipf.whitenoise.android.ui.conversation.composer.EmojiPickerPurpose
 import dev.ipf.whitenoise.android.ui.conversation.composer.EmojiPickerSheet
-import dev.ipf.whitenoise.android.ui.conversation.reactions.ConfigureReactionsSheet
+import dev.ipf.whitenoise.android.ui.conversation.probeBatchSlotsWithRetry
+import dev.ipf.whitenoise.android.ui.rememberConversationEmojiPicker
+import dev.ipf.whitenoise.android.ui.rememberInstalledEmojiPicker
+import dev.ipf.whitenoise.android.ui.settings.ChatQuickReactionEditor
 
 /**
  * The bubble's action menu, then the sheets and dialogs its actions open. Non-restartable, as are the two parts,
@@ -81,55 +89,9 @@ private fun MessageBubbleSheets(
     val deleted = actionInputs.deleted
     val actionsReadOnly = actionInputs.actionsReadOnly
     val mine = inputs.mine
-    val quickReactionEmojis = inputs.quickReactionEmojis
     val openForwardPayload = inputs.openForwardPayload
-    if (surfaces.emojiPickerOpen && !deleted && !actionsReadOnly) {
-        val pickingSlot = surfaces.configureReactionSlot
-        dev.ipf.whitenoise.android.ui.ComposerEmojiLibrary(
-            dev.ipf.whitenoise.android.ui
-                .rememberInstalledEmojiPicker(appState),
-            dev.ipf.whitenoise.android.ui
-                .rememberConversationEmojiPicker(controller),
-        ) {
-            EmojiPickerSheet(
-                purpose =
-                    if (pickingSlot == null) {
-                        EmojiPickerPurpose.USE
-                    } else {
-                        EmojiPickerPurpose.CONFIGURE_QUICK_REACTION
-                    },
-                recentEmojis = inputs.recentEmojis,
-                onEmojiUsed = inputs.onEmojiUsed,
-                onDismissRequest = {
-                    surfaces.emojiPickerOpen = false
-                    surfaces.configureReactionSlot = null
-                },
-                onEmojiPicked = { emoji ->
-                    surfaces.emojiPickerOpen = false
-                    if (pickingSlot == null) {
-                        messageActions.reactWithEmoji(emoji)
-                    } else {
-                        surfaces.pickConfigureReaction(pickingSlot, emoji)
-                        surfaces.configureReactionSlot = null
-                        surfaces.customizeReactionsOpen = true
-                    }
-                },
-                onConfigure =
-                    if (pickingSlot != null) {
-                        null
-                    } else {
-                        {
-                            surfaces.configureReactionsDraft = quickReactionEmojis
-                            surfaces.doubleTapReactionDraft = appState.swipePreferences.state.doubleTapReaction
-                            surfaces.emojiPickerOpen = false
-                            surfaces.customizeReactionsOpen = true
-                        }
-                    },
-            )
-        }
-    }
-    if (surfaces.customizeReactionsOpen && !deleted) {
-        ReactionConfiguration(appState, surfaces, inputs)
+    if (!deleted && !actionsReadOnly) {
+        MessageBubbleReactionSheets(controller, appState, surfaces, messageActions, inputs)
     }
     val editState = inputs.editState
     if (surfaces.editHistoryOpen && !deleted && editState != null) {
@@ -150,18 +112,13 @@ private fun MessageBubbleSheets(
         MessageBubbleInfoHost(controller, appState, surfaces, actionInputs, inputs)
     }
     if (inputs.forwardPickerVisible && openForwardPayload != null) {
-        ForwardMessageSheet(
-            origin = surfaces.forwardOrigin,
+        MessageBubbleForwardSheetHost(
+            controller = controller,
             appState = appState,
-            payloads = listOf(openForwardPayload),
-            sourceAccountRef = controller.boundAccountRef,
-            originGroupIdHex = record.groupIdHex,
-            sourceActionsRestricted = { controller.restrictsLocalMessageActions },
-            onDismiss = {
-                surfaces.forwardSheetOpen = false
-                surfaces.forwardSnapshot = null
-                actionInputs.onActionMenuOpenChange(false)
-            },
+            surfaces = surfaces,
+            actionInputs = actionInputs,
+            inputs = inputs,
+            openForwardPayload = openForwardPayload,
         )
     }
     if (surfaces.deleteDialogOpen) {
@@ -173,6 +130,73 @@ private fun MessageBubbleSheets(
             actions = messageActions,
         )
     }
+}
+
+/** Forward sheet host for one bubble, preserving request persistence and confirmation gating. */
+@Composable
+@Suppress("FunctionNaming", "LongParameterList")
+private fun MessageBubbleForwardSheetHost(
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+    surfaces: MessageBubbleSurfaceState,
+    actionInputs: MessageBubbleActions.Inputs,
+    inputs: MessageBubbleOverlayInputs,
+    openForwardPayload: dev.ipf.whitenoise.android.core.ForwardMessagePayload,
+) {
+    val onActionMenuOpenChange = actionInputs.onActionMenuOpenChange
+    val payloads = listOf(openForwardPayload)
+    val verifySubmit: (suspend () -> Boolean)? =
+        if (payloadsNeedNativeSubmitVerification(payloads, controller)) {
+            {
+                val mediaPayload = openForwardPayload as? ForwardMessagePayload.Media
+                val slots = mediaPayload?.localForwardSlots().orEmpty()
+                val nativeOnly = mediaPayload?.nativeOnlyForwardSlots().orEmpty()
+                val missing =
+                    slots.filter { slot ->
+                        slot in nativeOnly || !controller.hasCachedAttachment(slot.messageIdHex, slot.attachmentIndex)
+                    }
+                if (missing.isEmpty()) {
+                    true
+                } else {
+                    val account = controller.boundAccountRef
+                    val generation = appState.runtimeGeneration
+                    val groupIdHex = controller.group.groupIdHex
+                    val revision = appState.mediaCacheRevision.value
+                    val sameContext = {
+                        account != null &&
+                            controller.ownsForwardProbe(account, generation, groupIdHex) &&
+                            appState.mediaCacheRevision.value == revision
+                    }
+                    val sourceIds = listOfNotNull(mediaPayload).nativeSourceMessageIdsByMessage()
+                    val outcome = probeBatchSlotsWithRetry(controller, missing, nativeOnly, sourceIds, sameContext)
+                    val available = sameContext() && outcome.authoritative && outcome.available.containsAll(missing)
+                    if (!available && outcome.authoritative && sameContext()) {
+                        retireInvalidBubbleForward(appState, surfaces, onActionMenuOpenChange)
+                    }
+                    available
+                }
+            }
+        } else {
+            null
+        }
+    ForwardMessageSheet(
+        origin = surfaces.forwardOrigin,
+        appState = appState,
+        payloads = payloads,
+        sourceAccountRef = controller.boundAccountRef,
+        originGroupIdHex = actionInputs.item.record.groupIdHex,
+        newRequestId = surfaces.forwardRequestId,
+        confirmEnabled = inputs.forwardConfirmEnabled,
+        canSubmit = inputs.canConfirmForward,
+        verifySubmit = verifySubmit,
+        sourceActionsRestricted = { controller.restrictsLocalMessageActions },
+        onDismiss = {
+            surfaces.forwardRequestId = null
+            surfaces.forwardSheetOpen = false
+            surfaces.forwardSnapshot = null
+            onActionMenuOpenChange(false)
+        },
+    )
 }
 
 /** Message details sheet for a bubble, loading reports and enforcing live sender avatar eligibility. */
@@ -244,31 +268,34 @@ internal fun messageDetailsAttachmentLabels(record: AppMessageRecordFfi): List<S
         .parseAllImetaTags(record.tags, record.sourceEpoch ?: 0uL)
         .map { it.attachmentLabel.ifBlank { it.mediaType } }
 
-/** Keeps the shortcut in the slot picker draft until Done applies both choices. */
+/** Sends a reaction from the ordinary picker, or opens the current chat's shortcut editor. */
 @Composable
 @Suppress("FunctionNaming")
-private fun ReactionConfiguration(
+private fun MessageBubbleReactionSheets(
+    controller: ConversationController,
     appState: WhiteNoiseAppState,
     surfaces: MessageBubbleSurfaceState,
+    messageActions: MessageBubbleActions,
     inputs: MessageBubbleOverlayInputs,
 ) {
-    val onQuickReactionsSave = inputs.onQuickReactionsSave
-    ConfigureReactionsSheet(
-        current = surfaces.configureReactionsDraft,
-        doubleTapReaction = surfaces.doubleTapReactionDraft,
-        onDoubleTapChange = { surfaces.doubleTapReactionDraft = it },
-        onDismiss = { surfaces.customizeReactionsOpen = false },
-        onApply = { choices ->
-            val reaction = surfaces.doubleTapReactionDraft?.takeIf { it in choices }
-            appState.swipePreferences.setDoubleTapReaction(reaction)
-            onQuickReactionsSave(choices)
-            surfaces.customizeReactionsOpen = false
-        },
-        onPickSlot = { index, draft ->
-            surfaces.configureReactionsDraft = draft
-            surfaces.configureReactionSlot = index
-            surfaces.customizeReactionsOpen = false
-            surfaces.emojiPickerOpen = true
-        },
-    )
+    if (surfaces.emojiPickerOpen) {
+        ComposerEmojiLibrary(rememberInstalledEmojiPicker(appState), rememberConversationEmojiPicker(controller)) {
+            EmojiPickerSheet(
+                recentEmojis = inputs.recentEmojis,
+                onEmojiUsed = inputs.onEmojiUsed,
+                onDismissRequest = { surfaces.emojiPickerOpen = false },
+                onEmojiPicked = { emoji ->
+                    surfaces.emojiPickerOpen = false
+                    messageActions.reactWithEmoji(emoji)
+                },
+                onConfigure = {
+                    surfaces.emojiPickerOpen = false
+                    surfaces.customizeReactionsOpen = true
+                },
+            )
+        }
+    }
+    if (surfaces.customizeReactionsOpen) {
+        ChatQuickReactionEditor(appState, controller) { surfaces.customizeReactionsOpen = false }
+    }
 }

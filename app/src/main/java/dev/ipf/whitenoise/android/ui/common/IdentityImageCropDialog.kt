@@ -96,7 +96,6 @@ private object IdentityImageCropDefaults {
  * result square without asking anyone to match corners. Only the selected region is drawn, so this
  * preview is the published image rather than an approximation of it.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun IdentityImageCropDialog(
     preview: ImageBitmap,
@@ -155,7 +154,6 @@ internal fun IdentityImageCropDialog(
  * with a result, not a form being submitted, and the app bar is where its flows put that.
  */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("FunctionNaming")
 @Composable
 private fun IdentityImageCropTopBar(
     onDismiss: () -> Unit,
@@ -177,7 +175,6 @@ private fun IdentityImageCropTopBar(
 }
 
 /** The masked square that shows exactly the pixels the crop selects. */
-@Suppress("FunctionNaming")
 @Composable
 private fun IdentityImageCropCanvas(
     preview: ImageBitmap,
@@ -242,7 +239,6 @@ private fun IdentityImageCropCanvas(
 }
 
 /** Turning sits under the picture, the only control the canvas itself needs. */
-@Suppress("FunctionNaming")
 @Composable
 private fun IdentityImageCropActions(onRotate: () -> Unit) {
     Row(
@@ -305,7 +301,6 @@ internal fun fullScreenRowsVisible(
  * so each screen keeps the loading, failure and cancellation handling it already had around its own
  * upload. A picture that cannot be read dismisses straight away and leaves that handling to run.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun IdentityImageCropFlow(
     uri: Uri?,

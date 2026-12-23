@@ -186,11 +186,10 @@ class ConversationTimelinePagingTest {
             val subscription = subscriptionWith(olderPage(), olderPage())
             withController(subscription) { controller ->
                 settle()
-                var checks = 0
                 val reached =
                     controller.loadSearchResultMessageAvailable(
                         ConversationSearchMatch(messageIdHex = TARGET_ID, timelineAt = 10uL),
-                    ) { checks++ == 0 }
+                    ) { subscription.backwardsCallCount == 0 }
                 assertFalse(reached)
                 assertEquals(1, subscription.backwardsCallCount)
             }
@@ -476,7 +475,7 @@ class ConversationTimelinePagingTest {
                     ConversationPageLoad.NOT_READY,
                     controller.loadOlderPageInternal(origin = ConversationPagingOrigin.AUTOMATIC),
                 )
-                controller.onOlderPagingGestureStarted()
+                controller.onPagingGestureStarted()
                 controller.loadOlderPageInternal(origin = ConversationPagingOrigin.AUTOMATIC)
                 assertEquals(1, subscription.backwardsCallCount)
                 assertEquals(before, controller.timeline.map { it.id })
@@ -501,7 +500,7 @@ class ConversationTimelinePagingTest {
             withController(subscription) { controller ->
                 controller.loadOlderPageInternal(origin = ConversationPagingOrigin.AUTOMATIC)
                 assertTrue(controller.automaticOlderPagingBlocked)
-                controller.onOlderPagingGestureStarted()
+                controller.onPagingGestureStarted()
                 assertEquals(
                     ConversationPageLoad.ADVANCED,
                     controller.loadOlderPageInternal(origin = ConversationPagingOrigin.AUTOMATIC),

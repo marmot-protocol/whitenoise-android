@@ -11,7 +11,6 @@ import dev.ipf.whitenoise.android.state.markPagingEvent
 import dev.ipf.whitenoise.android.state.parkFollowingWindowAt
 import dev.ipf.whitenoise.android.state.returnParkedWindowToLatest
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 
 /**
@@ -54,27 +53,28 @@ internal suspend fun collectNewerPagingRequests(
     scrollCoordinator: ConversationScrollCoordinator,
 ) {
     val pagingRows = ConversationPagingRows(controller)
-    snapshotFlow {
-        val anchored = seededTailState.initialTimelineAnchored.value
-        newestEdgeRequest(timelineViewport, controller, anchored, scrollCoordinator, pagingRows)
-    }.distinctUntilChanged()
-        .collect { request ->
-            when (request) {
-                NewestEdgeRequest.NewerPage -> controller.loadNewerTimelinePage(ConversationPagingOrigin.AUTOMATIC)
-                // Both wait for the window's lock, so each asks again under it whether the reader still wants it.
-                is NewestEdgeRequest.ReturnToLatest ->
-                    controller.returnParkedWindowToLatest(request.revision) {
-                        newestMessageOnScreen(timelineViewport, controller, pagingRows)
-                    }
-                // Parks at the row it was asked for, and only if that is still the reader's newest row under the lock.
-                is NewestEdgeRequest.Park ->
-                    controller.parkFollowingWindowAt(request.target, request.revision) {
-                        settledInHistory(scrollCoordinator, timelineViewport) &&
-                            parkTarget(timelineViewport, controller) == request.target
-                    }
-                NewestEdgeRequest.None -> Unit
-            }
+    collectNewestEdgeRequests(
+        readDemand = {
+            val anchored = seededTailState.initialTimelineAnchored.value
+            newestEdgeRequest(timelineViewport, controller, anchored, scrollCoordinator, pagingRows)
+        },
+    ) { request ->
+        when (request) {
+            is NewestEdgeRequest.NewerPage -> controller.loadNewerTimelinePage(ConversationPagingOrigin.AUTOMATIC)
+            // Both wait for the window's lock, so each asks again under it whether the reader still wants it.
+            is NewestEdgeRequest.ReturnToLatest ->
+                controller.returnParkedWindowToLatest(request.revision) {
+                    newestMessageOnScreen(timelineViewport, controller, pagingRows)
+                }
+            // Parks at the row it was asked for, and only if that is still the reader's newest row under the lock.
+            is NewestEdgeRequest.Park ->
+                controller.parkFollowingWindowAt(request.target, request.revision) {
+                    settledInHistory(scrollCoordinator, timelineViewport) &&
+                        parkTarget(timelineViewport, controller) == request.target
+                }
+            NewestEdgeRequest.None -> Unit
         }
+    }
 }
 
 /**
@@ -105,12 +105,15 @@ internal suspend fun collectOlderPagingRequests(
                 timelineSize = liveRenderedSize,
                 trailingRowCount = controller.conversationTrailingRowCount(liveRenderedSize, pendingAttachmentCount),
             )
+        val automaticPaused =
+            scrollCoordinator?.pausesAutomaticPaging == true ||
+                controller.automaticPaging.pausedForExplicitNavigation
         ConversationOlderPagingDemand(
             anchorMessageId = conversationAnchorMessageId(oldestVisible?.key),
             oldestLoadedMessageId = controller.timeline.firstOrNull { !MessageProjector.isEdit(it.record) }?.id,
             prefetch =
                 liveRenderedSize > 0 &&
-                    scrollCoordinator?.isJumpingToNewest != true &&
+                    !automaticPaused &&
                     shouldPrefetchOlder(
                         anchored = seededTailState.initialTimelineAnchored.value,
                         hasMoreBefore = controller.hasMoreBefore,

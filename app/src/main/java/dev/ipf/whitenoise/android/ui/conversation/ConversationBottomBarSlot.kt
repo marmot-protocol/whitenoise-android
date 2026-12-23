@@ -174,7 +174,7 @@ internal fun ConversationBottomBarSlot(
                 search.loadFailurePlacement == LoadFailurePlacement.FullScreen ||
                     search.initialEntry.backfillStalled ||
                     search.transcriptPresentationNeedsRetry,
-            composerGate = input.presentation.gate,
+            composerGate = controller.shownComposerGate(input.presentation.gate),
             blockedDmUnblockInFlight = input.presentation.unblockInFlight.value,
             onUnblockBlockedDm = input.presentation.unblock,
             controller = controller,
@@ -295,7 +295,7 @@ internal fun ConversationBottomBarSlot(
                     controller,
                     attachments.origin,
                     composerGate = input.presentation.gate,
-                    presentationAvailable = !input.transcriptRoutedAway && !input.freezeRoutePresentation,
+                    presentation = GiphyPickerPresentation(input.transcriptRoutedAway, input.freezeRoutePresentation),
                     onAccepted = actions::revealSent,
                 ),
             onOpenEmojiSettings =
@@ -363,7 +363,7 @@ internal fun ConversationBottomBarSlot(
             onBottomInputChanged = { chrome.bottomInsetState.bottomInputRevision.longValue++ },
             onKeyboardRestoreFromCustomInput = { focus.suppressNextImeOpenReanchor.set(true) },
             onKeyboardRestoreFromCustomInputFailed = { focus.suppressNextImeOpenReanchor.set(false) },
-            recentEmojis = input.recentEmojis.recents,
+            recentEmojis = emptyList(),
             onEmojiUsed = { input.recentEmojis.onEmojiUsed(it) },
             onTimelineComposerMeasured = chrome.timelineViewport::onComposerMeasured,
             onBottomChromeMeasured = chrome::onBottomChromeMeasured,

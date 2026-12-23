@@ -331,8 +331,9 @@ class RemoteGiphyAcquisitionCoverageTest {
         assertTrue(
             "mayDownload = { remoteGiphyNetworkAllowed(controller, manualRequest, senderPubkeyHex, media.url) }" in row,
         )
-        assertTrue("LaunchedEffect(identity, shouldLoad, networkAllowed, retryToken)" in row)
-        assertTrue("!controller.ownsRetainedForegroundPresentation -> decoded?.releaseOwnedPresentation()" in row)
+        val loadKeys = "identity, shouldLoad, networkAllowed, retryToken, animationSource.fileMissing"
+        assertTrue("LaunchedEffect($loadKeys)" in row)
+        assertTrue("!controller.ownsRetainedForegroundPresentation -> Unit" in row)
         assertFalse("SafeHttpsGet" in row)
         assertTrue("hostAllowed = { RemoteGiphyMedia.isAllowedMediaUrl" in source)
         assertTrue("maxBodyBytes = GIPHY_MAX_BODY_BYTES" in source)

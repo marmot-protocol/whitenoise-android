@@ -33,7 +33,6 @@ import dev.ipf.whitenoise.android.audio.VoiceRecordingSession
 import dev.ipf.whitenoise.android.audio.awaitCondition
 import dev.ipf.whitenoise.android.audio.minimalCleanM4aBytes
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
-import dev.ipf.whitenoise.android.state.NotificationReplySendClock
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -54,7 +53,6 @@ import org.robolectric.shadows.ShadowToast
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Direct reply, quick reactions and Mark read never run from a locked device:
@@ -118,24 +116,26 @@ class NotificationActionLockCoverageTest {
         assertTrue(isNotificationDeviceLocked(application))
     }
 
+    /** A locked device refuses Mark read and identifies the device as the lock to clear. */
     @Test
     fun lockedDeviceRefusesMarkReadWithoutQueueingWork() {
         run(NotificationActionKind.MARK_READ, deviceLocked = true)
 
         assertEquals(0, receiverWorkCount())
         assertEquals(
-            application.getString(R.string.notification_action_unlock_required),
+            application.getString(R.string.notification_action_device_unlock_required),
             ShadowToast.getTextOfLatestToast(),
         )
     }
 
+    /** A quick reaction on a locked device queues no work and shows the device lock message. */
     @Test
     fun lockedDeviceRefusesQuickReactionWithoutQueueingWork() {
         run(NotificationActionKind.REACT, deviceLocked = true, reaction = "👍")
 
         assertEquals(0, receiverWorkCount())
         assertEquals(
-            application.getString(R.string.notification_action_unlock_required),
+            application.getString(R.string.notification_action_device_unlock_required),
             ShadowToast.getTextOfLatestToast(),
         )
     }
@@ -153,7 +153,7 @@ class NotificationActionLockCoverageTest {
             run(NotificationActionKind.REPLY, deviceLocked = true, replyText = "secret from lockscreen")
 
             assertEquals(0, receiverWorkCount())
-            val notice = application.getString(R.string.notification_action_unlock_required)
+            val notice = application.getString(R.string.notification_action_device_unlock_required)
             assertEquals(notice, ShadowToast.getTextOfLatestToast())
             val updated =
                 manager.activeNotifications
@@ -199,8 +199,6 @@ class NotificationActionLockCoverageTest {
             val keyguard = shadowOf(application.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager)
             NotificationReplyDismissTiming.retryDelayMillis = 1L
             NotificationReplyDismissTiming.settleMillis = 1L
-            val sendClock = AtomicLong(System.currentTimeMillis())
-            NotificationReplySendClock.nowMillis = { sendClock.addAndGet(1_000L) }
             val fixture = workerDeliveryFixture()
             val workerContext = NotificationWorkerTestApplication(application, fixture.appState)
             try {
@@ -228,7 +226,6 @@ class NotificationActionLockCoverageTest {
                 keyguard.setIsDeviceLocked(false)
                 NotificationReplyDismissTiming.retryDelayMillis = REPLY_DISMISS_RETRY_DELAY_MS
                 NotificationReplyDismissTiming.settleMillis = REPLY_DISMISS_SETTLE_MS
-                NotificationReplySendClock.nowMillis = System::currentTimeMillis
                 fixture.close()
             }
         }

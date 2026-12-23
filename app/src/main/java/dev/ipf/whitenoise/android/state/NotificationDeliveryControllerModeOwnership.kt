@@ -202,23 +202,18 @@ internal suspend fun NotificationDeliveryController.syncPushForNotificationDeliv
     config: PushServerConfig,
     token: String,
 ): Boolean {
-    val fingerprint =
-        PushFingerprint(
-            platform = PushPlatformFfi.FCM,
-            token = token,
-            serverPubkeyHex = config.serverPubkeyHex,
-            relayHint = config.relayHint,
-        )
+    val fingerprint = fcmPushFingerprint(token, config)
     if (perAccountSyncedFingerprints[account] == fingerprint) return ownsNotificationDeliveryMode(owner)
     val outcome =
         withContext(Dispatchers.IO) {
             if (!pushTokenStore.registrationAllowed()) throw PushTokenStorageException()
             accountWorkerCall(account) {
-                owner.runtime.marmot.upsertPushRegistration(
+                owner.runtime.marmot.upsertPushRegistrationV2(
                     accountRef = account,
                     platform = PushPlatformFfi.FCM,
                     rawToken = token,
                     serverPubkeyHex = config.serverPubkeyHex,
+                    serverKemPk = config.serverKemPublicKeyBytes(),
                     relayHint = config.relayHint,
                 )
             }

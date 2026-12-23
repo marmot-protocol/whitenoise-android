@@ -40,6 +40,8 @@ import kotlinx.coroutines.launch
  * completed loads join that window even when they finish after its preparation budget; fallback pixels
  * keep their original revision. Null when no valid picture is known; authoritative misses stay placeholders.
  * The decode runs in [domain]'s worker, or the domain the chat list names for this asset when null.
+ * A surface no larger than a chat row may name its own [rowCopyEdgePx]: a resident row-sized copy of at least that
+ * edge then draws until the full pixels it still loads arrive, so an evicted picture never starts as the fallback.
  */
 @Composable
 @Suppress("LongParameterList") // Presentation and cache ownership are explicit at this boundary.
@@ -51,6 +53,7 @@ internal fun rememberDurableAvatar(
     seededImage: ImageBitmap? = null,
     displayKey: DisplayAvatarKey? = null,
     acquireMissing: Boolean = true,
+    rowCopyEdgePx: Int? = null,
 ): ImageBitmap? {
     val ownedAsset = asset?.copy()
     val lifetime = AvatarImageLoader.currentCacheLifetime()
@@ -97,7 +100,9 @@ internal fun rememberDurableAvatar(
             }
         }
     // A chat row draws its row-sized copy until its own load brings full pixels, which other surfaces then reuse.
-    val exact = loaded ?: prepared ?: rememberRowCopy(cacheKey, rowEdgePx, lifetime) ?: seededImage
+    val exact =
+        loaded ?: prepared ?: rememberRowCopy(cacheKey, rowEdgePx, lifetime) ?: interimRowCopy(cacheKey, rowCopyEdgePx)
+            ?: seededImage
     val shown = exact ?: displayed.retainedFor(owner) ?: pins?.retainedFor(ownedAsset)
     SideEffect {
         displayed.owner = owner
@@ -139,6 +144,15 @@ private fun rememberRowCopy(
         }
     return ChatRowAvatarPixels.get(key, rowEdgePx) ?: published.value
 }
+
+/**
+ * A resident row-sized copy of [key] at least [edgePx] wide, read once per composition for a small surface off the
+ * chat list. It never waits for a copy and never enters the decoded cache, so the surface's full load still runs.
+ */
+private fun interimRowCopy(
+    key: String?,
+    edgePx: Int?,
+): ImageBitmap? = if (key == null || edgePx == null) null else ChatRowAvatarPixels.get(key, edgePx)
 
 @Composable
 private fun ownedPreparedGroupAvatarPixels(

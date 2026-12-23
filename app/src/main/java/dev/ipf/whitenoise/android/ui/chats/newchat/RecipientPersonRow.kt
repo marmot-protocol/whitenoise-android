@@ -14,7 +14,6 @@ import dev.ipf.whitenoise.android.ui.common.lookalikeSecondaryContent
 
 /** The picker supplies its actions and status. Only the recipient's account identifies an official profile. */
 @Composable
-@Suppress("FunctionNaming", "LongParameterList")
 internal fun RecipientPersonRow(
     person: NewMessagePerson,
     index: Int = 0,

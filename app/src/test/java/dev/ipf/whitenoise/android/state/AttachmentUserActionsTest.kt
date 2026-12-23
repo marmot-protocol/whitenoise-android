@@ -15,6 +15,85 @@ import kotlin.concurrent.thread
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AttachmentUserActionsTest {
+    /** A library tap and chat tap waiting on the same admission see the same failure. */
+    @Test
+    fun anAwaitedRetrySharesAdmissionWithTheChatAndKeepsItsFailure() =
+        runTest {
+            val actions = AttachmentUserActions(backgroundScope)
+            val native = CompletableDeferred<Unit>()
+            val failure = IllegalStateException("download refused")
+            var reported: Throwable? = null
+            assertTrue(actions.retry("file", { native.await() }, {}, { reported = it }))
+
+            val ticket = actions.ticket()
+            val waiting =
+                async { runCatching { actions.retryAndAwait("file", ticket, { error("duplicate admission") }, {}) } }
+            runCurrent()
+            assertFalse(waiting.isCompleted)
+            native.completeExceptionally(failure)
+
+            val awaitedFailure = waiting.await().exceptionOrNull()
+            assertEquals(failure.javaClass, awaitedFailure?.javaClass)
+            assertEquals(failure.message, awaitedFailure?.message)
+            assertEquals(failure.javaClass, reported?.javaClass)
+            assertEquals(failure.message, reported?.message)
+            assertTrue(actions.retryAndAwait("file", actions.ticket(), {}, {}))
+        }
+
+    /** A Cancel that supersedes a pending admission prevents any post-admission read. */
+    @Test
+    fun cancelDuringAnAwaitedRetryPreventsFurtherMaterialization() =
+        runTest {
+            val actions = AttachmentUserActions(backgroundScope)
+            val native = CompletableDeferred<Unit>()
+            val ticket = actions.ticket()
+            val awaiting =
+                async { actions.retryAndAwait("file", ticket, { native.await() }, { error("accepted after Cancel") }) }
+            runCurrent()
+            actions.fence("file")
+            val cancelled = actions.cancel("file", { true })
+            native.complete(Unit)
+
+            assertFalse(awaiting.await())
+            assertTrue(cancelled.await())
+        }
+
+    /** A Cancel before the library tap enters the lane refuses the stale admission. */
+    @Test
+    fun cancelBeforeAnAwaitedRetryRefusesTheOldTicket() =
+        runTest {
+            val actions = AttachmentUserActions(backgroundScope)
+            val staleTicket = actions.ticket()
+            var admitted = false
+            actions.fence("file")
+            assertTrue(actions.cancel("file", { true }).await())
+
+            assertFalse(actions.retryAndAwait("file", staleTicket, { admitted = true }, {}))
+            assertFalse("A stale tap cannot reach native admission", admitted)
+            assertTrue(actions.retryAndAwait("file", actions.ticket(), {}, {}))
+        }
+
+    /** A tap queued behind native work rechecks its ticket when the preceding work finishes. */
+    @Test
+    fun cancelFenceWhileAnAwaitedRetryWaitsRefusesAdmission() =
+        runTest {
+            val actions = AttachmentUserActions(backgroundScope)
+            val nativeCancel = CompletableDeferred<Boolean>()
+            val earlierCancel = actions.cancel("file", { nativeCancel.await() })
+            val ticket = actions.ticket()
+            var admitted = false
+            val waiting = async { actions.retryAndAwait("file", ticket, { admitted = true }, {}) }
+            runCurrent()
+            assertFalse(waiting.isCompleted)
+
+            actions.fence("file")
+            nativeCancel.complete(true)
+            assertTrue(earlierCancel.await())
+            assertFalse(waiting.await())
+            assertFalse("A fenced tap cannot reach native admission after waiting", admitted)
+            assertTrue(actions.cancel("file", { true }).await())
+        }
+
     /** Ten taps share one admission, while an unrelated file proceeds independently. */
     @Test
     fun repeatedTapsCoalesceWithoutBlockingAnotherFile() =

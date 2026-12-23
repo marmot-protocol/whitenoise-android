@@ -4,9 +4,9 @@ The [map dependency decision](map-dependency-decision.md) records why the
 location picker moved from the archived osmdroid to MapLibre Native, and the
 privacy limits on its tile requests (#3258).
 
-The local icon source set contains the 105 glyphs currently used by production and
-tests plus AndroidX's vector helper from 1.7.8. The two source archives and their
-SHA-256 values are recorded in `material-icons-provenance.json`. Only package
+This source set contains 76 vendored glyphs plus AndroidX's vector helper from
+1.7.8. The two source archives and their SHA-256 values are recorded in
+`material-icons-provenance.json`. Only package
 and import prefixes changed; paths, dimensions, mirroring, caches and upstream
 copyright headers are retained. Apache 2.0 and copyright attribution are also
 packaged as the local Material icon notice.

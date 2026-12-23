@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="chats_inbox_relay_warning">Vous risquez de manquer des invitations</string>
+    <string name="chats_inbox_relay_warning_detail">Vous n’avez aucun relais de réception utilisable.</string>
+    <string name="chats_relay_list_changed">Votre liste de relais a changé</string>
+    <string name="chats_relay_list_changed_detail">Vérifiez quels relais ont été ajoutés ou retirés.</string>
+    <string name="chats_changed_inbox_relay_warning_detail">Vous risquez de manquer des invitations, car vous n’avez aucun relais de réception utilisable.</string>
+    <string name="relay_review_action">Vérifier les relais</string>
+    <string name="relay_review_inbox_changes">Modifications des relais de réception</string>
+    <string name="relay_review_profile_changes">Modifications des relais du profil</string>
+    <string name="relay_review_added">Ajouts : %1$s</string>
+    <string name="relay_review_removed">Retraits : %1$s</string>
     <string name="relay_health_connected">Connecté</string>
     <string name="relay_health_connecting">Connexion…</string>
     <string name="relay_health_offline">Hors ligne</string>
@@ -47,4 +57,8 @@
     <string name="relay_health_previous_result">Résultat précédent : %1$s</string>
     <string name="explanation_relays_health_connection">Indique si cet appareil est connecté au relais en ce moment. Il ne se connecte jamais à un relais qu’il refuse, et le motif l’explique.</string>
     <string name="explanation_relays_health_delivery">Indique si le relais a remis vos invitations lors de la dernière vérification, pourquoi sinon, et quand. Un relais connecté peut quand même les refuser.</string>
+    <string name="relay_inbox_suggestion_title">Les relais White Noise ne sont pas dans votre réception</string>
+    <string name="relay_inbox_suggestion_detail">Les ajouter donne aux invitations un autre chemin pour vous joindre. Vos autres relais de réception restent.</string>
+    <string name="relay_add_suggested">Ajouter %1$s</string>
+    <string name="relay_add_both_whitenoise">Ajouter les deux relais White Noise</string>
 </resources>

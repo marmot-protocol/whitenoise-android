@@ -29,7 +29,8 @@ import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
-import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsLook
+import dev.ipf.whitenoise.android.ui.screenshot.setThemedContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -116,32 +117,32 @@ class MediaLibraryScreenshotTest : ShotsComposeTest() {
         large: Boolean = false,
         more: () -> Unit = {},
     ) {
-        composeRule.setContent {
-            ShotsTheme(darkTheme = true, amoled = amoled, fontScale = if (large) 2f else 1f, rtl = rtl) {
-                inputMode = LocalInputModeManager.current
-                Column(Modifier.width(if (large) 320.dp else 360.dp)) {
-                    SharedContentScaffold(
-                        SharedContentCategory.Documents,
-                        SharedVisualFilter.All,
-                        {},
-                        {},
-                        loading = state.loading && !state.initialized,
-                        paging = state,
-                        onLoadMore = more,
-                    ) {
-                        if (state.entries.isEmpty()) {
-                            AttachmentLibraryEmptyState(state)
-                        } else {
-                            MonthSectionedColumn(
-                                sections = groupIntoMonthSections(state.entries) { it.timelineAt },
-                                listState =
-                                    rememberLazyListState(),
-                                emptyLabel = "No documents",
-                                keyOf = { it.slotKey() },
-                                messageIdOf = { it.messageIdHex },
-                                onJumpToMessage = {},
-                            ) { androidx.compose.material3.Text("photo-1.png") }
-                        }
+        composeRule.setThemedContent(
+            ShotsLook(darkTheme = true, amoled = amoled, fontScale = if (large) 2f else 1f, rtl = rtl),
+        ) {
+            inputMode = LocalInputModeManager.current
+            Column(Modifier.width(if (large) 320.dp else 360.dp)) {
+                SharedContentScaffold(
+                    SharedContentCategory.Documents,
+                    SharedVisualFilter.All,
+                    {},
+                    {},
+                    loading = state.loading && !state.initialized,
+                    paging = state,
+                    onLoadMore = more,
+                ) {
+                    if (state.entries.isEmpty()) {
+                        AttachmentLibraryEmptyState(state)
+                    } else {
+                        MonthSectionedColumn(
+                            sections = groupIntoMonthSections(state.entries) { it.timelineAt },
+                            listState =
+                                rememberLazyListState(),
+                            emptyLabel = "No documents",
+                            keyOf = { it.slotKey() },
+                            messageIdOf = { it.messageIdHex },
+                            onJumpToMessage = {},
+                        ) { androidx.compose.material3.Text("photo-1.png") }
                     }
                 }
             }

@@ -91,7 +91,7 @@ internal data class NewMessageFlowLaunch(
  * The FAB opens New Message or receiving-relay recovery using their existing owners. Ctrl+N takes the same New
  * Message path while the FAB offers it.
  */
-@Suppress("FunctionNaming", "TooGenericExceptionCaught", "LongMethod", "CyclomaticComplexMethod")
+@Suppress("TooGenericExceptionCaught", "LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun ChatsNewMessageFab(
     appState: WhiteNoiseAppState,
@@ -206,7 +206,6 @@ internal fun ChatsNewMessageFab(
 /**
  * Composer-colored edit/warning button, with adaptive pane placement and matching composer chrome.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun ChatsNewMessageFabContent(
     missingRelays: Boolean,
@@ -309,7 +308,6 @@ private fun chatsFabElevation() =
     )
 
 /** Keeps the native relay mutation result visible above the secure full-screen window, including safe-report Copy. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun ChatRelayFeedbackDialog(
     feedback: ToastMessage,

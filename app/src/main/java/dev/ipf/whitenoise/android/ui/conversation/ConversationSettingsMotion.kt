@@ -55,6 +55,7 @@ import dev.ipf.whitenoise.android.ui.common.surfaceMorphShape
 import dev.ipf.whitenoise.android.ui.navigation.ConversationRouteTransition
 import dev.ipf.whitenoise.android.ui.navigation.rememberConversationRouteTransition
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
+import dev.ipf.whitenoise.android.ui.settings.LocalSettingsMeasureBubbleCards
 import dev.ipf.whitenoise.android.ui.settings.SettingsCardMorph
 import dev.ipf.whitenoise.android.ui.settings.SettingsContour
 import dev.ipf.whitenoise.android.ui.settings.settingsMorphAnchorOutline
@@ -250,6 +251,7 @@ internal fun ConversationSettingsPage(
     ConversationSettingsLayer(presentation.then(modifier), active = !motion.transcriptActive) {
         CompositionLocalProvider(
             LocalSettingsCardMorph provides motion.morph,
+            LocalSettingsMeasureBubbleCards provides true,
             LocalConversationSettingsMotion provides motion,
             LocalNativePageBody provides body,
             LocalScaffoldBodyInputBlocked provides inputBlocked,

@@ -34,6 +34,7 @@ internal interface ConversationGroupRecoveryHost {
     val controllerCleared: Boolean
     val timelineSessionLock: Any
     val freshGroupCreations: FreshGroupCreationRegistry
+    val groupSync: GroupSyncStatus
 
     fun isAccountTeardownRequested(): Boolean
 
@@ -72,7 +73,7 @@ internal interface ConversationGroupRecoveryHost {
 internal class ConversationGroupRecovery(
     private val host: ConversationGroupRecoveryHost,
     private val groupRecoveryStatusReader: suspend (String, String) -> GroupRecoveryStatusFfi,
-    private val groupConvergenceParkedReader: suspend (String, String) -> Boolean,
+    private val groupConvergenceReader: suspend (String, String) -> GroupConvergenceState,
     private val groupConvergenceRetrier: suspend (String, String) -> Unit,
     private val historyNoticeDismisser: suspend (String, String) -> Boolean,
     private val historyNoticesReader: suspend (String) -> List<HistoryNoticeFfi>,
@@ -115,7 +116,7 @@ internal class ConversationGroupRecovery(
     private val groupConvergenceReadGate = Mutex()
     private val groupConvergenceReadRequested = AtomicBoolean(false)
 
-    /** Rereads in a row that were scheduled because a group-state edge made the previous answer stale. */
+    /** Consecutive rereads scheduled because the group state or captured stall changed during the last read. */
     private var groupConvergenceStaleRereads = 0
 
     // Completes once the conversation's first open settles, so the parked read never waits ahead of it.
@@ -403,42 +404,43 @@ internal class ConversationGroupRecovery(
     }
 
     /**
-     * Reads whether MDK parked this chat's convergence and publishes the answer under the recovery guards. Returns
-     * the published answer, or null when the read failed or lost ownership. A failed read keeps the last known
-     * answer, since it says nothing about whether the chat is parked.
+     * Publishes whether MDK parked convergence and reconciles the captured stall with the same read's epoch.
+     * Returns the published parked flag, or null when the read failed or lost ownership. A failed read keeps the
+     * last known answer.
      */
     private suspend fun refreshGroupConvergenceParked(): Boolean? {
-        val accountRef = host.conversationAccountRef
+        val accountRef = host.conversationAccountRef ?: return null
         val groupIdHex = host.groupIdHex
-        val runtimeGeneration = host.runtimeGeneration
+        val runtimeGeneration = host.conversationRuntimeGeneration
+        if (!ownsGroupRecoveryRead(accountRef, groupIdHex, runtimeGeneration)) return null
         val recoveryEpoch = groupRecoveryLifetime.capture()
         val readEpoch = groupConvergenceReads.advance()
+        val sync = host.groupSync
+        val progressRead = sync.captureGroupProgressRead(accountRef, groupIdHex, runtimeGeneration)
         // A relay's lasting refusal of a confirmed change is read beside the flag, each keeping its own last answer.
-        val refused = accountRef?.let { account -> host.readGroupCommitRefusal(account, groupIdHex) }
+        val refused = host.readGroupCommitRefusal(accountRef, groupIdHex)
         // Any non-cancellation native failure keeps the last known answer.
-        val parked =
-            accountRef?.let { account ->
-                runCatchingCancellable { groupConvergenceParkedReader(account, groupIdHex) }.getOrNull()
-            }
+        val convergence = runCatchingCancellable { groupConvergenceReader(accountRef, groupIdHex) }.getOrNull()
         var published = false
+        var rereadProgress = false
         groupRecoveryLifetime.runIfCurrent(recoveryEpoch) {
             if (
                 groupConvergenceReads.isCurrent(readEpoch) &&
-                accountRef != null &&
                 ownsGroupRecoveryRead(accountRef, groupIdHex, runtimeGeneration)
             ) {
                 refused?.let(host::publishGroupCommitRefusal)
-                if (parked != null) {
-                    groupConvergenceParked = parked
-                    if (!parked) groupConvergenceRetryFailure = null
+                if (convergence != null) {
+                    groupConvergenceParked = convergence.parked
+                    if (!convergence.parked) groupConvergenceRetryFailure = null
+                    rereadProgress = sync.confirmGroupProgress(progressRead, convergence.epoch)
                     published = true
                 }
             }
         }
-        if (parked == null) return null
-        // A group-state edge during the read only made this answer stale, so read again while this chat is still owned.
-        // The rereads are bounded, so a steady stream of edges can't spin; the next event or foreground return reads.
-        if (published) {
+        if (convergence == null) return null
+        // A state edge can make the answer stale, or a queued escalation can give it a different stall to confirm.
+        // Use the same bounded rereads for both. The next event or foreground return can try again.
+        if (published && !rereadProgress) {
             groupConvergenceStaleRereads = 0
         } else if (
             groupConvergenceStaleRereads < MAX_GROUP_CONVERGENCE_STALE_REREADS &&
@@ -448,7 +450,7 @@ internal class ConversationGroupRecovery(
             groupConvergenceStaleRereads++
             groupConvergenceReadRequested.set(true)
         }
-        return if (published) parked else null
+        return if (published) convergence.parked else null
     }
 
     /**
@@ -505,7 +507,10 @@ internal class ConversationGroupRecovery(
         while (currentCoroutineContext().isActive && ownsStream()) {
             val event = stream.next() ?: return
             val groupUpdated = event.isGroupStateUpdateFor(account, groupId)
-            if (groupUpdated || event.isAccountDevicesEpochChange(account, groupId)) {
+            if (groupUpdated ||
+                event.isAccountDevicesEpochChange(account, groupId) ||
+                event.isGroupPendingCommitChange(account, groupId)
+            ) {
                 if (!invalidateEligibility()) return
                 if (groupUpdated) requestGroupConvergenceRead()
             }

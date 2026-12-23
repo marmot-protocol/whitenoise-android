@@ -16,12 +16,15 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.ui.conversation.media.AttachmentHandoffFile
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentDestinationCancelledException
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentFolderUnavailableException
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveFallback
-import dev.ipf.whitenoise.android.ui.conversation.media.fileProviderUri
+import dev.ipf.whitenoise.android.ui.conversation.media.acquireMediaFileForExternalOpenOrNull
 import dev.ipf.whitenoise.android.ui.conversation.media.localAttachmentBytes
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeMediaFile
+import dev.ipf.whitenoise.android.ui.conversation.media.openAttachmentContentUri
+import dev.ipf.whitenoise.android.ui.conversation.media.releaseHandoffIfUndispatched
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberDocumentSaveFallback
 import dev.ipf.whitenoise.android.ui.conversation.media.saveDocumentWithFallback
 import dev.ipf.whitenoise.android.ui.conversation.media.trackAttachmentSave
@@ -204,36 +207,42 @@ private suspend fun executeReceivedContactAction(
     ownerCurrent: () -> Boolean,
 ): String? {
     return try {
-        val file = materializeMediaFile(context, controller, messageIdHex, attachmentIndex, reference, mine)
-        if (!ownerCurrent()) return null
-        if (file == null) return labels.unavailable
-        if (action == ReceivedContactAction.Save) {
-            val success =
-                saveReceivedContactDocument(
-                    context = context,
-                    account = ownerAccount,
-                    file = file,
-                    fileName = reference.fileName,
-                    fallback = fallback,
-                    ownerCurrent = ownerCurrent,
-                )
-            if (ownerCurrent() && success) appState.present(labels.saved)
-            return if (ownerCurrent() && !success) labels.failed else null
-        }
-        val parsed = withContext(Dispatchers.IO) { validatedReceivedVCard(file) }
-        if (!ownerCurrent()) return null
-        if (parsed == null) return labels.invalid
-        val uri = fileProviderUri(context, file)
-        val intent =
-            if (action == ReceivedContactAction.View) {
-                viewReceivedContactIntent(uri)
+        val file =
+            if (action == ReceivedContactAction.Save) {
+                materializeMediaFile(context, controller, messageIdHex, attachmentIndex, reference, mine)
             } else {
-                addReceivedContactIntent(uri, parsed)
+                acquireMediaFileForExternalOpenOrNull(
+                    context = context,
+                    controller = controller,
+                    messageIdHex = messageIdHex,
+                    attachmentIndex = attachmentIndex,
+                    reference = reference,
+                    mine = mine,
+                    mimeTypeOverride = VCARD_MIME_TYPE,
+                )
             }
-        when (launchReceivedContactIntent(intent, context::startActivity)) {
-            ContactLaunchResult.Started -> null
-            ContactLaunchResult.NoHandler -> labels.noHandler
-            ContactLaunchResult.Failed -> labels.failed
+        try {
+            if (!ownerCurrent()) return null
+            if (file == null) return labels.unavailable
+            if (action == ReceivedContactAction.Save) {
+                val success =
+                    saveReceivedContactDocument(
+                        context = context,
+                        account = ownerAccount,
+                        file = file,
+                        fileName = reference.fileName,
+                        fallback = fallback,
+                        ownerCurrent = ownerCurrent,
+                    )
+                if (ownerCurrent() && success) appState.present(labels.saved)
+                return if (ownerCurrent() && !success) labels.failed else null
+            }
+            val parsed = withContext(Dispatchers.IO) { validatedReceivedVCard(file) }
+            if (!ownerCurrent()) return null
+            if (parsed == null) return labels.invalid
+            dispatchReceivedContactViewOrAdd(action, context, file, parsed, labels)
+        } finally {
+            file.releaseHandoffIfUndispatched()
         }
     } catch (_: DocumentDestinationCancelledException) {
         if (ownerCurrent()) appState.present(labels.saveCancelled)
@@ -246,5 +255,30 @@ private suspend fun executeReceivedContactAction(
         if (ownerCurrent()) labels.failed else null
     } catch (_: RuntimeException) {
         if (ownerCurrent()) labels.failed else null
+    }
+}
+
+/** Resolves the handoff or FileProvider URI for a validated vCard and launches the view/add intent. */
+private fun dispatchReceivedContactViewOrAdd(
+    action: ReceivedContactAction,
+    context: Context,
+    file: File,
+    parsed: SharedContact,
+    labels: ReceivedContactActionLabels,
+): String? {
+    val uri = openAttachmentContentUri(context, file) ?: return labels.unavailable
+    val intent =
+        if (action == ReceivedContactAction.View) {
+            viewReceivedContactIntent(uri)
+        } else {
+            addReceivedContactIntent(uri, parsed)
+        }
+    return when (launchReceivedContactIntent(intent, context::startActivity)) {
+        ContactLaunchResult.Started -> {
+            (file as? AttachmentHandoffFile)?.handoff?.markDispatched()
+            null
+        }
+        ContactLaunchResult.NoHandler -> labels.noHandler
+        ContactLaunchResult.Failed -> labels.failed
     }
 }

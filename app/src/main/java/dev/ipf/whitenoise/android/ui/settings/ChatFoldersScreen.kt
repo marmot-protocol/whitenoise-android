@@ -84,7 +84,7 @@ internal const val CHAT_FOLDERS_CONTENT_TAG = "chat-folders-content"
  * Creating or editing swaps in [ChatFolderEditScreen] in place, so the Settings navigation state never has to know.
  */
 @Composable
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 internal fun ChatFoldersScreen(
     appState: WhiteNoiseAppState,
     onBack: () -> Unit,
@@ -97,7 +97,7 @@ internal fun ChatFoldersScreen(
 
 /** An account change removes its editor/menu/confirmation state before another account can act. */
 @Composable
-@Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 private fun ChatFoldersAccountScreen(
     appState: WhiteNoiseAppState,
     onBack: () -> Unit,
@@ -190,7 +190,6 @@ private fun ChatFoldersAccountScreen(
 
 /** The list and editor use the same folder-specific confirmation. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun ChatFolderDeleteDialog(
     folderName: String,
     onDismiss: () -> Unit,
@@ -210,7 +209,7 @@ internal fun ChatFolderDeleteDialog(
 
 /** The list without any state ownership, so tests can render every folder arrangement. */
 @Composable
-@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
+@Suppress("LongMethod")
 internal fun ChatFoldersContent(
     state: ChatFoldersState,
     onBack: () -> Unit,
@@ -279,7 +278,6 @@ internal fun ChatFoldersContent(
 }
 
 @Composable
-@Suppress("FunctionNaming")
 private fun ChatFolderRestoreDefaults(
     defaultsMissing: Boolean,
     onRestoreDefaults: () -> Unit,

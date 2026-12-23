@@ -111,6 +111,11 @@ class NotificationAvatarLockCoverageTest {
             "appLockAllowsNotifications = appLock.notificationActionsAllowed" in policy,
         )
         assertTrue("fails closed on read failure", ".getOrDefault(false)" in policy)
+        assertTrue(
+            "the late refresh tells the coordinator whether MDK stores the sender's picture (#6081)",
+            "preWarm(update, firstPost.engineMuted, storedSender.held)" in
+                mainSource("state/AppStateNotificationContent.kt").functionBody("prepareLateNotificationIdentity"),
+        )
 
         val appLock = mainSource("state/AppLockController.kt").functionBody("isNotificationActionsAllowedAt")
         assertTrue(
@@ -218,6 +223,20 @@ class NotificationAvatarLockCoverageTest {
             assertEquals(SENDER_URL, warmed.senderAvatarUrl)
             awaitFetched(SENDER_URL)
             assertTrue("real coordinator fetched sender avatar when unlocked", SENDER_URL in fetchedUrls)
+        }
+
+    /** #6081: with MDK's copy stored, the real coordinator resolves the sender's address but never contacts it. */
+    @Test
+    fun storedSenderPictureIsNeverDownloadedByWebAddress() =
+        runBlocking {
+            val state = testAppState(freshPrefs(requireUnlock = false))
+            assertTrue(state.notificationRemoteAvatarFetchAllowed())
+
+            val warmed =
+                state.notificationAvatarCoordinator.preWarm(dmUpdate(), engineMuted = false, senderStored = true)
+            delay(150L)
+            assertEquals("kept as the fallback for a failed read", SENDER_URL, warmed.senderAvatarUrl)
+            assertEquals(emptyList<String>(), fetchedUrls.toList())
         }
 
     /** Cold-start process with App Lock enabled (before UI mounts) blocks all remote avatar pre-warming. */

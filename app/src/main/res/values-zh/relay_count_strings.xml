@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="relay_count_heading_with_total">账户中继（%1$d）</string>
+    <string name="relay_count_guidance">建议使用 3 到 5 个可靠的中继，用于接收邀请和发布个人资料。</string>
+</resources>

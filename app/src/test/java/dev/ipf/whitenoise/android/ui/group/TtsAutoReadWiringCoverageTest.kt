@@ -15,7 +15,7 @@ class TtsAutoReadWiringCoverageTest {
     @Test fun autoReadSettingIsWiredThroughTheScopedRegistry() {
         val speech = source("ui/settings/TextToSpeechScreen.kt")
         assertTrue("the device row reads the scoped value", "appState.ttsAutoReadForDevice().value" in speech)
-        assertTrue("the device row saves the scoped value", "appState.updateTtsAutoReadDeviceDefault(it)" in speech)
+        assertTrue("the device row saves the scoped value", "appState.toggleTtsAutoReadDeviceDefault()" in speech)
         val state = source("state/AppState.kt")
         assertTrue("read-aloud resolves the chat's scoped value", "ttsAutoReadInGroup(groupIdHex, accountRef)" in state)
         assertTrue("every committed change revokes pending auto-read", "watchTtsAutoReadChanges()" in state)

@@ -25,6 +25,15 @@
         ]
       },
       {
+        "surface": "MessageBubbleForwardSheetHost",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleOverlays.kt",
+        "anchor": "fun MessageBubbleForwardSheetHost(",
+        "test_ids": [
+          "MSG-010",
+          "MED-015"
+        ]
+      },
+      {
         "surface": "MessageBubbleInfoHost",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleOverlays.kt",
         "anchor": "fun MessageBubbleInfoHost(",
@@ -35,9 +44,9 @@
         ]
       },
       {
-        "surface": "ReactionConfiguration",
+        "surface": "MessageBubbleReactionSheets",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleOverlays.kt",
-        "anchor": "fun ReactionConfiguration(",
+        "anchor": "fun MessageBubbleReactionSheets(",
         "test_ids": [
           "MSG-005"
         ]

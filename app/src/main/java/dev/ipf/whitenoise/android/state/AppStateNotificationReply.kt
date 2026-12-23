@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
 import android.util.Log
+import dev.ipf.marmotkit.LocalSendStatusFfi
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.whitenoise.android.BuildConfig
@@ -18,17 +20,38 @@ import dev.ipf.whitenoise.android.notifications.NotificationReplyTimelinePage
 import dev.ipf.whitenoise.android.notifications.NotificationReplyTimelineRecord
 import dev.ipf.whitenoise.android.notifications.normalizeNotificationReaction
 import dev.ipf.whitenoise.android.notifications.notificationReactionOutcome
-import dev.ipf.whitenoise.android.notifications.notificationReplyRecoveryBoundary
-import dev.ipf.whitenoise.android.notifications.notificationReplySendWindowReady
+import dev.ipf.whitenoise.android.notifications.notificationReplyClientToken
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import dev.ipf.whitenoise.android.notifications.notificationReplyCommitProbe as probeNotificationReplyCommit
 
-private const val NOTIFICATION_REPLY_SEND_WINDOW_POLL_MILLIS = 25L
 private const val REPLY_LOG_GROUP_LENGTH = 8
+
+/** Result of off-lock recovery before admitting a notification reply. */
+private sealed interface NotificationReplyRecoveryResolution {
+    /** Proceed to admission; [existingToken] is non-null when an uncommitted token attempt already exists. */
+    data class Proceed(
+        val existingToken: String? = null,
+    ) : NotificationReplyRecoveryResolution
+
+    /** Recovery already settled this attempt without calling native admission. */
+    data class Resolved(
+        val outcome: NotificationReplySendOutcome,
+    ) : NotificationReplyRecoveryResolution
+}
+
+/** Off-lock preparation result before entering the per-group commit lock. */
+private sealed interface NotificationReplyPreparation {
+    data class Ready(
+        val clientToken: String,
+    ) : NotificationReplyPreparation
+
+    data class Settled(
+        val outcome: NotificationReplySendOutcome,
+    ) : NotificationReplyPreparation
+}
 
 /** Whether a notification reply names an account, a group and a well-formed message ID. */
 private fun isValidNotificationTarget(
@@ -40,11 +63,22 @@ private fun isValidNotificationTarget(
         groupIdHex.isNotBlank() &&
         ConversationController.HEX_MESSAGE_ID.matches(messageIdHex)
 
+/** Validated parameters for one notification reply attempt. */
+private data class ValidatedNotificationReply(
+    val account: String,
+    val group: String,
+    val key: String,
+    val body: String,
+)
+
 /**
- * Sends one notification reply exactly once, reporting an earlier attempt that already committed instead of
- * resending it, and refusing a reply over the outgoing limit before anything is sent.
- * [refusalAfterRecovery] lets the worker apply its current admission requirements once the recovery read finishes.
+ * Sends one notification reply exactly once using a deterministic MDK client token derived from [completionKey].
+ * Recovery probes, completion-store I/O, and policy checks run outside [withGroupCommitLock]; only the short native
+ * admission runs under the per-group commit lock so concurrent foreground sends are never blocked behind scans or
+ * wall-clock waits (#1752). [refusalAfterRecovery] lets the worker apply its current admission requirements once
+ * recovery finishes.
  */
+@Suppress("ReturnCount")
 internal suspend fun WhiteNoiseAppState.sendNotificationReply(
     accountRef: String,
     groupIdHex: String,
@@ -52,106 +86,355 @@ internal suspend fun WhiteNoiseAppState.sendNotificationReply(
     text: String,
     completionStore: NotificationReplyCompletionStore,
     completionKey: String,
-    recoveryScope: String,
     refusalAfterRecovery: () -> NotificationReplySendOutcome?,
 ): NotificationReplySendOutcome {
-    val account = accountRef.takeIf { it.isNotBlank() } ?: return NotificationReplySendOutcome.NonRetryableFailure
-    val group = groupIdHex.takeIf { it.isNotBlank() } ?: return NotificationReplySendOutcome.NonRetryableFailure
-    val body =
-        text.trim().takeIf { it.isNotEmpty() && ConversationController.HEX_MESSAGE_ID.matches(afterMessageIdHex) }
+    val target =
+        NotificationReplyRecoveryBridge.validateTarget(accountRef, groupIdHex, afterMessageIdHex, text, completionKey)
             ?: return NotificationReplySendOutcome.NonRetryableFailure
-    return runCatchingCancellable {
-        withGroupCommitLock(account, group) {
-            val recoveryLookup =
-                withContext(Dispatchers.IO) {
-                    completionStore.recoveryLookup(completionKey)
+    val account = target.account
+    val group = target.group
+    val body = target.body
+    val bridge = NotificationReplyRecoveryBridge
+    val outcome =
+        bridge.withAttemptLock(target.key) {
+            runCatchingCancellable {
+                val preparation = bridge.prepareAdmission(this, target, completionStore, refusalAfterRecovery)
+                val clientToken =
+                    when (preparation) {
+                        is NotificationReplyPreparation.Settled -> return@runCatchingCancellable preparation.outcome
+                        is NotificationReplyPreparation.Ready -> preparation.clientToken
+                    }
+                val admission =
+                    try {
+                        withGroupCommitLock(account, group) {
+                            marmotIo(MarmotTraceSection.TEXT_SEND) {
+                                if (!appLock.notificationActionsAllowed) {
+                                    return@marmotIo NotificationReplyAdmission.BlockedByAppLock
+                                }
+                                val acceptance = sendTextWithClientToken(account, group, body, clientToken)
+                                check(acceptance.clientToken == clientToken) {
+                                    "local acceptance changed the caller token"
+                                }
+                                NotificationReplyAdmission.Admitted
+                            }
+                        }
+                    } catch (failure: MarmotKitException) {
+                        bridge.recoverAmbiguous(this, account, group, clientToken, failure)
+                    }
+                val settled =
+                    if (admission == NotificationReplyAdmission.Admitted) {
+                        awaitNotificationReplyEngineOwnership(account, group, clientToken)
+                    } else {
+                        admission
+                    }
+                bridge.finalizeAdmission(target.key, clientToken, settled, completionStore)
+            }.onFailure {
+                appStateDebug(it) {
+                    "notification reply failed for group=${group.take(REPLY_LOG_GROUP_LENGTH)}: ${it.readableMessage()}"
                 }
-            val recoverySnapshot =
-                when (recoveryLookup) {
-                    NotificationReplyRecoveryLookup.NotStarted -> null
-                    NotificationReplyRecoveryLookup.Indeterminate ->
-                        return@withGroupCommitLock NotificationReplySendOutcome.RetryableFailure
-                    is NotificationReplyRecoveryLookup.Ready -> recoveryLookup.snapshot
+            }.getOrElse(::notificationReplySendFailureOutcome)
+        }
+    refreshAfterCommittedReply(outcome)
+    return outcome
+}
+
+/** Off-lock recovery and ambiguous-admission probes for notification inline replies. */
+private object NotificationReplyRecoveryBridge {
+    private class AttemptGate {
+        val mutex = Mutex()
+        var holders: Int = 0
+    }
+
+    private val attemptGates = HashMap<String, AttemptGate>()
+
+    /** Serializes overlapping worker attempts for the same [completionKey] strictly outside [withGroupCommitLock]. */
+    suspend fun <T> withAttemptLock(
+        completionKey: String,
+        block: suspend () -> T,
+    ): T {
+        val gate =
+            synchronized(attemptGates) {
+                attemptGates.getOrPut(completionKey) { AttemptGate() }.also { it.holders += 1 }
+            }
+        return try {
+            gate.mutex.withLock { block() }
+        } finally {
+            synchronized(attemptGates) {
+                gate.holders -= 1
+                if (gate.holders == 0 && attemptGates[completionKey] === gate) {
+                    attemptGates.remove(completionKey)
                 }
-            if (recoverySnapshot != null) {
+            }
+        }
+    }
+
+    /** Runs off-lock recovery, policy refusals, and durable token-start persistence before native admission. */
+    @Suppress("ReturnCount")
+    suspend fun prepareAdmission(
+        appState: WhiteNoiseAppState,
+        target: ValidatedNotificationReply,
+        completionStore: NotificationReplyCompletionStore,
+        refusalAfterRecovery: () -> NotificationReplySendOutcome?,
+    ): NotificationReplyPreparation {
+        val body = target.body
+        val recovery =
+            recoverExisting(appState, target.account, target.group, body, completionStore, target.key)
+        if (recovery is NotificationReplyRecoveryResolution.Resolved) {
+            return NotificationReplyPreparation.Settled(recovery.outcome)
+        }
+        val existingToken = (recovery as NotificationReplyRecoveryResolution.Proceed).existingToken
+        // A reply queued before the limit or secret check existed is refused only now, once
+        // recovery above has ruled out an earlier attempt that already committed it.
+        val refusal = refusalAfterRecovery() ?: outgoingNotificationReplyRefusal(body)
+        if (refusal != null) {
+            if (existingToken != null) {
+                withContext(Dispatchers.IO) { completionStore.retireUnsentTokenAttempt(target.key, existingToken) }
+            }
+            return NotificationReplyPreparation.Settled(refusal)
+        }
+        val clientToken = existingToken ?: notificationReplyClientToken(target.key)
+        val started =
+            if (existingToken != null) {
+                true
+            } else {
+                withContext(Dispatchers.IO) { completionStore.markStartedWithToken(target.key, clientToken) }
+            }
+        return if (started) {
+            NotificationReplyPreparation.Ready(clientToken)
+        } else {
+            NotificationReplyPreparation.Settled(NotificationReplySendOutcome.RetryableFailure)
+        }
+    }
+
+    /** Persists committed message ID or retires an uncommitted token attempt after native admission finishes. */
+    @Suppress("ReturnCount")
+    suspend fun finalizeAdmission(
+        completionKey: String,
+        clientToken: String,
+        admission: NotificationReplyAdmission,
+        completionStore: NotificationReplyCompletionStore,
+    ): NotificationReplySendOutcome {
+        val summary =
+            when (admission) {
+                NotificationReplyAdmission.BlockedByAppLock -> {
+                    withContext(Dispatchers.IO) { completionStore.retireUnsentTokenAttempt(completionKey, clientToken) }
+                    return NotificationReplySendOutcome.BlockedByAppLock
+                }
+                NotificationReplyAdmission.Admitted, NotificationReplyAdmission.Indeterminate ->
+                    return NotificationReplySendOutcome.DeliveryNotConfirmed
+                NotificationReplyAdmission.Rejected -> return NotificationReplySendOutcome.NonRetryableFailure
+                is NotificationReplyAdmission.Accepted -> admission.summary
+            }
+        val committedMessageId =
+            summary.messageIds.firstOrNull()?.takeIf(ConversationController.HEX_MESSAGE_ID::matches)
+                ?: return NotificationReplySendOutcome.RetryableFailure
+        val committed =
+            withContext(Dispatchers.IO) { completionStore.markCommittedMessage(completionKey, committedMessageId) }
+        return if (committed) {
+            committedReplyOutcome(summary.acceptDisposition)
+        } else {
+            NotificationReplySendOutcome.RetryableFailure
+        }
+    }
+
+    /** Validates notification reply target fields before starting recovery or transport work. */
+    fun validateTarget(
+        accountRef: String,
+        groupIdHex: String,
+        afterMessageIdHex: String,
+        text: String,
+        completionKey: String,
+    ): ValidatedNotificationReply? {
+        val body = text.trim()
+        val valid =
+            isValidNotificationTarget(accountRef, groupIdHex, afterMessageIdHex) &&
+                completionKey.isNotBlank() &&
+                body.isNotEmpty()
+        return if (valid) ValidatedNotificationReply(accountRef, groupIdHex, completionKey, body) else null
+    }
+
+    /** Returns the resolved outcome if [completionKey] already reached a terminal completed or abandoned state. */
+    private suspend fun terminalOutcome(
+        completionStore: NotificationReplyCompletionStore,
+        completionKey: String,
+    ): NotificationReplySendOutcome? =
+        withContext(Dispatchers.IO) {
+            when {
+                completionStore.isCompleted(completionKey) -> NotificationReplySendOutcome.AlreadyCommitted
+                completionStore.abandonedOutcome(completionKey) != null ->
+                    NotificationReplySendOutcome.NonRetryableFailure
+                else -> null
+            }
+        }
+
+    /**
+     * Checks off-lock whether [completionKey] already started and whether MDK (or a pre-upgrade timeline boundary)
+     * already owns or rejected it.
+     */
+    @Suppress("LongParameterList", "ReturnCount")
+    suspend fun recoverExisting(
+        appState: WhiteNoiseAppState,
+        account: String,
+        group: String,
+        body: String,
+        completionStore: NotificationReplyCompletionStore,
+        completionKey: String,
+    ): NotificationReplyRecoveryResolution {
+        terminalOutcome(completionStore, completionKey)?.let {
+            return NotificationReplyRecoveryResolution.Resolved(it)
+        }
+        return when (val lookup = withContext(Dispatchers.IO) { completionStore.recoveryLookup(completionKey) }) {
+            NotificationReplyRecoveryLookup.NotStarted -> NotificationReplyRecoveryResolution.Proceed()
+            NotificationReplyRecoveryLookup.Indeterminate ->
+                NotificationReplyRecoveryResolution.Resolved(NotificationReplySendOutcome.RetryableFailure)
+            is NotificationReplyRecoveryLookup.TokenAttempt -> {
+                val savedId = lookup.committedMessageIdHex
+                if (savedId != null && ConversationController.HEX_MESSAGE_ID.matches(savedId)) {
+                    NotificationReplyRecoveryResolution.Resolved(NotificationReplySendOutcome.AlreadyCommitted)
+                } else {
+                    val statusOutcome =
+                        probeTokenStatus(appState, account, group, lookup.clientToken, completionStore, completionKey)
+                    statusOutcome?.let(NotificationReplyRecoveryResolution::Resolved)
+                        ?: NotificationReplyRecoveryResolution.Proceed(existingToken = lookup.clientToken)
+                }
+            }
+            is NotificationReplyRecoveryLookup.Ready -> {
                 when (
-                    notificationReplyCommitState(
+                    legacyCommitState(
+                        appState = appState,
                         account = account,
                         group = group,
-                        recoveryState = recoverySnapshot.recoveryState,
-                        nextAttemptBoundary = recoverySnapshot.nextAttemptBoundary,
+                        recoveryState = lookup.snapshot.recoveryState,
+                        nextAttemptBoundary = lookup.snapshot.nextAttemptBoundary,
                         text = body,
                     )
                 ) {
                     NotificationReplyCommitProbe.Committed ->
-                        return@withGroupCommitLock NotificationReplySendOutcome.AlreadyCommitted
+                        NotificationReplyRecoveryResolution.Resolved(NotificationReplySendOutcome.AlreadyCommitted)
                     NotificationReplyCommitProbe.Indeterminate ->
-                        return@withGroupCommitLock NotificationReplySendOutcome.RetryableFailure
-                    NotificationReplyCommitProbe.NotCommitted -> Unit
+                        NotificationReplyRecoveryResolution.Resolved(NotificationReplySendOutcome.RetryableFailure)
+                    NotificationReplyCommitProbe.NotCommitted -> NotificationReplyRecoveryResolution.Proceed()
                 }
             }
-            refusalAfterRecovery()?.let { return@withGroupCommitLock it }
-            // A reply queued before the limit or secret check existed is refused only now, once
-            // the probe above has ruled out an earlier attempt that already committed it.
-            outgoingNotificationReplyRefusal(body)?.let { return@withGroupCommitLock it }
+        }
+    }
 
-            // A synthetic max-id cursor excludes every row in this wall-clock
-            // second. Wait for the next second before asking MDK to build the
-            // event so its random event id cannot sort below the lower bound.
-            val recoveryBoundary = notificationReplyRecoveryBoundary(NotificationReplySendClock.nowMillis())
-            val plannedBoundary =
-                withContext(Dispatchers.IO) {
-                    completionStore.plannedBoundary(recoveryScope, recoveryBoundary)
-                } ?: return@withGroupCommitLock NotificationReplySendOutcome.RetryableFailure
-            while (!notificationReplySendWindowReady(plannedBoundary, NotificationReplySendClock.nowMillis())) {
-                currentCoroutineContext().ensureActive()
-                delay(NOTIFICATION_REPLY_SEND_WINDOW_POLL_MILLIS)
+    /** Queries MDK's local-send ledger off-lock for a token-keyed retry and awaits engine handoff if still queued. */
+    @Suppress("LongParameterList", "ReturnCount")
+    suspend fun probeTokenStatus(
+        appState: WhiteNoiseAppState,
+        account: String,
+        group: String,
+        clientToken: String,
+        completionStore: NotificationReplyCompletionStore,
+        completionKey: String,
+    ): NotificationReplySendOutcome? {
+        val probe = appState.readLocalSendStatus(account, group, clientToken)
+        if (probe.isFailure) return NotificationReplySendOutcome.DeliveryNotConfirmed
+        val status = probe.getOrNull()
+        val settled =
+            when {
+                status.isTerminalLocalSendFailure -> NotificationReplyAdmission.Rejected
+                status is LocalSendStatusFfi.Queued ->
+                    appState.awaitNotificationReplyEngineOwnership(account, group, clientToken)
+                else -> status.engineOwnedLocalSendSummary()?.let(NotificationReplyAdmission::Accepted) ?: return null
             }
-
-            var refusal = NotificationReplySendOutcome.BlockedByAppLock
-            val summary =
-                marmotIo(MarmotTraceSection.TEXT_SEND) {
-                    if (!appLock.notificationActionsAllowed) return@marmotIo null
-                    val persisted = completionStore.markStarted(completionKey, recoveryScope, plannedBoundary)
-                    if (persisted == null) {
-                        refusal = NotificationReplySendOutcome.RetryableFailure
-                        return@marmotIo null
-                    }
-                    val inWindow = notificationReplySendWindowReady(persisted, NotificationReplySendClock.nowMillis())
-                    if (!inWindow || !appLock.notificationActionsAllowed) {
-                        refusal =
-                            when {
-                                !completionStore.retireUnsentAttempt(completionKey, persisted) ->
-                                    NotificationReplySendOutcome.NonRetryableFailure
-                                !inWindow -> NotificationReplySendOutcome.RetryableFailure
-                                else -> NotificationReplySendOutcome.BlockedByAppLock
-                            }
-                        return@marmotIo null
-                    }
-                    sendText(account, group, body)
-                } ?: return@withGroupCommitLock refusal
-            // MDK assigns the app-event id before deciding whether this call
-            // can publish it immediately. Persist it before returning either
-            // outcome: after a process death, it is our durable proof that an
-            // accepted-pending quick reply must never be sent a second time.
-            val committedMessageId =
-                summary.messageIds
-                    .firstOrNull()
-                    ?.takeIf { ConversationController.HEX_MESSAGE_ID.matches(it) }
-                    ?: return@withGroupCommitLock NotificationReplySendOutcome.RetryableFailure
-            val committed =
-                withContext(Dispatchers.IO) {
-                    completionStore.markCommittedMessage(completionKey, committedMessageId)
+        return when (settled) {
+            is NotificationReplyAdmission.Accepted -> {
+                val committedId =
+                    settled.summary.messageIds
+                        .firstOrNull()
+                        ?.takeIf(ConversationController.HEX_MESSAGE_ID::matches)
+                if (committedId != null) {
+                    withContext(Dispatchers.IO) { completionStore.markCommittedMessage(completionKey, committedId) }
                 }
-            if (!committed) return@withGroupCommitLock NotificationReplySendOutcome.RetryableFailure
-            committedReplyOutcome(summary.acceptDisposition)
+                NotificationReplySendOutcome.AlreadyCommitted
+            }
+            NotificationReplyAdmission.Rejected -> NotificationReplySendOutcome.NonRetryableFailure
+            NotificationReplyAdmission.Admitted,
+            NotificationReplyAdmission.Indeterminate,
+            NotificationReplyAdmission.BlockedByAppLock,
+            -> NotificationReplySendOutcome.DeliveryNotConfirmed
         }
-    }.onFailure {
-        appStateDebug(it) {
-            "notification reply failed for group=${group.take(REPLY_LOG_GROUP_LENGTH)}: ${it.readableMessage()}"
+    }
+
+    /** Resolves an ambiguous [MarmotKitException] off the group commit lock via MDK's local-send status ledger. */
+    @Suppress("ReturnCount")
+    suspend fun recoverAmbiguous(
+        appState: WhiteNoiseAppState,
+        account: String,
+        group: String,
+        clientToken: String,
+        failure: MarmotKitException,
+    ): NotificationReplyAdmission {
+        val probe = appState.readLocalSendStatus(account, group, clientToken)
+        if (probe.isFailure) return NotificationReplyAdmission.Indeterminate
+        val status = probe.getOrNull()
+        return when {
+            status.isTerminalLocalSendFailure -> NotificationReplyAdmission.Rejected
+            status is LocalSendStatusFfi.Queued -> NotificationReplyAdmission.Admitted
+            else -> status.engineOwnedLocalSendSummary()?.let(NotificationReplyAdmission::Accepted) ?: throw failure
         }
-    }.getOrElse(::notificationReplySendFailureOutcome)
-        .also { refreshAfterCommittedReply(it) }
+    }
+
+    /** Checks whether a legacy pre-upgrade boundary reply already landed so a retry never sends twice. */
+    @Suppress("LongParameterList")
+    suspend fun legacyCommitState(
+        appState: WhiteNoiseAppState,
+        account: String,
+        group: String,
+        recoveryState: NotificationReplyRecoveryState,
+        nextAttemptBoundary: NotificationReplyRecoveryBoundary?,
+        text: String,
+    ): NotificationReplyCommitProbe {
+        val validBoundaries =
+            listOfNotNull(recoveryState.boundary, nextAttemptBoundary)
+                .all { ConversationController.HEX_MESSAGE_ID.matches(it.messageIdHex) }
+        if (!validBoundaries) return NotificationReplyCommitProbe.Indeterminate
+        return runCatchingCancellable {
+            probeNotificationReplyCommit(
+                recoveryState = recoveryState,
+                nextAttemptBoundary = nextAttemptBoundary,
+                text = text,
+            ) { after, limit ->
+                val page =
+                    appState.marmotIo {
+                        timelineMessages(
+                            account,
+                            TimelineMessageQueryFfi.page(
+                                groupIdHex = group,
+                                search = null,
+                                before = null,
+                                beforeMessageId = null,
+                                after = after.timelineAt,
+                                afterMessageId = after.messageIdHex,
+                                limit = limit,
+                            ),
+                        )
+                    }
+                NotificationReplyTimelinePage(
+                    records =
+                        page.messages.map { record ->
+                            NotificationReplyTimelineRecord(
+                                timelineAt = record.timelineAt,
+                                messageIdHex = record.messageIdHex,
+                                sourceMessageIdHex = record.sourceMessageIdHex,
+                                direction = record.direction,
+                                plaintext = record.plaintext,
+                                recipientConfirmed = record.recipientConfirmed,
+                                clientToken = record.clientToken,
+                            )
+                        },
+                    hasMoreAfter = page.hasMoreAfter,
+                )
+            }
+        }.onFailure {
+            appStateDebug(it) {
+                "notification reply dedupe probe failed for group=${group.take(REPLY_LOG_GROUP_LENGTH)}: " +
+                    it.readableMessage()
+            }
+        }.getOrDefault(NotificationReplyCommitProbe.Indeterminate)
+    }
 }
 
 /** Even a pending accepted send is committed for notification retry purposes. */
@@ -205,62 +488,6 @@ internal suspend fun WhiteNoiseAppState.sendNotificationReaction(
             "notification reaction failed for group=${groupIdHex.take(REPLY_LOG_GROUP_LENGTH)}: ${it.readableMessage()}"
         }
     }.getOrElse(::notificationReactionSendFailureOutcome)
-}
-
-/** Checks whether a notification reply already landed after the recovery boundary, so a retry never sends twice. */
-private suspend fun WhiteNoiseAppState.notificationReplyCommitState(
-    account: String,
-    group: String,
-    recoveryState: NotificationReplyRecoveryState,
-    nextAttemptBoundary: NotificationReplyRecoveryBoundary?,
-    text: String,
-): NotificationReplyCommitProbe {
-    val validBoundaries =
-        listOfNotNull(recoveryState.boundary, nextAttemptBoundary)
-            .all { ConversationController.HEX_MESSAGE_ID.matches(it.messageIdHex) }
-    if (!validBoundaries) return NotificationReplyCommitProbe.Indeterminate
-    return runCatchingCancellable {
-        probeNotificationReplyCommit(
-            recoveryState = recoveryState,
-            nextAttemptBoundary = nextAttemptBoundary,
-            text = text,
-        ) { after, limit ->
-            val page =
-                marmotIo {
-                    timelineMessages(
-                        account,
-                        TimelineMessageQueryFfi.page(
-                            groupIdHex = group,
-                            search = null,
-                            before = null,
-                            beforeMessageId = null,
-                            after = after.timelineAt,
-                            afterMessageId = after.messageIdHex,
-                            limit = limit,
-                        ),
-                    )
-                }
-            NotificationReplyTimelinePage(
-                records =
-                    page.messages.map { record ->
-                        NotificationReplyTimelineRecord(
-                            timelineAt = record.timelineAt,
-                            messageIdHex = record.messageIdHex,
-                            sourceMessageIdHex = record.sourceMessageIdHex,
-                            direction = record.direction,
-                            plaintext = record.plaintext,
-                            recipientConfirmed = record.recipientConfirmed,
-                        )
-                    },
-                hasMoreAfter = page.hasMoreAfter,
-            )
-        }
-    }.onFailure {
-        appStateDebug(it) {
-            "notification reply dedupe probe failed for group=${group.take(REPLY_LOG_GROUP_LENGTH)}: " +
-                it.readableMessage()
-        }
-    }.getOrDefault(NotificationReplyCommitProbe.Indeterminate)
 }
 
 /** Records read state only when the notification mutation can reach the runtime. */

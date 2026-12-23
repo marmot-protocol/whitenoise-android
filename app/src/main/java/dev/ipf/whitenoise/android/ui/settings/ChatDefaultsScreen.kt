@@ -18,12 +18,14 @@ import dev.ipf.whitenoise.android.state.ScopedSettingEditRequest
 import dev.ipf.whitenoise.android.state.ScopedSettingSpec
 import dev.ipf.whitenoise.android.state.SettingLevel
 import dev.ipf.whitenoise.android.state.SettingOwner
+import dev.ipf.whitenoise.android.state.SettingScope
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.overrideCount
 import dev.ipf.whitenoise.android.state.settingForAccount
 import dev.ipf.whitenoise.android.state.settingForDevice
 import dev.ipf.whitenoise.android.state.settingOwner
-import dev.ipf.whitenoise.android.state.updateSettingForAccount
+import dev.ipf.whitenoise.android.state.toggleSetting
+import dev.ipf.whitenoise.android.state.updateSetting
 import dev.ipf.whitenoise.android.translation.ScopedTranslationSettingsLink
 import dev.ipf.whitenoise.android.translation.ScopedTranslationSettingsPage
 import dev.ipf.whitenoise.android.translation.TRANSLATION_ENABLED
@@ -80,14 +82,14 @@ private fun ChatDefaultsGroup(appState: WhiteNoiseAppState) {
     val accountRef = appState.activeAccountRef
     val owner = appState.settingOwner(accountRef) ?: return
     // Keyed on the account so a switch closes the picker instead of saving the choice to the new account.
-    var editing by rememberSaveable(accountRef) { mutableStateOf<String?>(null) }
+    var editing by rememberSaveable(accountRef, owner.accountIdHex) { mutableStateOf<String?>(null) }
     Column(
         modifier = Modifier.testTag("settings.chat_defaults.group"),
         verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
     ) {
-        AccountReadingSection(appState, accountRef) { editing = it }
+        AccountReadingSection(appState, accountRef, owner) { editing = it }
         SettingsSection(stringResource(R.string.chat_settings_controls))
-        val controls = chatControlSpecs.mapNotNull { accountRowState(appState, it, accountRef) }
+        val controls = chatControlSpecs.mapNotNull { accountRowState(appState, it, accountRef, owner) }
         SettingsGroup(destination = SettingsDetail.ChatDefaults, surface = "chat-defaults-controls") {
             accountScopedRows(controls) { editing = it }
         }
@@ -117,9 +119,10 @@ private fun ChatDefaultsGroup(appState: WhiteNoiseAppState) {
 private fun AccountReadingSection(
     appState: WhiteNoiseAppState,
     accountRef: String?,
+    owner: SettingOwner,
     onOpen: (String) -> Unit,
 ) {
-    val rows = chatReadingSpecs.mapNotNull { accountRowState(appState, it, accountRef) }
+    val rows = chatReadingSpecs.mapNotNull { accountRowState(appState, it, accountRef, owner) }
     val mode = appState.settingForAccount(TRANSLATION_ENABLED.key, accountRef) ?: return
     val target = appState.settingForAccount(TRANSLATION_TARGET.key, accountRef) ?: return
     val fromLanguageSearch = LocalSettingsSearchTarget.current?.id == "ChatDefaults.${TRANSLATION_TARGET.key.id}"
@@ -150,7 +153,26 @@ private fun <T : Any> accountRowState(
     appState: WhiteNoiseAppState,
     spec: ScopedSettingSpec<T>,
     accountRef: String?,
+    owner: SettingOwner,
 ): ScopedSettingRowState? {
+    val boolSpec = spec.inlineBooleanSpec
+    if (boolSpec != null) {
+        val setting = appState.settingForAccount(boolSpec.key, accountRef) ?: return null
+        val device = appState.settingForDevice(boolSpec.key)
+        val customizedChats = appState.scopedSettings.overrideCount(owner, setOf(boolSpec.key))
+        return boolSpec.rowState(
+            resolved = setting,
+            level = SettingLevel.Account,
+            booleanState =
+                ScopedBooleanSwitchState(
+                    checked = setting.value,
+                    parentValue = device.value,
+                    customizedChats = customizedChats,
+                    onToggle = { appState.toggleSetting(boolSpec.key, SettingScope.Account(owner)) },
+                    onResetToDefault = { appState.updateSetting(boolSpec.key, SettingScope.Account(owner), null) },
+                ),
+        )
+    }
     val setting = appState.settingForAccount(spec.key, accountRef) ?: return null
     return spec.rowState(setting, SettingLevel.Account)
 }
@@ -181,7 +203,7 @@ private fun <T : Any> accountEditRequest(
         explicit = resolved.explicitValue,
         parent = appState.settingForDevice(spec.key),
         onDismiss = onDismiss,
-        onSelect = { appState.updateSettingForAccount(spec.key, it, accountRef) },
+        onSelect = { appState.updateSetting(spec.key, SettingScope.Account(owner), it) },
         level = SettingLevel.Account,
         appState = appState,
         customizedChats = appState.scopedSettings.overrideCount(owner, setOf(spec.key)),

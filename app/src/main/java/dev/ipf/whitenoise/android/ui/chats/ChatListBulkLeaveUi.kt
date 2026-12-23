@@ -23,7 +23,6 @@ import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 
 /** Shared progress and result view for chat-departure and keep-history bulk-leave batches. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun ChatDepartureProgressView(
     request: PendingChatDeparture,
     ui: ChatDepartureUi,
@@ -57,7 +56,6 @@ internal fun ChatDepartureProgressView(
 
 /** Notes any selected groups excluded at review time (such as sole-member or already-leaving groups). */
 @Composable
-@Suppress("FunctionNaming")
 internal fun BulkLeaveReviewSkippedNote(request: PendingChatDeparture) {
     if (request.preExcludedTargets.isEmpty()) return
     Column(
@@ -84,7 +82,6 @@ internal fun BulkLeaveReviewSkippedNote(request: PendingChatDeparture) {
 
 /** Reports completed, pending, blocked, and unfinished groups individually after a keep-history leave batch. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun BulkLeaveResultContent(
     result: ChatDepartureBatchResult,
     targets: List<ChatDepartureTarget>,

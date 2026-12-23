@@ -68,6 +68,14 @@
         ]
       },
       {
+        "surface": "R.string.toast_couldnt_add_member_duplicate_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerAdministration.kt",
+        "anchor": "R.string.toast_couldnt_add_member_duplicate_detail",
+        "test_ids": [
+          "PRO-005"
+        ]
+      },
+      {
         "surface": "setting:toast_couldnt_add_members",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerAdministration.kt",
         "anchor": "R.string.toast_couldnt_add_members",
@@ -129,6 +137,14 @@
           "GRP-005",
           "GRP-050"
         ]
+      },
+      {
+        "surface": "Group change remains unconfirmed after readback",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerAdministration.kt",
+        "anchor": "R.string.toast_group_member_change_unconfirmed",
+        "test_ids": [
+          "GRP-070"
+        ]
       }
     ],
     "string_resources": [
@@ -138,6 +154,16 @@
         "anchor": "R.string.group_upgrade_history",
         "test_ids": [
           "GRP-057"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerAdministration.kt",
+        "surface": "Keep management actions for locally edited group profiles",
+        "anchor": "internal fun ConversationController.applyManagementSnapshot(",
+        "test_ids": [
+          "GRP-002"
         ]
       }
     ]

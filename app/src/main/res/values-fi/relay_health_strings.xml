@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="chats_inbox_relay_warning">Kutsuja voi jäädä saamatta</string>
+    <string name="chats_inbox_relay_warning_detail">Saapuville viesteille ei ole käytettävissä olevaa relettä.</string>
+    <string name="chats_relay_list_changed">Releluettelosi on muuttunut</string>
+    <string name="chats_relay_list_changed_detail">Tarkista, mitä releitä lisättiin tai poistettiin.</string>
+    <string name="chats_changed_inbox_relay_warning_detail">Kutsuja voi jäädä saamatta, koska saapuville viesteille ei ole käytettävissä olevaa relettä.</string>
+    <string name="relay_review_action">Tarkista releet</string>
+    <string name="relay_review_inbox_changes">Saapuvien viestien releiden muutokset</string>
+    <string name="relay_review_profile_changes">Profiilin releiden muutokset</string>
+    <string name="relay_review_added">Lisätty: %1$s</string>
+    <string name="relay_review_removed">Poistettu: %1$s</string>
     <string name="relay_health_connected">Yhdistetty</string>
     <string name="relay_health_connecting">Yhdistetään…</string>
     <string name="relay_health_offline">Ei yhteyttä</string>
@@ -47,4 +57,8 @@
     <string name="relay_health_previous_result">Edellinen tulos: %1$s</string>
     <string name="explanation_relays_health_connection">Onko tämä laite juuri nyt yhteydessä releeseen. Laite ei koskaan yhdistä releeseen, jonka se torjuu, ja syy kerrotaan.</string>
     <string name="explanation_relays_health_delivery">Välittikö rele kutsusi viimeisimmässä saapuvien viestien tarkistuksessa, miksi ei ja milloin. Yhdistetty rele voi silti kieltäytyä niistä.</string>
+    <string name="relay_inbox_suggestion_title">White Noise -releet puuttuvat saapuvista</string>
+    <string name="relay_inbox_suggestion_detail">Niiden lisääminen antaa kutsuille toisen reitin perille. Muut saapuvien viestien releesi säilyvät.</string>
+    <string name="relay_add_suggested">Lisää %1$s</string>
+    <string name="relay_add_both_whitenoise">Lisää molemmat White Noise -releet</string>
 </resources>

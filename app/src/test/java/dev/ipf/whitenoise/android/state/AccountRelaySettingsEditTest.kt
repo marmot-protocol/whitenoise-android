@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.RelayEndpointClassificationFfi
 import dev.ipf.marmotkit.RelayEndpointPolicyFfi
 import dev.ipf.marmotkit.RelayListFfi
+import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
@@ -49,9 +50,122 @@ class AccountRelaySettingsEditTest {
     fun inboxEditsUseOnlyInboxRelays() =
         runTest {
             val fixture = RelayFixture(failFullRead = true)
+            val localEdits = mutableListOf<RelayListChange>()
+            fixture.app.addAccountRelay(ACCOUNT, RelayListKind.Inbox, "$ADDED/", localEdits::add)
+            fixture.app.removeAccountRelay(ACCOUNT, RelayListKind.Inbox, INBOX, localEdits::add)
+            assertEquals(
+                listOf(setOf(INBOX, OTHER_INBOX, "$ADDED/"), setOf(OTHER_INBOX, "$ADDED/")),
+                fixture.inboxWrites,
+            )
+            assertEquals(emptyList<Set<String>>(), fixture.nip65Writes)
+            assertEquals(
+                listOf(
+                    RelayListChange(RelayListKind.Inbox, setOf(ADDED), emptySet()),
+                    RelayListChange(RelayListKind.Inbox, emptySet(), setOf(INBOX)),
+                ),
+                localEdits,
+            )
+        }
+
+    /** Native URL spelling changes must not claim earlier remote additions as local edits. */
+    @Test
+    fun inboxEditDoesNotClaimExistingRelaysWithEquivalentUrls() =
+        runTest {
+            val queriedRelay = "$OTHER_INBOX/?view=1"
+            val fixture =
+                RelayFixture(
+                    inbox = listOf("$INBOX:443", "$OTHER_INBOX:443?view=1"),
+                    classifyEndpoint = {
+                        when (it) {
+                            "$INBOX:443" -> INBOX
+                            "$OTHER_INBOX:443?view=1" -> queriedRelay
+                            else -> it
+                        }
+                    },
+                )
+            val localEdits = mutableListOf<RelayListChange>()
+            fixture.app.addAccountRelay(ACCOUNT, RelayListKind.Inbox, ADDED, localEdits::add)
+
+            assertEquals(listOf(setOf(INBOX, queriedRelay, ADDED)), fixture.inboxWrites)
+            assertEquals(listOf(RelayListChange(RelayListKind.Inbox, setOf(ADDED), emptySet())), localEdits)
+        }
+
+    /** Adding a pair publishes once, and a rejected second address leaves the existing list intact. */
+    @Test
+    fun addingTwoInboxRelaysRequiresBothBeforePublishing() =
+        runTest {
+            val second = "wss://8.8.8.8"
+            val pair = listOf(ADDED, second)
+            val custom = "wss://münchen.example:8443"
+            val normalized = "wss://xn--mnchen-3ya.example:8443"
+            val allowed =
+                RelayFixture(
+                    inbox = listOf(INBOX, custom),
+                    classifyEndpoint = { if (it == custom) normalized else it },
+                )
+            val localEdits = mutableListOf<RelayListChange>()
+            val published =
+                allowed.app.addAccountRelays(
+                    ACCOUNT,
+                    RelayListKind.Inbox,
+                    pair,
+                    keepExistingInboxRelays = true,
+                    onPublished = localEdits::add,
+                )
+            assertNotNull(published)
+            assertEquals(listOf(RelayListChange(RelayListKind.Inbox, pair.toSet(), emptySet())), localEdits)
+            assertEquals(listOf(setOf(INBOX, normalized) + pair), allowed.inboxWrites)
+            assertEquals(emptyList<Set<String>>(), allowed.nip65Writes)
+
+            val blocked = RelayFixture(retired = setOf(second))
+            val rejected =
+                blocked.app.addAccountRelays(
+                    ACCOUNT,
+                    RelayListKind.Inbox,
+                    pair,
+                    keepExistingInboxRelays = true,
+                ) {
+                    error("Unexpected publication")
+                }
+            assertNull(rejected)
+            assertEquals(emptyList<Set<String>>(), blocked.inboxWrites)
+            assertEquals(emptyList<Set<String>>(), blocked.nip65Writes)
+        }
+
+    /** Recommendations never replace a retired Inbox entry and name it for manual review. */
+    @Test
+    fun recommendedInboxRelaysDoNotReplaceRetiredPublishedEntries() =
+        runTest {
+            val retired = "wss://relay.nostr.band"
+            val pair = listOf(ADDED, "wss://8.8.8.8")
+            val fixture = RelayFixture(inbox = listOf(retired), retired = setOf(retired), activeAccountRef = ACCOUNT)
+            val result =
+                fixture.app.addAccountRelays(ACCOUNT, RelayListKind.Inbox, pair, keepExistingInboxRelays = true)
+            assertNull(result)
+            assertEquals(emptyList<Set<String>>(), fixture.inboxWrites)
+            assertEquals(emptyList<Set<String>>(), fixture.nip65Writes)
+            val context = fixture.app.appContext
+            val instruction = context.getString(R.string.error_remove_invalid_relay_urls_first)
+            val detail = fixture.app.toast?.detail
+            assertEquals("$instruction\n$retired", detail?.resolve(context))
+        }
+
+    /** Adding a relay keeps an imported custom port if MarmotKit allows it. */
+    @Test
+    fun inboxAdditionPreservesOnlyAllowedImportedRelaysOnCustomPorts() =
+        runTest {
+            val allowed = "wss://münchen.example:8443"
+            val normalized = "wss://xn--mnchen-3ya.example:8443"
+            val retired = "wss://retired-relay.example:4443"
+            val fixture =
+                RelayFixture(
+                    inbox = listOf(allowed, retired),
+                    retired = setOf(retired),
+                    classifyEndpoint = { if (it == allowed) normalized else it },
+                )
+            assertNull(fixture.app.addAccountRelay(ACCOUNT, RelayListKind.Inbox, "wss://new-relay.example:8443"))
             fixture.app.addAccountRelay(ACCOUNT, RelayListKind.Inbox, ADDED)
-            fixture.app.removeAccountRelay(ACCOUNT, RelayListKind.Inbox, INBOX)
-            assertEquals(listOf(setOf(INBOX, OTHER_INBOX, ADDED), setOf(OTHER_INBOX, ADDED)), fixture.inboxWrites)
+            assertEquals(listOf(setOf(normalized, ADDED)), fixture.inboxWrites)
             assertEquals(emptyList<Set<String>>(), fixture.nip65Writes)
         }
 
@@ -60,7 +174,11 @@ class AccountRelaySettingsEditTest {
     fun removalThatLeavesOnlyReadOnlyRelaysIsRefused() =
         runTest {
             val fixture = RelayFixture(posting = listOf(POSTING, RETIRED), retired = setOf(RETIRED))
-            assertNull(fixture.app.removeAccountRelay(ACCOUNT, RelayListKind.Nip65, POSTING))
+            val result =
+                fixture.app.removeAccountRelay(ACCOUNT, RelayListKind.Nip65, POSTING) {
+                    error("Unexpected publication")
+                }
+            assertNull(result)
             assertEquals(emptyList<Set<String>>(), fixture.nip65Writes)
         }
 
@@ -172,8 +290,10 @@ class AccountRelaySettingsEditTest {
     private class RelayFixture(
         failFullRead: Boolean = false,
         posting: List<String> = listOf(POSTING, OTHER_POSTING),
+        inbox: List<String> = listOf(INBOX, OTHER_INBOX),
         retired: Set<String> = emptySet(),
         activeAccountRef: String? = null,
+        classifyEndpoint: (String) -> String = { it },
         onPublishRelayLists: () -> Unit = {},
         onSetInbox: () -> Unit = {},
     ) {
@@ -185,7 +305,7 @@ class AccountRelaySettingsEditTest {
                 defaultRelays = emptyList(),
                 bootstrapRelays = emptyList(),
                 nip65 = RelayListFfi(kind = 10_002uL, relays = posting),
-                inbox = RelayListFfi(kind = 10_050uL, relays = listOf(INBOX, OTHER_INBOX)),
+                inbox = RelayListFfi(kind = 10_050uL, relays = inbox),
             )
         val nip65Writes = mutableListOf<Set<String>>()
         val inboxWrites = mutableListOf<Set<String>>()
@@ -209,7 +329,7 @@ class AccountRelaySettingsEditTest {
                                 } else {
                                     RelayEndpointPolicyFfi.ALLOWED
                                 }
-                            RelayEndpointClassificationFfi(endpoint, endpoint, policy)
+                            RelayEndpointClassificationFfi(endpoint, classifyEndpoint(endpoint), policy)
                         }
                     "setAccountNip65Relays" -> {
                         val written = (args!![1] as List<*>).map { it as String }

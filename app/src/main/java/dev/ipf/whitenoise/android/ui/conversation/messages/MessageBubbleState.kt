@@ -22,7 +22,6 @@ import androidx.compose.ui.unit.IntSize
 import dev.ipf.marmotkit.ContentReportFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
-import dev.ipf.whitenoise.android.core.RecentEmojiList
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageReportRegistry
 import dev.ipf.whitenoise.android.state.TimelineMessage
@@ -109,7 +108,6 @@ internal fun TearDownDeletedMessageSurfaces(
             surfaces.editHistoryOpen = false
             surfaces.reactionSheetOpen = false
             surfaces.customizeReactionsOpen = false
-            surfaces.configureReactionSlot = null
             surfaces.deleteDialogOpen = false
             surfaces.messageShareInFlight = false
         }
@@ -189,6 +187,7 @@ internal class MessageBubbleSurfaceState(
 
     /** The payload captured when the forward sheet opened, so a pending source changing state cannot rewrite it. */
     var forwardSnapshot by mutableStateOf<ForwardMessagePayload?>(null)
+    var forwardRequestId by mutableStateOf<String?>(null)
     var editHistoryOpen by mutableStateOf(false)
     var editHistoryOrigin by mutableStateOf<Rect?>(null)
     var reactionSheetOpen by mutableStateOf(false)
@@ -196,9 +195,6 @@ internal class MessageBubbleSurfaceState(
     /** The emoji filter the reactor sheet opens on; null opens on All. */
     var reactionSheetEmoji by mutableStateOf<String?>(null)
     var customizeReactionsOpen by mutableStateOf(false)
-    var configureReactionsDraft by mutableStateOf<List<String>>(emptyList())
-    var doubleTapReactionDraft by mutableStateOf<String?>(null)
-    var configureReactionSlot by mutableStateOf<Int?>(null)
     var deleteDialogOpen by mutableStateOf(false)
     var deleteInFlight by mutableStateOf(false)
     var attachmentSaveInFlight by mutableStateOf(false)
@@ -253,15 +249,6 @@ internal class MessageBubbleSurfaceState(
         if (closeSheet) closeReport()
         reportGroupResult = null
         reportGroupRefused = false
-    }
-
-    /** Puts an emoji picked for configure [slot] in the draft, replacing that slot or appending the next (#3279). */
-    fun pickConfigureReaction(
-        slot: Int,
-        emoji: String,
-    ) {
-        configureReactionsDraft = RecentEmojiList.withQuickChoiceAt(configureReactionsDraft, slot, emoji)
-        doubleTapReactionDraft = doubleTapReactionDraft?.takeIf { it in configureReactionsDraft }
     }
 }
 

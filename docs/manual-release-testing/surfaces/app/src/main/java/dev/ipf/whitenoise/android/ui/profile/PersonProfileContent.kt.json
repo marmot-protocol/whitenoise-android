@@ -27,7 +27,8 @@
         "anchor": "fun PersonProfileContent(",
         "test_ids": [
           "PRO-001",
-          "ACC-001"
+          "ACC-001",
+          "PRO-018"
         ]
       },
       {
@@ -38,17 +39,8 @@
           "PRO-001",
           "ACC-001",
           "NCH-013",
-          "FIND-007"
-        ]
-      },
-      {
-        "surface": "PersonProfileLightningRow",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
-        "anchor": "fun PersonProfileLightningRow(",
-        "test_ids": [
-          "ACC-001",
-          "ACC-002",
-          "PRO-001"
+          "FIND-007",
+          "PRO-018"
         ]
       },
       {
@@ -77,18 +69,19 @@
           "PRO-014",
           "PRO-015"
         ]
+      },
+      {
+        "surface": "PersonProfileBody",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
+        "anchor": "fun PersonProfileBody(",
+        "test_ids": [
+          "PRO-001",
+          "ACC-001",
+          "PRO-018"
+        ]
       }
     ],
     "settings_controls": [
-      {
-        "surface": "R.string.copy",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
-        "anchor": "R.string.copy",
-        "test_ids": [
-          "ACC-001",
-          "ACC-002"
-        ]
-      },
       {
         "surface": "R.string.couldnt_read_profile_code",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
@@ -107,15 +100,6 @@
         ]
       },
       {
-        "surface": "R.string.person_lightning_display",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
-        "anchor": "R.string.person_lightning_display",
-        "test_ids": [
-          "ACC-001",
-          "PRO-001"
-        ]
-      },
-      {
         "surface": "R.string.person_profile_title",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
         "anchor": "R.string.person_profile_title",
@@ -130,15 +114,6 @@
         "test_ids": [
           "ACC-004",
           "PRO-002"
-        ]
-      },
-      {
-        "surface": "R.string.profile_nip05_verified",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
-        "anchor": "R.string.profile_nip05_verified",
-        "test_ids": [
-          "ACC-001",
-          "PRO-001"
         ]
       },
       {
@@ -176,6 +151,22 @@
         "anchor": "personProfileBottomActionColors(",
         "test_ids": [
           "PRO-005"
+        ]
+      },
+      {
+        "surface": "Contact website between About and public addresses",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
+        "anchor": "website()",
+        "test_ids": [
+          "PRO-018"
+        ]
+      },
+      {
+        "surface": "Generated profile headings keep the key and do not prefill a nickname",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
+        "anchor": "private fun PersonProfileNames(",
+        "test_ids": [
+          "PRO-019"
         ]
       }
     ]

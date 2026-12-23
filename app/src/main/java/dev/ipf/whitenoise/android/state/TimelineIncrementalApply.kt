@@ -143,6 +143,9 @@ internal fun ConversationController.tryPublishTailAppend(
         nextTimeline = nextTimeline,
         mayContainHiddenRows = timelineItemsById.maybeHiddenRowCount > 0,
         mayHaveRetentionExpiries = false,
+        mayContainAgentItems = timelineItemsById.agentItemCount > 0,
+        mayContainAgentSettlements = timelineItemsById.agentSettlementRowCount > 0,
+        mayContainEmojiSources = timelineItemsById.emojiSourceCandidateCount > 0,
         anchorKeys = nextAnchorKeys,
         publishMode = TimelinePublishMode.TAIL_APPEND,
     )
@@ -155,17 +158,57 @@ internal fun ConversationController.tryPublishTailAppend(
     return true
 }
 
+/** Publication-coupled O(1) scan guards updated atomically before [ConversationController.timeline] publishes. */
+internal data class PublishedTimelineScanFlags(
+    val publishedTimeline: List<TimelineMessage>?,
+    val mayContainHiddenRows: Boolean,
+    val mayHaveRetentionExpiries: Boolean,
+    val mayContainAgentItems: Boolean,
+    val mayContainAgentSettlements: Boolean,
+    val mayContainEmojiSources: Boolean,
+) {
+    companion object {
+        /** Conservative flags for construction seeds before the first authoritative publication. */
+        fun fromSeed(
+            initialTimeline: List<TimelineMessage>,
+            hasSeed: Boolean,
+        ): PublishedTimelineScanFlags =
+            PublishedTimelineScanFlags(
+                publishedTimeline = initialTimeline,
+                mayContainHiddenRows = hasSeed,
+                mayHaveRetentionExpiries = hasSeed,
+                mayContainAgentItems = hasSeed,
+                mayContainAgentSettlements = hasSeed,
+                mayContainEmojiSources = hasSeed,
+            )
+    }
+}
+
 /** Publishes [nextTimeline] together with its detached anchor keys and publication-coupled scan guards. */
+@Suppress("LongParameterList")
 internal fun ConversationController.publishTimelineSnapshot(
     nextTimeline: List<TimelineMessage>,
     mayContainHiddenRows: Boolean,
     mayHaveRetentionExpiries: Boolean,
+    mayContainAgentItems: Boolean = timelineItemsById.agentItemCount > 0,
+    mayContainAgentSettlements: Boolean = timelineItemsById.agentSettlementRowCount > 0,
+    mayContainEmojiSources: Boolean =
+        timelineItemsById.emojiSourceCandidateCount > 0 ||
+            optimisticMessages.isNotEmpty() ||
+            optimisticEdits.isNotEmpty(),
     anchorKeys: PersistentTimelineList<Pair<String, String>>? = null,
     publishMode: TimelinePublishMode = TimelinePublishMode.FULL,
 ) {
     val published = UniqueTimelineList.from(nextTimeline)
-    publishedTimelineMayContainHiddenRows = mayContainHiddenRows
-    publishedTimelineMayHaveRetentionExpiries = mayHaveRetentionExpiries
+    publishedTimelineScanFlags =
+        PublishedTimelineScanFlags(
+            publishedTimeline = published,
+            mayContainHiddenRows = mayContainHiddenRows,
+            mayHaveRetentionExpiries = mayHaveRetentionExpiries,
+            mayContainAgentItems = mayContainAgentItems,
+            mayContainAgentSettlements = mayContainAgentSettlements,
+            mayContainEmojiSources = mayContainEmojiSources,
+        )
     publishedTimelineAnchorKeys =
         anchorKeys
             ?: PersistentTimelineList.from(published.map { it.presentationId to it.record.messageIdHex })
@@ -178,6 +221,10 @@ internal fun ConversationController.publishTimelineSnapshot(
         }
     lastTimelinePublishMode = publishMode
     timeline = published
+    // Structural equality in mutableStateOf may retain the prior reference when contents match; re-bind the identity.
+    if (timeline !== published) {
+        publishedTimelineScanFlags = publishedTimelineScanFlags.copy(publishedTimeline = timeline)
+    }
 }
 
 /** Validates post-commit invariants and returns ordered new tail items, or null to fall back. */
@@ -189,7 +236,7 @@ private fun ConversationController.resolveTailAppendItems(
         previousRecordCount != null &&
             hasSteadyAuthoritativeTailState() &&
             timelineRecords.size == previousRecordCount + appendedRowIds.size &&
-            appState.hiddenMessageIdsInGroup(conversationAccountRef, group.groupIdHex).isEmpty()
+            appState.hiddenMessageIdsInGroupOrNull(conversationAccountRef, group.groupIdHex)?.isEmpty() == true
     val prevTailOrder = if (ready) timeline.lastOrNull()?.authoritativeOrder else null
     val appendedItems = prevTailOrder?.let { collectSortedTailItems(appendedRowIds, it) }
     return appendedItems?.takeIf { timeline.size + it.size == timelineOrder.size }
@@ -240,11 +287,38 @@ internal fun ConversationController.hasAnyLocalExpiryDeadline(): Boolean =
 
 /** True when the currently published timeline may hold edit or agent rows that must be filtered before display. */
 internal val ConversationController.timelineMayContainHiddenRows: Boolean
-    get() = publishedTimelineMayContainHiddenRows
+    get() {
+        val flags = publishedTimelineScanFlags
+        return flags.publishedTimeline !== timeline || flags.mayContainHiddenRows
+    }
 
 /** True when the currently published timeline may hold rows with positive retention expiries. */
 internal val ConversationController.timelineMayHaveRetentionExpiries: Boolean
-    get() = publishedTimelineMayHaveRetentionExpiries
+    get() {
+        val flags = publishedTimelineScanFlags
+        return flags.publishedTimeline !== timeline || flags.mayHaveRetentionExpiries
+    }
+
+/** True when the currently published timeline may hold projected agent items. */
+internal val ConversationController.timelineMayContainAgentItems: Boolean
+    get() {
+        val flags = publishedTimelineScanFlags
+        return flags.publishedTimeline !== timeline || flags.mayContainAgentItems
+    }
+
+/** True when the currently published timeline may hold projected agent settlement rows. */
+internal val ConversationController.timelineMayContainAgentSettlements: Boolean
+    get() {
+        val flags = publishedTimelineScanFlags
+        return flags.publishedTimeline !== timeline || flags.mayContainAgentSettlements
+    }
+
+/** True when the currently published timeline may hold rows that define received custom emoji artwork. */
+internal val ConversationController.timelineMayContainEmojiSources: Boolean
+    get() {
+        val flags = publishedTimelineScanFlags
+        return flags.publishedTimeline !== timeline || flags.mayContainEmojiSources
+    }
 
 /** True when `messageById` can skip its full retain scan because its keys already equal `timelineRecords.keys`. */
 internal fun ConversationController.messageByIdAlreadyMatchesWindow(fastExtend: Boolean): Boolean =

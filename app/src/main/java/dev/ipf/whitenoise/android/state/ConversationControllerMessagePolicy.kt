@@ -72,17 +72,23 @@ internal fun messageDeleteCapability(
 }
 
 /**
- * Ownership boundary for an optimistic outgoing row. Only [PRE_ACCEPTANCE]
- * may be cancelled locally; every later phase is already owned by MDK or has
- * an acknowledgement whose ownership cannot be disproved safely.
+ * Ownership boundary for an optimistic outgoing row. Only [WAITING] and
+ * [PRE_ACCEPTANCE] may be cancelled locally; every later phase is already
+ * owned by MDK or has an acknowledgement whose ownership cannot be disproved safely.
  */
 internal enum class OptimisticSendPhase {
+    /** Waits for the group's commit lock with nothing handed to MDK, so it can be withdrawn without that lock. */
+    WAITING,
     PRE_ACCEPTANCE,
     ACCEPTED_PENDING,
     ACCEPTANCE_UNKNOWN,
     SETTLED,
     FAILED,
     CANCELLED,
+    ;
+
+    /** Whether the user can still take the send back. */
+    val cancellable: Boolean get() = this == WAITING || this == PRE_ACCEPTANCE
 }
 
 internal class OptimisticSendCancelledException : Exception("Optimistic send cancelled before admission")
@@ -138,3 +144,31 @@ internal fun canAcceptReaction(
         !disbanding &&
         !disbanded &&
         ((membersVerified && isSelfMember) || (!membersVerified && seededSelfMember && !selfLeft))
+
+/**
+ * Whether this conversation may accept user-initiated outbound sends and interactive controls immediately,
+ * including on a freshly opened positively seeded member chat before async `refreshMembers()` settles (#5877).
+ *
+ * Preserves every fail-closed safety gate (`inviteAcceptanceResolutionPending`, `showsBlockedLeave`,
+ * `outboundBlockedByBlockOrInvite`, terminal group states, and `window.allowsSend`), and keeps a known DM disabled
+ * before roster verification while its peer is still unresolved (`isDm && !membersVerified && dmPeerAccount == null`)
+ * so the block list runs once the peer resolves. Authoritative MDK commit validation still rejects stale membership
+ * if the roster changed concurrently.
+ */
+internal val ConversationController.canSendWithSeededMembership: Boolean
+    get() =
+        !inviteAcceptanceResolutionPending &&
+            !showsBlockedLeave &&
+            !outboundBlockedByBlockOrInvite &&
+            !(isDm && !membersVerified && dmPeerAccount == null) &&
+            window.allowsSend &&
+            canAcceptReaction(
+                accountRef = conversationAccountRef,
+                membersVerified = membersVerified,
+                isSelfMember = isSelfMember,
+                seededSelfMember = seededSelfMember,
+                selfLeft = selfMembership.selfLeft,
+                unrecoverable = group.unrecoverable,
+                disbanding = group.disbanding,
+                disbanded = group.isRetired,
+            )

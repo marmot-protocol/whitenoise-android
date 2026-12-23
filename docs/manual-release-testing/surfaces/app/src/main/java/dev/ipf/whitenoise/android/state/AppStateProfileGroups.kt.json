@@ -46,9 +46,18 @@
         ]
       },
       {
-        "surface": "Profile invite failure fallback detail: error_try_again",
+        "surface": "Use the shared fallback for profile invitation failures",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateProfileGroups.kt",
-        "anchor": "R.string.error_try_again",
+        "anchor": "inviteFailureDetail(",
+        "test_ids": [
+          "GRP-034",
+          "GRP-050"
+        ]
+      },
+      {
+        "surface": "Background profile group invites: startProfileGroupInvites",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateProfileGroups.kt",
+        "anchor": "fun WhiteNoiseAppState.startProfileGroupInvites(",
         "test_ids": [
           "GRP-034"
         ]

@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui
 
 import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertIsDisplayed
@@ -10,7 +11,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.runsWithoutWindow
+import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.updates.AppSelfUpdateState
 import dev.ipf.whitenoise.android.updates.AppUpdateInfo
 import dev.ipf.whitenoise.android.updates.ZapstoreApkAsset
@@ -29,6 +33,7 @@ class AppSelfUpdateContentTest {
     @get:Rule val composeRule = createComposeRule()
     private val app = ApplicationProvider.getApplicationContext<Context>()
     private val state = mutableStateOf<AppSelfUpdateState>(AppSelfUpdateState.Idle)
+    private val hidden = mutableStateOf(false)
     private val calls = mutableListOf<String>()
 
     /** A store-managed distribution hides every self-update phase, even if stale state is supplied. */
@@ -159,6 +164,78 @@ class AppSelfUpdateContentTest {
         }
     }
 
+    /** Back on a running download only hides its window, so the download keeps going (#5978). */
+    @Test fun backDuringDownloadHidesWithoutCancelling() {
+        state.value = AppSelfUpdateState.Downloading(updateTestAsset(), 25, 100)
+        render()
+        composeRule.onNodeWithTag(APP_UPDATE_DIALOG_TAG).assertIsDisplayed()
+        Espresso.pressBack()
+        composeRule.onNodeWithTag(APP_UPDATE_DIALOG_TAG).assertDoesNotExist()
+        assertEquals(listOf("hide"), calls)
+    }
+
+    /** Hide closes the download and verification windows, and Cancel download stays the separate stop action. */
+    @Test fun hideButtonLeavesRunningPhasesAndCancelStillCancels() {
+        render()
+        listOf(
+            AppSelfUpdateState.Downloading(updateTestAsset(), 25, 100),
+            AppSelfUpdateState.Verifying(updateTestAsset(), cancellable = false),
+        ).forEach { phase ->
+            composeRule.runOnIdle {
+                hidden.value = false
+                state.value = phase
+            }
+            composeRule.onNodeWithTag("appUpdate.hide").performClick()
+            composeRule.onNodeWithTag(APP_UPDATE_DIALOG_TAG).assertDoesNotExist()
+        }
+        composeRule.runOnIdle {
+            hidden.value = false
+            state.value = AppSelfUpdateState.Downloading(updateTestAsset(), 50, 100)
+        }
+        composeRule.onNodeWithTag("appUpdate.cancel").performClick()
+        assertEquals(listOf("hide", "hide", "cancel"), calls)
+    }
+
+    /** A hidden window covers only running phases: a result or a phase that needs a choice always shows. */
+    @Test fun hiddenWindowStillShowsPhasesThatNeedThePerson() {
+        hidden.value = true
+        render()
+        allPhases().forEach { phase ->
+            composeRule.runOnIdle { state.value = phase }
+            val node = composeRule.onNodeWithTag(APP_UPDATE_DIALOG_TAG)
+            if (phase == AppSelfUpdateState.Idle || phase.runsWithoutWindow) {
+                node.assertDoesNotExist()
+            } else {
+                node.assertExists()
+            }
+        }
+        composeRule.onNodeWithTag("appUpdate.hide").assertDoesNotExist()
+    }
+
+    /** A Hide accepted while the download window exits survives the switch to verification, so no window returns. */
+    @Test fun hideAcceptedDuringExitSurvivesTheSwitchToVerification() {
+        state.value = AppSelfUpdateState.Downloading(updateTestAsset(), 25, 100)
+        render(animated = true)
+        composeRule.onNodeWithTag("appUpdate.hide").performClick()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.runOnIdle { state.value = AppSelfUpdateState.Verifying(updateTestAsset()) }
+        composeRule.mainClock.advanceTimeBy(EXIT_SETTLE_MILLIS)
+        composeRule.onNodeWithTag(APP_UPDATE_DIALOG_TAG).assertDoesNotExist()
+        assertEquals(listOf("hide"), calls)
+    }
+
+    /** A Hide accepted during the exit never hides a verified file that reaches Ready before the exit ends. */
+    @Test fun hideAcceptedDuringExitNeverHidesAReadyResult() {
+        state.value = AppSelfUpdateState.Downloading(updateTestAsset(), 25, 100)
+        render(animated = true)
+        composeRule.onNodeWithTag("appUpdate.hide").performClick()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.runOnIdle { state.value = AppSelfUpdateState.Verified(updateTestAsset(), updateTestFile()) }
+        composeRule.mainClock.advanceTimeBy(EXIT_SETTLE_MILLIS)
+        composeRule.onNodeWithTag("appUpdate.install").assertExists()
+        assertEquals(false, hidden.value)
+    }
+
     /** The moved ordinary-update action preserves both backend reminder dismissal and flow cancellation. */
     @Test fun remindLaterUsesTheGuardedExistingActions() {
         state.value = AppSelfUpdateState.Confirming(updateTestAsset())
@@ -229,20 +306,31 @@ class AppSelfUpdateContentTest {
         enabled: Boolean = true,
         remindLater: Boolean = false,
         onRemind: () -> Unit = {},
+        animated: Boolean = false,
     ) {
+        if (animated) composeRule.mainClock.autoAdvance = false
         composeRule.setUiOtherContent {
-            AppSelfUpdateContent(
-                state.value,
-                enabled,
-                onCancel = { calls += "cancel" },
-                onDownload = { calls += "download" },
-                onInstall = { calls += "install" },
-                onOpenSettings = { calls += "settings" },
-                onRetry = { calls += "retry" },
-                canRemindLater = remindLater,
-                onRemindLater = onRemind,
-            )
+            // Animated runs force real dialog motion, the rest keep the platform default.
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides animated.takeIf { it }) {
+                AppSelfUpdateContent(
+                    state.value,
+                    enabled,
+                    onCancel = { calls += "cancel" },
+                    onDownload = { calls += "download" },
+                    onInstall = { calls += "install" },
+                    onOpenSettings = { calls += "settings" },
+                    onRetry = { calls += "retry" },
+                    canRemindLater = remindLater,
+                    onRemindLater = onRemind,
+                    windowHidden = hidden.value,
+                    onHide = {
+                        calls += "hide"
+                        if (state.value.runsWithoutWindow) hidden.value = true
+                    },
+                )
+            }
         }
+        if (animated) composeRule.mainClock.advanceTimeBy(EXIT_SETTLE_MILLIS)
     }
 
     /** Enumerates the production sealed states, including both retry policies. */
@@ -259,6 +347,9 @@ class AppSelfUpdateContentTest {
             AppSelfUpdateState.Error(R.string.app_self_update_install_failed, false),
         )
 }
+
+/** Long enough for any dialog entry or exit animation to finish on the test clock. */
+private const val EXIT_SETTLE_MILLIS = 1_000L
 
 /** Metadata only: this synthetic asset is never resolved, fetched or verified. */
 internal fun updateTestAsset() =

@@ -1,12 +1,11 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.TimelineReplyPreviewFfi
 import dev.ipf.whitenoise.android.audio.tts.resolveTtsSpeakableSource
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.core.TimelineProjector
 import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.timelineReplyPreviewRecord
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -106,22 +105,12 @@ class PollMessageEligibilityTest : PollMessageTestFixtures() {
                 kind = 9uL,
                 replyToMessageIdHex = item.record.messageIdHex,
                 replyPreview =
-                    TimelineReplyPreviewFfi(
-                        retentionSeconds = null,
-                        retentionExpiresAt = null,
+                    timelineReplyPreviewRecord(
                         messageIdHex = item.record.messageIdHex,
                         sender = item.record.sender,
                         plaintext = item.record.plaintext,
                         contentTokens = item.record.contentTokens,
                         kind = item.record.kind,
-                        mediaJson = null,
-                        media = emptyList(),
-                        replyToMessageIdHex = null,
-                        thread = null,
-                        deleted = false,
-                        deletionSource = DeletionSourceFfi.UNKNOWN,
-                        invalidationStatus = null,
-                        sticker = null,
                     ),
             )
         assertEquals("Localized poll", TimelineProjector.replyPreview(reply, copy)?.body)

@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.ui.common.Avatar
+import dev.ipf.whitenoise.android.ui.conversation.messages.senderAvatarPictureUrl
 
 /**
  * Draws a provider mark on the caller's surface. Agents with an unknown or shared lab keep
@@ -38,7 +39,8 @@ internal fun AgentLabAvatar(
                 title = entry.name,
                 seed = entry.pubkeyHex,
                 size = size,
-                pictureUrl = entry.pictureUrl,
+                pictureUrl = senderAvatarPictureUrl(entry.pictureUrl, entry.picture),
+                picture = entry.picture,
                 pictureDomain = AvatarImageLoader.publicProfiles(),
                 allowRemoteFetch = entry.allowRemoteAvatarFetch,
                 monogramOverride = fallbackMark?.monogram,
@@ -48,7 +50,7 @@ internal fun AgentLabAvatar(
         return
     }
     val mark = modifier.size(size).padding(if (lab.isFullBleed) size * FULL_BLEED_INSET else 0.dp)
-    if (lab == AgentLab.OpenAi || lab == AgentLab.Antigravity) {
+    if (lab == AgentLab.OpenAi) {
         Icon(painterResource(lab.markRes), null, mark, tint = MaterialTheme.colorScheme.onSurface)
     } else {
         Image(painterResource(lab.markRes), null, mark)
@@ -69,5 +71,4 @@ private val AgentLab.markRes: Int
             AgentLab.OpenAi -> R.drawable.ic_agent_lab_openai
             AgentLab.Anthropic -> R.drawable.ic_agent_lab_claude
             AgentLab.Google -> R.drawable.ic_agent_lab_gemini
-            AgentLab.Antigravity -> R.drawable.ic_harness_antigravity
         }

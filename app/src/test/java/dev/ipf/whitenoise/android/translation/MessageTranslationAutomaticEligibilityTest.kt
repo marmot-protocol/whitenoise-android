@@ -1,9 +1,22 @@
 package dev.ipf.whitenoise.android.translation
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.core.TimelineProjector
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
@@ -120,6 +133,97 @@ class MessageTranslationAutomaticEligibilityTest {
         composeRule.waitForIdle()
         assertEquals(listOf("Bonjour", "Secret ephemere"), requestedTexts)
         assertEquals("EN:Secret ephemere", session.renditions[manualSource]?.text)
+    }
+
+    /** A returning translated row uses its existing automatic result and sends no second request. */
+    @Test
+    fun returningLazyRowShowsItsTranslationWithoutAnotherRequest() {
+        assertTranslationSurvivesScrolling(automatic = true)
+    }
+
+    /** Manual translation and Show original both survive a real lazy-list disposal. */
+    @Test
+    fun returningLazyRowKeepsItsManualFallbackAndHiddenChoice() {
+        assertTranslationSurvivesScrolling(automatic = false)
+    }
+
+    /** Scroll far enough to dispose the first row before asserting its displayed text on return. */
+    private fun assertTranslationSurvivesScrolling(automatic: Boolean) {
+        var requests = 0
+        var disposals = 0
+        val engine =
+            object : TranslationEngine {
+                override val identity = TranslationEngineIdentity("local", "verified", 1)
+                override val trust = TranslationTrust.LOCAL
+
+                /** Return a distinct rendition immediately and count each provider request. */
+                override suspend fun translate(
+                    text: String,
+                    source: String,
+                    target: String,
+                ): String {
+                    requests++
+                    return "Translated: $text"
+                }
+            }
+        composeRule.setContent {
+            val scope = rememberCoroutineScope()
+            val session =
+                remember {
+                    ConversationTranslationSession(
+                        scope,
+                        { engine },
+                        { true },
+                        incomingChoice = { TranslationChoice(enabled = automatic, target = "en".takeIf { automatic }) },
+                    )
+                }
+            CompositionLocalProvider(LocalConversationTranslation provides session) {
+                LazyColumn(Modifier.height(220.dp).testTag("transcript")) {
+                    item(key = "translated") {
+                        val text = "Bonjour"
+                        val source =
+                            rememberMessageTranslationSource(
+                                "message",
+                                text,
+                                "acct",
+                                "group",
+                                automaticEligible = automatic,
+                            )
+                        DisposableEffect(Unit) { onDispose { disposals++ } }
+                        val rendition = session.renditions[source]
+                        Text(rendition?.takeIf { it.showTranslation }?.text ?: text, Modifier.height(48.dp))
+                        if (!automatic && source != null) {
+                            Button(onClick = { session.translateMessage(source) }) { Text("Translate manually") }
+                            Button(onClick = { session.toggle(source) }) { Text("Toggle translated text") }
+                        }
+                    }
+                    items(40) { Text("Other message $it", Modifier.height(48.dp)) }
+                }
+            }
+        }
+        val transcript = composeRule.onNodeWithTag("transcript")
+        val translated = composeRule.onNodeWithText("Translated: Bonjour")
+        if (!automatic) composeRule.onNodeWithText("Translate manually").performClick()
+        translated.assertIsDisplayed()
+        transcript.performScrollToIndex(35)
+        composeRule.runOnIdle { assertEquals(1, disposals) }
+        transcript.performScrollToIndex(0)
+        translated.assertIsDisplayed()
+        if (!automatic) assertHiddenTranslationSurvivesScrolling()
+        composeRule.runOnIdle { assertEquals(1, requests) }
+    }
+
+    /** A hidden rendition can still be shown after its row is recreated, with no second translation request. */
+    private fun assertHiddenTranslationSurvivesScrolling() {
+        val transcript = composeRule.onNodeWithTag("transcript")
+        val toggle = composeRule.onNodeWithText("Toggle translated text")
+        toggle.performClick()
+        composeRule.onNodeWithText("Bonjour").assertIsDisplayed()
+        transcript.performScrollToIndex(35)
+        transcript.performScrollToIndex(0)
+        composeRule.onNodeWithText("Bonjour").assertIsDisplayed()
+        toggle.performClick()
+        composeRule.onNodeWithText("Translated: Bonjour").assertIsDisplayed()
     }
 
     /** Evaluates retention rules for a received message in a chat that allows local actions. */

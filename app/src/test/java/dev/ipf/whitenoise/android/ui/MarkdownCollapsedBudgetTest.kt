@@ -196,7 +196,7 @@ class MarkdownCollapsedBudgetTest {
     /** Code fences and tables stop composing well below the sibling cap while showing Read more. */
     @Test fun codeFencesAndTablesBoundComposition() {
         val codeFencesDoc =
-            MarkdownDocumentFfi(
+            mdDoc(
                 blocks =
                     List(80) { i ->
                         MarkdownBlockFfi.CodeBlock(
@@ -205,11 +205,9 @@ class MarkdownCollapsedBudgetTest {
                             content = (1..10).joinToString("\n") { "val fence_${i}_line_$it = $it" } + "\n",
                         )
                     },
-                truncated = false,
-                blankLinesBefore = ByteArray(0),
             )
         val tableDoc =
-            MarkdownDocumentFfi(
+            mdDoc(
                 blocks =
                     List(40) { i ->
                         MarkdownBlockFfi.Table(
@@ -218,8 +216,6 @@ class MarkdownCollapsedBudgetTest {
                             rows = List(10) { r -> listOf(tableCell("R${i}_$r"), tableCell("Cell $r")) },
                         )
                     },
-                truncated = false,
-                blankLinesBefore = ByteArray(0),
             )
         val harness = mountCollapsibleMarkdownHarness(codeFencesDoc)
         assertTrue("80x10-line code fences must be cut", harness.cutObserved)
@@ -235,7 +231,7 @@ class MarkdownCollapsedBudgetTest {
     /** A giant blockquote, a giant list, and a tall single paragraph all collapse cleanly. */
     @Test fun blockquoteListAndTallSingleBlockBoundComposition() {
         val quoteDoc =
-            MarkdownDocumentFfi(
+            mdDoc(
                 blocks =
                     listOf(
                         MarkdownBlockFfi.BlockQuote(
@@ -243,11 +239,9 @@ class MarkdownCollapsedBudgetTest {
                             blankLinesBefore = ByteArray(0),
                         ),
                     ),
-                truncated = false,
-                blankLinesBefore = ByteArray(0),
             )
         val listDoc =
-            MarkdownDocumentFfi(
+            mdDoc(
                 blocks =
                     listOf(
                         MarkdownBlockFfi.ListBlock(
@@ -263,8 +257,6 @@ class MarkdownCollapsedBudgetTest {
                                 },
                         ),
                     ),
-                truncated = false,
-                blankLinesBefore = ByteArray(0),
             )
         val singleTallDoc = singleParagraphWithLines(120)
 
@@ -416,6 +408,93 @@ class MarkdownCollapsedBudgetTest {
         assertTrue("Expected 35..50 re-collapsed paragraphs, got $recollapsedNodes", recollapsedNodes in 35..50)
     }
 
+    /** A reopened message restores both disclosure choices outside its collapsed preview. */
+    @Test fun productionBubbleRestoresDisclosureChoicesBeyondCollapsedBudget() {
+        val fixture =
+            swipeTestSurface(ApplicationProvider.getApplicationContext(), reacted = false, mine = false, media = false)
+        val lines =
+            (0 until 60).map { "Paragraph $it" } +
+                listOf("<details><summary>Tail disclosure</summary>", "Tail disclosure content", "</details>")
+        val authoredOpen =
+            MarkdownBlockFfi.Details(
+                summary = listOf(MarkdownInlineFfi.Text("Initially open disclosure")),
+                open = true,
+                body = listOf(paragraph("Initially visible content")),
+                blankLinesBefore = byteArrayOf(0),
+            )
+        val document = MarkdownDocumentFfi(lines.map(::paragraph) + authoredOpen, false, ByteArray(0))
+        val item =
+            fixture.item.copy(
+                record = fixture.item.record.copy(plaintext = lines.joinToString("\n\n"), contentTokens = document),
+                projected = null,
+            )
+        var menuOpen by mutableStateOf(false)
+        composeRule.setContent {
+            SwipeTestBubbleHost(
+                surface = fixture.copy(item = item),
+                collapseLongMessages = true,
+                isActionMenuOpen = menuOpen,
+                onActionMenuOpenChange = { menuOpen = it },
+            )
+        }
+        val disclosure = composeRule.onNodeWithText("Tail disclosure")
+        val content = composeRule.onNodeWithText("Tail disclosure content")
+        val authoredOpenSummary = composeRule.onNodeWithText("Initially open disclosure")
+        val authoredOpenContent = composeRule.onNodeWithText("Initially visible content")
+        disclosure.assertDoesNotExist()
+        authoredOpenSummary.assertDoesNotExist()
+        visibleReadMore().performClick()
+        authoredOpenContent.assertExists()
+        authoredOpenSummary.performClick()
+        authoredOpenContent.assertDoesNotExist()
+        content.assertDoesNotExist()
+        disclosure.performClick()
+        content.assertExists()
+
+        val bubbleTag = messageBubbleColumnTestTag(item.record.messageIdHex)
+        composeRule.onNodeWithTag(bubbleTag, useUnmergedTree = true).performTouchInput { longClick() }
+        composeRule.onNodeWithText("Show less").performClick()
+        disclosure.assertDoesNotExist()
+        authoredOpenSummary.assertDoesNotExist()
+        visibleReadMore().performClick()
+        disclosure.assertExists()
+        content.assertExists()
+        authoredOpenSummary.assertExists()
+        authoredOpenContent.assertDoesNotExist()
+    }
+
+    /** Reopening an explicitly closed parent restores the nested disclosure's authored default. */
+    @Test fun closingParentDisclosureResetsItsNestedDisclosure() {
+        val nested =
+            MarkdownBlockFfi.Details(
+                summary = listOf(MarkdownInlineFfi.Text("Nested section")),
+                open = false,
+                body = listOf(paragraph("Nested content")),
+                blankLinesBefore = byteArrayOf(0),
+            )
+        val parent =
+            MarkdownBlockFfi.Details(
+                summary = listOf(MarkdownInlineFfi.Text("Parent section")),
+                open = false,
+                body = listOf(nested),
+                blankLinesBefore = byteArrayOf(0),
+            )
+        val document = MarkdownDocumentFfi(listOf(parent), false, byteArrayOf(0))
+        composeRule.setContent { WhiteNoiseTheme { MarkdownMessageBody(document) } }
+
+        val parentSummary = composeRule.onNodeWithText("Parent section")
+        val nestedSummary = composeRule.onNodeWithText("Nested section")
+        val nestedContent = composeRule.onNodeWithText("Nested content")
+        parentSummary.performClick()
+        nestedSummary.performClick()
+        nestedContent.assertExists()
+        parentSummary.performClick()
+        nestedSummary.assertDoesNotExist()
+        parentSummary.performClick()
+        nestedSummary.assertExists()
+        nestedContent.assertDoesNotExist()
+    }
+
     private class CollapsibleHarness(
         val leaves: LinkedHashSet<Any>,
         private val setDoc: (MarkdownDocumentFfi) -> Unit,
@@ -486,10 +565,8 @@ class MarkdownCollapsedBudgetTest {
 
     /** Builds a Markdown document with [count] distinct single-line paragraphs. */
     private fun paragraphDocument(count: Int): MarkdownDocumentFfi =
-        MarkdownDocumentFfi(
+        mdDoc(
             blocks = List(count) { paragraph("Paragraph $it") },
-            truncated = false,
-            blankLinesBefore = ByteArray(0),
         )
 
     /** Builds a single-paragraph Markdown document with [lineCount] soft-break lines. */
@@ -499,16 +576,12 @@ class MarkdownCollapsedBudgetTest {
             if (i > 0) inlines += MarkdownInlineFfi.SoftBreak
             inlines += MarkdownInlineFfi.Text("Line $i")
         }
-        return MarkdownDocumentFfi(
-            blocks = listOf(MarkdownBlockFfi.Paragraph(inlines)),
-            truncated = false,
-            blankLinesBefore = ByteArray(0),
-        )
+        return mdDoc(mdParagraph(inlines))
     }
 
     /** Builds an RTL Markdown document whose paragraphs each carry an external link. */
     private fun rtlLinkedDocument(count: Int): MarkdownDocumentFfi =
-        MarkdownDocumentFfi(
+        mdDoc(
             blocks =
                 List(count) { i ->
                     MarkdownBlockFfi.Paragraph(
@@ -524,8 +597,6 @@ class MarkdownCollapsedBudgetTest {
                         ),
                     )
                 },
-            truncated = false,
-            blankLinesBefore = ByteArray(0),
         )
 
     /** Builds a single plain text paragraph block. */

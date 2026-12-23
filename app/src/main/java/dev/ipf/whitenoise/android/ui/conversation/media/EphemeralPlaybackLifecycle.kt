@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
+import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.PolicyBlockReasonFfi
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
@@ -22,6 +23,8 @@ import dev.ipf.whitenoise.android.media.holdCacheFileInUse
 import dev.ipf.whitenoise.android.media.isEphemeralPlaybackFileName
 import dev.ipf.whitenoise.android.media.releaseCacheFileInUse
 import dev.ipf.whitenoise.android.media.requirePreview
+import dev.ipf.whitenoise.android.media.sandbox.AutomaticAvDomain
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.attachmentTransferSlotKey
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
@@ -156,7 +159,14 @@ internal suspend fun publishEphemeralPlaybackSource(
             loadSource().use { source ->
                 source.requirePreview(previewMediaType)
                 val published =
-                    AttachmentCachePublication.publishSourceWithPermit(attachmentKey, entry.file, source, permit) &&
+                    AttachmentCachePublication.publishSourceWithPermit(
+                        attachmentKey,
+                        entry.file,
+                        source,
+                        permit,
+                        slot.bodyToken,
+                        slot.owner?.account,
+                    ) &&
                         EphemeralPlaybackStore.commitPublication(entry)
                 if (!published) {
                     throw staleOrBackgroundFencedException(
@@ -186,28 +196,97 @@ private fun staleOrBackgroundFencedException(
     return if (fenced) EphemeralPlaybackBackgroundFencedException() else IOException(fallbackMessage)
 }
 
+/** Stable duration-cache key scoped to account, attachment slot/epoch, and ciphertext hash. */
+internal fun voiceDurationCacheKey(
+    controller: ConversationController,
+    pillKey: String,
+    reference: MediaAttachmentReferenceFfi,
+): String = "${controller.boundAccountRef.orEmpty()}:$pillKey:${reference.ciphertextSha256}"
+
+/** Only member-pinned received voice attachments may share a conversation's automatic A/V worker. */
+internal fun receivedVoiceTrustDomain(
+    controller: ConversationController,
+    reference: MediaAttachmentReferenceFfi,
+    mine: Boolean,
+    sender: String?,
+): AutomaticAvDomain? = sender?.let { receivedVideoTrustDomain(controller, reference, mine, it) }
+
 /**
- * Atomically acquires a live hold on [file] when it is an unretired ephemeral playback file (or a plain hold for
- * non-ephemeral test fixtures), re-materializing locally retained voice clips whenever [file] was retired or deleted
- * (even if another hold such as transcription still keeps the retired path on disk). Invokes [onPlay] under the live
- * hold or [onMissing] when the attachment is no longer on the device.
+ * True when a voice clip already has local plaintext bytes and a cached positive duration, so scroll-in can show Play
+ * immediately and defer ephemeral file decryption until the user taps Play.
+ */
+internal fun canDeferCachedVoiceMaterialization(
+    localFile: File?,
+    hasLocalPlaintext: Boolean,
+    totalDurationMs: Int,
+    failed: Boolean,
+): Boolean = localFile == null && hasLocalPlaintext && totalDurationMs > 0 && !failed
+
+/**
+ * True when a voice clip already has a cached positive duration while off-main local availability probes are still
+ * pending, so automatic download policy waits for the availability result instead of decrypting eagerly on scroll-in.
+ */
+internal fun shouldWaitForCachedVoiceAvailability(
+    hasLocal: Boolean,
+    probesReady: Boolean,
+    totalDurationMs: Int,
+    failed: Boolean,
+): Boolean = !hasLocal && !probesReady && totalDurationMs > 0 && !failed
+
+/**
+ * Guards concurrent Play taps while revalidating or lazily rematerializing a voice clip before invoking [onPlay] or
+ * [onMissing].
  */
 @Suppress("LongParameterList")
-internal suspend fun playOrRevalidateVoiceFile(
-    file: File,
+internal suspend fun startVoiceBubblePlayback(
+    startingPlayback: MutableState<Boolean>,
+    file: File?,
     request: VoiceAttachmentMaterializationRequest,
     runtime: VoiceAttachmentPresentationRuntime,
     retainedPlaintextOnEntry: Boolean,
-    validate: () -> File?,
+    validate: (File) -> File? = ::validatedAttachmentCacheFile,
     onMissing: () -> Unit,
     onPlay: suspend (File) -> Unit,
 ) {
-    var held: File? = acquireLivePlaybackHold(file)
+    if (startingPlayback.value) return
+    startingPlayback.value = true
+    try {
+        playOrRevalidateVoiceFile(
+            file = file,
+            request = request,
+            runtime = runtime,
+            retainedPlaintextOnEntry = retainedPlaintextOnEntry,
+            validate = validate,
+            onMissing = onMissing,
+            onPlay = onPlay,
+        )
+    } finally {
+        startingPlayback.value = false
+    }
+}
+
+/**
+ * Atomically acquires a live hold on [file] when it is an unretired ephemeral playback file (or a plain hold for
+ * non-ephemeral test fixtures), re-materializing locally retained voice clips whenever [file] is null, retired, or
+ * deleted (even if another hold such as transcription still keeps the retired path on disk). Invokes [onPlay] under
+ * the live hold or [onMissing] when the attachment is no longer on the device.
+ */
+@Suppress("LongParameterList")
+internal suspend fun playOrRevalidateVoiceFile(
+    file: File?,
+    request: VoiceAttachmentMaterializationRequest,
+    runtime: VoiceAttachmentPresentationRuntime,
+    retainedPlaintextOnEntry: Boolean,
+    validate: (File) -> File?,
+    onMissing: () -> Unit,
+    onPlay: suspend (File) -> Unit,
+) {
+    var held: File? = file?.let(::acquireLivePlaybackHold)
     try {
         val present =
             held?.let { live ->
                 withContext(Dispatchers.IO) {
-                    if (AttachmentPlaintextCache.isHeldFilePresent(live)) validate() else null
+                    if (AttachmentPlaintextCache.isHeldFilePresent(live)) validate(live) else null
                 }
             }
         val playable =
@@ -275,6 +354,7 @@ internal fun voiceAutoMaterializationEffect(
     runtime: VoiceAttachmentPresentationRuntime,
     request: VoiceAttachmentMaterializationRequest,
     retainedPlaintextOnEntry: Boolean,
+    deferLocalMaterialization: Boolean = false,
     onLoadingChanged: (Boolean) -> Unit,
     onSucceeded: () -> Unit,
     onFailed: (Throwable) -> Unit,
@@ -295,8 +375,10 @@ internal fun voiceAutoMaterializationEffect(
         runtime,
         lifecycleStarted,
         backgroundRetry.retryToken,
+        deferLocalMaterialization,
     ) {
         if (!lifecycleStarted || localFileState.value != null || !intent.shouldMaterialize) return@LaunchedEffect
+        if (deferLocalMaterialization) return@LaunchedEffect
         if (!request.mine && request.reference.sourceEpoch == 0uL) return@LaunchedEffect
         val appState = request.controller.appState
         val accountRef = request.controller.boundAccountRef ?: appState.activeAccountRef
@@ -338,28 +420,10 @@ internal fun voiceAutoMaterializationEffect(
     }
 }
 
-/** Probes a materialized voice clip's duration once so the bubble shows its length before playback starts. */
-@Composable
-internal fun probeVoiceDurationEffect(
-    pillKey: String,
-    epoch: ULong,
-    localFile: File?,
-    runtime: VoiceAttachmentPresentationRuntime,
-    totalDurationMs: Int,
-    onDurationProbed: (Int) -> Unit,
-) {
-    LaunchedEffect(pillKey, epoch, localFile, runtime) {
-        val file = localFile ?: return@LaunchedEffect
-        if (totalDurationMs == 0) {
-            val probed = runtime.durationMs(file)
-            if (probed > 0) onDurationProbed(probed)
-        }
-    }
-}
-
 /**
  * Renders received-voice transcription wired to revalidate and rematerialize locally available audio when normal
- * playback completion retired its prior ephemeral file.
+ * playback completion retired its prior ephemeral file. A copy prepared for Play or retired after it is only the
+ * transcription's next input, so [localFile] changing never restarts a running recognition.
  */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
@@ -373,18 +437,17 @@ internal fun ReceivedVoiceBubbleTranscription(
     runtime: VoiceAttachmentPresentationRuntime,
     retainedPlaintextOnEntry: Boolean,
 ) {
-    androidx.compose.runtime.key(localFile) {
-        ReceivedAudioTranscription(
-            file = localFile,
-            attachmentKey = pillKey,
-            toggle = audioTranscription,
-            completedInFooter = completedTranscriptInFooter,
-            locallyAvailable = locallyAvailable,
-            rematerializeForTranscription = {
-                rematerializeLocalVoiceForTranscription(request, runtime, retainedPlaintextOnEntry)
-            },
-        )
-    }
+    ReceivedAudioTranscription(
+        file = localFile,
+        attachmentKey = pillKey,
+        toggle = audioTranscription,
+        completedInFooter = completedTranscriptInFooter,
+        fallbackScope = rememberVoiceTranscription(request.controller.appState, request.controller),
+        locallyAvailable = locallyAvailable,
+        rematerializeForTranscription = {
+            rematerializeLocalVoiceForTranscription(request, runtime, retainedPlaintextOnEntry)
+        },
+    )
 }
 
 /**
@@ -403,6 +466,8 @@ internal suspend fun rematerializeLocalVoiceForTranscription(
                 request.messageIdHex,
                 request.attachmentIndex,
                 request.reference,
+                request.controller.boundAccountRef.orEmpty(),
+                request.controller.group.groupIdHex,
             )
         }
     return if (existing != null) {
@@ -414,6 +479,61 @@ internal suspend fun rematerializeLocalVoiceForTranscription(
                 newlyPublished = !EphemeralPlaybackStore.hasBeenLookedUp(fresh),
             )
         }
+    }
+}
+
+/** Computes the clamped 0..1 playback progress fraction for a voice clip. */
+internal fun voiceProgressFraction(
+    activePositionMs: Int,
+    activeDurationMs: Int,
+): Float = if (activeDurationMs > 0) (activePositionMs.toFloat() / activeDurationMs.toFloat()).coerceIn(0f, 1f) else 0f
+
+/** Returns a seek handler while [active] and [activeDurationMs] is positive, otherwise null. */
+internal fun voiceSeekHandler(
+    active: Boolean,
+    activeDurationMs: Int,
+    pillKey: String,
+    runtime: VoiceAttachmentPresentationRuntime,
+): ((Float) -> Unit)? =
+    if (active && activeDurationMs > 0) {
+        { fraction -> runtime.seekTo(pillKey, (fraction * activeDurationMs).toInt()) }
+    } else {
+        null
+    }
+
+/** Observes playback failures for [pillKey] and invokes [onInvalidateCache] when the local file is corrupt. */
+@Composable
+internal fun voicePlaybackFailureEffect(
+    pillKey: String,
+    epoch: ULong,
+    mediaType: String,
+    runtime: VoiceAttachmentPresentationRuntime,
+    onInvalidateCache: suspend () -> Unit,
+) {
+    LaunchedEffect(pillKey, epoch, mediaType, runtime) {
+        runtime.playbackFailures.collect { failure ->
+            if (failure.key == pillKey && failure.invalidatesCache) onInvalidateCache()
+        }
+    }
+}
+
+/** Dispatches a voice bubble action button tap across retry, download, pause, and play states. */
+@Suppress("LongParameterList")
+internal fun handleVoiceBubbleActionClick(
+    failed: Boolean,
+    loading: Boolean,
+    voiceReadyForPlay: Boolean,
+    isPlayingThis: Boolean,
+    onRetry: () -> Unit,
+    onDownload: () -> Unit,
+    onPause: () -> Unit,
+    onPlay: () -> Unit,
+) {
+    when {
+        failed -> onRetry()
+        loading || !voiceReadyForPlay -> onDownload()
+        isPlayingThis -> onPause()
+        else -> onPlay()
     }
 }
 

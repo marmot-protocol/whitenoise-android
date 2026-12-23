@@ -9,12 +9,14 @@ import dev.ipf.marmotkit.AccountRelayListsFfi
 import dev.ipf.marmotkit.MissingRelayListKindFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.RelayAddressAttention
+import dev.ipf.whitenoise.android.state.RelayListChange
 import dev.ipf.whitenoise.android.state.RelayListKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isAcceptableRelayUrl
 import dev.ipf.whitenoise.android.state.normalizeRelayUrls
 import dev.ipf.whitenoise.android.state.relayAddressAttention
 import dev.ipf.whitenoise.android.state.whiteNoiseDefaultRelays
+import java.net.URI
 import java.util.WeakHashMap
 
 /** Every relay in either list, in first-seen order, with the lists it serves. */
@@ -44,7 +46,7 @@ internal fun AccountRelayListsFfi.usesDefaultRelays(): Boolean =
             normalizeRelayUrls(stored).toSet() == normalizeRelayUrls(whiteNoiseDefaultRelays(kind)).toSet()
     }
 
-/** Published, Missing, or Status unavailable while there is no projection to read. */
+/** Published, Not found, or Status unavailable while there is no projection to read. */
 @StringRes
 internal fun relayListStatusRes(
     lists: AccountRelayListsFfi?,
@@ -132,25 +134,17 @@ internal enum class AccountRelayRole(
     Inbox(RelayListKind.Inbox, R.string.relay_role_inbox, R.string.relay_role_inbox_help, R.drawable.ic_inbox),
 }
 
-/** Refresh reloads the projection; PublishMissing asks MarmotKit to publish the lists it reports missing. */
-internal enum class RelayPublicationOperation(
-    @param:StringRes val progressRes: Int,
-    @param:StringRes val failureRes: Int,
-) {
-    Refresh(R.string.relay_list_refreshing, R.string.relay_list_refresh_failed),
-    PublishMissing(R.string.relay_list_publishing, R.string.relay_list_publish_failed),
+/** Progress and retry state for reading relay lists. */
+internal enum class RelayListRefresh {
+    Idle,
+    Running,
+    Failed,
 }
-
-/** Which publication operation is running or last failed; both null when idle. */
-internal data class RelayPublicationState(
-    val running: RelayPublicationOperation? = null,
-    val failed: RelayPublicationOperation? = null,
-)
 
 /** Everything the list screen renders from. */
 internal data class RelaysUiState(
     val lists: AccountRelayListsFfi?,
-    val publication: RelayPublicationState = RelayPublicationState(),
+    val refresh: RelayListRefresh = RelayListRefresh.Idle,
     val busy: Boolean = false,
 )
 
@@ -171,6 +165,33 @@ internal val MissingRelayListKindFfi.labelRes: Int
 internal class RelayOperationState {
     var busy by mutableStateOf(false)
         private set
+
+    var localEdits = emptyMap<RelayListKind, RelayListChange>()
+        private set
+
+    /** Keeps only the net changes from successful Settings writes since Chats last read relay health. */
+    fun recordListEdit(change: RelayListChange) {
+        val edits = localEdits.toMutableMap()
+        val net = change.withPending(edits[change.kind])
+        if (net == null) edits.remove(change.kind) else edits[change.kind] = net
+        localEdits = edits
+    }
+
+    /** Drops edits after an account health read has taken its matching snapshot. */
+    fun clearListEdits() {
+        localEdits = emptyMap()
+    }
+
+    /** Shares the gate with Settings for a read owned by a cancellable screen effect. */
+    suspend fun readIfIdle(block: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        try {
+            block()
+        } finally {
+            busy = false
+        }
+    }
 
     /** Starts an operation only when idle, releasing the gate even when the operation or launcher fails. */
     fun launch(
@@ -213,6 +234,32 @@ internal fun missingRelayRoles(
     selected: Set<AccountRelayRole>,
 ): Set<AccountRelayRole> {
     val normalized = normalizeRelayUrls(listOf(url)).singleOrNull() ?: return selected
-    val present = existing.filter { normalized in normalizeRelayUrls(listOf(it.url)) }.flatMap { it.roles }.toSet()
+    val present =
+        existing
+            .filter { relay ->
+                val inbox = AccountRelayRole.Inbox in relay.roles
+                normalized in normalizeRelayUrls(listOf(relay.url), allowImportedPorts = inbox)
+            }.flatMap { it.roles }
+            .toSet()
     return selected - present
 }
+
+/** Default inbox relays that the account has not already added to its inbox list. */
+internal fun suggestedInboxRelays(existing: List<AccountRelay>): List<String> {
+    val inbox =
+        existing
+            .filter { AccountRelayRole.Inbox in it.roles }
+            .mapNotNull { inboxSuggestionAddress(it.url) }
+            .toSet()
+    return whiteNoiseDefaultRelays(RelayListKind.Inbox).filterNot { inboxSuggestionAddress(it) in inbox }
+}
+
+/** Treats the implicit port and root slash as equivalent when matching recommendations. */
+private fun inboxSuggestionAddress(url: String): String? =
+    normalizeRelayUrls(listOf(url), allowImportedPorts = true).singleOrNull()?.let { relay ->
+        val uri = URI(relay)
+        val authority = uri.rawAuthority.removeSuffix(":443")
+        val path = uri.rawPath.takeUnless { it == "/" }.orEmpty()
+        val query = uri.rawQuery?.let { "?$it" }.orEmpty()
+        "wss://$authority$path$query"
+    }

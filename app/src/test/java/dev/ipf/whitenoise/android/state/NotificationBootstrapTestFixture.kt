@@ -31,6 +31,8 @@ import dev.ipf.marmotkit.ExternalAccountSignerFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
 import dev.ipf.marmotkit.GroupRecoveryStatusFfi
 import dev.ipf.marmotkit.LocalCleanupReportFfi
+import dev.ipf.marmotkit.LocalSendAcceptanceFfi
+import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
@@ -55,6 +57,7 @@ import dev.ipf.marmotkit.PushRegistrationFfi
 import dev.ipf.marmotkit.PushRegistrationShareOutcomeFfi
 import dev.ipf.marmotkit.PushRegistrationSyncResultFfi
 import dev.ipf.marmotkit.RelayTelemetrySettingsFfi
+import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.marmotkit.SignOutOutcomeFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
@@ -63,6 +66,8 @@ import dev.ipf.marmotkit.UsageDiagnosticsDecisionFfi
 import dev.ipf.marmotkit.UsageDiagnosticsSettingsFfi
 import dev.ipf.marmotkit.UsageDiagnosticsStatusFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
+import dev.ipf.marmotkit.WipeOutcomeFfi
+import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.NativePushCapability
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
@@ -153,6 +158,12 @@ internal class NotificationBootstrapTestFixture(
     private val onMarkTimelineMessageRead: (() -> ChatListRowFfi?)? = null,
     private val onSetChatManuallyUnread: ((Boolean) -> ChatListRowFfi?)? = null,
     private val onSendText: ((accountRef: String, groupIdHex: String, text: String) -> SendSummaryFfi)? = null,
+    private val onSendTextWithClientToken: (
+        (accountRef: String, groupIdHex: String, text: String, clientToken: String) -> LocalSendAcceptanceFfi
+    )? = null,
+    private val onLocalSendStatus: (
+        (accountRef: String, groupIdHex: String, clientToken: String) -> LocalSendStatusFfi?
+    )? = null,
     private val onReactToMessage: (() -> SendSummaryFfi)? = null,
     private val onCatchUpAccounts: (() -> Unit)? = null,
     private val emitStartupNotification: Boolean = true,
@@ -162,6 +173,8 @@ internal class NotificationBootstrapTestFixture(
     private val onNotificationSettings: ((accountRef: String) -> NotificationSettingsFfi?)? = null,
     private val onChatNotificationSettings: ((String, String) -> ChatNotificationSettingsFfi)? = null,
     private val onSetChatMuted: ((String, String, Long?) -> ChatNotificationSettingsFfi)? = null,
+    private val onSignOutAndWipe: ((accountRef: String) -> WipeOutcomeFfi)? = null,
+    private val onBeginOnboarding: ((nsec: String) -> OnboardingSnapshotFfi)? = null,
     nativePushFallbackPlatform: NativePushFallbackPlatform = AndroidNativePushFallbackPlatform(context),
     pushServerConfigProvider: () -> PushServerConfig? = PushServerConfig::current,
     fcmTokenReader: suspend () -> String? = { null },
@@ -191,6 +204,7 @@ internal class NotificationBootstrapTestFixture(
     schedulePushWakeRecovery: () -> Boolean = { true },
     groupIdHex: String = "group-a",
     hostPreferences: SharedPreferences? = null,
+    messageDraftRepository: MessageDraftRepository? = null,
 ) : AutoCloseable {
     init {
         // Lets writes through the process-wide pacer at once until close; pacing is not under test.
@@ -233,6 +247,9 @@ internal class NotificationBootstrapTestFixture(
     val markReadCalls = AtomicInteger(0)
     val manualUnreadWrites = CopyOnWriteArrayList<Triple<String, String, Boolean>>()
     val sendTextCalls = AtomicInteger(0)
+    val localSendStatusCalls = AtomicInteger(0)
+    val sentClientTokens = CopyOnWriteArrayList<String>()
+    private val localSendStatuses = ConcurrentHashMap<Triple<String, String, String>, LocalSendStatusFfi>()
     val reactToMessageCalls = AtomicInteger(0)
     val npubCalls = AtomicInteger(0)
     val senderDisplayNameCalls = AtomicInteger(0)
@@ -240,6 +257,7 @@ internal class NotificationBootstrapTestFixture(
     val clearedPushRegistrations = CopyOnWriteArrayList<String>()
     val upsertedPushRegistrations = CopyOnWriteArrayList<String>()
     val upsertedPushTokens = CopyOnWriteArrayList<String>()
+    val upsertedPushKemPublicKeys = CopyOnWriteArrayList<ByteArray?>()
     val markdownParseCalls = AtomicInteger(0)
     val notificationTimelineCalls = AtomicInteger(0)
     val notificationMessageHistoryCalls = AtomicInteger(0)
@@ -306,6 +324,7 @@ internal class NotificationBootstrapTestFixture(
                 "onboardingRecoveryRequired" -> onOnboardingRecoveryRequired(arguments.str(0))
                 "recoverOnboarding" -> onRecoverOnboarding?.invoke(arguments.str(0)) ?: unsupportedMarmot(method.name)
                 "onboardingSnapshot" -> onOnboardingSnapshot?.invoke(arguments.str(0))
+                "beginOnboarding" -> onBeginOnboarding?.invoke(arguments.str(0)) ?: unsupportedMarmot(method.name)
                 "start" -> {
                     runtimeStartCalls.incrementAndGet()
                     runtimeStartGate.await()
@@ -367,7 +386,7 @@ internal class NotificationBootstrapTestFixture(
                     clearedPushRegistrations += accountRef
                     onClearPushRegistration?.invoke(accountRef) ?: stateBShareOutcome()
                 }
-                "upsertPushRegistration" -> handleUpsertPushRegistration(arguments!!)
+                "upsertPushRegistrationV2" -> handleUpsertPushRegistrationV2(arguments!!)
                 "setChatManuallyUnread" -> {
                     val marked = arguments!![2] as Boolean
                     manualUnreadWrites += Triple(arguments.str(0), arguments.str(1), marked)
@@ -381,6 +400,17 @@ internal class NotificationBootstrapTestFixture(
                 "sendText" -> {
                     sendTextCalls.incrementAndGet()
                     (onSendText ?: unsupportedMarmot("sendText"))(arguments.str(0), arguments.str(1), arguments.str(2))
+                }
+                "localSendStatus" -> {
+                    localSendStatusCalls.incrementAndGet()
+                    val account = arguments.str(0)
+                    val group = arguments.str(1)
+                    val token = arguments.str(2)
+                    onLocalSendStatus?.invoke(account, group, token)
+                        ?: localSendStatuses[Triple(account, group, token)]
+                }
+                "sendTextWithClientToken" -> {
+                    handleSendTextWithClientToken(arguments!!)
                 }
                 "reactToMessage" -> {
                     reactToMessageCalls.incrementAndGet()
@@ -491,6 +521,17 @@ internal class NotificationBootstrapTestFixture(
                     onSignOutAccount?.invoke(arguments.str(0))
                     SignOutOutcomeFfi(0u, emptyList(), LocalCleanupReportFfi(completed = true, reason = null))
                 }
+                "signOutAndWipe" ->
+                    onSignOutAndWipe?.invoke(arguments.str(0))
+                        ?: WipeOutcomeFfi(
+                            groupsLeft = 0u,
+                            groupLeaveFailures = emptyList(),
+                            keyPackagesDeleted = 1u,
+                            keyPackageFailures = emptyList(),
+                            localCleanup = LocalCleanupReportFfi(completed = true, reason = null),
+                            groupsLeftToSiblings = 0u,
+                            siblingsNotReached = false,
+                        )
                 "quarantinedGroups" -> emptyList<Any>()
                 "signInAccount" -> {
                     val accountRef = arguments.str(0)
@@ -539,6 +580,7 @@ internal class NotificationBootstrapTestFixture(
             nativePushCapabilityResolver = nativePushCapabilityResolver,
             notificationFirstPostTimingObserver = notificationFirstPostTimingObserver,
             preferences = hostPreferences,
+            messageDraftRepository = messageDraftRepository,
         )
 
     private fun handleSetNativePushEnabled(
@@ -551,10 +593,12 @@ internal class NotificationBootstrapTestFixture(
         }
     }
 
-    private fun handleUpsertPushRegistration(arguments: Array<Any?>): Any {
+    /** Records a v2 push registration upsert and returns a synthetic completed share outcome. */
+    private fun handleUpsertPushRegistrationV2(arguments: Array<Any?>): Any {
         val accountRef = arguments.str(0)
         upsertedPushRegistrations += accountRef
         upsertedPushTokens += arguments.str(2)
+        upsertedPushKemPublicKeys += (arguments[4] as ByteArray?)?.copyOf()
         // A failing hook resumes the call with its error, as the binding does, so callers see its type.
         runCatching { onUpsertPushRegistration?.invoke(accountRef) }
             .exceptionOrNull()
@@ -566,7 +610,7 @@ internal class NotificationBootstrapTestFixture(
                 PushPlatformFfi.FCM,
                 arguments.str(2),
                 arguments.str(3),
-                arguments[4] as String?,
+                arguments[5] as String?,
                 0L,
                 0L,
                 null,
@@ -716,6 +760,71 @@ internal class NotificationBootstrapTestFixture(
         override fun snapshot(): List<AppGroupRecordFfi> = groups.also { onSnapshot() }
 
         override fun close() = Unit
+    }
+
+    @Suppress("ReturnCount", "LongMethod")
+    private fun handleSendTextWithClientToken(arguments: Array<Any?>): Any {
+        val account = arguments.str(0)
+        val group = arguments.str(1)
+        val text = arguments.str(2)
+        val token = arguments.str(3)
+        sentClientTokens += token
+        val custom = onSendTextWithClientToken
+        if (custom != null) {
+            sendTextCalls.incrementAndGet()
+            val acceptance =
+                try {
+                    custom(account, group, text, token)
+                } catch (
+                    @Suppress("TooGenericExceptionCaught") failure: Exception,
+                ) {
+                    return failSuspendedNativeCall(arguments, failure)
+                }
+            if (acceptance.messageIdHex.isNotEmpty()) {
+                localSendStatuses.putIfAbsent(
+                    Triple(account, group, token),
+                    LocalSendStatusFfi.EngineOwned(acceptance.messageIdHex),
+                )
+            }
+            return acceptance
+        }
+        val legacySend = onSendText ?: unsupportedMarmot("sendTextWithClientToken")
+        val key = Triple(account, group, token)
+        return when (val existing = localSendStatuses[key]) {
+            is LocalSendStatusFfi.Completed -> {
+                val id =
+                    existing.summary.messageIds
+                        .firstOrNull()
+                        .orEmpty()
+                LocalSendAcceptanceFfi(token, id)
+            }
+            is LocalSendStatusFfi.Queued -> LocalSendAcceptanceFfi(token, existing.messageIdHex)
+            is LocalSendStatusFfi.EngineOwned -> LocalSendAcceptanceFfi(token, existing.messageIdHex)
+            else -> {
+                sendTextCalls.incrementAndGet()
+                val summary =
+                    try {
+                        legacySend(account, group, text)
+                    } catch (
+                        @Suppress("TooGenericExceptionCaught") failure: Exception,
+                    ) {
+                        return failSuspendedNativeCall(arguments, failure)
+                    }
+                val id =
+                    summary.messageIds
+                        .firstOrNull()
+                        .orEmpty()
+                if (id.isNotEmpty()) {
+                    localSendStatuses[key] =
+                        if (summary.acceptDisposition == SendAcceptDispositionFfi.ACCEPTED_PENDING) {
+                            LocalSendStatusFfi.EngineOwned(id)
+                        } else {
+                            LocalSendStatusFfi.Completed(summary)
+                        }
+                }
+                LocalSendAcceptanceFfi(clientToken = token, messageIdHex = id)
+            }
+        }
     }
 
     /** Releases both asynchronous and synchronous subscription failure gates. */

@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="chats_inbox_relay_warning">You may miss invitations</string>
+    <string name="chats_inbox_relay_warning_detail">Your inbox has no usable relay.</string>
+    <string name="chats_relay_list_changed">Your relay list changed</string>
+    <string name="chats_relay_list_changed_detail">Review the relays that were added or removed.</string>
+    <string name="chats_changed_inbox_relay_warning_detail">You may miss invitations because your inbox has no usable relay.</string>
+    <string name="relay_review_action">Review relays</string>
+    <string name="relay_review_inbox_changes">Inbox relay changes</string>
+    <string name="relay_review_profile_changes">Profile relay changes</string>
+    <string name="relay_review_added">Added: %1$s</string>
+    <string name="relay_review_removed">Removed: %1$s</string>
     <string name="relay_health_connected">Connected</string>
     <string name="relay_health_connecting">Connecting…</string>
     <string name="relay_health_offline">Offline</string>
@@ -47,4 +57,8 @@
     <string name="relay_health_previous_result">Previous result: %1$s</string>
     <string name="explanation_relays_health_connection">Whether this device is connected to the relay right now. A relay this device refuses is never connected, and the reason says why.</string>
     <string name="explanation_relays_health_delivery">Whether the relay delivered your invitations when the last inbox check asked it, why not, and when. A connected relay can still refuse them.</string>
+    <string name="relay_inbox_suggestion_title">White Noise relays aren’t in your inbox</string>
+    <string name="relay_inbox_suggestion_detail">Adding them gives invitations another way to reach you. Your other inbox relays stay.</string>
+    <string name="relay_add_suggested">Add %1$s</string>
+    <string name="relay_add_both_whitenoise">Add both White Noise relays</string>
 </resources>

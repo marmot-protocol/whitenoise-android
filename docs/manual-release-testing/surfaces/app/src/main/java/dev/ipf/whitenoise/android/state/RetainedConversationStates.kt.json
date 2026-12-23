@@ -30,9 +30,10 @@
       {
         "surface": "Account wipe drops retained pending sends",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/RetainedConversationStates.kt",
-        "anchor": "fun clearAll()",
+        "anchor": "fun clearAllExcept(",
         "test_ids": [
-          "SYS-005"
+          "SYS-005",
+          "MED-095"
         ]
       },
       {
@@ -41,6 +42,14 @@
         "anchor": "onPut = { key -> uploadBudget.enforce(",
         "test_ids": [
           "MED-087"
+        ]
+      },
+      {
+        "surface": "Unfinished agent answers outside the media session reset",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/RetainedConversationStates.kt",
+        "anchor": "val questionDrafts = AgentQuestionDrafts()",
+        "test_ids": [
+          "CON-110"
         ]
       }
     ]

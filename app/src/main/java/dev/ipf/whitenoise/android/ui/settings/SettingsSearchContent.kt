@@ -44,7 +44,6 @@ import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.common.searchExpandReveal
 import kotlinx.coroutines.delay
 
-@Suppress("FunctionNaming")
 @Composable
 internal fun SettingsSearchField(
     query: String,
@@ -67,7 +66,6 @@ internal fun SettingsSearchField(
     )
 }
 
-@Suppress("FunctionNaming")
 @Composable
 internal fun SettingsSearchResults(
     results: List<SettingsSearchDocument>,
@@ -217,7 +215,6 @@ internal val LocalSettingsSearchOnReveal = staticCompositionLocalOf<() -> Unit> 
 internal val LocalSettingsSearchItemKey = staticCompositionLocalOf<Any?> { null }
 
 /** A visual/accessibility reveal, never an invocation of the existing control's action. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun SettingsSearchRowReveal(
     rowKey: String?,

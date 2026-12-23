@@ -8,6 +8,7 @@ import dev.ipf.whitenoise.android.media.PresentationMemoryTrim
 import dev.ipf.whitenoise.android.media.clearInactivePlaybackAndCheckRemaining
 import dev.ipf.whitenoise.android.media.decodeGiphySearchPage
 import dev.ipf.whitenoise.android.media.wipeSessionAttachmentPlaintext
+import dev.ipf.whitenoise.android.ui.conversation.media.GiphyPreview
 import dev.ipf.whitenoise.android.ui.conversation.media.GiphyPreviewLoader
 import dev.ipf.whitenoise.android.ui.conversation.media.RemoteGiphyByteCache
 import dev.ipf.whitenoise.android.ui.conversation.media.clearRemoteGiphyPickerCaches
@@ -121,12 +122,12 @@ class BandwidthMediaCacheInvariantsTest {
             val payload = byteArrayOf(1, 2, 3, 4)
             val request = requireNotNull(sample.single().previewMedia.imageRequest())
             val firstLoader =
-                GiphyPreviewLoader.withCache(sharedBytes) {
+                GiphyPreviewLoader(sharedBytes) {
                     fetches.incrementAndGet()
                     payload
                 }
             val secondLoader =
-                GiphyPreviewLoader.withCache(sharedBytes) {
+                GiphyPreviewLoader(sharedBytes) {
                     fetches.incrementAndGet()
                     payload
                 }
@@ -146,15 +147,25 @@ class BandwidthMediaCacheInvariantsTest {
             "en",
             page = GiphySearchPage(emptyList(), nextOffset = null, hasMore = false),
         )
+        val previews = GiphyPreviewLoader.sharedPreviews
+        val preview = GiphyPreview(emptyList())
         GiphyPreviewLoader.sharedCache.put(url, byteArrayOf(1, 2, 3, 4))
+        previews.put(url, preview, previews.generation)
 
         trimRemoteGiphyMemory(PresentationMemoryTrim.EMPTY)
         assertNull(GiphyPreviewLoader.sharedCache.get(url))
+        assertNull(previews.get(url))
 
+        val recordingStartedIn = previews.generation
         GiphyPreviewLoader.sharedCache.put(url, byteArrayOf(1, 2, 3, 4))
+        previews.put(url, preview, recordingStartedIn)
+        assertSame(preview, previews.get(url))
         clearRemoteGiphyPickerCaches()
         assertNull(GiphySearchCache.shared.getSearchPage("cats", "en"))
         assertNull(GiphyPreviewLoader.sharedCache.get(url))
+        assertNull(previews.get(url))
+        previews.put(url, preview, recordingStartedIn)
+        assertNull("A recording that began before sign-out is not kept", previews.get(url))
 
         // An in-flight search captured before sign-out clear must not refill the cache.
         GiphySearchCache.shared.putSearchPage(

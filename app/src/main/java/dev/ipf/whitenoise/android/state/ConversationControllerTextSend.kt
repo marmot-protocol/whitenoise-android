@@ -6,6 +6,7 @@ import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.EMPTY_MARKDOWN_DOCUMENT
 import dev.ipf.whitenoise.android.core.MessageProjector
+import dev.ipf.whitenoise.android.core.Nip30Emoji
 import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
 import dev.ipf.whitenoise.android.diagnostics.InteractionPerformance
 import dev.ipf.whitenoise.android.diagnostics.PerformanceInteraction
@@ -13,6 +14,29 @@ import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
 import dev.ipf.whitenoise.android.diagnostics.PerformanceTrace
 import kotlinx.coroutines.CancellationException
+
+/** A wipe can discard the row even if it fails to sign the account out. */
+internal fun ConversationController.requireComposerArtworkSendRow(optimisticKey: String) {
+    requireOptimisticSendNotCancelled(optimisticKey)
+    if (optimisticKey !in optimisticMessages) throw OptimisticSendCancelledException()
+}
+
+/** Fences artwork publication by native client and sending account while preserving a pre-admission Retry. */
+internal fun ConversationController.requireComposerArtworkSendOwner(
+    account: String,
+    optimisticKey: String,
+) {
+    requireComposerArtworkSendRow(optimisticKey)
+    // A wipe retires only its account's retained sends, even when it advances the UI generation.
+    val accountIsSignedIn = appState.accounts.any { it.label == account && !it.signedOut }
+    if (appState.marmotOrNull() !== conversationMarmot || !accountIsSignedIn) {
+        throw CancellationException("composer artwork owner changed")
+    }
+    // Sign-out can fail while leaving this account and its pending row in place.
+    check(!appState.accountSession.teardownSuppression.isSuppressed(account)) {
+        "composer artwork publication refused during account teardown"
+    }
+}
 
 /** Reuse durable acceptance, or check the live model immediately before publishing a new send. */
 @Suppress("LongParameterList")
@@ -110,22 +134,12 @@ internal fun ConversationController.insertOptimisticTextSend(
     replyTarget: String?,
     onDurablyAccepted: () -> Unit,
 ): OptimisticTextSendRow {
-    val now = nowSeconds()
-    val retentionAtSendSeconds = rememberRetentionAtSend(tempId, group.disappearingMessageSecs)
-    val optimistic = optimisticTextRecord(tempId, trimmed, replyTarget, now)
-    val optimisticOrder = nextOptimisticTimelineOrder()
+    val optimistic = optimisticTextRecord(tempId, trimmed, replyTarget, nowSeconds())
+    val mayHaveEmojiArtwork =
+        emojiSendApplies(textPublisher != null) && ':' in trimmed && Nip30Emoji.shortcodesIn(trimmed).isNotEmpty()
+    val optimisticOrder = insertPendingRow(optimistic, mayHaveEmojiArtwork)
     val optimisticKey = "msg:$tempId"
-    optimisticMessages[optimisticKey] =
-        TimelineMessage(
-            optimisticKey,
-            optimistic,
-            MessageStatus.Pending,
-            timelineOrder = optimisticOrder,
-            retentionAtSendSeconds = retentionAtSendSeconds,
-        )
-    optimisticSendPhases[optimisticKey] = OptimisticSendPhase.PRE_ACCEPTANCE
     durableAcceptanceCallbacks[optimisticKey] = onDurablyAccepted
-    messageById[tempId] = optimistic
     val chatListPreviewReserved =
         appState
             .boundChats(conversationAccountRef)
@@ -138,8 +152,30 @@ internal fun ConversationController.insertOptimisticTextSend(
     return OptimisticTextSendRow(optimisticKey, tempId, optimistic, optimisticOrder, chatListPreviewReserved)
 }
 
+/** Adds the Pending row of a send whose client token is [record]'s id, and returns its place in the timeline. */
+internal fun ConversationController.insertPendingRow(
+    record: AppMessageRecordFfi,
+    mayHaveEmojiArtwork: Boolean = false,
+): ULong {
+    val tempId = record.messageIdHex
+    val key = "msg:$tempId"
+    val order = nextOptimisticTimelineOrder()
+    optimisticMessages[key] =
+        TimelineMessage(
+            key,
+            record,
+            MessageStatus.Pending,
+            timelineOrder = order,
+            retentionAtSendSeconds = rememberRetentionAtSend(tempId, group.disappearingMessageSecs),
+            mayHaveEmojiArtwork = mayHaveEmojiArtwork,
+        )
+    optimisticSendPhases[key] = OptimisticSendPhase.PRE_ACCEPTANCE
+    messageById[tempId] = record
+    return order
+}
+
 /** The record a new text send's bubble shows until MDK's projection replaces it. */
-private fun ConversationController.optimisticTextRecord(
+internal fun ConversationController.optimisticTextRecord(
     tempId: String,
     trimmed: String,
     replyTarget: String?,

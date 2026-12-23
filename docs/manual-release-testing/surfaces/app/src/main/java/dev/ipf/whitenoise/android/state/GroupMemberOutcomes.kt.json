@@ -47,6 +47,42 @@
           "NCH-002",
           "GRP-005"
         ]
+      },
+      {
+        "surface": "setting:group_member_skipped_no_inbox",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupMemberOutcomes.kt",
+        "anchor": "R.string.group_member_skipped_no_inbox",
+        "test_ids": [
+          "NCH-002",
+          "GRP-005"
+        ]
+      },
+      {
+        "surface": "setting:group_member_skipped_lookup_incomplete",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupMemberOutcomes.kt",
+        "anchor": "R.string.group_member_skipped_lookup_incomplete",
+        "test_ids": [
+          "NCH-002",
+          "GRP-005"
+        ]
+      },
+      {
+        "surface": "setting:group_member_skipped_update_needed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupMemberOutcomes.kt",
+        "anchor": "R.string.group_member_skipped_update_needed",
+        "test_ids": [
+          "NCH-002",
+          "GRP-005"
+        ]
+      },
+      {
+        "surface": "setting:group_member_skipped_not_ready",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupMemberOutcomes.kt",
+        "anchor": "R.string.group_member_skipped_not_ready",
+        "test_ids": [
+          "NCH-002",
+          "GRP-005"
+        ]
       }
     ]
   },

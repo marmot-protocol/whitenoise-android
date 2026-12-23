@@ -29,7 +29,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /** Empty filtering remains specific to query, unread folder, or the selected folder's contents. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun ChatListNoResults(
     query: String,
@@ -60,7 +59,6 @@ internal fun ChatsController.showsFirstRun(
 ): Boolean = listEmpty && !otherScope && !isLoading && error == null && archivedItems.isEmpty()
 
 /** The empty chat list for the profile in view, which says so when its chats are still arriving after linking. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun EmptyChats(
     appState: WhiteNoiseAppState,
@@ -94,7 +92,6 @@ internal fun EmptyChats(
 /**
  * Names the profile in view and keeps its invite chooser scoped to that account and an uncovered Chats surface.
  */
-@Suppress("FunctionNaming")
 @Composable
 private fun WelcomeChatsWithInvite(
     appState: WhiteNoiseAppState,
@@ -158,7 +155,6 @@ private fun welcomeIsCurrent(
         !appState.wipeInProgress
 
 /** Runs the tap that created the account once its Chats is visible, even if a conversation has arrived. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun FirstRunTapEffect(
     appState: WhiteNoiseAppState,
@@ -219,7 +215,6 @@ private fun welcomeName(
  * [arriving], a newly linked device says its chats are on their way instead of claiming there are none, with
  * MDK's [progress] count once it has one.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun EmptyChats(
     onCreate: () -> Unit,
@@ -245,7 +240,6 @@ internal fun EmptyChats(
 }
 
 /** Archived scope uses its own native empty condition; it does not claim that every conversation is absent. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun EmptyArchivedChats(scrollState: ScrollState = rememberScrollState()) {
     StatePage(

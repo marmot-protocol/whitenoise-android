@@ -89,7 +89,7 @@ private val ProfileScheduleSaver =
  * Creates or edits one profile in place. Edits stay in this draft until Save; Back with changes asks before
  * discarding. Allowed chats are chosen for the active account and other accounts' choices are preserved.
  */
-@Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun NotificationProfileEditScreen(
     appState: WhiteNoiseAppState,
@@ -347,7 +347,6 @@ internal fun NotificationProfileEditScreen(
 }
 
 /** The active account's loaded chats, multi-select, with the same rows Chat folders offers. */
-@Suppress("FunctionNaming")
 @Composable
 private fun AllowedChatsPicker(
     appState: WhiteNoiseAppState,
@@ -379,7 +378,6 @@ private fun AllowedChatsPicker(
 }
 
 /** People the active account knows from its chats, multi-select; they notify in any chat while the profile is on. */
-@Suppress("FunctionNaming")
 @Composable
 private fun AllowedPeoplePicker(
     appState: WhiteNoiseAppState,
@@ -407,7 +405,6 @@ private fun AllowedPeoplePicker(
     )
 }
 
-@Suppress("FunctionNaming")
 @Composable
 private fun NotificationProfileDeleteDialog(
     name: String,
@@ -426,7 +423,6 @@ private fun NotificationProfileDeleteDialog(
     )
 }
 
-@Suppress("FunctionNaming")
 @Composable
 private fun NotificationProfileDiscardDialog(
     onDismiss: () -> Unit,

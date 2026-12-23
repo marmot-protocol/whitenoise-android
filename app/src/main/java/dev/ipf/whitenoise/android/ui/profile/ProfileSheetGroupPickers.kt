@@ -39,6 +39,7 @@ import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ProfileAccountWideGroups
+import dev.ipf.whitenoise.android.state.ProfileGroupInviteTarget
 import dev.ipf.whitenoise.android.state.ProfileGroupPickerLoadState
 import dev.ipf.whitenoise.android.state.ProfileGroupPickerState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -49,13 +50,11 @@ import dev.ipf.whitenoise.android.ui.chats.ChatPickerRow
 import dev.ipf.whitenoise.android.ui.chats.newchat.FlowSearchField
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupMembersReviewDialog
 import dev.ipf.whitenoise.android.ui.chats.newchat.MemberReviewGroup
-import dev.ipf.whitenoise.android.ui.chats.newchat.groupReviewAddMembersLabel
 import dev.ipf.whitenoise.android.ui.common.PreparedGroupAvatarContent
 import dev.ipf.whitenoise.android.ui.common.VISIBLE_GROUP_AVATAR_LIMIT
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectedFilter
 import dev.ipf.whitenoise.android.ui.common.rememberChatListGroupAvatar
 import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
 import dev.ipf.whitenoise.android.ui.common.rememberSelectedFilterState
@@ -115,7 +114,7 @@ internal fun ProfileAddToGroupsScreen(
     busy: Boolean,
     onClose: () -> Unit,
     onRetry: () -> Unit,
-    onAdd: (List<ChatListItem>) -> Unit,
+    onAdd: (List<ProfileGroupInviteTarget>) -> Unit,
     keyboardInsets: WindowInsets = WindowInsets.ime,
 ) {
     SettingsScaffold(
@@ -137,7 +136,7 @@ internal fun ProfileAddToGroupsContent(
     busy: Boolean,
     onClose: () -> Unit,
     onRetry: () -> Unit,
-    onAdd: (List<ChatListItem>) -> Unit,
+    onAdd: (List<ProfileGroupInviteTarget>) -> Unit,
 ) {
     val targetName = target.displayName
     val groups = state.groups
@@ -145,6 +144,9 @@ internal fun ProfileAddToGroupsContent(
     val selection = rememberProfileAddToGroupsSelection(appState, target.accountIdHex, groups)
     val selectedIds = selection.selectedIds
     val selectedGroups = selection.selectedGroups
+    var adminGroupIds by remember(appState.activeAccountRef, appState.runtimeGeneration, target.accountIdHex) {
+        mutableStateOf(emptySet<String>())
+    }
     var confirmSelection by remember(appState.activeAccountRef, appState.runtimeGeneration, target.accountIdHex) {
         mutableStateOf<List<ChatListItem>?>(null)
     }
@@ -166,6 +168,14 @@ internal fun ProfileAddToGroupsContent(
     val showingSelected = showSelectedFilter && selectedGroups.isNotEmpty()
     val onlyIds = selectedIds.takeIf { showingSelected }
     val filteredGroups = remember(titledGroups, query, onlyIds) { profileGroupRows(titledGroups, query, onlyIds) }
+    LaunchedEffect(groups) {
+        val availableGroupIds = groups.mapTo(mutableSetOf()) { it.group.groupIdHex }
+        adminGroupIds = adminGroupIds.intersect(availableGroupIds)
+        confirmSelection =
+            confirmSelection
+                ?.filter { it.group.groupIdHex in availableGroupIds }
+                ?.takeIf { it.isNotEmpty() }
+    }
     PreparedGroupAvatarContent(
         appState,
         filteredGroups.take(VISIBLE_GROUP_AVATAR_LIMIT).mapNotNull { it.first.selectedAvatarAsset },
@@ -178,46 +188,20 @@ internal fun ProfileAddToGroupsContent(
                 modifier = Modifier.fillMaxWidth().weight(1f).testTag("profile.add_groups.list"),
             ) {
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        EmojiLabel(
-                            stringResource(R.string.profile_add_to_groups_title, targetName),
-                            style = MaterialTheme.typography.titleLarge,
-                            modifier = Modifier.padding(horizontal = 24.dp),
-                        )
-                        EmojiLabel(
-                            stringResource(R.string.profile_add_to_groups_description, targetName),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 24.dp),
-                        )
-                        if (state.loadState != ProfileGroupPickerLoadState.READY) {
-                            ProfileGroupPickerPendingState(state.loadState, onRetry)
-                        } else if (groups.isEmpty()) {
-                            Text(
-                                stringResource(R.string.profile_no_addable_groups),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = Dimens.spaceLg, vertical = Dimens.spaceMd),
-                            )
-                        }
-                        if (groups.isNotEmpty()) {
-                            FlowSearchField(
-                                value = query,
-                                onValueChange = { query = it },
-                                placeholder = stringResource(R.string.forward_search_chats),
-                                modifier = Modifier.padding(horizontal = Dimens.spaceLg),
-                            )
-                            WhiteNoiseSelectedFilter(
-                                selectedCount = selectedGroups.size,
-                                showingSelected = showingSelected,
-                                onShowSelected = { show ->
-                                    if (show) query = ""
-                                    showSelectedFilter = show
-                                },
-                                tagPrefix = "profile.add_groups.filter",
-                            )
-                        }
-                    }
+                    ProfileAddToGroupsHeader(
+                        targetName = targetName,
+                        loadState = state.loadState,
+                        hasGroups = groups.isNotEmpty(),
+                        query = query,
+                        onQueryChange = { query = it },
+                        selectedCount = selectedGroups.size,
+                        showingSelected = showingSelected,
+                        onShowSelected = { show ->
+                            if (show) query = ""
+                            showSelectedFilter = show
+                        },
+                        onRetry = onRetry,
+                    )
                 }
                 if (groups.isNotEmpty() && filteredGroups.isEmpty()) {
                     item {
@@ -232,7 +216,10 @@ internal fun ProfileAddToGroupsContent(
                         title = title,
                         selected = groupId in selectedIds,
                         enabled = !busy,
-                        onToggle = { selection.toggle(groupId) },
+                        onToggle = {
+                            if (groupId in selectedIds) adminGroupIds = adminGroupIds - groupId
+                            selection.toggle(groupId)
+                        },
                     )
                 }
             }
@@ -247,26 +234,18 @@ internal fun ProfileAddToGroupsContent(
     }
 
     confirmSelection?.let { targets ->
-        val reviewGroups =
-            targets.map { item ->
-                val avatar = rememberChatListGroupAvatar(appState, item)
-                MemberReviewGroup(
-                    item.group.groupIdHex,
-                    chatListItemDisplayTitle(item, appState, groupTitleCopy),
-                    avatar.pictureUrl,
-                    avatar.image,
-                    groupAnimation = avatar.groupAnimation,
-                )
-            }
-        GroupMembersReviewDialog(
+        ProfileAddToGroupsReview(
             appState = appState,
-            groups = reviewGroups,
-            members = listOf(target),
+            target = target,
+            targets = targets,
             busy = busy,
-            confirmLabel = stringResource(groupReviewAddMembersLabel(1)),
-            onConfirm = {
+            adminGroupIds = adminGroupIds,
+            onAdminChange = { groupId, admin ->
+                adminGroupIds = if (admin) adminGroupIds + groupId else adminGroupIds - groupId
+            },
+            onConfirm = { inviteTargets ->
                 confirmSelection = null
-                onAdd(targets)
+                onAdd(inviteTargets)
             },
             onDismiss = { confirmSelection = null },
         )
@@ -529,7 +508,7 @@ internal fun ProfileMakeAdminContent(
 /** Loading row, or a failure row with a retry button, shown while the group picker list is unavailable. */
 @Composable
 @Suppress("FunctionNaming")
-private fun ProfileGroupPickerPendingState(
+internal fun ProfileGroupPickerPendingState(
     loadState: ProfileGroupPickerLoadState,
     onRetry: () -> Unit,
 ) {

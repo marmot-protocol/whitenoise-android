@@ -20,6 +20,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.theme.ConnectedRowShape
@@ -43,35 +44,38 @@ internal object SettingsRowDefaults {
 }
 
 /** Titles dim to Material's disabled alpha whenever the row rejects activation. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun SettingsRowTitle(
     title: String,
     editable: Boolean,
     destructive: Boolean = false,
     titleCanContainEmoji: Boolean = true,
+    onTextLayout: ((TextLayoutResult) -> Unit)? = null,
 ) {
     val color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
     val textColor = color.dimmedUnless(editable)
     if (titleCanContainEmoji) {
-        EmojiLabel(title, color = textColor)
+        EmojiLabel(title, color = textColor, onTextLayout = onTextLayout)
     } else {
-        Text(title, color = textColor)
+        Text(title, color = textColor, onTextLayout = onTextLayout)
     }
 }
 
 /** Supporting values wrap onto as many lines as they need instead of truncating. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun SettingsRowSupportingText(
     text: String,
     editable: Boolean,
+    onTextLayout: ((TextLayoutResult) -> Unit)? = null,
 ) {
-    EmojiLabel(text, color = MaterialTheme.colorScheme.onSurfaceVariant.dimmedUnless(editable))
+    EmojiLabel(
+        text,
+        color = MaterialTheme.colorScheme.onSurfaceVariant.dimmedUnless(editable),
+        onTextLayout = onTextLayout,
+    )
 }
 
 /** A busy row shows the existing Material indicator in place of its decorative trailing control. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun SettingsRowTrailing(
     busy: Boolean,
@@ -104,7 +108,6 @@ private var SemanticsPropertyReceiver.settingsLeadingIcon by SettingsLeadingIcon
  * a screen reader to repeat. Direction-dependent drawables declare `autoMirrored` themselves. [tint]
  * defaults to the row's supporting colour, or the error role inside a destructive row.
  */
-@Suppress("FunctionNaming")
 @Composable
 internal fun SettingsLeadingIcon(
     @DrawableRes icon: Int,

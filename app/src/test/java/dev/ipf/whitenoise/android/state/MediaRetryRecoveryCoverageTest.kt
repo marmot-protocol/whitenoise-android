@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.whitenoise.android.appMainKotlinFiles
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.kotlinBlockFrom
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,7 +32,27 @@ class MediaRetryRecoveryCoverageTest {
         val forgive = admission.indexOf("MediaRefusalLedger.forgive(it.reference.plaintextSha256)")
         assertTrue("admission must forgive a row found in history", forgive >= 0)
         assertTrue("before the native demand", forgive < admission.indexOf("requestNativeInteractiveAttachment("))
-        assertEquals("only Retry admits", listOf("AppState.kt"), filesCalling("requestAttachmentRetry("))
+        val retryCall = "requestAttachmentRetry("
+        assertEquals(
+            "only Retry admits",
+            listOf("AttachmentDownloadRetry.kt"),
+            filesCalling(retryCall),
+        )
+        val retryActions = appModuleSource("$STATE/AttachmentDownloadRetry.kt")
+        for (action in listOf("attachmentUserActions.retry", "attachmentUserActions.retryAndAwait")) {
+            val callStart = retryActions.indexOf("$action(")
+            assertTrue("$action must exist", callStart >= 0)
+            val arguments = retryActions.kotlinBlockFrom(callStart + action.length, action, '(', ')')
+            assertTrue(
+                "$action must admit the explicit Retry",
+                "admit = { requestAttachmentRetry(request) }" in arguments,
+            )
+        }
+        assertEquals(
+            "only these two Retry actions admit",
+            2,
+            Regex(Regex.escape(retryCall)).findAll(retryActions).count(),
+        )
     }
 
     /** A cached native state read expires with the media cache revision and is dropped by Retry and Cancel. */
@@ -125,6 +146,40 @@ class MediaRetryRecoveryCoverageTest {
             "media draft settlement must guard late reply cleanup with draft generation and reply selection",
             "captureDraftAndReplySettlement(" in mediaDraft && "StagedSendSettlement(" in mediaDraft,
         )
+    }
+
+    /** Composable transfer-state observers release on abandonment, and kept-card native feeds ignore cache churn. */
+    @Test
+    fun attachmentTransferObserversGuardAbandonmentAndKeptNativeProgressIgnoresCacheRevision() {
+        assertEquals(
+            "only the abandonment-guarded helper, controller facade, and LaunchedEffect acquire transfer state",
+            listOf(
+                "AttachmentTransferObserver.kt",
+                "ConversationController.kt",
+                "PersistedAttachmentDownloadEffect.kt",
+            ),
+            filesCalling("attachmentTransferState("),
+        )
+        val observer = appModuleSource("$MEDIA/AttachmentTransferObserver.kt")
+        assertTrue("observer helper must guard abandoned compositions", "RememberAbandonmentGuard(" in observer)
+        assertTrue("observer helper must dispose on guard retirement", "DisposableEffect(guard)" in observer)
+        val kept =
+            appModuleSource("$CONVERSATION/KeptAttachmentPresentations.kt")
+                .functionBody("rememberKeptAttachmentTransfer")
+        assertTrue("kept cards must use the guarded observer helper", "rememberAttachmentTransferStateFlow(" in kept)
+        val observeStart = kept.indexOf("if (observeNative)")
+        assertTrue("kept native progress must dispose its collector when cached", observeStart >= 0)
+        val observeOpen = kept.indexOf('{', observeStart)
+        val observeBranch = kept.kotlinBlockFrom(observeOpen, "if (observeNative)")
+        assertTrue(
+            "kept native progress must collect inside the gated branch",
+            "collectAsStateWithLifecycle(" in observeBranch,
+        )
+        val progressKeyStart = observeBranch.indexOf("remember(")
+        assertTrue("kept cards must remember native progress", progressKeyStart >= 0)
+        val progressKeys = observeBranch.kotlinBlockFrom(progressKeyStart + "remember".length, "remember", '(', ')')
+        assertTrue("kept native progress must not restart on global cacheRevision", "cacheRevision" !in progressKeys)
+        assertTrue("kept native progress must not fall back to emptyFlow()", "emptyFlow(" !in kept)
     }
 
     /** Main source files, by name, with a line that calls [call] rather than declaring it. */

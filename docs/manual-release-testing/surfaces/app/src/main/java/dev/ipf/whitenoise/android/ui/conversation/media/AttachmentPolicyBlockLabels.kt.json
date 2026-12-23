@@ -9,7 +9,7 @@
         "anchor": "internal fun policyBlockDescription(",
         "test_ids": [
           "MED-091",
-          "MED-095"
+          "MED-105"
         ]
       },
       {
@@ -18,7 +18,7 @@
         "anchor": "internal fun compactPolicyBlockLabel(",
         "test_ids": [
           "MED-091",
-          "MED-095"
+          "MED-105"
         ]
       },
       {
@@ -42,7 +42,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentPolicyBlockLabels.kt",
         "anchor": "R.string.media_download_external_server",
         "test_ids": [
-          "MED-095"
+          "MED-105"
         ]
       },
       {
@@ -50,7 +50,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentPolicyBlockLabels.kt",
         "anchor": "R.string.media_download_untrusted_host",
         "test_ids": [
-          "MED-095"
+          "MED-105"
         ]
       },
       {
@@ -58,7 +58,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentPolicyBlockLabels.kt",
         "anchor": "R.string.media_download_large_file",
         "test_ids": [
-          "MED-095"
+          "MED-105"
         ]
       },
       {
@@ -66,7 +66,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentPolicyBlockLabels.kt",
         "anchor": "R.string.media_download_size_limit",
         "test_ids": [
-          "MED-095"
+          "MED-105"
         ]
       },
       {

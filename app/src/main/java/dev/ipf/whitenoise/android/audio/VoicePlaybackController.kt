@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.os.SystemClock
 import android.util.Log
+import dev.ipf.whitenoise.android.media.sandbox.AutomaticAvDomain
 import dev.ipf.whitenoise.android.state.StalenessGuard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -35,13 +36,10 @@ object VoicePlaybackController {
     private const val TICK_INTERVAL_MS = 60L
     private const val DUCK_VOLUME = 0.2f
 
-    // Audio codecs can land a little before the requested position; a completion
-    // this close to the latest target means that target has been reached.
+    // Codecs can settle slightly early; completions within this window satisfy the seek target.
     private const val SEEK_SETTLE_TOLERANCE_MS = 500
 
-    // A pending target only bridges a quick burst of taps. Past this window the
-    // player's own position is authoritative again, so a completion that was
-    // missed or landed off target cannot steer later seeks for the rest of a clip.
+    // Pending seek targets expire after this window so missed completions cannot steer later seeks.
     private const val PENDING_SEEK_WINDOW_MS = 1_000L
 
     /**
@@ -91,7 +89,7 @@ object VoicePlaybackController {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    private val durationCache = VoiceDurationCache()
+    internal val durationCache = VoiceDurationCache()
 
     private var player: VoicePlaybackPlayer? = null
     private var applicationContext: Context? = null
@@ -107,7 +105,7 @@ object VoicePlaybackController {
     // requested target until this player confirms it.
     private var pendingSeek: VoicePendingSeek? = null
     private val playbackRequests = StalenessGuard()
-    private val ephemeralHold = VoicePlaybackEphemeralHold()
+    internal val ephemeralHold = VoicePlaybackEphemeralHold()
 
     // play() suspends while isolated voice playback prepares on IO; serialize callers.
     private val playSerializer = VoicePlaybackRequestSerializer()
@@ -190,42 +188,35 @@ object VoicePlaybackController {
         }.onFailure { Log.w(TAG, "voice_playback_speed_update_failed") }
     }
 
-    /**
-     * Quick metadata probe so a bubble can show the clip's total duration
-     * before the user taps Play. Result cached per file path.
-     */
-    suspend fun probeDuration(file: File): Int {
-        val path = file.absolutePath
-        durationCache.get(path)?.let { return it }
-        val generation = durationCache.captureGeneration()
-        val probed =
-            withContext(Dispatchers.IO) {
-                dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
-                    .probe(file, 1, false)
-                    ?.durationMs
-                    ?.coerceAtMost(Int.MAX_VALUE.toLong())
-                    ?.toInt() ?: 0
-            }
-        durationCache.putIfCurrent(path, probed, generation)
-        return probed
-    }
+    /** Returns a synchronously cached clip duration for [cacheKey], or null if unprobed. */
+    fun cachedDuration(cacheKey: String): Int? = durationCache.get(cacheKey)
 
-    /** Resolves and caches the initial playback duration for [file] without running an extra metadata probe. */
-    private fun recordPlayerDuration(
+    /** Drops any cached clip duration for [cacheKey] after corrupt-cache invalidation. */
+    fun removeCachedDuration(cacheKey: String) = durationCache.remove(cacheKey)
+
+    /** Probes clip duration in ms and caches positive results under [cacheKey]. */
+    internal suspend fun probeDuration(
         file: File,
+        cacheKey: String = file.absolutePath,
+        domain: AutomaticAvDomain? = null,
+    ): Int = durationCache.probeOrGet(file, cacheKey, domain)
+
+    /** Resolves and caches the initial playback duration under [cacheKey] without running an extra metadata probe. */
+    private fun recordPlayerDuration(
+        cacheKey: String,
         mp: VoicePlaybackPlayer,
         generation: Long,
-    ): Int = durationCache.resolveInitialDuration(file.absolutePath, mp.duration, generation)
+    ): Int = durationCache.resolveInitialDuration(cacheKey, mp.duration, generation)
 
     /** Applies a live stream duration update for the active player and records it in [durationCache]. */
     private fun applyLiveDuration(
         sourcePlayer: VoicePlaybackPlayer,
-        file: File,
+        cacheKey: String,
         durationMs: Int,
         generation: Long,
     ) {
         if (player === sourcePlayer && durationMs > 0) {
-            durationCache.putIfCurrent(file.absolutePath, durationMs, generation)
+            durationCache.putIfCurrent(cacheKey, durationMs, generation)
             if (_state.value.durationMs != durationMs) _state.value = _state.value.copy(durationMs = durationMs)
         }
     }
@@ -248,12 +239,14 @@ object VoicePlaybackController {
     ) = durationCache.seedForTest(file, durationMs)
 
     /** Start or resume [key] from [file]; rejects stale [expectedGeneration] before preparing. */
+    @Suppress("LongParameterList")
     suspend fun play(
         key: String,
         file: File,
         ownerKey: String? = null,
         source: VoicePlaybackSource? = null,
         expectedGeneration: Long? = null,
+        durationCacheKey: String = file.absolutePath,
     ): PlaybackStartResult =
         ephemeralHold.withQueuedFile(file) { onHandedOff ->
             val fence = expectedGeneration ?: nextPlaybackGeneration()
@@ -266,7 +259,7 @@ object VoicePlaybackController {
                         if (!playbackRequests.isCurrent(fence)) {
                             PlaybackStartResult.Superseded
                         } else {
-                            playLocked(key, file, ownerKey, source)
+                            playLocked(key, file, ownerKey, source, durationCacheKey)
                         }
                     }
                 }
@@ -279,18 +272,12 @@ object VoicePlaybackController {
         file: File,
         ownerKey: String?,
         source: VoicePlaybackSource?,
+        durationCacheKey: String,
     ): PlaybackStartResult {
         val playGeneration = nextPlaybackGeneration()
         if (resumeOnAudioFocusGain) abandonFocus()
         clearAudioFocusInterruption(restoreVolume = true)
-        val previousSource = _state.value.source
-        val sameSource =
-            previousSource?.let {
-                source != null &&
-                    it.accountRef == source.accountRef &&
-                    it.groupIdHex == source.groupIdHex &&
-                    it.messageIdHex == source.messageIdHex
-            } ?: (source == null)
+        val sameSource = _state.value.source.samePlaybackSource(source)
         if (currentKey == key && player != null && sameSource) {
             if (!requestFocus()) return PlaybackStartResult.FocusDenied
             val activePlayer = player ?: return PlaybackStartResult.StartFailed
@@ -307,9 +294,7 @@ object VoicePlaybackController {
         noisyListener.arm()
         val sessionId = ++nextSessionId
         _state.value = PlaybackState(key = key, speed = currentSpeed, source = source, sessionId = sessionId)
-        // Cancellation can land after preparation succeeds but before withContext delivers the
-        // player back here; the prompt-cancellation guarantee then discards it. Hold it outside
-        // so this request releases what it created and nothing else can (#370).
+        // Hold prepared outside withContext so prompt cancellation still releases it (#370).
         var prepared: VoicePlaybackPlayer? = null
         val mp =
             try {
@@ -338,14 +323,9 @@ object VoicePlaybackController {
             if (_state.value.sessionId == sessionId) _state.value = PlaybackState()
             return PlaybackStartResult.Superseded
         }
-        // Serialize adapter callbacks with Main-owned controller state; the exact
-        // player guard also rejects events queued before a source replacement.
+        // Serialize callbacks on Main and guard by exact player instance to ignore stale events (#470).
         mp.setOnCompletionListener { p ->
             scope.launch {
-                // Bind to this player instance. A queued completion for a clip
-                // whose player was already torn down by a newer play() can land
-                // mid-transition. Without this guard it would reset state or
-                // auto-advance the wrong clip (onCompletion of the old key). See #470.
                 if (player !== p) return@launch
                 val completed = currentKey
                 val completedOwner = currentOwnerKey
@@ -358,7 +338,9 @@ object VoicePlaybackController {
             }
         }
         mp.setOnSeekCompleteListener { p -> scope.launch { settlePendingSeek(p) } }
-        mp.setOnDurationChangedListener { p, ms -> scope.launch { applyLiveDuration(p, file, ms, durationGeneration) } }
+        mp.setOnDurationChangedListener { p, ms ->
+            scope.launch { applyLiveDuration(p, durationCacheKey, ms, durationGeneration) }
+        }
         mp.setOnErrorListener { p, what, extra ->
             scope.launch {
                 Log.w(TAG, "Voice playback error what=$what extra=$extra")
@@ -383,7 +365,7 @@ object VoicePlaybackController {
         player = mp
         currentKey = key
         currentOwnerKey = ownerKey
-        val reportedDurationMs = recordPlayerDuration(file, mp, durationGeneration)
+        val reportedDurationMs = recordPlayerDuration(durationCacheKey, mp, durationGeneration)
         applySpeedToActive()
         _state.value = PlaybackState(key, true, 0, reportedDurationMs, currentSpeed, source, sessionId, ready = true)
         startTicker()

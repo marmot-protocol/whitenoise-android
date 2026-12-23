@@ -10,6 +10,14 @@
         "test_ids": [
           "STB-007"
         ]
+      },
+      {
+        "surface": "A first page's newest saved video posters and lengths are read into memory with its photos",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationInitialThumbnailWarm.kt",
+        "anchor": "MediaReferenceSupport.isVideoMedia(reference) ||",
+        "test_ids": [
+          "MED-037"
+        ]
       }
     ]
   },

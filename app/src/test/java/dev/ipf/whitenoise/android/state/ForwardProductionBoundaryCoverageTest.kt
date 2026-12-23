@@ -55,7 +55,8 @@ class ForwardProductionBoundaryCoverageTest {
         val body = transportSource().readText().functionBody("WhiteNoiseAppState.forwardTransport")
         val start = appForwardingSource().readText().functionBody("start")
         assertTrue("buildTransport(sourceAccount, account, diagnostics)" in start)
-        assertTrue("forwardTransport(source, destination, diagnostics)" in appStateSource().readText())
+        val factory = appForwardingSource().readText().substringAfter("fun WhiteNoiseAppState.createAppForwarding(")
+        assertTrue("forwardTransport(source, destination, diagnostics)" in factory)
         assertTrue("fun requireSourceAccount()" in body)
         assertTrue("fun requireDestinationAccount()" in body)
         assertTrue("isForwardOwnerSignedIn(sourceAccount)" in body)
@@ -155,9 +156,10 @@ class ForwardProductionBoundaryCoverageTest {
         assertTrue("operation.start(session)" in start)
         assertTrue("session.release()" in start)
         assertTrue(
-            Regex("""internal val forwarding\s*=\s*AppForwarding\(\s*scope\s*=\s*mutationsScope,""")
-                .containsMatchIn(appStateSource().readText()),
+            "internal val forwarding = createAppForwarding(mutationsScope)" in appStateSource().readText(),
         )
+        val factory = appForwardingSource().readText().substringAfter("fun WhiteNoiseAppState.createAppForwarding(")
+        assertTrue(Regex("""AppForwarding\(\s*scope\s*=\s*scope,""").containsMatchIn(factory))
         assertTrue("scope.launch" in owner)
         assertTrue("candidate.state.first { !it.isActive }" in owner)
         assertTrue("candidate.retryFailed()" in retry)

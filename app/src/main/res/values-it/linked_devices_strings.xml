@@ -116,7 +116,13 @@
     <string name="device_detail_remove_detail">Rimuove questo dispositivo dai dispositivi collegati e da ogni chat. L’account viene disconnesso lì.</string>
     <string name="device_detail_remove_confirm">Rimuovere %1$s? Il dispositivo verrà scollegato e uscirà dall’account. Gli altri dispositivi lo rimuoveranno dalle chat dove possibile.</string>
     <string name="device_action_busy">I tuoi dispositivi stanno ancora applicando una modifica precedente. Riprova tra un momento.</string>
-    <string name="device_action_link_pending">Questo dispositivo è ancora in fase di collegamento. Attendi il termine del collegamento, poi rimuovilo.</string>
+    <string name="device_action_link_pending">Non puoi ancora rimuovere il dispositivo</string>
+    <string name="device_link_pending_approver_here">Tieni White Noise aperto e resta online. Questo dispositivo ha approvato il collegamento.</string>
+    <string name="device_link_pending_approver_named">Apri White Noise e resta online su %1$s, che ha approvato il collegamento.</string>
+    <string name="device_link_pending_approver_unknown">Non si sa quale dispositivo abbia approvato il collegamento. Al termine, rimuovi il dispositivo in sospeso.</string>
+    <string name="device_link_pending_cleanup_window">I collegamenti incompleti possono essere cancellati circa un\'ora dopo l\'avvio.</string>
+    <string name="device_link_pending_next_step">Al termine del collegamento, rimuovi il dispositivo che stai collegando. Se il collegamento viene cancellato, collega di nuovo il dispositivo.</string>
+    <string name="device_repair_busy">I tuoi dispositivi stanno ancora applicando una modifica precedente. Riprova più tardi.</string>
     <string name="device_action_failed">Impossibile modificare questo dispositivo</string>
     <string name="devices_closed_chats">Chat non condivise con i dispositivi collegati: %1$d</string>
     <string name="devices_closed_chats_detail">Queste chat non possono ancora accogliere un altro dispositivo di questo account. Un amministratore può attivarlo nei dettagli della chat. Zero non significa che ogni dispositivo abbia raggiunto ogni chat.</string>
@@ -230,4 +236,20 @@
     <string name="devices_repair_auth_title">Conferma la tua identità per riparare il collegamento di questo dispositivo</string>
     <string name="link_consent_report_guidance">Collegamento rifiutato. Apri l’accesso in Dispositivi per segnalarlo.</string>
     <string name="link_touch_blocked">Un’altra app copre White Noise. Chiudi la sua finestra e riprova.</string>
+    <string name="link_activity_section">Richieste di collegamento recenti</string>
+    <string name="link_activity_explanation">Richieste ricevute da questo dispositivo. Le richieste terminate scompaiono da questo elenco dopo pochi minuti. L’elenco si azzera quando la connessione si riavvia.</string>
+    <string name="link_activity_pending">In attesa di una risposta</string>
+    <string name="link_activity_linking">Collegamento in corso</string>
+    <string name="link_activity_linked">Collegato</string>
+    <string name="link_activity_cannot_link">Impossibile collegare</string>
+    <string name="link_activity_ended_cancelled">Annullata</string>
+    <string name="link_activity_ended_cancelled_elsewhere">Annullata</string>
+    <string name="link_activity_ended_codes_differ">Le emoji non corrispondevano</string>
+    <string name="link_activity_ended_verification_failed">Verifica non riuscita</string>
+    <string name="link_activity_ended_timed_out">Tempo scaduto</string>
+    <string name="link_activity_ended_answered_elsewhere">Risposta data altrove</string>
+    <string name="link_activity_ended_cannot_link">Collegamento non riuscito</string>
+    <string name="link_activity_ended_update_other">È necessario aggiornare l’app</string>
+    <string name="link_activity_ended_rejected">Richiesta di collegamento rifiutata</string>
+    <string name="link_activity_ended_link_failed">Il collegamento non è stato completato</string>
 </resources>

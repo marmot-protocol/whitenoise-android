@@ -15,6 +15,7 @@
     <string name="setting_this_account">Esta conta</string>
     <string name="setting_use_account_default">Usar o padrão da conta</string>
     <string name="setting_use_device_default">Usar o padrão do dispositivo</string>
+    <string name="setting_reset_to_default_cd">%1$s para %2$s (%3$s)</string>
     <string name="setting_use_theme_colors">Usar as cores do tema</string>
     <string name="chat_settings_reading_appearance">Leitura e aparência</string>
     <string name="chat_settings_controls">Controles da conversa</string>
@@ -26,4 +27,5 @@
         <item quantity="one">%1$d pasta</item>
         <item quantity="other">%1$d pastas</item>
     </plurals>
+    <string name="quick_reactions">Reações rápidas</string>
 </resources>

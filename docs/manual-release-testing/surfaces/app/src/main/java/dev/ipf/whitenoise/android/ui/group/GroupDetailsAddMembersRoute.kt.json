@@ -11,7 +11,9 @@
           "GRP-001",
           "GRP-005",
           "GRP-030",
-          "GRP-055"
+          "GRP-055",
+          "GRP-066",
+          "GRP-070"
         ]
       }
     ],
@@ -50,7 +52,16 @@
         "test_ids": [
           "GRP-030",
           "GRP-034",
-          "GRP-055"
+          "GRP-055",
+          "GRP-070"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsAddMembersRoute.kt",
+        "surface": "Add members picker excludes people still queued in an active invite plan",
+        "anchor": "private fun rememberAddMembersExcludedIds(",
+        "test_ids": [
+          "GRP-066"
         ]
       }
     ]

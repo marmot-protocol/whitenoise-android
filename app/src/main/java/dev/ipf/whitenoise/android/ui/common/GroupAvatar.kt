@@ -7,6 +7,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.AvatarAssetFfi
@@ -50,6 +51,7 @@ internal fun rememberGroupAvatarPresentation(
     compatibility: RetainedGroupCompatibilityPixels? = null,
     allowRemoteFetch: Boolean = !group.pendingConfirmation,
     profileOwner: String? = null,
+    rowCopyEdgePx: Int? = null,
 ): GroupAvatarPresentation {
     val effectiveAllowRemoteFetch = allowRemoteFetch && !group.pendingConfirmation
     val ownedFallback =
@@ -97,6 +99,7 @@ internal fun rememberGroupAvatarPresentation(
             durableAvatarIsPersonPicture,
             durableGroupPictureDomain(group, groupOwnsPicture, accountRef),
             acquireMissing = effectiveAllowRemoteFetch,
+            rowCopyEdgePx = rowCopyEdgePx,
         )
     }
     return rememberCompatibilityGroupAvatar(
@@ -114,7 +117,6 @@ internal fun rememberGroupAvatarPresentation(
 
 /** Resolves and retains the displayed compatibility picture using the group's current source order. */
 @Composable
-@Suppress("LongParameterList")
 private fun rememberCompatibilityGroupAvatar(
     appState: WhiteNoiseAppState,
     group: AppGroupRecordFfi,
@@ -450,6 +452,8 @@ internal fun GroupAvatar(
             compatibility,
             allowRemoteFetch = effectiveAllowRemoteFetch,
             profileOwner = profileOwner,
+            // No larger than a chat row, the avatar draws the row-sized copy while its full pixels load.
+            rowCopyEdgePx = with(LocalDensity.current) { size.roundToPx() },
         )
     val url = presentation.pictureUrl?.takeIf { presentation.image == null }
     // Private contact pictures have their own acquisition and invalidation boundaries.

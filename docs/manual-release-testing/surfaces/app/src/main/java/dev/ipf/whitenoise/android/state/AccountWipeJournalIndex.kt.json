@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AccountWipeJournalIndex.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Account activation keeps reading the wipe journal for an account whose cleanup record this process wrote and has not finished",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AccountWipeJournalIndex.kt",
+        "anchor": "internal class AccountWipeJournalIndex {",
+        "test_ids": [
+          "ACC-015"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

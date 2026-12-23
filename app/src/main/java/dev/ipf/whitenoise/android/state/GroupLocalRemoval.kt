@@ -9,13 +9,14 @@ import kotlinx.coroutines.withContext
 
 private val LOCAL_GROUP_DELETE_RECONCILIATION_DELAYS_MS = listOf(0L, 5_000L, 30_000L)
 
-/** Drops UI-only composer state (expansion geometry and targeted agent) when its conversation is removed. */
+/** Drops UI-only editing state (composer expansion, targeted agent, agent answers) when its conversation is removed. */
 internal fun WhiteNoiseAppState.removeComposerExpansionForGroup(
     accountRef: String,
     groupIdHex: String,
 ) {
     composerExpansionStateRetention.removeGroup(accountRef, groupIdHex)
     agentMessageTargetPreferences.clearGroup(accountRef, groupIdHex)
+    retainedConversationStates.questionDrafts.forgetGroup(accountRef, groupIdHex)
 }
 
 /** Schedule read-only replay after startup, live refresh or an uncertain native response off-main (#5663). */
@@ -131,7 +132,10 @@ internal suspend fun WhiteNoiseAppState.deleteChatGroupLocalWithRecovery(
             )
         withContext(NonCancellable) {
             withContext(Dispatchers.Main.immediate) {
-                if (runtimeGeneration == runtime) receivedVoiceTranscripts.forgetGroup(account, groupIdHex)
+                if (runtimeGeneration == runtime) {
+                    runtimeMirrors.groupSync.forgetGroupProgress(account, groupIdHex)
+                    receivedVoiceTranscripts.forgetGroup(account, groupIdHex)
+                }
             }
             onNativeCommitted()
             if (pending != null) {
@@ -204,6 +208,7 @@ internal suspend fun WhiteNoiseAppState.reconcilePendingLocalGroupDeleteCleanups
                         withContext(NonCancellable) {
                             withContext(Dispatchers.Main.immediate) {
                                 if (runtimeGeneration == runtime) {
+                                    runtimeMirrors.groupSync.forgetGroupProgress(it.account, it.groupIdHex)
                                     receivedVoiceTranscripts.forgetGroup(it.account, it.groupIdHex)
                                 }
                                 dismissLocalDeleteFailure(it.account, it.groupIdHex)
@@ -283,6 +288,11 @@ private suspend fun WhiteNoiseAppState.finishLocalGroupDeleteCleanup(
     cleanupStep("display avatar") {
         withContext(Dispatchers.IO) { check(displayAvatars.evictGroup(account, groupIdHex)) }
     }
+    cleanupStep("attachment handoffs") {
+        check(attachmentHandoffs.retireGroupAndAwait(account, groupIdHex)) {
+            "Could not retire attachment handoffs for removed chat"
+        }
+    }
     cleanupStep("native draft") { deleteRemovedGroupNativeDraft(account, groupIdHex) }
     cleanupStep("local draft") { draftStore.replaceFromAuthoritative(account, groupIdHex, null, null) }
     cleanupStep("composer expansion") { removeComposerExpansionForGroup(account, groupIdHex) }
@@ -295,6 +305,7 @@ internal suspend fun WhiteNoiseAppState.evictGroupMediaCaches(
     account: String,
     groupIdHex: String,
 ) {
+    attachmentHandoffs.retireGroupAndAwait(account, groupIdHex)
     withContext(Dispatchers.Main.immediate) { receivedVoiceTranscripts.forgetGroup(account, groupIdHex) }
     val media =
         runCatchingCancellable { marmotIo { listMedia(account, groupIdHex, null) } }

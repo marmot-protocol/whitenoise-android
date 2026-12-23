@@ -54,7 +54,7 @@ import java.io.File
  * Diagnostics & Improvements: the native usage receipt and the independent audit-log choice as two switches, the
  * disclosure and exporter status beneath them, and the stored audit files' export and delete actions (D14, M098).
  */
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 internal fun DiagnosticsImprovementsScreen(
     appState: WhiteNoiseAppState,
@@ -250,7 +250,6 @@ internal fun DiagnosticsImprovementsScreen(
  * The collection scope, exporter readiness and loading state as settings explainers; a read or save failure keeps
  * its error callout and Retry, inset to the same content line.
  */
-@Suppress("FunctionNaming")
 @Composable
 private fun DiagnosticsDisclosure(appState: WhiteNoiseAppState) {
     val state = appState.diagnostics
@@ -288,7 +287,6 @@ private fun DiagnosticsDisclosure(appState: WhiteNoiseAppState) {
  * launcher's result reaches only this composition or its recreation, so leaving composition with the picker open
  * releases the claim — a recreation's result claims it again for the write.
  */
-@Suppress("FunctionNaming")
 @Composable
 private fun AuditLogExportFlow(
     appState: WhiteNoiseAppState,
@@ -385,7 +383,6 @@ private suspend fun WhiteNoiseAppState.saveAuditLogArchiveToDocument(
 }
 
 /** Where the staged archive goes: this device, or a recipient through the normal chooser. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun AuditLogExportDestinationDialog(
     onDismiss: () -> Unit,
@@ -423,7 +420,6 @@ internal fun AuditLogExportDestinationDialog(
 }
 
 /** Export requires an explicit acknowledgement that technical diagnostic data is sensitive. */
-@Suppress("FunctionNaming")
 @Composable
 internal fun AuditLogExportConsentDialog(
     onDismiss: () -> Unit,

@@ -10,6 +10,14 @@
         "test_ids": [
           "CHL-017"
         ]
+      },
+      {
+        "surface": "Draw the chat-row copy while a small avatar's full pixels load",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/DurableAvatar.kt",
+        "anchor": "interimRowCopy(cacheKey, rowCopyEdgePx)",
+        "test_ids": [
+          "CHL-017"
+        ]
       }
     ]
   },

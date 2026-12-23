@@ -207,7 +207,6 @@ private fun PopupSurfaceMotion.dismissOrReturn(onDismissStep: (() -> Unit)?) {
  * window's existing dim) without per-frame `WindowManager.relayoutWindow` IPCs.
  */
 @Composable
-@Suppress("FunctionNaming")
 internal fun DialogWindowMotion(
     @Suppress("UNUSED_PARAMETER") presence: State<Float>,
     dimAmount: Float? = null,
@@ -226,7 +225,6 @@ internal fun DialogWindowMotion(
 /** Custom Material dialog bodies use the same window lifetime without changing submission semantics. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-@Suppress("FunctionNaming")
 internal fun AnimatedBasicAlertDialog(
     onDismissRequest: () -> Unit,
     ownerKey: Any? = LocalSettingsCardMorph.current,

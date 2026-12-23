@@ -20,7 +20,6 @@ internal fun rememberViewport(page: SettingsPageMorph? = LocalSettingsCardMorph.
 
 /** Associates existing native containers with their actual scroll viewport without adding a surface. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun SettingsNativeViewport(content: @Composable (Modifier) -> Unit) {
     val (token, modifier) = rememberViewport()
     CompositionLocalProvider(LocalSettingsNativeViewport provides token) { content(modifier) }

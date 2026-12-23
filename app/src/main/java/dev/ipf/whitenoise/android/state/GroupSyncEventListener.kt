@@ -32,11 +32,15 @@ internal class GroupSyncEventListener(
     suspend fun start(
         scope: CoroutineScope,
         dispatcher: CoroutineDispatcher,
+        onEventObserver: (MarmotEventFfi) -> Unit = {},
         subscribe: () -> RuntimeEventStream,
     ) {
         withContext(dispatcher) {
             // Attach before Marmot.start(): the stream does not replay a missed stall escalation.
-            job = scope.launch(dispatcher, start = CoroutineStart.UNDISPATCHED) { collectEvents(subscribe) }
+            job =
+                scope.launch(dispatcher, start = CoroutineStart.UNDISPATCHED) {
+                    collectEvents(onEventObserver, subscribe)
+                }
         }
     }
 
@@ -47,7 +51,10 @@ internal class GroupSyncEventListener(
         onRuntimeClosed()
     }
 
-    private suspend fun collectEvents(subscribe: () -> RuntimeEventStream) {
+    private suspend fun collectEvents(
+        onEventObserver: (MarmotEventFfi) -> Unit,
+        subscribe: () -> RuntimeEventStream,
+    ) {
         var retryDelay = retryInitialMillis
         while (currentCoroutineContext().isActive) {
             runCatchingCancellable {
@@ -57,6 +64,7 @@ internal class GroupSyncEventListener(
                         val event = stream.next() ?: break
                         retryDelay = retryInitialMillis
                         onEvent(event)
+                        onEventObserver(event)
                     }
                 } finally {
                     stream.destroy()
@@ -77,6 +85,15 @@ internal class GroupSyncEventListener(
 
 /** Starts watching [runtime] from the process scope shared by background work. */
 internal suspend fun WhiteNoiseAppState.startGroupSyncEvents(runtime: MarmotInterface) =
-    runtimeMirrors.groupSync.events.start(notificationScope, notificationDispatcher) {
+    runtimeMirrors.groupSync.events.start(
+        notificationScope,
+        notificationDispatcher,
+        onEventObserver = { event ->
+            invalidateShortcutWarmCacheForEvent(event)
+            discardOutdatedFirstList(event)
+            refreshSmartFolderSummaryForEvent(event)
+            noteOffWindowChatEvent(event)
+        },
+    ) {
         runtime.subscribeEvents().asRuntimeEventStream()
     }

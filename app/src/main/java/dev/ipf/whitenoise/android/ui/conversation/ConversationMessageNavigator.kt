@@ -22,7 +22,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageAvailability
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.hiddenMessageIdsInGroup
+import dev.ipf.whitenoise.android.state.hiddenMessageIdsInGroupOrNull
 import dev.ipf.whitenoise.android.state.isLoadingPage
 import dev.ipf.whitenoise.android.state.loadMessageAvailability
 import dev.ipf.whitenoise.android.state.loadSearchResultMessageAvailable
@@ -177,7 +177,10 @@ internal class ConversationMessageNavigator(
             }
             navigationState.targetHighlight.highlightWhile(targetMessageId) {
                 if (!navigationRequest.isCurrent()) return@highlightWhile false
-                val availability = controller.loadMessageAvailability(targetMessageId)
+                val availability =
+                    controller.automaticPaging.whileExplicitNavigationRuns {
+                        controller.loadMessageAvailability(targetMessageId, isCurrent = navigationRequest::isCurrent)
+                    }
                 if (!navigationRequest.isCurrent()) return@highlightWhile false
                 when (availability) {
                     MessageAvailability.AVAILABLE -> Unit
@@ -232,22 +235,17 @@ internal class ConversationMessageNavigator(
 
             fun ownsScrollIntent() = request.isCurrent() && scrollCoordinator.intentToken.revision == revision
 
-            landSearchResult(
+            val steps =
                 SearchResultLandingSteps(
                     isCurrent = ::ownsScrollIntent,
                     ownsNavigation = request::isCurrent,
+                    // An unreadable "Delete for me" list cannot clear the target, so it lands as hidden (#5909).
                     hidden = {
                         appState
-                            .hiddenMessageIdsInGroup(conversationAccountRef, controller.group.groupIdHex)
-                            .any { canonicalMessageId(it) == target }
+                            .hiddenMessageIdsInGroupOrNull(conversationAccountRef, controller.group.groupIdHex)
+                            ?.any { canonicalMessageId(it) == target } != false
                     },
-                    loadWindow = {
-                        scrollCoordinator.retryAcrossHostInterruptions(
-                            ownsNavigation = ::ownsScrollIntent,
-                            interruptible = { it == MessageAvailability.RETRYABLE },
-                            superseded = MessageAvailability.RETRYABLE,
-                        ) { controller.loadMessageAvailability(target, isCurrent = ::ownsScrollIntent) }
-                    },
+                    loadWindow = { controller.loadSearchWindow(target, scrollCoordinator, ::ownsScrollIntent) },
                     loadedRecord = { controller.timeline.firstOrNull { it.record.messageIdHex == target }?.projected },
                     center = { isUnavailable ->
                         searchFocusPositioning.center(target, needsReplacementWindow, ::ownsScrollIntent, isUnavailable)
@@ -264,8 +262,14 @@ internal class ConversationMessageNavigator(
 
                         if (stillOwnsRestore()) restoreReader(before, ::stillOwnsRestore)
                     },
-                ),
-            )
+                )
+            // A result already in the list keeps its rows, so only a loaded window needs its first position chosen.
+            navigationState.searchResultFirstMeasure.during(
+                place = {
+                    !needsReplacementWindow ||
+                        searchFocusPositioning.placeOnFirstMeasure(target, ::ownsScrollIntent)
+                },
+            ) { landSearchResult(steps) }
         } finally {
             // A replacement route cancels this effect and keeps ownership of the first reveal.
             if (landingContext.isActive) firstReveal?.settled = true
@@ -281,19 +285,21 @@ internal class ConversationMessageNavigator(
         bookmark: ConversationScrollBookmark,
         ownsNavigation: () -> Boolean,
     ): Boolean =
-        scrollCoordinator.restoreReaderAfterLanding(
-            bookmark = bookmark,
-            ownsNavigation = ownsNavigation,
-            resolveAnchorIndex = resolveScrollAnchorIndex,
-            rematerialize = { id ->
-                controller.loadMessageAvailability(id) == MessageAvailability.AVAILABLE
-            },
-            returnToNewest = {
-                controller.loadToNewestEdge(stillWanted = ownsNavigation)
-                withFrameNanos { }
-                tailIndex.value
-            },
-        )
+        controller.automaticPaging.whileExplicitNavigationRuns {
+            scrollCoordinator.restoreReaderAfterLanding(
+                bookmark = bookmark,
+                ownsNavigation = ownsNavigation,
+                resolveAnchorIndex = resolveScrollAnchorIndex,
+                rematerialize = { id ->
+                    controller.loadMessageAvailability(id, isCurrent = ownsNavigation) == MessageAvailability.AVAILABLE
+                },
+                returnToNewest = {
+                    controller.loadToNewestEdge(stillWanted = ownsNavigation, warmEventCards = false)
+                    withFrameNanos { }
+                    tailIndex.value
+                },
+            )
+        }
 
     /**
      * Centers and highlights a kept message when the open transcript still holds it. It supersedes earlier
@@ -322,23 +328,27 @@ internal class ConversationMessageNavigator(
 
     /** Loads and centers one indexed search result under a cancellable latest-wins request. */
     fun scrollToSearchMatch(match: ConversationSearchMatch) =
-        navigateToSearchTarget(match.messageIdHex) {
-            controller.loadSearchResultMessageAvailable(match)
+        navigateToSearchTarget(match.messageIdHex) { isCurrent ->
+            controller.loadSearchResultMessageAvailable(match, isCurrent)
         }
 
     /** A known ID lacks search timestamp metadata, so it uses the bounded reply-navigation loader. */
     fun scrollToSearchMatch(messageIdHex: String) =
-        navigateToSearchTarget(messageIdHex) {
-            controller.loadUntilMessageAvailable(messageIdHex)
+        navigateToSearchTarget(messageIdHex) { isCurrent ->
+            controller.loadUntilMessageAvailable(messageIdHex, isCurrent = isCurrent)
         }
 
     /** Uses the caller's loader, then centers and highlights only while the same request owns navigation. */
     private fun navigateToSearchTarget(
         messageIdHex: String,
-        load: suspend () -> Boolean,
+        load: suspend (isCurrent: () -> Boolean) -> Boolean,
     ) {
         navigationState.launchSearchTarget(scope) { navigationRequest ->
-            if (!load() || !navigationRequest.isCurrent()) return@launchSearchTarget
+            val loaded =
+                controller.automaticPaging.whileExplicitNavigationRuns {
+                    load(navigationRequest::isCurrent)
+                }
+            if (!loaded || !navigationRequest.isCurrent()) return@launchSearchTarget
             val timelineIndex =
                 controller.timeline
                     .filter(::conversationTimelineRowVisible)
@@ -406,13 +416,31 @@ internal class ConversationMessageNavigator(
                     isAnchorLoaded = { resolveScrollAnchorIndex(saved) != null },
                     isLoadingPage = { controller.isLoadingPage },
                     stillWanted = ::stillWanted,
-                    loadMatch = { controller.loadSearchResultMessageAvailable(match, ::stillWanted) },
+                    loadMatch = {
+                        controller.automaticPaging.whileExplicitNavigationRuns {
+                            controller.loadSearchResultMessageAvailable(match, ::stillWanted)
+                        }
+                    },
                     restore = ::restore,
                 )
             }
         }
     }
 }
+
+/** Loads the messages around the search [target] through [scrollCoordinator], while [ownsNavigation] says so. */
+private suspend fun ConversationController.loadSearchWindow(
+    target: String,
+    scrollCoordinator: ConversationScrollCoordinator,
+    ownsNavigation: () -> Boolean,
+): MessageAvailability =
+    automaticPaging.whileExplicitNavigationRuns {
+        scrollCoordinator.retryAcrossHostInterruptions(
+            ownsNavigation = ownsNavigation,
+            interruptible = { it == MessageAvailability.RETRYABLE },
+            superseded = MessageAvailability.RETRYABLE,
+        ) { loadMessageAvailability(target, isCurrent = ownsNavigation) }
+    }
 
 /**
  * Remembers the navigator against every value its operations read, so a new instance appears exactly when the

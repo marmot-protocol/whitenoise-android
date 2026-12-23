@@ -5,6 +5,7 @@ import android.content.Context
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatNotificationSettingsFfi
+import dev.ipf.marmotkit.MarmotEventFfi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -188,6 +189,106 @@ class StartupChatListPrefetchTest {
                 }
             }
         }
+
+    /**
+     * A start for a push or a job has nobody to draw rows for, so it reads none that would be old by the open. The
+     * unread counts those rows would give come from MarmotKit's own query.
+     */
+    @Test
+    fun startWithoutAScreenReadsNoRows() =
+        runBlocking {
+            val reads = Collections.synchronizedList(mutableListOf<String>())
+            fixture { accountRef -> reads += accountRef }.use { fixture ->
+                fixture.appState.accountSwitchHandoff.firstList.hasScreen = { false }
+                fixture.bootstrap()
+                assertEquals(AppPhase.Ready, fixture.appState.phase)
+                assertEquals(emptyList<String>(), reads.toList())
+                assertNull(seededGroupIds(fixture))
+                withTimeout(5_000) { while (fixture.accountUnreadSummaryCalls.get() == 0) yield() }
+            }
+        }
+
+    /** Opening the app while a background start is still running reads the rows then, once, for its first frame. */
+    @Test
+    fun screenOpenedDuringABackgroundStartReadsTheRowsOnce() =
+        runBlocking {
+            val reads = Collections.synchronizedList(mutableListOf<String>())
+            fixture(blockStart = true) { accountRef -> reads += accountRef }.use { fixture ->
+                val firstList = fixture.appState.accountSwitchHandoff.firstList
+                firstList.hasScreen = { false }
+                val bootstrap = async { fixture.bootstrap() }
+                try {
+                    withTimeout(5_000) { while (fixture.runtimeStartCalls.get() == 0) yield() }
+                    assertEquals(emptyList<String>(), reads.toList())
+                    firstList.hasScreen = { true }
+                    fixture.appState.onChatListScreenExpected(true)
+                    withTimeout(5_000) { while (reads.isEmpty()) yield() }
+                } finally {
+                    fixture.allowRuntimeStart()
+                }
+                bootstrap.await()
+                assertEquals(listOf("self"), reads.toList())
+                assertEquals(listOf(GROUP), seededGroupIds(fixture))
+            }
+        }
+
+    /** An event that changes rows nobody is about to draw makes them old, so a later open cannot show them. */
+    @Test
+    fun rowsLeftWithoutAScreenAreDroppedWhenAChatChanges() =
+        runBlocking {
+            fixture { }.use { fixture ->
+                fixture.bootstrap()
+                val handoff = fixture.appState.accountSwitchHandoff
+                fixture.appState.discardOutdatedFirstList(groupChanged("self"))
+                val stored = checkNotNull(handoff.consume("self")) { "a waiting screen keeps its rows" }
+                handoff.publish(handoff.capture(), stored)
+
+                handoff.firstList.hasScreen = { false }
+                fixture.appState.discardOutdatedFirstList(groupChanged("other"))
+                assertEquals(listOf(GROUP), seededGroupIds(fixture))
+                fixture.emitRuntimeEvent(groupChanged("self"))
+                withTimeout(5_000) { while (handoff.firstList.isCurrent("self", 0L)) yield() }
+                handoff.publish(handoff.capture(), stored)
+                assertNull(seededGroupIds(fixture))
+            }
+        }
+
+    /** Rows that went out of date while a screen was about to draw them are dropped when it is left before that. */
+    @Test
+    fun rowsKeptForAScreenAreDroppedWhenItIsLeft() =
+        runBlocking {
+            fixture { }.use { fixture ->
+                fixture.bootstrap()
+                val handoff = fixture.appState.accountSwitchHandoff
+                fixture.appState.onChatListScreenExpected(false)
+                val stored = checkNotNull(handoff.consume("self")) { "nothing went out of date yet" }
+                handoff.publish(handoff.capture(), stored)
+                fixture.appState.discardOutdatedFirstList(groupChanged("self"))
+                fixture.appState.onChatListScreenExpected(false)
+                assertNull(seededGroupIds(fixture))
+            }
+        }
+
+    /** A screen that opens before App Lock decided may stay covered for long, so it keeps no old rows. */
+    @Test
+    fun rowsAreNotKeptBeforeAppLockDecided() =
+        runBlocking {
+            val preferences = context.getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
+            preferences.edit().putBoolean(AppLockController.REQUIRE_APP_UNLOCK_KEY, true).commit()
+            fixture { }.use { fixture ->
+                fixture.bootstrap()
+                val handoff = fixture.appState.accountSwitchHandoff
+                val stored = checkNotNull(handoff.consume("self")) { "nothing went out of date yet" }
+                handoff.publish(handoff.capture(), stored)
+                val lock = fixture.appState.appLock
+                assertTrue(lock.required && !lock.screenVisible && !lock.evaluationPending)
+                fixture.appState.discardOutdatedFirstList(groupChanged("self"))
+                assertNull(seededGroupIds(fixture))
+            }
+        }
+
+    /** The event MarmotKit sends when a chat of [account] changes. */
+    private fun groupChanged(account: String) = MarmotEventFfi.GroupStateUpdated(SELF, account, GROUP)
 
     /** Group ids of the one-shot snapshot that startup activation handed to the chat list. */
     private fun seededGroupIds(fixture: NotificationBootstrapTestFixture) =

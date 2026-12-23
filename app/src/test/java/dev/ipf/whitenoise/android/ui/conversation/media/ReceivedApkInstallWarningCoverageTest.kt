@@ -1,9 +1,11 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
 import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.mainKotlinFiles
 import dev.ipf.whitenoise.android.mainSourceFile
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -14,6 +16,26 @@ import org.junit.Test
  * chat (Shared Media, the attachment library) open files through the warned opener.
  */
 class ReceivedApkInstallWarningCoverageTest {
+    /** Missing and removed rows use a download-only action in both file libraries. */
+    @Test fun missingLibraryDocumentsReadmitTheSourceWithoutOpening() {
+        val library = appModuleSource("$MAIN/$SHARED_MEDIA_LIBRARY")
+        val row = library.functionBody("FileLibraryRow")
+        assertTrue("handleLibraryFileTap(" in row)
+        val downloads = appModuleSource("$MAIN/$LIBRARY_FILE_DOWNLOAD")
+        val tap = downloads.functionBody("handleLibraryFileTap")
+        assertTrue("downloadLibraryFile(" in tap)
+        val global = appModuleSource("$MAIN/$GLOBAL_OPENERS").functionBody("openDocument")
+        assertTrue("if (missing != null)" in global)
+        assertTrue("downloadLibraryFile(context, controller, message, index, reference)" in global)
+        assertTrue(global.indexOf("downloadLibraryFile(") < global.indexOf("openFile("))
+
+        val download = downloads.functionBody("downloadLibraryFile")
+        assertTrue("requireVerification = true," in download)
+        assertTrue("retryRemovedLibraryDownload(" in download)
+        assertTrue("readmitRemovedLibraryDocument(messageIdHex, attachmentIndex, ticket)" in download)
+        assertFalse("openAttachment(" in download || "openFile(" in download)
+    }
+
     @Test fun onlyTheInstallWarningStartsTheInstallerHandoff() {
         val root = mainSourceFile()
         val callers =
@@ -75,12 +97,13 @@ class ReceivedApkInstallWarningCoverageTest {
         val confirmation = appModuleSource("$MAIN/$EXTERNAL_CONFIRMATION")
         assertTrue("source.documentVerification" in confirmation)
         assertTrue("canOpenDocument(requestedInstaller = false)" in confirmation)
-        assertTrue("verification?.verifiedMime" in confirmation)
+        assertTrue("verification?.exportMime" in confirmation)
         assertTrue("AttachmentPlaintextCache.protectPublicationFile(source)" in confirmation)
         val externalOpen = appModuleSource("$MAIN/$EXTERNAL_OPEN")
-        assertTrue("if (requireVerification && verification == null)" in externalOpen)
-        assertTrue("source.requireDocumentVerification(requireVerification)" in externalOpen)
-        assertTrue("documentMaterializationFlightKey(file, requireVerification)" in externalOpen)
+        val documentMaterialization = appModuleSource("$MAIN/$DOCUMENT_MATERIALIZATION")
+        assertTrue("if (requireVerification && verification == null)" in documentMaterialization)
+        assertTrue("source.requireDocumentVerification(requireVerification)" in documentMaterialization)
+        assertTrue("documentMaterializationFlightKey(file, requireVerification)" in documentMaterialization)
         val fileAccess = appModuleSource("$MAIN/$FILE_ACCESS")
         assertTrue("requireVerification: Boolean = retained == null," in fileAccess)
         assertTrue("requireVerification = requireVerification," in fileAccess)
@@ -106,12 +129,15 @@ class ReceivedApkInstallWarningCoverageTest {
         const val LAUNCHERS = "ui/conversation/media/AttachmentPlatformLaunchers.kt"
         const val EXTERNAL_CONFIRMATION = "ui/conversation/media/ExternalAttachmentOpenConfirmation.kt"
         const val EXTERNAL_OPEN = "ui/conversation/media/AttachmentExternalOpen.kt"
+        const val DOCUMENT_MATERIALIZATION = "ui/conversation/media/AttachmentDocumentMaterialization.kt"
         const val FILE_ACCESS = "ui/conversation/media/MediaFileAccess.kt"
         const val INSTALLER_HANDOFF = "ui/conversation/media/AttachmentInstallerHandoffEffect.kt"
         const val RESOLVER = "state/AttachmentPlaintextResolver.kt"
         const val MESSAGE_SAVE = "ui/conversation/media/MessageAttachmentSave.kt"
         const val TEXT_SAVE = "ui/conversation/media/TextAttachmentNativeActions.kt"
         const val GLOBAL_OPENERS = "ui/chats/GlobalAttachmentOpeners.kt"
+        const val SHARED_MEDIA_LIBRARY = "ui/medialibrary/MediaLibrary.kt"
+        const val LIBRARY_FILE_DOWNLOAD = "ui/medialibrary/MediaLibraryFileDownload.kt"
         const val SHARED_MEDIA_SAVE = "ui/medialibrary/MediaLibraryFileSave.kt"
         const val WARNING = "ui/conversation/media/ReceivedApkInstallConfirmation.kt"
         const val BUBBLE = "ui/conversation/media/MediaFileBubble.kt"

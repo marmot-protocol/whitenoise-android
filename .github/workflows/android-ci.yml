@@ -97,6 +97,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
           ref: ${{ github.sha }}
 
@@ -545,7 +546,7 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
-          fetch-depth: 0
+          fetch-depth: 2
 
       - name: Configure MarmotKit cache directory
         shell: bash
@@ -684,7 +685,7 @@ jobs:
             exit 0
           fi
           if [[ "$status" != 1 ]]; then
-            echo "::error title=Baseline Profile drift check::The check could not read the APK or the profile. See this step's log."
+            echo "::error title=Baseline Profile drift check::The check could not read its inputs, or a rule in app/src/main/baseline-prof.txt matches no method. See this step's log."
             exit "$status"
           fi
           message="More than 10% of the app's method rules in the committed Baseline Profile name no method in devZapstoreBenchmarkRelease. See this step's summary, then regenerate the profiles as described in docs/performance.md."
@@ -1044,7 +1045,7 @@ jobs:
     if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.reuse == 'none'
     name: Compile test sources (${{ matrix.flavor }})
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ github.base_ref == 'develop' && needs.changes.outputs.full_matrix != 'true' && 48 || 35 }}
+    timeout-minutes: ${{ github.base_ref == 'develop' && needs.changes.outputs.full_matrix != 'true' && 51 || 38 }}
     strategy:
       # Isolate each distribution's compiler lifetime and keep both diagnostics.
       fail-fast: false
@@ -1094,7 +1095,8 @@ jobs:
       # heap within the runner's memory budget. The warmed JVM also compiles
       # androidTest before the Robolectric shards start.
       - name: Compile main and test source sets
-        timeout-minutes: 25
+        # Keep the full 25-minute compile budget after setup/cache restore, with 3 minutes of step headroom for thread dumps and cleanup.
+        timeout-minutes: 28
         run: |
           tasks=(
             :app:compileDev${{ matrix.flavor }}DebugKotlin
@@ -1111,9 +1113,13 @@ jobs:
               -exec touch -a -t 200001010000 {} +
           fi
           touch "$RUNNER_TEMP/compile-started"
-          ./gradlew "${tasks[@]}" --max-workers=1 --build-cache --profile --no-daemon --stacktrace \
-            -Pkotlin.compiler.execution.strategy=in-process \
-            '-Dorg.gradle.jvmargs=-Xmx7g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8 -Didea.max.intellisense.filesize=8192'
+          UNIT_TEST_DEADLINE_MONOTONIC="$(python3 -c 'import time; print(time.monotonic() + 25 * 60)')"
+          export UNIT_TEST_DEADLINE_MONOTONIC
+          python3 scripts/run_unit_tests_with_diagnostics.py -- \
+            ./gradlew "${tasks[@]}" -I scripts/compile-task-timings.init.gradle \
+              --max-workers=1 --build-cache --profile --no-daemon --stacktrace \
+              -Pkotlin.compiler.execution.strategy=in-process \
+              '-Dorg.gradle.jvmargs=-Xmx7g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8 -Didea.max.intellisense.filesize=8192'
 
       # Package entries written OR read (FROM-CACHE) by this compilation: compile-tests and
       # the unit shards can restore different shared build-cache entries, so a FROM-CACHE hit
@@ -1179,6 +1185,7 @@ jobs:
       # Preserve failure diagnostics with a unique artifact name per job.
       - name: Upload reports
         if: failure()
+        timeout-minutes: 3
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: android-ci-reports-compile-tests-${{ matrix.flavor }}
@@ -1186,6 +1193,7 @@ jobs:
             app/build/reports/
             app/build/test-results/
             app/build/outputs/roborazzi/
+            build/reports/profile/
           if-no-files-found: ignore
           retention-days: 7
 

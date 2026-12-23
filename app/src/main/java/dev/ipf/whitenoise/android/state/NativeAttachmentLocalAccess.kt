@@ -16,7 +16,7 @@ import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
 
 internal const val NATIVE_ATTACHMENT_READ_CHUNK_BYTES = 1024 * 1024
-private const val NATIVE_ATTACHMENT_TARGET_LIMIT = 64
+internal const val NATIVE_ATTACHMENT_TARGET_LIMIT = 64
 private val nativeAttachmentLeaseCounter = AtomicLong()
 private val preparedNativeAttachmentRoots = mutableSetOf<String>()
 
@@ -190,8 +190,8 @@ internal suspend fun WhiteNoiseAppState.retainedAsset(request: AttachmentTransfe
     }.single().takeIf { it.reference != null }
 }
 
-/** Resolves legacy source-less requests through native history before local access. */
+/** Resolves legacy source-less requests (including rejected retained slots) through native history. */
 @Suppress("MaxLineLength") // Kept as an expression body by ktlint's formatter.
 internal suspend fun WhiteNoiseAppState.resolveNativeAttachmentTarget(request: AttachmentTransferRequest): NativeAttachmentTarget? =
     request.nativeTarget()
-        ?: runCatchingCancellable { findNativeAttachment(request)?.target }.getOrNull()
+        ?: runCatchingCancellable { findNativeAttachmentTarget(request) }.getOrNull()

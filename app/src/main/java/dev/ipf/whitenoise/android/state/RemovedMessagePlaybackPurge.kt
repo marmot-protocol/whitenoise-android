@@ -56,6 +56,7 @@ internal suspend fun WhiteNoiseAppState.purgeRemovedMessagePlayback(
         val removed = messageIdsHex + purged.map { it.messageIdHex }
         val removedHashes = ciphertextSha256 + purged.mapNotNull { it.ciphertextSha256 }
         purgeMessageSharedPlaintext(appContext, removed, removedHashes)
+        attachmentHandoffs.retireMessages(accountRef, removed, removedHashes)
         withContext(Dispatchers.Main.immediate) {
             val source = VoicePlaybackController.state.value.source
             if (shouldStopVoicePlaybackOnRemoval(source, accountRef, groupIdHex, removed)) {
@@ -110,7 +111,8 @@ internal suspend fun WhiteNoiseAppState.residentMessageMediaKeys(
 /**
  * Removes a message deleted for everyone from every local media tier: its voice playback and playback copies, the
  * encrypted originals this device can still name (resident in memory, behind a stored display thumbnail, or behind
- * a playback copy), then its display thumbnails. [residentKeys] carries memory keys read before an earlier fence.
+ * a playback copy), then its display thumbnails. An unfinished answer to it as an agent's question goes first.
+ * [residentKeys] carries memory keys read before an earlier fence.
  */
 internal suspend fun WhiteNoiseAppState.removeDeletedMessageMedia(
     account: String,
@@ -118,6 +120,7 @@ internal suspend fun WhiteNoiseAppState.removeDeletedMessageMedia(
     messageIdHex: String,
     residentKeys: Set<String> = emptySet(),
 ) {
+    retainedConversationStates.questionDrafts.forgetQuestion(account, groupIdHex, messageIdHex)
     withContext(NonCancellable) {
         val prefix = messageMediaKeyPrefix(account, groupIdHex, messageIdHex)
         val resident = residentKeys + residentMessageMediaKeys(account, groupIdHex, messageIdHex)
@@ -179,6 +182,7 @@ internal fun ConversationController.rebindPendingSharedMedia(
     if (tempMessageIdHex.equals(confirmedMessageIdHex, ignoreCase = true) && references.isEmpty()) return
     val hashes = references.map { it.ciphertextSha256 }
     recordPendingSharedMediaRebind(tempMessageIdHex, confirmedMessageIdHex, hashes)
+    appState.attachmentHandoffs.rebindMessageId(tempMessageIdHex, confirmedMessageIdHex, hashes)
     appState.mutationsScope.launch {
         rebindSharedMediaMessageId(appState.appContext, tempMessageIdHex, confirmedMessageIdHex, hashes)
     }
@@ -198,6 +202,7 @@ internal suspend fun ConversationController.rebindPendingSharedMediaNow(
     if (tempMessageIdHex.equals(confirmedMessageIdHex, ignoreCase = true) && references.isEmpty()) return
     val hashes = references.map { it.ciphertextSha256 }
     recordPendingSharedMediaRebind(tempMessageIdHex, confirmedMessageIdHex, hashes)
+    appState.attachmentHandoffs.rebindMessageId(tempMessageIdHex, confirmedMessageIdHex, hashes)
     withContext(NonCancellable) {
         rebindSharedMediaMessageId(appState.appContext, tempMessageIdHex, confirmedMessageIdHex, hashes)
     }

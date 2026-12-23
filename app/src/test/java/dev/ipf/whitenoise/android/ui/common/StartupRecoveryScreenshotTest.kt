@@ -5,7 +5,8 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ErrorPresentation
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
-import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsLook
+import dev.ipf.whitenoise.android.ui.screenshot.setThemedContent
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -56,28 +57,26 @@ class StartupRecoveryScreenshotTest : ShotsComposeTest() {
         diagnostics: Boolean = false,
     ) {
         composeRule.mainClock.autoAdvance = false
-        composeRule.setContent {
-            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = scale, rtl = rtl) {
-                if (loading) {
-                    StartupLoadingScreen()
-                } else {
-                    StartupFailureScreen(
-                        title = "White Noise couldn't start",
-                        error =
-                            ErrorPresentation(
-                                AppText.Plain("Startup is taking longer than expected. Please try again."),
-                                "operation=APP_BOOTSTRAP_TIMEOUT",
-                                retryable,
-                            ),
-                        onShareDiagnostics =
-                            if (diagnostics) {
-                                {}
-                            } else {
-                                null
-                            },
-                        onRetry = {},
-                    )
-                }
+        composeRule.setThemedContent(ShotsLook(darkTheme = dark, amoled = amoled, fontScale = scale, rtl = rtl)) {
+            if (loading) {
+                StartupLoadingScreen()
+            } else {
+                StartupFailureScreen(
+                    title = "White Noise couldn't start",
+                    error =
+                        ErrorPresentation(
+                            AppText.Plain("Startup is taking longer than expected. Please try again."),
+                            "operation=APP_BOOTSTRAP_TIMEOUT",
+                            retryable,
+                        ),
+                    onShareDiagnostics =
+                        if (diagnostics) {
+                            {}
+                        } else {
+                            null
+                        },
+                    onRetry = {},
+                )
             }
         }
         composeRule.mainClock.advanceTimeByFrame()

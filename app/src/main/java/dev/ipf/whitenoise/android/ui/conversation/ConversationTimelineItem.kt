@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.canSendWithSeededMembership
 import dev.ipf.whitenoise.android.state.resolveNpubForDisplay
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerThumbnailHost
@@ -168,7 +169,7 @@ internal fun ConversationTimelineItem(
                 actions.clearSelectedText()
                 readAloudFollow.suspendForDirectDrag()
                 scrollCoordinator.onUserGestureStarted(barActions.scrollAnchor())
-                controller.onOlderPagingGestureStarted()
+                controller.onPagingGestureStarted()
                 messageDragSelection.startMessageDrag(
                     timelineId = presentationId,
                     pointerWindowY = pointerWindowY,
@@ -187,7 +188,7 @@ internal fun ConversationTimelineItem(
                 messageDragSelection.finishMessageDrag(clearSelection = true)
             },
             quickReactionEmojis = quickReactionEmojis,
-            recentEmojis = recentEmojiRecentsOwner.recents,
+            recentEmojis = emptyList(),
             onEmojiUsed = { recentEmojiRecentsOwner.onEmojiUsed(it) },
             isActionMenuOpen = ownsMenu,
             onActionMenuOpenChange = { open ->
@@ -233,7 +234,6 @@ internal fun ConversationTimelineItem(
                 focusManager.clearFocus(force = true)
                 keyboardController?.hide()
             },
-            onQuickReactionsSave = { actions.saveQuickReactions(it) },
             onReplyPreviewClick = { messageNavigator.navigateToReplyTarget(it) },
             composerGate = rows.composerGate,
             // Only group events offer Wave. Plain rows need no edit or reply subscription.
@@ -275,4 +275,7 @@ internal fun ConversationTimelineItem(
 }
 
 /** Check again when a previously enabled Wave is tapped after a change to the draft. */
-private fun ConversationController.canWave() = canSendMessages && editingMessageId == null && replyingTo == null
+private fun ConversationController.canWave() =
+    canSendWithSeededMembership &&
+        editingMessageId == null &&
+        replyingTo == null

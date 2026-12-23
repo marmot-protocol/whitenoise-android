@@ -280,6 +280,9 @@
     <string name="accept">接受</string>
     <string name="invited_as_account">受邀账号：%1$s</string>
     <string name="invited_to_chat_by">%1$s 邀请你加入聊天</string>
+    <string name="external_tree_invite_body">此邀请的群组数据位于 %1$s，不在 White Noise 的常用服务器上。加载邀请会连接到该服务器。在此之前，无法核实群组名称。</string>
+    <string name="external_tree_invite_body_unknown_host">此邀请的群组数据位于 White Noise 常用服务器以外的服务器上。加载邀请会连接到该服务器。在此之前，无法核实群组名称。</string>
+    <string name="external_tree_invite_load">加载邀请</string>
     <string name="someone">某人</string>
     <string name="invitation_pending">邀请待处理</string>
     <string name="invited_to_this_group">你已受邀加入此群组。</string>
@@ -324,7 +327,6 @@
     <string name="edit_group_info_title">编辑群组</string>
     <string name="group_description">描述（可选）</string>
     <string name="save_group">保存组</string>
-    <string name="saving_group">正在保存群组...</string>
     <string name="info">信息</string>
     <string name="group_identifiers">群组标识符</string>
     <string name="mls_group_id">MLS 群组 ID</string>
@@ -370,11 +372,10 @@
     <string name="no_share_target_available">没有可用的分享目标</string>
     <string name="outbound_share_failed">无法打开分享</string>
     <string name="mls">MLS</string>
-    <string name="loading_mls_state">正在加载 MLS 状态...</string>
     <string name="mls_state_unavailable">MLS 状态不可用。</string>
     <string name="epoch">纪元</string>
-    <string name="mls_members">MLS 成员</string>
-    <string name="required_components">所需组件</string>
+    <string name="mls_members">成员账号</string>
+    <string name="required_components">所需功能</string>
     <string name="push_delivery">推送送达</string>
     <string name="loading_push_debug_info">正在加载推送送达信息...</string>
     <string name="push_debug_info_unavailable">推送送达信息不可用。</string>
@@ -556,7 +557,7 @@
     <string name="settings">设置</string>
     <string name="account">个人资料</string>
     <string name="key_packages">密钥包管理</string>
-    <string name="key_packages_settings_subtitle">已发布的密钥包和轮换</string>
+    <string name="key_packages_settings_subtitle">检查此设备是否已准备好进行抗量子安全聊天</string>
     <string name="notifications">通知</string>
     <string name="require_app_unlock">应用锁</string>
     <string name="app_lock_delay_immediately">立即</string>
@@ -611,6 +612,7 @@
     <string name="seed_fixture_no_groups">此账号没有可填充的聊天。</string>
     <string name="seed_fixture_stopped">已停止 · 已发送 %1$d/%2$d</string>
     <string name="developer_testing_only_detail">可能暴露技术信息并改变应用行为。</string>
+    <string name="review_demo_warning">仅用于测试。会创建第二个个人资料，并向你的中继器发送真实事件。</string>
     <string name="developer_debugging">调试</string>
     <string name="diagnostics">诊断</string>
     <string name="diagnostics_settings_subtitle">中继器健康状况和 MLS 内部结构</string>
@@ -691,17 +693,14 @@
     <string name="add_relay">添加中继器</string>
     <string name="relay_lists_section">中继列表</string>
     <string name="relay_list_published">已发布</string>
-    <string name="relay_list_missing">缺失</string>
+    <string name="relay_list_missing">未找到</string>
     <string name="relay_list_status_unavailable">状态不可用</string>
     <string name="relay_list_refresh">刷新已发布的列表</string>
     <string name="relay_list_refreshing">正在刷新…</string>
-    <string name="relay_list_publish">发布缺失的列表</string>
     <string name="relay_list_publishing">正在发布…</string>
-    <string name="relay_list_publish_help">发布缺失的列表，让他人知道如何联系你。</string>
     <string name="relay_list_refresh_failed">无法刷新中继列表。显示上次已知状态。</string>
-    <string name="relay_list_publish_failed">无法发布中继列表。你的设置已保留。</string>
     <string name="relay_lists_published_help">你的中继列表已发布。</string>
-    <string name="relay_lists_missing_help">部分中继列表需要发布。</string>
+    <string name="relay_lists_missing_help">刷新状态以查找已发布的列表。</string>
     <string name="relay_lists_unavailable_help">中继列表状态不可用。显示你已保存的设置。</string>
     <string name="relay_imported_issue_title">中继地址需要注意</string>
     <string name="relay_imported_issue_detail">某个导入的中继不是安全的 wss:// 地址。请移除它或添加安全的地址。其角色已保留。</string>
@@ -713,7 +712,7 @@
     <string name="relay_unusable_issue_title">无法使用该中继地址</string>
     <string name="relay_unusable_issue_detail">某个导入的中继地址无效或不可用。请移除它或添加有效的 wss:// 地址。</string>
     <string name="relay_unusable_address">无法使用</string>
-    <string name="profile_relays">个人资料中继</string>
+    <string name="profile_relays">账户中继</string>
     <string name="relays_explanation">中继负责发布你的个人资料、接收邀请并传递消息。</string>
     <string name="restore_default_relays">恢复默认中继</string>
     <string name="restore_default_relays_question">恢复默认中继？</string>
@@ -885,6 +884,9 @@
     <string name="toast_chat_still_loading">此聊天仍在加载中，稍后再试。</string>
     <string name="toast_send_membership_verifying">正在确认群组成员身份 — 消息未发送。文字已保留在输入框中，请稍后重试。</string>
     <string name="notification_action_unlock_required">请解锁 White Noise 后重试。</string>
+    <string name="notification_reply_saved_as_draft">未发送。您的回复已在聊天中保存为草稿。</string>
+    <string name="notification_action_device_unlock_required">请解锁设备后重试。</string>
+    <string name="notification_mark_read_app_unlock_required">请打开并解锁 White Noise，将此聊天标记为已读。</string>
     <string name="toast_reaction_failed">反应失败</string>
     <string name="toast_couldnt_delete_message">删除消息失败。请重试。</string>
     <string name="toast_couldnt_edit_message">无法编辑消息</string>
@@ -922,6 +924,8 @@
     <string name="toast_member_removed">会员已删除</string>
     <string name="toast_couldnt_remove_member">移除成员失败。请重试。</string>
     <string name="toast_group_roster_changed">群组成员已更改。请检查群组并重试。</string>
+    <string name="toast_group_member_changes_busy">请等待一项成员更改完成。</string>
+    <string name="toast_group_member_change_unconfirmed">更改尚未确认。请刷新成员列表后再试。</string>
     <string name="toast_keep_one_admin">保留一名管理员</string>
     <string name="toast_promote_before_removing_admin">在删除该管理员之前晋升另一名成员。</string>
     <string name="toast_admin_added">管理员已添加</string>
@@ -948,6 +952,9 @@
     <string name="toast_no_audit_logs_to_delete">没有可清除的诊断日志</string>
     <string name="toast_chat_created">聊天已创建</string>
     <string name="group_create_stage_creating">正在创建群组…</string>
+    <string name="group_create_still_running">此群组仍在创建中，完成后会显示在你的聊天列表中。</string>
+    <string name="chat_create_failed_after_leaving">无法创建“%1$s”</string>
+    <string name="chat_create_outcome_unknown">它可能已经创建成功。请先查看聊天列表，再重试。</string>
     <string name="toast_notification_permission_denied">通知权限被拒绝</string>
     <string name="toast_signed_out">退出登录</string>
     <string name="group_title_invite_from">来自 %1$s 的邀请</string>
@@ -1183,6 +1190,7 @@
     <string name="share_contact_title">分享联系人</string>
     <string name="share_location_title">分享位置</string>
     <string name="location_use_current">使用当前位置</string>
+    <string name="location_not_found">找不到你的位置。请移动地图或重试。</string>
     <string name="location_send_this">发送此位置</string>
     <string name="location_open_in_maps">在地图中打开</string>
     <string name="contact_field_phone">电话</string>
@@ -1710,6 +1718,10 @@
     <string name="emoji_sets_installed">已安装</string>
     <string name="emoji_sets_section_installed">已安装</string>
     <string name="emoji_sets_section_discover">发现</string>
+    <string name="emoji_sets_section_suggested">来自你的表情列表</string>
+    <string name="emoji_sets_suggestions_loading">正在加载表情建议…</string>
+    <string name="emoji_sets_suggestions_error">无法加载表情建议。</string>
+    <string name="emoji_sets_suggestions_incomplete">部分表情建议无法加载。</string>
     <string name="emoji_sets_builtin_shown">预装 · %1$s</string>
     <string name="emoji_sets_builtin_hidden">已从选择器中隐藏。消息中仍会显示。</string>
     <string name="emoji_sets_update_available">有可用更新</string>
@@ -1726,6 +1738,7 @@
     <string name="emoji_sets_emoji_failed">无法加载 %1$s。</string>
     <string name="emoji_sets_emoji_unavailable">此设备上没有 %1$s。</string>
     <string name="emoji_sets_install">安装表情包</string>
+    <string name="emoji_sets_suggestion_install_description">安装 %1$s</string>
     <string name="emoji_sets_update">更新表情包</string>
     <string name="emoji_sets_check_update">检查更新</string>
     <string name="emoji_sets_preparing_install">正在准备安装…</string>
@@ -2209,8 +2222,9 @@
     <string name="group_recovery_review_invitation_from">来自 %1$s 的恢复提议</string>
     <string name="group_recovery_check_failed">无法检查群组恢复状态，请重试。</string>
     <string name="group_convergence_parked">此聊天已停止同步。你发送的消息会等到它跟上进度后再发出。</string>
-    <string name="group_sync_delayed">此聊天进度落后。新消息可能会延迟。</string>
+    <string name="group_sync_details">同步详情</string>
     <string name="group_sync_stalled">此聊天暂时无法跟上进度。消息可能会延迟或缺失。</string>
+    <string name="group_sync_stalled_explanation">这台设备尝试了多次，仍未能跟上聊天进度。设备同步到较新的群组版本后，此警告将消失。</string>
     <string name="group_sync_may_be_missing">此聊天中的部分消息可能缺失。</string>
     <string name="group_convergence_retrying">正在重试…</string>
     <string name="group_convergence_retry_still_parked">此聊天仍未同步，请稍后重试。</string>
@@ -2265,9 +2279,9 @@
     <string name="profile_lightning_address">Lightning 地址</string>
     <string name="profile_image_failed">无法加载此图片。请选择其他图片或重试。</string>
     <string name="profile_publish_failed">您的配置文件无法保存 。 检查你的细节再试一次</string>
-    <string name="developer_republish_help">重新发布当前本地材料，不进行轮换。</string>
+    <string name="developer_republish_help">将此设备当前的密钥包重新发送到你的中继器。密钥包本身不会改变。</string>
     <string name="developer_publish_new">发布新 密钥软件包</string>
-    <string name="developer_rotate_help">为今后的邀请创建新材料。现有材料会保留。</string>
+    <string name="developer_rotate_help">创建新的密钥包并发布，用于今后的邀请。现有密钥包会保留。</string>
     <string name="developer_not_published">没有已发布的密钥包。发布一个才能接收群组邀请。</string>
     <string name="developer_seen_on">看见了</string>
     <string name="developer_delete_package">删除密钥包</string>
@@ -2298,14 +2312,11 @@
     <string name="signup_generated_name_hint">注册时会提供一个随机名字。你可以保留它、掷骰子换一个，或输入自己的名字。</string>
     <string name="signup_about_prompt">介绍一下自己</string>
     <string name="signup_preparing_photo">正在准备照片…</string>
-    <string name="signup_publishing_profile">正在发布个人资料…</string>
     <string name="signup_create_failed">身份创建未完成。请检查连接后重试。</string>
-    <string name="signup_photo_failed">身份已创建，但照片上传未完成。重试将使用同一身份。</string>
     <string name="signup_publish_failed">身份已创建，但个人资料发布未完成。重试将使用同一身份。</string>
     <string name="signup_owner_changed">你在注册过程中切换了账户。请关闭此表单并选择一个个人资料以继续。你已创建的个人资料仍然存在。</string>
     <string name="signup_profile_incomplete_title">个人资料更改未完成</string>
     <string name="signup_leave_profile_detail">您的身份将被保留。这些个人资料更改可能不完整，您可以稍后编辑。</string>
-    <string name="signup_continue_without_profile">不应用这些更改并继续</string>
     <string name="qr_camera_access_needed">需要相机权限</string>
     <string name="qr_private_key_permission_detail">允许访问相机以扫描私钥二维码。</string>
     <string name="qr_turn_flashlight_on">打开手电筒</string>
@@ -2387,6 +2398,8 @@
         <item quantity="other">%1$d 个聊天中继</item>
     </plurals>
     <string name="profile_actions">资料操作</string>
+    <string name="profile_open_website">打开网站</string>
+    <string name="profile_website_display">网站：%1$s</string>
     <string name="profile_groups_section">群组</string>
     <string name="group_actions">群组操作</string>
     <string name="profile_last_message_section">在此群组中</string>
@@ -2618,6 +2631,11 @@
     <string name="group_change_continue_anyway">仍然继续</string>
     <string name="group_change_refused_title">有中继拒绝了你的上一次更改</string>
     <string name="group_change_refused_message">此群组至少有一个中继永久拒绝了你的上一次更改。如果继续，只使用该中继的成员可能收不到它，也可能无法继续跟上群组。等待无法解决此问题。继续还会关闭此聊天中的警告。</string>
+    <string name="group_pending_commit_sending_title">正在发送群组更改</string>
+    <string name="group_pending_commit_sending_body">完成后才能进行其他更改。</string>
+    <string name="group_pending_commit_stuck_title">群组更改延迟</string>
+    <string name="group_pending_commit_stuck_body">仍在重试。完成后才能进行其他更改。</string>
+
     <string name="group_commit_refused_title">群组更改被拒绝</string>
     <string name="group_commit_refused_relay_too_large">%1$s 因你所做的群组更改过大而拒绝了它。仅使用该中继的成员可能收不到此更改。</string>
     <string name="group_commit_refused_relay">%1$s 拒绝了你所做的群组更改。仅使用该中继的成员可能收不到此更改。</string>
@@ -2816,6 +2834,9 @@
     <string name="remote_signer_code_copied">已复制。White Noise 将在一分钟后从剪贴板清除该代码。</string>
     <string name="remote_signer_code_description">签名应用程序的连接代码</string>
     <string name="remote_signer_waiting">等待你的签名应用程序...</string>
+    <string name="remote_signer_relays_detail">你的签名器通过这些中继回应。连接后，你需要核对它对应的账户。</string>
+    <string name="remote_signer_confirm_title">这是你的账户吗？</string>
+    <string name="remote_signer_confirm_body">签名器以此账户作出回应。只有在这是你的账户时才继续。</string>
     <string name="remote_signer_approval_title">你的签名器需要额外验证</string>
     <string name="remote_signer_approval_body">在浏览器中打开 %1$s，完成验证后返回 White Noise。</string>
     <string name="remote_signer_approval_open">开放批准页面</string>

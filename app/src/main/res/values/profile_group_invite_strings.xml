@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_group_invite_adding_person">Adding %1$s</string>
+    <string name="profile_group_invite_stopping">Stopping group invitations…</string>
+    <string name="profile_group_invite_cancelled">Stopped adding to groups</string>
+    <string name="profile_group_invite_already_running">Wait for the current group invitations to finish</string>
+    <plurals name="profile_group_invite_summary_failed">
+        <item quantity="one">%1$d group invitation failed</item>
+        <item quantity="other">%1$d group invitations failed</item>
+    </plurals>
+    <plurals name="profile_group_invite_summary_skipped">
+        <item quantity="one">Invitation skipped for %1$d group</item>
+        <item quantity="other">Invitations skipped for %1$d groups</item>
+    </plurals>
+    <string name="profile_group_invite_details_title">Invitations for %1$s</string>
+    <string name="profile_group_invite_pending">Pending</string>
+    <string name="profile_group_invite_adding">Adding…</string>
+    <string name="profile_group_invite_waited">Skipped (Wait)</string>
+    <string name="profile_group_invite_failed">Invitation failed</string>
+    <string name="profile_group_invite_admin_status">%1$s · Admin</string>
+    <string name="profile_group_invite_copy_report">Copy error report</string>
+    <plurals name="profile_group_invite_skipped_short">
+        <item quantity="one">%1$d skipped</item>
+        <item quantity="other">%1$d skipped</item>
+    </plurals>
+</resources>

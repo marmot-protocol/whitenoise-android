@@ -15,7 +15,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
-import dev.ipf.whitenoise.android.media.verifiedMime
+import dev.ipf.whitenoise.android.media.exportFileName
+import dev.ipf.whitenoise.android.media.exportMime
 import dev.ipf.whitenoise.android.state.AttachmentOpenIntentClaim
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -82,44 +83,48 @@ internal fun rememberAttachmentOpener(): AttachmentOpener {
         }
     return remember(context, settings, confirmExternalOpen, requestInstallPermission) {
         { source, mediaType, fileName, persistence, dispatchGuard ->
-            val decision = confirmExternalOpen(source, mediaType, fileName, dispatchGuard)
-            if (decision == OpenDecision.Cancel) {
-                OpenAttachmentResult.DestinationNotVisible
-            } else {
-                val open: ExternalAttachmentOpen = { requestedSource, requestedMediaType, requestedFileName ->
-                    openAttachmentExternally(
-                        context,
-                        requestedSource,
-                        requestedMediaType,
-                        requestedFileName,
-                        dispatchGuard = dispatchGuard,
-                    ).also { result ->
-                        if (decision == OpenDecision.OpenAndRemember && result == OpenAttachmentResult.Opened) {
-                            withContext(Dispatchers.Main.immediate) { settings?.updateAskBeforeOpeningFiles(false) }
+            try {
+                val decision = confirmExternalOpen(source, mediaType, fileName, dispatchGuard)
+                if (decision == OpenDecision.Cancel) {
+                    OpenAttachmentResult.DestinationNotVisible
+                } else {
+                    val open: ExternalAttachmentOpen = { requestedSource, requestedMediaType, requestedFileName ->
+                        openAttachmentExternally(
+                            context,
+                            requestedSource,
+                            requestedMediaType,
+                            requestedFileName,
+                            dispatchGuard = dispatchGuard,
+                        ).also { result ->
+                            if (decision == OpenDecision.OpenAndRemember && result == OpenAttachmentResult.Opened) {
+                                withContext(Dispatchers.Main.immediate) { settings?.updateAskBeforeOpeningFiles(false) }
+                            }
                         }
                     }
+                    val requestPermission: InstallPermissionRequester = {
+                        requestInstallPermission(androidPackageInstallPermissionIntent(context))
+                    }
+                    if (persistence == null) {
+                        openAttachmentWithInstallerPermission(
+                            source = source,
+                            mediaType = mediaType,
+                            fileName = fileName,
+                            open = open,
+                            requestInstallPermission = requestPermission,
+                        )
+                    } else {
+                        openAttachmentWithPersistedInstallerPermission(
+                            source = source,
+                            mediaType = mediaType,
+                            fileName = fileName,
+                            open = open,
+                            requestInstallPermission = requestPermission,
+                            persistence = persistence,
+                        )
+                    }
                 }
-                val requestPermission: InstallPermissionRequester = {
-                    requestInstallPermission(androidPackageInstallPermissionIntent(context))
-                }
-                if (persistence == null) {
-                    openAttachmentWithInstallerPermission(
-                        source = source,
-                        mediaType = mediaType,
-                        fileName = fileName,
-                        open = open,
-                        requestInstallPermission = requestPermission,
-                    )
-                } else {
-                    openAttachmentWithPersistedInstallerPermission(
-                        source = source,
-                        mediaType = mediaType,
-                        fileName = fileName,
-                        open = open,
-                        requestInstallPermission = requestPermission,
-                        persistence = persistence,
-                    )
-                }
+            } finally {
+                source.releaseHandoffIfUndispatched()
             }
         }
     }
@@ -238,8 +243,8 @@ internal suspend fun saveDocumentWithFallback(
     onFolderUnavailable: (() -> Unit)? = null,
     treeAccess: DocumentTreeAccess = AndroidDocumentTreeAccess,
 ): Boolean {
-    val name = source.documentVerification?.fileName ?: fileName
-    val type = source.documentVerification?.verifiedMime ?: mediaType
+    val name = source.documentVerification?.exportFileName ?: fileName
+    val type = source.documentVerification?.exportMime ?: mediaType
     val resolvedPreference =
         destinationPreference ?: withContext(Dispatchers.IO) { DocumentSaveDestinationPreferences.read(context) }
     val reportFolderUnavailable = {

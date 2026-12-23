@@ -28,7 +28,7 @@ import java.util.Locale
 
 /** A relay record with explicit provenance, full-value copy and a validated deletion target. */
 @Composable
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("LongMethod")
 internal fun PublishedKeyPackage(
     kp: AccountKeyPackageFfi,
     actionsEnabled: Boolean,
@@ -162,7 +162,6 @@ internal fun SettingsGroupScope.publishedKeyPackageDeleteRow(
 
 /** Local material stays explicitly separate from relay publication and offers no deletion action. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun RetainedKeyPackage(
     kp: AccountKeyPackageFfi,
     localState: AccountKeyPackageLocalStateFfi = AccountKeyPackageLocalStateFfi.RETAINED_PRIVATE_MATERIAL,
@@ -218,7 +217,6 @@ internal fun AccountKeyPackageLocalStateFfi.labelResource(): Int =
 
 /** Short diagnostic identifiers retain their complete clipboard value when tapped. */
 @Composable
-@Suppress("FunctionNaming")
 internal fun KeyPackageCopyValue(
     context: SettingsRowContext,
     title: String,

@@ -22,9 +22,25 @@
         ]
       },
       {
+        "surface": "SharedGroupRemovalProgress",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonGroupsInCommonContent.kt",
+        "anchor": "fun SharedGroupRemovalProgress(",
+        "test_ids": [
+          "ACC-022"
+        ]
+      },
+      {
         "surface": "SharedGroupChatRow",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonGroupsInCommonContent.kt",
         "anchor": "fun SharedGroupChatRow(",
+        "test_ids": [
+          "ACC-008"
+        ]
+      },
+      {
+        "surface": "SharedGroupsRetryNotice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonGroupsInCommonContent.kt",
+        "anchor": "fun SharedGroupsRetryNotice(",
         "test_ids": [
           "ACC-008"
         ]
@@ -81,6 +97,14 @@
       }
     ],
     "source_coverage": [
+      {
+        "surface": "Pending shared-group removal",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonGroupsInCommonContent.kt",
+        "anchor": "R.string.button_in_progress",
+        "test_ids": [
+          "ACC-022"
+        ]
+      },
       {
         "surface": "Scroll boundaries: PersonGroupsInCommonContent",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonGroupsInCommonContent.kt",

@@ -4,7 +4,6 @@ import android.content.Context
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.MutableState
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -30,14 +29,13 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
 import dev.ipf.marmotkit.ChatListMessagePreviewFfi
-import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
+import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ErrorPresentation
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.ui.common.lifecycleOwner
 import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_BOTTOM_BAR_TAG
 import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_INITIAL_LOADING_TEST_TAG
@@ -259,8 +257,10 @@ class ConversationImeCollapseFocusTest {
         val controller =
             ConversationController(appState = appState, initialGroup = group, initialTimelinePreview = preview)
         controller.markAuthoritativeTimelinePublishedForTest()
-        replaceControllerState(controller, "hasMoreBefore\$delegate", hasOlderHeader)
-        replaceControllerState(controller, "subscriptionError\$delegate", topError)
+        controller.window.pagePosition.publish(
+            TimelinePageFfi(messages = emptyList(), hasMoreBefore = hasOlderHeader, hasMoreAfter = false),
+        )
+        controller.subscriptionError = topError
         val chat =
             ChatListItem(
                 group = group,
@@ -374,24 +374,11 @@ class ConversationImeCollapseFocusTest {
 
     /** Builds the cached chat-list preview shown before the timeline loads. */
     private fun cachedPreview() =
-        ChatListMessagePreviewFfi(
-            retentionSeconds = null,
-            retentionExpiresAt = null,
+        StateRecords.chatListPreview(
             messageIdHex = CACHED_MESSAGE_ID,
             sender = "02" + "00".repeat(31),
             senderDisplayName = "Cached sender",
             plaintext = CACHED_MESSAGE,
-            contentTokens =
-                MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0)),
-            kind = 9uL,
-            timelineAt = 10uL,
-            deleted = false,
-            deletionSource = DeletionSourceFfi.UNKNOWN,
-            attachmentKind = null,
-            attachmentCount = 0u,
-            groupSystem = null,
-            deliveryState = ChatListMessageDeliveryStateFfi.NOT_APPLICABLE,
-            sticker = null,
         )
 
     private fun cachedProjection(preview: ChatListMessagePreviewFfi) =
@@ -418,18 +405,6 @@ class ConversationImeCollapseFocusTest {
             ViewCompat.dispatchApplyWindowInsets(view.rootView, insets)
         }
         composeRule.waitForIdle()
-    }
-
-    /** Sets a private Compose state delegate needed to reproduce seeded header/error structure. */
-    @Suppress("UNCHECKED_CAST")
-    private fun <T> replaceControllerState(
-        controller: ConversationController,
-        fieldName: String,
-        value: T,
-    ) {
-        val field = ConversationController::class.java.getDeclaredField(fieldName)
-        field.isAccessible = true
-        (field.get(controller) as MutableState<T>).value = value
     }
 
     /** Builds an app state with one running local-signing account. */

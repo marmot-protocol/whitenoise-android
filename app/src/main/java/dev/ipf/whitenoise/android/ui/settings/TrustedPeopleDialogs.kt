@@ -147,7 +147,6 @@ internal fun WhiteNoiseAppState.toTrustedPersonEntry(pubkeyHex: String): Trusted
 
 /** Hosts the add-by-key, confirm-trust, and confirm-clear-all dialogs for [TrustedPeopleScreen] (#3375). */
 @Composable
-@Suppress("LongParameterList")
 internal fun TrustedPeopleDialogs(
     appState: WhiteNoiseAppState,
     accountRef: String?,
@@ -206,7 +205,6 @@ private fun isTrustedCandidateEligible(
 }
 
 @Composable
-@Suppress("LongParameterList")
 private fun ConfirmTrustedCandidateHost(
     appState: WhiteNoiseAppState,
     accountRef: String?,

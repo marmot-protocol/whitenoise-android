@@ -8,8 +8,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.MarkdownBlockFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownNostrEntityFfi
 import dev.ipf.marmotkit.MarkdownNostrHrpFfi
@@ -19,6 +17,8 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.localTimelineMessage
 import dev.ipf.whitenoise.android.state.timelineAppMessage
 import dev.ipf.whitenoise.android.ui.chats.ChatRowPortFixtures
+import dev.ipf.whitenoise.android.ui.mdDoc
+import dev.ipf.whitenoise.android.ui.mdParagraph
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -122,19 +122,14 @@ class ConversationUnreadMentionsReentryTest {
         localTimelineMessage(
             timelineAppMessage(id).copy(
                 contentTokens =
-                    MarkdownDocumentFfi(
-                        truncated = false,
-                        blocks =
+                    mdDoc(
+                        mdParagraph(
                             listOf(
-                                MarkdownBlockFfi.Paragraph(
-                                    listOf(
-                                        MarkdownInlineFfi.NostrMention(
-                                            MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, "npub-test-reader"),
-                                        ),
-                                    ),
+                                MarkdownInlineFfi.NostrMention(
+                                    MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, "npub-test-reader"),
                                 ),
                             ),
-                        blankLinesBefore = ByteArray(0),
+                        ),
                     ),
             ),
         )

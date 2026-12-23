@@ -4,18 +4,19 @@ import androidx.compose.animation.core.Easing
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ClipOp
-import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.isSpecified
 import dev.ipf.whitenoise.android.ui.common.AppMotionCloseEasing
 import dev.ipf.whitenoise.android.ui.common.AppMotionOpenEasing
+import dev.ipf.whitenoise.android.ui.common.drawAtAlphaOverOpaque
 
 internal const val CONTENT_HANDOFF_FRACTION = 0.5f
 
@@ -68,6 +69,7 @@ internal fun ContentDrawScope.drawNativeLiveBody(
     live: Path,
     mask: Path,
     bodyAlpha: Float,
+    opaqueBackplate: Color = Color.Unspecified,
     chrome: () -> Path,
 ) {
     if (bodyAlpha >= 1f) {
@@ -84,9 +86,9 @@ internal fun ContentDrawScope.drawNativeLiveBody(
     val body = Path().apply { op(live, header, PathOperation.Difference) }
     clipPath(body) {
         clipPath(mask, ClipOp.Difference) {
-            drawIntoCanvas { it.saveLayer(Rect(Offset.Zero, size), Paint().apply { alpha = bodyAlpha }) }
-            this@drawNativeLiveBody.drawContent()
-            drawIntoCanvas { it.restore() }
+            drawAtAlphaOverOpaque(Rect(Offset.Zero, size), bodyAlpha, opaqueBackplate) {
+                this@drawNativeLiveBody.drawContent()
+            }
         }
     }
 }
@@ -100,20 +102,29 @@ internal fun ContentDrawScope.drawExternalLiveBody(
     unoutlinedBodyMask: Path,
     mask: Path,
     presence: Float,
+    opaqueBackplate: Color = Color.Unspecified,
+    cachedHeaderMask: Path? = null,
 ) {
     val bodyAlpha = settingsExternalHandoffAlpha(presence)
     val showBody = bodyAlpha > 0f
+    val bounds = Rect(Offset.Zero, size)
+    val headerMask =
+        cachedHeaderMask
+            ?: bounds.nativeLiveBodyMask(bodyCoverage, bodyMask, interiors, null, false)
     val live =
-        Rect(Offset.Zero, size).nativeLiveBodyMask(
-            bodyCoverage,
-            bodyMask,
-            interiors,
-            unoutlinedBodyMask.takeIf { showBody },
-            showBody,
-        )
-    drawNativeLiveBody(live, mask, bodyAlpha) {
-        Rect(Offset.Zero, size).nativeLiveBodyMask(bodyCoverage, bodyMask, interiors, null, false)
-    }
+        if (!showBody) {
+            headerMask
+        } else {
+            bounds.nativeLiveBodyMask(
+                bodyCoverage,
+                bodyMask,
+                interiors,
+                unoutlinedBodyMask,
+                true,
+                headerMask = headerMask,
+            )
+        }
+    drawNativeLiveBody(live, mask, bodyAlpha, opaqueBackplate) { headerMask }
 }
 
 /** Include free-form controls and margins inside the actual measured scroll body, never headers. */
@@ -160,45 +171,71 @@ internal fun movingBodyMask(
     host: Rect,
 ): Path =
     Path().apply {
-        contours.forEach { contour ->
-            if (!contour.bounds.isEmpty) {
-                val rounded = Path().apply { addRoundRect(contour.drawnCorners(host)) }
-                val viewport = Path().apply { addRect(contour.viewport.intersect(host).translate(-host.topLeft)) }
+        for (contour in contours) {
+            val visible = contour.viewport.intersect(host)
+            if (contour.bounds.isEmpty || visible.isEmpty) continue
+            val corners = contour.drawnCorners(host)
+            if (contour.bounds.intersect(visible) == contour.bounds) {
+                addRoundRect(corners)
+            } else {
+                val rounded = Path().apply { addRoundRect(corners) }
+                val viewport = Path().apply { addRect(visible.translate(-host.topLeft)) }
                 rounded.op(rounded, viewport, PathOperation.Intersect)
                 addPath(rounded)
             }
         }
     }
 
+/** Paints one moving contour's fill, using analytic rounded-rect drawing when all corners match. */
 internal fun DrawScope.drawContourFill(
     contour: SettingsContour,
     host: Rect,
 ) {
     if (!contour.fill.isSpecified || contour.bounds.isEmpty) return
     val viewport = contour.viewport.intersect(host).translate(-host.topLeft)
+    val corners = contour.drawnCorners(host)
     clipRect(viewport.left, viewport.top, viewport.right, viewport.bottom) {
-        drawPath(Path().apply { addRoundRect(contour.drawnCorners(host)) }, contour.fill)
+        val uniformCorner =
+            corners.topLeftCornerRadius == corners.topRightCornerRadius &&
+                corners.topLeftCornerRadius == corners.bottomRightCornerRadius &&
+                corners.topLeftCornerRadius == corners.bottomLeftCornerRadius
+        if (uniformCorner) {
+            drawRoundRect(
+                color = contour.fill,
+                topLeft = Offset(corners.left, corners.top),
+                size = Size(corners.width, corners.height),
+                cornerRadius = corners.topLeftCornerRadius,
+            )
+        } else {
+            drawPath(Path().apply { addRoundRect(corners) }, contour.fill)
+        }
     }
 }
 
 /** One reveal mask keeps native headers live and separates outlined interiors from free-form body ink. */
+@Suppress("LongParameterList")
 internal fun Rect.nativeLiveBodyMask(
     coverage: Path,
     outlined: Path,
     interiors: Path,
     unoutlined: Path?,
     showBody: Boolean,
-): Path =
-    Path().apply {
-        addRect(this@nativeLiveBodyMask)
-        op(this, coverage, PathOperation.Difference)
-        if (showBody) {
-            val incoming =
-                Path().apply {
-                    if (unoutlined != null) addPath(unoutlined)
-                    val clipped = Path().apply { op(interiors, outlined, PathOperation.Intersect) }
-                    op(this, clipped, PathOperation.Union)
-                }
-            op(this, incoming, PathOperation.Union)
+    headerMask: Path? = null,
+): Path {
+    val header =
+        headerMask ?: Path().apply {
+            addRect(this@nativeLiveBodyMask)
+            op(this, coverage, PathOperation.Difference)
         }
+    if (!showBody) return header
+    return Path().apply {
+        addPath(header)
+        val incoming =
+            Path().apply {
+                if (unoutlined != null) addPath(unoutlined)
+                val clipped = Path().apply { op(interiors, outlined, PathOperation.Intersect) }
+                op(this, clipped, PathOperation.Union)
+            }
+        op(this, incoming, PathOperation.Union)
     }
+}

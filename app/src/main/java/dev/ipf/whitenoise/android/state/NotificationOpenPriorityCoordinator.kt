@@ -30,6 +30,8 @@ internal class NotificationOpenPriorityCoordinator(
     private var activeRequestId: Long? = null
     private var activeGate: CompletableDeferred<Unit>? = null
     private var pendingMaintenanceJob: Job? = null
+    private var foregroundCatchUpCount = 0
+    private var foregroundCatchUpGate: CompletableDeferred<Unit>? = null
 
     @Volatile
     private var coldStartTarget: NotificationTarget? = null
@@ -96,14 +98,26 @@ internal class NotificationOpenPriorityCoordinator(
         return target
     }
 
+    /** Returns the staged cold-start message target when eligible to direct startup, without consuming it. */
+    fun peekEligibleColdStartMessageTarget(
+        appLockRequired: Boolean,
+        appLockScreenVisible: Boolean,
+        appLockEvaluationPending: Boolean,
+    ): NotificationTarget? =
+        eligibleColdStartMessageTarget(
+            target = coldStartTarget,
+            appLockRequired = appLockRequired,
+            appLockScreenVisible = appLockScreenVisible,
+            appLockEvaluationPending = appLockEvaluationPending,
+        )
+
     /** True when a staged cold-start target may safely skip speculative previous-account prefetch. */
     fun hasEligibleColdStartMessageTarget(
         appLockRequired: Boolean,
         appLockScreenVisible: Boolean,
         appLockEvaluationPending: Boolean,
     ): Boolean =
-        eligibleColdStartMessageTarget(
-            target = coldStartTarget,
+        peekEligibleColdStartMessageTarget(
             appLockRequired = appLockRequired,
             appLockScreenVisible = appLockScreenVisible,
             appLockEvaluationPending = appLockEvaluationPending,
@@ -128,19 +142,42 @@ internal class NotificationOpenPriorityCoordinator(
                 val prior = pendingMaintenanceJob
                 pendingMaintenanceJob =
                     scope.launch {
-                        // Follow a newer tap's gate under the original deadline instead of releasing early.
-                        withTimeoutOrNull(maxDeferMs) {
-                            var current: CompletableDeferred<Unit>? = gate
-                            while (current != null) {
-                                current.await()
-                                current = synchronized(lock) { activeGate }
-                            }
-                        }
+                        awaitNotificationRoute(gate, maxDeferMs) { synchronized(lock) { activeGate } }
                         if (isForeground()) maintenance()
                     }
                 prior
             }
         previous?.cancel()
+    }
+
+    /** Tracks active catch-up on its existing scope so speculative reads yield until catch-up settles. */
+    fun launchForegroundCatchUp(
+        scope: CoroutineScope,
+        catchUp: suspend () -> Unit,
+    ) {
+        synchronized(lock) {
+            if (foregroundCatchUpCount++ == 0) foregroundCatchUpGate = CompletableDeferred()
+        }
+        scope.launch { catchUp() }.invokeOnCompletion {
+            val settled =
+                synchronized(lock) {
+                    if (--foregroundCatchUpCount == 0) {
+                        foregroundCatchUpGate.also { foregroundCatchUpGate = null }
+                    } else {
+                        null
+                    }
+                }
+            settled?.complete(Unit)
+        }
+    }
+
+    /** Waits for deferred catch-up admission, active catch-up, and any notification's first frame. */
+    suspend fun awaitShortcutWarmupPriority() {
+        do {
+            synchronized(lock) { pendingMaintenanceJob }?.join()
+            synchronized(lock) { foregroundCatchUpGate }?.await()
+            awaitNotificationRoute(synchronized(lock) { activeGate }, maxDeferMs) { synchronized(lock) { activeGate } }
+        } while (synchronized(lock) { pendingMaintenanceJob?.isActive == true || foregroundCatchUpGate != null })
     }
 
     /**
@@ -160,4 +197,20 @@ internal class NotificationOpenPriorityCoordinator(
                 !appLockScreenVisible &&
                 !appLockEvaluationPending
         }
+}
+
+/** Follows newer tap gates under one deadline instead of releasing on a superseded tap. */
+private suspend fun awaitNotificationRoute(
+    gate: CompletableDeferred<Unit>?,
+    maxDeferMs: Long,
+    currentGate: () -> CompletableDeferred<Unit>?,
+) {
+    if (gate == null) return
+    withTimeoutOrNull(maxDeferMs) {
+        var current: CompletableDeferred<Unit>? = gate
+        while (current != null) {
+            current.await()
+            current = currentGate()
+        }
+    }
 }

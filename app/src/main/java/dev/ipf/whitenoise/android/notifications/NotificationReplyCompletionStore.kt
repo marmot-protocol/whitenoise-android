@@ -13,6 +13,9 @@ internal data class NotificationReplyRecoveryBoundary(
 internal enum class NotificationReplyAbandonedOutcome {
     Success,
     Failure,
+
+    /** The reply will not be sent and its text belongs in the chat's draft, so a rerun makes sure that it is there. */
+    DraftPending,
 }
 
 /** Reply receipts; each one written with an [owner], the reply's account digest, can be removed by account. */
@@ -35,9 +38,23 @@ internal class NotificationReplyCompletionStore(
             if (hasStarted(key)) recoveryState(key) else null
         }
 
+    /** Returns the canonical committed message id saved for an active reply attempt, if any. */
+    fun committedMessageId(key: String): String? =
+        synchronized(STATE_LOCK) {
+            if (!hasStarted(key)) return@synchronized null
+            readString(COMMITTED_MESSAGE_ID_KEY_PREFIX + key)?.takeIf(MESSAGE_ID::matches)
+        }
+
+    /** Reads the active recovery state for [key], preferring token-keyed state over legacy boundaries. */
     fun recoveryLookup(key: String): NotificationReplyRecoveryLookup =
         synchronized(STATE_LOCK) {
             if (!hasStarted(key)) return@synchronized NotificationReplyRecoveryLookup.NotStarted
+            readClientToken(key)?.let { clientToken ->
+                return@synchronized NotificationReplyRecoveryLookup.TokenAttempt(
+                    clientToken = clientToken,
+                    committedMessageIdHex = readString(COMMITTED_MESSAGE_ID_KEY_PREFIX + key),
+                )
+            }
             val state = recoveryState(key) ?: return@synchronized NotificationReplyRecoveryLookup.Indeterminate
             NotificationReplyRecoveryLookup.Ready(
                 NotificationReplyRecoverySnapshot(state, nextRecoveryBoundary(key, state)),
@@ -50,11 +67,48 @@ internal class NotificationReplyCompletionStore(
             else -> null
         }
 
-    fun plannedBoundary(
-        scope: String,
-        proposed: NotificationReplyRecoveryBoundary,
-    ): NotificationReplyRecoveryBoundary? = synchronized(STATE_LOCK) { strictlyLaterBoundary(scope, proposed) }
+    /** Persists a token-keyed active attempt marker before native admission so retries probe MDK by token. */
+    fun markStartedWithToken(
+        key: String,
+        clientToken: String,
+    ): Boolean {
+        if (!isValidClientToken(clientToken)) return false
+        val now = nowMillis()
+        return synchronized(STATE_LOCK) {
+            if (isCompleted(key) || abandonedOutcome(key) != null) {
+                false
+            } else {
+                val persisted =
+                    commitEdit {
+                        putLong(startedStorageKey(key), now)
+                            .putString(clientTokenStorageKey(key), clientToken)
+                            .removePrefixed(key, ABANDONED_PREFIXES)
+                            .remove(COMMITTED_MESSAGE_ID_KEY_PREFIX + key)
+                            .putRecordOwner(key, owner)
+                    }
+                if (persisted) pruneUnneededRecoveryStates()
+                persisted
+            }
+        }
+    }
 
+    /** Clears an unsent token-keyed active marker when admission was refused before MDK owned the token. */
+    fun retireUnsentTokenAttempt(
+        key: String,
+        clientToken: String,
+    ): Boolean =
+        synchronized(STATE_LOCK) {
+            val hasCommitted = readString(COMMITTED_MESSAGE_ID_KEY_PREFIX + key) != null
+            if (!hasStarted(key) || readClientToken(key) != clientToken || hasCommitted) {
+                return@synchronized false
+            }
+            commitEdit {
+                remove(startedStorageKey(key))
+                    .remove(clientTokenStorageKey(key))
+            }.also { if (it) pruneUnneededRecoveryStates() }
+        }
+
+    /** Persists a legacy timeline-boundary active attempt; retained for pre-upgrade recovery coverage. */
     fun markStarted(
         key: String,
         scope: String,
@@ -80,6 +134,7 @@ internal class NotificationReplyCompletionStore(
                         .putString(recoveryMessageIdStorageKey(key), persistedBoundary.messageIdHex)
                         .putString(RECOVERY_SCOPE_KEY_PREFIX + key, scope)
                         .putLong(recoverySequenceStorageKey(key), sequence)
+                        .remove(clientTokenStorageKey(key))
                         .removePrefixed(key, ABANDONED_PREFIXES)
                         .remove(COMMITTED_MESSAGE_ID_KEY_PREFIX + key)
                         .putRecordOwner(key, owner)
@@ -93,18 +148,6 @@ internal class NotificationReplyCompletionStore(
         }
     }
 
-    fun retireUnsentAttempt(
-        key: String,
-        boundary: NotificationReplyRecoveryBoundary,
-    ): Boolean =
-        synchronized(STATE_LOCK) {
-            val state = recoveryState(key) ?: return@synchronized false
-            if (!hasStarted(key) || state.boundary != boundary || state.committedMessageIdHex != null) {
-                return@synchronized false
-            }
-            commitEdit { remove(startedStorageKey(key)) }.also { if (it) pruneUnneededRecoveryStates() }
-        }
-
     fun markCommittedMessage(
         key: String,
         messageIdHex: String,
@@ -117,6 +160,7 @@ internal class NotificationReplyCompletionStore(
         }
     }
 
+    /** Records durable completion for [key] and clears transient started, token, and committed-ID markers. */
     fun markCompleted(key: String) {
         val now = nowMillis()
         synchronized(STATE_LOCK) {
@@ -124,12 +168,15 @@ internal class NotificationReplyCompletionStore(
                 putLong(completedStorageKey(key), now)
                     .removePrefixed(key, ABANDONED_PREFIXES)
                     .remove(startedStorageKey(key))
+                    .remove(clientTokenStorageKey(key))
+                    .remove(COMMITTED_MESSAGE_ID_KEY_PREFIX + key)
                     .putRecordOwner(key, owner)
             }
             pruneUnneededRecoveryStates()
         }
     }
 
+    /** Records terminal abandonment for [key], clearing active markers while retaining required legacy fences. */
     fun markAbandoned(
         key: String,
         outcome: NotificationReplyAbandonedOutcome,
@@ -142,6 +189,7 @@ internal class NotificationReplyCompletionStore(
                     putLong(ABANDONED_KEY_PREFIX + key, now)
                         .putString(ABANDONED_OUTCOME_KEY_PREFIX + key, outcome.name)
                         .remove(startedStorageKey(key))
+                        .remove(clientTokenStorageKey(key))
                         .remove(COMMITTED_MESSAGE_ID_KEY_PREFIX + key)
                         .putRecordOwner(key, owner)
                     if (!retainRecoveryFence) removePrefixed(key, RECOVERY_PREFIXES)
@@ -273,11 +321,25 @@ internal class NotificationReplyCompletionStore(
         commitEdit { prunable.forEach { removePrefixed(it, RECOVERY_PREFIXES) } }
     }
 
+    /** Reads and validates the persisted MDK client token for [key], or null when absent or invalid. */
+    private fun readClientToken(key: String): String? {
+        val stored = readString(clientTokenStorageKey(key))
+        return stored?.takeIf(::isValidClientToken)
+    }
+
+    /** Returns true when [token] is non-blank and within MDK's 128-byte client-token limit. */
+    private fun isValidClientToken(token: String): Boolean {
+        val bytes = token.toByteArray()
+        return token.isNotBlank() && bytes.size <= MAX_CLIENT_TOKEN_BYTES
+    }
+
+    /** Keeps a legacy boundary fence only while an earlier pre-upgrade legacy attempt remains active. */
     private fun recoveryStateIsRequiredFence(key: String): Boolean {
         val terminalState = recoveryState(key) ?: return false
         return keysWithPrefix(STARTED_KEY_PREFIX)
             .filter { it != key }
             .any { activeKey ->
+                if (readClientToken(activeKey) != null) return@any false
                 val active = recoveryState(activeKey) ?: return@any true
                 active.scope == terminalState.scope && active.sequence < terminalState.sequence
             }
@@ -289,17 +351,20 @@ internal class NotificationReplyCompletionStore(
         private const val ABANDONED_KEY_PREFIX = "abandoned_"
         private const val ABANDONED_OUTCOME_KEY_PREFIX = "abandoned_outcome_"
         private const val STARTED_KEY_PREFIX = "started_"
+        private const val CLIENT_TOKEN_KEY_PREFIX = "client_token_"
         private const val RECOVERY_TIMELINE_AT_KEY_PREFIX = "recovery_timeline_at_"
         private const val RECOVERY_MESSAGE_ID_KEY_PREFIX = "recovery_message_id_"
         private const val RECOVERY_SCOPE_KEY_PREFIX = "recovery_scope_"
         private const val RECOVERY_SEQUENCE_KEY_PREFIX = "recovery_sequence_"
         private const val COMMITTED_MESSAGE_ID_KEY_PREFIX = "committed_message_id_"
         private const val NEXT_RECOVERY_SEQUENCE_KEY = "next_recovery_sequence"
+        private const val MAX_CLIENT_TOKEN_BYTES = 128
         private val TERMINAL_KEY_PREFIXES = listOf(COMPLETED_KEY_PREFIX, ABANDONED_KEY_PREFIX)
         private val ABANDONED_PREFIXES = listOf(ABANDONED_KEY_PREFIX, ABANDONED_OUTCOME_KEY_PREFIX)
         private val RECOVERY_PREFIXES =
             listOf(
                 STARTED_KEY_PREFIX,
+                CLIENT_TOKEN_KEY_PREFIX,
                 RECOVERY_TIMELINE_AT_KEY_PREFIX,
                 RECOVERY_MESSAGE_ID_KEY_PREFIX,
                 RECOVERY_SCOPE_KEY_PREFIX,
@@ -326,6 +391,9 @@ internal class NotificationReplyCompletionStore(
         internal fun completedStorageKey(key: String): String = COMPLETED_KEY_PREFIX + key
 
         internal fun startedStorageKey(key: String): String = STARTED_KEY_PREFIX + key
+
+        /** Storage key holding the deterministic MDK client token for [key]. */
+        internal fun clientTokenStorageKey(key: String): String = CLIENT_TOKEN_KEY_PREFIX + key
 
         internal fun recoveryTimelineAtStorageKey(key: String): String = RECOVERY_TIMELINE_AT_KEY_PREFIX + key
 

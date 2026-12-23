@@ -48,7 +48,8 @@ private fun <T : Any> WhiteNoiseAppState.legacyValue(
     view: ScopedSettingsView,
 ): T? {
     val importedAt = if (scope is SettingScope.Chat) scope.parent else scope
-    if (scope is SettingScope.Account || view.migrated(migration, importedAt)) return null
+    if (scope is SettingScope.Account || scope.level !in migration.legacyLevels) return null
+    if (view.migrated(migration, importedAt)) return null
     val import =
         when (scope) {
             is SettingScope.Chat -> view.ownerImport(migration, scope.owner, scopedSettingOwners())
@@ -141,20 +142,13 @@ internal suspend fun WhiteNoiseAppState.removeChatSettings(
         separate.firstOrNull { it.isFailure } ?: scopedSettings.removeChat(label, groupIdHex, legacy)
     }
 
-/**
- * Saves like [saveSetting] without blocking the caller; a failed save keeps the old value and says so. Saves commit in
- * the order they were requested, so the last of several quick edits is the one that stays.
- */
-internal fun <T : Any> WhiteNoiseAppState.updateSetting(
-    key: SettingKey<T>,
-    at: SettingScope,
-    value: T?,
-) {
+/** Run each edit in request order and report a failed commit without publishing an optimistic value. */
+internal fun WhiteNoiseAppState.enqueueSettingSave(save: suspend () -> Result<Unit>) {
     val attempt = beginHostPerformance(HostPerformanceOperationFfi.SETTINGS_SAVE)
     mutationsScope.launch {
         var result: Result<Unit>? = null
         try {
-            result = scopedSettings.saveOrder.withLock { saveSetting(key, at, value) }
+            result = scopedSettings.saveOrder.withLock { save() }
         } finally {
             when {
                 result == null -> attempt.cancel()
@@ -162,7 +156,7 @@ internal fun <T : Any> WhiteNoiseAppState.updateSetting(
                 else -> attempt.failure()
             }
         }
-        if (result?.isFailure == true) {
+        if (result.isFailure) {
             presentTransient(R.string.scoped_setting_save_failed, kind = TransientNoticeKind.Information)
         }
     }

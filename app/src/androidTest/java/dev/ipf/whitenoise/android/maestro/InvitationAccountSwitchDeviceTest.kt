@@ -18,7 +18,7 @@ import dev.ipf.marmotkit.AccountRelayListsFfi
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.CreateGroupOptionsFfi
 import dev.ipf.marmotkit.DetailedGroupCreationResultFfi
-import dev.ipf.marmotkit.GroupInviteResultFfi
+import dev.ipf.marmotkit.InviteMembersWithPlanResultFfi
 import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.MarmotAndroid
 import dev.ipf.marmotkit.MarmotInterface
@@ -34,6 +34,7 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.LoopbackNostrRelay
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.requireCreatedGroupId
+import dev.ipf.whitenoise.android.state.stopNotificationListenerForAccountTeardown
 import dev.ipf.whitenoise.android.ui.chats.newchat.SELECTED_MEMBERS_CONFIRM_TAG
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import kotlinx.coroutines.CompletableDeferred
@@ -152,14 +153,14 @@ class InvitationAccountSwitchDeviceTest {
             return observe(create)
         }
 
-        override suspend fun inviteMembersDetailedWithInitialAdmins(
+        override suspend fun inviteMembersWithPlan(
             accountRef: String,
             groupIdHex: String,
             memberRefs: List<String>,
             initialAdminRefs: List<String>,
-        ): GroupInviteResultFfi =
+        ): InviteMembersWithPlanResultFfi =
             observe {
-                native.inviteMembersDetailedWithInitialAdmins(accountRef, groupIdHex, memberRefs, initialAdminRefs)
+                native.inviteMembersWithPlan(accountRef, groupIdHex, memberRefs, initialAdminRefs)
             }
 
         /** Delegates unchanged native commands while exposing their start and cancellation/completion boundary. */

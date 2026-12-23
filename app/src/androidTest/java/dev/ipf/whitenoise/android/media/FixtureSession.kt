@@ -9,8 +9,8 @@ import dev.ipf.marmotkit.MarmotOptions
 import dev.ipf.marmotkit.RelayPolicyFfi
 import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.enforceAppOwnedAttachmentAcquisitionPolicy
 import dev.ipf.whitenoise.android.state.requireCreatedGroupId
@@ -56,14 +56,16 @@ internal class FixtureSession(
     /** Builds a fixture-only state for [account]; its drafts and caches never touch the installed app. */
     suspend fun state(account: String): WhiteNoiseAppState =
         states.getOrPut(account) {
+            val runtime = AppMarmotRuntime(root.absolutePath, marmot)
             withContext(Dispatchers.Main.immediate) {
                 WhiteNoiseAppState(
                     context = context,
-                    draftStore = DraftStore(DiscardedDrafts),
+                    draftStore = DraftStore(NoOpDraftPersistence),
                     accountIdHexResolver = { null },
                     accounts = emptyList(),
                     activeAccountRef = account,
-                    initialMarmotRuntime = AppMarmotRuntime(root.absolutePath, marmot),
+                    initialMarmotRuntime = runtime,
+                    marmotRuntimeFactory = { runtime },
                 )
             }
         }
@@ -107,17 +109,5 @@ internal class FixtureSession(
                     attachmentAcquisitionMode = AttachmentAcquisitionModeFfi.HOST_MANAGED,
                 ),
             )
-    }
-
-    /** The generated session has no persisted user draft. */
-    private object DiscardedDrafts : DraftPersistence {
-        /** Never reads installed draft storage. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Discards only generated-fixture draft writes. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 }

@@ -31,7 +31,7 @@ internal val agentHarnesses =
         AgentHarness("openclaw", "OpenClaw", R.drawable.ic_harness_openclaw),
         AgentHarness("goose", "Goose", R.drawable.ic_harness_goose),
         AgentHarness("pi", "Pi", R.drawable.ic_harness_pi),
-        AgentHarness("antigravity", "Antigravity", R.drawable.ic_harness_antigravity),
+        AgentHarness("antigravity", "Antigravity", R.drawable.ic_agent_lab_gemini),
     )
 
 /** The harness's display name for an agent-reported [id], or null when the app does not know it. */

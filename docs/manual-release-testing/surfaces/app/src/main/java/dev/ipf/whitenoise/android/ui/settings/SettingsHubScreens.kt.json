@@ -13,6 +13,15 @@
         ]
       },
       {
+        "surface": "setting:quick_reactions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsHubScreens.kt",
+        "anchor": "R.string.quick_reactions",
+        "test_ids": [
+          "MSG-005",
+          "SET-042"
+        ]
+      },
+      {
         "surface": "setting:appearance_enter_help",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsHubScreens.kt",
         "anchor": "R.string.appearance_enter_help",
@@ -95,14 +104,6 @@
         "surface": "string:help",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsHubScreens.kt",
         "anchor": "R.string.help",
-        "test_ids": [
-          "SET-001"
-        ]
-      },
-      {
-        "surface": "string:relays",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsHubScreens.kt",
-        "anchor": "R.string.relays",
         "test_ids": [
           "SET-001"
         ]
@@ -293,14 +294,6 @@
         "anchor": "fun VoiceLanguageScreen(",
         "test_ids": [
           "SET-046"
-        ]
-      },
-      {
-        "surface": "Settings hub hold-to-explain: relays",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsHubScreens.kt",
-        "anchor": "R.string.explanation_settings_relays",
-        "test_ids": [
-          "SET-053"
         ]
       },
       {

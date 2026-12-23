@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.ImageBitmap
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
 
 /**
@@ -28,10 +29,19 @@ internal data class AgentSelectorEntry(
     val targeted: Boolean = false,
     /** Whether remote profile-image fetches are allowed for this agent in the current conversation. */
     val allowRemoteAvatarFetch: Boolean = true,
+    /** The decoded picture MarmotKit stores for this agent; while present the public [pictureUrl] is not fetched. */
+    val picture: ImageBitmap? = null,
+    /** The model the session named before, for when [settings] name none: not read yet, or left out of a refresh. */
+    val knownModel: String? = null,
 ) {
-    /** Current model name reported by the agent's session, if any. */
+    /** The exact model name the agent's session reported, if any. */
     val modelValue: String?
-        get() = settings.firstOrNull { it.setting.id == AGENT_MODEL_SETTING_ID }?.setting?.value
+        get() =
+            settings
+                .firstOrNull { it.setting.id == AGENT_MODEL_SETTING_ID }
+                ?.setting
+                ?.value
+                ?.takeIf { it.isNotBlank() } ?: knownModel
 
     /**
      * The composer popup's quick settings: Model and Reasoning effort when the viewer may change them, in the session's
@@ -61,10 +71,11 @@ internal data class AgentSelectorAgent(
     val lastActivityAt: ULong,
 )
 
-/** The mark an agent's button last showed and the session it showed it for. */
+/** The mark and exact model an agent last showed, and the session it showed them for. */
 internal data class SeenAgentMark(
-    val session: String,
+    val session: String?,
     val lab: AgentLab?,
+    val model: String?,
 )
 
 /** A known agent of the chat, with its read overview once a read has found its session. */

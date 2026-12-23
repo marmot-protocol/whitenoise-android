@@ -1,0 +1,54 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ForwardConfirmGate.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ForwardConfirmGate",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ForwardConfirmGate.kt",
+        "anchor": "internal fun ForwardConfirmGate(",
+        "test_ids": [
+          "MED-015"
+        ]
+      },
+      {
+        "surface": "ForwardPickerConfirmBar",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ForwardConfirmGate.kt",
+        "anchor": "fun ForwardPickerConfirmBar(",
+        "test_ids": [
+          "MED-015",
+          "MSG-010"
+        ]
+      },
+      {
+        "surface": "RestoredForwardMediaSheetHost",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ForwardConfirmGate.kt",
+        "anchor": "internal fun RestoredForwardMediaSheetHost(",
+        "test_ids": [
+          "MED-015",
+          "MSG-010"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Forward picker confirmation disables while an off-main native-retained re-probe is pending",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ForwardConfirmGate.kt",
+        "anchor": "internal fun forwardConfirmEnabled(",
+        "test_ids": [
+          "MED-015"
+        ]
+      },
+      {
+        "surface": "R.string.forward_restore_discarded",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ForwardConfirmGate.kt",
+        "anchor": "R.string.forward_restore_discarded",
+        "test_ids": [
+          "MSG-010",
+          "MED-015"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -13,27 +13,28 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
+import dev.ipf.whitenoise.android.media.AttachmentBodyFence
 import dev.ipf.whitenoise.android.state.ConversationController.Companion.HEX_MESSAGE_ID
 import dev.ipf.whitenoise.android.state.ConversationController.Companion.albumExceedsRetainedCap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
- * Rejects empty payloads before reserving a pending slot and reports the retained-byte limit for
- * in-memory items. A file-backed item cannot join a reply: native reply drafts carry attachment bytes.
+ * Rejects empty payloads before reserving a pending slot and enforces the retained-byte limit for
+ * in-memory items plus the single-message attachment count cap for replies.
  */
 internal fun ConversationController.canQueueAttachmentBytes(
     attachments: List<PendingAttachment>,
     replyTarget: String?,
 ): Boolean {
-    if (!canSendMessages || attachments.isEmpty() || attachments.any { !it.hasContent }) return false
-    return if (albumExceedsRetainedCap(attachments)) {
+    if (!canSendWithSeededMembership || attachments.isEmpty() || attachments.any { !it.hasContent }) return false
+    val exceedsReplyCount = replyTarget != null && attachments.size > ATTACHMENT_CHUNK_MAX_ITEMS
+    return if (albumExceedsRetainedCap(attachments) || exceedsReplyCount) {
         appState.present(R.string.media_album_too_large)
-        false
-    } else if (replyTarget != null && attachments.any { it.isFileBacked }) {
-        appState.present(R.string.media_file_too_large)
         false
     } else {
         true
@@ -46,7 +47,7 @@ internal fun ConversationController.canQueueMediaForAccount(
     canQueue: () -> Boolean,
 ): Boolean =
     canQueue() &&
-        canSendMessages &&
+        canSendWithSeededMembership &&
         shouldAcceptMediaUploadForAccount(
             account,
             mediaUploadSessionEpoch,
@@ -75,17 +76,8 @@ internal suspend fun ConversationController.performMediaUpload(
     val uploadJob = appState.trackInFlightMediaUpload(conversationAccountRef, group.groupIdHex, key)
     val diagnostics = appState.pendingSendDiagnostics
     try {
-        if (
-            !shouldAcceptMediaUploadForAccount(
-                account,
-                mediaUploadSessionEpoch,
-                appState.activeAccountRef,
-                appState.mediaUploadSessionEpoch(),
-            )
-        ) {
-            discardOptimisticSend(key, tempId, OptimisticSendDiscard.ABANDONED)
-            return
-        }
+        // An account switch lets the send finish for [account] (#5666); sign-out and wipe cancel it.
+        currentCoroutineContext().ensureActive()
         // queueAttachments and uploadQueued are intentionally separate so
         // a user can cancel the seeded bubble before this continuation is
         // scheduled. Honour that tombstone before consulting retained
@@ -101,9 +93,7 @@ internal suspend fun ConversationController.performMediaUpload(
         }
         val retained =
             retainedMediaUploads.get(key) ?: run {
-                // Bytes are gone (evicted under cap, or process death) — can't
-                // retry without a re-attach. Leave the bubble Failed and drop
-                // the in-flight marker so a future dispose can clean up.
+                // Evicted bytes must be reattached. Keep the failed row and release the in-flight marker.
                 optimisticMessages[key] = failedMediaItem(key, optimistic, order, pending)
                 optimisticSendPhases[key] = OptimisticSendPhase.FAILED
                 activeUploadKeys.remove(key)
@@ -114,9 +104,12 @@ internal suspend fun ConversationController.performMediaUpload(
                     PerformanceResult.FAILURE,
                 )
                 publishTimelineFromIndexes()
-                appState.present(R.string.toast_reattach_to_retry_media)
+                if (appState.activeAccountRef == account) {
+                    appState.present(R.string.toast_reattach_to_retry_media)
+                }
                 return
             }
+        retained.bodyPublicationToken = AttachmentBodyFence.capture(account)
         discardedDuringRetry.remove(key)
         // Every attempt reports its own transfer from the start, so a Retry never shows the last one's bytes.
         retained.clearTransferProgress()
@@ -279,46 +272,7 @@ internal suspend fun ConversationController.performMediaUpload(
                 trimCancelledSendTombstones()
                 return
             }
-            // Seed the decrypted-bytes AND decoded-thumbnail caches under the
-            // confirmed id so the sender's own bubble renders instantly — no
-            // Blossom round-trip and no decode spinner. One cache entry per
-            // attachment under `(account, messageId, attachmentIndex)`.
-            //
-            // Re-check the session/account immediately before seeding: the
-            // upload + sendMediaAttachments above are long suspend points, and
-            // a sign-out / account switch in that window runs
-            // `clearInMemoryMediaCaches()` and bumps the upload-session epoch.
-            // Without this guard, the in-memory L1 caches (which are NOT
-            // generation-gated) would be repopulated with the just-signed-out
-            // account's decrypted plaintext, surviving the sign-out clear until
-            // the next `clearInMemoryMediaCaches()`. The L2 disk write below is
-            // already generation-gated, but skipping it too on a stale session
-            // keeps the behaviour consistent (it would no-op anyway). The bridge
-            // insert below is intentionally left running: the publish already
-            // committed, so the timeline state still needs reconciling.
-            val sessionStillValid = mediaUploadSessionStillCurrent(account)
-            if (confirmedId.isNotEmpty() && sessionStillValid) {
-                retained.attachments.forEachIndexed { index, attachment ->
-                    if (!mediaUploadSessionStillCurrent(account)) return@forEachIndexed
-                    // MDK retains a file-backed item's own copy; only in-memory bytes seed the host cache.
-                    val bytes = attachment.inMemoryBytes ?: return@forEachIndexed
-                    val confirmedKey = mediaCacheKey(account, confirmedId, index)
-                    appState.cacheUploadedAttachment(
-                        confirmedKey,
-                        bytes,
-                        references.getOrNull(index)?.ciphertextSha256,
-                    )
-                    // Offload the multi-MB ARGB decode to Default; the
-                    // main-confined thumbnail-cache put resumes on Main.
-                    // Mirrors the receive/render path in WhiteNoiseApp.
-                    // The attachment names its sent draft's domain, the one its previews used.
-                    val decoded = mediaThumbnailDecoder(attachment, attachment.outgoingDomain)
-                    if (!mediaUploadSessionStillCurrent(account)) return@forEachIndexed
-                    if (decoded != null) {
-                        appState.cacheMediaThumbnail(confirmedKey, decoded)
-                    }
-                }
-            }
+            seedUploadedMediaCache(account, confirmedId, retained, references)
             // Keep the pending row available to exact native reconciliation across thumbnail suspension.
             // Removing it earlier lets a concurrent echo publish a new presentation identity.
             optimisticMessages.remove(key)
@@ -533,53 +487,6 @@ internal suspend fun ConversationController.evictExpiredMediaCaches(
             appState.removeMediaDiskCacheTags(expiredCiphertextSha256)
         }
         purgeExpiredMessagePlayback(account, expiredCiphertextSha256, loadedRecords)
-    }
-}
-
-/**
- * Race-fix for own-sent media bubbles: seeds L1/L2 caches and rebinds any pending shared-media entries
- * onto [projectedMessageIdHex] when a pending optimistic reconciles against its confirmed projection.
- */
-internal fun ConversationController.handoffOwnMediaCacheOnReconcile(
-    optimisticKey: String,
-    projectedMessageIdHex: String,
-    projectedReferences: List<dev.ipf.marmotkit.MediaAttachmentReferenceFfi> = emptyList(),
-) {
-    val retained = retainedMediaUploads.get(optimisticKey)
-    val boundRefs = projectedReferences.ifEmpty { retained?.uploadedReferences.orEmpty() }
-    rebindPendingSharedMedia(optimisticKey.removePrefix("msg:"), projectedMessageIdHex, boundRefs)
-    if (retained == null) return
-    val account = conversationAccountRef?.takeIf(::mediaUploadSessionStillCurrent) ?: return
-    // Seed every attachment under its own (messageId, attachmentIndex)
-    // key so the projected album bubble's per-tile cache lookups all
-    // hit immediately on reconcile.
-    retained.attachments.forEachIndexed { index, attachment ->
-        if (!mediaUploadSessionStillCurrent(account)) return@forEachIndexed
-        // MDK retains a file-backed item's own copy; only in-memory bytes seed the host cache.
-        val bytes = attachment.inMemoryBytes ?: return@forEachIndexed
-        val cacheKey = mediaCacheKey(account, projectedMessageIdHex, index)
-        appState.cacheUploadedAttachment(
-            cacheKey,
-            bytes,
-            retained.uploadedReferences?.getOrNull(index)?.ciphertextSha256,
-        )
-        // Register local publication before yielding, including files beyond L1 admission,
-        // so a confirmed card waits for its disk copy instead of re-downloading from Blossom.
-        // Offload the multi-MB ARGB thumbnail decode off this main-thread
-        // reconcile. The main-confined thumbnail-cache put resumes on Main
-        // via launchMutation's Main.immediate scope. Mirrors the
-        // receive/render path in WhiteNoiseApp.
-        val posterSource = attachment
-        appState.launchMutation {
-            val decoded = decodeMediaThumbnailOffMain(posterSource)
-            if (decoded != null && mediaUploadSessionStillCurrent(account)) {
-                appState.cacheMediaThumbnail(cacheKey, decoded)
-            }
-        }
-    }
-    if (retained.acceptedPending) {
-        retainedMediaUploads.remove(optimisticKey)
-        activeUploadKeys.remove(optimisticKey)
     }
 }
 
