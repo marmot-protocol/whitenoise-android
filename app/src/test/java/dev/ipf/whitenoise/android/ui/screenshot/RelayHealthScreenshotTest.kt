@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.RelayHealthFaultFfi
 import dev.ipf.marmotkit.RelayHealthRowFfi
 import dev.ipf.marmotkit.RelayHealthStateFfi
 import dev.ipf.marmotkit.RelayRepairActionFfi
+import dev.ipf.marmotkit.RelayRoleFfi
 import dev.ipf.marmotkit.RelayWarningKindFfi
 import dev.ipf.marmotkit.RelayWarningSeverityFfi
 import dev.ipf.whitenoise.android.state.RelayListChange
@@ -170,6 +171,17 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
                 ),
         )
 
+    /** A healthy relay only in Where I post shows just its connection, never an inbox verdict, in light. */
+    @Test fun postingOnlyRelayLight() = capturePostingOnly("relay_health_posting_only_light.png", ShotsLook.Light)
+
+    /** The same posting-only row in dark. */
+    @Test fun postingOnlyRelayDark() = capturePostingOnly("relay_health_posting_only_dark.png", ShotsLook.Dark)
+
+    /** The same posting-only row right to left at twice the font size. */
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h2000dp-mdpi")
+    fun postingOnlyLargeRtl() = capturePostingOnly("relay_health_posting_only_rtl_large_font.png", ShotsLook.LargeRtl)
+
     /** A relay's page: connected, yet refusing invitations, with why and when it was checked. */
     @Test fun relayStatus() = captureDetails(FAILING_ROW, "relay_health_details_light.png")
 
@@ -225,6 +237,33 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name")
     }
 
+    /** Relays with a healthy inbox relay beside a relay MDK reports healthy that is only in Where I post. */
+    private fun capturePostingOnly(
+        name: String,
+        look: ShotsLook,
+    ) {
+        val postingOnly =
+            healthRow(
+                url = POSTING,
+                state = RelayHealthStateFfi.HEALTHY,
+                checkedAtUnix = CHECKED_AT,
+                roles = listOf(RelayRoleFfi.WRITE),
+            )
+        composeRule.setScaledContent(look) {
+            RelaysContent(
+                state = RelaysUiState(lists = relayLists(nip65 = listOf(WORKING, POSTING), inbox = listOf(WORKING))),
+                onBack = {},
+                onOpenRelay = {},
+                onAdd = {},
+                onRefresh = {},
+                onRestore = {},
+                health = RelayHealthView(health(rows = listOf(WORKING_ROW, postingOnly))),
+            )
+        }
+        composeRule.onNodeWithTag("relays.row.$POSTING").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/$name")
+    }
+
     private fun captureCount(
         name: String,
         look: ShotsLook,
@@ -248,6 +287,7 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
         const val WORKING = "wss://relay.example.com"
         const val FAILING = "wss://paid.example.com"
         const val BACKUP = "wss://backup.example.com"
+        const val POSTING = "wss://posting.example.com"
         const val CHECKED_AT = 1_764_500_000uL
         val FAILING_ROW =
             healthRow(
