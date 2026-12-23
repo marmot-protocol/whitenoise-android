@@ -12,6 +12,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -72,6 +75,7 @@ internal fun PendingGroupInviteRow(
     status: (@Composable () -> Unit)? = null,
 ) {
     PersonRow(
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         segmented = false,
         title = title,
         subtitle = subtitle,

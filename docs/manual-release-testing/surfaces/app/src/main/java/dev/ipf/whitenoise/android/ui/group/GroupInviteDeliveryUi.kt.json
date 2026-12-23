@@ -10,7 +10,8 @@
         "test_ids": [
           "GRP-001",
           "GRP-005",
-          "GRP-051"
+          "GRP-051",
+          "GRP-055"
         ]
       },
       {
@@ -166,6 +167,23 @@
         "anchor": "fun memberInvitationLine(",
         "test_ids": [
           "GRP-051"
+        ]
+      },
+      {
+        "surface": "Copy the pending invitee's complete public key",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
+        "anchor": "R.string.copy_public_key",
+        "test_ids": [
+          "GRP-051"
+        ]
+      },
+      {
+        "surface": "Remove an unsent local invite without cancelling other recipients",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
+        "anchor": "R.string.remove",
+        "test_ids": [
+          "GRP-051",
+          "GRP-055"
         ]
       }
     ]

@@ -38,6 +38,7 @@ internal class MaestroPresentationFixture(
     private val expected: List<String>,
     val peerAccountIdHex: String,
     val nativeChat: ChatListItem? = null,
+    val pendingInviteAccountIdHex: String? = null,
 ) : AutoCloseable {
     private val calls = mutableListOf<String>()
     private var complete by mutableStateOf(false)

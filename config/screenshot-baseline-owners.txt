@@ -264,6 +264,8 @@
 *.VoiceTransportBarTest.largeRtl
 *.VoiceTransportBarTest.paused
 
+*.GroupInviteRetrySelectionTest.detailsPickerShowsPendingMembersBeforeNativeAndKeepsFailedAdminSelection
+
 # Persistent playback across actual Chats folder destinations.
 *.ChatContextMenuFlowTest.folderManagerRetainsPlaybackControls
 *.ChatContextMenuFlowTest.directFolderEditorRetainsPlaybackControls

@@ -5,6 +5,10 @@ import androidx.compose.runtime.MutableState
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
+import dev.ipf.marmotkit.GroupConversationSnapshotFfi
+import dev.ipf.marmotkit.GroupMutationResultFfi
+import dev.ipf.marmotkit.InviteMembersWithPlanResultFfi
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MissingKeyPackageReasonFfi
 import dev.ipf.whitenoise.android.R
@@ -23,6 +27,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -125,6 +130,115 @@ class GroupMemberAdministrationGateTest {
             assertEquals(0, runtimeAccess.callCount)
             assertRosterChangedFailure(appState, controller, R.string.toast_couldnt_remove_member)
         }
+
+    /** Holds the first removal and verifies the immediate roster, ordered batch and invite settlement. */
+    @Test
+    fun confirmedRemovalsAndInviteProjectWhileTheFirstRemovalIsHeldInNative() =
+        runBlocking {
+            val pendingRemovalId = "bb".repeat(32)
+            val nativeEntered = CompletableDeferred<List<String>>()
+            val releaseFirst = CompletableDeferred<Unit>()
+            val nativeCalls = CopyOnWriteArrayList<List<String>>()
+            val invited = CopyOnWriteArrayList<List<String>>()
+            val initialRoster = listOf("alice", pendingRemovalId, "carol", "dan")
+            val runtime =
+                heldRemovalRuntime(initialRoster, invited) { targets ->
+                    nativeCalls += targets
+                    if (nativeEntered.complete(targets)) releaseFirst.await()
+                }
+            val controller = readyController(appState(initialMarmotRuntime = runtime))
+            replaceMembers(
+                controller,
+                listOf(member("alice", account = "alice", local = true)) + initialRoster.drop(1).map { member(it) },
+            )
+            val first = async { controller.removeMember(member(pendingRemovalId)) }
+            try {
+                assertEquals(listOf(pendingRemovalId), withTimeout(5_000) { nativeEntered.await() })
+                assertEquals(listOf("alice", "carol", "dan"), controller.presentedMembers.map { it.memberIdHex })
+                assertFalse(
+                    withTimeout(5_000) {
+                        controller.inviteMembers(listOf(pendingRemovalId), onAdmitted = { error("Removal is pending") })
+                    },
+                )
+                val second = async(start = CoroutineStart.UNDISPATCHED) { controller.removeMember(member("carol")) }
+                val third = async(start = CoroutineStart.UNDISPATCHED) { controller.removeMember(member("dan")) }
+                val invite = async(start = CoroutineStart.UNDISPATCHED) { controller.inviteMembers(listOf(invitee)) }
+                assertEquals(listOf(listOf(pendingRemovalId)), nativeCalls.toList())
+                assertTrue(invited.isEmpty())
+                val rowsWhileHeld =
+                    controller.presentedMembers.map { it.memberIdHex } to controller.pendingInviteMemberRefs
+                releaseFirst.complete(Unit)
+                withTimeout(5_000) {
+                    assertTrue("the first confirmed removal reached and returned from native", first.await())
+                    assertTrue(second.await())
+                    assertTrue(third.await())
+                    assertTrue(invite.await())
+                }
+                assertEquals(
+                    "confirmed changes must be visible while the first native call is held",
+                    listOf("alice") to listOf(invitee),
+                    rowsWhileHeld,
+                )
+                assertEquals(listOf(listOf(pendingRemovalId), listOf("carol", "dan")), nativeCalls.toList())
+                assertEquals(listOf(listOf(invitee)), invited.toList())
+                assertEquals(listOf("alice", invitee), controller.members.map { it.memberIdHex })
+                assertTrue(controller.pendingInviteMemberRefs.isEmpty())
+            } finally {
+                releaseFirst.complete(Unit)
+                controller.onCleared()
+            }
+        }
+
+    /** Pauses the first removal and uses synthetic authoritative snapshots for later turns. */
+    private fun heldRemovalRuntime(
+        initialRoster: List<String>,
+        invited: MutableList<List<String>>,
+        beforeReply: suspend (List<String>) -> Unit,
+    ): AppMarmotRuntime {
+        val delegated = invitationFailureRuntime(IllegalStateException("synthetic"), mutableListOf()).marmot
+        var roster = initialRoster
+
+        fun result() =
+            testGroupMutationResult(roster, listOf("alice"), "alice", "alice").also {
+                it.details.group = group()
+                it.details.mlsState = it.details.mlsState.copy(groupIdHex = "group")
+            }
+        val native =
+            object : MarmotInterface by delegated {
+                override suspend fun removeMembersDetailed(
+                    accountRef: String,
+                    groupIdHex: String,
+                    memberRefs: List<String>,
+                ): GroupMutationResultFfi {
+                    check(accountRef == "alice" && groupIdHex == "group")
+                    beforeReply(memberRefs.toList())
+                    roster = roster.filterNot { it in memberRefs }
+                    return result()
+                }
+
+                override suspend fun groupConversationSnapshot(
+                    accountRef: String,
+                    groupIdHex: String,
+                ): GroupConversationSnapshotFfi {
+                    check(accountRef == "alice" && groupIdHex == "group")
+                    val state = result()
+                    return GroupConversationSnapshotFfi(state.details, state.managementState)
+                }
+
+                override suspend fun inviteMembersWithPlan(
+                    accountRef: String,
+                    groupIdHex: String,
+                    memberRefs: List<String>,
+                    initialAdminRefs: List<String>,
+                ): InviteMembersWithPlanResultFfi {
+                    check(accountRef == "alice" && groupIdHex == "group" && initialAdminRefs.isEmpty())
+                    invited += memberRefs
+                    roster += memberRefs
+                    return result().asTestPlanInviteResult(memberRefs)
+                }
+            }
+        return AppMarmotRuntime("held-remove-test", native)
+    }
 
     @Test
     fun targetDisappearingWhilePromotionWaitsForCommitLockSkipsRuntime() =

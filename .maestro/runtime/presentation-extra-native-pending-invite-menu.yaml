@@ -1,0 +1,16 @@
+appId: dev.ipf.whitenoise.android.maestrolab
+name: presentation-extra-native-pending-invite-menu
+---
+- runFlow: ../fixtures/emulator-interruption.yaml
+- assertVisible: Maestro Carol
+- tapOn: Maestro Carol
+- assertVisible: Remove
+- assertVisible: Copy public key
+- tapOn: Copy public key
+- assertNotVisible: Copy public key
+- tapOn: Maestro Carol
+- assertVisible: Remove
+- tapOn: Remove
+- assertNotVisible: Maestro Carol
+- assertVisible:
+    id: presentation.complete

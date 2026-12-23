@@ -946,6 +946,8 @@
     <string name="toast_member_removed">Miembro eliminado</string>
     <string name="toast_couldnt_remove_member">No se pudo eliminar al miembro. Inténtalo de nuevo.</string>
     <string name="toast_group_roster_changed">La membresía del grupo ha cambiado. Revisa el grupo e inténtalo de nuevo.</string>
+    <string name="toast_group_member_changes_busy">Espera a que termine un cambio en el grupo.</string>
+    <string name="toast_group_member_change_unconfirmed">Cambio sin confirmar. Actualiza la lista de miembros antes de volver a intentarlo.</string>
     <string name="toast_keep_one_admin">Mantener un administrador</string>
     <string name="toast_promote_before_removing_admin">Promocione a otro miembro antes de eliminar a este administrador.</string>
     <string name="toast_admin_added">Administrador agregado</string>

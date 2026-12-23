@@ -988,6 +988,8 @@
     <string name="toast_member_removed">Участник удален</string>
     <string name="toast_couldnt_remove_member">Не удалось удалить участника. Попробуйте снова.</string>
     <string name="toast_group_roster_changed">Состав группы изменился. Проверьте группу и попробуйте снова.</string>
+    <string name="toast_group_member_changes_busy">Дождитесь завершения изменения состава группы.</string>
+    <string name="toast_group_member_change_unconfirmed">Изменение не подтверждено. Обновите список участников перед повторной попыткой.</string>
     <string name="toast_keep_one_admin">Держите одного администратора</string>
     <string name="toast_promote_before_removing_admin">Повысьте уровень другого участника, прежде чем удалять этого администратора.</string>
     <string name="toast_admin_added">Администратор добавил</string>
