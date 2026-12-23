@@ -31,6 +31,7 @@ import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupMlsStateFfi
 import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
+import dev.ipf.marmotkit.GroupEncryptionStatusFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.PeerPqKeyAlertSourceFfi
@@ -513,6 +514,7 @@ private class WarningFixture(
                     disbanding = false,
                     disbandingBlockers = emptyList(),
                     disbandRequest = null,
+                    encryptionStatus = GroupEncryptionStatusFfi.UNAVAILABLE,
                 ),
         )
 }

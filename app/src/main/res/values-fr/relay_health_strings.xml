@@ -61,4 +61,21 @@
     <string name="relay_inbox_suggestion_detail">Les ajouter donne aux invitations un autre chemin pour vous joindre. Vos autres relais de réception restent.</string>
     <string name="relay_add_suggested">Ajouter %1$s</string>
     <string name="relay_add_both_whitenoise">Ajouter les deux relais White Noise</string>
+    <string name="relay_health_many_inbox_title">Nombreux relais de réception</string>
+    <string name="relay_health_many_inbox_detail">Votre liste de réception contient plus de relais que nécessaire. Quelques relais fiables consomment moins de batterie, et les personnes qui vous invitent peuvent en ignorer certains d’une longue liste.</string>
+    <string name="relay_health_many_title">Nombreux relais</string>
+    <string name="relay_health_many_detail">Vos listes de relais en contiennent plus que nécessaire. Moins de relais se connectent plus vite et consomment moins de batterie.</string>
+    <string name="relay_health_offline_title">Certains relais de réception sont hors ligne</string>
+    <string name="relay_health_offline_detail">Aucune réponse de %1$s depuis 12 heures ou plus, donc les invitations envoyées là-bas risquent de ne pas vous parvenir.</string>
+    <string name="relay_health_all_offline_detail">Aucun de vos relais de réception ne fonctionne. Aucune réponse de %1$s depuis 12 heures ou plus.</string>
+    <string name="relay_health_posting_offline_title">Certains relais « Où je publie » sont hors ligne</string>
+    <string name="relay_health_posting_offline_detail">Aucune réponse de %1$s, dans votre liste « Où je publie », depuis 12 heures ou plus.</string>
+    <string name="relay_health_posting_not_allowed_title">Certains relais « Où je publie » sont inutilisables</string>
+    <string name="relay_health_posting_not_allowed_detail">Cet appareil n’utilise pas %1$s de votre liste « Où je publie ». Les entrées inutilisables ralentissent la recherche de personnes.</string>
+    <string name="relay_health_size_limit_title">La limite de taille du relais est faible</string>
+    <string name="relay_health_size_limit_detail">%1$s peut refuser les événements volumineux, comme les modifications de groupe, à cause d’une limite de taille.</string>
+    <string name="relay_health_restricts_title">Certains relais de réception restreignent les expéditeurs</string>
+    <string name="relay_health_restricts_detail">%1$s peut exiger des expéditeurs une connexion, un paiement ou une approbation, ce qui peut empêcher des personnes de vous inviter.</string>
+    <string name="relay_health_pow_title">Le relais demande un travail supplémentaire</string>
+    <string name="relay_health_pow_detail">%1$s peut exiger un travail anti-spam supplémentaire pour chaque événement, ce qui ralentit ou bloque la publication depuis cet appareil.</string>
 </resources>

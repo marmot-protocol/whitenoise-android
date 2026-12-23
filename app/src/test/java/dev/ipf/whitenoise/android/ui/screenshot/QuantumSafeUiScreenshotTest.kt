@@ -17,6 +17,7 @@ import dev.ipf.marmotkit.AccountKeyPackageRelayEventFfi
 import dev.ipf.marmotkit.AppGroupMlsStateFfi
 import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.DeviceSecurityStatusFfi
+import dev.ipf.marmotkit.GroupEncryptionStatusFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.KeyPackageSlotStatusFfi
 import dev.ipf.whitenoise.android.ui.group.ChatEncryptionStatus
@@ -278,6 +279,7 @@ class QuantumSafeUiScreenshotTest : ShotsComposeTest() {
             disbandingBlockers = emptyList(),
             disbandRequest = null,
             convergenceParked = false,
+            encryptionStatus = GroupEncryptionStatusFfi.UNAVAILABLE,
         )
 
     /** Records every Chat Info status above the Developer tools panel of an upgraded chat. */

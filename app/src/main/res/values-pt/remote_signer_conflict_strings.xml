@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_signer_error_account_bound">Esta conta já está conectada a outro assinador neste dispositivo.</string>
+    <string name="remote_signer_error_client_key_in_use">Esta conexão já está em uso neste dispositivo. Comece de novo com um novo link do seu assinador.</string>
+</resources>

@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.ChatListViewFfi
+import dev.ipf.marmotkit.ChatNotificationModeFfi
 import dev.ipf.marmotkit.ChatNotificationSettingsFfi
 import dev.ipf.marmotkit.ChatPinStateFfi
 import dev.ipf.marmotkit.MarmotInterface
@@ -912,7 +913,7 @@ class ChatsControllerBatchActionsTest {
                                 commands += id to muted
                                 rows[id] = rows.getValue(id).copy(muted = muted)
                             }
-                            ChatNotificationSettingsFfi(ACCOUNT, ACCOUNT_ID, id, rows.getValue(id).muted, null, 1L)
+                            ChatNotificationSettingsFfi(ACCOUNT, ACCOUNT_ID, id, rows.getValue(id).muted, null, 1L, ChatNotificationModeFfi.ALL)
                         }
                         "setGroupArchived" -> {
                             val id = args!![1] as String

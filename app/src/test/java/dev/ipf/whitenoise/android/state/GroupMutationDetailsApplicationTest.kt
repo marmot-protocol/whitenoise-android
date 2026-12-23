@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.AppBlobEndpointFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
+import dev.ipf.marmotkit.GroupEncryptionStatusFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.core.GroupProjector
@@ -506,4 +507,5 @@ private fun testMlsState(
         disbanding = false,
         disbandingBlockers = emptyList(),
         disbandRequest = null,
+        encryptionStatus = GroupEncryptionStatusFfi.UNAVAILABLE,
     )

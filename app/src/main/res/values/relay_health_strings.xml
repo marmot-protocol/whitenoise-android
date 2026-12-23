@@ -61,4 +61,21 @@
     <string name="relay_inbox_suggestion_detail">Adding them gives invitations another way to reach you. Your other inbox relays stay.</string>
     <string name="relay_add_suggested">Add %1$s</string>
     <string name="relay_add_both_whitenoise">Add both White Noise relays</string>
+    <string name="relay_health_many_inbox_title">Many inbox relays</string>
+    <string name="relay_health_many_inbox_detail">Your inbox list has more relays than needed. A few reliable ones use less battery, and people inviting you may skip some of a long list.</string>
+    <string name="relay_health_many_title">Many relays</string>
+    <string name="relay_health_many_detail">Your relay lists name more relays than needed. Fewer relays connect faster and use less battery.</string>
+    <string name="relay_health_offline_title">Some inbox relays are offline</string>
+    <string name="relay_health_offline_detail">No answer from %1$s for 12 hours or more, so invitations sent there may not reach you.</string>
+    <string name="relay_health_all_offline_detail">None of your inbox relays works. No answer from %1$s for 12 hours or more.</string>
+    <string name="relay_health_posting_offline_title">Some “Where I post” relays are offline</string>
+    <string name="relay_health_posting_offline_detail">No answer from %1$s in your “Where I post” list for 12 hours or more.</string>
+    <string name="relay_health_posting_not_allowed_title">Some “Where I post” relays can’t be used</string>
+    <string name="relay_health_posting_not_allowed_detail">This device doesn’t use %1$s from your “Where I post” list. Entries that can’t be used slow down finding people.</string>
+    <string name="relay_health_size_limit_title">Relay size limit is small</string>
+    <string name="relay_health_size_limit_detail">%1$s can reject large events, such as group updates, because of a size limit.</string>
+    <string name="relay_health_restricts_title">Some inbox relays restrict senders</string>
+    <string name="relay_health_restricts_detail">%1$s can require sign-in, payment or approval from senders, which can stop people from inviting you.</string>
+    <string name="relay_health_pow_title">Relay asks for extra work</string>
+    <string name="relay_health_pow_detail">%1$s can demand extra spam-protection work for each event, which slows down or blocks publishing from this device.</string>
 </resources>

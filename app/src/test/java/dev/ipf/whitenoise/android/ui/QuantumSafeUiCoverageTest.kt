@@ -24,6 +24,7 @@ import dev.ipf.marmotkit.AccountKeyPackageRelayEventFfi
 import dev.ipf.marmotkit.AppGroupMlsStateFfi
 import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.DeviceSecurityStatusFfi
+import dev.ipf.marmotkit.GroupEncryptionStatusFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.KeyPackageSlotStatusFfi
 import dev.ipf.whitenoise.android.R
@@ -355,6 +356,7 @@ class QuantumSafeUiCoverageTest {
         disbandingBlockers = emptyList(),
         disbandRequest = null,
         convergenceParked = false,
+        encryptionStatus = GroupEncryptionStatusFfi.UNAVAILABLE,
     )
 
     @Test fun userFacingEnglishCopyUsesQuantumSafeNotPostQuantum() {

@@ -19,6 +19,7 @@ import androidx.compose.ui.res.stringResource
 import dev.ipf.marmotkit.AccountRelayHealthFfi
 import dev.ipf.marmotkit.AccountRelayWarningFfi
 import dev.ipf.marmotkit.RelayRepairActionFfi
+import dev.ipf.marmotkit.RelayRoleFfi
 import dev.ipf.marmotkit.RelayWarningKindFfi
 import dev.ipf.marmotkit.RelayWarningSeverityFfi
 import dev.ipf.whitenoise.android.R
@@ -34,7 +35,11 @@ private data class RelayWarningCopy(
     val namesRelays: Boolean,
 )
 
-/** The copy for each warning MDK raises about the inbox list. */
+/**
+ * The copy for each warning MDK raises about the account's relay lists. Tiered kinds share one copy for both
+ * severities, so it names the risk without MDK's thresholds.
+ */
+@Suppress("CyclomaticComplexMethod") // One branch per MDK warning kind keeps the mapping exhaustive.
 private fun RelayWarningKindFfi.copy(): RelayWarningCopy =
     when (this) {
         RelayWarningKindFfi.INBOX_LIST_EMPTY ->
@@ -47,6 +52,32 @@ private fun RelayWarningKindFfi.copy(): RelayWarningCopy =
             RelayWarningCopy(R.string.relay_health_failing_title, R.string.relay_health_failing_detail, true)
         RelayWarningKindFfi.SINGLE_INBOX_RELAY ->
             RelayWarningCopy(R.string.relay_health_single_title, R.string.relay_health_single_detail, true)
+        RelayWarningKindFfi.TOO_MANY_INBOX_RELAYS ->
+            RelayWarningCopy(R.string.relay_health_many_inbox_title, R.string.relay_health_many_inbox_detail, false)
+        RelayWarningKindFfi.TOO_MANY_RELAYS ->
+            RelayWarningCopy(R.string.relay_health_many_title, R.string.relay_health_many_detail, false)
+        RelayWarningKindFfi.INBOX_RELAY_UNREACHABLE ->
+            RelayWarningCopy(R.string.relay_health_offline_title, R.string.relay_health_offline_detail, true)
+        RelayWarningKindFfi.ALL_INBOX_RELAYS_UNREACHABLE ->
+            RelayWarningCopy(R.string.relay_health_unreachable_title, R.string.relay_health_all_offline_detail, true)
+        RelayWarningKindFfi.NIP65_RELAY_UNREACHABLE ->
+            RelayWarningCopy(
+                R.string.relay_health_posting_offline_title,
+                R.string.relay_health_posting_offline_detail,
+                true,
+            )
+        RelayWarningKindFfi.NIP65_RELAYS_NOT_ALLOWED ->
+            RelayWarningCopy(
+                R.string.relay_health_posting_not_allowed_title,
+                R.string.relay_health_posting_not_allowed_detail,
+                true,
+            )
+        RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL ->
+            RelayWarningCopy(R.string.relay_health_size_limit_title, R.string.relay_health_size_limit_detail, true)
+        RelayWarningKindFfi.INBOX_RELAY_RESTRICTS_SENDERS ->
+            RelayWarningCopy(R.string.relay_health_restricts_title, R.string.relay_health_restricts_detail, true)
+        RelayWarningKindFfi.RELAY_REQUIRES_HIGH_POW ->
+            RelayWarningCopy(R.string.relay_health_pow_title, R.string.relay_health_pow_detail, true)
     }
 
 /** The most severe confirmed warning, kept visible during a recheck that may end without a new event. */
@@ -122,7 +153,7 @@ internal fun LazyListScope.relayHealthSection(
         repairs.any { (offered, repair) ->
             offered.kind == RelayWarningKindFfi.SINGLE_INBOX_RELAY && repair == RelayRepairActionFfi.ADD_INBOX_RELAY
         }
-    val removals = repairs.filter { (_, repair) -> repair == RelayRepairActionFfi.REMOVE_INBOX_RELAY }.map { it.first }
+    val removals = view.health.inboxRemovals(repairs)
     item(key = RELAY_HEALTH_SECTION_TAG) { SettingsSection(stringResource(R.string.relay_health_delivery)) }
     view.health.warnings.forEach { warning ->
         val key = warning.tag()
@@ -157,13 +188,13 @@ internal fun LazyListScope.relayHealthSection(
     item(key = RELAY_HEALTH_ACTIONS_TAG) {
         SettingsGroup(modifier = Modifier.testTag(RELAY_HEALTH_ACTIONS_TAG)) {
             removals.forEach { warning ->
-                row("repair.${warning.kind.name}") { context ->
+                row("repair.${warning.tag()}") { context ->
                     SettingsAction(
                         context = context,
                         title = stringResource(R.string.relay_health_remove_inbox),
-                        onClick = { view.onRemoveInbox(warning.relays) },
+                        onClick = { view.onRemoveInbox(warning.inboxRelays(view.health)) },
                         modifier = Modifier.testTag("${warning.tag()}.repair"),
-                        subtitle = relayNames(warning.relays, view.health),
+                        subtitle = relayNames(warning.inboxRelays(view.health), view.health),
                         explanation = stringResource(R.string.explanation_relays_health_repair),
                         enabled = !busy && listsLoaded,
                         leading = { SettingsLeadingIcon(R.drawable.ic_remove) },
@@ -178,16 +209,56 @@ internal fun LazyListScope.relayHealthSection(
 internal const val RELAY_HEALTH_SECTION_TAG = "relay-health.section"
 internal const val RELAY_HEALTH_ACTIONS_TAG = "relay-health.actions"
 
-/** The test tag and list key of a warning. */
-private fun AccountRelayWarningFfi.tag(): String = "relay-warning.${kind.name}"
+/**
+ * The test tag and list key of a warning. MDK raises a tiered kind once per severity when its relays fall into both
+ * tiers, so those keys carry the severity and stay unique.
+ */
+private fun AccountRelayWarningFfi.tag(): String =
+    if (kind in TIERED_WARNING_KINDS) "relay-warning.${kind.name}.${severity.name}" else "relay-warning.${kind.name}"
+
+/** Warning kinds MDK can raise twice in one health snapshot, once for each severity tier. */
+private val TIERED_WARNING_KINDS =
+    setOf(RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL, RelayWarningKindFfi.RELAY_REQUIRES_HIGH_POW)
+
+/**
+ * The warnings whose offered repair removes inbox entries, kept only while at least one of their relays is in the
+ * inbox list.
+ */
+private fun AccountRelayHealthFfi.inboxRemovals(
+    repairs: List<Pair<AccountRelayWarningFfi, RelayRepairActionFfi>>,
+): List<AccountRelayWarningFfi> =
+    repairs
+        .filter { (warning, repair) ->
+            repair == RelayRepairActionFfi.REMOVE_INBOX_RELAY && warning.inboxRelays(this).isNotEmpty()
+        }.map { it.first }
+
+/**
+ * The warning's relays that the inbox removal may take out. Size and proof-of-work warnings also name relays that are
+ * only in Where I post, which an inbox edit cannot remove; a relay without a health row stays, as before.
+ */
+private fun AccountRelayWarningFfi.inboxRelays(health: AccountRelayHealthFfi): List<String> =
+    relays.filter { url -> health.rowFor(url)?.let { RelayRoleFfi.INBOX in it.roles } ?: true }
 
 /**
  * Whether the warning rests on what an earlier inbox check found about its relays, so a running check may change it.
- * An empty list, a relay this device refuses, and relays no check has answered for yet do not.
+ * An empty list, a relay this device refuses, list sizes, what relays advertise, and relays no check has answered for
+ * yet do not.
  */
 private fun AccountRelayWarningFfi.restsOnCheck(health: AccountRelayHealthFfi): Boolean =
-    kind !in setOf(RelayWarningKindFfi.INBOX_LIST_EMPTY, RelayWarningKindFfi.INBOX_RELAYS_NOT_ALLOWED) &&
-        relays.any { health.rowFor(it)?.checkedAtUnix != null }
+    kind !in CHECK_INDEPENDENT_WARNING_KINDS && relays.any { health.rowFor(it)?.checkedAtUnix != null }
+
+/** Warning kinds MDK derives from the lists, the policy or relay capabilities, never from an inbox check. */
+private val CHECK_INDEPENDENT_WARNING_KINDS =
+    setOf(
+        RelayWarningKindFfi.INBOX_LIST_EMPTY,
+        RelayWarningKindFfi.INBOX_RELAYS_NOT_ALLOWED,
+        RelayWarningKindFfi.NIP65_RELAYS_NOT_ALLOWED,
+        RelayWarningKindFfi.TOO_MANY_INBOX_RELAYS,
+        RelayWarningKindFfi.TOO_MANY_RELAYS,
+        RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL,
+        RelayWarningKindFfi.INBOX_RELAY_RESTRICTS_SENDERS,
+        RelayWarningKindFfi.RELAY_REQUIRES_HIGH_POW,
+    )
 
 /** Error for critical, warning for warning, information for a notice. */
 @DrawableRes

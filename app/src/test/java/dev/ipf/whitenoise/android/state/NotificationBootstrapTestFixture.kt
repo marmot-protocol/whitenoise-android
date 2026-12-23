@@ -23,6 +23,7 @@ import dev.ipf.marmotkit.AvatarBytesFfi
 import dev.ipf.marmotkit.CachedIdentityProjectionFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatListViewFfi
+import dev.ipf.marmotkit.ChatNotificationModeFfi
 import dev.ipf.marmotkit.ChatNotificationSettingsFfi
 import dev.ipf.marmotkit.ChatsSubscription
 import dev.ipf.marmotkit.DiagnosticsExporterStatusFfi
@@ -369,7 +370,7 @@ internal class NotificationBootstrapTestFixture(
                 "subscribeEvents" -> openRuntimeEventSubscription()
                 "chatNotificationSettings" ->
                     onChatNotificationSettings?.invoke(arguments.str(0), arguments.str(1))
-                        ?: ChatNotificationSettingsFfi(arguments.str(0), "account-a", arguments.str(1), false, null, 0L)
+                        ?: ChatNotificationSettingsFfi(arguments.str(0), "account-a", arguments.str(1), false, null, 0L, ChatNotificationModeFfi.ALL)
                 "setChatMuted" ->
                     onSetChatMuted?.invoke(arguments.str(0), arguments.str(1), arguments!![2] as Long?)
                         ?: unsupportedMarmot(method.name)

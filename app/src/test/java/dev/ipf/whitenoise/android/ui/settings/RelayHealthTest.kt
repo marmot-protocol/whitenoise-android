@@ -4,11 +4,13 @@ import dev.ipf.marmotkit.AccountRelayHealthFfi
 import dev.ipf.marmotkit.AccountRelayWarningFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.RelayCapabilitiesSummaryFfi
 import dev.ipf.marmotkit.RelayHealthFaultFfi
 import dev.ipf.marmotkit.RelayHealthRowFfi
 import dev.ipf.marmotkit.RelayHealthStateFfi
 import dev.ipf.marmotkit.RelayListPresenceFfi
 import dev.ipf.marmotkit.RelayLivenessFfi
+import dev.ipf.marmotkit.RelayNip11StatusFfi
 import dev.ipf.marmotkit.RelayRepairActionFfi
 import dev.ipf.marmotkit.RelayRoleFfi
 import dev.ipf.marmotkit.RelayStatusFfi
@@ -41,6 +43,17 @@ class RelayHealthTest {
             R.string.relay_health_unreachable_title,
             health(warnings = listOf(failing, critical)).inboxWarningTitleRes(),
         )
+    }
+
+    /** MarmotKit 0.25.0's warnings title the hub; every inbox relay offline reads as unreachable. */
+    @Test fun newWarningKindsTitleTheHub() {
+        val offline = warning(RelayWarningKindFfi.ALL_INBOX_RELAYS_UNREACHABLE, RelayWarningSeverityFfi.CRITICAL)
+        val pow = warning(RelayWarningKindFfi.RELAY_REQUIRES_HIGH_POW)
+        val many = warning(RelayWarningKindFfi.TOO_MANY_RELAYS, RelayWarningSeverityFfi.NOTICE)
+        val critical = health(warnings = listOf(pow, offline))
+        assertEquals(R.string.relay_health_unreachable_title, critical.inboxWarningTitleRes())
+        assertEquals(R.string.relay_health_pow_title, health(warnings = listOf(many, pow)).inboxWarningTitleRes())
+        assertNull(health(warnings = listOf(many)).inboxWarningTitleRes())
     }
 
     /** An in-progress check can finish without a health change event, so the prior verdict stays visible. */
@@ -339,6 +352,26 @@ internal fun healthRow(
         liveness = liveness,
         checkedAtUnix = checkedAtUnix,
         checking = checking,
+        lastHealthyUnix = null,
+        unhealthySinceUnix = null,
+        consecutiveFailures = 0u,
+        capabilities = UNKNOWN_CAPABILITIES,
+    )
+
+/** No NIP-11 document fetched yet, so MDK knows no limit or restriction for the relay. */
+private val UNKNOWN_CAPABILITIES =
+    RelayCapabilitiesSummaryFfi(
+        nip11Status = RelayNip11StatusFfi.UNKNOWN,
+        effectiveMaxEventBytes = null,
+        maxContentLength = null,
+        minPowDifficulty = null,
+        authRequired = false,
+        paymentRequired = false,
+        restrictedWrites = false,
+        supportsNegentropy = false,
+        name = null,
+        software = null,
+        version = null,
     )
 
 /** One inbox warning with the given repairs. */
@@ -347,7 +380,18 @@ internal fun warning(
     severity: RelayWarningSeverityFfi = RelayWarningSeverityFfi.WARNING,
     relays: List<String> = emptyList(),
     actions: List<RelayRepairActionFfi> = emptyList(),
-): AccountRelayWarningFfi = AccountRelayWarningFfi(kind = kind, severity = severity, relays = relays, actions = actions)
+): AccountRelayWarningFfi =
+    AccountRelayWarningFfi(
+        kind = kind,
+        severity = severity,
+        relays = relays,
+        actions = actions,
+        observedValue = null,
+        recommendedValue = null,
+        dismissed = false,
+        affectedRelaysFingerprint = "${kind.name}:${relays.joinToString(",")}",
+        dismissedUntilUnix = null,
+    )
 
 /** MDK's relay health for a published inbox list. */
 internal fun health(
@@ -360,6 +404,7 @@ internal fun health(
         warnings = warnings,
         highestSeverity = warnings.firstOrNull()?.severity,
         fallsBackToDefaults = false,
+        activeHighestSeverity = warnings.firstOrNull()?.severity,
     )
 
 /** One relay's liveness entry, as a snapshot from MDK's liveness stream carries it. */

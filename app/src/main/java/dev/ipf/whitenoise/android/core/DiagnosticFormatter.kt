@@ -241,6 +241,8 @@ object DiagnosticFormatter {
                 marmotError is MarmotKitException.InvalidKeyPackageEvent ||
                 marmotError is MarmotKitException.InvalidEditTarget ||
                 marmotError is MarmotKitException.InvalidPublicEventReferences ||
+                marmotError is MarmotKitException.RelayWarningNotDismissible ||
+                marmotError is MarmotKitException.StaleRelayRepairProposal ||
                 marmotError is MarmotKitException.EmptyPassphrase -> "INVALID_INPUT"
             marmotError is MarmotKitException.UnknownAccount ||
                 marmotError is MarmotKitException.UnknownGroup ||

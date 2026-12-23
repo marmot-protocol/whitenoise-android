@@ -9,6 +9,7 @@ import dev.ipf.marmotkit.AccountAttachmentQueryFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatListViewQueryFfi
+import dev.ipf.marmotkit.ChatNotificationModeFfi
 import dev.ipf.marmotkit.ChatNotificationSettingsFfi
 import dev.ipf.marmotkit.ChatPinStateFfi
 import dev.ipf.marmotkit.MarmotInterface
@@ -216,6 +217,7 @@ internal class OffWindowActionFixture(
             muted = row.get().muted,
             mutedUntilMs = null,
             updatedAtMs = 1L,
+            mode = ChatNotificationModeFfi.ALL,
         )
     }
 

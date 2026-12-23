@@ -61,4 +61,21 @@
     <string name="relay_inbox_suggestion_detail">Niiden lisääminen antaa kutsuille toisen reitin perille. Muut saapuvien viestien releesi säilyvät.</string>
     <string name="relay_add_suggested">Lisää %1$s</string>
     <string name="relay_add_both_whitenoise">Lisää molemmat White Noise -releet</string>
+    <string name="relay_health_many_inbox_title">Paljon saapuvien viestien releitä</string>
+    <string name="relay_health_many_inbox_detail">Saapuvien viestien luettelossasi on enemmän releitä kuin tarvitaan. Muutama luotettava kuluttaa vähemmän akkua, ja kutsujat voivat ohittaa osan pitkästä luettelosta.</string>
+    <string name="relay_health_many_title">Paljon releitä</string>
+    <string name="relay_health_many_detail">Releluetteloissasi on enemmän releitä kuin tarvitaan. Harvempi rele yhdistää nopeammin ja kuluttaa vähemmän akkua.</string>
+    <string name="relay_health_offline_title">Osa saapuvien viestien releistä on poissa linjoilta</string>
+    <string name="relay_health_offline_detail">%1$s ei ole vastannut 12 tuntiin tai pidempään, joten sinne lähetetyt kutsut eivät ehkä tavoita sinua.</string>
+    <string name="relay_health_all_offline_detail">Mikään saapuvien viestien releistäsi ei toimi. %1$s ei ole vastannut 12 tuntiin tai pidempään.</string>
+    <string name="relay_health_posting_offline_title">Osa ”Missä julkaisen” -releistä on poissa linjoilta</string>
+    <string name="relay_health_posting_offline_detail">%1$s ”Missä julkaisen” -luettelostasi ei ole vastannut 12 tuntiin tai pidempään.</string>
+    <string name="relay_health_posting_not_allowed_title">Osaa ”Missä julkaisen” -releistä ei voi käyttää</string>
+    <string name="relay_health_posting_not_allowed_detail">Tämä laite ei käytä kohdetta %1$s ”Missä julkaisen” -luettelostasi. Käyttökelvottomat merkinnät hidastavat ihmisten löytämistä.</string>
+    <string name="relay_health_size_limit_title">Releen kokoraja on pieni</string>
+    <string name="relay_health_size_limit_detail">%1$s voi hylätä suuria tapahtumia, kuten ryhmämuutoksia, kokorajan vuoksi.</string>
+    <string name="relay_health_restricts_title">Osa saapuvien viestien releistä rajoittaa lähettäjiä</string>
+    <string name="relay_health_restricts_detail">%1$s voi vaatia lähettäjiltä kirjautumista, maksua tai hyväksyntää, mikä voi estää muita kutsumasta sinua.</string>
+    <string name="relay_health_pow_title">Rele vaatii lisätyötä</string>
+    <string name="relay_health_pow_detail">%1$s voi vaatia jokaiselta tapahtumalta ylimääräistä roskapostisuojaustyötä, mikä hidastaa tai estää julkaisemisen tältä laitteelta.</string>
 </resources>

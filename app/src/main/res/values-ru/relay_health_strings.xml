@@ -61,4 +61,21 @@
     <string name="relay_inbox_suggestion_detail">Так приглашения получат ещё один путь к вам. Другие реле входящих останутся.</string>
     <string name="relay_add_suggested">Добавить %1$s</string>
     <string name="relay_add_both_whitenoise">Добавить оба реле White Noise</string>
+    <string name="relay_health_many_inbox_title">Много реле входящих</string>
+    <string name="relay_health_many_inbox_detail">В вашем списке входящих больше реле, чем нужно. Несколько надёжных расходуют меньше заряда, а приглашающие могут пропустить часть длинного списка.</string>
+    <string name="relay_health_many_title">Много реле</string>
+    <string name="relay_health_many_detail">В ваших списках реле больше, чем нужно. Меньшее число реле подключается быстрее и расходует меньше заряда.</string>
+    <string name="relay_health_offline_title">Некоторые реле входящих недоступны</string>
+    <string name="relay_health_offline_detail">%1$s не отвечает 12 часов или дольше, поэтому отправленные туда приглашения могут до вас не дойти.</string>
+    <string name="relay_health_all_offline_detail">Ни одно из ваших реле входящих не работает. %1$s не отвечает 12 часов или дольше.</string>
+    <string name="relay_health_posting_offline_title">Некоторые реле из «Куда я публикую» недоступны</string>
+    <string name="relay_health_posting_offline_detail">%1$s из вашего списка «Куда я публикую» не отвечает 12 часов или дольше.</string>
+    <string name="relay_health_posting_not_allowed_title">Некоторые реле из «Куда я публикую» нельзя использовать</string>
+    <string name="relay_health_posting_not_allowed_detail">Это устройство не использует %1$s из вашего списка «Куда я публикую». Непригодные записи замедляют поиск людей.</string>
+    <string name="relay_health_size_limit_title">У реле маленький лимит размера</string>
+    <string name="relay_health_size_limit_detail">%1$s может отклонять большие события, например изменения группы, из-за лимита размера.</string>
+    <string name="relay_health_restricts_title">Некоторые реле входящих ограничивают отправителей</string>
+    <string name="relay_health_restricts_detail">%1$s может требовать от отправителей входа, оплаты или одобрения, из-за чего вас могут не суметь пригласить.</string>
+    <string name="relay_health_pow_title">Реле требует дополнительной работы</string>
+    <string name="relay_health_pow_detail">%1$s может требовать дополнительную антиспам-работу для каждого события, что замедляет или блокирует публикацию с этого устройства.</string>
 </resources>

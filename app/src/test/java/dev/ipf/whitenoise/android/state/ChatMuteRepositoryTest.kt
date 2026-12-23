@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.ChatNotificationModeFfi
 import dev.ipf.marmotkit.ChatNotificationSettingsFfi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -99,4 +100,5 @@ private fun settings(
     muted = muted,
     mutedUntilMs = mutedUntilMs,
     updatedAtMs = 1,
+    mode = ChatNotificationModeFfi.ALL,
 )

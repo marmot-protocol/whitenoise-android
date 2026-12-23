@@ -19,6 +19,7 @@ import dev.ipf.marmotkit.AttachmentHistoryCursor
 import dev.ipf.marmotkit.AttachmentHistoryVersion
 import dev.ipf.marmotkit.AttachmentPageReadFfi
 import dev.ipf.marmotkit.BackupHistoryAvailabilityFfi
+import dev.ipf.marmotkit.ChatNotificationModeFfi
 import dev.ipf.marmotkit.ChatNotificationSettingsFfi
 import dev.ipf.marmotkit.EventsSubscription
 import dev.ipf.marmotkit.GroupLeaveFailureFfi
@@ -442,7 +443,7 @@ private fun overviewRuntime(
             override fun chatNotificationSettings(
                 accountRef: String,
                 groupIdHex: String,
-            ): ChatNotificationSettingsFfi = ChatNotificationSettingsFfi(accountRef, self, groupIdHex, false, null, 0L)
+            ): ChatNotificationSettingsFfi = ChatNotificationSettingsFfi(accountRef, self, groupIdHex, false, null, 0L, ChatNotificationModeFfi.ALL)
 
             /** Keeps the mounted observer open until its scope closes. */
             override fun subscribeEvents(): EventsSubscription = nativeHandleStub(IdleOverviewEvents::class.java)

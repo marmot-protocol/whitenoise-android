@@ -13,6 +13,7 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.marmotkit.AttachmentEntryFfi
 import dev.ipf.marmotkit.AttachmentRoleFfi
+import dev.ipf.marmotkit.ChatNotificationModeFfi
 import dev.ipf.marmotkit.ChatNotificationSettingsFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
@@ -813,7 +814,7 @@ class IncomingAttachmentAutoDownloadTest {
             onChatNotificationSettings = { accountRef, groupIdHex ->
                 onMuteRead()
                 check(!failSuppressionReads()) { "fixture mute read failed" }
-                ChatNotificationSettingsFfi(accountRef, accountRef, groupIdHex, muted, null, 0L)
+                ChatNotificationSettingsFfi(accountRef, accountRef, groupIdHex, muted, null, 0L, ChatNotificationModeFfi.ALL)
             },
             onNotificationSettings = {
                 check(!failNotificationSettingsReads()) { "fixture notification settings read failed" }

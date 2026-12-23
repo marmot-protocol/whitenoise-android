@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.ChatNotificationModeFfi
 import dev.ipf.marmotkit.ChatNotificationSettingsFfi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -87,5 +88,6 @@ private class AdmissionMuteGateway : ChatMuteGateway {
             muted = muted,
             mutedUntilMs = null,
             updatedAtMs = 1L,
+            mode = ChatNotificationModeFfi.ALL,
         )
 }

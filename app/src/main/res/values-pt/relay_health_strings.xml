@@ -61,4 +61,21 @@
     <string name="relay_inbox_suggestion_detail">Adicioná-los dá aos convites outro caminho até você. Seus outros relays de entrada continuam.</string>
     <string name="relay_add_suggested">Adicionar %1$s</string>
     <string name="relay_add_both_whitenoise">Adicionar os dois relays do White Noise</string>
+    <string name="relay_health_many_inbox_title">Muitos relays de entrada</string>
+    <string name="relay_health_many_inbox_detail">Sua lista de entrada tem mais relays do que o necessário. Poucos relays confiáveis gastam menos bateria, e quem convida você pode pular alguns de uma lista longa.</string>
+    <string name="relay_health_many_title">Muitos relays</string>
+    <string name="relay_health_many_detail">Suas listas de relays têm mais relays do que o necessário. Menos relays conectam mais rápido e gastam menos bateria.</string>
+    <string name="relay_health_offline_title">Alguns relays de entrada estão offline</string>
+    <string name="relay_health_offline_detail">Sem resposta de %1$s há 12 horas ou mais, então convites enviados para lá podem não chegar até você.</string>
+    <string name="relay_health_all_offline_detail">Nenhum dos seus relays de entrada funciona. Sem resposta de %1$s há 12 horas ou mais.</string>
+    <string name="relay_health_posting_offline_title">Alguns relays de “Onde publico” estão offline</string>
+    <string name="relay_health_posting_offline_detail">Sem resposta de %1$s, da sua lista “Onde publico”, há 12 horas ou mais.</string>
+    <string name="relay_health_posting_not_allowed_title">Alguns relays de “Onde publico” não podem ser usados</string>
+    <string name="relay_health_posting_not_allowed_detail">Este dispositivo não usa %1$s da sua lista “Onde publico”. Entradas inutilizáveis deixam mais lenta a busca por pessoas.</string>
+    <string name="relay_health_size_limit_title">O limite de tamanho do relay é pequeno</string>
+    <string name="relay_health_size_limit_detail">%1$s pode recusar eventos grandes, como mudanças no grupo, por causa de um limite de tamanho.</string>
+    <string name="relay_health_restricts_title">Alguns relays de entrada restringem remetentes</string>
+    <string name="relay_health_restricts_detail">%1$s pode exigir login, pagamento ou aprovação dos remetentes, o que pode impedir que pessoas convidem você.</string>
+    <string name="relay_health_pow_title">O relay pede trabalho extra</string>
+    <string name="relay_health_pow_detail">%1$s pode exigir trabalho antispam extra para cada evento, o que deixa lenta ou bloqueia a publicação a partir deste dispositivo.</string>
 </resources>
