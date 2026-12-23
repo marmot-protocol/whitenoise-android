@@ -580,6 +580,7 @@ class AtomicAdminInviteTest {
         const val NPUB_A = "npub1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1111"
         const val NPUB_B = "npub1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb2222"
 
+        /** A group snapshot whose member [ids] include the given [admins]. */
         fun snapshot(
             ids: List<String>,
             admins: List<String>,

@@ -491,6 +491,7 @@ class GroupMutationDetailsApplicationTest {
         )
 }
 
+/** A stable, current-profile MLS state for [groupIdHex] with [memberCount] members. */
 private fun testMlsState(
     groupIdHex: String = "",
     memberCount: UInt = 0u,

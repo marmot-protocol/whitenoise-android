@@ -20,6 +20,7 @@ internal fun groupConversationSnapshotFixture(
     return GroupConversationSnapshotFfi(details(group, admin), management(admin))
 }
 
+/** Details for [group] with this account as its only member, an admin when [admin]. */
 private fun details(
     group: AppGroupRecordFfi,
     admin: Boolean,

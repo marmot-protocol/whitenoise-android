@@ -913,7 +913,15 @@ class ChatsControllerBatchActionsTest {
                                 commands += id to muted
                                 rows[id] = rows.getValue(id).copy(muted = muted)
                             }
-                            ChatNotificationSettingsFfi(ACCOUNT, ACCOUNT_ID, id, rows.getValue(id).muted, null, 1L, ChatNotificationModeFfi.ALL)
+                            ChatNotificationSettingsFfi(
+                                ACCOUNT,
+                                ACCOUNT_ID,
+                                id,
+                                rows.getValue(id).muted,
+                                null,
+                                1L,
+                                ChatNotificationModeFfi.ALL,
+                            )
                         }
                         "setGroupArchived" -> {
                             val id = args!![1] as String

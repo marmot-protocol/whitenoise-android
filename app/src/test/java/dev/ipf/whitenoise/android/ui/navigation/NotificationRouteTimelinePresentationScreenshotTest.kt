@@ -880,6 +880,7 @@ abstract class NotificationRouteTimelinePresentationFixture {
         )
     }
 
+    /** The timeline test group's details with no members and a stable MLS state. */
     private fun groupDetails() =
         GroupDetailsFfi(
             group = conversationTimelineTestGroup(),

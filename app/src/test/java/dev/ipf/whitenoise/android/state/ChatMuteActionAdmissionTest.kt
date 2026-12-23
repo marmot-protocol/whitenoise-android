@@ -80,6 +80,7 @@ private class AdmissionMuteGateway : ChatMuteGateway {
         return current
     }
 
+    /** MDK's notification settings for the test chat, muted or not, notifying for every message otherwise. */
     private fun settings(muted: Boolean) =
         ChatNotificationSettingsFfi(
             accountRef = "account",

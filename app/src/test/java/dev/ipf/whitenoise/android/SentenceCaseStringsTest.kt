@@ -111,6 +111,8 @@ class SentenceCaseStringsTest {
                 "notification_tone_pulse",
                 "photo_editor_original_edited",
                 "pinned_shortcut_failed",
+                "relay_health_posting_not_allowed_title",
+                "relay_health_posting_offline_title",
                 "settings_open_share_connect_for",
                 "smart_folder_unread_hint",
                 "speech_choose_engine",

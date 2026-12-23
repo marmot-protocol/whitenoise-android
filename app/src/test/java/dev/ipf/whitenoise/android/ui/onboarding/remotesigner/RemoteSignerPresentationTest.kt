@@ -64,7 +64,7 @@ class RemoteSignerPresentationTest {
         assertEquals(RemoteSignerFailure.SignInFailed, remoteSignerFailureFor(IllegalStateException()))
     }
 
-    /** MDK's local pairing conflicts are not a busy or unreachable signer, and retrying the same session cannot help. */
+    /** MDK's local pairing conflicts are neither busy nor unreachable, and retrying the same session cannot help. */
     @Test fun localPairingConflictsAskToStartOver() {
         val bound = remoteSignerFailureFor(MarmotKitException.Nip46(Nip46ErrorFfi.AccountBound()))
         assertEquals(RemoteSignerFailure.AlreadyPaired, bound)

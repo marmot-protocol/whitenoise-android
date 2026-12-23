@@ -36,6 +36,7 @@ internal fun remoteSignerFailureFor(error: Throwable): RemoteSignerFailure? =
         else -> RemoteSignerFailure.SignInFailed
     }
 
+/** Maps one NIP-46 reason to what the user sees; null for a cancellation the user chose. */
 private fun nip46Failure(reason: Nip46ErrorFfi): RemoteSignerFailure? =
     when (reason) {
         is Nip46ErrorFfi.Cancelled -> null

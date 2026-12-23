@@ -90,6 +90,7 @@ private class FakeChatMuteGateway : ChatMuteGateway {
     }
 }
 
+/** MDK's notification settings for the test chat with the given mute and expiry. */
 private fun settings(
     muted: Boolean,
     mutedUntilMs: Long? = null,

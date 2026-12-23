@@ -198,6 +198,7 @@ internal class OffWindowActionFixture(
         return ChatPinStateFfi(if (pinned) listOf(ACTION_TARGET) else emptyList())
     }
 
+    /** Answers the target chat's notification-settings read and applies a mute or unmute to its row. */
     private fun muteCommand(
         name: String,
         args: Array<out Any?>?,

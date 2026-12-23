@@ -115,6 +115,7 @@ class ChatEncryptionStatusTest {
         assertNull(resolveChatEncryptionStatus(group(unrecoverable = true), isSelfMember = true, mlsState = reinitMls))
     }
 
+    /** A stable two-member legacy-profile MLS state that requires [components]. */
     private fun mlsState(components: List<UShort>) =
         AppGroupMlsStateFfi(
             groupIdHex = "11".repeat(32),

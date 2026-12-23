@@ -814,7 +814,15 @@ class IncomingAttachmentAutoDownloadTest {
             onChatNotificationSettings = { accountRef, groupIdHex ->
                 onMuteRead()
                 check(!failSuppressionReads()) { "fixture mute read failed" }
-                ChatNotificationSettingsFfi(accountRef, accountRef, groupIdHex, muted, null, 0L, ChatNotificationModeFfi.ALL)
+                ChatNotificationSettingsFfi(
+                    accountRef,
+                    accountRef,
+                    groupIdHex,
+                    muted,
+                    null,
+                    0L,
+                    ChatNotificationModeFfi.ALL,
+                )
             },
             onNotificationSettings = {
                 check(!failNotificationSettingsReads()) { "fixture notification settings read failed" }

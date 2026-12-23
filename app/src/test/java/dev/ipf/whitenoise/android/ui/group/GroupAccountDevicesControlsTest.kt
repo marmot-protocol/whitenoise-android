@@ -443,7 +443,15 @@ private fun overviewRuntime(
             override fun chatNotificationSettings(
                 accountRef: String,
                 groupIdHex: String,
-            ): ChatNotificationSettingsFfi = ChatNotificationSettingsFfi(accountRef, self, groupIdHex, false, null, 0L, ChatNotificationModeFfi.ALL)
+            ): ChatNotificationSettingsFfi = ChatNotificationSettingsFfi(
+                accountRef,
+                self,
+                groupIdHex,
+                false,
+                null,
+                0L,
+                ChatNotificationModeFfi.ALL,
+            )
 
             /** Keeps the mounted observer open until its scope closes. */
             override fun subscribeEvents(): EventsSubscription = nativeHandleStub(IdleOverviewEvents::class.java)

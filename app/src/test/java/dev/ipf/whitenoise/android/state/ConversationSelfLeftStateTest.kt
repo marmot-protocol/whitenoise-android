@@ -141,6 +141,7 @@ class ConversationSelfLeftStateTest {
         )
 }
 
+/** A stable, current-profile MLS state for [groupIdHex] with no encryption status from MDK. */
 private fun testMlsState(groupIdHex: String = ""): dev.ipf.marmotkit.AppGroupMlsStateFfi =
     dev.ipf.marmotkit.AppGroupMlsStateFfi(
         groupIdHex = groupIdHex,
