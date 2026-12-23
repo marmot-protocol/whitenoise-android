@@ -238,6 +238,8 @@ class MediaLibraryLinkOpenCoverageTest {
                 composeRule.onAllNodesWithText("Shared in chat").fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.onNodeWithText("Shared in chat").performClick()
+            // Polling the latch alone doesn't deliver the state change to composition.
+            composeRule.waitForIdle()
             composeRule.waitUntil(5_000) { pages.fullReadStarted.count == 0L }
             composeRule.onNodeWithText("new.example").assertIsDisplayed()
             val loading = "Loading shared content…"
@@ -293,6 +295,8 @@ class MediaLibraryLinkOpenCoverageTest {
             assertFalse("Attachment tabs started the full scan", startedOnAttachmentTab)
 
             composeRule.runOnIdle { attachmentCategories = emptySet() }
+            // Polling the latch alone doesn't deliver the state change to composition.
+            composeRule.waitForIdle()
             composeRule.waitUntil(5_000) { pages.fullReadStarted.count == 0L }
             composeRule.onNodeWithText("new.example").assertIsDisplayed()
             pages.releaseFullRead.countDown()
