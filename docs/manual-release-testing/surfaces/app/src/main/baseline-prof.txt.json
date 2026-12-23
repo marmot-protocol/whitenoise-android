@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/baseline-prof.txt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "source": "app/src/main/baseline-prof.txt",
+        "surface": "Hand-written Baseline Profile rules that compile the chat screen's packages at install time by name, so chat open stays compiled when function parameters change. The build merges them with the generated profile.",
+        "anchor": "HPLdev/ipf/whitenoise/android/ui/conversation/*;->**(**)**",
+        "test_ids": [
+          "INT-010"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -20,16 +20,26 @@ internal class ConversationDictationCompletionDispatchOwner(
         private set
     private var sendJob: Job? = null
     private var dispatchClaim: ConversationDictationDispatchClaim? = null
-    private var sendBlockedNotifiedSession: Long? = null
+    private var blockedNoticeAttemptedSession: Long? = null
+    private var blockedNoticePublishedSession: Long? = null
 
+    /** Clears the publication outcome before a new Send. */
     fun resetBlockedNotice() {
-        sendBlockedNotifiedSession = null
+        blockedNoticeAttemptedSession = null
+        blockedNoticePublishedSession = null
     }
 
-    fun shouldNotifyBlocked(sessionId: Long): Boolean {
-        if (sendBlockedNotifiedSession == sessionId) return false
-        sendBlockedNotifiedSession = sessionId
-        return true
+    /** Publishes once for the current Send gesture and reports whether the top notice owns its announcement. */
+    fun publishBlockedNoticeOnce(
+        sessionId: Long,
+        publish: () -> Unit,
+    ): Boolean {
+        if (blockedNoticeAttemptedSession != sessionId) {
+            blockedNoticeAttemptedSession = sessionId
+            blockedNoticePublishedSession = null
+            if (runCatching(publish).isSuccess) blockedNoticePublishedSession = sessionId
+        }
+        return blockedNoticePublishedSession == sessionId
     }
 
     fun finishDispatch() {
@@ -81,10 +91,11 @@ internal class ConversationDictationCompletionDispatchOwner(
         sendJob = null
     }
 
+    /** Releases the dispatch claim and notice ownership when the controller resets. */
     fun reset() {
         cancelBeforeTransport()
         dispatchedSessionId = null
-        sendBlockedNotifiedSession = null
+        resetBlockedNotice()
     }
 
     /** One immutable dispatch claim owns admission, pre-transport rollback and terminal outcome. */

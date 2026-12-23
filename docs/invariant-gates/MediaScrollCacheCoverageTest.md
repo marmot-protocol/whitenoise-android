@@ -1,0 +1,11 @@
+# MediaScrollCacheCoverageTest
+
+[Test](../../app/src/test/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaScrollCacheCoverageTest.kt)
+
+## Invariant
+
+Voice duration probing keys by stable attachment identity (`accountRef`, playback key, ciphertext hash) and passes `AutomaticAvDomain.received(...)` on cold received probes; `MediaVoiceBubble` seeds duration synchronously, defers eager scroll-in decryption when local bytes and duration are present, and invalidates cached duration on corrupt or missing cache; and video poster state caches and seeds `durationMs` on `MediaThumbnail` while deferring eager scroll-in video decryption across both `MediaVideoBubble` and `MediaVideoGridTile`.
+
+## Owning primitive or boundary
+
+`audio/VoiceDurationCache.kt`, `audio/VoicePlaybackController.kt`, `media/MediaThumbnail.kt`, `ui/conversation/media/EphemeralPlaybackLifecycle.kt`, `ui/conversation/media/EphemeralVideoLifecycle.kt`, `ui/conversation/media/MediaVoice.kt`, `ui/conversation/media/MediaVideo.kt`, `ui/conversation/media/MediaVideoGridTile.kt`, `ui/conversation/media/ReceivedVideoPoster.kt`

@@ -116,7 +116,13 @@
     <string name="device_detail_remove_detail">Remove este dispositivo dos seus dispositivos vinculados e de todas as conversas. A conta é desconectada nele.</string>
     <string name="device_detail_remove_confirm">Remover %1$s? O dispositivo será desvinculado e sairá da conta. Seus outros dispositivos vão removê-lo das conversas quando possível.</string>
     <string name="device_action_busy">Seus dispositivos ainda estão aplicando uma alteração anterior. Tente de novo em instantes.</string>
-    <string name="device_action_link_pending">Este dispositivo ainda está sendo vinculado. Aguarde a vinculação terminar e depois remova-o.</string>
+    <string name="device_action_link_pending">Ainda não é possível remover o dispositivo</string>
+    <string name="device_link_pending_approver_here">Mantenha o White Noise aberto e fique online. Este dispositivo aprovou a vinculação.</string>
+    <string name="device_link_pending_approver_named">Abra o White Noise e fique online em %1$s, que aprovou a vinculação.</string>
+    <string name="device_link_pending_approver_unknown">Não se sabe qual dispositivo aprovou a vinculação. Quando ela terminar, remova o dispositivo pendente.</string>
+    <string name="device_link_pending_cleanup_window">Vinculações incompletas podem ser descartadas cerca de uma hora após o início.</string>
+    <string name="device_link_pending_next_step">Quando a vinculação terminar, remova o dispositivo que está sendo vinculado. Se ela for descartada, vincule o dispositivo de novo.</string>
+    <string name="device_repair_busy">Seus dispositivos ainda estão aplicando uma alteração anterior. Tente de novo mais tarde.</string>
     <string name="device_action_failed">Não foi possível alterar este dispositivo</string>
     <string name="devices_closed_chats">Conversas não compartilhadas com dispositivos vinculados: %1$d</string>
     <string name="devices_closed_chats_detail">Estas conversas ainda não aceitam outro dispositivo desta conta. Um administrador pode ativar isso nos detalhes da conversa. Zero não significa que todo dispositivo chegou a toda conversa.</string>

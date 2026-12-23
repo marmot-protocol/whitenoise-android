@@ -27,11 +27,8 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.GroupRosterFfi
@@ -41,6 +38,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineScope
@@ -287,47 +285,18 @@ class GroupMemberListViewScreenshotTest {
         val controller: ConversationController,
     )
 
+    /** Supplies the administrator IDs used to exercise roster filters and role-based sorting. */
     private fun group(): AppGroupRecordFfi =
-        AppGroupRecordFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
+        StateRecords.groupRecord(
             groupIdHex = "group-sort",
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
-            profilePresent = false,
             endpoint = "endpoint",
             name = "Book club",
-            description = "",
             admins = ADMINS,
-            relays = emptyList(),
             nostrGroupIdHex = "nostr-group-sort",
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
             encryptedMedia =
-                AppGroupEncryptedMediaComponentFfi(
-                    componentId = 0x8008u,
-                    component = "marmot.group.encrypted-media.v1",
-                    required = true,
-                    version = EncryptedMediaVersionFfi.V1,
-                    mediaFormat = "encrypted-media-v1",
-                    allowedLocatorKinds = listOf("blossom-v1"),
+                StateRecords.encryptedMedia(
                     defaultBlobEndpoints = listOf(AppBlobEndpointFfi("blossom-v1", "https://blossom.primal.net")),
                 ),
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
-            disappearingMessageSecs = 0uL,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbanded = false,
-            reinitialized = false,
-            successorGroupIdHex = null,
-            successorStatus = null,
-            disbandRequest = null,
         )
 
     private companion object {

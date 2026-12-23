@@ -130,8 +130,6 @@ internal class AppContactDetails(
         return contactPictureStore.records.nickname(account, accountIdHex)
     }
 
-    private fun isLocalAccount(accountIdHex: String): Boolean = isLocalContactAccount(host.accounts, accountIdHex)
-
     internal fun contactDisplayNameCachedOrNull(accountIdHex: String): String? =
         contactDisplayNameCachedOrNull(
             accountRef = host.activeAccountRef,
@@ -305,7 +303,7 @@ internal class AppContactDetails(
                         !host.signOutInProgress &&
                         !host.wipeInProgress &&
                         !host.isContactRefBeingCleared(account) &&
-                        !isLocalAccount(contact)
+                        contactNicknameAccountRefForAccess(account, host.accounts, contact) != null
                 }
             }
         if (saved) {

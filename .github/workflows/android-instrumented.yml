@@ -167,6 +167,8 @@ on:
       - 'app/src/main/java/dev/ipf/whitenoise/android/state/EraseAllAppData.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/state/PendingEraseCleanup.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData*.kt'
+      # The translation owner reset test mounts this route across an authoritative group change.
+      - 'app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationRoute.kt'
       - 'app/src/androidTest/AndroidManifest.xml'
       # Every @PullRequestDeviceSmoke test starts this run when it changes (scripts/test_select_instrumented_lanes.py).
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/amber/SignerCertificatePinDeviceTest.kt'
@@ -197,6 +199,7 @@ on:
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/QuickReactionMigrationAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/StartupProfileRecoveryAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/StartupSelfProfilePresentationFfiIntegrationTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/translation/ConversationTranslationOwnerResetDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/ComposerImeEditSequenceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/common/ClocklessDropdownMenuAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/common/DropdownMenuAndroidTest.kt'
@@ -304,6 +307,7 @@ on:
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/chats/ChatListConnectionResumeDeviceTest.kt'
       - 'app/src/testSupport/kotlin/dev/ipf/whitenoise/android/state/ConversationLiveSubscriptionsTestSupport.kt'
+      - 'app/src/testSupport/kotlin/dev/ipf/whitenoise/android/state/GroupRecords.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/state/ConversationTimelineHandoff.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTranscriptDrawProbe.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationForegroundRestoreEffects.kt'

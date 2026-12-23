@@ -6,8 +6,10 @@ import dev.ipf.marmotkit.MessageDraftRevisionFfi
 import dev.ipf.whitenoise.android.media.pdf.ArrayPdfBytes
 import dev.ipf.whitenoise.android.media.pdf.looksLikePdf
 import dev.ipf.whitenoise.android.ui.conversation.DRAFT_FILE_READ_CHUNK_BYTES
+import dev.ipf.whitenoise.android.ui.conversation.media.FILE_BACKED_DISK_RESERVE_BYTES
 import dev.ipf.whitenoise.android.ui.conversation.media.StagedUploadSource
 import dev.ipf.whitenoise.android.ui.conversation.media.prepareStagingDirectory
+import dev.ipf.whitenoise.android.ui.conversation.media.usableSpaceFor
 import dev.ipf.whitenoise.android.ui.conversation.replaceWithDraftFileBody
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -63,17 +65,26 @@ internal suspend fun RetainedMediaUpload.keepDraftCopies(
  * registering each in [into] before writing it. Reports whether every file was copied: false when any file is no
  * longer in the draft or cannot be copied, and the files already registered are the caller's to delete.
  */
-@Suppress("ReturnCount") // Each refusal ends the copy early, and the caller deletes what was made.
+@Suppress("LongParameterList", "ReturnCount") // Refusals exit early so the caller cleans up partial copies.
 internal suspend fun MarmotInterface.copyDraftFiles(
     account: String,
     group: String,
     attachments: List<PendingAttachment>,
     directory: File,
     into: DraftFileCopies,
+    usableBytes: (File) -> Long = ::usableSpaceFor,
 ): Boolean {
-    val ready = withContext(Dispatchers.IO) { runCatching { prepareStagingDirectory(directory) }.getOrDefault(false) }
+    val distinctStored = attachments.mapNotNull { it.draftFile }.distinctBy { it.attachmentId }
+    val neededBytes = distinctStored.sumOf { it.byteCount }
+    val ready =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                prepareStagingDirectory(directory) &&
+                    usableBytes(directory) - FILE_BACKED_DISK_RESERVE_BYTES >= neededBytes
+            }.getOrDefault(false)
+        }
     if (!ready) return false
-    for (stored in attachments.mapNotNull { it.draftFile }) {
+    for (stored in distinctStored) {
         val target = File(directory, "draft-copy-${UUID.randomUUID()}")
         val copy = DraftFileCopy(this, account, group, stored)
         into.register(stored.attachmentId, StagedUploadSource(target, stored.byteCount))

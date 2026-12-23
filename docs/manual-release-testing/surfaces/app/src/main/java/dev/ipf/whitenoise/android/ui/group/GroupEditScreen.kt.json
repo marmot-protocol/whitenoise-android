@@ -249,6 +249,14 @@
         "test_ids": [
           "STB-001"
         ]
+      },
+      {
+        "surface": "Edit Group keeps typed text across App Lock and Activity recreation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt",
+        "anchor": "controller.openGroupEdit()",
+        "test_ids": [
+          "SEC-029"
+        ]
       }
     ]
   },

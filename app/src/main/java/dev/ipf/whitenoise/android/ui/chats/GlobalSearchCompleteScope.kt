@@ -110,6 +110,11 @@ internal class GlobalSearchScopeState(
 
     /** Whether resolving the scope failed, so a chat-scoped search shows its error state instead of loading. */
     val failed: Boolean get() = status is GlobalSearchScopeStatus.Failed
+
+    companion object {
+        /** No scope read has started and there is nothing to retry. */
+        val Pending = GlobalSearchScopeState(GlobalSearchScopeStatus.Pending) {}
+    }
 }
 
 /** Membership revisions a scope is reread on; row-level revisions reach the scope through the retained rows. */

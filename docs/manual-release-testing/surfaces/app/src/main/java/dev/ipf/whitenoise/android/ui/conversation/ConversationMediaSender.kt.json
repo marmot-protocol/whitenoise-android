@@ -36,7 +36,8 @@
         "anchor": "R.string.media_album_too_large",
         "test_ids": [
           "MED-003",
-          "MED-030"
+          "MED-030",
+          "MED-098"
         ]
       },
       {

@@ -152,15 +152,24 @@ class LinkedDeviceManagementControllerTest {
             assertNull(controller.failure)
         }
 
-    /** Removing a device whose link is still pending is reported as that. */
+    /** A refused removal retains its target even when another tap arrives during the native call. */
     @Test
-    fun aPendingLinkBlocksRemovalWithItsOwnReason() =
+    fun aPendingLinkBlocksRemovalWithItsOwnTarget() =
         runTest {
+            val release = CompletableDeferred<Unit>()
             val native = Native()
-            native.edit = { throw MarmotKitException.Runtime("device group refused: device_link_pending") }
+            native.edit = {
+                release.await()
+                throw MarmotKitException.Runtime("device group refused: device_link_pending")
+            }
             val controller = LinkedDeviceManagementController(ACCOUNT, native)
-            controller.remove("slot")
-            assertEquals(LinkedDeviceActionFailure.LinkPending(LinkedDeviceAction.Remove), controller.failure)
+            val first = launch { controller.remove("target") }
+            runCurrent()
+            controller.remove("second")
+            release.complete(Unit)
+            first.join()
+            assertEquals(listOf("remove:$ACCOUNT:target"), native.calls)
+            assertEquals(LinkedDeviceActionFailure.LinkPending(LinkedDeviceAction.Remove, "target"), controller.failure)
         }
 
     /** Any other refusal or failure keeps its cause for the copyable report. */

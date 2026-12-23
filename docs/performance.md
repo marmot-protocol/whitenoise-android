@@ -1298,6 +1298,19 @@ python3 scripts/merge-baseline-profiles.py --hot-methods \
   app/src/main/generated/baselineProfiles/baseline-prof.txt
 ```
 
+`app/src/main/baseline-prof.txt` holds a few hand-written rules that the build
+merges with the generated profile. A generated rule names one exact signature,
+so it stops matching when a function gains or loses a parameter, and ART ignores
+it without a warning. The chat screen's functions change often, so these rules
+cover its packages by name instead. `*` covers one package and leaves out its
+subpackages, which need their own line. Update a rule when its package moves or
+is renamed. `scripts/baseline_profile_drift.py` fails CI when a rule here
+matches no method in the APK or has no `H` flag. That check needs an APK, so it
+runs only in builds that make one. Its unit tests run on every pull request and
+fail when a rule's package has no Kotlin file. Add a rule only when traces show
+the package running interpreted, because every method it compiles makes the
+installed app larger.
+
 Device limits found while regenerating (2026-11-01):
 
 - GrapheneOS leaves `dalvik.vm.usejitprofiles` unset and blocks kernel tracing,

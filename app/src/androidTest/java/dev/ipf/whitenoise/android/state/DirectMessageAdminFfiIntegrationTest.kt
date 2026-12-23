@@ -197,7 +197,7 @@ class DirectMessageAdminFfiIntegrationTest {
             state =
                 WhiteNoiseAppState(
                     context = context,
-                    draftStore = DraftStore(NoDrafts),
+                    draftStore = DraftStore(NoOpDraftPersistence),
                     accounts = listOf(account),
                     activeAccountRef = account.label,
                     accountIdHexResolver = { account.accountIdHex },
@@ -305,17 +305,5 @@ class DirectMessageAdminFfiIntegrationTest {
     private companion object {
         const val BUSY_RETRIES = 20
         const val BUSY_RETRY_DELAY_MS = 250L
-    }
-
-    /** Draft persistence that keeps the tests isolated from the installed app's drafts. */
-    private object NoDrafts : DraftPersistence {
-        /** Starts each test with an empty draft store. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Keeps drafts out of the installed app's store. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 }

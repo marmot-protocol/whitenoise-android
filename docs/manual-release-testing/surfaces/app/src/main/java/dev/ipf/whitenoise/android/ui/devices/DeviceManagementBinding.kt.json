@@ -22,11 +22,10 @@
         ]
       },
       {
-        "surface": "Linked devices: R.string.device_action_link_pending",
+        "surface": "Linked devices: Repair blocked by an earlier change",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceManagementBinding.kt",
-        "anchor": "R.string.device_action_link_pending",
+        "anchor": "R.string.device_repair_busy",
         "test_ids": [
-          "SET-064",
           "SET-065"
         ]
       },

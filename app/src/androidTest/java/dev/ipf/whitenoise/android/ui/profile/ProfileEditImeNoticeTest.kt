@@ -238,7 +238,7 @@ class ProfileEditImeNoticeTest {
                             onBack = {},
                             cachedProfile = { profileEditMetadata(SAVED_NAME, ABOUT, "", "", "", "") },
                             loadProfile = { awaitCancellation() },
-                            publishProfile = { publish() },
+                            publishProfile = { metadata -> if (publish()) metadata else null },
                             resolveAddress = { null },
                             resolveLightning = { true },
                         )

@@ -10,12 +10,11 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.TimelineReplyPreviewFfi
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.state.AttachmentTransferState
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.state.timelineReplyPreviewRecord
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
 import dev.ipf.whitenoise.android.ui.setFeatureScaledContent
 import dev.ipf.whitenoise.android.ui.waitUntilIdleLooper
@@ -132,22 +131,12 @@ class PollMediaReplyScreenshotTest : PollMessageTestFixtures() {
 
     /** The reply preview MDK projects for a reply to [target]. */
     private fun replyPreviewOf(target: TimelineMessage) =
-        TimelineReplyPreviewFfi(
-            retentionSeconds = null,
-            retentionExpiresAt = null,
+        timelineReplyPreviewRecord(
             messageIdHex = target.record.messageIdHex,
-            replyToMessageIdHex = null,
             sender = target.record.sender,
             plaintext = target.record.plaintext,
             contentTokens = target.record.contentTokens,
             kind = target.record.kind,
-            sticker = null,
-            mediaJson = null,
-            media = emptyList(),
-            deleted = false,
-            deletionSource = DeletionSourceFfi.UNKNOWN,
-            invalidationStatus = null,
-            thread = null,
         )
 
     /** Waits for the scripted unavailable files to settle before capturing their reply presentation. */

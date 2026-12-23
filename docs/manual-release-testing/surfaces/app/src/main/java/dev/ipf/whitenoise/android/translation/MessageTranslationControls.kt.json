@@ -96,7 +96,7 @@
         ]
       },
       {
-        "surface": "fun rememberMessageTranslationSource(",
+        "surface": "Returning message keeps its finished translation and display choice",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/MessageTranslationControls.kt",
         "anchor": "fun rememberMessageTranslationSource(",
         "test_ids": [

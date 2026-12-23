@@ -196,7 +196,7 @@ class UnlinkedDeviceWipeTest {
     /** A refused wipe keeps the account but retires the previous session's invitation and Retry action. */
     @Test
     fun refusedActiveWipeStillRetiresTheOldInviteResultAndRetry() =
-        runBlocking {
+        runMainLooperTest {
             val state = appState(active = OTHER)
             val owner = state.profileGroupInvites
             val failure = ProfileGroupInviteResult.Failed(ErrorPresentation(AppText.Plain("fail"), "report"))

@@ -133,6 +133,25 @@ class OfflineTranslatorLanguageCatalogCoverageTest {
         }
     }
 
+    /** Manual translation keeps supported target codes and uses the device target when the choice is unusable. */
+    @Test
+    fun manualRequestUsesTheCatalogTargetPolicy() {
+        val original = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.forLanguageTag("de-AT"))
+            val source = TranslationSource("message", "original", "fr", revision = "edit", incomingRecordedAt = 42uL)
+            for (target in OfflineTranslatorLanguageCatalog.targets) {
+                val supported = source.copy(target = target)
+                assertEquals(supported, supported.manualRequestSource())
+            }
+            for (target in listOf("", "zz")) {
+                assertEquals(source.copy(target = "de"), source.copy(target = target).manualRequestSource())
+            }
+        } finally {
+            Locale.setDefault(original)
+        }
+    }
+
     /** Pickers, preferences and both request checks read the catalog; no file keeps its own language list. */
     @Test
     fun pickersAndValidationShareTheCatalog() {
@@ -150,9 +169,9 @@ class OfflineTranslatorLanguageCatalogCoverageTest {
         )
         val controls = source("MessageTranslationControls.kt")
         val manual = controls.functionBody("ConversationTranslationSession.translateMessage")
-        assertTrue("OfflineTranslatorLanguageCatalog::supportsTarget" in manual)
-        assertTrue("OfflineTranslatorLanguageCatalog.systemTarget()" in manual)
+        assertTrue("source.manualRequestSource()" in manual)
         val automatic = controls.functionBody("rememberMessageTranslationSource")
+        assertTrue("defaultSource?.manualRequestSource()" in automatic)
         assertTrue("OfflineTranslatorLanguageCatalog.supportsTarget(" in automatic)
         val scoped = source("TranslationScopedSettings.kt")
         val writer = scoped.functionBody("WhiteNoiseAppState.updateTranslationTarget")
