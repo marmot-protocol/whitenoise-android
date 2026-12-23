@@ -124,6 +124,35 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
         }
     }
 
+    /**
+     * The window an older hit loads is laid out around that hit from its first measure, even while the route still
+     * moves and centering has to wait. Its newest rows, where the list rested before, are never built (#5950).
+     */
+    @Test fun olderSearchHitWindowIsNeverLaidOutAtTheOldPosition() {
+        val older = history(count = SEARCH_WINDOW_ROWS)
+        val match = older[older.size / 2].messageIdHex
+        val latest = history(start = SEARCH_WINDOW_ROWS, count = SEARCH_WINDOW_ROWS)
+        val jump = ConversationJumpOutcome.Window(TimelinePageOutcome.Advanced(timelinePage(*older.toTypedArray())))
+        withDelayedPage(latest, unreadCount = 0, jumpOutcomes = listOf(jump)) { open ->
+            open.mount(chatListOpen = true, focusMessageId = match, focusFromSearch = true, routeInMotion = true)
+            open.releasePage()
+            open.awaitJumpRequested(attempt = 1)
+            composeRule.mainClock.autoAdvance = false
+            try {
+                open.releaseJump(attempt = 1)
+                awaitCondition {
+                    composeRule.mainClock.advanceTimeByFrame()
+                    composeRule
+                        .onAllNodesWithTag(messageBubbleRowTestTag(older.last().messageIdHex), useUnmergedTree = true)
+                        .assertCountEquals(0)
+                    composeRule.onNodeWithTag(messageBubbleRowTestTag(match), useUnmergedTree = true).isDisplayed()
+                }
+            } finally {
+                composeRule.mainClock.autoAdvance = true
+            }
+        }
+    }
+
     /** A search hit selected in the same still-blank pane takes over the first reveal. */
     @Test fun searchHitReplacingBlankOrdinaryOpenWaitsForItsWindow() {
         val older = history(count = SEARCH_WINDOW_ROWS)
