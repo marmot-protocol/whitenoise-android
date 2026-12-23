@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.KnownAgentAccounts
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -18,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -114,6 +116,47 @@ class AgentOpeningReadsTest {
         assertEquals(mapOf(codex.sender to "gpt-5.2-codex", claude.sender to "claude-opus-5-5"), models)
     }
 
+    /**
+     * An agent that only the first page makes known, by a turn row whose session is on an older page, is listed once
+     * it is read, so its first entry has its model. Neither the page nor the composer waits for it (#6076).
+     */
+    @Test
+    fun anAgentTheFirstPageMakesKnownIsListedWithItsModel() {
+        val native = timeline()
+        native.records += claude.turn("d2", "d", 1_000)
+        val held = CountDownLatch(1).also { native.heldSenders[claude.sender] = it }
+        val (state, chat) = open(native, known = listOf(codex.sender))
+        awaitComposer(chat)
+        val frames = frames(state, chat)
+        showFirstPage(native, chat)
+        await { native.queries.any { it.sender == claude.sender } }
+        composeRule.waitForIdle()
+        held.countDown()
+        await { frames.last().size == agents.size }
+        val both = mapOf(codex.sender to "gpt-5.2-codex", claude.sender to "claude-opus-5-5")
+        assertEquals(listOf(both - claude.sender, both), frames.map { it.models() }.distinct())
+    }
+
+    /** One whose read is slow is listed as loading once the opening budget is over, and fills in afterwards. */
+    @Test
+    fun aSlowReadOfAnAgentTheFirstPageMakesKnownIsWaitedForNoLongerThanTheBudget() {
+        val native = timeline()
+        native.records += claude.turn("d2", "d", 1_000)
+        val held = CountDownLatch(1).also { native.heldSenders[claude.sender] = it }
+        val (state, chat) = open(native, known = emptyList())
+        start(chat)
+        assertTrue(chat.showsComposer())
+        showFirstPage(native, chat)
+        await { native.queries.any { it.sender == claude.sender } }
+        assertFalse(chat.agentTimeline.sessionReads.lists(claude.sender))
+        shadowOf(Looper.getMainLooper()).idleFor(AGENT_OPENING_BUDGET_MS, TimeUnit.MILLISECONDS)
+
+        val frames = frames(state, chat)
+        assertTrue(frames.first().getValue(claude.sender).loading)
+        held.countDown()
+        await { frames.last().getValue(claude.sender).modelValue == "claude-opus-5-5" }
+    }
+
     /** A chat without a known agent shows its composer at once and reads nothing, with or without its roster. */
     @Test
     fun aChatWithoutKnownAgentsWaitsForNothing() {
@@ -137,6 +180,31 @@ class AgentOpeningReadsTest {
         awaitComposer(chat)
         start(chat)
         assertTrue(chat.showsComposer())
+    }
+
+    /** A retry after a first load that failed mid-read reads the agents again before the composer shows (#6076). */
+    @Test
+    fun aRetriedLoadReadsTheAgentsAgain() {
+        val native = timeline()
+        val (state, chat) = open(native)
+        failLoadWhileReading(native, chat)
+        start(chat)
+        assertFalse("the composer shows without its agents' models", chat.showsComposer())
+        await { chat.showsComposer() }
+        val models = frames(state, chat).first().models()
+        assertEquals(mapOf(codex.sender to "gpt-5.2-codex", claude.sender to "claude-opus-5-5"), models)
+    }
+
+    /** When the failed load left messages on screen, the composer below them stays while the retry reads. */
+    @Test
+    fun aRetriedLoadKeepsTheComposerBelowItsMessages() {
+        val native = timeline()
+        val (_, chat) = open(native)
+        failLoadWhileReading(native, chat)
+        showFirstPage(native, chat)
+        start(chat)
+        assertTrue(chat.showsComposer())
+        await { chat.agentTimeline.sessionReads.latest.keys == agents.toSet() }
     }
 
     /** A chat left while its agents are read ends those reads and the watch they opened. */
@@ -211,6 +279,31 @@ class AgentOpeningReadsTest {
     private fun start(chat: ConversationController): Job {
         val now = CoroutineStart.UNDISPATCHED
         return scope.launch(start = now) { chat.openAgents() }
+    }
+
+    /** Starts [chat] and ends that load while the first read of each agent is still running, as a failed one does. */
+    private fun failLoadWhileReading(
+        native: FakeAgentTimeline,
+        chat: ConversationController,
+    ) {
+        val reads = chat.agentTimeline.sessionReads
+        val held = CountDownLatch(1)
+        agents.forEach { native.heldSenders[it] = held }
+        val load = start(chat)
+        await { native.queries.size == agents.size }
+        load.cancel()
+        held.countDown()
+        await { load.isCompleted }
+        assertTrue(reads.latest.isEmpty())
+    }
+
+    /** Publishes the newest rows of [native] as the first page of [chat]. */
+    private fun showFirstPage(
+        native: FakeAgentTimeline,
+        chat: ConversationController,
+    ) {
+        val page = TimelinePageFfi(native.records.takeLast(5), hasMoreBefore = true, hasMoreAfter = false)
+        runBlocking { chat.testRefreshCurrentTimeline("alice") { page } }
     }
 
     /** Starts [chat] and waits until its composer may show. */

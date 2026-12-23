@@ -54,28 +54,51 @@ internal class AgentSessionReads {
     var opening by mutableStateOf(false)
         private set
 
-    private var opened = false
+    /** Lowercase keys of the agents the composer lists before they are read, while the chat opens, else null. */
+    private var expected by mutableStateOf<Set<String>?>(null)
+
+    /**
+     * Whether the composer lists [agent]. One that only the chat's first page makes known is not listed until it is
+     * read, so that its first entry already has its model.
+     */
+    fun lists(agent: String): Boolean {
+        val key = agent.lowercase()
+        return expected?.contains(key) != false || key in attempted
+    }
+
+    /** Lists [agents] while the chat opens, because its composer waits for their reads. */
+    fun expect(agents: List<String>) {
+        expected = expected?.plus(agents.map { it.lowercase() })
+    }
 
     /**
      * Runs the chat's first [read], [opening] until it ends or [budgetMillis] have passed. A longer read goes on and
-     * fills the composer in, and one that has nothing to wait for ends before a frame can see it. Only the first call
-     * does anything, so a chat that is loaded again keeps its composer.
+     * fills the composer in, and one that has nothing to wait for ends before a frame can see it. Until [openPage]
+     * ends, the composer lists other agents only once they are read.
      */
     suspend fun open(
         budgetMillis: Long,
         read: suspend () -> Unit,
     ) {
-        if (opened) return
-        opened = true
         opening = true
+        expected = emptySet()
+        runReleasing(budgetMillis, { opening = false }, read)
+    }
+
+    /**
+     * Waits for [page], which finds the agents that only the chat's first page makes known, then runs [read] on them.
+     * They stay out of the composer until it ends or [budgetMillis] have passed.
+     */
+    suspend fun openPage(
+        budgetMillis: Long,
+        page: suspend () -> List<String>,
+        read: suspend (List<String>) -> Unit,
+    ) {
         try {
-            coroutineScope {
-                val reading = launch(start = CoroutineStart.UNDISPATCHED) { runCatchingCancellable { read() } }
-                if (reading.isActive) withTimeoutOrNull(budgetMillis) { reading.join() }
-                opening = false
-            }
+            val found = page()
+            runReleasing(budgetMillis, { expected = null }) { read(found) }
         } finally {
-            opening = false
+            expected = null
         }
     }
 
@@ -95,6 +118,23 @@ internal class AgentSessionReads {
     /** Drops the reads of [agents], lowercase keys of agents that left the chat, so a returning one starts afresh. */
     fun forget(agents: Set<String>) {
         if (agents.any { it in latest }) latest = latest - agents
+    }
+}
+
+/** Runs [read] to its end, and [release] once it has ended, was cancelled or has taken [budgetMillis]. */
+private suspend fun runReleasing(
+    budgetMillis: Long,
+    release: () -> Unit,
+    read: suspend () -> Unit,
+) {
+    try {
+        coroutineScope {
+            val reading = launch(start = CoroutineStart.UNDISPATCHED) { runCatchingCancellable { read() } }
+            if (reading.isActive) withTimeoutOrNull(budgetMillis) { reading.join() }
+            release()
+        }
+    } finally {
+        release()
     }
 }
 

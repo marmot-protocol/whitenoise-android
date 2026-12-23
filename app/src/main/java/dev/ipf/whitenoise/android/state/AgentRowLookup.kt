@@ -16,6 +16,12 @@ internal const val AGENT_SESSION_ITEM = "session"
 /** The item type of an agent's turn row. */
 internal const val AGENT_TURN_ITEM = "turn"
 
+/** How many pages of an agent's messages a control may read back for a session or turn row that is missing. */
+internal const val AGENT_CHECK_PAGES = 10
+
+/** Why a control is refused when that many pages do not show whether its session or turn was replaced. */
+internal const val UNSETTLED_AGENT_WORK = "an agent's newest messages belong to a session or turn without a row nearby"
+
 /**
  * One chat's agent row lookups. A lookup is kept only while a change stream for the chat is open, because a row can
  * land among older messages, where reading newer ones never finds it. Without a stream every lookup starts afresh.
@@ -100,17 +106,15 @@ private fun TimelineMessageRecordFfi.place(): AgentRowPlace {
     )
 }
 
-/** The sessions and turns that rows here belong to, as type and name, but whose own rows are not among [known]. */
+/** The session and turn this row belongs to, or is the row of, each with its type and name. */
+private fun AgentRowPlace.work(): List<Pair<String, String>> =
+    listOf(AGENT_SESSION_ITEM to session.orEmpty(), AGENT_TURN_ITEM to turn.orEmpty())
+        .filter { (_, name) -> name.isNotBlank() }
+
+/** The sessions and turns that rows here belong to, but whose own rows are not among [known]. */
 private fun List<AgentRowPlace>.workMissingFrom(known: List<AgentRowPlace>): Set<Pair<String, String>> {
-    /** The names [name] reads from these rows that no [itemType] row of [known] has. */
-    fun missing(
-        itemType: String,
-        name: (AgentRowPlace) -> String?,
-    ): List<Pair<String, String>> {
-        val own = known.filter { it.itemType == itemType }.mapTo(HashSet(), name)
-        return mapNotNull(name).filter { it.isNotBlank() && it !in own }.map { itemType to it }
-    }
-    return (missing(AGENT_SESSION_ITEM) { it.session } + missing(AGENT_TURN_ITEM) { it.turn }).toSet()
+    val own = known.flatMapTo(HashSet()) { row -> row.work().filter { (type, _) -> type == row.itemType } }
+    return flatMap { it.work() }.toSet() - own
 }
 
 /**
@@ -133,11 +137,11 @@ internal class AgentRowLookup(
     /** Where the change stream last put each row it named since the last lookup. */
     private val changed = HashMap<String, AgentRowPlace>()
 
-    /** Changed rows a full lookup did not meet where they are, so they are older than [oldest] and not the newest. */
+    /** Rows a new search did not meet where they are, so they are older than [oldest] and not the newest. */
     private val olderRows = HashMap<String, AgentRowPlace>()
 
-    /** Sessions and turns that messages belong to, but whose own rows were looked for once already. */
-    private val searchedWork = HashSet<Pair<String, String>>()
+    /** When the first message known to belong to each session and turn landed, by type and name. */
+    private val firstMessages = HashMap<Pair<String, String>, ULong>()
 
     /** Notes a usable session or turn [row] that was added or changed. */
     fun changed(row: TimelineMessageRecordFfi) {
@@ -156,6 +160,75 @@ internal class AgentRowLookup(
         newest = null
         oldest = null
         reachedStart = false
+    }
+
+    /** Notes since when [messages] show the agent at work on each session and turn. */
+    private fun note(messages: List<TimelineMessageRecordFfi>) {
+        for (place in messages.map { it.place() }) {
+            place.work().forEach { work -> firstMessages.merge(work, place.timelineAt) { a, b -> minOf(a, b) } }
+        }
+    }
+
+    /** The newest usable row of [itemType] met so far, in [session] when given. */
+    private fun kept(
+        itemType: String,
+        session: String?,
+    ): AgentRowPlace? = places.lastOrNull { it.itemType == itemType && (session == null || it.session == session) }
+
+    /** The usable session and turn rows among [messages] that this lookup has not met, nor knows to be older. */
+    private fun unmet(messages: List<TimelineMessageRecordFfi>): List<AgentRowPlace> {
+        val stored = messages.filter { it.isUsableAgentWork() }.map { it.place() }
+        return stored.filter { it !in places && it != olderRows[it.messageIdHex] }
+    }
+
+    /**
+     * Session and turn rows that this lookup has not met, from where a row that replaced the newest kept one of
+     * [itemTypes], in [session] when given, would be. That is the newest page. When messages there belong to a session
+     * or turn without a kept row, it is also from the first of its messages back to the kept row, or one page when
+     * there is none, since an agent sends a session's or turn's row before its messages. Asks [read] every time,
+     * however often the row was missing before.
+     */
+    private fun unmetReplacements(
+        itemTypes: List<String>,
+        session: String?,
+        read: (TimelineMessageQueryFfi) -> TimelinePageFfi,
+    ): List<AgentRowPlace> {
+        val newestPage = read(query()).messages
+        note(newestPage)
+        val current = newestPage.map { it.place() }.filter { session == null || it.session == session }
+        val missing = current.workMissingFrom(places)
+        val pages =
+            sequence {
+                yield(newestPage)
+                for (itemType in itemTypes) {
+                    val began = missing.filter { it.first == itemType }.mapNotNull { firstMessages[it] }.maxOrNull()
+                    val replaced = kept(itemType, session)?.timelineAt ?: began
+                    if (began == null || replaced == null) continue
+                    // Work that began before the kept row is older than it.
+                    if (began >= replaced) yieldAll(pagesBack(began, replaced, read))
+                }
+            }
+        return pages.map(::unmet).firstOrNull { it.isNotEmpty() }.orEmpty()
+    }
+
+    /**
+     * The agent's messages from second [from] back past second [to], a page at a time through [read]. Fails when
+     * [AGENT_CHECK_PAGES] pages do not reach that far.
+     */
+    private fun pagesBack(
+        from: ULong,
+        to: ULong,
+        read: (TimelineMessageQueryFfi) -> TimelinePageFfi,
+    ) = sequence {
+        var page = read(query().copy(until = from + 1uL))
+        yield(page.messages)
+        var pages = 1
+        while (page.hasMoreBefore && page.messages.first().timelineAt >= to) {
+            check(pages < AGENT_CHECK_PAGES) { UNSETTLED_AGENT_WORK }
+            page = read(query(before = page.messages.first().place()))
+            yield(page.messages)
+            pages++
+        }
     }
 
     /** A page of the agent's messages, next to [before] or [after] when given, else the newest ones. */
@@ -191,21 +264,22 @@ internal class AgentRowLookup(
         ): TimelineMessageRecordFfi? = resuming { search(itemType, session) }
 
         /**
-         * Checks the kept places against MDK, for a caller about to act on the rows this look returns. MDK can hold a
-         * session or turn that replaced them before the change stream names it. The look searches from the newest
-         * message again when that page holds such a row, or belongs to a session or turn without one, which finds a
-         * replacement further back by its own messages.
+         * Checks that the newest kept rows of [itemTypes], in [session] when given, are still the newest, for a caller
+         * about to act on them. MDK can hold a session or turn that replaced them before the change stream names it,
+         * and then the look searches from the newest message again. The check reads a bounded number of pages and
+         * fails when they do not settle it, which refuses the action until the agent's next row or message does.
          */
-        fun confirm() =
-            resuming {
-                if (resumed) {
-                    val page = read(query()).messages
-                    val missing = page.map { it.place() }.workMissingFrom(places) - searchedWork
-                    val placed = page.filter { it.isUsableAgentWork() }.all { it.place() in places }
-                    if (missing.isNotEmpty() || !placed) startOver()
-                    searchedWork += missing
-                }
+        fun confirm(
+            vararg itemTypes: String,
+            session: String? = null,
+        ) = resuming {
+            // A look that has started over reads everything down to the rows it returns.
+            if (resumed) {
+                val unmet = unmetReplacements(itemTypes.asList(), session, read)
+                if (unmet.isNotEmpty()) startOver()
+                unmet.associateByTo(olderRows) { it.messageIdHex }
             }
+        }
 
         /**
          * Runs [block] once the messages after the newest one seen are read. MDK reports a cursor row that has left the
@@ -237,8 +311,7 @@ internal class AgentRowLookup(
         ): TimelineMessageRecordFfi? {
             var found: TimelineMessageRecordFfi? = null
             while (found == null) {
-                val place =
-                    places.lastOrNull { it.itemType == itemType && (session == null || it.session == session) }
+                val place = kept(itemType, session)
                 val row = place?.let { rows[it.messageIdHex] ?: readAgain(it) }
                 when {
                     place == null -> if (!pageBack || !readOlder()) break
@@ -312,6 +385,7 @@ internal class AgentRowLookup(
 
         /** Keeps the page's usable session and turn rows for this look and returns their places. */
         private fun keep(page: TimelinePageFfi): List<AgentRowPlace> {
+            note(page.messages)
             val usable = page.messages.filter { it.isUsableAgentWork() }
             val ids = usable.mapTo(HashSet()) { it.messageIdHex }
             usable.associateByTo(rows) { it.messageIdHex }

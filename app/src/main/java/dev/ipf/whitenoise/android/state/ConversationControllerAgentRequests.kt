@@ -165,7 +165,7 @@ private suspend fun WhiteNoiseAppState.isCurrentAgentSession(
     if (!target.isSession) return true
     val currentSession =
         lookUpAgent(native, account, group, target.agent) {
-            confirm()
+            confirm(AGENT_SESSION_ITEM)
             newest(AGENT_SESSION_ITEM)
         }
     val item = currentSession?.agentItem
@@ -176,7 +176,7 @@ private suspend fun WhiteNoiseAppState.isCurrentAgentSession(
 internal fun AgentRowLookup.Look.isCurrentTurn(shown: AgentItem): Boolean {
     val session = shown.session?.takeIf(String::isNotBlank)
     val turn = shown.turn?.takeIf(String::isNotBlank) ?: return false
-    confirm()
+    confirm(AGENT_TURN_ITEM, session = session)
     // Hermes has one session per sender. A session row may be missing from the local history.
     val currentSession = session?.let { newest(AGENT_SESSION_ITEM, it)?.agentItem }
     return currentSession?.isOpen != false &&

@@ -136,6 +136,41 @@ class AgentStopTargetCoverageTest {
             assertNull("the session was replaced", setModel("replaced-session"))
         }
 
+    /**
+     * A Stop that met a turn without a row before looks for it afresh, so the replacement refuses the old Stop as soon
+     * as MDK stores it, more than a page back and unannounced (#6076).
+     */
+    @Test
+    fun aReplacementStoredAfterAnEarlierStopRefusesTheNextOne() =
+        withOpenChat {
+            timeline.records = listOf(session, turn) + List(300) { agent.output("t2", "s", 100 + it) }
+            repeat(3) { assertEquals("no other turn is stored", "accepted", stop("before-$it")) }
+
+            timeline.put(agent.turn("t2", "s", 99), index = 2)
+            assertNull("the turn was replaced", stop("replaced"))
+        }
+
+    /**
+     * When the agent's newest messages belong to a turn without a row, and a bounded read cannot tell whether one is
+     * stored, Stop is refused and can be pressed again. It passes once they belong to the shown turn. The session's
+     * settings do not depend on the turn.
+     */
+    @Test
+    fun stopIsRefusedWhileTheNewestTurnCannotBeSettled() =
+        withOpenChat {
+            assertEquals("accepted", stop("known"))
+            timeline.records += agent.output("t2", "s", 20_000)
+            repeat(2) {
+                timeline.queries.clear()
+                assertNull("the newest messages belong to another turn", stop("unsettled-$it"))
+                assertTrue("the read is bounded", timeline.queries.size <= AGENT_CHECK_PAGES + 2)
+            }
+            assertEquals("accepted", setModel("same-session"))
+
+            timeline.records += List(200) { agent.output("t", "s", 20_001 + it) }
+            assertEquals("accepted", stop("settled"))
+        }
+
     /** Runs [block] in an open chat whose agent sent 10,000 messages since the turn it is still working on. */
     private fun withOpenChat(block: suspend OpenChat.() -> Unit) =
         runTest {

@@ -22,8 +22,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The chat's agents for the composer's agent button, most urgent first. Every agent in [knownAgents] or the loaded
- * timeline has a slot from the start; a slot gains its overview once the chat's agent reads find the agent's session,
- * and a failed read keeps the last successful one.
+ * timeline has a slot from the start, except one that only the chat's first page makes known, which waits for its
+ * first read. A slot gains its overview once the chat's agent reads find the agent's session, and a failed read keeps
+ * the last successful one.
  *
  * The activity sheet's overview opens its own page of the chat's activity. The composer stays on screen for the whole
  * chat, so it reads less: the agent items already in the loaded [ConversationController.timeline], plus each agent's
@@ -77,7 +78,8 @@ internal fun rememberAgentSelectorAgents(
                 loaded.mapNotNull { it.turn },
             ).map { AgentSelectorAgent(it, reads[it.agentPubkeyHex.lowercase()]?.activity ?: 0u) }
         }
-    return remember(agents, read, reads) { agentSelectorSlots(agents, read, reads.keys) }
+    val slots = remember(agents, read, reads) { agentSelectorSlots(agents, read, reads.keys) }
+    return slots.filter { !it.loading || controller.agentTimeline.sessionReads.lists(it.pubkeyHex) }
 }
 
 /**

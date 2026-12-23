@@ -228,23 +228,115 @@ class AgentRowLookupTest {
         assertEquals("s2" to "t2", confirmedNames())
     }
 
-    /** One further back is found when the newest messages belong to it, and looked for only once when it is missing. */
+    /** One further back is found when the newest messages belong to it. */
     @Test
     fun confirmingFindsTheTurnTheNewestMessagesBelongTo() {
-        val later = List(1_000) { rows.output("t2", "s", 10 + it) }
-        native.records = listOf(rows.session("s", 1), rows.turn("t", "s", 2)) + later
-        assertEquals("s" to "t", names())
-        assertEquals("s" to "t", confirmedNames())
-        val older = native.olderPages()
-        repeat(3) { assertEquals("s" to "t", confirmedNames()) }
-        assertEquals("a missing turn is looked for once", older, native.olderPages())
-
-        history.clear()
         native.records = listOf(rows.session("s", 1), rows.turn("t", "s", 2)) + rows.messages(1_000, from = 10)
         assertEquals("s" to "t", names())
         native.records =
             native.records.take(2) + rows.turn("t2", "s", 3) + native.records.drop(2) + rows.output("t2", "s", 2_000)
         assertEquals("s" to "t2", confirmedNames())
+    }
+
+    /**
+     * A turn whose row was missing in earlier checks is found once MDK stores it unannounced, wherever it lands: more
+     * than a page back, right before its first message, after it within the same second, or many pages before it
+     * (#6076). Until then a check reads back to the known turn each time, and never the history again.
+     */
+    @Test
+    fun confirmingFindsATurnThatWasMissingBefore() {
+        val before = listOf(rows.session("s", 1), rows.turn("t", "s", 2)) + rows.messages(300, from = 10)
+        for ((stored, index) in listOf(399 to before.size, 400 to before.size + 1, 3 to 2)) {
+            history.clear()
+            native.records = before + List(1_000) { rows.output("t2", "s", 400 + it) }
+            assertEquals("s" to "t", names())
+            assertEquals("s" to "t", confirmedNames())
+            native.queries.clear()
+            repeat(3) { assertEquals("s" to "t", confirmedNames()) }
+            val checks = native.queries.toList()
+
+            native.put(rows.turn("t2", "s", stored), index)
+            assertEquals("stored at $stored", "s" to "t2", confirmedNames())
+            // New messages, the newest page, two pages from the turn's first message to the known turn, and both rows.
+            assertEquals(3 * 6, checks.size)
+        }
+    }
+
+    /** A session whose row was missing in an earlier check is found the same way. */
+    @Test
+    fun confirmingFindsASessionThatWasMissingBefore() {
+        native.records = listOf(rows.session("s", 1)) + rows.messages(300, from = 10)
+        assertEquals("s", session()?.agentItem?.session)
+        native.records = native.records + List(300) { rows.output("t2", "s2", 400 + it) }
+        assertEquals("s", confirmedSession())
+
+        native.put(rows.session("s2", 399), index = 301)
+        assertEquals("s2", confirmedSession())
+    }
+
+    /**
+     * When a bounded number of pages reaches neither the missing turn's row nor the known turn, the check fails each
+     * time instead of passing the known turn or searching on. The row settles it, and so does work in a known turn.
+     */
+    @Test
+    fun confirmingFailsWhileAMissingTurnCannotBeSettled() {
+        val before = listOf(rows.session("s", 1), rows.turn("t", "s", 2)) + rows.messages(5_000, from = 10)
+        native.records = before + rows.output("t2", "s", 6_000)
+        assertEquals("s" to "t", names())
+        repeat(3) {
+            native.queries.clear()
+            val refused = assertThrows(IllegalStateException::class.java) { confirmedNames() }
+            assertEquals(UNSETTLED_AGENT_WORK, refused.message)
+            assertEquals(2 + AGENT_CHECK_PAGES, native.queries.size)
+        }
+        native.put(rows.turn("t2", "s", 5_999), index = before.size)
+        assertEquals("s" to "t2", confirmedNames())
+    }
+
+    /** A check is about the rows its caller acts on, so missing work of another kind or session does not affect it. */
+    @Test
+    fun confirmingIgnoresMissingWorkItIsNotAbout() {
+        native.records =
+            listOf(rows.session("s", 1), rows.turn("t", "s", 2)) + rows.messages(5_000, from = 10) +
+            rows.output("t2", "s", 6_000)
+        assertEquals("s" to "t", names())
+        assertEquals("a session, with a turn missing", "s", confirmedSession())
+
+        native.records = native.records.dropLast(1) + rows.output("t2", "other", 6_000)
+        history.clear()
+        assertEquals("s" to "t", names())
+        val turn =
+            look {
+                confirm(AGENT_TURN_ITEM, session = "s")
+                newest(AGENT_TURN_ITEM, "s")
+            }
+        assertEquals("a turn, with another session's missing", "t", turn?.agentItem?.turn)
+    }
+
+    /** Late messages of a turn that began before the known one say nothing about it, so nothing is searched. */
+    @Test
+    fun confirmingIgnoresWorkThatBeganBeforeTheKnownRow() {
+        native.records =
+            listOf(rows.output("t0", "s", 1), rows.session("s", 2), rows.turn("t", "s", 3)) +
+            rows.messages(5_000, from = 10) + rows.output("t0", "s", 6_000)
+        assertEquals("s" to "t", names())
+        native.queries.clear()
+        assertEquals("s" to "t", confirmedNames())
+        assertEquals("new messages, the newest page and both rows", 4, native.queries.size)
+    }
+
+    /** A row older than all known ones, next to where a missing turn began, does not start a search in each check. */
+    @Test
+    fun confirmingIgnoresRowsOlderThanTheKnownOnes() {
+        // The search for "s" ends with the second page, whose oldest message is that session's row.
+        native.records =
+            listOf(rows.session("old", 1)) + rows.messages(99, from = 2) + rows.session("s", 200) +
+            List(399) { rows.output("t2", "s2", 201 + it) }
+        assertEquals("s", session()?.agentItem?.session)
+        assertEquals("s", confirmedSession())
+        val older = native.olderPages()
+        repeat(3) { assertEquals("s", confirmedSession()) }
+        assertEquals(older, native.olderPages())
     }
 
     /** Lookups are kept while any stream of the chat is open, one per agent, and dropped with the last stream. */
@@ -294,8 +386,15 @@ class AgentRowLookupTest {
     /** The names of the newest session and turn, as a request that is about to be sent reads them. */
     private fun confirmedNames(): Pair<String?, String?> =
         look {
-            confirm()
+            confirm(AGENT_SESSION_ITEM, AGENT_TURN_ITEM)
             newestNames()
+        }
+
+    /** The name of the newest session, as a request about its settings reads it. */
+    private fun confirmedSession(): String? =
+        look {
+            confirm(AGENT_SESSION_ITEM)
+            newest(AGENT_SESSION_ITEM)?.agentItem?.session
         }
 
     /** The names of the newest session and turn in this look. */
