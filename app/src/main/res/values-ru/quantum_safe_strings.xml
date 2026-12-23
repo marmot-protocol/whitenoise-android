@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="quantum_safe_ready">Готов к квантовой защите</string>
-    <string name="quantum_safe_ready_details">Это устройство готово к чатам с квантово-безопасным шифрованием.</string>
-    <string name="quantum_safe_badge">Квантовая защита</string>
+    <string name="quantum_safe_ready">Квантово-безопасное обновление выполнено</string>
+    <string name="quantum_safe_ready_details">Это устройство обновлено. Новые чаты могут быть квантово-безопасными, когда все их участники тоже выполнили обновление.</string>
+    <string name="quantum_safe_badge">Квантово-безопасный</string>
     <string name="classical_badge">Классический</string>
     <string name="key_package_current_slots">Это устройство</string>
     <string name="key_package_device_checking">Проверяем это устройство…</string>
-    <string name="key_package_device_ready_detail">Другие могут приглашать это устройство в квантово-безопасные чаты.</string>
-    <string name="key_package_device_not_published">Квантово-безопасный пакет ключей не опубликован</string>
-    <string name="key_package_device_not_published_detail">Пока он не опубликован, другие не могут приглашать это устройство в квантово-безопасные чаты.</string>
+    <string name="key_package_device_ready_detail">Новые чаты могут быть квантово-безопасными, когда все их участники выполнили обновление.</string>
+    <string name="key_package_device_not_published">Квантово-безопасное обновление ещё не выполнено</string>
+    <string name="key_package_device_not_published_detail">Держите White Noise открытым и не отключайтесь от сети, пока это устройство обновляется.</string>
     <string name="key_package_device_unavailable">Статус устройства недоступен</string>
     <string name="key_package_device_failed">Не удалось проверить это устройство</string>
     <string name="key_package_device_refresh_detail">Обновите, чтобы проверить ещё раз.</string>
-    <string name="key_package_device_help">Опубликованный пакет ключей используется только для новых приглашений. Существующие чаты он не обновляет. Чтобы проверить чат, откройте его и нажмите на его название. Там показано квантово-безопасное шифрование, если чат его использует.</string>
+    <string name="key_package_device_help">Пакеты ключей используются только для новых приглашений. Чтобы узнать, квантово-безопасен ли чат, откройте его и нажмите на его название.</string>
     <string name="key_package_other_relay">Другие пакеты ключей</string>
     <string name="key_package_status_published">Опубликован</string>
     <string name="key_package_status_not_published">Не опубликован</string>
@@ -25,11 +25,12 @@
     <string name="chat_encryption_status_unavailable">Статус недоступен</string>
     <string name="chat_encryption_quantum_safe_title">Квантово-безопасное шифрование</string>
     <string name="chat_encryption_upgrading_title">Переход на квантовую защиту…</string>
-    <string name="chat_encryption_upgrading_subtitle">Ожидание обновлённого чата.</string>
-    <string name="chat_encryption_unavailable_title">Квантово-безопасное обновление недоступно</string>
-    <string name="chat_encryption_not_received_subtitle">Обновлённый чат не получен.</string>
+    <string name="chat_encryption_upgrading_subtitle">Ожидается новая версия этого чата.</string>
+    <string name="chat_encryption_unavailable_title">Обновление не завершено</string>
+    <string name="chat_encryption_not_received_subtitle">Обновлённый чат ещё не поступил на это устройство.</string>
+    <string name="chat_encryption_dismissed_subtitle">Вы перестали ждать обновлённый чат.</string>
     <string name="required_components_detail">Что должны поддерживать приложения всех участников этого чата. Это не показывает, какое шифрование используется.</string>
     <string name="mls_component_unknown">Неизвестно</string>
-    <string name="explanation_settings_quantum_safe_badge">Показывает, опубликован ли на этом устройстве квантово-безопасный пакет ключей.</string>
+    <string name="explanation_settings_quantum_safe_badge">Показывает, что это устройство может вступать в квантово-безопасные чаты.</string>
     <string name="explanation_relays_key_package_quantum_safe_key">Отпечаток квантово-безопасного ключа аккаунта в этом пакете ключей.</string>
 </resources>

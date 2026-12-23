@@ -574,7 +574,7 @@
     <string name="settings">Ayarlar</string>
     <string name="account">Profil</string>
     <string name="key_packages">Anahtar paketi yönetimi</string>
-    <string name="key_packages_settings_subtitle">Bu cihazın kuantum güvenli sohbetlere hazır olup olmadığını denetleyin</string>
+    <string name="key_packages_settings_subtitle">Bu cihazın kuantum güvenli yükseltmesini kontrol edin</string>
     <string name="notifications">Bildirimler</string>
     <string name="require_app_unlock">Uygulama kilidi</string>
     <string name="app_lock_delay_immediately">Hemen</string>

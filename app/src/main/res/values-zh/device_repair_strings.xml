@@ -5,7 +5,6 @@
     <string name="link_request_missing_capability">这些设备不支持相同的关联方式。</string>
     <string name="device_repair_done">关联已重置。现在可以重新关联本设备。</string>
     <string name="device_repair_not_needed">本设备没有可重置的关联。</string>
-    <string name="sign_in_other_key">此次登录使用了不同的安全密钥，或没有安全密钥。你的联系人可能会看到安全警告。</string>
-    <string name="sign_in_link_instructions">请在另一台设备上打开设置中的“设备”并开始关联。仅当两个屏幕上的表情符号一致时，才在此处批准。</string>
-    <string name="sign_in_reject_warning">你的设备将拒绝关联此次登录。此操作很难撤销，且不会让该设备退出登录。仅当此次登录并非你本人操作时才继续。</string>
+    <string name="sign_in_other_key">在你关联它之前，你的联系人可能会看到安全警告。</string>
+    <string name="sign_in_reject_warning">可能有人掌握了你的私钥。你的设备将拒绝关联此次登录，而且这很难撤销。</string>
 </resources>

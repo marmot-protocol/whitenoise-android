@@ -55,7 +55,6 @@ import dev.ipf.whitenoise.android.ui.common.WindowLayout
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -96,37 +95,23 @@ class ConversationPeerKeyWarningDeviceTest {
         fixture.assertNoTrustWrites()
     }
 
-    /** The compact review puts the visible short identity before the confirmation in native scroll order. */
+    /** The compact dialog keeps its actions on screen and the short contact ID reachable by scrolling. */
     @Test
-    fun compactUnnamedGroupReviewShowsShortContactIdBeforeAccept() {
+    fun compactUnnamedGroupReviewShowsShortContactId() {
         val fixture = mount(showWarning = true, compact = true)
         awaitWarning(count = 1)
         composeRule.onNodeWithTag(WARNING_TAG).performTouchInput { click() }
         composeRule.onNode(isDialog()).assertIsDisplayed()
-        val observation = composeRule.activity.getString(R.string.peer_key_review_missing_unnamed)
-        composeRule.onNodeWithText(observation, substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.peer_key_missing)).assertIsDisplayed()
 
-        val shortId = composeRule.onNodeWithText(IdentityFormatter.short(PEER_NPUB))
-        val visibleIdentity = shortId.performScrollTo().assertIsDisplayed().fetchSemanticsNode()
-        assertEquals(visibleIdentity.size.height.toFloat(), visibleIdentity.boundsInRoot.height, 0.5f)
-        val confirm =
+        val shortId =
             composeRule
-                .onNodeWithTag("confirmation.confirm")
+                .onNodeWithText(IdentityFormatter.short(PEER_NPUB))
                 .performScrollTo()
                 .assertIsDisplayed()
                 .fetchSemanticsNode()
-        val identity = shortId.fetchSemanticsNode()
-        assertTrue(
-            "The short contact ID must be above Accept change",
-            identity.positionInRoot.y + identity.size.height <= confirm.positionInRoot.y,
-        )
-        val fullId =
-            composeRule
-                .onNodeWithText(PEER_NPUB)
-                .performScrollTo()
-                .assertIsDisplayed()
-                .fetchSemanticsNode()
-        assertEquals(fullId.size.height.toFloat(), fullId.boundsInRoot.height, 0.5f)
+        assertEquals(shortId.size.height.toFloat(), shortId.boundsInRoot.height, 0.5f)
+        composeRule.onNodeWithTag("confirmation.confirm").assertIsDisplayed()
         composeRule.onNodeWithTag("confirmation.cancel").assertIsDisplayed().performTouchInput { click() }
         composeRule.onNode(isDialog()).assertDoesNotExist()
         composeRule.onNodeWithTag(WARNING_TAG).assertIsDisplayed()

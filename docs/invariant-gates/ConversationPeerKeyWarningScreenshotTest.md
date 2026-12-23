@@ -4,7 +4,7 @@
 
 ## Invariant
 
-A header shortcut that fits keeps keyboard focus when a warning appears and clears. An unnamed contact's short ID precedes Accept change in compact review, with the full ID still available.
+A header shortcut that fits keeps keyboard focus when a warning appears and clears. An unnamed contact's short ID is shown in the missing-key dialog.
 
 ## Owning primitive or boundary
 

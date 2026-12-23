@@ -7940,28 +7940,6 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyHeaderWarning.kt",
-      "symbol": "PeerKeyHeaderDialog",
-      "bindings": [
-        {
-          "case": "presentation-modal-trust-peer-missing",
-          "selector": {
-            "id": "confirmation.confirm",
-            "containsChild": {
-              "text": "^Hide warning$"
-            }
-          },
-          "scope": "Open the separate Hide warning dialog from the actual header review and cancel without invoking a trust decision.",
-          "entry_assertion": {
-            "text": "Hide this warning for npub1.*"
-          },
-          "opened_by": {
-            "text": "^Hide warning$"
-          }
-        }
-      ]
-    },
-    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
       "symbol": "PeerKeyMissingReview",
       "bindings": [
@@ -7970,41 +7948,41 @@
           "selector": {
             "id": "confirmation.confirm",
             "containsChild": {
-              "text": "^Accept change$"
+              "text": "^Hide$"
             }
           },
-          "scope": "Open the real header triangle, read the named observation and consequence, cancel and reopen, then invoke explicit acceptance once through a disposable presentation callback.",
+          "scope": "Open the real header triangle, read what the named contact needs to do, close and reopen it, then hide it once through a disposable presentation callback.",
           "entry_assertion": {
-            "text": "Key could not be verified"
+            "text": ".*Ada.* needs to upgrade a device.*"
           },
           "opened_by": {
             "id": "peer.key.header.warning"
           }
         }
       ],
-      "remaining": "The Android device flow covers the header presentation. Mounted JVM fixtures cover profile and held invitation entry and the absent-pin variant. SEC-025 covers the real device and accessibility checks."
+      "remaining": "The Android device flow covers the header presentation. Mounted JVM fixtures cover profile and held invitation entry and Continue anyway. SEC-025 covers the real device and accessibility checks."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyWarning.kt",
-      "symbol": "PeerKeyDialog",
+      "symbol": "PeerKeyChangedDialog",
       "bindings": [
         {
           "case": "presentation-modal-trust-peer",
           "selector": {
             "id": "confirmation.confirm",
             "containsChild": {
-              "text": "^I verified this$"
+              "text": "^It matches$"
             }
           },
-          "scope": "Review a changed contact key, cancel without granting trust, reopen and confirm only the observed key in a disposable callback.",
+          "scope": "Compare a changed contact key, cancel without granting trust, reopen and confirm only the observed key in a disposable callback.",
           "entry_assertion": {
             "id": "confirmation.confirm",
             "containsChild": {
-              "text": "^I verified this$"
+              "text": "^It matches$"
             }
           },
           "opened_by": {
-            "text": "Review"
+            "text": "Compare keys"
           }
         }
       ]
@@ -8023,23 +8001,23 @@
             "text": "Stop waiting for this chat\\?"
           },
           "opened_by": {
-            "text": "Dismiss"
+            "text": "Stop waiting"
           }
         }
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewDialog.kt",
-      "symbol": "SignInReviewDialog",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInRow.kt",
+      "symbol": "RejectSignInDialog",
       "bindings": [
         {
           "case": "presentation-modal-trust-signin",
           "selector": {
             "id": "sign_in.reject.confirm"
           },
-          "scope": "Review a simulated different-key sign-in, cancel rejection and return to review before confirming. No real sign-in response is sent.",
+          "scope": "Confirm that a simulated sign-in wasn't yours. No real sign-in response is sent.",
           "entry_assertion": {
-            "id": "sign_in.reject"
+            "text": "Someone else signed in\\?"
           },
           "visible_on_entry": true
         }

@@ -7,7 +7,7 @@ import android.content.SharedPreferences
  * MDK keeps the sign-ins, the answers and the warning.
  */
 internal data class SignInAlertRecord(
-    /** Sign-ins the user answered "Mine, don't link" here, by slot. MDK has no answer for this yet (marmot#519). */
+    /** Sign-ins the user answered Yes here, by slot. MDK has no answer for this yet (marmot#519). */
     val mine: Set<String> = emptySet(),
     /** Sign-ins already announced by a notification, by slot. */
     val announcedSignIns: Set<String> = emptySet(),

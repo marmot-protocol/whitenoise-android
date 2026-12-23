@@ -616,7 +616,7 @@
     <string name="settings">Настройки</string>
     <string name="account">Профиль</string>
     <string name="key_packages">Управление пакетами ключей</string>
-    <string name="key_packages_settings_subtitle">Проверить, готово ли это устройство к квантово-безопасным чатам</string>
+    <string name="key_packages_settings_subtitle">Проверить квантово-безопасное обновление этого устройства</string>
     <string name="notifications">Уведомления</string>
     <string name="require_app_unlock">Блокировка приложения</string>
     <string name="app_lock_delay_immediately">Сразу</string>

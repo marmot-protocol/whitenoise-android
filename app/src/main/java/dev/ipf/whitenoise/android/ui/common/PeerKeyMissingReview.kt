@@ -3,109 +3,123 @@ package dev.ipf.whitenoise.android.ui.common
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDirection
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.state.PeerKeyNotice
 
-/** Describe what the app observed. Keep Cancel fixed and the details reachable in a short window. */
+/**
+ * Says which part of the quantum-safe upgrade is missing, that messages stay encrypted, and what to ask the contact.
+ * A notice that holds an invite back can be continued past with [onContinue]. Any other can only be hidden, since
+ * there is nothing to accept until someone invites that device again.
+ */
 @Composable
 internal fun PeerKeyMissingReview(
     notice: PeerKeyNotice,
     npub: String,
     contactName: String?,
     onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
+    onContinue: () -> Unit,
+    onHide: () -> Unit,
     confirmEnabled: Boolean,
     closeOnConfirm: Boolean = true,
-    blocksJoin: Boolean = false,
     feedback: (@Composable () -> Unit)? = null,
-    hideAction: (() -> Unit)? = null,
 ) {
-    val displayName = warningDisplayName(contactName)
-    val observation = peerKeyMissingObservation(notice, displayName)
-    val consequence = stringResource(R.string.peer_key_review_missing_consequence)
-    val requirement = stringResource(R.string.peer_key_review_missing_requirement)
-    val inviteNote = if (blocksJoin) stringResource(R.string.peer_key_review_missing_wait_to_join) else null
-    val compact = LocalWindowLayout.current.heightClass == WindowHeightClass.Compact
-    val shortIdentity = IdentityFormatter.short(npub)
-    val shortIdentityBeforeConfirm = compact && displayName == null
+    val name = warningDisplayName(contactName)
     ConfirmDialog(
-        title = stringResource(R.string.peer_key_review_missing_title),
-        message = if (compact) null else observation,
+        title = peerKeyTitle(missing = true, contactName),
+        message = peerKeyUpgradeText(notice, name),
         identity = {
-            if (!compact) {
-                Text(consequence)
-                Text(requirement)
-                inviteNote?.let { Text(it) }
-            }
             feedback?.invoke()
-            if (!shortIdentityBeforeConfirm) PeerKeyMissingIdentity(shortIdentity)
-            PeerKeyMissingIdentity(npub)
-            if (hideAction != null) {
-                TextButton(onClick = hideAction, enabled = confirmEnabled) {
-                    Text(stringResource(R.string.peer_key_hide_warning))
-                }
-            }
+            PeerKeyIdentity(IdentityFormatter.short(npub))
         },
-        confirmLabel = stringResource(R.string.peer_key_review_missing_accept),
-        onConfirm = onConfirm,
+        confirmLabel = stringResource(if (notice.held) R.string.peer_key_continue else R.string.peer_key_hide_notice),
+        dismissLabel = stringResource(if (notice.held) R.string.link_request_not_now else R.string.close),
+        onConfirm = if (notice.held) onContinue else onHide,
         onDismiss = onDismiss,
-        destructive = true,
+        destructive = false,
         confirmEnabled = confirmEnabled,
         closeOnConfirm = closeOnConfirm,
         protectInput = true,
         emojiLabels = false,
         scrollTitleWithBody = true,
-        compactNotice =
-            if (compact) {
-                {
-                    val textStyle = MaterialTheme.typography.bodySmall
-                    Text(
-                        "$observation\n$consequence",
-                        modifier = Modifier.semantics { heading() },
-                        style =
-                            textStyle.copy(
-                                lineHeight = textStyle.fontSize * 1.2f,
-                                textDirection = TextDirection.Content,
-                            ),
-                    )
-                    Text(requirement)
-                    inviteNote?.let { Text(it) }
-                    if (shortIdentityBeforeConfirm) PeerKeyMissingIdentity(shortIdentity)
-                }
-            } else {
-                null
-            },
     )
 }
 
-/** A previous pin can be absent on a residual alert. Claim a previous key only when the observation has one. */
+/**
+ * The whole explanation. MDK had a quantum-safe key for a contact with a pinned one, so a device without it may not
+ * be theirs, and the last line says to check with them.
+ */
 @Composable
-private fun peerKeyMissingObservation(
+private fun peerKeyUpgradeText(
     notice: PeerKeyNotice,
-    displayName: String?,
+    name: String?,
+): String =
+    listOfNotNull(
+        peerKeyUpgradeState(name),
+        peerKeyUpgradeStep(name, notice.held),
+        notice.alert.pinnedPqKeyHashHex?.let { stringResource(R.string.peer_key_upgrade_check) },
+    ).joinToString("\n\n")
+
+/** What is missing and what still protects the messages. [name] is already sanitized and isolated. */
+@Composable
+internal fun peerKeyUpgradeState(name: String?): String =
+    name?.let { stringResource(R.string.peer_key_upgrade_state_named, it) }
+        ?: stringResource(R.string.peer_key_upgrade_state_unnamed)
+
+/** What to ask the contact, and the way on without it when the notice is [held]. */
+@Composable
+private fun peerKeyUpgradeStep(
+    name: String?,
+    held: Boolean,
 ): String {
-    val hadKey = notice.alert.pinnedPqKeyHashHex != null
-    return if (displayName == null) {
-        stringResource(
-            if (hadKey) R.string.peer_key_review_missing_unnamed else R.string.peer_key_review_unseen_unnamed,
-        )
-    } else {
-        val template = if (hadKey) R.string.peer_key_review_missing_named else R.string.peer_key_review_unseen_named
-        stringResource(template, displayName)
-    }
+    val named = if (held) R.string.peer_key_upgrade_ask_or_continue_named else R.string.peer_key_upgrade_ask_named
+    val unnamed = if (held) R.string.peer_key_upgrade_ask_or_continue_unnamed else R.string.peer_key_upgrade_ask_unnamed
+    return name?.let { stringResource(named, it) } ?: stringResource(unnamed)
 }
 
-/** Keep both forms of the contact ID left-to-right in every locale. */
+/** The contact's ID in a quiet line, left-to-right in every locale, since names can be copied. */
 @Composable
-private fun PeerKeyMissingIdentity(identity: String) {
+internal fun PeerKeyIdentity(identity: String) {
     if (identity.isEmpty()) return
-    Text(identity, style = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr))
+    Text(
+        identity,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style =
+            LocalTextStyle.current
+                .merge(MaterialTheme.typography.bodySmall)
+                .copy(textDirection = TextDirection.Ltr),
+    )
 }
+
+/** The lines of body text a window needs to fit an invite, its notice and the notice's explanation. */
+private const val HELD_NOTICE_DETAIL_LINES = 24
+
+/**
+ * Whether a notice above an invite can explain itself without pushing its action under Accept and Decline. Counting
+ * lines covers both the system text size and the app's own.
+ */
+@Composable
+private fun heldNoticeFitsDetail(): Boolean {
+    val height = LocalWindowInfo.current.containerSize.height
+    val lineHeight = MaterialTheme.typography.bodyMedium.lineHeight
+    val line = with(LocalDensity.current) { lineHeight.toPx() }
+    return height >= line * HELD_NOTICE_DETAIL_LINES
+}
+
+/** What [notice] tells the reader about the contact [name], or null above an invite with no room for it. */
+@Composable
+internal fun peerKeyNoticeDetail(
+    notice: PeerKeyNotice,
+    name: String?,
+): String? =
+    when {
+        notice.held && !heldNoticeFitsDetail() -> null
+        notice.alert.observedPqKeyHashHex == null -> peerKeyUpgradeState(name)
+        name != null -> stringResource(R.string.peer_key_changed_detail_named, name)
+        else -> stringResource(R.string.peer_key_changed_detail_unnamed)
+    }

@@ -6,16 +6,13 @@ import androidx.compose.runtime.remember
 import dev.ipf.marmotkit.PeerPqKeyAlertFfi
 import dev.ipf.marmotkit.PeerPqKeyAlertSourceFfi
 import dev.ipf.marmotkit.ReInitSuccessorStatusFfi
-import dev.ipf.marmotkit.SignInResponseFfi
-import dev.ipf.marmotkit.UnrecognizedSignInFfi
-import dev.ipf.marmotkit.UnrecognizedSignInStateFfi
 import dev.ipf.whitenoise.android.state.PeerKeyDecision
 import dev.ipf.whitenoise.android.state.PeerKeyNotice
 import dev.ipf.whitenoise.android.ui.common.PeerKeyCard
 import dev.ipf.whitenoise.android.ui.common.PeerKeyHeaderActions
 import dev.ipf.whitenoise.android.ui.common.PeerKeyWarningState
 import dev.ipf.whitenoise.android.ui.conversation.composer.UpgradeComposerNotice
-import dev.ipf.whitenoise.android.ui.devices.SignInReviewDialog
+import dev.ipf.whitenoise.android.ui.devices.RejectSignInDialog
 
 /** Route real production dialogs to bounded callbacks. No account is created, trusted, dismissed or linked. */
 @Composable
@@ -35,13 +32,9 @@ internal fun MaestroTrustPresentation(fixture: MaestroPresentationFixture) {
                 fixture.finish("upgrade-dismiss")
             }
         "modal-trust-signin" ->
-            SignInReviewDialog(
-                signIn = remember { otherKeySignIn() },
-                onAnswer = {
-                    check(it == SignInResponseFfi.REJECT)
-                    fixture.finish("sign-in-reject")
-                },
-                onClose = { error("The rejection warning must return to sign-in review") },
+            RejectSignInDialog(
+                onReject = { fixture.finish("sign-in-reject") },
+                onDismiss = { error("The rejection must be confirmed") },
             )
         else -> error("Unknown trust presentation")
     }
@@ -64,9 +57,9 @@ private fun MissingPeerKeyPresentation(fixture: MaestroPresentationFixture) {
                 decisionFailed = false,
                 retry = { error("A successful observation cannot be retried") },
             ) { decision, completed ->
-                check(decision == PeerKeyDecision.CONFIRM)
+                check(decision == PeerKeyDecision.DISMISS)
                 completed()
-                fixture.finish("peer-confirm-missing")
+                fixture.finish("peer-hide-missing")
             }
         }
     Row { PeerKeyHeaderActions(warning, capacity = 1) {} }
@@ -85,19 +78,4 @@ private fun changedContactKey() =
             firstSeenAt = 10uL,
         ),
         held = false,
-    )
-
-/** A synthetic unrecognized sign-in lets the runner exercise the rejection warning without another account. */
-private fun otherKeySignIn() =
-    UnrecognizedSignInFfi(
-        slotIdHex = "ab".repeat(32),
-        client = "White Noise",
-        appearedAt = 1_790_000_000uL,
-        lastSeenAt = 1_790_000_000uL,
-        beforeThisDevice = false,
-        signedIn = true,
-        state = UnrecognizedSignInStateFfi.PROMPT,
-        linkedBySlotIdHex = null,
-        previouslyLinkedHere = false,
-        otherPqKey = true,
     )

@@ -64,7 +64,7 @@ internal fun UpgradeComposerNotice(
     ) {
         if (status == ReInitSuccessorStatusFfi.NOT_RECEIVED) {
             TextButton(onClick = { confirming = true }, enabled = !busy) {
-                Text(stringResource(R.string.dismiss))
+                Text(stringResource(R.string.group_upgrade_stop_waiting))
             }
         }
     }
@@ -72,7 +72,7 @@ internal fun UpgradeComposerNotice(
         ConfirmDialog(
             title = stringResource(R.string.group_upgrade_dismiss_title),
             message = stringResource(R.string.group_upgrade_dismiss_message),
-            confirmLabel = stringResource(R.string.dismiss),
+            confirmLabel = stringResource(R.string.group_upgrade_stop_waiting),
             destructive = true,
             onConfirm = {
                 confirming = false
