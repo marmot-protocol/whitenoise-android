@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.audio.tts
 
+import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
@@ -25,7 +26,35 @@ private const val HAND_OFF_IDLE_SECONDS = 30L
 internal class VoiceCheckResult(
     val allowed: Boolean?,
     val postReadServices: TtsServicesSnapshot? = null,
+    val readPlaybackConnection: Boolean = false,
 )
+
+/** One sentence awaiting hand-off, numbered in the order the queue submitted it. */
+internal class PendingSentence(
+    val text: String,
+    val utteranceId: String,
+    val params: Bundle?,
+    val rate: Float?,
+    val submission: Long,
+)
+
+/**
+ * A voice check that read the silent playback connection, kept for the sentences already waiting behind it, so they
+ * are handed over with it instead of each waiting for silence again. It covers submissions up to [lastSubmission]
+ * while [queueIsCurrent] holds, so a stop ends it, and while the voice version is unchanged, so a language or voice
+ * change ends it.
+ */
+internal class PlaybackVoiceCheck(
+    private val queueIsCurrent: () -> Boolean,
+    private val voiceVersion: Long,
+    private val lastSubmission: Long,
+) {
+    /** Whether this check still stands for [submission] under [currentVoiceVersion]. */
+    fun covers(
+        submission: Long,
+        currentVoiceVersion: Long,
+    ): Boolean = submission <= lastSubmission && voiceVersion == currentVoiceVersion && queueIsCurrent()
+}
 
 /** Callbacks used to verify offline voice identity on catalogue or playback-connection routes. */
 internal data class OfflineVoiceChecks(
@@ -45,11 +74,13 @@ internal fun stillListsOffline(
         is TtsVoiceRead.Listed -> VoiceCheckResult(read.voices.confirmsUniqueOffline(applied), read.postReadServices)
         TtsVoiceRead.EngineUnverified ->
             VoiceCheckResult(
-                if (checks.awaitPlaybackSilent()) {
-                    verifyUnverifiedPlaybackVoice(applied, appliedKey, checks)
-                } else {
-                    null
-                },
+                allowed =
+                    if (checks.awaitPlaybackSilent()) {
+                        verifyUnverifiedPlaybackVoice(applied, appliedKey, checks)
+                    } else {
+                        null
+                    },
+                readPlaybackConnection = true,
             )
         TtsVoiceRead.Unreadable -> VoiceCheckResult(false)
     }

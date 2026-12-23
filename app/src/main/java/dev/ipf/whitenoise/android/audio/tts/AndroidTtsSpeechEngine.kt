@@ -18,14 +18,17 @@ import kotlin.concurrent.withLock
 /**
  * Thin adapter that keeps Android framework calls out of the queue state machine.
  *
- * [speak] returns at once and hands the sentence to the service on [handOff]'s thread, in call order. Each sentence's
- * installed-offline-voice check runs there, just before the sentence leaves the app, so the binder catalogue read never
+ * [speak] returns at once and hands the sentence to the service on [handOff]'s thread, in call order. The
+ * installed-offline-voice check runs there, before the sentence leaves the app, so the binder catalogue read never
  * blocks the caller. A refused sentence is reported through the queue's error callback.
  *
  * Android runs one call at a time per [TextToSpeech] instance, so the check reads [voiceCatalogue], a second connection
  * to the same engine, rather than [textToSpeech]. A slow lookup then never holds up [stop] or [setLanguage] on the
- * playback connection. Without a catalogue, or when the catalogue cannot prove it reached the playback engine, the
- * check reads the playback connection.
+ * playback connection. Each sentence is then checked on its own.
+ *
+ * Without a catalogue, or when the catalogue cannot prove it reached the playback engine, the check reads the playback
+ * connection, which has to wait until nothing is audible. One such check also covers the sentences already waiting, up
+ * to the queue's look-ahead, so the engine can prepare the next sentence while one plays, see [PlaybackVoiceCheck].
  */
 @Suppress("TooManyFunctions")
 internal class AndroidTtsSpeechEngine(
@@ -68,6 +71,12 @@ internal class AndroidTtsSpeechEngine(
     override fun confirmedSpeechRateFor(utteranceId: String): Float? = confirmedUtteranceRates[utteranceId]
 
     private val handOffs = TtsSerialHandOff(handOff)
+
+    /** Numbers sentences in submission order, so a playback check knows which ones were already waiting for it. */
+    private val submissions = AtomicLong()
+
+    /** Hand-off-thread-only: the last passed check that read the playback connection. */
+    private var playbackCheck: PlaybackVoiceCheck? = null
 
     init {
         (voiceCatalogue as? ConnectedTtsVoiceCatalogue)?.let { connected ->
@@ -345,9 +354,9 @@ internal class AndroidTtsSpeechEngine(
         params: Bundle?,
     ): Int {
         if (retired.get() || quarantined.get()) return TextToSpeech.ERROR
-        val rate = speechRate
+        val sentence = PendingSentence(text, utteranceId, params, speechRate, submissions.incrementAndGet())
         handOffs.submit(utteranceId) { current ->
-            val outcome = runVerifiedHandOff(text, utteranceId, params, rate, current)
+            val outcome = runVerifiedHandOff(sentence, current)
             if (outcome == TextToSpeech.SUCCESS && !quarantined.get() && !retired.get()) {
                 onUtteranceAccepted?.invoke(utteranceId)
             }
@@ -356,11 +365,9 @@ internal class AndroidTtsSpeechEngine(
         return TextToSpeech.SUCCESS
     }
 
+    /** Checks the voice for [sentence], then hands it over unless its queue or voice changed meanwhile. */
     private fun runVerifiedHandOff(
-        text: String,
-        utteranceId: String,
-        params: Bundle?,
-        rate: Float?,
+        sentence: PendingSentence,
         current: () -> Boolean,
     ): Int? {
         var outcome: Int? = RECHECK_VOICE
@@ -368,8 +375,8 @@ internal class AndroidTtsSpeechEngine(
             val (checkedVoice, voice) =
                 handOffs.whenVoiceSettled(current) { voiceChanges.get() to appliedVoice } ?: return null
             val settledKey = appliedVoiceKey
-            val confirmedRate = applySpeechRateIfNeeded(rate, checkedVoice)
-            val voiceCheck = voiceAllowed(voice, settledKey, current)
+            val confirmedRate = applySpeechRateIfNeeded(sentence.rate, checkedVoice)
+            val voiceCheck = voiceCheckFor(sentence.submission, checkedVoice, voice, settledKey, current)
             val allowed = voiceCheck.allowed
             val catalogueAbandoned = (voiceCatalogue as? ConnectedTtsVoiceCatalogue)?.hasAbandonedOpen == true
             val providerChanged =
@@ -387,26 +394,26 @@ internal class AndroidTtsSpeechEngine(
                             TextToSpeech.ERROR
                         }
                         !allowed -> TextToSpeech.ERROR
-                        else -> submitVerifiedSpeak(text, utteranceId, params, confirmedRate)
+                        else -> submitVerifiedSpeak(sentence, confirmedRate)
                     }
                 }
         }
         return outcome
     }
 
+    /** Makes the framework speak call for a checked sentence, under the hand-off gate. */
     private fun submitVerifiedSpeak(
-        text: String,
-        utteranceId: String,
-        params: Bundle?,
+        sentence: PendingSentence,
         confirmedRate: Float?,
     ): Int {
+        val utteranceId = sentence.utteranceId
         if (confirmedRate != null) {
             confirmedUtteranceRates[utteranceId] = confirmedRate
         } else {
             confirmedUtteranceRates.remove(utteranceId)
         }
         playback.started(utteranceId)
-        val status = textToSpeech.speak(text, TextToSpeech.QUEUE_ADD, params, utteranceId)
+        val status = textToSpeech.speak(sentence.text, TextToSpeech.QUEUE_ADD, sentence.params, utteranceId)
         return if (status == TextToSpeech.SUCCESS) {
             status
         } else {
@@ -436,6 +443,26 @@ internal class AndroidTtsSpeechEngine(
                 }
             }
         }
+
+    /**
+     * The voice check for one sentence: the playback check made while it was already waiting, if that still stands, or
+     * a new one.
+     */
+    private fun voiceCheckFor(
+        submission: Long,
+        checkedVoice: Long,
+        voice: Voice?,
+        voiceKey: TtsVoiceKey?,
+        current: () -> Boolean,
+    ): VoiceCheckResult {
+        if (playbackCheck?.covers(submission, checkedVoice) == true) return VoiceCheckResult(true)
+        val check = voiceAllowed(voice, voiceKey, current)
+        if (check.allowed == true && check.readPlaybackConnection) {
+            val lookAhead = submission + TtsPlaybackQueue.TTS_ENQUEUE_LOOKAHEAD_CHUNKS - 1
+            playbackCheck = PlaybackVoiceCheck(current, checkedVoice, minOf(submissions.get(), lookAhead))
+        }
+        return check
+    }
 
     /** Checks the language's voice policy, waiting for silence if the playback connection must be read. */
     private fun voiceAllowed(
