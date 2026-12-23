@@ -28,14 +28,6 @@
         ]
       },
       {
-        "surface": "PeerKeyDialog",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyWarning.kt",
-        "anchor": "fun PeerKeyDialog(",
-        "test_ids": [
-          "SEC-025"
-        ]
-      },
-      {
         "surface": "rememberPeerKeyWarning",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyWarning.kt",
         "anchor": "fun rememberPeerKeyWarning(",
@@ -58,6 +50,22 @@
         "anchor": "fun PeerKeyReadFailureCallout(",
         "test_ids": [
           "CON-111",
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "PeerKeyChangedDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyWarning.kt",
+        "anchor": "fun PeerKeyChangedDialog(",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "R.string.link_request_not_now",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyWarning.kt",
+        "anchor": "R.string.link_request_not_now",
+        "test_ids": [
           "SEC-025"
         ]
       }
@@ -128,25 +136,9 @@
         ]
       },
       {
-        "surface": "R.string.peer_key_review",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyWarning.kt",
-        "anchor": "R.string.peer_key_review",
-        "test_ids": [
-          "SEC-025"
-        ]
-      },
-      {
         "surface": "R.string.peer_key_verify",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyWarning.kt",
         "anchor": "R.string.peer_key_verify",
-        "test_ids": [
-          "SEC-025"
-        ]
-      },
-      {
-        "surface": "Key review — dismiss",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyWarning.kt",
-        "anchor": "R.string.dismiss",
         "test_ids": [
           "SEC-025"
         ]
@@ -163,6 +155,30 @@
         "surface": "R.string.peer_key_missing_named",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyWarning.kt",
         "anchor": "R.string.peer_key_missing_named",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "R.string.peer_key_compare",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyWarning.kt",
+        "anchor": "R.string.peer_key_compare",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "R.string.peer_key_details",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyWarning.kt",
+        "anchor": "R.string.peer_key_details",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "R.string.peer_key_hide_notice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyWarning.kt",
+        "anchor": "R.string.peer_key_hide_notice",
         "test_ids": [
           "SEC-025"
         ]

@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="quantum_safe_ready">Pronto per la sicurezza quantistica</string>
-    <string name="quantum_safe_ready_details">Questo dispositivo è pronto per le chat con crittografia a sicurezza quantistica.</string>
+    <string name="quantum_safe_ready">Aggiornato alla sicurezza quantistica</string>
+    <string name="quantum_safe_ready_details">Questo dispositivo è stato aggiornato. Le nuove chat possono essere a sicurezza quantistica quando anche tutti i membri hanno fatto questo aggiornamento.</string>
     <string name="quantum_safe_badge">Sicurezza quantistica</string>
     <string name="classical_badge">Classico</string>
     <string name="key_package_current_slots">Questo dispositivo</string>
     <string name="key_package_device_checking">Controllo di questo dispositivo…</string>
-    <string name="key_package_device_ready_detail">Gli altri possono invitare questo dispositivo nelle chat a sicurezza quantistica.</string>
-    <string name="key_package_device_not_published">Nessun pacchetto chiavi a sicurezza quantistica pubblicato</string>
-    <string name="key_package_device_not_published_detail">Finché non ne viene pubblicato uno, gli altri non possono invitare questo dispositivo nelle chat a sicurezza quantistica.</string>
+    <string name="key_package_device_ready_detail">Le nuove chat possono essere a sicurezza quantistica quando tutti i membri hanno fatto questo aggiornamento.</string>
+    <string name="key_package_device_not_published">Non ancora aggiornato alla sicurezza quantistica</string>
+    <string name="key_package_device_not_published_detail">Tieni White Noise aperto e online durante l’aggiornamento di questo dispositivo.</string>
     <string name="key_package_device_unavailable">Stato del dispositivo non disponibile</string>
     <string name="key_package_device_failed">Impossibile controllare questo dispositivo</string>
     <string name="key_package_device_refresh_detail">Aggiorna per controllare di nuovo.</string>
-    <string name="key_package_device_help">Un pacchetto chiavi pubblicato serve solo per i nuovi inviti. Non aggiorna le chat esistenti. Per controllare una chat, aprila e tocca il suo nome. Lì viene mostrata la crittografia a sicurezza quantistica quando la chat la usa.</string>
+    <string name="key_package_device_help">I pacchetti chiavi servono solo per i nuovi inviti. Per sapere se una chat è a sicurezza quantistica, aprila e tocca il suo nome.</string>
     <string name="key_package_other_relay">Altri pacchetti chiavi</string>
     <string name="key_package_status_published">Pubblicato</string>
     <string name="key_package_status_not_published">Non pubblicato</string>
@@ -25,11 +25,12 @@
     <string name="chat_encryption_status_unavailable">Stato non disponibile</string>
     <string name="chat_encryption_quantum_safe_title">Crittografia a sicurezza quantistica</string>
     <string name="chat_encryption_upgrading_title">Aggiornamento alla sicurezza quantistica…</string>
-    <string name="chat_encryption_upgrading_subtitle">In attesa della chat aggiornata.</string>
-    <string name="chat_encryption_unavailable_title">Aggiornamento a sicurezza quantistica non disponibile</string>
-    <string name="chat_encryption_not_received_subtitle">La chat aggiornata non è arrivata.</string>
+    <string name="chat_encryption_upgrading_subtitle">In attesa che arrivi la nuova versione di questa chat.</string>
+    <string name="chat_encryption_unavailable_title">Aggiornamento non completato</string>
+    <string name="chat_encryption_not_received_subtitle">La chat aggiornata non è ancora arrivata su questo dispositivo.</string>
+    <string name="chat_encryption_dismissed_subtitle">Hai smesso di attendere la chat aggiornata.</string>
     <string name="required_components_detail">Ciò che questa chat si aspetta che l’app di ogni membro supporti. Non indica quale crittografia è in uso.</string>
     <string name="mls_component_unknown">Sconosciuto</string>
-    <string name="explanation_settings_quantum_safe_badge">Mostra se questo dispositivo ha un pacchetto chiavi a sicurezza quantistica pubblicato.</string>
+    <string name="explanation_settings_quantum_safe_badge">Indica che questo dispositivo può entrare in chat a sicurezza quantistica.</string>
     <string name="explanation_relays_key_package_quantum_safe_key">Impronta della chiave a sicurezza quantistica dell’account inclusa in questo pacchetto chiavi.</string>
 </resources>

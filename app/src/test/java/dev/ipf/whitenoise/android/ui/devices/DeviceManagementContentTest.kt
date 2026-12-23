@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -27,7 +28,6 @@ import dev.ipf.marmotkit.CompromiseWarningItemFfi
 import dev.ipf.marmotkit.CompromiseWarningReasonFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
-import dev.ipf.marmotkit.SignInResponseFfi
 import dev.ipf.marmotkit.UnrecognizedSignInFfi
 import dev.ipf.marmotkit.UnrecognizedSignInStateFfi
 import dev.ipf.whitenoise.android.R
@@ -324,7 +324,7 @@ class DeviceManagementContentTest {
         compose.runOnIdle { assertEquals(1, repairs) }
     }
 
-    /** The warning says what to do and offers only Hide on this device, described as hiding it here only. */
+    /** The warning says what to do and offers only Hide, described as hiding it here only. */
     @Test fun theWarningCanOnlyBeHiddenHere() {
         var dismissals = 0
         val warning = CompromiseWarningItemFfi(CompromiseWarningReasonFfi.REJECTED_SIGN_IN, "slot", null, 1u)
@@ -356,21 +356,6 @@ class DeviceManagementContentTest {
         compose.onNodeWithTag("sign_ins.row.a").assertExists()
     }
 
-    @Test fun checkingAndOpeningASignInAreSeparate() {
-        var checks = 0
-        val opened = mutableListOf<String>()
-        val list = SignInListState(signIns = listOf(signIn("a")), loaded = true)
-        roster(
-            LinkedDevicesHealth(review = SignInReviewState(list = list)),
-            LinkedDevicesActions(
-                review = SignInReviewActions(onCheck = { checks++ }, onOpen = { opened += it.slotIdHex }),
-            ),
-        )
-        compose.onNodeWithTag(SIGN_INS_CHECK_TAG).performScrollTo().performClick()
-        compose.onNodeWithTag("sign_ins.row.a").performScrollTo().performClick()
-        compose.runOnIdle { assertEquals(1 to listOf("a"), checks to opened) }
-    }
-
     /** A fresh start is offered only for unanswered sign-ins from before this device, and not after one was taken. */
     @Test fun aFreshStartIsOfferedOnlyWhenItApplies() {
         val before = signIn("a", beforeThisDevice = true)
@@ -386,115 +371,81 @@ class DeviceManagementContentTest {
         assertFalse(offersStartFresh(state(emptyList())))
     }
 
-    /** A new sign-in offers Not now, Mine, don't link and This wasn't me, and each sends its own answer. */
-    @Test fun aNewSignInOffersNotNowMineAndReject() {
-        assertEquals(SignInAnswerChoice.NotNowOrReject, signInAnswerChoice(signIn("a")))
-        var mine = 0
-        val answers = review(signIn("a"), onMine = { mine++ })
-        compose.onNodeWithText(context.getString(R.string.sign_in_question_new)).assertExists()
-        compose.onNodeWithText(context.getString(R.string.sign_in_detail_new)).assertExists()
-        compose.onNodeWithText(context.getString(R.string.sign_in_reject_confirm)).assertExists()
-        compose.onNodeWithTag(SIGN_IN_NOT_NOW_TAG).performClick()
-        compose.onNodeWithTag(SIGN_IN_MINE_TAG).performClick()
-        compose.onNodeWithTag(SIGN_IN_REJECT_TAG).performClick()
+    /** A new sign-in asks one yes or no question in its row. Checking for more is separate and answers nothing. */
+    @Test fun aNewSignInAsksYesOrNoInItsRow() {
+        val sent = signIns(signIn("a"))
+        compose.onNodeWithText(context.getString(R.string.sign_in_question_new)).performScrollTo().assertExists()
+        compose.onNodeWithTag(SIGN_INS_CHECK_TAG).performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(listOf("check"), sent) }
+        compose.onNodeWithTag(SIGN_IN_MINE_TAG).performScrollTo().performClick()
+        compose.onNodeWithTag(SIGN_IN_REJECT_TAG).performScrollTo().performClick()
         compose.onNodeWithTag(SIGN_IN_DISMISS_TAG).assertDoesNotExist()
-        compose.runOnIdle {
-            assertEquals(listOf(SignInResponseFfi.NOT_NOW, SignInResponseFfi.REJECT), answers)
-            assertEquals(1, mine)
-        }
+        compose.runOnIdle { assertEquals(listOf("check", "mine a", "reject a"), sent) }
     }
 
-    /** A sign-in already set aside is not offered Not now again, and one marked as the user's not Mine again. */
-    @Test fun answersAlreadyGivenAreNotOfferedAgain() {
-        review(signIn("a").copy(state = UnrecognizedSignInStateFfi.NOT_NOW), mine = true)
-        compose.onNodeWithTag(SIGN_IN_NOT_NOW_TAG).assertDoesNotExist()
-        compose.onNodeWithTag(SIGN_IN_MINE_TAG).assertDoesNotExist()
-        compose.onNodeWithTag(SIGN_IN_CLOSE_TAG).assertExists()
+    /** A sign-in from before this device asks the same way, with a question about a device the user already had. */
+    @Test fun aSignInFromBeforeThisDeviceAsksWhetherItIsTheirs() {
+        signIns(signIn("a", beforeThisDevice = true).copy(previouslyLinkedHere = true))
+        compose.onNodeWithText(context.getString(R.string.sign_in_question_before)).performScrollTo().assertExists()
+        compose.onNodeWithTag(SIGN_IN_MINE_TAG).assertExists()
         compose.onNodeWithTag(SIGN_IN_REJECT_TAG).assertExists()
-        compose.onNodeWithText(context.getString(R.string.sign_in_mine_state)).assertExists()
+        compose
+            .onNodeWithText(context.getString(R.string.sign_in_previously_linked), substring = true)
+            .assertExists()
     }
 
-    /** A sign-in from before this device asks whether the user still has it and can be marked as not recognized. */
-    @Test fun aSignInFromBeforeThisDeviceCanBeMarkedUnrecognized() {
-        val before = signIn("a", beforeThisDevice = true)
-        assertEquals(SignInAnswerChoice.NotNowOrDontRecognize, signInAnswerChoice(before))
-        val answers = review(before)
-        compose.onNodeWithText(context.getString(R.string.sign_in_question_before)).assertExists()
-        compose.onNodeWithText(context.getString(R.string.sign_in_dont_recognize)).assertExists()
-        compose.onNodeWithTag(SIGN_IN_MINE_TAG).assertDoesNotExist()
-        compose.onNodeWithTag(SIGN_IN_NOT_NOW_TAG).performClick()
-        compose.onNodeWithTag(SIGN_IN_REJECT_TAG).performClick()
-        compose.runOnIdle { assertEquals(listOf(SignInResponseFfi.NOT_NOW, SignInResponseFfi.REJECT), answers) }
+    /** A sign-in the user called theirs says how to link it. A tap asks again, and Yes then changes nothing. */
+    @Test fun aSignInMarkedMineCanBeAnsweredAgain() {
+        val sent = signIns(signIn("a").copy(state = UnrecognizedSignInStateFfi.NOT_NOW), mine = setOf("a"))
+        compose.onNodeWithTag(SIGN_IN_REJECT_TAG).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.sign_in_link_there), substring = true).assertExists()
+        compose.onNodeWithTag("sign_ins.row.a").performScrollTo().performClick()
+        compose.onNodeWithTag(SIGN_IN_MINE_TAG).performScrollTo().performClick()
+        compose.onNodeWithTag(SIGN_IN_REJECT_TAG).assertDoesNotExist()
+        compose.runOnIdle { assertTrue(sent.isEmpty()) }
+        compose.onNodeWithTag("sign_ins.row.a").performScrollTo().performClick()
+        compose.onNodeWithTag(SIGN_IN_REJECT_TAG).performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(listOf("reject a"), sent) }
     }
 
-    /** A row leads with the time and shows the app name as a claim, never as its title. */
-    @Test fun aRowLeadsWithTheTimeAndClaimsTheApp() {
-        val list = SignInListState(signIns = listOf(signIn("a")), loaded = true)
-        roster(LinkedDevicesHealth(review = SignInReviewState(list = list, mine = setOf("a"))))
+    /** The app name is a claim by whoever signed in, so it is never a row's title. */
+    @Test fun aRowClaimsTheAppAndNeverTitlesIt() {
+        signIns(signIn("a"))
         val claim = context.getString(R.string.sign_in_claim, signInClientClaim("White Noise"))
         compose.onNodeWithText(claim, substring = true).performScrollTo().assertExists()
-        compose.onNodeWithText(context.getString(R.string.sign_in_mine_state), substring = true).assertExists()
-        compose.onNode(hasTestTag("sign_ins.row.a") and hasText("White Noise")).assertDoesNotExist()
+        compose.onNodeWithText("White Noise").assertDoesNotExist()
     }
 
-    /** A sign-in another device answered can only be dismissed, which is not a rejection. */
-    @Test fun aSignInAnsweredElsewhereCanOnlyBeDismissed() {
+    /** A sign-in another device answered can only be cleared, which is not a rejection. */
+    @Test fun aSignInAnsweredElsewhereCanOnlyBeCleared() {
         listOf(UnrecognizedSignInStateFfi.LINKED_ELSEWHERE, UnrecognizedSignInStateFfi.REJECTED_ELSEWHERE).forEach {
-            assertEquals(SignInAnswerChoice.DismissOnly, signInAnswerChoice(signIn("a").copy(state = it)))
+            val settled = signIn("a").copy(state = it)
+            assertEquals(SignInAnswerChoice.DismissOnly, signInAnswerChoice(settled, mine = true))
         }
-        val answers = review(signIn("a").copy(state = UnrecognizedSignInStateFfi.REJECTED_ELSEWHERE))
+        val sent = signIns(signIn("a").copy(state = UnrecognizedSignInStateFfi.REJECTED_ELSEWHERE))
         compose.onNodeWithTag(SIGN_IN_REJECT_TAG).assertDoesNotExist()
-        compose.onNodeWithTag(SIGN_IN_NOT_NOW_TAG).assertDoesNotExist()
-        compose.onNodeWithTag(SIGN_IN_DISMISS_TAG).performClick()
-        compose.runOnIdle { assertEquals(listOf(SignInResponseFfi.DISMISS), answers) }
+        compose.onNodeWithTag(SIGN_IN_MINE_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(SIGN_IN_DISMISS_TAG).performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(listOf("dismiss a"), sent) }
     }
 
-    @Test fun closingTheReviewAnswersNothing() {
-        val answers = mutableListOf<SignInResponseFfi>()
-        var closes = 0
-        val before = signIn("a", beforeThisDevice = true)
-        compose.setContent {
-            WhiteNoiseTheme { SignInReviewDialog(before, onAnswer = { answers += it }, onClose = { closes++ }) }
-        }
-        compose.onNodeWithText(context.getString(R.string.close)).performClick()
-        compose.runOnIdle { assertEquals(emptyList<SignInResponseFfi>() to 1, answers to closes) }
-    }
-
-    /** The affected sign-in alone gets a warning on the roster, including when set aside. */
-    @Test fun onlyAnAffectedSignInShowsTheWarningOnTheRoster() {
+    /** The contact warning shows only once the user has called the sign-in theirs, when they can act on it. */
+    @Test fun onlyTheUsersOwnSignInMentionsTheContactWarning() {
         val other = signIn("a").copy(otherPqKey = true, state = UnrecognizedSignInStateFfi.NOT_NOW)
-        val list = SignInListState(signIns = listOf(other, signIn("b")), loaded = true)
-        roster(LinkedDevicesHealth(review = SignInReviewState(list = list)))
+        signIns(other, signIn("b").copy(otherPqKey = true), mine = setOf("a"))
         val warning = hasText(context.getString(R.string.sign_in_other_key), substring = true)
+        compose.onAllNodes(warning).assertCountEquals(1)
         compose.onNode(hasTestTag("sign_ins.row.a") and warning).assertExists()
-        compose.onNode(hasTestTag("sign_ins.row.b") and warning).assertDoesNotExist()
     }
 
-    /** Recognition explains the direction of linking without answering the prompt or starting a reverse link. */
-    @Test fun anotherKeyLeadsToLinkInstructions() {
-        val answers = review(signIn("a").copy(otherPqKey = true))
-        compose.onNodeWithText(context.getString(R.string.sign_in_other_key)).assertExists()
-        compose.onNodeWithTag(SIGN_IN_LINK_TAG).performClick()
-        compose.onNodeWithText(context.getString(R.string.sign_in_link_instructions)).assertExists()
-        compose.runOnIdle { assertTrue(answers.isEmpty()) }
-    }
-
-    /** A refusal has lasting consequences. Cancelling the second decision must leave the sign-in alone. */
-    @Test fun rejectingAnotherKeyNeedsConfirmation() {
-        val answers = review(signIn("a").copy(otherPqKey = true))
-        compose.onNodeWithTag(SIGN_IN_REJECT_TAG).performClick()
-        compose.onNodeWithText(context.getString(R.string.sign_in_reject_warning)).assertExists()
-        compose.onNodeWithText(context.getString(R.string.cancel)).performClick()
-        compose.runOnIdle { assertTrue(answers.isEmpty()) }
-        compose.onNodeWithTag(SIGN_IN_REJECT_TAG).performClick()
-        compose.onNodeWithTag(SIGN_IN_REJECT_CONFIRM_TAG).performClick()
-        compose.runOnIdle { assertEquals(listOf(SignInResponseFfi.REJECT), answers) }
-    }
-
-    /** The missing-link note appears only when MDK reports that context. */
-    @Test fun thePreviouslyLinkedNoteFollowsMdk() {
-        review(signIn("a").copy(previouslyLinkedHere = true))
-        compose.onNodeWithText(context.getString(R.string.sign_in_previously_linked)).assertExists()
+    /** A device that signed out can't be linked, so its row doesn't tell the user to link it. */
+    @Test fun aSignedOutDeviceIsNotAskedToLink() {
+        val gone = signIn("a").copy(otherPqKey = true, signedIn = false, state = UnrecognizedSignInStateFfi.NOT_NOW)
+        signIns(gone, mine = setOf("a"))
+        compose.onNodeWithText(context.getString(R.string.sign_in_signed_out), substring = true).assertExists()
+        listOf(R.string.sign_in_other_key, R.string.sign_in_link_here, R.string.sign_in_link_there).forEach {
+            compose.onNodeWithText(context.getString(it), substring = true).assertDoesNotExist()
+        }
     }
 
     /** Renders one device's page. */
@@ -517,22 +468,25 @@ class DeviceManagementContentTest {
         }
     }
 
-    /** Opens the review of [signIn] and returns the answers it sends. */
-    private fun review(
-        signIn: UnrecognizedSignInFfi,
-        mine: Boolean = false,
-        onMine: () -> Unit = {},
-    ): List<SignInResponseFfi> {
-        val answers = mutableListOf<SignInResponseFfi>()
-        compose.setUiOtherContent {
-            SignInReviewDialog(
-                signIn,
-                { answers += it },
-                onClose = {},
-                mine = mine,
-                onMine = onMine,
-            )
-        }
-        return answers
+    /** Renders the roster with [signIns] and returns what its rows ask for, in order. */
+    private fun signIns(
+        vararg signIns: UnrecognizedSignInFfi,
+        mine: Set<String> = emptySet(),
+    ): List<String> {
+        val sent = mutableListOf<String>()
+        val list = SignInListState(signIns = signIns.toList(), loaded = true)
+        roster(
+            LinkedDevicesHealth(review = SignInReviewState(list = list, mine = mine)),
+            LinkedDevicesActions(
+                review =
+                    SignInReviewActions(
+                        onCheck = { sent += "check" },
+                        onMine = { sent += "mine ${it.slotIdHex}" },
+                        onReject = { sent += "reject ${it.slotIdHex}" },
+                        onDismiss = { sent += "dismiss ${it.slotIdHex}" },
+                    ),
+            ),
+        )
+        return sent
     }
 }

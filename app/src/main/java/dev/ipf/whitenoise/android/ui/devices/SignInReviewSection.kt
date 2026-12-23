@@ -20,27 +20,22 @@ import dev.ipf.whitenoise.android.state.SignInListState
 import dev.ipf.whitenoise.android.ui.settings.SettingsCallout
 import dev.ipf.whitenoise.android.ui.settings.SettingsExplainer
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
-import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
-import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 import dev.ipf.whitenoise.android.ui.settings.SettingsSection
 import java.time.format.FormatStyle
 
 internal const val SIGN_INS_CHECK_TAG = "sign_ins.check"
 internal const val SIGN_INS_CHECK_FAILED_TAG = "sign_ins.check_failed"
 internal const val SIGN_INS_START_FRESH_TAG = "sign_ins.start_fresh"
-internal const val SIGN_IN_LINK_TAG = "sign_in.link"
 internal const val SIGN_IN_REJECT_CONFIRM_TAG = "sign_in.reject.confirm"
 internal const val SIGN_IN_REJECT_TAG = "sign_in.reject"
-internal const val SIGN_IN_NOT_NOW_TAG = "sign_in.not_now"
 internal const val SIGN_IN_DISMISS_TAG = "sign_in.dismiss"
 internal const val SIGN_IN_MINE_TAG = "sign_in.mine"
-internal const val SIGN_IN_CLOSE_TAG = "sign_in.close"
 internal const val COMPROMISE_WARNING_TAG = "devices.compromise_warning"
 internal const val COMPROMISE_WARNING_DISMISS_TAG = "devices.compromise_warning.dismiss"
 
 /**
  * What the review section needs: the sign-ins, the open warning, whether this device started fresh, busyness, and
- * the sign-ins answered Mine, don't link on this device.
+ * the sign-ins answered Yes on this device.
  */
 internal data class SignInReviewState(
     val list: SignInListState = SignInListState(),
@@ -48,12 +43,15 @@ internal data class SignInReviewState(
     val startedFresh: Boolean = false,
     val busy: Boolean = false,
     val mine: Set<String> = emptySet(),
+    val linkHere: Boolean = false,
 )
 
 /** What the review section can ask its owner to do. */
 internal data class SignInReviewActions(
     val onCheck: () -> Unit = {},
-    val onOpen: (UnrecognizedSignInFfi) -> Unit = {},
+    val onMine: (UnrecognizedSignInFfi) -> Unit = {},
+    val onReject: (UnrecognizedSignInFfi) -> Unit = {},
+    val onDismiss: (UnrecognizedSignInFfi) -> Unit = {},
     val onStartFresh: () -> Unit = {},
     val onDismissWarning: () -> Unit = {},
 )
@@ -66,9 +64,9 @@ internal fun compromiseWarningText(reason: CompromiseWarningReasonFfi): Int =
     }
 
 /**
- * The open compromise warning: one sentence per distinct reason, what the key can still do, and what to do about it,
- * with the action that hides it here. The wording never claims the account's devices stopped anything, and hiding is
- * described as affecting this device only.
+ * The open compromise warning: one sentence per distinct reason and what to do about it, with the action that hides it
+ * here. The wording never claims the account's devices stopped anything, and hiding is described as affecting this
+ * device only.
  */
 internal fun LazyListScope.compromiseWarning(
     state: SignInReviewState,
@@ -100,9 +98,10 @@ internal fun LazyListScope.compromiseWarning(
 }
 
 /**
- * The sign-ins this device does not recognize, with the check that looks for more. A check that reached no relay
- * says so above whatever was listed before; it never empties the list. A device with sign-ins from before it and
- * nothing answered is also offered a fresh start, and one that took it is told what that means.
+ * The sign-ins this device does not recognize, each asking its question in place, with the check that looks for more. A
+ * check that reached no relay says so above whatever was listed before; it never empties the list. A device with
+ * sign-ins from before it and nothing answered is also offered a start without linking, and one that took it is told
+ * what that means.
  */
 internal fun LazyListScope.signInReview(
     state: SignInReviewState,
@@ -133,19 +132,7 @@ internal fun LazyListScope.signInReview(
                 enabled = !state.busy,
             )
             state.list.signIns.forEach { signIn ->
-                row(signIn.slotIdHex) { context ->
-                    val mine = signIn.slotIdHex in state.mine
-                    val lines = listOfNotNull(signInWhen(signIn)) + signInSummary(signIn, mine)
-                    SettingsLink(
-                        context = context,
-                        title = lines.first(),
-                        onClick = { actions.onOpen(signIn) },
-                        modifier = Modifier.testTag("sign_ins.row.${signIn.slotIdHex}"),
-                        subtitle = lines.drop(1).joinToString("\n"),
-                        enabled = !state.busy,
-                        leading = { SettingsLeadingIcon(R.drawable.ic_device) },
-                    )
-                }
+                row(signIn.slotIdHex) { context -> SignInRow(context, signIn, state, actions) }
             }
             if (offersStartFresh(state)) {
                 actionRow(
@@ -182,36 +169,43 @@ internal fun signInWhen(signIn: UnrecognizedSignInFfi): String? =
     }
 
 /**
- * The lines after a sign-in's time: the app it says it is, as a claim, whether it is still signed in, and its state.
- * The app name is written by whoever published the sign-in, so it is never shown as a fact or a title.
+ * What MDK knows about a sign-in, one fact per line. The app name is written by whoever published the sign-in, so it
+ * is never shown as a fact or a title.
  */
 @Composable
-internal fun signInSummary(
-    signIn: UnrecognizedSignInFfi,
-    mine: Boolean = false,
-): List<String> =
+internal fun signInSummary(signIn: UnrecognizedSignInFfi): List<String> =
     buildList {
-        val claim = signInClientClaim(signIn.client)
-        if (claim != null) {
-            add(stringResource(R.string.sign_in_claim, claim))
-        } else {
-            add(stringResource(R.string.sign_in_unknown_client))
-        }
+        signInWhen(signIn)?.let(::add)
+        val claim = signInClientClaim(signIn.client)?.let { stringResource(R.string.sign_in_claim, it) }
+        add(claim ?: stringResource(R.string.sign_in_unknown_client))
         if (!signIn.signedIn) add(stringResource(R.string.sign_in_signed_out))
-        if (signIn.otherPqKey) add(stringResource(R.string.sign_in_other_key))
-        signInStateLabel(signIn.state, mine)?.let { add(stringResource(it)) }
+        if (signIn.previouslyLinkedHere) add(stringResource(R.string.sign_in_previously_linked))
     }
 
-/** The state line for a sign-in, or null while it simply waits for an answer. [mine] marks Mine, don't link. */
-internal fun signInStateLabel(
-    state: UnrecognizedSignInStateFfi,
+/** Which answers a sign-in's row offers, decided by MDK's state and what the user already said on this device. */
+internal enum class SignInAnswerChoice {
+    /** Another device answered: only clearing the row is offered. */
+    DismissOnly,
+
+    /** The user said it is theirs: the row says how to link it. */
+    Mine,
+
+    /** It still waits for the user's yes or no. */
+    YesOrNo,
+}
+
+/** The answers offered for [signIn]; [mine] marks one the user already called theirs. */
+internal fun signInAnswerChoice(
+    signIn: UnrecognizedSignInFfi,
     mine: Boolean = false,
-): Int? =
-    when (state) {
-        UnrecognizedSignInStateFfi.PROMPT -> if (mine) R.string.sign_in_mine_state else null
-        UnrecognizedSignInStateFfi.NOT_NOW -> if (mine) R.string.sign_in_mine_state else R.string.sign_in_not_now_state
-        UnrecognizedSignInStateFfi.LINKED_ELSEWHERE -> R.string.sign_in_linked_elsewhere
-        UnrecognizedSignInStateFfi.REJECTED_ELSEWHERE -> R.string.sign_in_rejected_elsewhere
+): SignInAnswerChoice =
+    when (signIn.state) {
+        UnrecognizedSignInStateFfi.LINKED_ELSEWHERE,
+        UnrecognizedSignInStateFfi.REJECTED_ELSEWHERE,
+        -> SignInAnswerChoice.DismissOnly
+        UnrecognizedSignInStateFfi.PROMPT,
+        UnrecognizedSignInStateFfi.NOT_NOW,
+        -> if (mine) SignInAnswerChoice.Mine else SignInAnswerChoice.YesOrNo
     }
 
 /** [epochSeconds] as a local medium date and short time; null when MDK gave no usable stamp. */
@@ -219,24 +213,3 @@ private fun signInDate(epochSeconds: ULong): String? =
     IdentityFormatter
         .dateTime(epochSeconds, dateStyle = FormatStyle.MEDIUM, timeStyle = FormatStyle.SHORT)
         .takeIf(String::isNotEmpty)
-
-/** Which answers a sign-in's review offers, decided by MDK's state and whether it predates this device. */
-internal enum class SignInAnswerChoice {
-    /** Another device answered: only ending the prompt here is offered. */
-    DismissOnly,
-
-    /** It was signed in before this device: the user can put it off or say they don't recognize it. */
-    NotNowOrDontRecognize,
-
-    /** A new sign-in: the user can put it off, call it theirs without linking it, or say it was not them. */
-    NotNowOrReject,
-}
-
-/** The answers offered for [signIn]. */
-internal fun signInAnswerChoice(signIn: UnrecognizedSignInFfi): SignInAnswerChoice =
-    when {
-        signIn.state == UnrecognizedSignInStateFfi.LINKED_ELSEWHERE ||
-            signIn.state == UnrecognizedSignInStateFfi.REJECTED_ELSEWHERE -> SignInAnswerChoice.DismissOnly
-        signIn.beforeThisDevice -> SignInAnswerChoice.NotNowOrDontRecognize
-        else -> SignInAnswerChoice.NotNowOrReject
-    }

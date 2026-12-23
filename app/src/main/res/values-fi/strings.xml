@@ -680,7 +680,7 @@
     <string name="settings">Asetukset</string>
     <string name="account">Tili</string>
     <string name="key_packages">Avainpaketit</string>
-    <string name="key_packages_settings_subtitle">Tarkista, onko tämä laite valmis kvanttiturvallisiin keskusteluihin</string>
+    <string name="key_packages_settings_subtitle">Tarkista, onko tämä laite päivitetty kvanttiturvalliseksi</string>
     <string name="notifications">Ilmoitukset</string>
     <string name="require_app_unlock">Sovelluksen lukitus</string>
     <string name="app_lock_delay_immediately">Heti</string>
@@ -1235,6 +1235,7 @@
     <string name="group_create_stage_creating">Luodaan ryhmää…</string>
     <string name="group_create_still_running">Tätä ryhmää luodaan vielä. Se näkyy keskusteluissasi, kun se on valmis.</string>
     <string name="chat_create_failed_after_leaving">Kohdetta ”%1$s” ei voitu luoda</string>
+    <string name="chat_create_unconfirmed_after_leaving">Kohteen ”%1$s” luomista ei voitu vahvistaa</string>
     <string name="chat_create_outcome_unknown">Se on silti voitu luoda. Tarkista keskustelusi ennen kuin yrität uudelleen.</string>
     <string name="toast_notification_permission_denied">Ilmoituslupa evätty</string>
     <string name="toast_signed_out">Kirjautunut ulos</string>
@@ -1839,6 +1840,7 @@
     <string name="user_search_result">Hakutulos</string>
     <string name="user_search_address_unverified">Tätä osoitetta ei voitu vahvistaa.</string>
     <string name="user_search_address_result">Osoitetta ei vahvistettu</string>
+    <string name="user_search_address_action">Hae palvelimelta %1$s</string>
     <string name="start_chat">Aloita keskustelu</string>
     <string name="coming_soon">Tulossa pian</string>
     <string name="quick_action_audio">Ääni</string>
@@ -1926,7 +1928,7 @@
     <string name="app_self_update_ready_title">Valmis asennettavaksi</string>
     <string name="app_self_update_ready_message">Versio %1$s ladattu ja tarkistettu. Avaa järjestelmän asennusohjelma napauttamalla Asenna.</string>
     <string name="app_self_update_hash_mismatch">Ladattu tiedosto ei läpäissyt tarkistusta. Se voi olla vioittunut tai peukaloitu, joten asennus estettiin.</string>
-    <string name="app_self_update_download_failed">Päivityksen lataus epäonnistui. Osittainen tiedosto poistettiin.</string>
+    <string name="app_self_update_download_failed">Päivityksen lataus keskeytyi. Jatka latausta yrittämällä uudelleen.</string>
     <string name="app_self_update_resolve_failed">Tälle laitteelle ei löytynyt allekirjoitettua julkaisua.</string>
     <string name="app_self_update_no_asset">Mikään luotettu APK-tiedosto ei vastaa tätä sovellusversiota ja laitteen arkkitehtuuria.</string>
     <string name="app_self_update_install_failed">Järjestelmän asennusohjelmaa ei voitu avata.</string>
@@ -2462,7 +2464,7 @@
     <string name="signup_publish_failed">Identiteettisi luotiin, mutta profiilin julkaisu ei valmistunut. Uusi yritys käyttää samaa identiteettiä.</string>
     <string name="signup_owner_changed">Vaihdoit tiliä kesken rekisteröitymisen. Sulje tämä lomake ja jatka valitsemalla profiili. Jo luomasi profiilit ovat yhä tallessa.</string>
     <string name="signup_profile_incomplete_title">Profiilin muutokset ovat keskeneräisiä</string>
-    <string name="signup_leave_profile_detail">Identiteettisi säilyy. Nämä profiilin muutokset voivat olla keskeneräisiä. Voit muokata profiiliasi myöhemmin.</string>
+    <string name="signup_profile_lost_detail">Sovellus sulkeutui ennen kuin profiilisi oli julkaistu kokonaan. Jos lisäsit kuvan, valitse se uudelleen ja tarkista tietosi.</string>
     <string name="qr_camera_access_needed">Kameran käyttöoikeus tarvitaan</string>
     <string name="qr_private_key_permission_detail">Salli kameran käyttö, jotta voit skannata yksityisen avaimen QR-koodin.</string>
     <string name="qr_turn_flashlight_on">Sytytä taskulamppu</string>

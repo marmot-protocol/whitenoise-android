@@ -63,7 +63,7 @@ internal class ConversationMessageNavigator(
      * centering offset for a row that has not been measured yet.
      */
     private fun visibleBubbleHeights(layoutInfo: LazyListLayoutInfo): List<Int> {
-        val rendered = controller.timeline.filter(::conversationTimelineRowVisible)
+        val rendered = controller.visibleConversationTimeline()
         val trailingRows = controller.conversationTrailingRowCount(rendered.size)
         val messageRows = trailingRows..(trailingRows + rendered.size - 1)
         return layoutInfo.visibleItemsInfo
@@ -195,18 +195,15 @@ internal class ConversationMessageNavigator(
                 }
                 // Resolve the target in the rendered (edit-filtered) list the
                 // LazyColumn shows — an unfiltered index is off by the edits above it.
-                val timelineIndex =
-                    controller.timeline
-                        .filter(::conversationTimelineRowVisible)
-                        .indexOfFirst { it.record.messageIdHex == targetMessageId }
-                if (timelineIndex < 0) {
+                val targetIndex = currentTimelineListIndex(targetMessageId)
+                if (targetIndex == null) {
                     appState.present(R.string.toast_original_message_unavailable)
                     return@highlightWhile false
                 }
                 if (!navigationRequest.isCurrent()) return@highlightWhile false
                 centerTimelineItemAt(
                     targetMessageId,
-                    requireNotNull(currentTimelineListIndex(targetMessageId)),
+                    targetIndex,
                     ConversationScrollReason.Reply,
                     skipIfFullyVisible = true,
                 )
@@ -309,19 +306,9 @@ internal class ConversationMessageNavigator(
         // A kept-message jump is a newer navigation, so a search return still paging back stops (#4224).
         val navigationRequest = navigationState.beginTranscriptTarget()
         navigationState.launchTranscriptNavigation(scope) {
-            val visibleRows = controller.timeline.filter(::conversationTimelineRowVisible)
-            val timelineIndex = visibleRows.indexOfFirst { it.record.messageIdHex == messageIdHex }
-            if (timelineIndex < 0 || !navigationRequest.isCurrent()) return@launchTranscriptNavigation
-            val centered =
-                centerTimelineItemAt(
-                    messageIdHex,
-                    conversationTimelineListIndex(
-                        timelineIndex = timelineIndex,
-                        timelineSize = visibleRows.size,
-                        trailingRowCount = controller.conversationTrailingRowCount(visibleRows.size),
-                    ),
-                    ConversationScrollReason.Search,
-                )
+            val targetIndex = currentTimelineListIndex(messageIdHex) ?: return@launchTranscriptNavigation
+            if (!navigationRequest.isCurrent()) return@launchTranscriptNavigation
+            val centered = centerTimelineItemAt(messageIdHex, targetIndex, ConversationScrollReason.Search)
             if (centered && navigationRequest.isCurrent()) showTransientMessageHighlight(messageIdHex)
         }
     }
@@ -349,20 +336,10 @@ internal class ConversationMessageNavigator(
                     load(navigationRequest::isCurrent)
                 }
             if (!loaded || !navigationRequest.isCurrent()) return@launchSearchTarget
-            val timelineIndex =
-                controller.timeline
-                    .filter(::conversationTimelineRowVisible)
-                    .indexOfFirst { it.record.messageIdHex == messageIdHex }
-            if (timelineIndex >= 0 && navigationRequest.isCurrent()) {
-                val centered =
-                    centerTimelineItemAt(
-                        messageIdHex,
-                        requireNotNull(currentTimelineListIndex(messageIdHex)),
-                        ConversationScrollReason.Search,
-                    )
-                if (centered && navigationRequest.isCurrent()) {
-                    showTransientMessageHighlight(messageIdHex)
-                }
+            val targetIndex = currentTimelineListIndex(messageIdHex) ?: return@launchSearchTarget
+            val centered = centerTimelineItemAt(messageIdHex, targetIndex, ConversationScrollReason.Search)
+            if (centered && navigationRequest.isCurrent()) {
+                showTransientMessageHighlight(messageIdHex)
             }
         }
     }

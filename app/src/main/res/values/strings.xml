@@ -705,7 +705,7 @@
     <string name="settings">Settings</string>
     <string name="account">Account</string>
     <string name="key_packages">Key packages</string>
-    <string name="key_packages_settings_subtitle">Check if this device is ready for quantum-safe chats</string>
+    <string name="key_packages_settings_subtitle">Check this device’s quantum-safe upgrade</string>
     <string name="notifications">Notifications</string>
     <string name="require_app_unlock">App lock</string>
     <string name="app_lock_delay_immediately">Immediately</string>
@@ -1310,6 +1310,7 @@
     <string name="group_create_still_running">This group is still being created. It will appear in your chats when it\'s ready.</string>
     <!-- Title of a notice after the user left the screen. %1$s is a group name or a person's name, for example "Book club". -->
     <string name="chat_create_failed_after_leaving">Couldn\'t create “%1$s”</string>
+    <string name="chat_create_unconfirmed_after_leaving">Couldn\'t confirm that “%1$s” was created</string>
     <!-- Detail when no relay confirmed a new group, so the app cannot tell whether it exists. -->
     <string name="chat_create_outcome_unknown">It may still have been created. Check your chats before you try again.</string>
     <string name="toast_notification_permission_denied">Notification permission denied</string>
@@ -1931,6 +1932,7 @@
     <string name="user_search_result">Search result</string>
     <string name="user_search_address_unverified">Couldn’t verify this address.</string>
     <string name="user_search_address_result">Address not verified</string>
+    <string name="user_search_address_action">Look up on %1$s</string>
     <string name="start_chat">Start chat</string>
     <string name="coming_soon">Coming soon</string>
     <string name="quick_action_audio">Audio</string>
@@ -2019,7 +2021,7 @@
     <string name="app_self_update_ready_title">Ready to install</string>
     <string name="app_self_update_ready_message">Version %1$s downloaded and verified. Tap Install to open the system installer.</string>
     <string name="app_self_update_hash_mismatch">The downloaded file failed verification. It may be corrupted or tampered with, so install was blocked.</string>
-    <string name="app_self_update_download_failed">The update download failed. The partial file was deleted.</string>
+    <string name="app_self_update_download_failed">The update download was interrupted. Try again to continue it.</string>
     <string name="app_self_update_resolve_failed">Couldn\'t resolve a signed release for this device.</string>
     <string name="app_self_update_no_asset">No trusted APK asset matches this app version and device architecture.</string>
     <string name="app_self_update_install_failed">Couldn\'t open the system installer.</string>
@@ -2572,7 +2574,7 @@
     <string name="signup_publish_failed">Your identity was created, but profile publication did not finish. Retry uses the same identity.</string>
     <string name="signup_owner_changed">You switched accounts while signing up. Close this form and pick a profile to continue. Any profile you already created is still there.</string>
     <string name="signup_profile_incomplete_title">Profile changes are incomplete</string>
-    <string name="signup_leave_profile_detail">Your identity will be kept. These profile changes may be incomplete; you can edit your profile later.</string>
+    <string name="signup_profile_lost_detail">The app closed before your profile was fully published. If you added a photo, choose it again and check your details.</string>
     <string name="qr_camera_access_needed">Camera access needed</string>
     <string name="qr_private_key_permission_detail">Allow camera access to scan a private key QR code.</string>
     <string name="qr_turn_flashlight_on">Turn flashlight on</string>

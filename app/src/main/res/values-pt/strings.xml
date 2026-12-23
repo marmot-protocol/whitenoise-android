@@ -576,7 +576,7 @@
     <string name="settings">Configurações</string>
     <string name="account">Perfil</string>
     <string name="key_packages">Gerenciamento de pacotes de chaves</string>
-    <string name="key_packages_settings_subtitle">Verifique se este dispositivo está pronto para conversas com segurança quântica</string>
+    <string name="key_packages_settings_subtitle">Verifique a atualização deste dispositivo para segurança quântica</string>
     <string name="notifications">Notificações</string>
     <string name="require_app_unlock">Bloqueio do app</string>
     <string name="app_lock_delay_immediately">Imediatamente</string>
@@ -974,6 +974,7 @@
     <string name="group_create_stage_creating">A criar grupo…</string>
     <string name="group_create_still_running">Este grupo ainda está a ser criado. Vai aparecer nas suas conversas quando estiver pronto.</string>
     <string name="chat_create_failed_after_leaving">Não foi possível criar “%1$s”</string>
+    <string name="chat_create_unconfirmed_after_leaving">Não foi possível confirmar a criação de “%1$s”</string>
     <string name="chat_create_outcome_unknown">Pode ter sido criado mesmo assim. Verifique as suas conversas antes de tentar novamente.</string>
     <string name="toast_notification_permission_denied">Permissão de notificação negada</string>
     <string name="toast_signed_out">Sair</string>
@@ -1719,7 +1720,7 @@
     <string name="app_self_update_ready_title">Pronto para instalar</string>
     <string name="app_self_update_ready_message">Versão %1$s transferida e verificada. Toque em Instalar para abrir o instalador do sistema.</string>
     <string name="app_self_update_hash_mismatch">O ficheiro transferido falhou na verificação. Pode estar corrompido ou adulterado; a instalação foi bloqueada.</string>
-    <string name="app_self_update_download_failed">A transferência da atualização falhou. O ficheiro parcial foi eliminado.</string>
+    <string name="app_self_update_download_failed">A transferência da atualização foi interrompida. Tente novamente para a continuar.</string>
     <string name="app_self_update_resolve_failed">Não foi possível encontrar uma versão assinada para este dispositivo.</string>
     <string name="app_self_update_no_asset">Nenhum APK confiável corresponde a esta versão da app e à arquitetura do dispositivo.</string>
     <string name="app_self_update_install_failed">Não foi possível abrir o instalador do sistema.</string>
@@ -2371,7 +2372,7 @@
     <string name="signup_publish_failed">Sua identidade foi criada, mas a publicação do perfil não foi concluída. A nova tentativa usa a mesma identidade.</string>
     <string name="signup_owner_changed">Você trocou de conta durante o cadastro. Feche este formulário e escolha um perfil para continuar. Os perfis que você já criou continuam lá.</string>
     <string name="signup_profile_incomplete_title">As alterações do perfil estão incompletas</string>
-    <string name="signup_leave_profile_detail">Sua identidade será mantida. Estas alterações podem estar incompletas; você poderá editar o perfil depois.</string>
+    <string name="signup_profile_lost_detail">O app foi fechado antes de o seu perfil ser publicado por completo. Se você adicionou uma foto, escolha-a novamente e confira seus dados.</string>
     <string name="qr_camera_access_needed">Acesso à câmara necessário</string>
     <string name="qr_private_key_permission_detail">Permita o acesso à câmara para ler o código QR de uma chave privada.</string>
     <string name="qr_turn_flashlight_on">Ligar a lanterna</string>
@@ -2549,6 +2550,7 @@
     <string name="delete_local_does_not_leave">Isso não faz você sair da conversa.</string>
     <string name="user_search_address_unverified">Não foi possível verificar este endereço.</string>
     <string name="user_search_address_result">Endereço não verificado</string>
+    <string name="user_search_address_action">Procurar em %1$s</string>
     <string name="onboarding_share_usage_title">Compartilhar dados de uso</string>
     <string name="onboarding_share_usage_summary">Quais recursos são usados e a rapidez com que respondem.</string>
     <string name="onboarding_share_logs_title">Compartilhar registros de diagnóstico</string>

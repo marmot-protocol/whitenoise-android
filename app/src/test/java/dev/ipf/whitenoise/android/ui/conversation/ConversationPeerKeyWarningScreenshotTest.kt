@@ -19,6 +19,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -76,18 +77,12 @@ class ConversationPeerKeyWarningScreenshotTest : ShotsComposeTest() {
         captureScreenRoboImage("src/test/snapshots/peer_key_missing_header_dm_amoled.png")
 
         warning().performClick()
-        composeRule.onNodeWithText(copy(R.string.peer_key_review_missing_named, "\u2068Ada\u2069")).assertIsDisplayed()
-        composeRule.onNodeWithText(copy(R.string.peer_key_review_missing_consequence)).assertIsDisplayed()
-        composeRule.onNodeWithText(copy(R.string.peer_key_review_missing_accept)).assertIsDisplayed().assertIsEnabled()
+        assertExplains(R.string.peer_key_upgrade_ask_named)
+        composeRule.onNodeWithText(copy(R.string.peer_key_hide_notice)).assertIsDisplayed().assertIsEnabled()
         composeRule.onNodeWithText(copy(R.string.peer_key_retry)).assertDoesNotExist()
         captureScreenRoboImage("src/test/snapshots/peer_key_missing_header_review_amoled.png")
-        composeRule.onNodeWithText(fixture.peerIdentity).performScrollTo().assertIsDisplayed()
-
         composeRule.onNodeWithTag("confirmation.cancel").performClick()
-        warning().assertIsDisplayed().performClick()
-        composeRule.onNodeWithText(copy(R.string.peer_key_hide_warning)).performScrollTo().performClick()
-        composeRule.onNodeWithText(copy(R.string.peer_key_hide, fixture.peerIdentity)).assertIsDisplayed()
-        composeRule.onNodeWithTag("confirmation.cancel").performClick()
+        warning().assertIsDisplayed()
         assertEquals(0, fixture.decisions.get())
     }
 
@@ -137,47 +132,38 @@ class ConversationPeerKeyWarningScreenshotTest : ShotsComposeTest() {
         captureScreenRoboImage("src/test/snapshots/peer_key_missing_header_group_short_large_rtl.png")
 
         warning().performClick()
-        composeRule.onNodeWithText("Ada", substring = true).assertIsDisplayed()
+        composeRule.onAllNodesWithText("Ada", substring = true).onFirst().assertIsDisplayed()
         composeRule.onNodeWithText("Nico", substring = true).assertDoesNotExist()
-        assertCompactConsequenceIsFullyVisible()
+        composeRule.onNodeWithTag("confirmation.confirm").assertIsDisplayed()
         composeRule.onNodeWithTag("confirmation.cancel").assertIsDisplayed()
         captureScreenRoboImage("src/test/snapshots/peer_key_missing_header_review_short_large_rtl.png")
-
-        assertCanReachIndependentConfirmation()
-        composeRule.onNodeWithTag("confirmation.confirm").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText(fixture.peerIdentity).performScrollTo().assertIsDisplayed()
+        assertFullyVisible(composeRule.onNodeWithText(shortId(fixture)).performScrollTo())
         composeRule.onNodeWithTag("confirmation.cancel").performClick()
         details().performClick()
         assertEquals(1, detailOpens.get())
         assertEquals(0, fixture.decisions.get())
     }
 
+    /** Without a name, the contact's short ID stays reachable above the actions, which never scroll away. */
     @Test
     @Config(qualifiers = "de-w320dp-h400dp-mdpi")
-    fun compactUnnamedGroupReviewShowsShortContactIdBeforeAccept() {
+    fun compactUnnamedGroupReviewShowsShortContactId() {
         val fixture = WarningFixture(context, contactName = null)
         val controller = fixture.controller()
         mount(fixture, largeRtl = true, controller = { controller })
         awaitTag("peer.key.header.warning")
         warning().performClick()
-        composeRule.onNodeWithText(copy(R.string.peer_key_review_missing_unnamed), substring = true).assertIsDisplayed()
-        val shortId = composeRule.onNodeWithText(IdentityFormatter.short(fixture.peerIdentity))
-        assertFullyVisible(shortId.performScrollTo())
-        val confirm = composeRule.onNodeWithTag("confirmation.confirm").performScrollTo().assertIsDisplayed()
-        val identity = shortId.fetchSemanticsNode()
-        assertTrue(
-            "The short contact ID must be above Accept change",
-            identity.positionInRoot.y + identity.size.height <= confirm.fetchSemanticsNode().positionInRoot.y,
-        )
-        composeRule.onNodeWithText(fixture.peerIdentity).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(copy(R.string.peer_key_missing)).assertIsDisplayed()
+        assertFullyVisible(composeRule.onNodeWithText(shortId(fixture)).performScrollTo())
+        composeRule.onNodeWithTag("confirmation.confirm").assertIsDisplayed()
         composeRule.onNodeWithTag("confirmation.cancel").assertIsDisplayed().performClick()
         assertEquals(0, fixture.decisions.get())
     }
 
-    /** At 200% in a short held invite, scrolling reaches the wait note while Cancel stays available. */
+    /** At 200% in a short held invite, Continue and Not now stay available, and Not now accepts nothing. */
     @Test
     @Config(qualifiers = "de-w320dp-h400dp-mdpi")
-    fun shortLargeRtlHeldInviteKeepsTheWaitNoteReachable() {
+    fun shortLargeRtlHeldInviteKeepsBothChoices() {
         val fixture = WarningFixture(context)
         fixture.alert = fixture.alert.copy(source = PeerPqKeyAlertSourceFfi.WELCOME)
         val controller = fixture.controller(held = true)
@@ -185,34 +171,30 @@ class ConversationPeerKeyWarningScreenshotTest : ShotsComposeTest() {
         awaitText(copy(R.string.peer_key_invite_blocked))
         val accept = composeRule.onNodeWithText(copy(R.string.accept))
         accept.assertIsNotEnabled()
-        composeRule.onNodeWithText(copy(R.string.peer_key_review)).performClick()
-        assertCompactConsequenceIsFullyVisible()
-        composeRule.onNodeWithTag("confirmation.cancel").assertIsDisplayed()
-        assertCanReachIndependentConfirmation()
-        assertFullyVisible(
-            composeRule.onNodeWithText(copy(R.string.peer_key_review_missing_wait_to_join)).performScrollTo(),
-        )
-        composeRule.onNodeWithTag("confirmation.confirm").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("confirmation.cancel").assertIsDisplayed().performClick()
+        captureScreenRoboImage("src/test/snapshots/peer_key_held_short_large_rtl.png")
+        composeRule.onNodeWithText(copy(R.string.peer_key_details)).performClick()
+        assertExplains(R.string.peer_key_upgrade_ask_or_continue_named)
+        composeRule.onNodeWithText(copy(R.string.peer_key_continue)).assertIsDisplayed()
+        composeRule.onNodeWithText(copy(R.string.link_request_not_now)).assertIsDisplayed().performClick()
         accept.assertIsNotEnabled()
         assertEquals(0, fixture.decisions.get())
     }
 
-    /** Test the actual visible bounds of the name, observation and consequence block in the compact viewport. */
-    private fun assertCompactConsequenceIsFullyVisible() {
-        assertFullyVisible(
-            composeRule.onNodeWithText(copy(R.string.peer_key_review_missing_consequence), substring = true),
-        )
+    /** The dialog says what is missing, that messages stay encrypted, and the [step] that fixes it. */
+    private fun assertExplains(step: Int) {
+        val name = "\u2068Ada\u2069"
+        val message =
+            listOf(
+                copy(R.string.peer_key_upgrade_state_named, name),
+                copy(step, name),
+                copy(R.string.peer_key_upgrade_check),
+            ).joinToString("\n\n")
+        composeRule.onNodeWithText(message).assertExists()
     }
 
-    /** Advance through the independent-check condition before reaching the confirmation control. */
-    private fun assertCanReachIndependentConfirmation() {
-        assertFullyVisible(
-            composeRule.onNodeWithText(copy(R.string.peer_key_review_missing_requirement)).performScrollTo(),
-        )
-    }
+    private fun shortId(fixture: WarningFixture) = IdentityFormatter.short(fixture.peerIdentity)
 
-    /** Partial display is insufficient when the consequence or prerequisite has clipped lines. */
+    /** Partial display is insufficient when the contact's ID has clipped lines. */
     private fun assertFullyVisible(interaction: SemanticsNodeInteraction) {
         val node = interaction.assertIsDisplayed().fetchSemanticsNode()
         assertEquals("The review text is clipped", node.size.height.toFloat(), node.boundsInRoot.height, 0.5f)
@@ -275,7 +257,7 @@ class ConversationPeerKeyWarningScreenshotTest : ShotsComposeTest() {
         mount(fixture, controller = { current.value })
         awaitTag("peer.key.warning")
         warning().assertDoesNotExist()
-        composeRule.onNodeWithText(copy(R.string.peer_key_review)).performClick()
+        composeRule.onNodeWithText(copy(R.string.peer_key_compare)).performClick()
         composeRule.onNodeWithText("b".repeat(64), substring = true).assertIsDisplayed()
         composeRule.onNodeWithTag("confirmation.cancel").performClick()
 
@@ -288,20 +270,19 @@ class ConversationPeerKeyWarningScreenshotTest : ShotsComposeTest() {
         warning().assertDoesNotExist()
         composeRule.runOnIdle { current.value = fixture.controller(held = true) }
         warning().assertDoesNotExist()
-        composeRule.onNodeWithText(copy(R.string.dismiss)).assertDoesNotExist()
+        composeRule.onNodeWithText(copy(R.string.peer_key_hide_notice)).assertDoesNotExist()
         awaitText(copy(R.string.peer_key_invite_blocked))
         composeRule.onNodeWithText(copy(R.string.accept)).assertIsNotEnabled()
         composeRule.onNodeWithText(copy(R.string.decline)).assertIsEnabled()
-        composeRule.onNodeWithText(copy(R.string.peer_key_review)).performClick()
-        composeRule.onNodeWithText(copy(R.string.peer_key_review_missing_wait_to_join)).assertIsDisplayed()
-        composeRule.onNodeWithText(copy(R.string.peer_key_hide_warning)).assertDoesNotExist()
+        composeRule.onNodeWithText(copy(R.string.peer_key_details)).performClick()
+        assertExplains(R.string.peer_key_upgrade_ask_or_continue_named)
         composeRule.onNodeWithTag("confirmation.cancel").performClick()
         composeRule.onNodeWithText(copy(R.string.accept)).assertIsNotEnabled()
         composeRule.onNodeWithText(copy(R.string.decline)).assertIsEnabled()
         assertEquals(0, fixture.decisions.get())
     }
 
-    /** Profile review keeps the same explanation and retains the optional hide entry on this route. */
+    /** Profile review keeps the same explanation and can be hidden there. */
     @Test
     fun profileReviewUsesTheSameMissingKeyExplanation() {
         val fixture = WarningFixture(context)
@@ -325,12 +306,11 @@ class ConversationPeerKeyWarningScreenshotTest : ShotsComposeTest() {
             }
         }
         awaitTag("peer.key.warning")
-        composeRule.onNodeWithText(copy(R.string.dismiss)).assertIsEnabled()
-        composeRule.onNodeWithText(copy(R.string.peer_key_review)).performClick()
-        composeRule.onNodeWithText(copy(R.string.peer_key_review_missing_named, "\u2068Ada\u2069")).assertIsDisplayed()
-        composeRule.onNodeWithText(copy(R.string.peer_key_review_missing_consequence)).assertIsDisplayed()
-        composeRule.onNodeWithText(copy(R.string.peer_key_review_missing_wait_to_join)).assertDoesNotExist()
-        composeRule.onNodeWithText(fixture.peerIdentity).performScrollTo().assertIsDisplayed()
+        captureScreenRoboImage("src/test/snapshots/peer_key_missing_profile_amoled.png")
+        composeRule.onNodeWithText(copy(R.string.peer_key_hide_notice)).assertIsEnabled()
+        composeRule.onNodeWithText(copy(R.string.peer_key_details)).performClick()
+        assertExplains(R.string.peer_key_upgrade_ask_named)
+        composeRule.onNodeWithText(shortId(fixture)).assertExists()
         composeRule.onNodeWithTag("confirmation.cancel").performClick()
         assertEquals(0, fixture.decisions.get())
     }

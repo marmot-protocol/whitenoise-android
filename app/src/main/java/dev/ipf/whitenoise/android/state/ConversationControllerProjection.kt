@@ -420,9 +420,7 @@ internal fun ConversationController.pruneMessageOverlaysToWindow() {
             optimisticMessageIds = optimisticIds,
             overlayTargetIds = overlayTargets,
         )
-    if (deletedMessageIds.any { it !in retained }) {
-        deletedMessageIds = deletedMessageIds.filterTo(linkedSetOf()) { it in retained }
-    }
+    retainOptimisticDeleteTombstones(retained)
     reactionState.retainOptimisticTargets(retained)
 }
 
@@ -575,6 +573,7 @@ internal fun ConversationController.publishTimelineFromIndexesInternal() {
         nextTimeline = orderTimelineMessagesForDisplay(withOptimisticEditOverlays(visible)),
         mayContainHiddenRows = timelineItemsById.maybeHiddenRowCount > 0,
         mayHaveRetentionExpiries = hasExpiryCandidate,
+        appliedLocalHideIds = hiddenIds,
     )
     if (timelinePresentationIds.isNotEmpty()) {
         timelinePresentationIds.keys.retainAll(timeline.mapTo(HashSet()) { it.record.messageIdHex })

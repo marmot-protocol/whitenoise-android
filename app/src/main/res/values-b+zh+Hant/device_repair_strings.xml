@@ -5,7 +5,6 @@
     <string name="link_request_missing_capability">這些裝置不支援相同的連結方式。</string>
     <string name="device_repair_done">連結已重設。現在可以重新連結此裝置。</string>
     <string name="device_repair_not_needed">此裝置沒有可重設的連結。</string>
-    <string name="sign_in_other_key">這次登入使用了不同的安全金鑰，或沒有安全金鑰。你的聯絡人可能會看到安全警告。</string>
-    <string name="sign_in_link_instructions">請在另一部裝置上開啟設定中的「裝置」並開始連結。只有在兩個螢幕上的表情符號相符時，才在這裡核准。</string>
-    <string name="sign_in_reject_warning">你的裝置將拒絕連結這次登入。這項操作很難復原，且不會讓該裝置登出。請確認這次登入並非你本人操作才繼續。</string>
+    <string name="sign_in_other_key">在你連結它之前，你的聯絡人可能會看到安全警告。</string>
+    <string name="sign_in_reject_warning">可能有人持有你的私鑰。你的裝置將拒絕連結這次登入，而且這很難復原。</string>
 </resources>

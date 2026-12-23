@@ -70,7 +70,7 @@ internal fun deviceLinkRequests(
                     prompt.requestedAt.toLong(),
                     open = prompt.state.isOpen(),
                     comparing = prompt.state is DeviceLinkPromptStateFfi.Comparing,
-                    repeated = accountRef in repeatedAccounts && prompt.state.isUnanswered(),
+                    repeated = accountRef in repeatedAccounts && prompt.state.isWaiting(),
                 )
             }
         }.sortedWith(
@@ -142,8 +142,8 @@ internal data class DeviceLinkRequestQueue(
  * again until one read succeeds.
  *
  * MDK forgets a declined request at once and a settled one minutes after it settles. For one hour, the watcher
- * keeps when it first saw each unanswered request, including across process restarts. That is
- * all it needs to tell repeated requests apart; see [unansweredLinkRequests].
+ * keeps when it first saw each refused request, including across process restarts. That is
+ * all it needs to tell repeated requests apart; see [refusedLinkRequests].
  */
 @Stable
 @Suppress("TooManyFunctions")
@@ -172,8 +172,8 @@ internal class DeviceLinkRequestWatcher(
     /** Whether the shell was last reported blocked, so a tap on the chat list's notice opens nothing until unlock. */
     var blocked by mutableStateOf(false)
 
-    /** Per profile, when each unanswered request was first seen, by [historyNowMs]. */
-    private var unanswered = records?.unanswered?.read().orEmpty()
+    /** Per profile, when each refused request was first seen, by [historyNowMs]. */
+    private var refused = records?.refused?.read().orEmpty()
 
     val attempts: DeviceLinkAttemptHistory? get() = records?.attempts
 
@@ -245,36 +245,36 @@ internal class DeviceLinkRequestWatcher(
     fun forgetAccount(accountRef: String) {
         synchronized(stateLock) {
             records?.attempts?.markPendingRemoval { it == accountRef }
-            records?.unanswered?.markPendingRemoval { it == accountRef }
+            records?.refused?.markPendingRemoval { it == accountRef }
             retireInFlightReadsLocked { it == accountRef }
-            unanswered = unanswered - accountRef
+            refused = refused - accountRef
             accepted = accepted + (accountRef to (accepted[accountRef] ?: 0L) + 1L)
             watchedAccounts = watchedAccounts?.minus(accountRef)
             successfulReads = successfulReads - accountRef
             publish(snapshots - accountRef, persistRecords = false)
         }
         attempts?.forget(accountRef)
-        records?.unanswered?.forgetAccount(accountRef)
+        records?.refused?.forgetAccount(accountRef)
     }
 
     /** Durably removes persisted and in-memory link-request records for every account [match] selects. */
     fun removeAccounts(match: AccountResidueMatch) {
         synchronized(stateLock) {
             records?.attempts?.markPendingRemoval(match::label)
-            records?.unanswered?.markPendingRemoval(match::label)
+            records?.refused?.markPendingRemoval(match::label)
             retireInFlightReadsLocked(match::label)
-            val remainingUnanswered = unanswered.filterKeys { !match.label(it) }
+            val remainingRefused = refused.filterKeys { !match.label(it) }
             val remainingSnapshots = snapshots.filterKeys { !match.label(it) }
             val inMemoryChanged =
-                remainingUnanswered.size != unanswered.size || remainingSnapshots.size != snapshots.size
-            unanswered = remainingUnanswered
+                remainingRefused.size != refused.size || remainingSnapshots.size != snapshots.size
+            refused = remainingRefused
             watchedAccounts = watchedAccounts?.filterNotTo(mutableSetOf(), match::label)
             successfulReads = successfulReads.filterKeys { !match.label(it) }
             if (inMemoryChanged) publish(remainingSnapshots, persistRecords = false)
         }
         beforeDurableRemovalForTests?.invoke()
         records?.attempts?.removeAccounts(match::label)
-        records?.unanswered?.removeAccounts(match::label)
+        records?.refused?.removeAccounts(match::label)
     }
 
     /**
@@ -323,6 +323,21 @@ internal class DeviceLinkRequestWatcher(
         }
     }
 
+    /**
+     * Remembers that the user refused [request], before MDK is told. MDK then drops the request without saying why, and
+     * its own event can remove it, and the screen that sent the command, before the command returns.
+     */
+    fun refuse(request: DeviceLinkRequest) {
+        synchronized(stateLock) {
+            if (!owns() || request.accountRef !in snapshots) return
+            val seen = refused[request.accountRef].orEmpty()
+            if (request.promptId in seen) return
+            refused = refused + (request.accountRef to seen + (request.promptId to historyNowMs()))
+            records?.refused?.write(refused)
+            publish(snapshots)
+        }
+    }
+
     /** Re-evaluates settled outcomes after the active profile changes. */
     fun reoffer() = synchronized(stateLock) { publish(snapshots) }
 
@@ -366,19 +381,19 @@ internal class DeviceLinkRequestWatcher(
         val now = nowMs()
         linkedAwaitingCount = awaitingChatCount(snapshots, next, linkedAwaitingCount, now)
         val historyTime = historyNowMs()
-        val previous = unanswered
+        val previous = refused
         val unreadAccounts = previous.filterKeys { it !in next && watchedAccounts?.contains(it) != false }
-        unanswered = unansweredLinkRequests(previous, next, historyTime) +
+        refused = refusedLinkRequests(previous, next, historyTime) +
             unreadAccounts
                 .mapValues { (_, prompts) ->
                     prompts.filterValues { historyTime - it in 0 until REPEATED_LINK_REQUEST_WINDOW_MS }
                 }.filterValues { it.isNotEmpty() }
         if (persistRecords) {
-            if (unanswered != previous) records?.unanswered?.write(unanswered)
+            if (refused != previous) records?.refused?.write(refused)
             watchedAccounts?.let { accounts -> attempts?.observe(next, accounts) }
         }
         snapshots = next
-        val repeated = repeatedLinkRequestAccounts(unanswered)
+        val repeated = repeatedLinkRequestAccounts(refused, next)
         val visible = deviceLinkRequests(next, repeated).filter { it.open || canPresentOutcome(it.accountRef) }
         queue = queue.offer(visible)
     }

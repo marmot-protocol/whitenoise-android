@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="group_upgrade_event">此聊天室已升級</string>
-    <string name="group_upgrade_history">升級後，此聊天室為唯讀。</string>
-    <string name="group_upgrade_pending">正在等待升級後的聊天室傳到此裝置。</string>
-    <string name="group_upgrade_missing">此裝置未收到升級後的聊天室。你仍可查看過去的訊息。</string>
+    <string name="group_upgrade_history">此聊天室已升級。你仍可在這裡查看過去的訊息。</string>
+    <string name="group_upgrade_pending">此聊天室正在升級。正在等待新版聊天室送達。</string>
+    <string name="group_upgrade_missing">升級後的聊天室尚未送達。你過去的訊息在這裡。</string>
     <string name="group_upgrade_dismiss_title">停止等待此聊天室？</string>
-    <string name="group_upgrade_dismiss_message">你需要新的邀請才能在此裝置上加入升級後的聊天室。聊天記錄會保留在這裡。</string>
+    <string name="group_upgrade_dismiss_message">你需要新的邀請才能加入升級後的聊天室。你過去的訊息會留在這裡。</string>
+    <string name="group_upgrade_stop_waiting">停止等待</string>
     <string name="toast_group_changing">此聊天室為唯讀。如果正在升級，請在升級完成後再試一次。</string>
 </resources>

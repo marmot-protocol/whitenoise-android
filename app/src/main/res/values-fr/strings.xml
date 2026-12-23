@@ -576,7 +576,7 @@
     <string name="settings">Paramètres</string>
     <string name="account">Profil</string>
     <string name="key_packages">Gestion des paquets de clés</string>
-    <string name="key_packages_settings_subtitle">Vérifier si cet appareil est prêt pour les discussions à sécurité quantique</string>
+    <string name="key_packages_settings_subtitle">Vérifier la mise à niveau de cet appareil vers la sécurité quantique</string>
     <string name="notifications">Notifications</string>
     <string name="require_app_unlock">Verrouillage de l\'app</string>
     <string name="app_lock_delay_immediately">Immédiatement</string>
@@ -974,6 +974,7 @@
     <string name="group_create_stage_creating">Création du groupe…</string>
     <string name="group_create_still_running">Ce groupe est encore en cours de création. Il apparaîtra dans vos discussions dès qu’il sera prêt.</string>
     <string name="chat_create_failed_after_leaving">Impossible de créer « %1$s »</string>
+    <string name="chat_create_unconfirmed_after_leaving">Impossible de confirmer la création de « %1$s »</string>
     <string name="chat_create_outcome_unknown">Il a peut-être tout de même été créé. Vérifiez vos discussions avant de réessayer.</string>
     <string name="toast_notification_permission_denied">Autorisation de notification refusée</string>
     <string name="toast_signed_out">Déconnexion</string>
@@ -1730,7 +1731,7 @@
     <string name="app_self_update_ready_title">Prêt à installer</string>
     <string name="app_self_update_ready_message">Version %1$s téléchargée et vérifiée. Touchez Installer pour ouvrir l\'installateur système.</string>
     <string name="app_self_update_hash_mismatch">Le fichier téléchargé n\'a pas passé la vérification. Il est peut-être corrompu ou altéré, l\'installation a été bloquée.</string>
-    <string name="app_self_update_download_failed">Le téléchargement de la mise à jour a échoué. Le fichier partiel a été supprimé.</string>
+    <string name="app_self_update_download_failed">Le téléchargement de la mise à jour a été interrompu. Réessayez pour le reprendre.</string>
     <string name="app_self_update_resolve_failed">Impossible de trouver une version signée pour cet appareil.</string>
     <string name="app_self_update_no_asset">Aucun APK de confiance ne correspond à cette version et à l\'architecture de l\'appareil.</string>
     <string name="app_self_update_install_failed">Impossible d\'ouvrir l\'installateur système.</string>
@@ -2371,7 +2372,7 @@
     <string name="signup_publish_failed">Votre identité est créée, mais la publication du profil est inachevée. Le nouvel essai utilise la même identité.</string>
     <string name="signup_owner_changed">Vous avez changé de compte pendant l’inscription. Fermez ce formulaire et choisissez un profil pour continuer. Les profils déjà créés sont toujours là.</string>
     <string name="signup_profile_incomplete_title">Les modifications du profil sont incomplètes</string>
-    <string name="signup_leave_profile_detail">Votre identité sera conservée. Ces modifications peuvent être incomplètes ; vous pourrez modifier votre profil plus tard.</string>
+    <string name="signup_profile_lost_detail">L’application s’est fermée avant la publication complète de votre profil. Si vous aviez ajouté une photo, choisissez-la à nouveau et vérifiez vos informations.</string>
     <string name="qr_camera_access_needed">Accès à la caméra requis</string>
     <string name="qr_private_key_permission_detail">Autorisez la caméra pour scanner le code QR d’une clé privée.</string>
     <string name="qr_turn_flashlight_on">Allumer la lampe torche</string>
@@ -2549,6 +2550,7 @@
     <string name="delete_local_does_not_leave">Cela ne quitte pas la conversation.</string>
     <string name="user_search_address_unverified">Impossible de vérifier cette adresse.</string>
     <string name="user_search_address_result">Adresse non vérifiée</string>
+    <string name="user_search_address_action">Rechercher sur %1$s</string>
     <string name="onboarding_share_usage_title">Partager les données d’utilisation</string>
     <string name="onboarding_share_usage_summary">Les fonctions utilisées et leur rapidité de réponse.</string>
     <string name="onboarding_share_logs_title">Partager les journaux de diagnostic</string>

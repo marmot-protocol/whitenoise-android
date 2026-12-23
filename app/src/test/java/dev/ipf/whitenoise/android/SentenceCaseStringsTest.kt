@@ -112,6 +112,7 @@ class SentenceCaseStringsTest {
                 "photo_editor_original_edited",
                 "pinned_shortcut_failed",
                 "settings_open_share_connect_for",
+                "sign_in_link_here",
                 "smart_folder_unread_hint",
                 "speech_choose_engine",
                 "toast_couldnt_update_security_privacy",

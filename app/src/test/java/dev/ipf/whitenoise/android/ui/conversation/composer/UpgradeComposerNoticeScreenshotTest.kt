@@ -20,7 +20,7 @@ class UpgradeComposerNoticeScreenshotTest : ShotsComposeTest() {
     @Test fun awaitingUpgrade() {
         render(ReInitSuccessorStatusFfi.AWAITING)
         capture("awaiting")
-        composeRule.onNodeWithText("Dismiss").assertDoesNotExist()
+        composeRule.onNodeWithText("Stop waiting").assertDoesNotExist()
     }
 
     /** Only explicit confirmation may permanently abandon the missing successor. */
@@ -28,12 +28,12 @@ class UpgradeComposerNoticeScreenshotTest : ShotsComposeTest() {
         var confirmed = 0
         render(ReInitSuccessorStatusFfi.NOT_RECEIVED, dark = true) { confirmed++ }
         capture("missing")
-        composeRule.onNodeWithText("Dismiss").performClick()
+        composeRule.onNodeWithText("Stop waiting").performClick()
         composeRule.onNodeWithText("Stop waiting for this chat?").assertIsDisplayed()
         composeRule.onNodeWithTag("confirmation.cancel").performClick()
         composeRule.waitForIdle()
         assertEquals(0, confirmed)
-        composeRule.onNodeWithText("Dismiss").performClick()
+        composeRule.onNodeWithText("Stop waiting").performClick()
         composeRule.onNodeWithTag("confirmation.confirm").performClick()
         composeRule.waitForIdle()
         assertEquals(1, confirmed)
@@ -43,7 +43,7 @@ class UpgradeComposerNoticeScreenshotTest : ShotsComposeTest() {
     @Test fun dismissedUpgrade() {
         render(ReInitSuccessorStatusFfi.DISMISSED)
         capture("dismissed")
-        composeRule.onNodeWithText("Dismiss").assertDoesNotExist()
+        composeRule.onNodeWithText("Stop waiting").assertDoesNotExist()
     }
 
     /** Renders the real composer notice with the current upgrade status from MDK. */

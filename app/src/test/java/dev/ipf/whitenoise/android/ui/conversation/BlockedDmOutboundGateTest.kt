@@ -24,6 +24,7 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
+import dev.ipf.whitenoise.android.state.deleteMessageResult
 import dev.ipf.whitenoise.android.state.isEligibleForwardTarget
 import dev.ipf.whitenoise.android.state.isForwardTargetDmPeerBlocked
 import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions

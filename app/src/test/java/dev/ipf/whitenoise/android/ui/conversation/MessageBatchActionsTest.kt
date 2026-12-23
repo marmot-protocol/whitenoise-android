@@ -406,27 +406,6 @@ class MessageBatchActionsTest {
             assertEquals(1, state.failedLocalHides)
         }
 
-    /** A delete that fails after the chat becomes restricted must not reopen selection. */
-    @Test
-    fun failedBatchDeleteRestoresSelectionOnlyWhileLocalActionsAreAllowed() =
-        runTest {
-            val failed = selection("local", 100uL, 1uL)
-            val result =
-                executeBatchDelete(
-                    attempts = batchDeleteAttempts(listOf(failed), BatchDeleteScope.LOCAL_ONLY),
-                    deleteForEveryone = { error("Only local deletion is expected") },
-                    hideLocally = { Result.failure(IOException()) },
-                )
-            val retryState = BatchDeleteRetryState.from(result)
-            val selected = mutableMapOf("previous" to selection("previous", 200uL, 2uL))
-
-            restoreBatchDeleteSelection(selected, retryState, restrictLocalActions = true)
-            assertTrue(selected.isEmpty())
-
-            restoreBatchDeleteSelection(selected, retryState, restrictLocalActions = false)
-            assertEquals(mapOf("local" to failed), selected)
-        }
-
     /** A cancelled batch reconciles completed deletes and retains only actual failures for retry. */
     @Test
     fun cancellationEscapesWithoutBecomingAFailureOutcome() =
@@ -456,12 +435,9 @@ class MessageBatchActionsTest {
             } catch (failure: CancellationException) {
                 assertSame(cancellation, failure)
                 assertEquals(listOf("committed", "failed"), completed.map { it.attempt.selection.action.messageId })
-                val selected = selections.associateByTo(mutableMapOf()) { it.action.messageId }
-                val retry =
-                    reconcileCancelledBatchDelete(selected, completed, null, restrictLocalActions = false)
-                assertEquals(setOf("failed", "cancel"), selected.keys)
+                val retry = reconcileCancelledBatchDelete(completed, null, restrictLocalActions = false)
                 assertEquals(listOf("failed"), retry?.failedAttempts?.map { it.selection.action.messageId })
-                assertNull(reconcileCancelledBatchDelete(selected, completed, retry, restrictLocalActions = true))
+                assertNull(reconcileCancelledBatchDelete(completed, retry, restrictLocalActions = true))
             }
         }
 

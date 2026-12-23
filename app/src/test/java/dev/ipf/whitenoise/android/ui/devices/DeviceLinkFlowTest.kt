@@ -28,6 +28,7 @@ import dev.ipf.whitenoise.android.state.DeviceLinkCommand
 import dev.ipf.whitenoise.android.state.DeviceLinkRequest
 import dev.ipf.whitenoise.android.state.LinkedDeviceRoster
 import dev.ipf.whitenoise.android.state.LinkedDeviceRosterState
+import dev.ipf.whitenoise.android.state.SignInListState
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -438,15 +439,29 @@ class DeviceLinkFlowTest {
         val link = mutableStateOf<NewDeviceLinkStateFfi?>(null)
         compose.setUiOtherContent {
             val linkHere = state.value.showsLinkThisDevice(link.value)
-            SignInReviewDialog(before, onAnswer = {}, onClose = {}, linkHere = linkHere)
+            val review =
+                SignInReviewState(
+                    SignInListState(listOf(before), loaded = true),
+                    mine = setOf("earlier"),
+                    linkHere = linkHere,
+                )
+            LinkedDevicesContent(
+                state = state.value,
+                onBack = {},
+                linking = LinkedDevicesLinking(newDevice = link.value),
+                health = LinkedDevicesHealth(review = review),
+            )
         }
-        val here = compose.onNodeWithText(context.getString(R.string.sign_in_detail_before))
-        val elsewhere = compose.onNodeWithText(context.getString(R.string.sign_in_detail_before_unlinked))
+        val here = compose.onNodeWithText(context.getString(R.string.sign_in_link_here), substring = true)
+        val elsewhere = compose.onNodeWithText(context.getString(R.string.sign_in_link_there), substring = true)
+        val linkRow = compose.onNodeWithText(context.getString(R.string.link_device_this_title))
         here.assertDoesNotExist()
         elsewhere.assertExists()
+        linkRow.assertDoesNotExist()
         compose.runOnIdle { link.value = NewDeviceLinkStateFfi.WaitingForAnswer }
         here.assertExists()
         elsewhere.assertDoesNotExist()
+        linkRow.assertExists()
         compose.runOnIdle {
             link.value = null
             state.value = LinkedDeviceRosterState()
@@ -457,6 +472,7 @@ class DeviceLinkFlowTest {
             state.value = LinkedDeviceRosterState(roster = LinkedDeviceRoster(self, emptyList(), emptyList()))
         }
         here.assertExists()
+        linkRow.assertExists()
     }
 
     /** Before an answer arrives there is no code to compare yet. */

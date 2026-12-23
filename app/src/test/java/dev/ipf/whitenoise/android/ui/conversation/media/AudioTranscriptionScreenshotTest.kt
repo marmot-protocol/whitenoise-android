@@ -220,20 +220,27 @@ class AudioTranscriptionScreenshotTest : ShotsRobolectricTest() {
     }
 
     /**
-     * An automatic attempt that fails turns the disc off without putting guidance under the recording; asking
-     * for that transcript explicitly runs it again and shows the guidance.
+     * An automatic failure stays quiet after the recording returns. An explicit request still runs and shows guidance.
      */
     @Test fun automaticFailureStaysQuietUntilRequested() {
         val scope = VoiceTranscriptionScope(ReceivedVoiceTranscripts(), "alice", automatic = true)
         val file = File.createTempFile("voice", ".ogg").apply { deleteOnExit() }
-        setReceivedTranscription(scope, file)
+        var mounted by mutableStateOf(true)
+        setReceivedTranscription(scope, file) { mounted }
         composeRule.waitUntil(TIMEOUT_MS) {
             val discs = composeRule.onAllNodes(hasTestTag(AUDIO_TRANSCRIBE_TEST_TAG) and isOff())
             discs.fetchSemanticsNodes().isNotEmpty()
         }
         assertTrue(scope.shown(MESSAGE))
+        composeRule.runOnIdle { mounted = false }
+        composeRule.onNodeWithTag(AUDIO_TRANSCRIBE_TEST_TAG).assertDoesNotExist()
+        composeRule.runOnIdle { mounted = true }
+        val disc = composeRule.onNodeWithTag(AUDIO_TRANSCRIBE_TEST_TAG).assertIsOff()
         composeRule.onNodeWithTag(AUDIO_TRANSCRIPT_TEST_TAG).assertDoesNotExist()
-        composeRule.onNodeWithTag(AUDIO_TRANSCRIBE_TEST_TAG).assertIsOff().performClick()
+        composeRule
+            .onNodeWithTag(FRAME)
+            .captureRoboImage("src/test/snapshots/audio-transcription-automatic-failure-returned.png")
+        disc.performClick()
         composeRule.waitUntil(TIMEOUT_MS) {
             composeRule.onAllNodesWithTag(AUDIO_TRANSCRIPT_TEST_TAG).fetchSemanticsNodes().isNotEmpty()
         }
@@ -244,14 +251,22 @@ class AudioTranscriptionScreenshotTest : ShotsRobolectricTest() {
     private fun setReceivedTranscription(
         scope: VoiceTranscriptionScope,
         file: File,
+        mounted: () -> Boolean = { true },
     ) {
         val toggle = AudioTranscriptionToggleState(MESSAGE)
         composeRule.setContent {
             WhiteNoiseTheme {
                 CompositionLocalProvider(LocalVoiceTranscription provides scope) {
-                    Column {
-                        AudioTranscriptionToggle(toggle)
-                        ReceivedAudioTranscription(file, ATTACHMENT, toggle)
+                    if (mounted()) {
+                        Surface(Modifier.width(360.dp).testTag(FRAME)) {
+                            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f, fill = false)) {
+                                    VoiceRecording()
+                                    ReceivedAudioTranscription(file, ATTACHMENT, toggle)
+                                }
+                                AudioTranscriptionToggle(toggle, Modifier.width(MessageTranslationToggleSlotWidth))
+                            }
+                        }
                     }
                 }
             }
@@ -302,7 +317,9 @@ class AudioTranscriptionScreenshotTest : ShotsRobolectricTest() {
         val toggle = AudioTranscriptionToggleState()
         composeRule.setContent { WhiteNoiseTheme { AudioTranscriptionToggle(toggle) } }
         composeRule.onNodeWithTag(AUDIO_TRANSCRIBE_TEST_TAG).assertDoesNotExist()
-        composeRule.runOnIdle { toggle.register(Any(), ready = true, working = false, failedAutomatically = false) }
+        composeRule.runOnIdle {
+            toggle.register(Any(), ATTACHMENT, ready = true, working = false, failedAutomatically = false)
+        }
         composeRule.onNodeWithTag(AUDIO_TRANSCRIBE_TEST_TAG).assertIsDisplayed().assertIsOff()
     }
 
@@ -486,6 +503,12 @@ class AudioTranscriptionScreenshotTest : ShotsRobolectricTest() {
 
     @Composable
     private fun VoiceAndTranscript(state: AudioTranscriptUi?) {
+        VoiceRecording()
+        AudioTranscriptBody(state = state, onRetry = {}, onGetProvider = {})
+    }
+
+    @Composable
+    private fun VoiceRecording() {
         VoiceAttachmentContent(
             loading = false,
             failed = false,
@@ -501,7 +524,6 @@ class AudioTranscriptionScreenshotTest : ShotsRobolectricTest() {
             onLongPress = {},
             onActionClick = {},
         )
-        AudioTranscriptBody(state = state, onRetry = {}, onGetProvider = {})
     }
 
     private fun completed(): AudioTranscriptUi =

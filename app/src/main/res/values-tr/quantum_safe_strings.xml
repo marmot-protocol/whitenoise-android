@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="quantum_safe_ready">Kuantum güvenliğine hazır</string>
-    <string name="quantum_safe_ready_details">Bu cihaz kuantum güvenli şifreli sohbetler için hazır.</string>
+    <string name="quantum_safe_ready">Kuantum güvenli düzeye yükseltildi</string>
+    <string name="quantum_safe_ready_details">Bu cihaz yükseltildi. Yeni sohbetler, içlerindeki herkes de yükseltme yaptığında kuantum güvenli olabilir.</string>
     <string name="quantum_safe_badge">Kuantum güvenli</string>
     <string name="classical_badge">Klasik</string>
     <string name="key_package_current_slots">Bu cihaz</string>
     <string name="key_package_device_checking">Bu cihaz denetleniyor…</string>
-    <string name="key_package_device_ready_detail">Başkaları bu cihazı kuantum güvenli sohbetlere davet edebilir.</string>
-    <string name="key_package_device_not_published">Yayımlanmış kuantum güvenli anahtar paketi yok</string>
-    <string name="key_package_device_not_published_detail">Bir tane yayımlanana kadar başkaları bu cihazı kuantum güvenli sohbetlere davet edemez.</string>
+    <string name="key_package_device_ready_detail">Yeni sohbetler, içlerindeki herkes yükseltme yaptığında kuantum güvenli olabilir.</string>
+    <string name="key_package_device_not_published">Henüz kuantum güvenli düzeye yükseltilmedi</string>
+    <string name="key_package_device_not_published_detail">Bu cihaz yükseltilirken White Noise’u açık ve çevrimiçi tutun.</string>
     <string name="key_package_device_unavailable">Cihaz durumu kullanılamıyor</string>
     <string name="key_package_device_failed">Bu cihaz denetlenemedi</string>
     <string name="key_package_device_refresh_detail">Yeniden denetlemek için yenileyin.</string>
-    <string name="key_package_device_help">Yayımlanan bir anahtar paketi yalnızca yeni davetler için kullanılır. Mevcut sohbetleri yükseltmez. Bir sohbeti denetlemek için onu açıp adına dokunun. Sohbet kullanıyorsa kuantum güvenli şifreleme orada gösterilir.</string>
+    <string name="key_package_device_help">Anahtar paketleri yalnızca yeni davetler için kullanılır. Bir sohbetin kuantum güvenli olup olmadığını görmek için sohbeti açıp adına dokunun.</string>
     <string name="key_package_other_relay">Diğer anahtar paketleri</string>
     <string name="key_package_status_published">Yayınlandı</string>
     <string name="key_package_status_not_published">Yayınlanmadı</string>
@@ -25,11 +25,12 @@
     <string name="chat_encryption_status_unavailable">Durum kullanılamıyor</string>
     <string name="chat_encryption_quantum_safe_title">Kuantum güvenli şifreleme</string>
     <string name="chat_encryption_upgrading_title">Kuantum güvenli düzeye yükseltiliyor…</string>
-    <string name="chat_encryption_upgrading_subtitle">Yükseltilmiş sohbetin gelmesi bekleniyor.</string>
-    <string name="chat_encryption_unavailable_title">Kuantum güvenli yükseltme kullanılamıyor</string>
-    <string name="chat_encryption_not_received_subtitle">Yükseltilmiş sohbet gelmedi.</string>
+    <string name="chat_encryption_upgrading_subtitle">Bu sohbetin yeni sürümünün gelmesi bekleniyor.</string>
+    <string name="chat_encryption_unavailable_title">Yükseltme tamamlanmadı</string>
+    <string name="chat_encryption_not_received_subtitle">Yükseltilmiş sohbet bu cihaza henüz gelmedi.</string>
+    <string name="chat_encryption_dismissed_subtitle">Yükseltilmiş sohbeti beklemekten vazgeçtiniz.</string>
     <string name="required_components_detail">Bu sohbetin her üyenin uygulamasından desteklemesini beklediği özellikler. Hangi şifrelemenin kullanıldığını göstermez.</string>
     <string name="mls_component_unknown">Bilinmiyor</string>
-    <string name="explanation_settings_quantum_safe_badge">Bu cihazda yayınlanmış bir kuantum güvenli anahtar paketi olup olmadığını gösterir.</string>
+    <string name="explanation_settings_quantum_safe_badge">Bu cihazın kuantum güvenli sohbetlere katılabileceğini gösterir.</string>
     <string name="explanation_relays_key_package_quantum_safe_key">Bu anahtar paketindeki hesabın kuantum güvenli anahtar parmak izi.</string>
 </resources>

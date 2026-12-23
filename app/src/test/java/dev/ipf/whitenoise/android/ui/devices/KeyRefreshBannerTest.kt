@@ -54,7 +54,7 @@ class KeyRefreshBannerTest : ShotsComposeTest() {
         composeRule.setContent {
             ShotsTheme(darkTheme = true) { KeyRefreshBanner { opened++ } }
         }
-        composeRule.onNodeWithText("Invitation key refresh overdue").assertIsDisplayed()
+        composeRule.onNodeWithText("Keep White Noise open").assertIsDisplayed()
         val notice = composeRule.onNodeWithTag("devices.key_refresh_notice")
         notice.captureRoboImage("src/test/snapshots/key_refresh_overdue.png")
         composeRule.onNodeWithText("Open devices").assertIsDisplayed().performClick()

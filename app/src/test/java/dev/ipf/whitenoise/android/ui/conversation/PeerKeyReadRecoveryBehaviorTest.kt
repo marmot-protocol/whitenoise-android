@@ -335,7 +335,7 @@ class PeerKeyReadRecoveryBehaviorTest : ShotsRobolectricTest() {
         }
         composeRule.waitForIdle()
         dispatchIme(300)
-        val reviewBounds = displayedBoundsFor("Review")
+        val reviewBounds = displayedBoundsFor("Compare keys")
         val acceptBounds = displayedBoundsFor("Accept")
         val declineBounds = displayedBoundsFor("Decline")
         assertTrue(
@@ -351,8 +351,8 @@ class PeerKeyReadRecoveryBehaviorTest : ShotsRobolectricTest() {
             "Decline must stay above the 300dp IME (bottom=${declineBounds.bottom})",
             declineBounds.bottom <= 340f,
         )
-        composeRule.onNodeWithText("Review").performClick()
-        composeRule.onNodeWithText("new key fingerprint", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Compare keys").performClick()
+        composeRule.onNodeWithText("Continue only if it matches", substring = true).assertIsDisplayed()
     }
 
     /** In 640x360dp with Review + 200dp IME, controls defer and request hide instead of sitting under the keyboard. */
@@ -406,7 +406,7 @@ class PeerKeyReadRecoveryBehaviorTest : ShotsRobolectricTest() {
             assertTrue("Tight landscape IME must request keyboard dismissal again", hideCount > hidesBeforeIme)
             composeRule.onNodeWithText("Accept").assertDoesNotExist()
             composeRule.onNodeWithText("Decline").assertDoesNotExist()
-            val reviewUnderIme = displayedBoundsFor("Review")
+            val reviewUnderIme = displayedBoundsFor("Compare keys")
             assertTrue(
                 "Review must stay above the 200dp keyboard (bottom=${reviewUnderIme.bottom})",
                 reviewUnderIme.bottom <= 160f,
@@ -451,7 +451,7 @@ class PeerKeyReadRecoveryBehaviorTest : ShotsRobolectricTest() {
 
     /** Verifies landscape Review stays uncovered and clickable while invite header and 48dp buttons remain visible. */
     private fun assertLandscapeInviteChromeNonOverlapping() {
-        val review = displayedBoundsFor("Review")
+        val review = displayedBoundsFor("Compare keys")
         val accept = displayedBoundsFor("Accept")
         val decline = displayedBoundsFor("Decline")
         val header =
@@ -466,8 +466,8 @@ class PeerKeyReadRecoveryBehaviorTest : ShotsRobolectricTest() {
         assertTrue("Accept >= 48dp height (got ${accept.height})", accept.height >= 48f)
         assertTrue("Decline >= 48dp height (got ${decline.height})", decline.height >= 48f)
         composeRule.onNodeWithText("Decline").assertIsEnabled()
-        composeRule.onNodeWithText("Review").performClick()
-        composeRule.onNodeWithText("new key fingerprint", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Compare keys").performClick()
+        composeRule.onNodeWithText("Continue only if it matches", substring = true).assertIsDisplayed()
     }
 
     /** PeerKeyWarning shows Checking keys during manual retry and preserves PeerKeyCard on refresh failure. */
@@ -514,7 +514,7 @@ class PeerKeyReadRecoveryBehaviorTest : ShotsRobolectricTest() {
         advanceRetryDelay(PEER_KEY_READ_FIRST_DELAY_MS)
         advanceRetryDelay(PEER_KEY_READ_FIRST_DELAY_MS * 2)
         composeRule.onNodeWithTag("peer.key.warning").assertIsDisplayed()
-        composeRule.onNodeWithText("Couldn’t verify the key. Try again.").assertIsDisplayed()
+        composeRule.onNodeWithText("Couldn’t check the key. Try again.").assertIsDisplayed()
         composeRule.onNodeWithTag("peer.key.read.failed").assertDoesNotExist()
     }
 

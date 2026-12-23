@@ -4,7 +4,7 @@ import androidx.compose.runtime.snapshotFlow
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.KnownAgentAccounts
 import dev.ipf.whitenoise.android.state.knownAgentAccountsStore
-import dev.ipf.whitenoise.android.ui.conversation.conversationTimelineRowVisible
+import dev.ipf.whitenoise.android.ui.conversation.isVisibleConversationRow
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -62,7 +62,7 @@ private suspend fun ConversationController.readOpeningAgents(
  * since the composer has been below them, and loading the chat again must not take it away.
  */
 private fun ConversationController.openingBudgetMillis(): Long {
-    val composerShown = hasPublishedAuthoritativeTimeline && timeline.any(::conversationTimelineRowVisible)
+    val composerShown = hasPublishedAuthoritativeTimeline && timeline.any { isVisibleConversationRow(it) }
     return if (composerShown) 0L else AGENT_OPENING_BUDGET_MS
 }
 
