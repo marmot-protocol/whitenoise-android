@@ -7,7 +7,8 @@ renames the method, and its old rule silently stops matching. ART ignores unmatc
 they used to cover is interpreted and JIT-compiled again, while every existing check still passes.
 
 The hand-written package rules in app/src/main/baseline-prof.txt survive a parameter change but not a
-moved or renamed package, so each of them must still match a method.
+moved or renamed package, so each of them must still match a method. Each also needs the `H` flag, because
+ART compiles only hot methods ahead of time.
 
 Run it on unminified D8 output (devZapstoreBenchmarkRelease), whose names match the source profile.
 """
@@ -94,6 +95,12 @@ def unmatched_package_rules(profile_lines, identities):
     return [rule for rule, pattern in patterns if not any(map(pattern.fullmatch, identities))]
 
 
+def cold_package_rules(profile_lines):
+    """Return the hand-written method rules without the `H` flag, whose methods ART leaves uncompiled."""
+    matches = [RULE.match(line.strip()) for line in profile_lines]
+    return [match.group(0) for match in matches if match and match.group(3) and 'H' not in match.group(1)]
+
+
 def stale_percent(counts):
     """Share of checked method rules that no longer match, as a percentage."""
     stale = counts['gone'] + counts['signature_changed']
@@ -145,7 +152,7 @@ def parse_args(argv):
 
 
 def main(argv=None):
-    """Run the check and return its exit code; unreadable inputs and unmatched package rules are input errors."""
+    """Run the check and return its exit code; unreadable inputs and unusable package rules are input errors."""
     args = parse_args(sys.argv[1:] if argv is None else argv)
     try:
         if not args.profile.is_file():
@@ -160,6 +167,11 @@ def main(argv=None):
     if not counts['current']:
         print(f'Baseline Profile drift: no {args.prefix} method rule matches {args.apk}; '
               'is it minified or the wrong APK?', file=sys.stderr)
+        return EXIT_INPUT
+    cold = cold_package_rules(package_rules)
+    if cold:
+        print(f'Baseline Profile drift: rules in {display_path(args.package_rules)} have no H flag, so their methods '
+              f'are not compiled ahead of time: {", ".join(cold)}', file=sys.stderr)
         return EXIT_INPUT
     unmatched = unmatched_package_rules(package_rules, identities)
     if unmatched:

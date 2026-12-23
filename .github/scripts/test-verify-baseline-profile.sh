@@ -21,9 +21,15 @@ printf '%s\n' 'Lexample/App;' 'HSPLexample/App;->launch()V' 'HLexample/App;->ope
   >"$GENERATED_PROFILE_DIR/baseline-prof.txt"
 printf '%s\n' 'Lexample/App;' 'SPLexample/App;->launch()V' >"$GENERATED_PROFILE_DIR/startup-prof.txt"
 
-# AGP merges the app profile with library rules and may combine flags.
+# The hand-written rules stand in for app/src/main/baseline-prof.txt.
+export WRITTEN_PROFILE="$tmp_dir/written.txt"
+printf '%s\n' '# A comment is not a rule.' 'HPLexample/chat/*;->**(**)**' >"$WRITTEN_PROFILE"
+
+# AGP merges the app profiles with library rules and may combine flags.
 printf '%s\n' 'Lexample/Library;' 'Lexample/App;' 'HSPLexample/App;->launch()V' 'HLexample/App;->open()V' \
-  >"$tmp_dir/complete.txt"
+  'HSPLexample/chat/*;->**(**)**' >"$tmp_dir/complete.txt"
+# A build that stopped reading the hand-written file still merges the generated profile.
+grep -v 'example/chat' "$tmp_dir/complete.txt" >"$tmp_dir/generated-only.txt"
 printf '%s\n' 'Lexample/Library;' 'HSPLexample/Library;->load()V' >"$tmp_dir/library-only.txt"
 # A stub naming only the app class must not pass for the whole profile.
 printf '%s\n' 'Lexample/Library;' 'Lexample/App;' >"$tmp_dir/stub.txt"
@@ -51,9 +57,11 @@ expect_success "$tmp_dir/app.apk" "$tmp_dir/complete.txt"
 # Library rules alone still produce the compiled assets, so only the merged
 # text profile shows that the app's own profile was left out.
 expect_failure "$tmp_dir/app.apk" "$tmp_dir/library-only.txt"
+expect_failure "$tmp_dir/app.apk" "$tmp_dir/generated-only.txt"
 expect_failure "$tmp_dir/app.apk" "$tmp_dir/stub.txt"
 expect_failure "$tmp_dir/app.apk" "$tmp_dir/empty.txt"
 expect_failure "$tmp_dir/app.apk" "$tmp_dir/blank.txt"
 expect_failure "$tmp_dir/app.apk" "$tmp_dir/missing.txt"
+WRITTEN_PROFILE="$tmp_dir/missing.txt" expect_failure "$tmp_dir/app.apk" "$tmp_dir/complete.txt"
 
 echo "Baseline Profile packaging verifier tests passed"
