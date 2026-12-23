@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.profile
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -11,6 +12,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import dev.ipf.whitenoise.android.core.Nip05Address
+import dev.ipf.whitenoise.android.state.ProfileSaveOwner
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 
 /**
@@ -76,7 +78,7 @@ internal class ProfileEditFields(
 }
 
 /**
- * The profile editor's text for [accountId], starting from [cached]. App Lock and Activity recreation restore it with
+ * The profile editor's text for [saveOwner], starting from [cached]. App Lock and recreation restore it with
  * the profile it started from, so a later read still tells typed fields from untouched ones. [cached] is used
  * then only if the editor had read no profile, because it can be older than the last one read. [initialDraft]
  * can seed a fresh editor with a rejected save while [cached] remains the comparison baseline.
@@ -84,13 +86,36 @@ internal class ProfileEditFields(
 @Composable
 internal fun rememberProfileEditFields(
     appState: WhiteNoiseAppState,
-    accountId: String?,
+    saveOwner: ProfileSaveOwner?,
     cached: ProfileEditDraft?,
     initialDraft: ProfileEditDraft,
 ): ProfileEditFields =
-    rememberSaveable(appState, accountId, saver = profileEditFieldsSaver(accountId, cached)) {
+    rememberSaveable(appState, saveOwner, saver = profileEditFieldsSaver(saveOwner?.accountId, cached)) {
         ProfileEditFields(cached).apply { restore(initialDraft) }
     }
+
+/** Restores Edit for the saved account and resets it when the live owner changes. */
+@Composable
+internal fun rememberProfileEditMode(
+    appState: WhiteNoiseAppState,
+    saveOwner: ProfileSaveOwner?,
+    accountId: String?,
+    opensInEditMode: Boolean,
+): MutableState<Boolean> =
+    rememberSaveable(appState, saveOwner, saver = profileEditModeSaver(accountId)) {
+        mutableStateOf(opensInEditMode)
+    }
+
+/** Rejects the entire saved state when the account differs so the new editor can initialize. */
+private fun profileEditModeSaver(accountId: String?): Saver<MutableState<Boolean>, Any> =
+    Saver(
+        save = { editing -> accountId?.let { arrayListOf(it, editing.value) } },
+        restore = { value ->
+            val saved = value as? List<*>
+            val editing = saved?.takeIf { accountId != null && it.firstOrNull() == accountId }?.getOrNull(1) as? Boolean
+            editing?.let { mutableStateOf(it) }
+        },
+    )
 
 /**
  * Saves the text with its account, so a page restored under another account starts from that account's profile. Text
@@ -103,12 +128,14 @@ private fun profileEditFieldsSaver(
     Saver(
         save = { fields ->
             val typed = listOf(fields.name, fields.about, fields.address, fields.lightning).map { it.text.toString() }
-            val saved = listOf(accountId.orEmpty()) + typed + fields.loaded?.toSaved().orEmpty()
-            ArrayList(saved).takeIf { saved.sumOf(String::length) <= MAX_SAVED_CHARACTERS }
+            accountId?.let {
+                val saved = listOf(it) + typed + fields.loaded?.toSaved().orEmpty()
+                ArrayList(saved).takeIf { saved.sumOf(String::length) <= MAX_SAVED_CHARACTERS }
+            }
         },
         restore = { value ->
             val saved = (value as List<*>).map { it as String }
-            if (saved.first() != accountId.orEmpty()) {
+            if (accountId == null || saved.first() != accountId) {
                 null
             } else {
                 val fields = ProfileEditFields(savedDraft(saved.drop(1 + TYPED_FIELDS)))

@@ -20,6 +20,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
@@ -111,15 +112,36 @@ class ProfileEditTextRestorationTest {
         field("about").assertTextContains("A public biography")
     }
 
+    /** A switched account keeps its typed name and picture removal after a new process loads it. */
+    @Test fun sameAccountKeepsTypingAfterTheProcessLifetimeChanges() {
+        owner.value.profileSave.clear()
+        val savedOwner = checkNotNull(owner.value.profileSave.owner)
+        show()
+        typeNameAndRemovePicture()
+        whileAway = {
+            owner.value = profilePortTestState(app, "alice", ACCOUNT_A)
+            assertNotEquals(savedOwner.lifetime, checkNotNull(owner.value.profileSave.owner).lifetime)
+        }
+        restoration.emulateSavedInstanceStateRestore()
+        field("name").assertTextContains("Typed name")
+        composeRule.onNodeWithTag("profile.save").assertIsEnabled().performClick()
+        composeRule.waitUntil { published.isNotEmpty() }
+        val saved = published.remove()
+        assertEquals("Typed name", saved.displayName)
+        assertNull(saved.picture)
+    }
+
     /** Text saved for one account is not restored when the screen returns under another account. */
     @Test fun anotherAccountStartsFromItsOwnProfile() {
         show()
         typeNameAndRemovePicture()
         whileAway = {
-            owner.value = profilePortTestState(app, "bob", ACCOUNT_B)
+            owner.value = profilePortTestState(app, "alice", ACCOUNT_B)
             cached = profilePortTestMetadata("Bob")
         }
         restoration.emulateSavedInstanceStateRestore()
+        field("name").assertTextContains("Bob")
+        composeRule.onNodeWithTag("profile.edit").performClick()
         field("name").assertTextContains("Bob")
     }
 
