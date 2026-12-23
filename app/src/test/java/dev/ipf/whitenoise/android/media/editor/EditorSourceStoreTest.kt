@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.media.editor
 
 import android.app.Application
 import android.net.Uri
+import android.util.AtomicFile
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.media.DiskByteCache
 import dev.ipf.whitenoise.android.media.DiskByteCacheKeyProvider
@@ -19,6 +20,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowContentResolver
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.nio.file.Files
 import java.security.InvalidKeyException
@@ -331,9 +334,51 @@ class EditorSourceStoreTest {
         leases.forEachIndexed { index, lease -> assertArrayEquals(originals[index], reopened.bytes(lease.id)) }
     }
 
+    /** An existing key file that fails to open once is not a missing key: no new key replaces it. */
+    @Test
+    fun aKeyFileThatFailsToOpenOnceKeepsEveryOriginal() {
+        assertOneReadFailureKeepsEveryOriginal(FileNotFoundException("open failed: EAGAIN"))
+    }
+
+    /** A read error on the key file that is not proven corruption leaves the key and every original in place. */
+    @Test
+    fun aTransientKeyFileReadErrorKeepsEveryOriginal() = assertOneReadFailureKeepsEveryOriginal(IOException("EIO"))
+
+    /** A key file that is truncated is proven corrupt, so the store still recovers with a new key. */
+    @Test
+    fun aTruncatedKeyFileIsStillReplaced() {
+        val records = InMemoryEditorStrings()
+        val lease = (store(upgradedPayloads(), records).stageBytes(byteArrayOf(1)) as Success).lease
+        wrappedKey.writeBytes(wrappedKey.readBytes().copyOf(10))
+
+        val recovered = store(upgradedPayloads(), records)
+
+        assertNull(recovered.bytes(lease.id))
+        val next = (recovered.stageBytes(byteArrayOf(2)) as Success).lease
+        assertArrayEquals(byteArrayOf(2), store(upgradedPayloads(), records).bytes(next.id))
+    }
+
+    /** Stores originals, fails the next open of the key file once with [failure], then checks a reopen reads them. */
+    private fun assertOneReadFailureKeepsEveryOriginal(failure: IOException) {
+        val records = InMemoryEditorStrings()
+        val originals = List(3) { byteArrayOf(it.toByte(), 7) }
+        val writer = store(upgradedPayloads(), records)
+        val leases = originals.map { (writer.stageBytes(it) as Success).lease }
+
+        val interrupted = store(upgradedPayloads(keyFile = FailingOnceAtomicFile(wrappedKey, failure)), records)
+        runCatching { interrupted.bytes(leases.first().id) }
+
+        assertEquals(originals.size, entryFiles(EDITOR_SOURCE_DIRECTORY))
+        val reopened = store(upgradedPayloads(), records)
+        leases.forEachIndexed { index, lease -> assertArrayEquals(originals[index], reopened.bytes(lease.id)) }
+    }
+
     /** A store over [fixture] that writes new sources under [wrapping]'s software key and reads legacy ones. */
-    private fun upgradedPayloads(wrapping: DiskByteCacheKeyProvider = workingKek): EnvelopeEditorPayloadStore {
-        val envelope = editorSourceKeyEnvelope(wrappedKey, wrapping) {}
+    private fun upgradedPayloads(
+        wrapping: DiskByteCacheKeyProvider = workingKek,
+        keyFile: AtomicFile = AtomicFile(wrappedKey),
+    ): EnvelopeEditorPayloadStore {
+        val envelope = editorSourceKeyEnvelope(keyFile, wrapping) {}
         return envelopeEditorPayloads(
             editorSourceDir(fixture),
             legacyEditorSourceDir(fixture),
@@ -425,4 +470,19 @@ private class CountingEditorStrings : EditorStringStore {
 
     /** Clears the records. */
     override fun clear() = delegate.clear()
+}
+
+/** An [AtomicFile] whose first [openRead] fails with [failure], as a busy or briefly unavailable file would. */
+private class FailingOnceAtomicFile(
+    file: File,
+    private var failure: IOException?,
+) : AtomicFile(file) {
+    /** Throws the pending failure once, then opens the file normally. */
+    override fun openRead(): FileInputStream {
+        failure?.let {
+            failure = null
+            throw it
+        }
+        return super.openRead()
+    }
 }

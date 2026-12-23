@@ -99,12 +99,12 @@ internal fun envelopeEditorPayloads(
  * derivatives of its own to clear, and clearing them here would re-enter the cache that asked for the key.
  */
 internal fun editorSourceKeyEnvelope(
-    wrapped: File,
+    wrapped: AtomicFile,
     wrappingKey: DiskByteCacheKeyProvider,
     resetWrappingKey: () -> Unit,
 ): EnvelopeCacheKeyProvider =
     EnvelopeCacheKeyProvider(
-        AtomicFile(wrapped),
+        wrapped,
         wrappingKey,
         resetWrappingKey,
         { true },
@@ -119,7 +119,7 @@ internal fun createEditorSourcePayloads(
 ): EnvelopeEditorPayloadStore {
     val wrappingKey = AndroidKeystoreDiskByteCacheKeyProvider(EDITOR_SOURCE_KEK_ALIAS)
     val wrapped = File(context.noBackupFilesDir, EDITOR_SOURCE_WRAPPED_KEY_FILE)
-    val envelope = editorSourceKeyEnvelope(wrapped, wrappingKey, wrappingKey::delete)
+    val envelope = editorSourceKeyEnvelope(AtomicFile(wrapped), wrappingKey, wrappingKey::delete)
     val legacyKey = AndroidKeystoreDiskByteCacheKeyProvider(LEGACY_EDITOR_SOURCE_KEY_ALIAS)
     return envelopeEditorPayloads(
         currentDir = File(context.noBackupFilesDir, EDITOR_SOURCE_DIRECTORY),

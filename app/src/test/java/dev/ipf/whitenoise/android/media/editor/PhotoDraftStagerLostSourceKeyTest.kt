@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.media.editor
 import android.app.Application
 import android.graphics.Bitmap
 import android.net.Uri
+import android.util.AtomicFile
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.media.DiskByteCacheKeyProvider
 import dev.ipf.whitenoise.android.state.MediaQuality
@@ -82,7 +83,7 @@ class PhotoDraftStagerLostSourceKeyTest {
     /** A stager over a fresh source store on [fixture], as after a process restart. */
     private fun stager(): PhotoDraftStager {
         val kek = SecretKeySpec(ByteArray(32) { 3 }, "AES")
-        val envelope = editorSourceKeyEnvelope(wrappedKey, { kek }) {}
+        val envelope = editorSourceKeyEnvelope(AtomicFile(wrappedKey), { kek }) {}
         val legacyKey = DiskByteCacheKeyProvider { SecretKeySpec(ByteArray(32) { 7 }, "AES") }
         val sources =
             EditorSourceStore(

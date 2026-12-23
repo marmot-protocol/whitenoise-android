@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.media
 
 import android.util.AtomicFile
 import java.io.DataInputStream
+import java.io.EOFException
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -26,8 +27,9 @@ internal class EnvelopeCacheKeyProvider(
 
     /**
      * Returns the cached software key, unwrapping it from disk or creating/recovering it on first use. With
-     * [recoverOnlyFromAuthenticationFailure], a Keystore error that is not an authentication failure is rethrown
-     * instead, so a temporary fault never replaces the key and strands what it sealed.
+     * [recoverOnlyFromAuthenticationFailure], only a missing envelope creates a key and only a proven bad envelope
+     * (failed authentication, wrong length or header) replaces it. Any other Keystore or I/O error is rethrown, so a
+     * temporary fault never replaces the key and strands what it sealed.
      */
     @Synchronized
     fun getOrCreate(): SecretKey {
@@ -35,13 +37,10 @@ internal class EnvelopeCacheKeyProvider(
         val key =
             try {
                 unwrap()
-            } catch (_: FileNotFoundException) {
-                create()
             } catch (failure: GeneralSecurityException) {
-                if (recoverOnlyFromAuthenticationFailure && !failure.isAuthenticationFailure()) throw failure
-                recover()
-            } catch (_: IOException) {
-                recover()
+                afterUnwrapFailure(failure)
+            } catch (failure: IOException) {
+                afterUnwrapFailure(failure)
             }
         cached = key
         return key
@@ -93,12 +92,34 @@ internal class EnvelopeCacheKeyProvider(
         return create()
     }
 
-    /** Reads the exact-length key envelope, rejecting truncated or trailing bytes. */
+    /** Creates a key for a missing envelope or recovers a bad one, or rethrows [failure] when it proves no loss. */
+    private fun afterUnwrapFailure(failure: Exception): SecretKey {
+        if (recoverOnlyFromAuthenticationFailure && !provesKeyLoss(failure)) throw failure
+        return if (failure is FileNotFoundException) create() else recover()
+    }
+
+    /** Whether [failure] shows the key is gone: no envelope on disk, a malformed one, or one that fails to open. */
+    private fun provesKeyLoss(failure: Exception): Boolean =
+        when (failure) {
+            is FileNotFoundException -> !envelopeExists()
+            is InvalidEnvelopeException -> true
+            is GeneralSecurityException -> failure.isAuthenticationFailure()
+            else -> false
+        }
+
+    /** Whether the envelope or the backup [AtomicFile] restores it from is on disk. */
+    private fun envelopeExists(): Boolean = wrapped.baseFile.exists() || File("${wrapped.baseFile.path}.bak").exists()
+
+    /** Reads the exact-length key envelope, rejecting truncated or trailing bytes as an invalid envelope. */
     private fun readEnvelope(): ByteArray {
         val envelope = ByteArray(ENVELOPE_BYTES)
         DataInputStream(wrapped.openRead()).use { stream ->
-            stream.readFully(envelope)
-            if (stream.read() != -1) throw IOException("Invalid display avatar key envelope length")
+            try {
+                stream.readFully(envelope)
+            } catch (truncated: EOFException) {
+                throw InvalidEnvelopeException("Truncated display avatar key envelope", truncated)
+            }
+            if (stream.read() != -1) throw InvalidEnvelopeException("Invalid display avatar key envelope length")
         }
         return envelope
     }
@@ -108,12 +129,12 @@ internal class EnvelopeCacheKeyProvider(
         val envelope = readEnvelope()
         val header = ByteBuffer.wrap(envelope)
         val validHeader = header.int == MAGIC && header.short == VERSION && header.short.toInt() == AES_GCM_IV_BYTES
-        if (!validHeader) throw IOException("Invalid display avatar key envelope")
+        if (!validHeader) throw InvalidEnvelopeException("Invalid display avatar key envelope")
         val iv = ByteArray(AES_GCM_IV_BYTES).also(header::get)
         val cipher = newAesGcmDecryptCipher(wrappingKey.getOrCreate(), iv, associatedData)
         val raw = cipher.doFinal(envelope, PREFIX_BYTES + AES_GCM_IV_BYTES, WRAPPED_BYTES)
         return try {
-            if (raw.size != KEY_BYTES) throw IOException("Invalid display avatar key size")
+            if (raw.size != KEY_BYTES) throw InvalidEnvelopeException("Invalid display avatar key size")
             SecretKeySpec(raw, "AES")
         } finally {
             raw.fill(0)
@@ -167,3 +188,9 @@ internal fun buildCacheChunkAad(
             .putInt(chunkIndex)
             .putInt(plaintextBytes)
             .array()
+
+/** A key envelope proven unusable by its own bytes: truncated, over-long, or with a bad header or key size. */
+private class InvalidEnvelopeException(
+    message: String,
+    cause: Throwable? = null,
+) : IOException(message, cause)
