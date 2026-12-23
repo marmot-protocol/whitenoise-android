@@ -7,7 +7,11 @@ import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.whitenoise.android.core.EditState
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.state.publishedTimelineMatchesIndexRevision
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 /** A message body's translation identity: the native record epoch and its latest accepted edit. */
 internal fun translationSourceRevision(
@@ -70,12 +74,90 @@ internal suspend fun ConversationTranslationSession.observeReplyLanguage(control
         }
 }
 
-/** Runs [observeReplyLanguage] for the conversation route while [session] and [controller] stay the same. */
+/** Follows the loaded transcript, including rows outside the lazy list's composition window. */
+internal suspend fun ConversationTranslationSession.observeRenditions(controller: ConversationController) {
+    snapshotFlow { trackedSources }.collectLatest { sources ->
+        if (sources.isNotEmpty()) observeTrackedRenditions(controller, sources)
+    }
+}
+
+private enum class TranslationDiscardReason {
+    LEFT_WINDOW,
+    INVALIDATED,
+}
+
+/** Use the loaded row's version and authoritative removals to distinguish a window change from invalidation. */
+private fun TranslationSource.discardReason(
+    row: TimelineMessage?,
+    edit: EditState?,
+    removed: Boolean,
+    retainedRowGone: () -> Boolean,
+): TranslationDiscardReason? =
+    when {
+        removed || row?.projected?.deleted == true -> TranslationDiscardReason.INVALIDATED
+        row == null ->
+            if (edit == null && !retainedRowGone()) {
+                TranslationDiscardReason.LEFT_WINDOW
+            } else {
+                TranslationDiscardReason.INVALIDATED
+            }
+        revision != translationSourceRevision(row.record, edit) ||
+            text != (edit?.latestText ?: row.record.plaintext) -> TranslationDiscardReason.INVALIDATED
+        else -> null
+    }
+
+/** Revalidates tracked keys when the timeline changes. A row's viewport and toggle changes keep the same keys. */
+private suspend fun ConversationTranslationSession.observeTrackedRenditions(
+    controller: ConversationController,
+    sources: Set<TranslationSource>,
+) {
+    val ids = sources.mapTo(HashSet(), TranslationSource::messageId)
+    snapshotFlow {
+        val timeline = controller.timeline
+        val indexed =
+            controller.publishedTimelineScanFlags.publishedTimeline === timeline &&
+                controller.publishedTimelineMatchesIndexRevision
+        val candidates =
+            if (indexed) {
+                ids.asSequence().mapNotNull(controller::retainedTimelineItem)
+            } else {
+                timeline.asSequence().filter { it.record.messageIdHex in ids }
+            }
+        val rows = candidates.associateBy { it.record.messageIdHex }
+        val removed = controller.pendingTimelineRemovedMessageIds
+        val deleted = controller.deletedMessageIds
+        val edits = controller.editsByTarget
+        buildMap {
+            sources.forEach { source ->
+                val id = source.messageId
+                val reason =
+                    source.discardReason(
+                        rows[id],
+                        edits[id],
+                        removed = id in removed || MessageProjector.isDeleted(id, deleted),
+                    ) { controller.isRetainedRowGone(id) }
+                if (reason != null) put(source, reason)
+            }
+        }
+    }.collect { stale ->
+        stale.forEach { (source, reason) ->
+            if (reason == TranslationDiscardReason.LEFT_WINDOW) {
+                renditions[source]?.let { replyLanguage.retain(source, it) }
+            }
+            remove(source)
+        }
+    }
+}
+
+/** Watches both cached translations and reply evidence for the conversation route. */
 @Composable
 @Suppress("FunctionNaming")
-internal fun ReplyLanguageObservationEffect(
+internal fun TranslationObservationEffect(
     session: ConversationTranslationSession,
     controller: ConversationController,
 ) {
-    LaunchedEffect(session, controller) { session.observeReplyLanguage(controller) }
+    LaunchedEffect(session, controller) {
+        launch { session.observeReplyLanguage(controller) }
+        session.observeRenditions(controller)
+    }
 }

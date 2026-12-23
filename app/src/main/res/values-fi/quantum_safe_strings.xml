@@ -5,6 +5,14 @@
     <string name="quantum_safe_badge">Kvanttiturvallinen</string>
     <string name="classical_badge">Perinteinen</string>
     <string name="key_package_current_slots">Tämä laite</string>
+    <string name="key_package_device_checking">Tarkistetaan tätä laitetta…</string>
+    <string name="key_package_device_ready_detail">Muut voivat kutsua tämän laitteen kvanttiturvallisiin keskusteluihin.</string>
+    <string name="key_package_device_not_published">Kvanttiturvallista avainpakettia ei ole julkaistu</string>
+    <string name="key_package_device_not_published_detail">Muut eivät voi kutsua tätä laitetta kvanttiturvallisiin keskusteluihin ennen kuin sellainen on julkaistu.</string>
+    <string name="key_package_device_unavailable">Laitteen tila ei ole saatavilla</string>
+    <string name="key_package_device_failed">Tätä laitetta ei voitu tarkistaa</string>
+    <string name="key_package_device_refresh_detail">Tarkista uudelleen päivittämällä.</string>
+    <string name="key_package_device_help">Julkaistua avainpakettia käytetään vain uusiin kutsuihin. Se ei päivitä olemassa olevia keskusteluja. Tarkista keskustelu avaamalla se ja napauttamalla sen nimeä. Kvanttiturvallinen salaus näkyy siellä, kun keskustelu käyttää sitä.</string>
     <string name="key_package_other_relay">Muut avainpaketit</string>
     <string name="key_package_status_published">Julkaistu</string>
     <string name="key_package_status_not_published">Ei julkaistu</string>

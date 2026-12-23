@@ -211,6 +211,26 @@ class AccountAttachmentPagerTest {
             pager.close()
         }
 
+    /** An account-wide restore also carries on after a native wakeup with an unchanged version. */
+    @Test fun refreshContinuesFailedResume() =
+        runTest {
+            val rows = (499 downTo 0).map { accountEntry(it) }
+            val source = AccountAttachmentFixture(rows, size = 40)
+            source.beforePage = { call -> if (call == 2) source.failNext = true }
+            AccountAttachmentPager(source, everything, resumeCount = 150).use { pager ->
+                pager.refresh()
+                assertEquals(AccountAttachmentFailure.READ, pager.state.failure)
+                assertEquals(rows.take(80), pager.state.entries)
+
+                pager.refresh()
+                assertNull(pager.state.failure)
+                assertFalse(pager.state.resuming)
+                assertEquals(rows.take(160), pager.state.entries)
+            }
+            assertTrue(source.cursors.all { it.closes == 1 })
+            assertTrue(source.versions.all { it.closes == 1 })
+        }
+
     /** A change reread keeps the previous rows on screen until it completes, then shows the new head. */
     @Test fun changeRereadKeepsThePreviousRowsUntilItCompletes() =
         runTest {

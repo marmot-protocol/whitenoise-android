@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.diagnostics.DmCreationAttempt
 import dev.ipf.whitenoise.android.diagnostics.DmCreationFailure
 import dev.ipf.whitenoise.android.diagnostics.DmCreationOutcome
 import dev.ipf.whitenoise.android.diagnostics.DmCreationPhase
+import dev.ipf.whitenoise.android.diagnostics.projectionFinished
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -46,18 +47,30 @@ internal fun ConversationController.createGroupInvitePlans(): GroupInvitePlans? 
     )
 }
 
-/**
- * Applies an accepted plan reply. A reply that published a commit or finished its plan reads the roster again; a
- * purely queued plan published nothing, so it reserves nothing and leaves the roster as it is. A failed read never
- * turns the accepted invitation into a failure. The shared plan holder re-reads so the Members card appears at once.
- */
-internal suspend fun ConversationController.publishPlanInviteResult(
+/** Refreshes roster authority after an accepted reply that committed or finished, under the group commit lock. */
+internal suspend fun ConversationController.refreshPlanInviteRoster(
     result: InviteMembersWithPlanResultFfi,
     runtimeGeneration: Int,
 ) {
     if (appState.runtimeGeneration != runtimeGeneration || controllerCleared || isAccountTeardownRequested()) return
     if (result.changedRoster) refreshManagementState()
-    if (result.plan != null) invitePlans?.refresh()
+}
+
+/** Refreshes the plan card and finishes projection after releasing the group commit lock. */
+internal suspend fun ConversationController.refreshPlanInvitePresentation(
+    account: String,
+    runtimeGeneration: Int,
+    result: InviteMembersWithPlanResultFfi,
+    diagnostic: DmCreationAttempt,
+) {
+    if (result.plan != null && ownsInviteNoticePublication(account, runtimeGeneration)) {
+        invitePlans?.refresh()
+    }
+    diagnostic.projectionFinished(
+        appState.runtimeGeneration == runtimeGeneration &&
+            !controllerCleared &&
+            !isAccountTeardownRequested(),
+    )
 }
 
 /**

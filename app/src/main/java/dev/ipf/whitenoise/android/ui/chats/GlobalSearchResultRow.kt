@@ -15,7 +15,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -37,7 +36,6 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.SnippetHighlight
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.EmojiLabel
-import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import dev.ipf.whitenoise.android.ui.common.PersonAvatar
 import dev.ipf.whitenoise.android.ui.common.rememberedRelativeTime
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
@@ -45,7 +43,6 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 private val GlobalSearchResultMinHeight = 72.dp
 private val GlobalSearchResultAttachmentIconSize = 16.dp
-private const val GLOBAL_SEARCH_RESULT_SNIPPET_LINES = 2
 
 /** Font scale from which the result title stacks above its time. */
 private const val GLOBAL_SEARCH_RESULT_STACKED_FONT_SCALE = 1.5f
@@ -81,16 +78,11 @@ internal fun GlobalSearchResultRow(
     accountRef: String? = appState?.activeAccountRef,
 ) {
     val result = presentation.result
-    val highlight = MaterialTheme.colorScheme.primary
     val resolvedSnippet =
         if (appState != null) {
             rememberSearchSnippetMentionHighlight(result.snippet, appState, accountRef, result.mentionBech32s)
         } else {
             result.snippet
-        }
-    val snippet =
-        remember(resolvedSnippet, highlight) {
-            EmojiShortcodes.annotate(highlightedSnippet(resolvedSnippet, highlight))
         }
     Row(
         modifier =
@@ -118,14 +110,7 @@ internal fun GlobalSearchResultRow(
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             GlobalSearchResultOrigin(presentation)
-            Text(
-                text = snippet,
-                inlineContent = EmojiShortcodes.content(),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = GLOBAL_SEARCH_RESULT_SNIPPET_LINES,
-                overflow = TextOverflow.Ellipsis,
-            )
+            GlobalSearchResultSnippet(resolvedSnippet, mentionRelabeled = resolvedSnippet != result.snippet)
             result.attachment?.let { GlobalSearchResultAttachmentLine(it) }
         }
     }

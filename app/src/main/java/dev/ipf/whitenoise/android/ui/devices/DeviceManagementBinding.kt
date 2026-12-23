@@ -19,6 +19,7 @@ import dev.ipf.whitenoise.android.state.LinkedDeviceAction
 import dev.ipf.whitenoise.android.state.LinkedDeviceActionFailure
 import dev.ipf.whitenoise.android.state.LinkedDeviceManagementController
 import dev.ipf.whitenoise.android.state.LinkedDeviceManagementNative
+import dev.ipf.whitenoise.android.state.LinkedDeviceRoster
 import dev.ipf.whitenoise.android.state.LinkedDeviceSettingsPatch
 import dev.ipf.whitenoise.android.state.SignInReviewController
 import dev.ipf.whitenoise.android.state.SignInReviewNative
@@ -28,6 +29,7 @@ import dev.ipf.whitenoise.android.state.markSignInMine
 import dev.ipf.whitenoise.android.state.presentFailure
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.time.Instant
 
 /** MDK's device-management calls through the app's runtime, on its native IO dispatcher. */
 internal class RuntimeLinkedDeviceManagement(
@@ -187,21 +189,32 @@ internal fun rememberDeviceManagement(appState: WhiteNoiseAppState): DeviceManag
     return management
 }
 
+/** Repair can stay busy until MDK finishes the earlier change. */
+internal fun deviceBusyMessage(action: LinkedDeviceAction): Int =
+    if (action == LinkedDeviceAction.Repair) R.string.device_repair_busy else R.string.device_action_busy
+
 /**
- * Shows a failed management or review action once. A busy device group and a link still pending get their own
- * advice, because waiting fixes them; anything else is the app's copyable failure notice.
+ * Shows a failed management or review action once. A refused removal gets instructions that stay visible until
+ * dismissed. Other failures use the app's notice.
  */
 @Composable
 internal fun DeviceManagementFailureEffect(
     appState: WhiteNoiseAppState,
     management: DeviceManagement,
+    roster: LinkedDeviceRoster?,
 ) {
     val deviceFailure = management.devices.failure
-    LaunchedEffect(deviceFailure) {
+    if (deviceFailure is LinkedDeviceActionFailure.LinkPending) {
+        val advice =
+            remember(management, deviceFailure) {
+                pendingDeviceRemovalAdvice(roster, deviceFailure.slotIdHex, Instant.now().epochSecond)
+            }
+        PendingDeviceRemovalDialog(advice, onDismiss = management.devices::failureShown)
+    }
+    LaunchedEffect(management, deviceFailure) {
         when (deviceFailure) {
-            null -> return@LaunchedEffect
-            is LinkedDeviceActionFailure.Busy -> appState.present(R.string.device_action_busy)
-            is LinkedDeviceActionFailure.LinkPending -> appState.present(R.string.device_action_link_pending)
+            null, is LinkedDeviceActionFailure.LinkPending -> return@LaunchedEffect
+            is LinkedDeviceActionFailure.Busy -> appState.present(deviceBusyMessage(deviceFailure.action))
             is LinkedDeviceActionFailure.Other -> {
                 val title =
                     when (deviceFailure.cause) {

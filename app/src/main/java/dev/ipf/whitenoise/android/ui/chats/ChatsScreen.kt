@@ -408,13 +408,6 @@ internal fun ChatsScreen(
         remember(selectedFolderChatIds, searchFolderChatIds) {
             intersectChatScopes(selectedFolderChatIds, searchFolderChatIds)
         }
-    val folderTypeScopedList =
-        remember(sourceList, globalSearchState.chatTypeFilters, effectiveFolderChatIds) {
-            restrictToChatIds(
-                applyGlobalSearchChatScope(sourceList, globalSearchState.chatTypeFilters, emptySet()),
-                effectiveFolderChatIds,
-            )
-        }
     val scopedSourceList =
         remember(sourceList, globalSearchState.chatTypeFilters, globalSearchState.chatFilters, effectiveFolderChatIds) {
             globalSearchScopedChats(sourceList, globalSearchState, effectiveFolderChatIds)
@@ -427,36 +420,24 @@ internal fun ChatsScreen(
         ) {
             messageSearchConstraintsFor(globalSearchState)
         }
-    val searchFolders = if (globalSearchState.isOpen) accountFolders else emptyList()
-    val globalSearchFolderOptions = searchFolders.map { GlobalSearchFolderOption(it.id, chatFolderDisplayName(it)) }
-    val globalSearchFolderNames =
-        remember(globalSearchFolderOptions) { globalSearchFolderOptions.associate { it.id to it.name } }
     val selfLabel = stringResource(R.string.you)
-    val globalSearchFilterOptions =
-        rememberGlobalSearchFilterOptions(
-            appState = appState,
-            scope =
-                GlobalSearchFilterScope(
-                    folders = globalSearchFolderOptions,
-                    chatChoices = folderTypeScopedList,
-                    senderChats = scopedSourceList,
-                    titleCopy = groupTitleCopy,
-                    selfId = controller.boundAccountIdHex(),
-                    selfLabel = selfLabel,
-                    accountRef = controller.boundAccountRef,
-                    accountScope = globalSearchState.accountScopeToken,
-                ),
-            enabled = globalSearchState.isOpen,
-            state = globalSearchState,
-        )
-    GlobalSearchOptionEffects(
-        controller = controller,
-        isOpen = globalSearchState.isOpen,
-        scopedSourceList = scopedSourceList,
-        options = globalSearchFilterOptions,
-        onGlobalSearchStateChange = onGlobalSearchStateChange,
-        state = globalSearchState,
-    )
+    val searchFilterOptions =
+        if (searchOpen) {
+            rememberChatListSearchFilterOptions(
+                appState,
+                controller,
+                globalSearchState,
+                accountFolders,
+                sourceList,
+                scopedSourceList,
+                effectiveFolderChatIds,
+                groupTitleCopy,
+                selfLabel,
+                onGlobalSearchStateChange,
+            )
+        } else {
+            null
+        }
     // Account-wide message results (#1944); attachment-only filters switch to the Files & media library.
     val trimmedQuery = searchQuery.trim()
     val normalizedSearchQuery = remember(trimmedQuery) { localeInvariantFold(trimmedQuery) }
@@ -476,18 +457,22 @@ internal fun ChatsScreen(
             globalSearchState.chatFilters.isNotEmpty()
     // Search covers every chat of the account, not just the retained Home window (#3720).
     val completeScopeState =
-        rememberGlobalSearchCompleteScope(
-            appState = appState,
-            controller = controller,
-            titleCopy = groupTitleCopy,
-            enabled = searchOpen && searchActive && (!browsingAttachments || libraryChatScoped),
-            seed = completeUnreadSnapshot,
-            homeFolderId = selectedFolder?.id,
-            folderFilters = globalSearchState.folderFilters,
-            folderStore = folderStoreState,
-            // A changed query or filter waits for a proven scope; the same one keeps its last scope meanwhile.
-            queryKey = globalSearchState.copy(query = trimmedQuery, openFilterCategory = null),
-        )
+        if (searchOpen) {
+            rememberGlobalSearchCompleteScope(
+                appState = appState,
+                controller = controller,
+                titleCopy = groupTitleCopy,
+                enabled = searchActive && (!browsingAttachments || libraryChatScoped),
+                seed = completeUnreadSnapshot,
+                homeFolderId = selectedFolder?.id,
+                folderFilters = globalSearchState.folderFilters,
+                folderStore = folderStoreState,
+                // A changed query or filter waits for a proven scope; the same one keeps its last scope meanwhile.
+                queryKey = globalSearchState.copy(query = trimmedQuery, openFilterCategory = null),
+            )
+        } else {
+            GlobalSearchScopeState.Pending
+        }
     val completeScope = completeScopeState.scope
     val scopedChatIds =
         remember(completeScope, libraryChatScoped, globalSearchState) {
@@ -1061,7 +1046,6 @@ internal fun ChatsScreen(
             appState.activeAccountRef,
             controller.items,
             controller.archivedItems,
-            controller.memberSnapshotsRevision,
         ) {
             accountFolders
                 .mapNotNullTo(mutableSetOf()) { folder ->
@@ -1231,27 +1215,31 @@ internal fun ChatsScreen(
             },
         )
     }
-    val messageResultsActions =
-        remember(messageResults, scopeFailed, completeScopeState, searchSourceNavigation) {
-            GlobalSearchResultsActions(
-                onOpen = { openSearchSource(GlobalSearchSelectedResult(it.groupIdHex, it.messageIdHex)) },
-                onLoadMore = { messageResults?.loadMore() },
-                onRetry = { if (scopeFailed) completeScopeState.retry() else messageResults?.retry() },
-            )
-        }
     val messageList =
-        globalSearchMessagePresentation(
-            appState = appState,
-            state = messageResultsState,
-            chats = messageResultChats,
-            titleCopy = groupTitleCopy,
-            filterCount = if (filtersActive) GlobalSearchActiveChips.from(globalSearchState).count else 0,
-            actions = messageResultsActions,
-            owner = searchViewport?.selection,
-            listState = chatListState,
-            selectionMode = selectionMode,
-            returnPending = !searchActive || browsingAttachments || messageResultsPending,
-        )
+        if (searchOpen || searchActive) {
+            val actions =
+                remember(messageResults, scopeFailed, completeScopeState, searchSourceNavigation) {
+                    GlobalSearchResultsActions(
+                        onOpen = { openSearchSource(GlobalSearchSelectedResult(it.groupIdHex, it.messageIdHex)) },
+                        onLoadMore = { messageResults?.loadMore() },
+                        onRetry = { if (scopeFailed) completeScopeState.retry() else messageResults?.retry() },
+                    )
+                }
+            globalSearchMessagePresentation(
+                appState = appState,
+                state = messageResultsState,
+                chats = messageResultChats,
+                titleCopy = groupTitleCopy,
+                filterCount = if (filtersActive) GlobalSearchActiveChips.from(globalSearchState).count else 0,
+                actions = actions,
+                owner = searchViewport?.selection,
+                listState = chatListState,
+                selectionMode = selectionMode,
+                returnPending = !searchActive || browsingAttachments || messageResultsPending,
+            )
+        } else {
+            null
+        }
     // The rows and bars read the screen's state through these holders where they use it.
     val actions =
         rememberLatestChatsScreenActions(
@@ -1364,10 +1352,10 @@ internal fun ChatsScreen(
             }
         },
     ) { padding ->
-        if (shouldPresentGlobalSearchFilterSheet(searchState = globalSearchState, selectionMode = selectionMode)) {
+        if (searchFilterOptions != null && shouldPresentGlobalSearchFilterSheet(globalSearchState, selectionMode)) {
             GlobalSearchFilterPicker(
                 state = globalSearchState,
-                options = globalSearchFilterOptions,
+                options = searchFilterOptions,
                 onStateChange = onGlobalSearchStateChange,
             )
         }
@@ -1413,14 +1401,11 @@ internal fun ChatsScreen(
                     )
                 }
             }
-            if (shouldShowGlobalSearchFilterControls(
-                    searchState = globalSearchState,
-                    selectionMode = selectionMode,
-                )
-            ) {
+            if (searchFilterOptions != null && shouldShowGlobalSearchFilterControls(globalSearchState, selectionMode)) {
+                val folders = searchFilterOptions.folders
                 GlobalSearchFilterControlsRow(
                     state = globalSearchState,
-                    folderNames = globalSearchFolderNames,
+                    folderNames = remember(folders) { folders.associate { it.id to it.name } },
                     onRemoveFilter = { chipId ->
                         onGlobalSearchStateChange { state -> GlobalSearchTransitions.removeFilter(state, chipId) }
                     },
@@ -1583,7 +1568,8 @@ internal fun ChatsScreen(
                                             content = chatRowContent,
                                         )
                                         if (messageResultsMode) {
-                                            globalSearchResultItems(messageList.content, messageList.returnFocus)
+                                            val presentation = requireNotNull(messageList)
+                                            globalSearchResultItems(presentation.content, presentation.returnFocus)
                                         }
                                     } else {
                                         chatListRowsWithPinnedBoundary(
@@ -1630,7 +1616,7 @@ internal fun ChatsScreen(
                             // returns the reader to where they were once the rows are confirmed (#1945).
                             holdSearchAnchor && messageResultsPending && messageResultsState?.failed == true ->
                                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    GlobalSearchResultsFooter(messageList.content)
+                                    GlobalSearchResultsFooter(requireNotNull(messageList).content)
                                 }
                             blockLocalSearchRows(
                                 loading = messageResultsPending,

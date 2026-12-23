@@ -5,6 +5,14 @@
     <string name="quantum_safe_badge">Segurança quântica</string>
     <string name="classical_badge">Clássico</string>
     <string name="key_package_current_slots">Este dispositivo</string>
+    <string name="key_package_device_checking">Verificando este dispositivo…</string>
+    <string name="key_package_device_ready_detail">Outras pessoas podem convidar este dispositivo para conversas com segurança quântica.</string>
+    <string name="key_package_device_not_published">Nenhum pacote de chaves com segurança quântica publicado</string>
+    <string name="key_package_device_not_published_detail">Até que um seja publicado, ninguém pode convidar este dispositivo para conversas com segurança quântica.</string>
+    <string name="key_package_device_unavailable">Status do dispositivo indisponível</string>
+    <string name="key_package_device_failed">Não foi possível verificar este dispositivo</string>
+    <string name="key_package_device_refresh_detail">Atualize para verificar de novo.</string>
+    <string name="key_package_device_help">Um pacote de chaves publicado é usado apenas para novos convites. Ele não atualiza conversas existentes. Para verificar uma conversa, abra-a e toque no nome dela. A criptografia com segurança quântica aparece ali quando a conversa a usa.</string>
     <string name="key_package_other_relay">Outros pacotes de chaves</string>
     <string name="key_package_status_published">Publicado</string>
     <string name="key_package_status_not_published">Não publicado</string>

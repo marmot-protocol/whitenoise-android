@@ -199,7 +199,7 @@ class NotificationOpenAndActionPerfCoverageTest {
         runtimeGeneration: Int,
         group: dev.ipf.marmotkit.AppGroupRecordFfi,
     ): ConversationController =
-        process.conversationController(group.groupIdHex, accountRef, runtimeGeneration, 0) {
+        process.conversationController(group.groupIdHex, accountRef, runtimeGeneration) {
             val memberId = state.accounts.first { it.label == accountRef }.accountIdHex
             ConversationController(
                 state,

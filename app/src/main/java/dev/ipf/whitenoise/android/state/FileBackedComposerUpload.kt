@@ -5,7 +5,11 @@ import dev.ipf.marmotkit.MediaFileUploadAttachmentRequestFfi
 import dev.ipf.marmotkit.MediaFileUploadRequestFfi
 import dev.ipf.marmotkit.MediaUploadResultFfi
 import dev.ipf.whitenoise.android.ui.conversation.media.FileUploadSources
+import dev.ipf.whitenoise.android.ui.conversation.media.UploadStagingStorageFullException
+import dev.ipf.whitenoise.android.ui.conversation.media.fileUploadFits
 import dev.ipf.whitenoise.android.ui.conversation.media.stageFileUploadSources
+import dev.ipf.whitenoise.android.ui.conversation.media.uploadSourcesDirectory
+import dev.ipf.whitenoise.android.ui.conversation.media.usableSpaceFor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +37,32 @@ internal val RetainedMediaUpload.isFileBacked: Boolean
 /** Whether a retained send carries files the composer's draft stores, which upload from the draft by id. */
 internal val RetainedMediaUpload.isDraftStored: Boolean
     get() = attachments.any { it.draftFile != null }
+
+/**
+ * Reads file-backed limits, resolves [attachments], verifies [fileUploadFits] (preserving the 64 MiB disk reserve
+ * before writing any inline snapshots on initial send or Retry), and runs [block] with the staged native request.
+ */
+internal suspend fun <T> ConversationController.withStagedFileUpload(
+    attachments: () -> List<PendingAttachment>,
+    caption: String?,
+    usableBytes: (File) -> Long = ::usableSpaceFor,
+    block: suspend (MediaFileUploadRequestFfi) -> T,
+): T {
+    val batchCiphertextBytes =
+        checkNotNull(withContext(Dispatchers.IO) { fileBatchCiphertextBytes() }) {
+            "file-backed upload limits unavailable"
+        }
+    val stagingDirectory = uploadSourcesDirectory(appState.appContext.cacheDir)
+    val resolved = attachments()
+    val fits =
+        withContext(Dispatchers.IO) {
+            fileUploadFits(resolved, batchCiphertextBytes, usableBytes(stagingDirectory))
+        }
+    if (!fits && fileUploadFits(resolved, batchCiphertextBytes, Long.MAX_VALUE)) {
+        throw UploadStagingStorageFullException()
+    }
+    return withFileUploadRequest(resolved, caption, stagingDirectory, batchCiphertextBytes, block)
+}
 
 /**
  * Builds the native request for one file-backed send and keeps every source path pinned until [upload]

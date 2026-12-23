@@ -23,8 +23,8 @@ import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.NotificationFirstPostTimingEvent
 import dev.ipf.whitenoise.android.state.NotificationFirstPostTimingStage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -392,7 +392,7 @@ class NotificationHapticVisualTimingDeviceTest {
         val marmot = notificationMarmot(update, displayName)
         return WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(EmptyDraftPersistence),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = accountIdHexResolver,
             accounts = listOf(signingAccount(update.accountRef, update.accountIdHex)),
             activeAccountRef = update.accountRef,
@@ -552,15 +552,6 @@ class NotificationHapticVisualTimingDeviceTest {
         var notifyElapsedRealtimeNanos: Long = Long.MIN_VALUE,
         var postedNotification: Notification? = null,
     )
-
-    private object EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     /** Returns a stable typed update whose identity and body are synthetic. */
     private fun update(): NotificationUpdateFfi =

@@ -2,17 +2,24 @@ package dev.ipf.whitenoise.android.ui
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import dev.ipf.whitenoise.android.core.twoFrameGif
 import dev.ipf.whitenoise.android.media.ImageAnimationStatus
 import dev.ipf.whitenoise.android.media.MediaPipeline
+import dev.ipf.whitenoise.android.media.PresentationMemoryTrim
 import dev.ipf.whitenoise.android.state.assertNoPrivateMetadata
 import dev.ipf.whitenoise.android.state.carriesXmpMarker
 import dev.ipf.whitenoise.android.state.jpegWithPrivateMetadata
 import dev.ipf.whitenoise.android.state.pngWithPrivateMetadata
 import dev.ipf.whitenoise.android.state.readLocalEmojiArtwork
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -23,6 +30,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -34,8 +43,9 @@ class CustomEmojiStoreTest {
         format: Bitmap.CompressFormat,
         width: Int = 4,
         height: Int = 4,
+        color: Int = Color.RED,
     ): ByteArray {
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
         return ByteArrayOutputStream().also { bitmap.compress(format, 100, it) }.toByteArray()
     }
 
@@ -75,8 +85,9 @@ class CustomEmojiStoreTest {
             val store = CustomEmojiStore(directory).apply { load() }
             val legacy = store.emoji[":old:"]!!
             assertFalse(legacy.sendable)
-            assertTrue(legacy.image.width > 0)
-            assertTrue(EmojiShortcodes.art(":old:", store.emoji, emptyMap()) is EmojiArt.Decoded)
+            assertNull("load must not eagerly decode legacy artwork", legacy.cachedArtwork())
+            assertTrue(requireNotNull(legacy.decodedArtwork()).width > 0)
+            assertTrue(EmojiShortcodes.art(":old:", store.emoji, emptyMap()) is EmojiArt.Deferred)
             assertTrue(store.emoji.sendable.isEmpty())
             store.remove(":old:")
             assertTrue(store.emoji.entries.isEmpty())
@@ -157,7 +168,7 @@ class CustomEmojiStoreTest {
             val store = CustomEmojiStore(directory)
             assertEquals(CustomEmojiSaveResult.Saved, store.save("photo", jpegWithPrivateMetadata(folder)))
             assertNoPrivateMetadata(directory.resolve("photo.jpg").readBytes())
-            assertTrue(store.emoji[":photo:"]!!.image.width > 0)
+            assertTrue(requireNotNull(store.emoji[":photo:"]!!.decodedArtwork()).width > 0)
         }
 
     /** PNG XMP (iTXt), text and eXIf chunks are dropped on import while the image still decodes. */
@@ -170,7 +181,7 @@ class CustomEmojiStoreTest {
             assertFalse(stored.carriesXmpMarker())
             val text = String(stored, Charsets.ISO_8859_1)
             assertFalse(text.contains("iTXt") || text.contains("tEXt") || text.contains("eXIf"))
-            assertTrue(store.emoji[":tagged:"]!!.image.width > 0)
+            assertTrue(requireNotNull(store.emoji[":tagged:"]!!.decodedArtwork()).width > 0)
         }
 
     /** A file stored before import was sanitized is cleaned when it is read for sending. */
@@ -187,7 +198,7 @@ class CustomEmojiStoreTest {
             assertEquals(CustomEmojiSaveResult.Saved, saved)
             val reloaded = CustomEmojiStore(directory).apply { load() }
             val flat = checkNotNull(reloaded.emoji[":flat:"])
-            assertTrue(flat.image.width > 0)
+            assertTrue(requireNotNull(flat.decodedArtwork()).width > 0)
         }
 
     /** A GIF animation loses its comment block but keeps both frames. */
@@ -200,4 +211,140 @@ class CustomEmojiStoreTest {
             assertEquals(ImageAnimationStatus.ANIMATED, MediaPipeline.imageAnimationStatus(stored))
             assertFalse(String(stored, Charsets.ISO_8859_1).contains("private note"))
         }
+
+    /** Loading a directory indexes every valid emoji without decoding a single bitmap up front. */
+    @Test fun loadIndexesSavedEmojiWithoutDecodingAnyBitmaps() =
+        runTest {
+            val directory = folder.newFolder("emoji")
+            val png = image(Bitmap.CompressFormat.PNG, width = 32, height = 32)
+            repeat(20) { idx -> directory.resolve("e_${"%02d".format(idx)}.png").writeBytes(png) }
+            var decodeCalls = 0
+            val store =
+                CustomEmojiStore(
+                    directory = directory,
+                    decodeImage = { bytes, domain ->
+                        decodeCalls += 1
+                        decodeEmojiImage(bytes, domain)
+                    },
+                )
+            store.load()
+            assertEquals(20, store.emoji.entries.size)
+            assertEquals("load must not decode bitmaps up front", 0, decodeCalls)
+            assertEquals(0, store.cachedArtworkCount)
+            assertEquals(0L, store.cachedArtworkBytes)
+
+            val first = requireNotNull(store.emoji[":e_00:"])
+            assertNull(first.cachedArtwork())
+            assertNotNull(first.decodedArtwork())
+            assertEquals(1, decodeCalls)
+            assertEquals(1, store.cachedArtworkCount)
+            assertTrue(store.cachedArtworkBytes > 0L)
+            assertNotNull(first.cachedArtwork())
+
+            // Second lookup hits the LRU cache without re-decoding.
+            assertNotNull(first.decodedArtwork())
+            assertEquals(1, decodeCalls)
+        }
+
+    /** The artwork cache enforces its byte budget via LRU eviction and trims cleanly on warm/empty trims. */
+    @Test fun artworkCacheEnforcesByteBudgetAndTrimsOnWarmAndEmpty() =
+        runTest {
+            val directory = folder.newFolder("emoji")
+            // Each 32x32 ARGB_8888 bitmap is 4096 bytes; budget 16384 bytes holds at most 4 entries.
+            val png = image(Bitmap.CompressFormat.PNG, width = 32, height = 32)
+            repeat(6) { idx -> directory.resolve("b_$idx.png").writeBytes(png) }
+            val store = CustomEmojiStore(directory = directory, maxCacheBytes = 16L * 1024L)
+            store.load()
+            for (idx in 0 until 6) {
+                assertNotNull(requireNotNull(store.emoji[":b_$idx:"]).decodedArtwork())
+            }
+            assertEquals(4, store.cachedArtworkCount)
+            assertTrue(store.cachedArtworkBytes <= 16L * 1024L)
+            assertNull("oldest entries must evict at budget ceiling", store.emoji[":b_0:"]!!.cachedArtwork())
+            assertNull(store.emoji[":b_1:"]!!.cachedArtwork())
+            assertNotNull(store.emoji[":b_5:"]!!.cachedArtwork())
+
+            store.trimMemory(PresentationMemoryTrim.WARM)
+            assertEquals(2, store.cachedArtworkCount)
+            assertTrue(store.cachedArtworkBytes <= 8L * 1024L)
+            // Duplicate warm trim is idempotent.
+            store.trimMemory(PresentationMemoryTrim.WARM)
+            assertEquals(2, store.cachedArtworkCount)
+
+            store.trimMemory(PresentationMemoryTrim.EMPTY)
+            assertEquals(0, store.cachedArtworkCount)
+            assertEquals(0L, store.cachedArtworkBytes)
+            assertEquals("metadata must survive trim", 6, store.emoji.entries.size)
+
+            // Evicted emoji reloads cleanly from disk on demand.
+            assertNotNull(requireNotNull(store.emoji[":b_0:"]).decodedArtwork())
+            assertEquals(1, store.cachedArtworkCount)
+        }
+
+    /** Overwriting or removing an emoji immediately evicts stale pixels from the artwork cache. */
+    @Test fun saveAndRemoveEvictStaleArtworkFromCache() =
+        runTest {
+            val directory = folder.newFolder("emoji")
+            val store = CustomEmojiStore(directory)
+            val redPng = image(Bitmap.CompressFormat.PNG, 16, 16, Color.RED)
+            assertEquals(CustomEmojiSaveResult.Saved, store.save("party", redPng))
+            val firstEntry = requireNotNull(store.emoji[":party:"])
+            val red = requireNotNull(firstEntry.decodedArtwork())
+            assertEquals(Color.RED, red.asAndroidBitmap().getPixel(8, 8))
+            assertEquals(1, store.cachedArtworkCount)
+
+            val bluePng = image(Bitmap.CompressFormat.PNG, 16, 16, Color.BLUE)
+            assertEquals(CustomEmojiSaveResult.Saved, store.save("party", bluePng))
+            assertEquals("overwriting must evict replaced artwork key", 0, store.cachedArtworkCount)
+            val replacedEntry = requireNotNull(store.emoji[":party:"])
+            val blue = requireNotNull(replacedEntry.decodedArtwork())
+            assertEquals(Color.BLUE, blue.asAndroidBitmap().getPixel(8, 8))
+
+            store.remove(":party:")
+            assertEquals("removing must evict cached artwork", 0, store.cachedArtworkCount)
+            assertEquals(0L, store.cachedArtworkBytes)
+        }
+
+    /** An in-flight decode started before a memory trim must not repopulate the trimmed cache. */
+    @Test fun inFlightDecodeStartedBeforeTrimDoesNotRepopulateCache() =
+        runTest {
+            val directory = folder.newFolder("emoji")
+            directory.resolve("slow.png").writeBytes(image(Bitmap.CompressFormat.PNG, 16, 16))
+            val decodeEntered = CountDownLatch(1)
+            val releaseDecode = CompletableDeferred<Unit>()
+            val store =
+                CustomEmojiStore(
+                    directory = directory,
+                    decodeImage = { bytes, domain ->
+                        decodeEntered.countDown()
+                        kotlinx.coroutines.runBlocking { releaseDecode.await() }
+                        decodeEmojiImage(bytes, domain)
+                    },
+                )
+            store.load()
+            val entry = requireNotNull(store.emoji[":slow:"])
+            val loading = async(Dispatchers.Default) { entry.decodedArtwork() }
+            assertTrue("decode did not start in time", decodeEntered.await(5, TimeUnit.SECONDS))
+            store.trimMemory(PresentationMemoryTrim.EMPTY)
+            releaseDecode.complete(Unit)
+            assertNotNull("active caller still receives its decoded bitmap", loading.await())
+            assertEquals("trimmed cache must stay empty after stale decode finishes", 0, store.cachedArtworkCount)
+            assertEquals(0L, store.cachedArtworkBytes)
+        }
 }
+
+/** Decodes this entry's artwork through its store's bounded cache, as a rendered emoji surface would. */
+internal suspend fun CustomEmoji.decodedArtwork(): ImageBitmap? =
+    when (val current = art) {
+        is EmojiArt.Decoded -> current.image
+        is EmojiArt.Deferred -> current.load()
+        is EmojiArt.Bundled -> null
+    }
+
+/** This entry's artwork if its store already holds it decoded, without reading the file. */
+internal fun CustomEmoji.cachedArtwork(): ImageBitmap? =
+    when (val current = art) {
+        is EmojiArt.Decoded -> current.image
+        is EmojiArt.Deferred -> current.peek()
+        is EmojiArt.Bundled -> null
+    }

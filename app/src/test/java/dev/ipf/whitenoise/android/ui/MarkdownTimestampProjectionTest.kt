@@ -2,8 +2,6 @@ package dev.ipf.whitenoise.android.ui
 
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontStyle
-import dev.ipf.marmotkit.MarkdownBlockFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.marmotkit.MarkdownTimestampStyleFfi
@@ -76,11 +74,7 @@ class MarkdownTimestampProjectionTest {
     /** A clipped preview keeps the timestamp range only over its visible characters, with no link. */
     @Test fun clippedPreviewCarriesOnlyItsVisibleTokenRangeAndNoLink() {
         val document =
-            MarkdownDocumentFfi(
-                blocks = listOf(MarkdownBlockFfi.Paragraph(listOf(timestamp))),
-                truncated = false,
-                blankLinesBefore = ByteArray(0),
-            )
+            mdParagraphDoc(timestamp)
         val rendered = markdownDocumentToPreviewAnnotatedString(document, SpanStyle(), maxLength = 5)
         assertEquals(5, rendered.length)
         val range = rendered.getStringAnnotations(TIMESTAMP_TAG, 0, rendered.length).single()

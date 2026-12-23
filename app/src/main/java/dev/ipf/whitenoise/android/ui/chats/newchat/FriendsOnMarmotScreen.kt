@@ -26,9 +26,8 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import java.text.Collator
 
 /**
- * Shows the active account's follows who are ready to chat. The check runs while the page is started and the runtime
- * is ready (see [FriendsOnMarmotVisit]); Back is ignored while a tapped person's chat is being created, as on New
- * message.
+ * Shows the active account's follows who are ready to chat. Back is ignored while a tapped person's chat is being
+ * created, as on New message.
  */
 @Composable
 internal fun FriendsOnMarmotRoute(
@@ -38,7 +37,8 @@ internal fun FriendsOnMarmotRoute(
     error: StartChatErrorUiState?,
     actions: NewMessageActions,
 ) {
-    FriendsOnMarmotVisit(discovery, ready = appState.phase == AppPhase.Ready, creatingHex, actions.back)
+    val ready = appState.phase == AppPhase.Ready && appState.accountListLoaded
+    FriendsOnMarmotVisit(discovery, ready, creatingHex, actions.back)
     val state by discovery.state.collectAsState()
     LaunchedEffect(state.readyIds) { if (state.readyIds.isNotEmpty()) appState.requestProfiles(state.readyIds) }
     FriendsOnMarmotContent(
@@ -52,7 +52,7 @@ internal fun FriendsOnMarmotRoute(
                 chat = actions.person,
                 profile = actions.profile,
                 invite = actions.invite,
-                retry = { if (appState.phase == AppPhase.Ready) discovery.start() },
+                retry = { if (ready) discovery.start() },
                 retryChat = actions.retryChat,
                 copyError = actions.copyError,
             ),
@@ -60,9 +60,8 @@ internal fun FriendsOnMarmotRoute(
 }
 
 /**
- * Runs a visit while the page is at least started and [ready]: leaving the page, the app going to the background or
- * the runtime stopping ends it and cancels MDK's refresh, and returning starts a fresh one. Back goes to New message
- * unless a tapped person's chat is being created.
+ * Opens or rejoins the account's check when the page starts and its runtime is [ready]. The account keeps ownership
+ * when the page stops. Back goes to New message unless a tapped person's chat is being created.
  */
 @Composable
 internal fun FriendsOnMarmotVisit(
@@ -72,8 +71,8 @@ internal fun FriendsOnMarmotVisit(
     back: () -> Unit,
 ) {
     LifecycleStartEffect(discovery, ready) {
-        if (ready) discovery.start()
-        onStopOrDispose { discovery.stop() }
+        if (ready) discovery.enter()
+        onStopOrDispose {}
     }
     BackHandler { if (creatingHex == null) back() }
 }
@@ -129,9 +128,10 @@ internal fun FriendsOnMarmotContent(
         modifier = Modifier.testTag("friends_on_marmot.screen"),
     ) {
         val quiet = state.error == null && error == null && people.isEmpty()
-        val complete = state.phase == FriendsOnMarmotPhase.Done && state.missing == 0
+        val loaded = state.loaded && state.phase != FriendsOnMarmotPhase.Loading
+        val complete = state.loaded && state.phase == FriendsOnMarmotPhase.Done && state.missing == 0
         when {
-            quiet && state.loaded && state.total == 0 -> FriendsOnMarmotNoFollows(actions.invite)
+            quiet && loaded && state.total == 0 -> FriendsOnMarmotNoFollows(actions.invite)
             quiet && complete -> FriendsOnMarmotNoneReady(actions.invite)
             else -> FriendsOnMarmotList(state, people, creatingHex, error, actions)
         }

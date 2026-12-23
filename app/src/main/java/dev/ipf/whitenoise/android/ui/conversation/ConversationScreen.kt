@@ -739,7 +739,7 @@ internal fun ConversationScreen(
     ) {
         val pendingTimelineRemovals = controller.pendingTimelineRemovedMessageIds
         if (pendingTimelineRemovals.isNotEmpty()) {
-            translator.replyLanguage.retireRemovals(pendingTimelineRemovals, controller::acknowledgeTimelineRemovals)
+            translator.retireRemovals(pendingTimelineRemovals, controller::acknowledgeTimelineRemovals)
         }
         observeBatchSelectionCache(
             controller = controller,

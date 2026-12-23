@@ -30,6 +30,7 @@ import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.LoopbackNostrRelay
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.stopNotificationListenerForAccountTeardown
 import dev.ipf.whitenoise.android.ui.onboarding.scrollToIfScrollable
 import dev.ipf.whitenoise.android.ui.onboarding.setup.SetupRequest
 import kotlinx.coroutines.Dispatchers

@@ -117,8 +117,8 @@ internal suspend fun MarmotInterface.uploadComposerMediaWithToken(
 
 /**
  * File-backed twin of [uploadComposerMediaWithToken], with the same draft rule. MDK snapshots every source path before
- * its first upload, and [control] cancels that work. Captured shelf replies never reach this path: native reply drafts
- * hold attachment bytes, while spilled draftless replies pass [preparedAdmission] so they never read composer drafts.
+ * its first upload, and [control] cancels that work. Replies pass [preparedAdmission] so they admit directly through
+ * `sendPreparedMediaReplyWithClientToken` and never read ordinary composer drafts here.
  */
 @Suppress("LongParameterList") // The cancellable file transfer and its admission rule travel with the token.
 internal suspend fun MarmotInterface.uploadComposerMediaFilesWithToken(

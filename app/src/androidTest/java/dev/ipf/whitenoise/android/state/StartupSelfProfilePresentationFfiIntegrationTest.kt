@@ -76,7 +76,7 @@ class StartupSelfProfilePresentationFfiIntegrationTest {
                         app =
                             WhiteNoiseAppState(
                                 context = context,
-                                draftStore = DraftStore(EmptyDraftPersistence),
+                                draftStore = DraftStore(NoOpDraftPersistence),
                                 accountIdHexResolver = { account.accountIdHex },
                                 accounts = listOf(account),
                                 activeAccountRef = account.label,
@@ -140,15 +140,6 @@ class StartupSelfProfilePresentationFfiIntegrationTest {
         override suspend fun next(): Nothing = awaitCancellation()
 
         override fun close() = Unit
-    }
-
-    private object EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 
     private companion object {

@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -479,8 +480,8 @@ internal fun Modifier.controlMorphSurface(
         }
 }
 
-/** Outgoing route pixels have no live controls or editor semantics. */
-internal val LocalControlHandoffEndpointCurrent = staticCompositionLocalOf { true }
+/** Outgoing route pixels have no live controls or editor semantics. A static local would recompose all of them. */
+internal val LocalControlHandoffEndpointCurrent = compositionLocalOf { true }
 
 /** User input settles decoration without delaying the underlying command. */
 internal val LocalFinishControlMorph = staticCompositionLocalOf<() -> Unit> { {} }

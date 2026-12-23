@@ -685,7 +685,7 @@ jobs:
             exit 0
           fi
           if [[ "$status" != 1 ]]; then
-            echo "::error title=Baseline Profile drift check::The check could not read the APK or the profile. See this step's log."
+            echo "::error title=Baseline Profile drift check::The check could not read its inputs, or a rule in app/src/main/baseline-prof.txt matches no method. See this step's log."
             exit "$status"
           fi
           message="More than 10% of the app's method rules in the committed Baseline Profile name no method in devZapstoreBenchmarkRelease. See this step's summary, then regenerate the profiles as described in docs/performance.md."

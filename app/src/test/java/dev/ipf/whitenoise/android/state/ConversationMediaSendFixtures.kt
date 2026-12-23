@@ -118,6 +118,18 @@ internal fun scriptedMediaSendAppState(
     marmot: MarmotInterface,
 ) = mediaSendAppState(marmotIoDispatcher, marmot)
 
+/** Minimal native boundary reporting an empty draft for file-backed reply queue tests. */
+internal fun emptyDraftMarmot(): MarmotInterface {
+    val empty = SelectedMessageDraftFfi(mediaReplyRevisionStub(), null)
+    return nativeBoundary { method, _ ->
+        when (method) {
+            "selectedMessageDraft" -> empty
+            "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
+            else -> error("Unexpected call: $method")
+        }
+    }
+}
+
 /** One account owner with process-local drafts, whose native calls reach [marmot] or fail without one. */
 private fun mediaSendAppState(
     marmotIoDispatcher: CoroutineDispatcher,
