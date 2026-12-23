@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_signer_error_account_bound">Bu hesap bu cihazda zaten başka bir imzalama uygulamasına bağlı.</string>
+    <string name="remote_signer_error_client_key_in_use">Bu bağlantı bu cihazda zaten kullanılıyor. İmzalama uygulamandan yeni bir bağlantıyla baştan başla.</string>
+</resources>

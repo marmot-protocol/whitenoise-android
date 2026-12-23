@@ -6,6 +6,7 @@ import dev.ipf.marmotkit.AppGroupMlsStateFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
+import dev.ipf.marmotkit.GroupEncryptionStatusFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.ReInitSuccessorStatusFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
@@ -114,6 +115,7 @@ class ChatEncryptionStatusTest {
         assertNull(resolveChatEncryptionStatus(group(unrecoverable = true), isSelfMember = true, mlsState = reinitMls))
     }
 
+    /** A stable two-member legacy-profile MLS state that requires [components]. */
     private fun mlsState(components: List<UShort>) =
         AppGroupMlsStateFfi(
             groupIdHex = "11".repeat(32),
@@ -128,6 +130,7 @@ class ChatEncryptionStatusTest {
             disbandingBlockers = emptyList(),
             disbandRequest = null,
             convergenceParked = false,
+            encryptionStatus = GroupEncryptionStatusFfi.UNAVAILABLE,
         )
 
     private fun group(

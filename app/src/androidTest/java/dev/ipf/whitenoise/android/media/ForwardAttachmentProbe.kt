@@ -23,7 +23,6 @@ import dev.ipf.whitenoise.android.state.downloadAttachmentPlaintextSource
 import dev.ipf.whitenoise.android.state.hasNativeAttachment
 import dev.ipf.whitenoise.android.state.isForwardOwnerSignedIn
 import dev.ipf.whitenoise.android.state.page
-import dev.ipf.whitenoise.android.state.requireCreatedGroupId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -193,16 +192,11 @@ internal object ForwardAttachmentProbe {
         val forwarder = base.receiver
         val author = base.sender
         val members = listOf(author.accountIdHex)
+        val port = session.blobPort
         val ownSource =
-            marmot
-                .createGroup(forwarder.label, "Generated own source", members, null)
-                .requireCreatedGroupId()
-        ControlledAttachmentProbe.awaitReceivedGroup(marmot, author.label, ownSource)
+            createJoinedFixtureGroup(marmot, port, forwarder.label, "Generated own source", members, author.label)
         val destination =
-            marmot
-                .createGroup(forwarder.label, "Generated destination", members, null)
-                .requireCreatedGroupId()
-        ControlledAttachmentProbe.awaitReceivedGroup(marmot, author.label, destination)
+            createJoinedFixtureGroup(marmot, port, forwarder.label, "Generated destination", members, author.label)
         marmot.catchUpAccounts()
         return ForwardPeers(author, forwarder, base.group, ownSource, destination)
     }

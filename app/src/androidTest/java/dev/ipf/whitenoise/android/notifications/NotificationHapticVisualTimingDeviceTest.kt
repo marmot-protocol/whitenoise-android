@@ -8,6 +8,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.ChatNotificationModeFfi
 import dev.ipf.marmotkit.ChatNotificationSettingsFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
@@ -421,6 +422,7 @@ class NotificationHapticVisualTimingDeviceTest {
                         muted = false,
                         mutedUntilMs = null,
                         updatedAtMs = 0L,
+                        mode = ChatNotificationModeFfi.ALL,
                     )
                 "displayName" -> displayName(arguments?.firstOrNull() as String)
                 "parseMarkdown" -> markdownDocument(arguments?.firstOrNull() as? String)

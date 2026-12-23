@@ -61,4 +61,21 @@
     <string name="relay_inbox_suggestion_detail">Añadirlos da a las invitaciones otra vía para llegarte. Tus otros relés de entrada se mantienen.</string>
     <string name="relay_add_suggested">Añadir %1$s</string>
     <string name="relay_add_both_whitenoise">Añadir ambos relés de White Noise</string>
+    <string name="relay_health_many_inbox_title">Muchos relés de entrada</string>
+    <string name="relay_health_many_inbox_detail">Tu lista de entrada tiene más relés de los necesarios. Unos pocos fiables gastan menos batería, y quien te invite puede saltarse algunos de una lista larga.</string>
+    <string name="relay_health_many_title">Muchos relés</string>
+    <string name="relay_health_many_detail">Tus listas de relés incluyen más relés de los necesarios. Menos relés se conectan antes y gastan menos batería.</string>
+    <string name="relay_health_offline_title">Algunos relés de entrada están desconectados</string>
+    <string name="relay_health_offline_detail">%1$s no responde desde hace 12 horas o más, así que las invitaciones enviadas allí pueden no llegarte.</string>
+    <string name="relay_health_all_offline_detail">Ninguno de tus relés de entrada funciona. %1$s no responde desde hace 12 horas o más.</string>
+    <string name="relay_health_posting_offline_title">Algunos relés de “Dónde publico” están desconectados</string>
+    <string name="relay_health_posting_offline_detail">%1$s, de tu lista “Dónde publico”, no responde desde hace 12 horas o más.</string>
+    <string name="relay_health_posting_not_allowed_title">Algunos relés de “Dónde publico” no se pueden usar</string>
+    <string name="relay_health_posting_not_allowed_detail">Este dispositivo no usa %1$s de tu lista “Dónde publico”. Las entradas inutilizables hacen más lento encontrar personas.</string>
+    <string name="relay_health_size_limit_title">El límite de tamaño del relé es pequeño</string>
+    <string name="relay_health_size_limit_detail">%1$s puede rechazar eventos grandes, como cambios de grupo, por un límite de tamaño.</string>
+    <string name="relay_health_restricts_title">Algunos relés de entrada restringen a los remitentes</string>
+    <string name="relay_health_restricts_detail">%1$s puede exigir a los remitentes inicio de sesión, pago o aprobación, lo que puede impedir que te inviten.</string>
+    <string name="relay_health_pow_title">El relé pide trabajo extra</string>
+    <string name="relay_health_pow_detail">%1$s puede exigir trabajo antispam extra para cada evento, lo que ralentiza o bloquea las publicaciones desde este dispositivo.</string>
 </resources>

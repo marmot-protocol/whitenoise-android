@@ -22,6 +22,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.AppGroupMlsStateFfi
 import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
+import dev.ipf.marmotkit.GroupEncryptionStatusFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.GroupRecoveryStatusFfi
@@ -879,6 +880,7 @@ abstract class NotificationRouteTimelinePresentationFixture {
         )
     }
 
+    /** The timeline test group's details with no members and a stable MLS state. */
     private fun groupDetails() =
         GroupDetailsFfi(
             group = conversationTimelineTestGroup(),
@@ -896,6 +898,7 @@ abstract class NotificationRouteTimelinePresentationFixture {
                     disbanding = false,
                     disbandingBlockers = emptyList(),
                     disbandRequest = null,
+                    encryptionStatus = GroupEncryptionStatusFfi.UNAVAILABLE,
                 ),
         )
 

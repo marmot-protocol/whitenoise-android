@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_signer_error_account_bound">此账号已在此设备上连接到另一个签名器。</string>
+    <string name="remote_signer_error_client_key_in_use">此连接已在此设备上使用。请使用签名器提供的新链接重新开始。</string>
+</resources>

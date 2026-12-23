@@ -61,4 +61,21 @@
     <string name="relay_inbox_suggestion_detail">Damit erreichen dich Einladungen auf einem weiteren Weg. Deine anderen Posteingangs-Relays bleiben.</string>
     <string name="relay_add_suggested">%1$s hinzufügen</string>
     <string name="relay_add_both_whitenoise">Beide White Noise-Relays hinzufügen</string>
+    <string name="relay_health_many_inbox_title">Viele Posteingangs-Relays</string>
+    <string name="relay_health_many_inbox_detail">Deine Posteingangsliste enthält mehr Relays als nötig. Wenige zuverlässige verbrauchen weniger Akku, und wer dich einlädt, überspringt bei einer langen Liste vielleicht einige.</string>
+    <string name="relay_health_many_title">Viele Relays</string>
+    <string name="relay_health_many_detail">Deine Relay-Listen enthalten mehr Relays als nötig. Weniger Relays verbinden schneller und verbrauchen weniger Akku.</string>
+    <string name="relay_health_offline_title">Einige Posteingangs-Relays sind offline</string>
+    <string name="relay_health_offline_detail">Keine Antwort von %1$s seit 12 Stunden oder länger, daher erreichen dich dorthin gesendete Einladungen vielleicht nicht.</string>
+    <string name="relay_health_all_offline_detail">Keines deiner Posteingangs-Relays funktioniert. Keine Antwort von %1$s seit 12 Stunden oder länger.</string>
+    <string name="relay_health_posting_offline_title">Einige „Wo ich poste“-Relays sind offline</string>
+    <string name="relay_health_posting_offline_detail">Keine Antwort von %1$s aus deiner Liste „Wo ich poste“ seit 12 Stunden oder länger.</string>
+    <string name="relay_health_posting_not_allowed_title">Einige „Wo ich poste“-Relays sind nicht nutzbar</string>
+    <string name="relay_health_posting_not_allowed_detail">Dieses Gerät nutzt %1$s aus deiner Liste „Wo ich poste“ nicht. Nicht nutzbare Einträge verlangsamen das Finden von Personen.</string>
+    <string name="relay_health_size_limit_title">Relay-Größenlimit ist klein</string>
+    <string name="relay_health_size_limit_detail">%1$s kann große Ereignisse wie Gruppenänderungen wegen eines Größenlimits ablehnen.</string>
+    <string name="relay_health_restricts_title">Einige Posteingangs-Relays schränken Absender ein</string>
+    <string name="relay_health_restricts_detail">%1$s kann von Absendern Anmeldung, Bezahlung oder Freigabe verlangen, was andere daran hindern kann, dich einzuladen.</string>
+    <string name="relay_health_pow_title">Relay verlangt zusätzliche Arbeit</string>
+    <string name="relay_health_pow_detail">%1$s kann für jedes Ereignis zusätzliche Spamschutz-Arbeit verlangen, was das Veröffentlichen von diesem Gerät verlangsamt oder blockiert.</string>
 </resources>

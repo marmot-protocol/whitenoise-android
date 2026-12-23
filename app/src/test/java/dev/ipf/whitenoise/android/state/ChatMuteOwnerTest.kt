@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.ChatNotificationModeFfi
 import dev.ipf.marmotkit.ChatNotificationSettingsFfi
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -151,6 +152,7 @@ class ChatMuteOwnerTest {
         assertNull(owner.committedResult(key, now))
     }
 
+    /** MDK's notification settings for the test chat with the given mute and expiry. */
     private fun settings(
         muted: Boolean,
         mutedUntilMs: Long? = null,
@@ -161,5 +163,6 @@ class ChatMuteOwnerTest {
         muted = muted,
         mutedUntilMs = mutedUntilMs,
         updatedAtMs = 1,
+        mode = ChatNotificationModeFfi.ALL,
     )
 }
