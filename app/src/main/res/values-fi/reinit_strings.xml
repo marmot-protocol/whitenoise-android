@@ -7,5 +7,5 @@
     <string name="group_upgrade_dismiss_title">Lopetetaanko keskustelun odottaminen?</string>
     <string name="group_upgrade_dismiss_message">Tarvitset uuden kutsun liittyäksesi päivitettyyn keskusteluun. Aiemmat viestisi säilyvät täällä.</string>
     <string name="group_upgrade_stop_waiting">Lopeta odottaminen</string>
-    <string name="toast_group_changing">Tätä keskustelua päivitetään. Yritä uudelleen, kun päivitys on valmis.</string>
+    <string name="toast_group_changing">Tätä keskustelua voi vain lukea. Jos päivitys on käynnissä, yritä uudelleen sen valmistuttua.</string>
 </resources>

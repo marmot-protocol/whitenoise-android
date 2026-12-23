@@ -18,6 +18,22 @@
         "test_ids": [
           "SEC-025"
         ]
+      },
+      {
+        "surface": "R.string.close",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
+        "anchor": "R.string.close",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "R.string.link_request_not_now",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
+        "anchor": "R.string.link_request_not_now",
+        "test_ids": [
+          "SEC-025"
+        ]
       }
     ],
     "settings_controls": [

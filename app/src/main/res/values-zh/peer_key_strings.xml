@@ -12,6 +12,7 @@
     <string name="peer_key_contact_blocked">邀请对方前，请先打开此联系人的个人资料并查看提示。</string>
     <string name="peer_key_changed_named">%1$s 的加密密钥已更改</string>
     <string name="peer_key_missing_named">%1$s 需要升级一台设备</string>
+    <string name="peer_key_hide">隐藏 %1$s 的这条警告？此操作不会接受变更。</string>
     <string name="peer_key_hide_notice">隐藏</string>
     <string name="peer_key_details">详情</string>
     <string name="peer_key_compare">比较密钥</string>

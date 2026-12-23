@@ -5,6 +5,6 @@
     <string name="link_request_missing_capability">這些裝置不支援相同的連結方式。</string>
     <string name="device_repair_done">連結已重設。現在可以重新連結此裝置。</string>
     <string name="device_repair_not_needed">此裝置沒有可重設的連結。</string>
-    <string name="sign_in_other_key">該裝置尚未達到抗量子安全。連結後即可解決。</string>
+    <string name="sign_in_other_key">在你連結它之前，你的聯絡人可能會看到安全警告。</string>
     <string name="sign_in_reject_warning">可能有人持有你的私鑰。你的裝置將拒絕連結這次登入，而且這很難復原。</string>
 </resources>

@@ -92,7 +92,7 @@ class LinkedDevicePromptsScreenshotTest : ShotsRobolectricTest() {
     @Test
     @Config(qualifiers = "en-rUS-w360dp-h1400dp-mdpi")
     fun chatSyncInfoWithClosedChatsLight() {
-        val updateCopy = "Someone in this chat needs to update White Noise first."
+        val updateCopy = "Someone in this chat may need to update White Noise and open this chat."
         showClosedChats()
         compose.onNodeWithText("Chats not syncing").assertExists()
         compose.onNodeWithText("Turning on automatically").assertExists()

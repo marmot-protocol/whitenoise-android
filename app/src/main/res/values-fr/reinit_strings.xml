@@ -7,5 +7,5 @@
     <string name="group_upgrade_dismiss_title">Ne plus attendre cette discussion ?</string>
     <string name="group_upgrade_dismiss_message">Il vous faudra une nouvelle invitation pour rejoindre la discussion mise à niveau. Vos anciens messages restent ici.</string>
     <string name="group_upgrade_stop_waiting">Ne plus attendre</string>
-    <string name="toast_group_changing">Cette discussion est en cours de mise à niveau. Réessayez quand ce sera terminé.</string>
+    <string name="toast_group_changing">Cette discussion est en lecture seule. Si une mise à niveau est en cours, réessayez une fois qu’elle sera terminée.</string>
 </resources>

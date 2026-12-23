@@ -12,6 +12,7 @@
     <string name="peer_key_contact_blocked">Open this contact’s profile and check the notice before you invite them.</string>
     <string name="peer_key_changed_named">%1$s’s security key changed</string>
     <string name="peer_key_missing_named">%1$s needs to upgrade a device</string>
+    <string name="peer_key_hide">Hide this warning for %1$s? This won’t accept the change.</string>
     <string name="peer_key_hide_notice">Hide</string>
     <string name="peer_key_details">Details</string>
     <string name="peer_key_compare">Compare keys</string>

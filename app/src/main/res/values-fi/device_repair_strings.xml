@@ -5,6 +5,6 @@
     <string name="link_request_missing_capability">Laitteet eivät tue samaa linkitystapaa.</string>
     <string name="device_repair_done">Linkitys nollattu. Voit nyt linkittää tämän laitteen uudelleen.</string>
     <string name="device_repair_not_needed">Tällä laitteella ei ole nollattavaa linkitystä.</string>
-    <string name="sign_in_other_key">Se ei ole vielä kvanttiturvallinen. Linkittäminen korjaa tämän.</string>
+    <string name="sign_in_other_key">Yhteystietosi saattavat nähdä tietoturvavaroituksen, kunnes linkität laitteen.</string>
     <string name="sign_in_reject_warning">Jollakulla voi olla salainen avaimesi. Laitteesi kieltäytyvät linkittämästä tätä kirjautumista, ja sitä on vaikea perua.</string>
 </resources>

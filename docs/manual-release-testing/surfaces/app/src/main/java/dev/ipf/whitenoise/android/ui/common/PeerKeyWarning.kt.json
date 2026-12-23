@@ -54,9 +54,17 @@
         ]
       },
       {
-        "surface": "PeerKeyCompareDialog",
+        "surface": "PeerKeyChangedDialog",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyWarning.kt",
-        "anchor": "fun PeerKeyCompareDialog(",
+        "anchor": "fun PeerKeyChangedDialog(",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "R.string.link_request_not_now",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyWarning.kt",
+        "anchor": "R.string.link_request_not_now",
         "test_ids": [
           "SEC-025"
         ]

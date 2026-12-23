@@ -7,5 +7,5 @@
     <string name="group_upgrade_dismiss_title">Smettere di attendere questa chat?</string>
     <string name="group_upgrade_dismiss_message">Per entrare nella chat aggiornata ti servirà un nuovo invito. I tuoi messaggi precedenti restano qui.</string>
     <string name="group_upgrade_stop_waiting">Smetti di attendere</string>
-    <string name="toast_group_changing">Questa chat è in fase di aggiornamento. Riprova al termine.</string>
+    <string name="toast_group_changing">Questa chat è in sola lettura. Se è in corso un aggiornamento, riprova al termine.</string>
 </resources>

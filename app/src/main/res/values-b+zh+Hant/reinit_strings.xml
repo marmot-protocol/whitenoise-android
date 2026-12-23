@@ -7,5 +7,5 @@
     <string name="group_upgrade_dismiss_title">停止等待此聊天室？</string>
     <string name="group_upgrade_dismiss_message">你需要新的邀請才能加入升級後的聊天室。你過去的訊息會留在這裡。</string>
     <string name="group_upgrade_stop_waiting">停止等待</string>
-    <string name="toast_group_changing">此聊天室正在升級。請在升級完成後再試一次。</string>
+    <string name="toast_group_changing">此聊天室為唯讀。如果正在升級，請在升級完成後再試一次。</string>
 </resources>

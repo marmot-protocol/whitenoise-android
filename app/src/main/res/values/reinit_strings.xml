@@ -7,5 +7,5 @@
     <string name="group_upgrade_dismiss_title">Stop waiting for this chat?</string>
     <string name="group_upgrade_dismiss_message">You’ll need a new invite to join the upgraded chat. Your past messages stay here.</string>
     <string name="group_upgrade_stop_waiting">Stop waiting</string>
-    <string name="toast_group_changing">This chat is upgrading. Try again when it’s done.</string>
+    <string name="toast_group_changing">This chat is read-only. If it’s being upgraded, try again when the upgrade is complete.</string>
 </resources>

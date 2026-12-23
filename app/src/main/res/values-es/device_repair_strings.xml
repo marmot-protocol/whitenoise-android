@@ -5,6 +5,6 @@
     <string name="link_request_missing_capability">Estos dispositivos no admiten el mismo método de vinculación.</string>
     <string name="device_repair_done">Vínculo restablecido. Ya puedes volver a vincular este dispositivo.</string>
     <string name="device_repair_not_needed">Este dispositivo no tiene ningún vínculo que restablecer.</string>
-    <string name="sign_in_other_key">Aún no tiene seguridad cuántica. Vincularlo lo soluciona.</string>
+    <string name="sign_in_other_key">Tus contactos podrían ver una alerta de seguridad hasta que lo vincules.</string>
     <string name="sign_in_reject_warning">Alguien podría tener tu clave privada. Tus dispositivos rechazarán vincular este inicio de sesión, y eso es difícil de deshacer.</string>
 </resources>

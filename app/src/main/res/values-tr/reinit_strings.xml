@@ -7,5 +7,5 @@
     <string name="group_upgrade_dismiss_title">Bu sohbeti beklemekten vazgeçilsin mi?</string>
     <string name="group_upgrade_dismiss_message">Yükseltilmiş sohbete katılmak için yeni bir davete ihtiyacınız olacak. Geçmiş mesajlarınız burada kalır.</string>
     <string name="group_upgrade_stop_waiting">Beklemekten vazgeç</string>
-    <string name="toast_group_changing">Bu sohbet yükseltiliyor. Tamamlandığında tekrar deneyin.</string>
+    <string name="toast_group_changing">Bu sohbet salt okunur. Yükseltme yapılıyorsa tamamlandığında tekrar deneyin.</string>
 </resources>

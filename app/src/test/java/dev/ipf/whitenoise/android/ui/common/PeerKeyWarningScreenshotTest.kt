@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.state.PeerKeyDecision
 import dev.ipf.whitenoise.android.state.PeerKeyNotice
 import dev.ipf.whitenoise.android.state.observedPeerKey
@@ -37,10 +38,37 @@ class PeerKeyWarningScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag("peer.key.warning").captureRoboImage("src/test/snapshots/peer_key_changed.png")
         composeRule.onNodeWithText("Compare keys").performClick()
         composeRule.onNodeWithText("b".repeat(64), substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText(IdentityFormatter.short(NPUB)).assertIsDisplayed()
         composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/peer_key_compare_dialog.png")
         composeRule.onNodeWithTag("confirmation.cancel").performClick()
         composeRule.waitForIdle()
         assertTrue(decisions.isEmpty())
+    }
+
+    /** Hiding a changed key asks first, says it accepts nothing, and only then sends a dismissal. */
+    @Test
+    fun hidingAChangedKeyAsksFirst() {
+        render(PeerKeyNotice(observedPeerKey(), false))
+        composeRule.onNodeWithText("Hide").performClick()
+        composeRule.onNodeWithText("This won’t accept the change.", substring = true).assertIsDisplayed()
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/peer_key_changed_hide_dialog.png")
+        composeRule.onNodeWithTag("confirmation.cancel").performClick()
+        composeRule.waitForIdle()
+        assertTrue(decisions.isEmpty())
+        composeRule.onNodeWithText("Hide").performClick()
+        composeRule.onNodeWithTag("confirmation.confirm").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(PeerKeyDecision.DISMISS), decisions)
+    }
+
+    /** A missing key leaves nothing to accept, so its notice hides with one tap. */
+    @Test
+    fun hidingAMissingKeyNeedsNoQuestion() {
+        render(PeerKeyNotice(observedPeerKey().copy(observedPqKeyHashHex = null), false))
+        composeRule.onNodeWithText("Hide").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNode(isDialog()).assertDoesNotExist()
+        assertEquals(listOf(PeerKeyDecision.DISMISS), decisions)
     }
 
     /** Even in large RTL text, a notice that holds an invite can't be hidden or accepted from the card itself. */
@@ -156,10 +184,14 @@ class PeerKeyWarningScreenshotTest : ShotsComposeTest() {
                     LocalDensity provides Density(LocalDensity.current.density, if (notice.held) 1.5f else 1f),
                 ) {
                     Surface {
-                        PeerKeyCard(notice, "npub1" + "a".repeat(58), false, false, name) { decisions += it }
+                        PeerKeyCard(notice, NPUB, false, false, name) { decisions += it }
                     }
                 }
             }
         }
+    }
+
+    private companion object {
+        val NPUB = "npub1" + "a".repeat(58)
     }
 }

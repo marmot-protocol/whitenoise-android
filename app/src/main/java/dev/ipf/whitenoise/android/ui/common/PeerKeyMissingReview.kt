@@ -69,7 +69,7 @@ private fun peerKeyUpgradeStep(
 
 /** The contact's ID in a quiet line, left-to-right in every locale, since names can be copied. */
 @Composable
-private fun PeerKeyIdentity(identity: String) {
+internal fun PeerKeyIdentity(identity: String) {
     if (identity.isEmpty()) return
     Text(
         identity,

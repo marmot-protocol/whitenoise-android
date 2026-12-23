@@ -88,7 +88,7 @@
         ]
       },
       {
-        "surface": "Sign-in review: not quantum-safe yet",
+        "surface": "Sign-in review: contact warning until linked",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInRow.kt",
         "anchor": "R.string.sign_in_other_key",
         "test_ids": [
@@ -107,6 +107,54 @@
         "surface": "Sign-in review: rejected on another device",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInRow.kt",
         "anchor": "R.string.sign_in_rejected_elsewhere",
+        "test_ids": [
+          "SET-065"
+        ]
+      },
+      {
+        "surface": "R.string.no",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInRow.kt",
+        "anchor": "R.string.no",
+        "test_ids": [
+          "SET-065"
+        ]
+      },
+      {
+        "surface": "R.string.ok",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInRow.kt",
+        "anchor": "R.string.ok",
+        "test_ids": [
+          "SET-065"
+        ]
+      },
+      {
+        "surface": "R.string.sign_in_reject",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInRow.kt",
+        "anchor": "R.string.sign_in_reject",
+        "test_ids": [
+          "SET-065"
+        ]
+      },
+      {
+        "surface": "R.string.sign_in_reject_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInRow.kt",
+        "anchor": "R.string.sign_in_reject_title",
+        "test_ids": [
+          "SET-065"
+        ]
+      },
+      {
+        "surface": "R.string.sign_in_signed_out",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInRow.kt",
+        "anchor": "R.string.sign_in_signed_out",
+        "test_ids": [
+          "SET-065"
+        ]
+      },
+      {
+        "surface": "R.string.yes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInRow.kt",
+        "anchor": "R.string.yes",
         "test_ids": [
           "SET-065"
         ]

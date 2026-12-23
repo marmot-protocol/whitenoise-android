@@ -7,5 +7,5 @@
     <string name="group_upgrade_dismiss_title">停止等待此聊天？</string>
     <string name="group_upgrade_dismiss_message">你需要新的邀请才能加入升级后的聊天。你过去的消息会保留在这里。</string>
     <string name="group_upgrade_stop_waiting">停止等待</string>
-    <string name="toast_group_changing">此聊天正在升级。请在升级完成后重试。</string>
+    <string name="toast_group_changing">此聊天为只读状态。如果正在升级，请在升级完成后重试。</string>
 </resources>

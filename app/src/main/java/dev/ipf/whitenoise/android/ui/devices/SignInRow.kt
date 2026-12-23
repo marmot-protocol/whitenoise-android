@@ -91,7 +91,7 @@ internal fun SignInRow(
     }
 }
 
-/** When it signed in, whether it still has to upgrade, and where to link it from. */
+/** When it signed in, what stays wrong until it is linked, and where to link it from. A signed-out one can't link. */
 @Composable
 private fun signInMineDetail(
     signIn: UnrecognizedSignInFfi,
@@ -99,9 +99,13 @@ private fun signInMineDetail(
 ): String =
     listOfNotNull(
         signInWhen(signIn),
-        if (signIn.otherPqKey) stringResource(R.string.sign_in_other_key) else null,
+        if (signIn.signedIn && signIn.otherPqKey) stringResource(R.string.sign_in_other_key) else null,
         stringResource(
-            if (signIn.beforeThisDevice && linkHere) R.string.sign_in_link_here else R.string.sign_in_link_there,
+            when {
+                !signIn.signedIn -> R.string.sign_in_signed_out
+                signIn.beforeThisDevice && linkHere -> R.string.sign_in_link_here
+                else -> R.string.sign_in_link_there
+            },
         ),
     ).joinToString("\n")
 

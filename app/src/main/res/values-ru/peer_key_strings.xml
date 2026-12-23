@@ -12,6 +12,7 @@
     <string name="peer_key_contact_blocked">Откройте профиль этого контакта и прочитайте уведомление, прежде чем отправлять приглашение.</string>
     <string name="peer_key_changed_named">Ключ шифрования пользователя %1$s изменился</string>
     <string name="peer_key_missing_named">Пользователю %1$s нужно обновить устройство</string>
+    <string name="peer_key_hide">Скрыть предупреждение для %1$s? Изменение не будет принято.</string>
     <string name="peer_key_hide_notice">Скрыть</string>
     <string name="peer_key_details">Подробности</string>
     <string name="peer_key_compare">Сравнить ключи</string>

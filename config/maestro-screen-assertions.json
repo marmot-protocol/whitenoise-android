@@ -7964,7 +7964,7 @@
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyWarning.kt",
-      "symbol": "PeerKeyCompareDialog",
+      "symbol": "PeerKeyChangedDialog",
       "bindings": [
         {
           "case": "presentation-modal-trust-peer",

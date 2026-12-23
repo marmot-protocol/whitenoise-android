@@ -7,5 +7,5 @@
     <string name="group_upgrade_dismiss_title">Перестать ждать этот чат?</string>
     <string name="group_upgrade_dismiss_message">Чтобы вступить в обновлённый чат, вам понадобится новое приглашение. Ваши прошлые сообщения останутся здесь.</string>
     <string name="group_upgrade_stop_waiting">Перестать ждать</string>
-    <string name="toast_group_changing">Этот чат обновляется. Повторите попытку, когда обновление завершится.</string>
+    <string name="toast_group_changing">Чат доступен только для чтения. Если идёт обновление, повторите попытку после его завершения.</string>
 </resources>

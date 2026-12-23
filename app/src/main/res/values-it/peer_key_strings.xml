@@ -12,6 +12,7 @@
     <string name="peer_key_contact_blocked">Apri il profilo di questo contatto e controlla l’avviso prima di invitarlo.</string>
     <string name="peer_key_changed_named">La chiave di crittografia di %1$s è cambiata</string>
     <string name="peer_key_missing_named">%1$s deve aggiornare un dispositivo alla sicurezza quantistica</string>
+    <string name="peer_key_hide">Nascondere questo avviso per %1$s? La modifica non sarà accettata.</string>
     <string name="peer_key_hide_notice">Nascondi</string>
     <string name="peer_key_details">Dettagli</string>
     <string name="peer_key_compare">Confronta le chiavi</string>

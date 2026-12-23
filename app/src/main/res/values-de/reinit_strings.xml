@@ -7,5 +7,5 @@
     <string name="group_upgrade_dismiss_title">Nicht mehr auf diesen Chat warten?</string>
     <string name="group_upgrade_dismiss_message">Du brauchst eine neue Einladung, um dem umgestellten Chat beizutreten. Deine früheren Nachrichten bleiben hier.</string>
     <string name="group_upgrade_stop_waiting">Nicht mehr warten</string>
-    <string name="toast_group_changing">Dieser Chat wird umgestellt. Versuche es erneut, wenn das abgeschlossen ist.</string>
+    <string name="toast_group_changing">Dieser Chat ist schreibgeschützt. Falls er aktualisiert wird, versuche es danach erneut.</string>
 </resources>

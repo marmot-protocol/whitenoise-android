@@ -12,6 +12,7 @@
     <string name="peer_key_contact_blocked">Öffne das Profil dieses Kontakts und prüfe den Hinweis, bevor du den Kontakt einlädst.</string>
     <string name="peer_key_changed_named">Der Identitätsschlüssel von %1$s hat sich geändert</string>
     <string name="peer_key_missing_named">%1$s muss ein Gerät umstellen</string>
+    <string name="peer_key_hide">Warnung für %1$s ausblenden? Die Änderung wird nicht akzeptiert.</string>
     <string name="peer_key_hide_notice">Ausblenden</string>
     <string name="peer_key_details">Details</string>
     <string name="peer_key_compare">Schlüssel vergleichen</string>

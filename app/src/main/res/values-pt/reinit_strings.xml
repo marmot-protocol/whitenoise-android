@@ -7,5 +7,5 @@
     <string name="group_upgrade_dismiss_title">Parar de aguardar esta conversa?</string>
     <string name="group_upgrade_dismiss_message">Você precisará de um novo convite para entrar na conversa atualizada. Suas mensagens anteriores ficam aqui.</string>
     <string name="group_upgrade_stop_waiting">Parar de aguardar</string>
-    <string name="toast_group_changing">Esta conversa está sendo atualizada. Tente novamente quando terminar.</string>
+    <string name="toast_group_changing">Esta conversa está em modo somente leitura. Se uma atualização estiver em andamento, tente novamente após a conclusão.</string>
 </resources>

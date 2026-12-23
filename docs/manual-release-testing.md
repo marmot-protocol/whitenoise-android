@@ -683,4 +683,4 @@ Never delete an old ID. Move it here when its user-visible behavior is removed.
 | MED-002 | #2751 | The recent-media permission flow was removed in favor of Android's system photo picker. | MED-001 |
 | NCH-004 | #3247 | Android-only Note to self entry and creation removed pending shared interoperable MDK support. | NCH-001 |
 | NCH-005 | #3247 | Android-only notes recovery and naming rules removed pending shared interoperable MDK support. | NCH-001 |
-| CON-066 | #99999 | The chat banner offering to allow linked devices was removed. The same action stays in Chat details. | GRP-044 |
+| CON-066 | #6083 | The chat banner offering to allow linked devices was removed. The same action stays in Chat details. | GRP-044 |

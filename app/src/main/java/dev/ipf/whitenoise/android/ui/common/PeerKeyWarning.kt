@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.graphemeBoundaryAtOrBefore
 import dev.ipf.whitenoise.android.state.PeerKeyDecision
@@ -264,8 +265,8 @@ private fun String.warningName(): String? {
 
 /**
  * The notice in place, on a contact's profile and on a pending invite. A device that has not upgraded reads as a next
- * step; a changed key stays an alert. Dismissing hides it and accepts nothing. Above an invite in a short window it
- * keeps only the title and the action that explains it.
+ * step; a changed key stays an alert, and asks before it is hidden. Hiding accepts nothing. Above an invite in a short
+ * window the notice keeps only the title and the action that explains it.
  */
 @Composable
 internal fun PeerKeyCard(
@@ -276,7 +277,7 @@ internal fun PeerKeyCard(
     contactName: String? = null,
     decide: (PeerKeyDecision) -> Unit,
 ) {
-    var open by remember(notice) { mutableStateOf(false) }
+    var choice by remember(notice) { mutableStateOf<PeerKeyDecision?>(null) }
     val missing = notice.alert.observedPqKeyHashHex == null
     val enabled = !busy && npub.isNotEmpty()
     val name = warningDisplayName(contactName)
@@ -293,20 +294,24 @@ internal fun PeerKeyCard(
         isError = !missing,
     ) {
         FlowRow {
-            TextButton(enabled = enabled, onClick = { open = true }) {
+            TextButton(enabled = enabled, onClick = { choice = PeerKeyDecision.CONFIRM }) {
                 Text(stringResource(if (missing) R.string.peer_key_details else R.string.peer_key_compare))
             }
             if (!notice.held) {
-                TextButton(enabled = enabled, onClick = { decide(PeerKeyDecision.DISMISS) }) {
+                val onHide = {
+                    // Only a changed key asks first: hiding that alert must not read as accepting the new key.
+                    if (missing) decide(PeerKeyDecision.DISMISS) else choice = PeerKeyDecision.DISMISS
+                }
+                TextButton(enabled = enabled, onClick = onHide) {
                     Text(stringResource(R.string.peer_key_hide_notice))
                 }
             }
         }
     }
-    if (open) {
-        val onDismiss = { open = false }
+    choice?.let { chosen ->
+        val onDismiss = { choice = null }
         val answer = { decision: PeerKeyDecision ->
-            open = false
+            choice = null
             decide(decision)
         }
         if (missing) {
@@ -320,24 +325,34 @@ internal fun PeerKeyCard(
                 confirmEnabled = enabled,
             )
         } else {
-            PeerKeyCompareDialog(notice, name ?: npub, onDismiss) { answer(PeerKeyDecision.CONFIRM) }
+            PeerKeyChangedDialog(notice, npub, contactName, chosen, onDismiss) { answer(chosen) }
         }
     }
 }
 
-/** Shows the new key to compare with the one the contact reads out. Only a match accepts it. */
+/** Shows the new key to compare with the one the contact reads out, or asks before the alert is hidden. */
 @Composable
-private fun PeerKeyCompareDialog(
+private fun PeerKeyChangedDialog(
     notice: PeerKeyNotice,
-    contact: String,
+    npub: String,
+    contactName: String?,
+    decision: PeerKeyDecision,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
+    val hide = decision == PeerKeyDecision.DISMISS
+    val contact = warningDisplayName(contactName) ?: IdentityFormatter.short(npub)
     // The dialog title does not scroll. Keep the exact fingerprint in the scrollable body.
     ConfirmDialog(
-        title = stringResource(R.string.peer_key_compare),
-        message = stringResource(R.string.peer_key_verify, contact, requireNotNull(notice.alert.observedPqKeyHashHex)),
-        confirmLabel = stringResource(R.string.peer_key_confirm),
+        title = if (hide) peerKeyTitle(missing = false, contactName) else stringResource(R.string.peer_key_compare),
+        message =
+            if (hide) {
+                stringResource(R.string.peer_key_hide, contact)
+            } else {
+                stringResource(R.string.peer_key_verify, contact, requireNotNull(notice.alert.observedPqKeyHashHex))
+            },
+        identity = { PeerKeyIdentity(IdentityFormatter.short(npub)) },
+        confirmLabel = stringResource(if (hide) R.string.peer_key_hide_notice else R.string.peer_key_confirm),
         dismissLabel = stringResource(R.string.link_request_not_now),
         onConfirm = onConfirm,
         onDismiss = onDismiss,

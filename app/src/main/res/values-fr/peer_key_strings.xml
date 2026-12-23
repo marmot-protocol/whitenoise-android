@@ -12,6 +12,7 @@
     <string name="peer_key_contact_blocked">Ouvrez le profil de ce contact et consultez l’avis avant de l’inviter.</string>
     <string name="peer_key_changed_named">La clé de chiffrement de %1$s a changé</string>
     <string name="peer_key_missing_named">%1$s doit mettre un appareil à niveau</string>
+    <string name="peer_key_hide">Masquer cet avertissement pour %1$s ? Le changement ne sera pas accepté.</string>
     <string name="peer_key_hide_notice">Masquer</string>
     <string name="peer_key_details">Détails</string>
     <string name="peer_key_compare">Comparer les clés</string>

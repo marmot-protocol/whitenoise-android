@@ -227,6 +227,14 @@
         "test_ids": [
           "SET-061"
         ]
+      },
+      {
+        "surface": "R.string.link_request_repeated_screen_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkApproval.kt",
+        "anchor": "R.string.link_request_repeated_screen_title",
+        "test_ids": [
+          "SET-079"
+        ]
       }
     ]
   },

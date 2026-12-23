@@ -12,6 +12,7 @@
     <string name="peer_key_contact_blocked">Davet etmeden önce bu kişinin profilini açın ve bildirimi inceleyin.</string>
     <string name="peer_key_changed_named">%1$s adlı kişinin şifreleme anahtarı değişti</string>
     <string name="peer_key_missing_named">%1$s adlı kişinin bir cihazını yükseltmesi gerekiyor</string>
+    <string name="peer_key_hide">%1$s için bu uyarı gizlensin mi? Değişiklik kabul edilmeyecek.</string>
     <string name="peer_key_hide_notice">Gizle</string>
     <string name="peer_key_details">Detaylar</string>
     <string name="peer_key_compare">Anahtarları karşılaştır</string>

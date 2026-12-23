@@ -12,6 +12,7 @@
     <string name="peer_key_contact_blocked">Avaa tämän yhteystiedon profiili ja tarkista ilmoitus, ennen kuin kutsut hänet.</string>
     <string name="peer_key_changed_named">Käyttäjän %1$s identiteettiavain muuttui</string>
     <string name="peer_key_missing_named">Käyttäjän %1$s on päivitettävä laite</string>
+    <string name="peer_key_hide">Piilotetaanko henkilön %1$s varoitus? Muutosta ei hyväksytä.</string>
     <string name="peer_key_hide_notice">Piilota</string>
     <string name="peer_key_details">Tiedot</string>
     <string name="peer_key_compare">Vertaa avaimia</string>

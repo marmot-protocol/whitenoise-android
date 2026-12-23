@@ -429,13 +429,23 @@ class DeviceManagementContentTest {
         compose.runOnIdle { assertEquals(listOf("dismiss a"), sent) }
     }
 
-    /** A sign-in that still has to upgrade says so once the user has called it theirs, when they can act on it. */
-    @Test fun onlyTheUsersOwnSignInAsksForAnUpgrade() {
+    /** The contact warning shows only once the user has called the sign-in theirs, when they can act on it. */
+    @Test fun onlyTheUsersOwnSignInMentionsTheContactWarning() {
         val other = signIn("a").copy(otherPqKey = true, state = UnrecognizedSignInStateFfi.NOT_NOW)
         signIns(other, signIn("b").copy(otherPqKey = true), mine = setOf("a"))
-        val upgrade = hasText(context.getString(R.string.sign_in_other_key), substring = true)
-        compose.onAllNodes(upgrade).assertCountEquals(1)
-        compose.onNode(hasTestTag("sign_ins.row.a") and upgrade).assertExists()
+        val warning = hasText(context.getString(R.string.sign_in_other_key), substring = true)
+        compose.onAllNodes(warning).assertCountEquals(1)
+        compose.onNode(hasTestTag("sign_ins.row.a") and warning).assertExists()
+    }
+
+    /** A device that signed out can't be linked, so its row doesn't tell the user to link it. */
+    @Test fun aSignedOutDeviceIsNotAskedToLink() {
+        val gone = signIn("a").copy(otherPqKey = true, signedIn = false, state = UnrecognizedSignInStateFfi.NOT_NOW)
+        signIns(gone, mine = setOf("a"))
+        compose.onNodeWithText(context.getString(R.string.sign_in_signed_out), substring = true).assertExists()
+        listOf(R.string.sign_in_other_key, R.string.sign_in_link_here, R.string.sign_in_link_there).forEach {
+            compose.onNodeWithText(context.getString(it), substring = true).assertDoesNotExist()
+        }
     }
 
     /** Renders one device's page. */

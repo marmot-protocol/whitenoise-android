@@ -12,6 +12,7 @@
     <string name="peer_key_contact_blocked">Abra o perfil deste contato e confira o aviso antes de enviar um convite.</string>
     <string name="peer_key_changed_named">A chave de criptografia de %1$s mudou</string>
     <string name="peer_key_missing_named">%1$s precisa atualizar um dispositivo</string>
+    <string name="peer_key_hide">Ocultar este aviso de %1$s? A mudança não será aceita.</string>
     <string name="peer_key_hide_notice">Ocultar</string>
     <string name="peer_key_details">Detalhes</string>
     <string name="peer_key_compare">Comparar chaves</string>
