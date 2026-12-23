@@ -64,6 +64,9 @@ internal class ZapstoreAppSelfUpdateFlow(
     private val commitArbitrationLock = Any()
     private var verifiedApkFile: File? = null
 
+    /** The asset the person last confirmed, whose kept part a retry may continue without asking again. */
+    private var confirmedAsset: ZapstoreApkAsset? = null
+
     @Volatile
     private var operationGeneration = 0L
     private var committedGeneration: Long? = null
@@ -73,9 +76,20 @@ internal class ZapstoreAppSelfUpdateFlow(
         scope: CoroutineScope,
         version: String,
         onStateChanged: (AppSelfUpdateState) -> Unit,
+    ) = resolve(scope, version, reuseConfirmation = null, onStateChanged)
+
+    /**
+     * Resolves the asset for [version]. When it equals [reuseConfirmation], the signed file is unchanged since
+     * the person confirmed it, so the download continues at once. Any other asset asks for confirmation again.
+     */
+    private fun resolve(
+        scope: CoroutineScope,
+        version: String,
+        reuseConfirmation: ZapstoreApkAsset?,
+        onStateChanged: (AppSelfUpdateState) -> Unit,
     ) {
         if (isCommitClaimed()) return
-        cancel(deleteVerifiedApk = true)
+        cancelOperation(deleteVerifiedApk = true, onStateChanged = null)
         val generation = operationGeneration
         launchOperation(scope, generation, AppSelfUpdateState.Resolving, onStateChanged) {
             runCatching {
@@ -91,7 +105,14 @@ internal class ZapstoreAppSelfUpdateFlow(
                     fail(R.string.app_self_update_no_asset, retryable = true, onStateChanged)
                     return@launchOperation
                 }
-                transition(AppSelfUpdateState.Confirming(asset), onStateChanged)
+                if (asset == reuseConfirmation) {
+                    withContext(Dispatchers.Main.immediate) {
+                        ensureCurrentOperation(generation)
+                        beginDownload(scope, asset, onStateChanged)
+                    }
+                } else {
+                    transition(AppSelfUpdateState.Confirming(asset), onStateChanged)
+                }
             }.onFailure { error ->
                 if (error is CancellationException) throw error
                 ensureCurrentOperation(generation)
@@ -106,7 +127,17 @@ internal class ZapstoreAppSelfUpdateFlow(
         onStateChanged: (AppSelfUpdateState) -> Unit,
     ) {
         val asset = (state as? AppSelfUpdateState.Confirming)?.asset ?: return
-        cancel(deleteVerifiedApk = true)
+        beginDownload(scope, asset, onStateChanged)
+    }
+
+    /** Downloads the confirmed [asset], continuing its kept part when one matches. */
+    private fun beginDownload(
+        scope: CoroutineScope,
+        asset: ZapstoreApkAsset,
+        onStateChanged: (AppSelfUpdateState) -> Unit,
+    ) {
+        cancelOperation(deleteVerifiedApk = true, onStateChanged = null)
+        confirmedAsset = asset
         val generation = operationGeneration
         val destination = AppSelfUpdateStorage.apkFileForVersion(appContext, asset.version)
         launchOperation(
@@ -229,7 +260,10 @@ internal class ZapstoreAppSelfUpdateFlow(
         if (generation != operationGeneration) throw CancellationException("Update operation replaced")
     }
 
-    /** Restart release resolution only for an explicitly retryable failure. */
+    /**
+     * Restart release resolution only for an explicitly retryable failure. When the release still names the
+     * confirmed file, the download continues without a second confirmation.
+     */
     override fun retry(
         scope: CoroutineScope,
         version: String,
@@ -237,17 +271,36 @@ internal class ZapstoreAppSelfUpdateFlow(
     ) {
         when (val current = state) {
             is AppSelfUpdateState.Error -> {
-                if (current.retryable) start(scope, version, onStateChanged)
+                if (current.retryable) resolve(scope, version, confirmedAsset, onStateChanged)
             }
             else -> Unit
         }
     }
 
-    /** Invalidate callbacks immediately unless commit ownership has already been claimed. */
+    /**
+     * The person's cancel: stops the operation and, unless commit ownership is claimed, deletes the kept part
+     * of the confirmed download, so a later start downloads it all and asks for confirmation again.
+     */
     override fun cancel(
         deleteVerifiedApk: Boolean,
         onStateChanged: ((AppSelfUpdateState) -> Unit)?,
     ) {
+        if (!cancelOperation(deleteVerifiedApk, onStateChanged)) return
+        val asset = confirmedAsset ?: return
+        confirmedAsset = null
+        AppSelfUpdatePartialDownload.discardFor(AppSelfUpdateStorage.apkFileForVersion(appContext, asset.version))
+    }
+
+    /** Returns to idle like [cancel], but keeps the confirmed asset's part, so a later start continues from it. */
+    override fun dismiss(onStateChanged: (AppSelfUpdateState) -> Unit) {
+        cancelOperation(deleteVerifiedApk = true, onStateChanged = onStateChanged)
+    }
+
+    /** Invalidate callbacks immediately unless commit ownership is already claimed, returning false then. */
+    private fun cancelOperation(
+        deleteVerifiedApk: Boolean,
+        onStateChanged: ((AppSelfUpdateState) -> Unit)?,
+    ): Boolean {
         val canCancel =
             synchronized(commitArbitrationLock) {
                 if (committedGeneration == operationGeneration) {
@@ -257,7 +310,7 @@ internal class ZapstoreAppSelfUpdateFlow(
                     true
                 }
             }
-        if (!canCancel) return
+        if (!canCancel) return false
         activeJob?.cancel()
         activeJob = null
         AppSelfUpdateInstallCallbacks.setFailureListener(null)
@@ -266,6 +319,7 @@ internal class ZapstoreAppSelfUpdateFlow(
             verifiedApkFile = null
         }
         transition(AppSelfUpdateState.Idle, onStateChanged)
+        return true
     }
 
     /** Recheck Android permission for an already verified APK without bypassing package trust. */
@@ -473,7 +527,10 @@ internal class ZapstoreAppSelfUpdateFlow(
         AppSelfUpdateStorage.sweepStaleApks(appContext)
     }
 
-    /** Remove retained update files and report the existing typed recovery category. */
+    /**
+     * Remove retained update files and report the existing typed recovery category. Only the confirmed asset's
+     * matching part survives, so a retry can continue it.
+     */
     private fun fail(
         messageRes: Int,
         retryable: Boolean,
@@ -481,7 +538,8 @@ internal class ZapstoreAppSelfUpdateFlow(
     ) {
         AppSelfUpdateStorage.deleteFile(verifiedApkFile)
         verifiedApkFile = null
-        AppSelfUpdateStorage.sweepStaleApks(appContext)
+        val keepPartFor = confirmedAsset?.let { AppSelfUpdateStorage.apkFileForVersion(appContext, it.version) to it }
+        AppSelfUpdateStorage.sweepStaleApks(appContext, keepPartFor = keepPartFor)
         transition(AppSelfUpdateState.Error(messageRes = messageRes, retryable = retryable), onStateChanged)
     }
 

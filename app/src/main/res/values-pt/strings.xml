@@ -1719,7 +1719,7 @@
     <string name="app_self_update_ready_title">Pronto para instalar</string>
     <string name="app_self_update_ready_message">Versão %1$s transferida e verificada. Toque em Instalar para abrir o instalador do sistema.</string>
     <string name="app_self_update_hash_mismatch">O ficheiro transferido falhou na verificação. Pode estar corrompido ou adulterado; a instalação foi bloqueada.</string>
-    <string name="app_self_update_download_failed">A transferência da atualização falhou. O ficheiro parcial foi eliminado.</string>
+    <string name="app_self_update_download_failed">A transferência da atualização foi interrompida. Tente novamente para a continuar.</string>
     <string name="app_self_update_resolve_failed">Não foi possível encontrar uma versão assinada para este dispositivo.</string>
     <string name="app_self_update_no_asset">Nenhum APK confiável corresponde a esta versão da app e à arquitetura do dispositivo.</string>
     <string name="app_self_update_install_failed">Não foi possível abrir o instalador do sistema.</string>

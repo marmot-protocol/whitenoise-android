@@ -25,19 +25,16 @@ object AppSelfUpdateStorage {
         runCatching { file.delete() }
     }
 
-    fun deletePartialDownloads(directory: File) {
-        if (!directory.isDirectory) return
-        directory.listFiles()?.forEach { entry ->
-            if (entry.isFile && entry.name.endsWith(".part")) {
-                deleteFile(entry)
-            }
-        }
-    }
-
+    /**
+     * Deletes update files older than [maxAgeMillis] and every part that may not be continued. A part survives
+     * only while it is fresh and bound to a signed asset: [keepPartFor] (the destination and asset of the
+     * confirmed download) narrows that to the one matching part, as after a failed download.
+     */
     fun sweepStaleApks(
         context: Context,
         maxAgeMillis: Long = STALE_MAX_AGE_MS,
         nowMillis: Long = System.currentTimeMillis(),
+        keepPartFor: Pair<File, ZapstoreApkAsset>? = null,
     ) {
         val directory = updatesDirectory(context)
         if (!directory.isDirectory) return
@@ -47,7 +44,7 @@ object AppSelfUpdateStorage {
                 deleteFile(entry)
             }
         }
-        deletePartialDownloads(directory)
+        AppSelfUpdatePartialDownload.sweep(directory, keepPartFor)
         AppSelfUpdateInstaller.abandonStaleSessions(context)
     }
 }

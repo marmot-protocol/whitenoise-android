@@ -1,0 +1,62 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateErrorDialog.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "settings_controls": [
+      {
+        "surface": "string:app_self_update_error_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateErrorDialog.kt",
+        "anchor": "R.string.app_self_update_error_title",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009",
+          "SYS-010",
+          "SYS-019"
+        ]
+      },
+      {
+        "surface": "string:app_self_update_retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateErrorDialog.kt",
+        "anchor": "R.string.app_self_update_retry",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009",
+          "SYS-010",
+          "SYS-019"
+        ]
+      },
+      {
+        "surface": "string:close",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateErrorDialog.kt",
+        "anchor": "R.string.close",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009",
+          "SYS-010",
+          "SYS-019"
+        ]
+      },
+      {
+        "surface": "string:cancel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateErrorDialog.kt",
+        "anchor": "R.string.cancel",
+        "test_ids": [
+          "SYS-008",
+          "SYS-019"
+        ]
+      }
+    ],
+    "composable_surfaces": [
+      {
+        "surface": "AppSelfUpdateErrorDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateErrorDialog.kt",
+        "anchor": "fun AppSelfUpdateErrorDialog(",
+        "test_ids": [
+          "SYS-008",
+          "SYS-019"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

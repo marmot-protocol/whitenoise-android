@@ -131,6 +131,13 @@ class AppUpdatesSelfUpdateWindowTest {
             calls += "retry"
         }
 
+        /** Records the dismissal and returns to idle like the real flow. */
+        override fun dismiss(onStateChanged: (AppSelfUpdateState) -> Unit) {
+            calls += "dismiss"
+            state = AppSelfUpdateState.Idle
+            onStateChanged(AppSelfUpdateState.Idle)
+        }
+
         /** Records the cancel and publishes Idle, as the real flow does. */
         override fun cancel(
             deleteVerifiedApk: Boolean,
