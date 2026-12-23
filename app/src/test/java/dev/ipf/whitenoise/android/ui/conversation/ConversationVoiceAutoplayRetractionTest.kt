@@ -25,6 +25,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.job
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -133,6 +134,17 @@ class ConversationVoiceAutoplayRetractionTest {
         assertEquals(0, preparedPlayers.get())
     }
 
+    /** A disappearing note whose time runs out during the load stops the clip. */
+    @Test
+    fun aVoiceNoteThatExpiresWhileLoadingDoesNotPlay() {
+        val id = request(0).messageIdHex
+        // The deadline has passed, but a received note counts it only once its read is recorded.
+        controller.retainTimelineItemForTest(voiceRow(expiresAt = 3uL))
+        assertFalse("the note must still be visible when its load starts", controller.isRetainedRowGone(id))
+        completeWhileLoading { controller.readAnchoredAtSeconds[id] = 3uL }
+        assertEquals(0, preparedPlayers.get())
+    }
+
     /** Finishes the previous note, runs [change] during the next note's load and waits for the chain to end. */
     private fun completeWhileLoading(change: () -> Unit) {
         val changed = AtomicBoolean()
@@ -155,8 +167,8 @@ class ConversationVoiceAutoplayRetractionTest {
         }
     }
 
-    /** Builds the received voice note that follows the completed row. */
-    private fun voiceRow(): TimelineMessage {
+    /** Builds the received voice note that follows the completed row, optionally a disappearing one. */
+    private fun voiceRow(expiresAt: ULong? = null): TimelineMessage {
         val id = request(0).messageIdHex
         val voice = reference(0).copy(fileName = "clip.m4a", mediaType = "audio/mp4")
         val projected =
@@ -164,7 +176,8 @@ class ConversationVoiceAutoplayRetractionTest {
                 sourceMessageIdHex = qualifiedRequest(0).sourceMessageIdHex,
                 media = listOf(MediaAttachmentOutcomeFfi.Accepted(0u, voice)),
             )
-        return localTimelineMessage(timelineAppMessage(id, 2uL)).copy(projected = projected)
+        val record = timelineAppMessage(id, 2uL).copy(retentionExpiresAt = expiresAt)
+        return localTimelineMessage(record).copy(projected = projected)
     }
 
     /** Reads the completion callback that the composed chain registered. */
