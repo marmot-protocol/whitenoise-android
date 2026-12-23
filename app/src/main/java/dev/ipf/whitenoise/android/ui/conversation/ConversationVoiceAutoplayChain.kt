@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentsFor
 import dev.ipf.whitenoise.android.state.cachedHiddenMessageIdsInGroup
+import dev.ipf.whitenoise.android.state.isMessageDeleted
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.voicePlaybackSource
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeVoiceAttachment
@@ -97,6 +98,7 @@ internal fun ConversationVoiceAutoplayChainEffect(
 private fun ConversationController.isVoiceAutoplayRetracted(messageId: String): Boolean =
     messageId in batchDeletePresentation.pendingLocalHideIds.value ||
         messageId in appState.cachedHiddenMessageIdsInGroup(conversationAccountRef, group.groupIdHex) ||
+        isMessageDeleted(messageId) ||
         isRetainedRowGone(messageId)
 
 /** Reads the current timeline at completion and stops if the completed row has left the window. */

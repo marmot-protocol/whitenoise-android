@@ -123,6 +123,16 @@ class ConversationVoiceAutoplayRetractionTest {
         assertEquals(0, preparedPlayers.get())
     }
 
+    /** The deletion still counts after paging has taken the note's row out of the loaded window. */
+    @Test
+    fun aVoiceNoteDeletedAfterItsRowLeftTheWindowDoesNotPlay() {
+        completeWhileLoading {
+            controller.timeline = controller.timeline.take(1)
+            controller.batchDeletePresentation.pendingIds.value = setOf(request(0).messageIdHex)
+        }
+        assertEquals(0, preparedPlayers.get())
+    }
+
     /** Finishes the previous note, runs [change] during the next note's load and waits for the chain to end. */
     private fun completeWhileLoading(change: () -> Unit) {
         val changed = AtomicBoolean()
