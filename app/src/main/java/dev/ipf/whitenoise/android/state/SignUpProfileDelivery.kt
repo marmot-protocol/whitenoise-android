@@ -136,7 +136,10 @@ internal class SignUpProfileDelivery(
     }
 
     /** True once everything is published; every failure is the user's to retry. */
-    @Suppress("TooGenericExceptionCaught")
+    @Suppress(
+        "TooGenericExceptionCaught",
+        "SuspendFunSwallowedCancellation", // Rethrows real cancellation; absorbs only a replaced runtime's.
+    )
     private suspend fun deliver(submission: Submission): Boolean =
         try {
             awaitSetup(submission)

@@ -135,7 +135,10 @@ internal class AccountStickerRegistry(
  * leaves the delivery unknown, keeps the row Pending as for text. Cancellation propagates; any other failure removes
  * the row and is shown.
  */
-@Suppress("TooGenericExceptionCaught")
+@Suppress(
+    "TooGenericExceptionCaught",
+    "SuspendFunSwallowedCancellation", // Settles the pending row before rethrowing cancellation.
+)
 internal suspend fun ConversationController.sendSticker(
     sticker: StickerFfi,
     reply: ReplySnapshot,
