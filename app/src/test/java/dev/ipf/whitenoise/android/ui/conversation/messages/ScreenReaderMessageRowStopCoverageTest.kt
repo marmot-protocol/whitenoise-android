@@ -43,6 +43,8 @@ import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
 import dev.ipf.whitenoise.android.ui.conversation.TimelineRowMessageBubble
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import dev.ipf.whitenoise.android.ui.linkFixture
+import dev.ipf.whitenoise.android.ui.mdDoc
+import dev.ipf.whitenoise.android.ui.mdParagraphDoc
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -471,17 +473,10 @@ class ScreenReaderMessageRowStopCoverageTest {
             .config[SemanticsActions.CustomActions]
             .map { it.label }
 
-    private fun plainDocument(text: String = SWIPE_TEST_MESSAGE_BODY) =
-        MarkdownDocumentFfi(
-            truncated = false,
-            blankLinesBefore = byteArrayOf(),
-            blocks = listOf(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text(text)))),
-        )
+    private fun plainDocument(text: String = SWIPE_TEST_MESSAGE_BODY) = mdParagraphDoc(text)
 
     private fun linkDocument() =
-        MarkdownDocumentFfi(
-            truncated = false,
-            blankLinesBefore = byteArrayOf(),
+        mdDoc(
             blocks =
                 listOf(
                     MarkdownBlockFfi.Paragraph(

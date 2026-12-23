@@ -24,8 +24,8 @@ import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.notificationChatListRow
 import dev.ipf.whitenoise.android.state.timelinePage
@@ -116,18 +116,9 @@ private fun fixtureState(
     preferencesName: String,
 ): WhiteNoiseAppState {
     val accountId = "a0".repeat(32)
-    val drafts =
-        object : DraftPersistence {
-            override fun read(): Map<String, String> = emptyMap()
-
-            override fun write(
-                key: String,
-                value: String?,
-            ) = Unit
-        }
     return WhiteNoiseAppState(
         context = context,
-        draftStore = DraftStore(drafts),
+        draftStore = DraftStore(NoOpDraftPersistence),
         accountIdHexResolver = { accountId },
         accounts = listOf(AccountSummaryFfi(ACCOUNT, accountId, true, false, false, true, false)),
         activeAccountRef = ACCOUNT,

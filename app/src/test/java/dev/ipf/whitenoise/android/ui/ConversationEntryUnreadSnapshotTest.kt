@@ -2,9 +2,8 @@ package dev.ipf.whitenoise.android.ui
 
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.createComposeRule
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.ui.conversation.ConversationEntryUnreadSnapshot
 import dev.ipf.whitenoise.android.ui.conversation.conversationReadAnchorCandidateIndex
@@ -587,23 +586,11 @@ class ConversationEntryUnreadSnapshotTest {
         TimelineMessage(
             id = "msg:$id",
             record =
-                AppMessageRecordFfi(
-                    invalidated = false,
+                StateRecords.messageRecord(
                     messageIdHex = id,
                     direction = direction,
-                    groupIdHex = "group",
                     sender = "bob",
                     plaintext = "text-$id",
-                    contentTokens =
-                        MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0)),
-                    kind = 9uL,
-                    tags = emptyList(),
-                    sourceEpoch = null,
-                    retentionSeconds = null,
-                    retentionExpiresAt = null,
-                    recordedAt = 1uL,
-                    receivedAt = 1uL,
-                    sticker = null,
                 ),
             status = status,
         )

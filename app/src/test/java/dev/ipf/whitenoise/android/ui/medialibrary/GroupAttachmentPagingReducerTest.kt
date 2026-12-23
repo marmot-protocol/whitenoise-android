@@ -3,6 +3,8 @@
 package dev.ipf.whitenoise.android.ui.medialibrary
 
 import dev.ipf.marmotkit.AttachmentCategoryFfi
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -11,6 +13,69 @@ import org.junit.Test
 
 /** Consumer tests exercise the authoritative native contract; native eligibility remains MDK's responsibility. */
 class GroupAttachmentPagingReducerTest {
+    /** When the saved tail was removed, restoration stays bounded and the retained cursor still advances. */
+    @Test
+    fun missingResumeTailStopsOnePagePastThePriorExtent() =
+        runTest {
+            val rows = (700 downTo 1).map { historyEntry(it) }
+            val source = GroupAttachmentFixture(rows, size = 100)
+            val removedTail = historyEntry(701).slotKey()
+            GroupAttachmentPager(source, resume = GroupAttachmentExtent(300, removedTail)).use { pager ->
+                pager.refresh()
+                assertEquals(4, source.calls)
+                assertEquals(rows.take(400), pager.state.entries)
+                assertFalse(pager.state.resuming)
+                assertTrue(pager.state.hasMore)
+                pager.loadMore()
+                assertEquals(rows.take(500), pager.state.entries)
+            }
+            assertAllHandlesClosed(source)
+        }
+
+    /** A native wakeup resumes a failed later restore page even if the collection version stayed the same. */
+    @Test fun refreshResumesPreviousExtentAfterLaterPageFailure() =
+        runTest {
+            val rows = (700 downTo 1).map { historyEntry(it) }
+            val source = GroupAttachmentFixture(rows, size = 100)
+            source.beforePage = { if (source.calls == 2) source.failNext = true }
+            GroupAttachmentPager(source, resume = GroupAttachmentExtent(300, rows[299].slotKey())).use { pager ->
+                pager.refresh()
+                assertTrue(pager.state.failed)
+                assertEquals(rows.take(100), pager.state.entries)
+
+                pager.refresh()
+                assertFalse(pager.state.failed)
+                assertFalse(pager.state.resuming)
+                assertEquals(rows.take(300), pager.state.entries)
+                assertTrue(pager.state.hasMore)
+            }
+            assertAllHandlesClosed(source)
+        }
+
+    /** A new head observed after an interrupted restore must appear on the wakeup that announced it. */
+    @Test fun additionsRefreshResumesPreviousExtentAndShowsNewHead() =
+        runTest {
+            val rows = (700 downTo 1).map { historyEntry(it) }
+            val source = GroupAttachmentFixture(rows, size = 100)
+            source.beforePage = { if (source.calls == 2) source.failNext = true }
+            GroupAttachmentPager(source, resume = GroupAttachmentExtent(300, rows[299].slotKey())).use { pager ->
+                pager.refresh()
+                assertTrue(pager.state.failed)
+                assertEquals(rows.take(100), pager.state.entries)
+
+                val added = historyEntry(701)
+                source.rows = listOf(added) + rows
+                source.additions++
+                pager.refresh()
+
+                assertFalse(pager.state.failed)
+                val first = pager.state.entries.first()
+                assertEquals(added.messageIdHex, first.messageIdHex)
+                assertTrue(pager.state.entries.containsAll(rows.take(300)))
+            }
+            assertAllHandlesClosed(source)
+        }
+
     /** A 350-message corpus has no recent attachments and includes albums on both sides of the chat cap. */
     @Test fun completeSparseHistoryPreservesNativeOrderAndAlbumIndexes() =
         runTest {
@@ -90,7 +155,22 @@ class GroupAttachmentPagingReducerTest {
             val old = pager.state.entries
             source.rows = listOf(historyEntry(99), historyEntry(98)) + source.rows
             source.additions++
-            pager.refresh()
+            val generation = pager.state.projectionGeneration
+            val headRead = CompletableDeferred<Unit>()
+            val releaseHead = CompletableDeferred<Unit>()
+            source.beforePage = {
+                headRead.complete(Unit)
+                releaseHead.await()
+            }
+            val refresh = launch { pager.refresh() }
+            headRead.await()
+            try {
+                assertEquals(old, pager.state.entries)
+                assertEquals(generation, pager.state.projectionGeneration)
+            } finally {
+                releaseHead.complete(Unit)
+            }
+            refresh.join()
             assertEquals(
                 "message-99",
                 pager.state.entries
@@ -98,6 +178,7 @@ class GroupAttachmentPagingReducerTest {
                     .messageIdHex,
             )
             assertTrue(pager.state.entries.containsAll(old))
+            assertEquals(generation, pager.state.projectionGeneration)
             assertEquals(
                 pager.state.entries.size,
                 pager.state.entries
@@ -115,9 +196,16 @@ class GroupAttachmentPagingReducerTest {
             pager.refresh()
             pager.loadMore()
             val removed = pager.state.entries.last()
+            val generation = pager.state.projectionGeneration
             source.rows = source.rows.filterNot { it == removed || it.messageIdHex == "message-300" }
             source.removals++
-            source.beforePage = { if (pager.state.entries.isEmpty()) assertTrue(pager.state.loading) }
+            source.beforePage = {
+                if (source.calls == 3) {
+                    assertTrue(pager.state.entries.isEmpty())
+                    assertTrue(pager.state.loading)
+                    assertTrue(pager.state.projectionGeneration > generation)
+                }
+            }
             pager.refresh()
             assertFalse(pager.state.entries.contains(removed))
             assertFalse(pager.state.entries.any { it.messageIdHex == "message-300" })
@@ -134,6 +222,7 @@ class GroupAttachmentPagingReducerTest {
                 pager.refresh()
                 pager.loadMore()
                 val oldTail = pager.state.entries.last()
+                val generation = pager.state.projectionGeneration
                 source.rows = listOf(historyEntry(999)) + source.rows
                 source.additions++
                 source.beforePage = {
@@ -149,6 +238,7 @@ class GroupAttachmentPagingReducerTest {
                 }
                 assertEquals(26, pager.state.entries.size)
                 assertEquals(source.rows.take(26), pager.state.entries)
+                assertTrue(pager.state.projectionGeneration > generation)
                 assertTrue(pager.state.hasMore)
                 assertEquals(if (retry != "none") 5 else 4, source.calls)
                 val calls = source.calls

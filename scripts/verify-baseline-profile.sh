@@ -5,6 +5,7 @@ apk_path="${1:?usage: bash scripts/verify-baseline-profile.sh <apk-path> [merged
 merged_profile="${2:-}"
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 generated_dir="${GENERATED_PROFILE_DIR:-$script_dir/../app/src/main/generated/baselineProfiles}"
+written_profile="${WRITTEN_PROFILE:-$script_dir/../app/src/main/baseline-prof.txt}"
 
 require_command() {
   if ! command -v "$1" >/dev/null 2>&1; then
@@ -38,8 +39,9 @@ done
 # The compiled assets exist even when only library rules were merged, so a
 # variant that silently drops the app's own profile passes the check above.
 # The merged text profile shows whether the app's rules actually went in: every
-# rule identity of the committed Baseline Profile must be present, whatever its
-# flags, so a stale, truncated or stub profile fails as well as a missing one.
+# rule identity of the generated and hand-written profiles must be present, so a
+# stale, truncated or stub profile fails as well as a missing one. Merging may
+# add flags, but a rule that loses `H` no longer compiles its methods.
 if [[ -n "$merged_profile" ]]; then
   if [[ ! -f "$merged_profile" ]]; then
     echo "Merged ART profile not found: $merged_profile" >&2
@@ -49,14 +51,20 @@ if [[ -n "$merged_profile" ]]; then
     echo "Merged ART profile is empty: $merged_profile" >&2
     exit 1
   fi
+  if [[ ! -s "$written_profile" ]]; then
+    echo "Hand-written Baseline Profile not found or empty: $written_profile" >&2
+    exit 1
+  fi
   # Tell the inputs apart by name: NR == FNR would treat the committed profile
   # as merged input whenever the first file has no records.
   missing="$(awk '
-    { sub(/^[HSP]+/, "") }
-    FILENAME == ARGV[1] { if (length($0)) merged[$0] = 1; next }
-    length($0) && !($0 in merged) { count++; if (!first) first = $0 }
-    END { if (count) print count " rules missing, first: " first }
-  ' "$merged_profile" "$generated_dir/baseline-prof.txt")"
+    { gsub(/^[ \t]+|[ \t\r]+$/, "") }
+    /^#/ || !length($0) { next }
+    { rule = $0; sub(/^[HSP]+/, "", rule); hot = /^[SP]*H/ }
+    FILENAME == ARGV[1] { merged[rule] = merged[rule] || hot; next }
+    !(rule in merged) || (hot && !merged[rule]) { count++; if (!first) first = $0 }
+    END { if (count) print count " rules missing or no longer hot, first: " first }
+  ' "$merged_profile" "$generated_dir/baseline-prof.txt" "$written_profile")"
   if [[ -n "$missing" ]]; then
     echo "Merged ART profile lacks the committed Baseline Profile ($missing): $merged_profile" >&2
     exit 1

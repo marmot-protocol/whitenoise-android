@@ -63,6 +63,11 @@ object ChatListMessageSearch {
      * Adds a leading/trailing ellipsis when the window is clipped from the
      * original body.
      *
+     * If the left edge cuts through a mention in [allowedMentionBech32s], extend
+     * the window by the missing part so its display label can replace the token.
+     * An empty set disables extension. A null set allows complete picker-shaped
+     * tokens when parsed references are unavailable.
+     *
      * Returns the snippet text plus the [SnippetHighlight.highlightStart] /
      * [SnippetHighlight.highlightEnd] range (in snippet coordinates) of the
      * matched needle, or null when the needle isn't present in the body.
@@ -71,6 +76,7 @@ object ChatListMessageSearch {
         plaintext: String,
         needle: String,
         maxLength: Int = DEFAULT_SNIPPET_LENGTH,
+        allowedMentionBech32s: Set<String>? = emptySet(),
     ): SnippetHighlight? {
         if (needle.isEmpty()) return null
         // Collapse runs of whitespace (incl. newlines) to single spaces before
@@ -103,6 +109,7 @@ object ChatListMessageSearch {
         // the left, so we use the full budget.
         windowStart = (windowEnd - maxLength).coerceAtLeast(0)
         windowEnd = (windowStart + maxLength).coerceAtMost(normalized.length)
+        windowStart = mentionSafeWindowStart(normalized, windowStart, allowedMentionBech32s)
         // Don't slice through a surrogate pair at either edge — a half pair
         // renders as U+FFFD in the snippet. Mirror MarkdownRenderer.previewSafeEnd.
         if (windowStart > 0 && Character.isLowSurrogate(normalized[windowStart])) windowStart++
@@ -126,6 +133,24 @@ object ChatListMessageSearch {
             highlightStart = hlStart,
             highlightEnd = hlEnd,
         )
+    }
+
+    /** Moves a left edge inside a complete mention to its start, without moving the match or the right edge. */
+    private fun mentionSafeWindowStart(
+        text: String,
+        windowStart: Int,
+        allowedMentionBech32s: Set<String>?,
+    ): Int {
+        if (windowStart == 0 || allowedMentionBech32s?.isEmpty() == true) return windowStart
+        val mentionStart = text.lastIndexOf('@', windowStart - 1)
+        if (mentionStart < 0 || windowStart - mentionStart > CANONICAL_NPUB_LENGTH) return windowStart
+        if (mentionStart > 0 && !text[mentionStart - 1].isWhitespace()) return windowStart
+        val mentionEnd = mentionChipEndAt(text, mentionStart)
+        if (mentionEnd <= windowStart || mentionEnd - mentionStart != CANONICAL_NPUB_LENGTH + 1) return windowStart
+        if (allowedMentionBech32s != null && text.substring(mentionStart + 1, mentionEnd) !in allowedMentionBech32s) {
+            return windowStart
+        }
+        return mentionStart
     }
 
     private fun normalizeSearchBody(value: String): String = normalizeWhitespace(value.take(BODY_SEARCH_SCAN_LIMIT))

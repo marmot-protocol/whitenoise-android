@@ -6,7 +6,6 @@ import androidx.compose.runtime.snapshots.SnapshotStateObserver
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AppGroupMemberIdsFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownNostrEntityFfi
@@ -20,6 +19,7 @@ import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.core.EMPTY_MARKDOWN_DOCUMENT
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.ui.mdParagraphDoc
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
@@ -557,18 +557,7 @@ class MainThreadNpubCacheCoverageTest {
 
     /** Builds a single-mention Markdown document referencing [bech32]. */
     private fun mentionDocument(bech32: String): MarkdownDocumentFfi =
-        MarkdownDocumentFfi(
-            blocks =
-                listOf(
-                    MarkdownBlockFfi.Paragraph(
-                        listOf(
-                            MarkdownInlineFfi.NostrMention(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, bech32)),
-                        ),
-                    ),
-                ),
-            truncated = false,
-            blankLinesBefore = byteArrayOf(),
-        )
+        mdParagraphDoc(MarkdownInlineFfi.NostrMention(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, bech32)))
 
     private companion object {
         /** UI calls that would encode a key or generate a default name synchronously on the caller's thread. */

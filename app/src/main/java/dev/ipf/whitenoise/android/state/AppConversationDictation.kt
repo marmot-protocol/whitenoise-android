@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -8,15 +9,21 @@ import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.SelfMembershipFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
 import dev.ipf.whitenoise.android.audio.ConversationDictationDraftSnapshot
 import dev.ipf.whitenoise.android.audio.ConversationDictationDraftWrite
+import dev.ipf.whitenoise.android.audio.ConversationDictationFailure
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import dev.ipf.whitenoise.android.audio.ConversationDictationTarget
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslation
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslationChoice
+import dev.ipf.whitenoise.android.audio.DictationProviderRecoveryGuidance
 import dev.ipf.whitenoise.android.audio.MicrophoneCaptureCoordinator
+import dev.ipf.whitenoise.android.audio.OFFLINE_SPEECH_TO_TEXT_PACKAGE
+import dev.ipf.whitenoise.android.audio.dictationProviderRecoveryGuidance
 import dev.ipf.whitenoise.android.audio.noteMountedOriginDetaching
+import dev.ipf.whitenoise.android.audio.speechProviderInstallation
 import dev.ipf.whitenoise.android.core.OutgoingSecretDetector
 import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
 import dev.ipf.whitenoise.android.media.editor.CoalescingMessageDraftWriter
@@ -71,7 +78,8 @@ internal interface AppConversationDictationHost {
 
     fun presentMessageTooLong()
 
-    fun presentDictationSendBlocked()
+    /** Presents the terminal send notice with an optional cause for the live announcement. */
+    fun presentDictationSendBlocked(cause: AppText? = null)
 }
 
 /**
@@ -152,8 +160,9 @@ internal class AppConversationDictation(
                 },
                 sendTranscriptIfOriginUnchanged = ::sendDictationTranscriptIfOriginUnchanged,
                 detachedTranslation = ::detachedDictationTranslation,
-                onSendBlocked = {
-                    host.presentDictationSendBlocked()
+                onSendBlocked = { failure ->
+                    val cause = failure?.let { AppText.Resource(dictationFailureLabelResource(appContext, it)) }
+                    host.presentDictationSendBlocked(cause)
                 },
             ).also { initialized = it }
         }
@@ -350,5 +359,69 @@ internal class AppConversationDictation(
     ): Boolean {
         if (staged.sendWithCaption(request.payload, request.onPendingShown)) return true
         return rejectDictationDispatchBeforeTransport(request)
+    }
+}
+
+/** Publishes a visually unchanged information notice with the cause available to accessibility services. */
+internal fun TransientNotices.publishDictationSendBlocked(cause: AppText?) {
+    publish(
+        title = AppText.Resource(R.string.dictation_send_blocked),
+        detail = null,
+        kind = TransientNoticeKind.Information,
+        announcementDetail = cause,
+    )
+}
+
+/**
+ * Maps terminal recognition failures to actionable, localized status text.
+ *
+ * NoSpeech and NoMatch share "No speech was recognized"; the label does not claim the PCM was silent.
+ * Their internal distinction controls retry policy and diagnostics without changing recovery copy.
+ */
+@StringRes
+@Suppress("CyclomaticComplexMethod") // Exhaustive enum-to-resource mapping is intentionally flat.
+internal fun dictationFailureLabelResource(
+    context: Context,
+    reason: ConversationDictationFailure,
+): Int =
+    when (reason) {
+        ConversationDictationFailure.ProviderUnavailable -> dictationProviderUnavailableResource(context)
+        ConversationDictationFailure.ProviderAccessRejected -> R.string.dictation_provider_access_rejected
+        ConversationDictationFailure.PermissionDenied -> R.string.dictation_permission_denied
+        ConversationDictationFailure.PermissionPermanentlyDenied -> R.string.dictation_permission_denied_permanently
+        ConversationDictationFailure.MicrophoneMuted -> R.string.dictation_microphone_muted
+        ConversationDictationFailure.MicrophoneInUse -> R.string.dictation_microphone_in_use
+        ConversationDictationFailure.AudioFocusUnavailable -> R.string.dictation_audio_focus_unavailable
+        ConversationDictationFailure.Interrupted -> R.string.dictation_interrupted
+        ConversationDictationFailure.NoSpeech,
+        ConversationDictationFailure.NoMatch,
+        -> R.string.dictation_no_speech
+        ConversationDictationFailure.Network -> R.string.dictation_network_error
+        ConversationDictationFailure.ProviderDisconnected -> R.string.dictation_failed
+        ConversationDictationFailure.RecognizerBusy -> R.string.dictation_recognizer_busy
+        ConversationDictationFailure.AudioBufferFull -> R.string.dictation_audio_buffer_full
+        ConversationDictationFailure.TimedOut -> R.string.dictation_timed_out
+        ConversationDictationFailure.SendBlocked -> R.string.dictation_send_blocked
+        ConversationDictationFailure.DeliveryUnknown -> R.string.delivery_not_confirmed
+        ConversationDictationFailure.Unknown -> R.string.dictation_failed
+        ConversationDictationFailure.DraftWriteDeferred -> R.string.dictation_waiting_for_unlock
+        ConversationDictationFailure.DraftWriteRefused -> R.string.toast_draft_save_failed
+    }
+
+/** Uses the selected provider to choose the existing unavailable-provider guidance. */
+@StringRes
+private fun dictationProviderUnavailableResource(context: Context): Int {
+    // OSTT advice applies only when OSTT is the provider in use; another chosen provider gets generic copy.
+    val chosenPackage = ConversationDictationPreferences(context).current().providerSelection?.packageName
+    val offlineInstallation =
+        if (chosenPackage == null || chosenPackage == OFFLINE_SPEECH_TO_TEXT_PACKAGE) {
+            context.packageManager.speechProviderInstallation(OFFLINE_SPEECH_TO_TEXT_PACKAGE)
+        } else {
+            null
+        }
+    return when (dictationProviderRecoveryGuidance(chosenPackage, offlineInstallation)) {
+        DictationProviderRecoveryGuidance.MissingOfflineProvider -> R.string.dictation_provider_missing
+        DictationProviderRecoveryGuidance.VerifiedOfflineSetupNeeded -> R.string.dictation_provider_setup_needed
+        DictationProviderRecoveryGuidance.GenericUnavailable -> R.string.dictation_provider_unavailable
     }
 }

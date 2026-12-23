@@ -92,6 +92,8 @@ class MessageBubbleCodeBlockAndTextMenuTest : MessageBubbleTextGestureFixture() 
                 assertTrue(action(range.maxValue(), 0f))
             }
             composeRule.waitForIdle()
+            val scrolledOffset = range.value()
+            assertEquals(range.maxValue(), scrolledOffset, 1f)
             composeRule
                 .onNodeWithTag(MESSAGE_HOST_TAG)
                 .captureRoboImage("src/test/snapshots/message_bubble_code_path_end.png")
@@ -109,7 +111,7 @@ class MessageBubbleCodeBlockAndTextMenuTest : MessageBubbleTextGestureFixture() 
             composeRule.waitForIdle()
             assertTrue(textSelectionMode)
             val selectedRange = node.fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange]
-            assertEquals(selectedRange.maxValue(), selectedRange.value(), 1f)
+            assertEquals(scrolledOffset, selectedRange.value(), 1f)
             composeRule.waitUntil(timeoutMillis = 5_000) { nativeTextMenuProvider.dataProvider != null }
             composeRule
                 .onNodeWithTag(MESSAGE_HOST_TAG)

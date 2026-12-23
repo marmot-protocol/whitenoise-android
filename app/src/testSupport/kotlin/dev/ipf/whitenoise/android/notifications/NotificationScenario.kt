@@ -5,9 +5,7 @@ package dev.ipf.whitenoise.android.notifications
 
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
-import dev.ipf.marmotkit.ChatListRowFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
+import dev.ipf.whitenoise.android.state.GroupRecords
 
 /**
  * One notification route's cast: two local accounts that both belong to a shared conversation, and a
@@ -74,37 +72,15 @@ internal object NotificationScenario {
         unreadCount: Int = 3,
         firstUnreadMessageIdHex: String? = OLDEST_UNREAD_ID,
         lastReadMessageIdHex: String? = null,
-    ) = ChatListRowFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
-        unreadMentionCount = 0uL,
-        unreadMention = false,
+    ) = GroupRecords.chatListRow(
         groupIdHex = groupIdHex,
-        archived = false,
-        pendingConfirmation = false,
         title = "Shared group",
         groupName = "Shared group",
-        avatarUrl = null,
-        avatar = null,
-        lastMessage = null,
         unreadCount = unreadCount.toULong(),
         hasUnread = unreadCount > 0,
         firstUnreadMessageIdHex = firstUnreadMessageIdHex,
         lastReadMessageIdHex = lastReadMessageIdHex,
-        lastReadTimelineAt = null,
-        conversationCreatedAt = 0uL,
-        activitySortAt = 0uL,
         updatedAt = 0uL,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        manuallyMarkedUnread = false,
         conversationKind = ChatConversationKindFfi.GROUP,
-        muted = false,
-        mutedUntilMs = null,
-        pinned = false,
-        pinnedPosition = null,
-        lifecycleState = GroupLifecycleStateFfi.STABLE,
-        disbanding = false,
-        disbandRequest = null,
     )
 }

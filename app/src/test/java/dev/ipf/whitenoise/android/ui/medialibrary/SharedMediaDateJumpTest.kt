@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -26,6 +27,7 @@ import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.marmotkit.AttachmentEntryFfi
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -128,25 +130,6 @@ class SharedMediaDateJumpTest {
     /** A day chosen while a refresh briefly replaces the grid is applied once the grid returns. */
     @Test fun choiceDuringRefreshStillJumps() {
         val rows = (1..10).map { entry(it, NOV) } + (11..40).map { entry(it, NOV_10) }
-        var projecting by mutableStateOf(false)
-        lateinit var grid: LazyGridState
-        composeRule.setContent { WhiteNoiseTheme { grid = DateJumpHarness(loaded(rows), projecting) } }
-        composeRule.onNodeWithTag("shared.date.jump").performClick()
-        composeRule.onNode(hasText("November 10, 2023", substring = true)).performClick()
-        composeRule.waitForIdle()
-        composeRule.mainClock.autoAdvance = false
-        composeRule.onNodeWithTag("shared.date.show").performClick()
-        projecting = true
-        composeRule.mainClock.advanceTimeBy(1_000)
-        projecting = false
-        composeRule.mainClock.autoAdvance = true
-        composeRule.waitForIdle()
-        assertInTopRow(grid, 11)
-    }
-
-    /** A day chosen while a refresh restores its pages one at a time waits for its page to come back. */
-    @Test fun choiceDuringPagedRestoreWaitsForItsPage() {
-        val rows = (1..10).map { entry(it, NOV) } + (11..40).map { entry(it, NOV_10) }
         var state by mutableStateOf(loaded(rows))
         lateinit var grid: LazyGridState
         composeRule.setContent { WhiteNoiseTheme { grid = DateJumpHarness(state) } }
@@ -155,12 +138,61 @@ class SharedMediaDateJumpTest {
         composeRule.waitForIdle()
         composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithTag("shared.date.show").performClick()
-        state = GroupAttachmentState(rows.take(10), loading = true, initialized = true)
+        state = GroupAttachmentState(projectionGeneration = 1)
         composeRule.mainClock.advanceTimeBy(1_000)
-        state = loaded(rows)
+        state = loaded(rows).copy(projectionGeneration = 1)
         composeRule.mainClock.autoAdvance = true
         composeRule.waitForIdle()
         assertInTopRow(grid, 11)
+    }
+
+    /** A day chosen while a refresh restores its pages one at a time waits for its page to come back. */
+    @Test fun choiceDuringPagedRestoreWaitsForItsPage() {
+        val rows = (1..10).map { entry(it, NOV) } + (11..40).map { entry(it, NOV_10) }
+        val refreshed = rows.drop(1)
+        var state by mutableStateOf(loaded(rows))
+        val finalProjectionStarted = CompletableDeferred<Unit>()
+        val releaseFinalProjection = CompletableDeferred<Unit>()
+        lateinit var grid: LazyGridState
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                grid =
+                    DateJumpHarness(state, project = { entries, account ->
+                        if (entries == refreshed) {
+                            finalProjectionStarted.complete(Unit)
+                            releaseFinalProjection.await()
+                        }
+                        attachmentLibraryTiles(entries, account)
+                    })
+            }
+        }
+        composeRule.onNodeWithTag("shared.date.jump").performClick()
+        composeRule.onNode(hasText("November 10, 2023", substring = true)).performClick()
+        composeRule.runOnIdle {
+            state =
+                GroupAttachmentState(
+                    entries = refreshed.take(9),
+                    loading = true,
+                    initialized = true,
+                    projectionGeneration = 1,
+                )
+        }
+        composeRule.onNodeWithTag("shared.date.show").assertIsEnabled().performClick()
+        composeRule.onNodeWithText("message-1").assertDoesNotExist()
+        composeRule.onNodeWithText("message-2").assertIsDisplayed()
+
+        composeRule.runOnIdle {
+            state = state.copy(entries = refreshed, loading = false)
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitUntil(5_000) { finalProjectionStarted.isCompleted }
+        composeRule.runOnIdle {
+            assertEquals(0, grid.firstVisibleItemIndex)
+            releaseFinalProjection.complete(Unit)
+        }
+        composeRule.waitForIdle()
+        assertInTopRow(grid, 10)
     }
 
     /** An open calendar keeps an older year's choice while a refresh restores the pages holding it. */
@@ -221,14 +253,14 @@ class SharedMediaDateJumpTest {
 @Composable
 internal fun DateJumpHarness(
     state: GroupAttachmentState,
-    projecting: Boolean = false,
+    project: suspend (List<AttachmentEntryFfi>, String?) -> SharedMediaTiles = ::attachmentLibraryTiles,
     onLoadMore: () -> Unit = {},
 ): LazyGridState {
-    // Like MediaLibraryRoute, a projection in progress offers no sections and is not ready to jump.
-    val sections = if (projecting) emptyList() else attachmentLibraryTiles(state.entries, null).visualSections
+    val projection by rememberGroupAttachmentTiles(state, null, project)
+    val sections = projection.tiles.visualSections
     val grid = rememberLazyGridState()
     var pending by remember { mutableStateOf<LocalDate?>(null) }
-    val ready = !projecting && !state.loading
+    val ready = !projection.isRangeLoading(state)
     MediaDateJumpEffect(pending, sections, grid, ready) { pending = null }
     SharedContentScaffold(
         SharedContentCategory.Media,

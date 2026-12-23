@@ -20,6 +20,7 @@ import dev.ipf.marmotkit.NotificationUserFfi
 import dev.ipf.whitenoise.android.state.AttachmentTransferRequest
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentDownloadWorkName
 import dev.ipf.whitenoise.android.state.attachmentIntentStore
@@ -296,14 +297,5 @@ internal object BackgroundReceiptFixtureSupport {
     fun permissions(state: WhiteNoiseAppState) = state.attachmentPermissionRefresh.permissions
 
     /** The generated session has no persisted user draft. */
-    object DiscardedDrafts : DraftPersistence {
-        /** Never reads installed draft storage. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Discards only generated-fixture draft writes. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
+    object DiscardedDrafts : DraftPersistence by NoOpDraftPersistence
 }

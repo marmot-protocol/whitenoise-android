@@ -1851,7 +1851,8 @@ class AndroidCiGateTest(unittest.TestCase):
         test_tasks = self.app_build.split('tasks.withType<Test>().configureEach {', 1)[1]
         test_tasks = test_tasks.split('\ntasks.register<Test>', 1)[0]
         match = re.search(
-            r'\n    inputs\s*\.file\(rootProject\.file\("docs/invariant-gates\.md"\)\)'
+            r'\n    inputs\s*\.files\(\s*rootProject\.file\("docs/invariant-gates\.md"\),'
+            r'\s*rootProject\.fileTree\("docs/invariant-gates"\),\s*\)'
             r'\s*\.withPropertyName\("invariantGateRegistry"\)'
             r'\s*\.withPathSensitivity\(PathSensitivity\.RELATIVE\)',
             test_tasks,

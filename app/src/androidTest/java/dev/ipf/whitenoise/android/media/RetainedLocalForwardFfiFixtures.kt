@@ -28,6 +28,7 @@ import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.LoopbackNostrRelay
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.PendingForwardRequest
 import dev.ipf.whitenoise.android.state.PendingForwardRequestStore
 import dev.ipf.whitenoise.android.state.TimelineMessage
@@ -314,14 +315,7 @@ internal fun locatorlessImetaValues(): List<String> =
     )
 
 /** No-op draft persistence so this isolated fixture never touches app preferences. */
-internal object NoOpDrafts : DraftPersistence {
-    override fun read(): Map<String, String> = emptyMap()
-
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
-}
+internal object NoOpDrafts : DraftPersistence by NoOpDraftPersistence
 
 /** Isolated in-memory pending-forward store so tests never write to process-wide encrypted storage. */
 internal class InMemoryPendingForwardRequestStore : PendingForwardRequestStore {

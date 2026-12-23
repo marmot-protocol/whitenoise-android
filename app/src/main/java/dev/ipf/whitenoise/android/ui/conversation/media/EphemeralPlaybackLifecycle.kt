@@ -403,7 +403,8 @@ internal fun voiceAutoMaterializationEffect(
 
 /**
  * Renders received-voice transcription wired to revalidate and rematerialize locally available audio when normal
- * playback completion retired its prior ephemeral file.
+ * playback completion retired its prior ephemeral file. A copy prepared for Play or retired after it is only the
+ * transcription's next input, so [localFile] changing never restarts a running recognition.
  */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
@@ -417,19 +418,17 @@ internal fun ReceivedVoiceBubbleTranscription(
     runtime: VoiceAttachmentPresentationRuntime,
     retainedPlaintextOnEntry: Boolean,
 ) {
-    androidx.compose.runtime.key(localFile) {
-        ReceivedAudioTranscription(
-            file = localFile,
-            attachmentKey = pillKey,
-            toggle = audioTranscription,
-            completedInFooter = completedTranscriptInFooter,
-            fallbackScope = rememberVoiceTranscription(request.controller.appState, request.controller),
-            locallyAvailable = locallyAvailable,
-            rematerializeForTranscription = {
-                rematerializeLocalVoiceForTranscription(request, runtime, retainedPlaintextOnEntry)
-            },
-        )
-    }
+    ReceivedAudioTranscription(
+        file = localFile,
+        attachmentKey = pillKey,
+        toggle = audioTranscription,
+        completedInFooter = completedTranscriptInFooter,
+        fallbackScope = rememberVoiceTranscription(request.controller.appState, request.controller),
+        locallyAvailable = locallyAvailable,
+        rematerializeForTranscription = {
+            rematerializeLocalVoiceForTranscription(request, runtime, retainedPlaintextOnEntry)
+        },
+    )
 }
 
 /**

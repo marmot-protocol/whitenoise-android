@@ -50,7 +50,10 @@ internal enum class CollectionChunkState {
         get() = this == ACCEPTED || this == CANCELLED || this == SKIPPED
 }
 
-/** Native draft identity used to settle an attachment independently of newer edits. */
+/**
+ * Native draft identity used to settle an attachment independently of newer edits. [fileName] is recorded only for a
+ * reply's staged rows, whose restart cleanup then also requires the draft row's file name and MIME type to match.
+ */
 internal data class CollectionStoredDraft(
     val attachmentId: String,
     val byteCount: Long,
@@ -58,6 +61,7 @@ internal data class CollectionStoredDraft(
     val fileBacked: Boolean = true,
     val consumed: Boolean = false,
     val inlineSha256: String? = null,
+    val fileName: String? = null,
 )
 
 /**
@@ -81,7 +85,9 @@ internal fun PendingAttachment.captureDraftSource(): CollectionStoredDraft? {
  * The saved state of the native draft a send's caption was read from, bound to the send token that carried it.
  * The draft's creation and update times name that exact save without putting any of its text on disk, so a restart
  * can clear the caption MDK accepted only while nothing has saved the draft since. For tagged sends,
- * [replyTarget] and [taggedContentDigest] distinguish explicit new reply and text transformations.
+ * [replyTarget] and [taggedContentDigest] distinguish explicit new reply and text transformations. For a reply,
+ * [replyTargetInjected] says staging put [replyTarget] in place of [priorReplyTarget], so a newer save still carrying
+ * it gets [priorReplyTarget] back.
  */
 internal data class CollectionSentCaption(
     val clientToken: String,
@@ -89,6 +95,8 @@ internal data class CollectionSentCaption(
     val draftUpdatedAtMs: Long,
     val replyTarget: String? = null,
     val taggedContentDigest: String? = null,
+    val replyTargetInjected: Boolean = false,
+    val priorReplyTarget: String? = null,
 )
 
 /** One staged occurrence: [id] is the composer's stable occurrence id, so duplicate URIs stay distinct. */

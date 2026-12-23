@@ -4,7 +4,6 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MediaFileUploadRequestFfi
 import dev.ipf.marmotkit.MediaUploadResultFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
@@ -19,7 +18,6 @@ import dev.ipf.whitenoise.android.diagnostics.PerformanceSendStage
 import dev.ipf.whitenoise.android.diagnostics.PerformanceTrace
 import dev.ipf.whitenoise.android.ui.conversation.media.uploadSourcesDirectory
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
@@ -101,28 +99,8 @@ internal suspend fun ConversationController.uploadFileBackedRetained(
 }
 
 /**
- * Reads the file-backed upload limits, then resolves [attachments] and runs [block] with the staged request. The
- * attachments resolve after the limits read so a send discarded during that read no longer sees released copies.
- */
-private suspend fun <T> ConversationController.withStagedFileUpload(
-    attachments: () -> List<PendingAttachment>,
-    caption: String?,
-    block: suspend (MediaFileUploadRequestFfi) -> T,
-): T {
-    val batchCiphertextBytes =
-        checkNotNull(withContext(Dispatchers.IO) { fileBatchCiphertextBytes() }) {
-            "file-backed upload limits unavailable"
-        }
-    val stagingDirectory = uploadSourcesDirectory(appState.appContext.cacheDir)
-    return withFileUploadRequest(attachments(), caption, stagingDirectory, batchCiphertextBytes, block)
-}
-
-/**
- * Uploads a send of files the composer's draft stores, outside the commit lock like a file upload, with the same
- * cancellation check, acceptance record, progress, start bound and retry capture. The first attempt reads the draft's
- * own copies, so nothing is read from the pick again. When it fails, the send copies its files out of the draft so a
- * Retry needs nothing the draft still holds, and later attempts upload those copies. The draft send that follows
- * admits the references.
+ * Uploads stored draft files outside the commit lock. Direct sends read from MDK's draft and copy files out on
+ * failure so Retry is draft-independent; mixed or duplicate sends adopt owned copies inside [uploadOwnedDraftCopies].
  */
 private suspend fun ConversationController.uploadDraftStoredRetained(
     account: String,
@@ -131,24 +109,22 @@ private suspend fun ConversationController.uploadDraftStoredRetained(
     retained: RetainedMediaUpload,
     startedAtMs: Long,
 ): MediaUploadResultFfi {
-    if (retained.ownsDraftCopies) return uploadOwnedDraftCopies(account, key, tempId, retained, startedAtMs)
+    if (retained.ownsDraftCopies || !retained.uploadsDirectlyFromDraft) {
+        return uploadOwnedDraftCopies(account, key, tempId, retained, startedAtMs)
+    }
     val upload = DraftFilesUpload(retained.attachments, retained.caption)
     return uploadOutsideCommitLock(
         account,
         key,
-        recover = { recoveredDraftFilesSend(account, group.groupIdHex, upload, tempId) },
+        recover = storedDraftRecovery(account, upload, tempId, retained),
         onOwned = { recordRecoveredStoredDraft(key, it) },
+        retainedReply = retained,
     ) {
         try {
             retained.boundedTransfer { control ->
+                val dir = uploadSourcesDirectory(appState.appContext.cacheDir)
                 appState.marmotTransfer(MarmotTraceSection.MEDIA_UPLOAD) {
-                    uploadComposerDraftFiles(
-                        account,
-                        group.groupIdHex,
-                        upload,
-                        control,
-                        verificationDirectory = uploadSourcesDirectory(appState.appContext.cacheDir),
-                    )
+                    uploadComposerDraftFiles(account, group.groupIdHex, upload, control, dir)
                 }
             }
         } catch (cancelled: CancellationException) {
@@ -156,10 +132,9 @@ private suspend fun ConversationController.uploadDraftStoredRetained(
         } catch (
             @Suppress("TooGenericExceptionCaught") failure: Throwable,
         ) {
-            // The copy follows a draft that moves meanwhile and keeps nothing if the draft loses a file, so like the
-            // upload it runs without the commit lock: copying a large file never holds up the chat.
+            // Copy follows a moving draft without holding the commit lock: large copies never hold up the chat.
             if (failure !is UnverifiedStoredDraftPdf && !retained.isTransferCancelRequested) {
-                keepDraftFiles(account, retained)
+                untilSendCancelled(key) { keepDraftFiles(account, retained) }
             }
             throw failure
         }
@@ -184,9 +159,8 @@ internal suspend fun ConversationController.keepDraftFiles(
 }
 
 /**
- * Uploads the private copies a failed send of stored draft files owns, as a file upload outside the commit lock with
- * the same cancel, progress, start bound and retry capture. The upload revision it may consume is the one its first
- * attempt captured.
+ * Uploads owned private copies of stored draft files outside the commit lock. Checks cancel and native ownership
+ * before copying any bytes, wraps missing-copy adoption in [untilSendCancelled], and fails closed if copying fails.
  */
 private suspend fun ConversationController.uploadOwnedDraftCopies(
     account: String,
@@ -196,22 +170,28 @@ private suspend fun ConversationController.uploadOwnedDraftCopies(
     startedAtMs: Long,
 ): MediaUploadResultFfi {
     val upload = DraftFilesUpload(retained.attachments, retained.caption)
-    return withStagedFileUpload(retained::ownedUploadAttachments, retained.caption) { request ->
-        uploadOutsideCommitLock(
-            account,
-            key,
-            recover = { recoveredDraftFilesSend(account, group.groupIdHex, upload, tempId) },
-            onOwned = { recordRecoveredStoredDraft(key, it) },
-        ) {
+    val verifyIndices = retained.storedDraftIndices
+    return uploadOutsideCommitLock(
+        account,
+        key,
+        recover = storedDraftRecovery(account, upload, tempId, retained),
+        onOwned = { recordRecoveredStoredDraft(key, it) },
+        retainedReply = retained,
+    ) {
+        if (!retained.ownsDraftCopies) {
+            untilSendCancelled(key) { keepDraftFiles(account, retained) }
+            check(retained.ownsDraftCopies) { "stored draft files unavailable for upload" }
+        }
+        withStagedFileUpload(retained::ownedUploadAttachments, retained.caption) { request ->
             retained.boundedTransfer { control ->
                 appState.marmotTransfer(MarmotTraceSection.MEDIA_UPLOAD) {
-                    uploadOwnedDraftCopyFiles(account, group.groupIdHex, request, control)
+                    uploadOwnedDraftCopyFiles(account, group.groupIdHex, request, control, verifyIndices)
                 }
             }
-        }.also { outcome ->
-            outcome.captureForRetry(retained, appState.pendingSendDiagnostics, tempId, startedAtMs)
-        }.upload
-    }
+        }
+    }.also { outcome ->
+        outcome.captureForRetry(retained, appState.pendingSendDiagnostics, tempId, startedAtMs)
+    }.upload
 }
 
 /** Retires host cancellation when a failed admission may already have published. */

@@ -2249,19 +2249,6 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageInlineFooter.kt",
-      "symbol": "BoxScope.MediaFooterOverlay",
-      "bindings": [
-        {
-          "case": "presentation-extra-message-footer",
-          "selector": {
-            "text": "12:34"
-          },
-          "scope": "media footer overlays provided timestamp and outgoing status in its app Box layout."
-        }
-      ]
-    },
-    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ReportMessageSheet.kt",
       "symbol": "ReportMessageSheet",
       "bindings": [
@@ -7865,6 +7852,13 @@
           "visible_on_entry": true
         }
       ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/PendingDeviceRemovalDialog.kt",
+      "symbol": "PendingDeviceRemovalDialog",
+      "bindings": [],
+      "remaining": "The route needs a pending linked device and an MDK removal refusal. JVM tests cover the account roster cases, the visible dialog and its accessibility announcement. SET-064 covers the real linked-device flow.",
+      "second_device": ["SET-064"]
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDeviceDetail.kt",

@@ -2,11 +2,12 @@
 import contextlib
 import io
 from pathlib import Path
+import re
 import tempfile
 import unittest
 import zipfile
 
-from scripts.baseline_profile_drift import EXIT_DRIFT, EXIT_INPUT, main
+from scripts.baseline_profile_drift import DEFAULT_PACKAGE_RULES, EXIT_DRIFT, EXIT_INPUT, REPO_ROOT, main
 from scripts.test_dex_method_budget import D8_MARKER, build_dex
 
 APP = 'Ldev/ipf/whitenoise/android/'
@@ -28,6 +29,7 @@ class DriftFixture:
     """Write an APK and a profile into a temporary directory."""
 
     def __init__(self, root, profile, classes=None):
+        """Write the profile, one matching package rule and an APK with `classes`."""
         self.root = Path(root)
         self.apk = self.root / 'app.apk'
         self.profile = self.root / 'baseline-prof.txt'
@@ -35,12 +37,15 @@ class DriftFixture:
         with zipfile.ZipFile(self.apk, 'w') as archive:
             archive.writestr('classes.dex', build_dex(classes or apk_classes(), [D8_MARKER]))
         self.profile.write_text('\n'.join(profile) + '\n', encoding='utf-8')
+        self.package_rules = self.root / 'package-rules.txt'
+        self.package_rules.write_text(f'HP{APP}ui/*;->**(**)**\n', encoding='utf-8')
 
     def run(self, *extra):
+        """Run the check and return its exit code, standard output and standard error."""
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = main(['--apk', str(self.apk), '--profile', str(self.profile), '--summary', str(self.summary),
-                         *extra])
+                         '--package-rules', str(self.package_rules), *extra])
         return code, out.getvalue(), err.getvalue()
 
 
@@ -93,6 +98,43 @@ class DriftTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn('0 of 4 app method rules', out)
         self.assertIn('Skipped: 1 `$$ExternalSynthetic` rules, 1 wildcard rules.', out)
+
+    def test_a_package_rule_that_matches_no_method_fails_every_event_and_is_named(self):
+        """A rule for a moved package must fail pull requests too, unlike ordinary drift."""
+        fixture = self.fixture(CURRENT)
+        moved, nested = f'HP{APP}ui/moved/*;->**(**)**', f'HP{APP}*;->**(**)**'
+        with fixture.package_rules.open('a', encoding='utf-8') as rules:
+            rules.write(f'# A comment is not a rule.\n\n{moved}\n{nested}\n')
+        code, out, err = fixture.run()
+        self.assertEqual(code, EXIT_INPUT)
+        self.assertIn(moved, err)
+        self.assertIn(nested, err, 'a single star does not reach into subpackages')
+        self.assertNotIn(f'{APP}ui/*;', err)
+        self.assertEqual(out, '')
+        self.assertFalse(fixture.summary.exists())
+
+    def test_a_package_rule_without_the_hot_flag_fails_every_event_and_is_named(self):
+        """Such a rule matches methods but leaves them uncompiled."""
+        fixture = self.fixture(CURRENT)
+        cold = f'PL{APP[1:]}state/*;->**(**)**'
+        with fixture.package_rules.open('a', encoding='utf-8') as rules:
+            rules.write(f'{cold}\n')
+        code, out, err = fixture.run()
+        self.assertEqual(code, EXIT_INPUT)
+        self.assertIn(f'have no H flag, so their methods are not compiled ahead of time: {cold}', err)
+        self.assertEqual(out, '')
+
+    def test_every_committed_package_rule_names_a_package_with_kotlin_sources(self):
+        """Catches a moved package on pull requests that build no APK to compare with."""
+        lines = map(str.strip, DEFAULT_PACKAGE_RULES.read_text(encoding='utf-8').splitlines())
+        rules = [line for line in lines if line and not line.startswith('#')]
+        self.assertTrue(rules)
+        for rule in rules:
+            with self.subTest(rule=rule):
+                package = re.fullmatch(r'[HSP]+L([\w/]+)/\*;->\*\*\(\*\*\)\*\*', rule)
+                self.assertIsNotNone(package, 'expected a rule that covers one package')
+                sources = REPO_ROOT / 'app/src/main/java' / package.group(1)
+                self.assertTrue(any(sources.glob('*.kt')), f'{sources} has no Kotlin file')
 
     def test_an_apk_where_no_rule_matches_is_an_input_error_without_a_report(self):
         classes = [('La;', [('a', [], 'V', 4, 1, False)])]

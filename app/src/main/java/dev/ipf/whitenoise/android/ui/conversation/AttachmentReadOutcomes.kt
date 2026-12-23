@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import dev.ipf.whitenoise.android.state.PendingAttachment
+import dev.ipf.whitenoise.android.ui.conversation.media.FileBackedPickBudget
 import dev.ipf.whitenoise.android.ui.conversation.media.FileBackedSendStaging
 
 internal data class DocumentReadOutcome(
@@ -27,6 +28,7 @@ internal data class DocumentReadAccumulator(
     var totalBytes: Long = 0L,
     val checkCancellation: () -> Unit = {},
     val staging: FileBackedSendStaging = FileBackedSendStaging(),
+    val fileBacked: FileBackedPickBudget? = null,
 ) {
     /** Freezes this pass into the result callers blend with the image decode. */
     fun outcome(): DocumentReadOutcome = DocumentReadOutcome(attachments, failures, albumOverflowed, totalBytes)

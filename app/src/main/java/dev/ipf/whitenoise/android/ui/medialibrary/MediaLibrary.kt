@@ -347,29 +347,25 @@ internal fun MediaLibraryRoute(
     onBack: () -> Unit,
     onJumpToMessage: (String) -> Unit,
 ) {
-    key(controller, appState.activeAccountRef, appState.runtimeGeneration) {
+    key(controller, appState.activeAccountRef, controller.group.groupIdHex, appState.runtimeGeneration) {
         val pager = rememberGroupAttachmentPager(controller, appState)
         val state = pager?.state ?: GroupAttachmentState()
-        val nativeTiles by
-            key(state.entries, controller.boundAccountIdHex) {
-                produceState(emptySharedMediaTiles().copy(isLoading = true)) {
-                    value =
-                        withContext(Dispatchers.Default) {
-                            attachmentLibraryTiles(state.entries, controller.boundAccountIdHex)
-                        }
-                }
+        val projection by
+            key(pager) {
+                rememberGroupAttachmentTiles(state, controller.boundAccountIdHex)
             }
+        val nativeTiles = projection.tiles
         val scope = rememberCoroutineScope()
         val isLinks = category == SharedContentCategory.Links
-        val loading = nativeTiles.isLoading || (state.loading && !state.initialized)
         val displayedTiles =
             if (isLinks) {
                 tiles.copy(isLoading = tiles.urlSections.isEmpty() && (tiles.linkStatus?.loading ?: tiles.isLoading))
             } else {
-                nativeTiles.copy(isLoading = loading)
+                nativeTiles
             }
         MediaLibraryContent(
             displayedTiles,
+            rangeLoading = if (isLinks) displayedTiles.isLoading else projection.isRangeLoading(state),
             controller,
             appState,
             category,
@@ -389,6 +385,7 @@ internal fun MediaLibraryRoute(
 @Composable
 private fun MediaLibraryContent(
     tiles: SharedMediaTiles,
+    rangeLoading: Boolean,
     controller: ConversationController,
     appState: WhiteNoiseAppState,
     category: SharedContentCategory,
@@ -432,8 +429,8 @@ private fun MediaLibraryContent(
             onCurrentPageChange = { viewerSelection.select(it.messageIdHex, it.attachmentIndex) },
         )
     }
-    LaunchedEffect(tiles.isLoading, viewerPages, viewerStart) {
-        viewerSelection.reconcile(tiles.isLoading, viewerPages)
+    LaunchedEffect(rangeLoading, viewerPages, viewerStart) {
+        viewerSelection.reconcile(rangeLoading, viewerPages)
     }
     val allGridState = rememberLazyGridState()
     val imagesGridState = rememberLazyGridState()
@@ -454,8 +451,7 @@ private fun MediaLibraryContent(
             SharedVisualFilter.Videos -> videosGridState
         }
     // A refresh restores its pages one at a time, so a chosen day waits for the whole range to return.
-    val jumpReady = !tiles.isLoading && paging?.loading != true
-    MediaDateJumpEffect(pendingDay, sections, gridState, jumpReady) { pendingDay = null }
+    MediaDateJumpEffect(pendingDay, sections, gridState, !rangeLoading) { pendingDay = null }
     SharedContentScaffold(
         category = category,
         filter = filter,
@@ -469,7 +465,7 @@ private fun MediaLibraryContent(
         paging = paging,
         onLoadMore = onLoadMore,
         selectionBar = photoShare.selectionBar(tiles.isLoading),
-        filterRowAction = { MediaDateJumpAction(sections, gridState, jumpReady) { pendingDay = it } },
+        filterRowAction = { MediaDateJumpAction(sections, gridState, !rangeLoading) { pendingDay = it } },
         showFilters = showVisualFilters,
     ) {
         val selectedEmpty =
