@@ -14,6 +14,7 @@ from budget_checker import PROFILES, check_budget
 from cancellation_checker import check_cancellation
 from fixture_relay import FixtureRelay
 from fixture_server import FixtureServer
+from invite_setup import invite_setup_events, invite_setup_requests
 from phases_checker import check_phases
 from resume_checker import check_resume
 from unknown_length_checker import check_unknown_length, check_unknown_length_requests
@@ -391,6 +392,10 @@ def run(adb, serial, root, output, private_debug=False, budget_profile="referenc
         else:
             events, report["ledger_finalized"] = wait_for_ledger_completion(server.ledger, len(before))
         report["ledger"] = events
+        # Invite tree blobs are setup, not attachment traffic; keep them as separate evidence.
+        full_ledger = server.ledger.full_snapshot()
+        report["invite_setup_ledger"] = invite_setup_events(full_ledger)
+        report["invite_setup_requests"] = invite_setup_requests(full_ledger)
         report["http_acquisition_requests"] = sum(e["kind"] in ("get", "head") for e in events)
         report["http_get_requests"] = sum(e["kind"] == "get" for e in events)
         report["http_head_requests"] = sum(e["kind"] == "head" for e in events)

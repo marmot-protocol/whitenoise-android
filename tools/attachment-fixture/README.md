@@ -12,6 +12,15 @@ preserves all attempts. Use a new run root for an explicit reset. Blob hashes an
 authorization headers are never exported in the ledger. The private database and
 blob files must not be uploaded as CI artifacts.
 
+Creating a fixture group can upload and download the invite's group tree through the
+same blob server (mdk#4686 moved trees over 64 KiB there). The probes create and join
+every fixture group through `createJoinedFixtureGroup`, which brackets that setup with
+`/__invite-setup-start` and `/__invite-setup-end`. `invite_setup.py` leaves an upload
+that starts inside a window, and downloads of that blob in the same window, out of the
+ledger every checker reads and out of `/__ledger`. Every other request still counts, so
+a duplicate attachment upload or download still fails the exact checks. The main runner
+reports the left-out requests as `invite_setup_ledger` and `invite_setup_requests`.
+
 `Control` supports delayed headers, unknown-length bodies, paced chunks, an exact
 held prefix and explicit release without EOF. Strong ETag/Range/If-Range responses
 permit deterministic client resume tests; an incompatible validator causes a
