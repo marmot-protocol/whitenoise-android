@@ -68,7 +68,6 @@ import dev.ipf.whitenoise.android.ui.conversation.rememberConversationMotionEnab
 import dev.ipf.whitenoise.android.ui.settings.openOfflineSpeechToTextListing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.sync.withLock
 import java.io.File
 import kotlin.coroutines.coroutineContext
 
@@ -128,7 +127,10 @@ internal class AudioTranscriptionToggleState(
         epoch: ULong,
     ): String? {
         val key = voicePlaybackKey(messageIdHex, index, epoch)
-        return scope(provided).result(key)?.text.takeIf { requested(provided) }
+        return scope(provided)
+            .result(key)
+            ?.takeIf { it.phase == AudioTranscriptPhase.COMPLETE && requested(provided) }
+            ?.text
     }
 
     /** Offers the menu action once a recording is ready, using the same request as the side disc. */
@@ -188,12 +190,13 @@ internal fun ReceivedAudioTranscription(
     val slotKey = remember { Any() }
     val shown = toggle.requested(provided)
     val explicit = toggle.explicitlyRequested(provided)
-    val complete = scope.result(attachmentKey)
+    val cached = scope.result(attachmentKey)
+    val complete = cached?.takeIf { it.phase == AudioTranscriptPhase.COMPLETE }
     var pending by remember(scope, attachmentKey) { mutableStateOf<AudioTranscriptUi?>(null) }
     var attempt by remember(scope, attachmentKey) { mutableIntStateOf(0) }
     val tried = remember(scope, attachmentKey) { TriedAudioCopy() }
     var listingFailed by remember { mutableStateOf(false) }
-    val failedAutomatically = shown && !explicit && pending?.phase == AudioTranscriptPhase.FAILED
+    val failedAutomatically = shown && cached.isAutomaticFailure(explicit, pending)
     val ui = if (shown) complete ?: pending.takeUnless { failedAutomatically } else null
     val working = ui?.phase == AudioTranscriptPhase.WORKING
 
@@ -208,23 +211,28 @@ internal fun ReceivedAudioTranscription(
     val canRecognize = shown && complete == null && hasAudioSource && started
     val currentFile by rememberUpdatedState(file)
     val currentRematerialize by rememberUpdatedState(rematerializeForTranscription)
-    LaunchedEffect(file) { tried.retryWith(file, pending) { attempt++ } }
-    LaunchedEffect(scope, attachmentKey, canRecognize, explicit, attempt, reconciliationChange) {
+    // A previous effect must use the retry count it was launched for.
+    val requestedAttempt = attempt
+    LaunchedEffect(file) { tried.retryWith(file) { attempt++ } }
+    LaunchedEffect(scope, attachmentKey, canRecognize, explicit, requestedAttempt, reconciliationChange) {
         listingFailed = false
         val source = currentFile
-        tried.file = source
-        pending =
-            if (canRecognize) {
+        val previouslyFailed = scope.result(attachmentKey)?.phase == AudioTranscriptPhase.FAILED
+        if (canRecognize && tried.start(source, requestedAttempt, explicit, previouslyFailed)) {
+            val result =
                 runRecognizedTranscriptEffect(
                     file = source,
                     attachmentKey = attachmentKey,
                     scope = scope,
                     onPending = { pending = it },
-                    load = { loadAudioTranscript(context, source, scope, currentRematerialize) },
+                    rememberFailure = !explicit,
+                    load = { loadAudioTranscript(context, source, scope, explicit, currentRematerialize) },
                 )
-            } else {
-                null
-            }
+            tried.finish(requestedAttempt, result)
+            pending = result
+        } else {
+            pending = null
+        }
     }
 
     AudioTranscriptBody(
@@ -240,15 +248,40 @@ internal fun ReceivedAudioTranscription(
 
 /** The copy the latest recognition read. A failure may lie with it, so a different one earns one new attempt. */
 private class TriedAudioCopy {
-    var file: File? = null
+    private var file: File? = null
+    private var failedAttempt: Int = 0
+    private var failed = false
 
-    /** Calls [retry] when [next] is a different copy and the [latest] attempt failed. */
+    /** Records a copy only when the mounted row accepts an attempt. */
+    fun start(
+        source: File?,
+        attempt: Int,
+        explicit: Boolean,
+        previouslyFailed: Boolean,
+    ): Boolean {
+        if (previouslyFailed && !explicit && failedAttempt == attempt) return false
+        file = source
+        failed = false
+        return true
+    }
+
+    /** A cancellation or fenced result leaves the retry available for a restarted effect. */
+    fun finish(
+        attempt: Int,
+        result: AudioTranscriptUi?,
+    ) {
+        if (result?.phase == AudioTranscriptPhase.FAILED) {
+            failedAttempt = attempt
+            failed = true
+        }
+    }
+
+    /** Calls [retry] when [next] is a different copy and the last attempt failed. */
     fun retryWith(
         next: File?,
-        latest: AudioTranscriptUi?,
         retry: () -> Unit,
     ) {
-        if (next != null && next != file && latest?.phase == AudioTranscriptPhase.FAILED) retry()
+        if (next != null && next != file && failed) retry()
     }
 }
 
@@ -261,19 +294,22 @@ private suspend fun loadAudioTranscript(
     context: Context,
     file: File?,
     scope: VoiceTranscriptionScope,
+    explicit: Boolean,
     rematerializeForTranscription: (suspend () -> EphemeralMaterializationResult?)?,
 ): AudioTranscriptUi? =
     try {
-        withTranscriptionAudioLease(file, rematerializeForTranscription) { leased ->
-            if (leased == null) {
-                return@withTranscriptionAudioLease AudioTranscriptUi(
-                    AudioTranscriptPhase.FAILED,
-                    failure = AttachmentSpeechFailure.AUDIO_REJECTED,
-                )
-            }
-            scope.transcripts.gate.withLock {
-                if (!scope.active) return@withLock null
-                AudioTranscriptUi(AudioTranscriptPhase.COMPLETE, transcribeAttachment(context, leased))
+        scope.transcripts.prioritizeRecognition(explicit) {
+            withTranscriptionAudioLease(file, rematerializeForTranscription) { leased ->
+                if (leased == null) {
+                    return@withTranscriptionAudioLease AudioTranscriptUi(
+                        AudioTranscriptPhase.FAILED,
+                        failure = AttachmentSpeechFailure.AUDIO_REJECTED,
+                    )
+                }
+                scope.transcripts.withRecognition(explicit) {
+                    if (!scope.active) return@withRecognition null
+                    AudioTranscriptUi(AudioTranscriptPhase.COMPLETE, transcribeAttachment(context, leased))
+                }
             }
         }
     } catch (cancelled: CancellationException) {

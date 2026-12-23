@@ -1,5 +1,11 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -9,6 +15,62 @@ import org.junit.Test
 /** The in-memory transcript cache: automatic default, explicit overrides, account scoping and bounded size. */
 class ReceivedVoiceTranscriptsTest {
     private val complete = AudioTranscriptUi(AudioTranscriptPhase.COMPLETE, "On my way")
+
+    /** A manual request reserves priority during copy preparation while active recognition runs to completion. */
+    @Test
+    fun manualRequestPreparingACopyRunsBeforeWaitingAutomaticRecognition() =
+        runTest {
+            val transcripts = ReceivedVoiceTranscripts()
+            val finishActive = CompletableDeferred<Unit>()
+            val manualCopyReady = CompletableDeferred<Unit>()
+            val order = mutableListOf<String>()
+            val active =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    transcripts.withRecognition(manual = false) {
+                        order += "active"
+                        finishActive.await()
+                    }
+                }
+            val automatic =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    transcripts.withRecognition(manual = false) { order += "automatic" }
+                }
+            val manual =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    transcripts.prioritizeRecognition(manual = true) {
+                        manualCopyReady.await()
+                        transcripts.withRecognition(manual = true) { order += "manual" }
+                    }
+                }
+
+            finishActive.complete(Unit)
+            active.join()
+            assertEquals(listOf("active"), order)
+            manualCopyReady.complete(Unit)
+            joinAll(manual, automatic)
+            assertEquals(listOf("active", "manual", "automatic"), order)
+        }
+
+    /** Cancelling manual copy preparation releases the queue even if the request never reaches recognition. */
+    @Test
+    fun cancelingManualCopyPreparationReleasesWaitingAutomaticRecognition() =
+        runTest {
+            val transcripts = ReceivedVoiceTranscripts()
+            val manual =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    transcripts.prioritizeRecognition(manual = true) { CompletableDeferred<Unit>().await() }
+                }
+            val automaticStarted = CompletableDeferred<Unit>()
+            val automatic =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    transcripts.withRecognition(manual = false) { automaticStarted.complete(Unit) }
+                }
+            assertFalse(automaticStarted.isCompleted)
+
+            manual.cancelAndJoin()
+            automatic.join()
+            assertTrue(automaticStarted.isCompleted)
+        }
 
     @Test
     fun explicitChoiceOverridesAutomaticSetting() {
