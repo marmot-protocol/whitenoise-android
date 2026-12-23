@@ -45,6 +45,7 @@ import dev.ipf.whitenoise.android.state.conversationNotifyMode
 import dev.ipf.whitenoise.android.state.conversationVibrationPattern
 import dev.ipf.whitenoise.android.state.isRetired
 import dev.ipf.whitenoise.android.state.offersLocalAbandonment
+import dev.ipf.whitenoise.android.state.otherGroupMutationInFlight
 import dev.ipf.whitenoise.android.state.profileAddableGroupsState
 import dev.ipf.whitenoise.android.state.startProfileGroupInvites
 import dev.ipf.whitenoise.android.ui.chats.newchat.DangerActionRow
@@ -297,9 +298,8 @@ internal fun GroupDetailsScreen(
             }
         }
         LaunchedEffect(autoOpenAddMember, canAdministerMembers) {
-            if (autoOpenAddMember && canAdministerMembers) {
-                // While an earlier change is still committing the picker can't be used, so land on details instead.
-                addMemberAutoOpened = !controller.mutationInFlight
+            if (autoOpenAddMember && canAdministerMembers && !membersExpanded) {
+                addMemberAutoOpened = !controller.otherGroupMutationInFlight
                 showAddMember = addMemberAutoOpened
                 onAutoOpenAddMemberConsumed()
             }
@@ -479,30 +479,17 @@ internal fun GroupDetailsScreen(
             onSuccess: () -> Unit = {},
             onAccepted: () -> Unit = {},
         ) {
-            // Launched on a process-lifetime scope so the MLS commit + Nostr
-            // publish complete even if the user dismisses this sheet mid-flight.
-            // The refreshMembers() + appState.present(toast) inside each
-            // ConversationController.* method then always run, regardless of
-            // whether this composable is still on screen.
-            val canRun =
-                activeMutation == null &&
-                    !controller.mutationInFlight &&
-                    controller.isCurrentGroupMutationOwner(appState, reviewRuntime)
-            if (!canRun) return
-            activeMutation = ActiveGroupMutation(action, target)
-            controller.clearLastMutationError()
+            val requested = ActiveGroupMutation(action, target)
+            if (!controller.admitGroupDetailsMutation(appState, reviewRuntime, activeMutationState, requested)) return
             onAccepted()
-            appState.launchMutation {
-                try {
-                    val succeeded = mutation()
+            appState.launchGroupDetailsMutation(
+                mutation,
+                onSettled = { succeeded ->
                     abandonment.recordMutation(leave = action == GroupMutationAction.Leave, succeeded = succeeded)
                     if (succeeded) onSuccess()
-                } finally {
-                    // onSuccess() may have already dismissed this sheet; clearing
-                    // detached Compose state is harmless in that case.
-                    activeMutation = null
-                }
-            }
+                },
+                onDone = { if (!action.queuesRosterChange) activeMutation = null },
+            )
         }
 
         // Route the Leave action (#416) to the right confirm dialog based on the
@@ -615,6 +602,11 @@ internal fun GroupDetailsScreen(
                         addReviewOpen = addReviewOpen,
                         addSelection = addSelection,
                         addAdminSelection = addAdminSelection,
+                        openMembers = { fromChat ->
+                            membersListState.requestScrollToItem(0)
+                            membersAutoOpened = fromChat
+                            membersExpanded = true
+                        },
                     ),
                 review =
                     GroupDetailsReviewInputs(

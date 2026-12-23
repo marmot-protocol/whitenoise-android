@@ -79,6 +79,8 @@ internal fun LocalNotificationContent.reactorImage(senderAvatar: Bitmap?): Notif
  * such as a Marmot encrypted group image. [senderLoader] fetches the sender's picture with the late refresh's longer
  * bound, so a cold download still arrives. A slot with a loader never falls back to its raw URL, so a loader that
  * stops because the app lock appeared is not followed by a fetch behind the lock, and a failed fetch is not retried.
+ * [storedSenderLoader] reads MDK's stored copy of the sender's picture and is tried before every other sender source,
+ * also over a [senderBitmap] drawn from the published address, so both slots end on the chat's picture (#6081).
  * [identityContact] is the peer whose private picture the chat row shows, read with the stored picture, so a rewrite
  * records them and the final write applies their current choice. No private pixels travel in these sources.
  */
@@ -97,6 +99,7 @@ internal data class NotificationIdentityPictureSources(
         dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique,
     val senderLoader: (suspend () -> Bitmap?)? = null,
     val identityContact: String? = null,
+    val storedSenderLoader: (suspend () -> Bitmap?)? = null,
 ) {
     /**
      * True when a source can supply a missing picture or replace the current conversation picture with its stored
@@ -105,12 +108,17 @@ internal data class NotificationIdentityPictureSources(
     val mayUpdatePictures: Boolean
         get() =
             storedConversationLoader != null ||
+                storedSenderLoader != null ||
                 (conversationBitmap == null && (!conversationUrl.isNullOrBlank() || conversationLoader != null)) ||
                 (senderBitmap == null && (!senderUrl.isNullOrBlank() || senderLoader != null))
 
     /** True when a loader, not the raw URL, supplies the conversation picture. */
     val hasConversationLoader: Boolean
         get() = storedConversationLoader != null || conversationLoader != null
+
+    /** True when a loader, not the raw URL, supplies the sender picture. */
+    val hasSenderLoader: Boolean
+        get() = storedSenderLoader != null || senderLoader != null
 
     /** True when a late refresh may change the pictures or record a contact. */
     val mayRefresh: Boolean

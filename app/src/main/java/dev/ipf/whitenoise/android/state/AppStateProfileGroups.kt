@@ -4,6 +4,13 @@ import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 
+/** Clears transient actions before either the active account or the native runtime can change. */
+internal fun WhiteNoiseAppState.clearTransientProfileAndRosterActions() {
+    profileSave.clear()
+    profileGroupInvites.clear()
+    groupRosterChanges.clear()
+}
+
 internal val WhiteNoiseAppState.profileGroupPickerRevision: Long
     get() = chatsController?.memberSnapshotsRevision ?: 0L
 

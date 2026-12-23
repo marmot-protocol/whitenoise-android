@@ -22,7 +22,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageAvailability
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.hiddenMessageIdsInGroup
+import dev.ipf.whitenoise.android.state.hiddenMessageIdsInGroupOrNull
 import dev.ipf.whitenoise.android.state.isLoadingPage
 import dev.ipf.whitenoise.android.state.loadMessageAvailability
 import dev.ipf.whitenoise.android.state.loadSearchResultMessageAvailable
@@ -239,10 +239,11 @@ internal class ConversationMessageNavigator(
                 SearchResultLandingSteps(
                     isCurrent = ::ownsScrollIntent,
                     ownsNavigation = request::isCurrent,
+                    // An unreadable "Delete for me" list cannot clear the target, so it lands as hidden (#5909).
                     hidden = {
                         appState
-                            .hiddenMessageIdsInGroup(conversationAccountRef, controller.group.groupIdHex)
-                            .any { canonicalMessageId(it) == target }
+                            .hiddenMessageIdsInGroupOrNull(conversationAccountRef, controller.group.groupIdHex)
+                            ?.any { canonicalMessageId(it) == target } != false
                     },
                     loadWindow = {
                         controller.automaticPaging.whileExplicitNavigationRuns {

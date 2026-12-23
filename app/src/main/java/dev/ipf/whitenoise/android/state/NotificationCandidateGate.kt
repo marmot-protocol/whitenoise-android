@@ -48,11 +48,11 @@ internal interface NotificationCandidateGateHost {
         messageIdHex: String,
     ): Boolean
 
-    /** The message ids this device hid in the conversation, a blocking read. */
+    /** The message ids this device hid in the conversation, a blocking read, or null when they cannot be read. */
     fun hiddenMessageIds(
         accountRef: String,
         groupIdHex: String,
-    ): Collection<String>
+    ): Collection<String>?
 
     /** MDK's chat-list row for the conversation, or null when it has none. */
     suspend fun chatListRow(
@@ -179,7 +179,11 @@ internal class NotificationCandidateGate(
         messageIdHex: String,
         readScope: NotificationUpdateReadScope? = null,
     ): NotificationCandidateState {
-        val hidden = withContext(Dispatchers.IO) { host.hiddenMessageIds(update.accountRef, update.groupIdHex) }
+        val hidden =
+            withContext(Dispatchers.IO) { host.hiddenMessageIds(update.accountRef, update.groupIdHex) }
+                // An unreadable "Delete for me" list cannot clear the candidate. It fails this attempt, so the bounded
+                // retry reads it again, and a list still unreadable withholds the first post as Unknown (#5909).
+                ?: throw HiddenMessageStoreUnavailableException()
         if (hidden.any { it.equals(messageIdHex, ignoreCase = true) }) return NotificationCandidateState.Removed
         val row = host.chatListRow(update.accountRef, update.groupIdHex)
         if (unacceptedInvite(update.accountRef, update.groupIdHex, row)) {
@@ -269,7 +273,7 @@ internal fun WhiteNoiseAppState.newNotificationCandidateGate() =
             override fun hiddenMessageIds(
                 accountRef: String,
                 groupIdHex: String,
-            ) = hiddenMessageIdsInGroup(accountRef, groupIdHex)
+            ) = hiddenMessageIdsInGroupOrNull(accountRef, groupIdHex)
 
             override suspend fun chatListRow(
                 accountRef: String,

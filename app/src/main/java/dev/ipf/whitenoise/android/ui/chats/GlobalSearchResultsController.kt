@@ -27,9 +27,12 @@ internal fun interface GlobalSearchTimelineReader {
     suspend fun page(query: TimelineMessageQueryFfi): TimelinePageFfi
 }
 
-/** What the controller needs beyond its reader: local hides, the owner check, the clock and the I/O dispatcher. */
+/**
+ * What the controller needs beyond its reader: local hides, the owner check, the clock and the I/O dispatcher.
+ * [hiddenMessageIds] answers null for a chat whose hide list cannot be read, and that chat then shows no results.
+ */
 internal class GlobalSearchResultsEnvironment(
-    val hiddenMessageIds: (groupIdHex: String) -> Set<String> = { emptySet() },
+    val hiddenMessageIds: (groupIdHex: String) -> Set<String>? = { emptySet() },
     val isCurrent: () -> Boolean = { true },
     val nowMillis: () -> Long = System::currentTimeMillis,
     val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,

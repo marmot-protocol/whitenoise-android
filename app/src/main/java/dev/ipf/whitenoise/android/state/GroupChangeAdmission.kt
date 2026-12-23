@@ -155,6 +155,7 @@ internal suspend fun <T> WhiteNoiseAppState.runGroupChange(
     affectedMemberIds: List<String> = emptyList(),
     initialAdminIds: Set<String> = emptySet(),
     retentionSeconds: ULong? = null,
+    recheckBeforeAcknowledgement: suspend () -> Boolean = { true },
     change: suspend () -> T,
 ): T {
     val generation = runtimeGeneration
@@ -191,7 +192,8 @@ internal suspend fun <T> WhiteNoiseAppState.runGroupChange(
                 }
             },
             acknowledge = { cautions ->
-                acknowledgeGroupChange(cautions, runtime, wanted, accountRef, groupIdHex)
+                recheckBeforeAcknowledgement() &&
+                    acknowledgeGroupChange(cautions, runtime, wanted, accountRef, groupIdHex)
             },
             // MDK checks catching up first, so an owed commit's refusal hides behind it until the retry. A read that
             // fails counts as owed: asking once too often costs a question, asking too rarely leaves consent behind.

@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.group
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -11,7 +12,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -30,10 +34,14 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupInviteDeliveries
 import dev.ipf.whitenoise.android.state.InviteDeliveryNote
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.canCancelPendingInvite
 import dev.ipf.whitenoise.android.state.inviteDeliveryNote
+import dev.ipf.whitenoise.android.state.pendingInviteLabel
 import dev.ipf.whitenoise.android.state.queuedInviteesWithoutRow
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.toRecord
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -167,15 +175,17 @@ internal fun groupPendingInvites(
 }
 
 /**
- * The pending row for [invite]. An invitation in flight here copies its key on tap. A Waiting invitee's row is passive
- * and shows only its state on the wrapping status line, never their key.
+ * An unsent local invite offers Remove and Copy. An invite already handed to native still copies the key on tap.
+ * A remote Waiting row is passive and shows only its wrapping status.
  */
 @Composable
 @Suppress("FunctionNaming")
 internal fun GroupPendingInviteRow(
     appState: WhiteNoiseAppState,
     invite: GroupPendingInvite,
+    controller: ConversationController,
     onCopy: (String) -> Unit,
+    onCancel: (String) -> Unit,
 ) {
     if (invite.queued) {
         PendingGroupInviteRow(
@@ -188,14 +198,44 @@ internal fun GroupPendingInviteRow(
         )
         return
     }
-    val inviteNpub = appState.npubForDisplay(invite.memberRef)
-    PendingGroupInviteRow(
-        title = appState.displayName(invite.memberRef),
-        subtitle = stringResource(R.string.invite_pending, IdentityFormatter.short(inviteNpub)),
-        avatarSeed = invite.memberRef,
-        avatarUrl = appState.contactAvatarSource(invite.memberRef),
-        onClick = if (inviteNpub.isBlank()) null else ({ onCopy(inviteNpub) }),
-    )
+    val label = controller.pendingInviteLabel(invite.memberRef)
+    val inviteNpub = label?.npub?.takeIf(String::isNotBlank) ?: appState.npubForDisplay(invite.memberRef)
+    val name = label?.displayName?.takeIf(String::isNotBlank) ?: appState.displayName(invite.memberRef)
+    val canCancel = controller.canCancelPendingInvite(invite.memberRef)
+    var menuOpen by remember(invite.memberRef, canCancel) { mutableStateOf(false) }
+    Box {
+        PendingGroupInviteRow(
+            title = name,
+            subtitle = stringResource(R.string.invite_pending, IdentityFormatter.short(inviteNpub)),
+            avatarSeed = invite.memberRef,
+            avatarUrl = appState.contactAvatarSource(invite.memberRef),
+            onClick =
+                when {
+                    canCancel -> ({ menuOpen = true })
+                    inviteNpub.isNotBlank() -> ({ onCopy(inviteNpub) })
+                    else -> null
+                },
+        )
+        if (canCancel) {
+            WhiteNoiseDropdownMenu(
+                expanded = menuOpen,
+                onDismissRequest = { menuOpen = false },
+                items =
+                    buildList {
+                        if (inviteNpub.isNotBlank()) {
+                            add(WhiteNoiseMenuItem(stringResource(R.string.copy_public_key), { onCopy(inviteNpub) }))
+                        }
+                        add(
+                            WhiteNoiseMenuItem(
+                                stringResource(R.string.remove),
+                                { onCancel(invite.memberRef) },
+                                destructive = true,
+                            ),
+                        )
+                    },
+            )
+        }
+    }
 }
 
 /**

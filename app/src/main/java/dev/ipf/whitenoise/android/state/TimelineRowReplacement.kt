@@ -30,7 +30,8 @@ internal fun ConversationController.tryPublishWindowRowReplacements(
         base
             ?.takeIf { candidate ->
                 val cleanPublication = timeline === candidate && hasReplaceablePublishedMembership()
-                cleanPublication && appState.hiddenMessageIdsInGroup(conversationAccountRef, group.groupIdHex).isEmpty()
+                cleanPublication &&
+                    appState.hiddenMessageIdsInGroupOrNull(conversationAccountRef, group.groupIdHex)?.isEmpty() == true
             }?.let { replaceWindowRows(it, updatedRowIds) }
             ?: return false
 

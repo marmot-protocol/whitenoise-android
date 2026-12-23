@@ -7,7 +7,7 @@ import dev.ipf.whitenoise.android.core.ConversationSearchMatch
 import dev.ipf.whitenoise.android.core.MessageSearch
 import dev.ipf.whitenoise.android.core.MessageSearchConstraints
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.hiddenMessageIdsInGroup
+import dev.ipf.whitenoise.android.state.hiddenMessageIdsInGroupOrNull
 import dev.ipf.whitenoise.android.state.isRetentionExpiredForSearch
 import dev.ipf.whitenoise.android.state.messageSearchNativeGate
 import dev.ipf.whitenoise.android.state.searchableTimelineRecord
@@ -84,7 +84,7 @@ internal suspend fun searchConversationHistoryMatches(
             scanHistoryForNeedle(
                 GlobalSearchResultsQuery(needle, groups = setOf(groupIdHex), constraints = constraints),
                 reader = { readPage(accountRef, it) },
-                hiddenIds = { appState.hiddenMessageIdsInGroup(accountRef, it) },
+                hiddenIds = { appState.hiddenMessageIdsInGroupOrNull(accountRef, it) },
             )
     }
 }
@@ -103,17 +103,25 @@ internal data class HistoryScanPage(
 
 internal typealias HistoryPageFetcher = suspend (before: ULong?, beforeMessageId: String?) -> HistoryScanPage?
 
-/** Pages backward through one account's stored history for [needle]. */
+/**
+ * Pages backward through one account's stored history for [needle]. A chat whose [hiddenIds] answer is null, because
+ * its "Delete for me" list cannot be read, fails the scan like an unreadable page, and other chats' rows are dropped.
+ */
 private suspend fun scanHistoryForNeedle(
     query: GlobalSearchResultsQuery,
     reader: GlobalSearchTimelineReader,
-    hiddenIds: (String) -> Set<String>,
+    hiddenIds: (String) -> Set<String>?,
 ): List<ConversationSearchMatch>? =
     withContext(Dispatchers.Default) {
         val group = query.groups.orEmpty().single()
         val ciNeedle = MessageSearch.normalize(query.needle)
-        val hiddenByGroup = HashMap<String, Set<String>>()
-        val routeHides = hiddenByGroup.getOrPut(group) { hiddenIds(group) }
+        val hiddenByGroup = HashMap<String, Set<String>?>()
+        val routeHides = hiddenIds(group).also { hiddenByGroup[group] = it } ?: return@withContext null
+
+        fun hidesFor(groupIdHex: String): Set<String>? {
+            if (groupIdHex !in hiddenByGroup) hiddenByGroup[groupIdHex] = hiddenIds(groupIdHex)?.let(routeHides::plus)
+            return hiddenByGroup[groupIdHex]
+        }
         val readPage = searchTimelinePages(reader, query)
         paginateHistoryMatches { cursorBefore, cursorMessageId ->
             val cursor = cursorBefore?.let { GlobalSearchCursor(it, requireNotNull(cursorMessageId), group) }
@@ -130,9 +138,9 @@ private suspend fun scanHistoryForNeedle(
             val matches =
                 page.rows
                     .filter {
-                        val hidden = hiddenByGroup.getOrPut(it.groupIdHex) { routeHides + hiddenIds(it.groupIdHex) }
+                        val hidden = hidesFor(it.groupIdHex)
                         !isRetentionExpiredForSearch(it, nowMillis) &&
-                            hidden.none { id -> id.equals(it.messageIdHex, ignoreCase = true) } &&
+                            hidden?.none { id -> id.equals(it.messageIdHex, ignoreCase = true) } == true &&
                             ChatListMessageSearch.isEligibleMatch(
                                 searchableTimelineRecord(it),
                                 ciNeedle,

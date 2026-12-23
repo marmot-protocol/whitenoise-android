@@ -15,6 +15,72 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** Pins each confirmation to its own account request, so a failed switch cannot retire this controller. */
+internal fun ConversationController.currentRosterChangeOwner(): GroupRosterQueueOwner? {
+    val account = conversationAccountRef ?: return null
+    val generation = appState.accountSwitchHandoff.captureForAccount(account) ?: return null
+    return GroupRosterQueueOwner(account, group.groupIdHex, conversationRuntimeGeneration, generation)
+        .takeIf(this::ownsRosterChange)
+}
+
+/** A queued intent may execute only for the activation that admitted it. */
+internal fun ConversationController.ownsRosterChange(owner: GroupRosterQueueOwner): Boolean =
+    conversationAccountRef == owner.accountRef &&
+        group.groupIdHex == owner.groupIdHex &&
+        appState.activeAccountRef == owner.accountRef &&
+        appState.runtimeGeneration == owner.runtimeGeneration &&
+        owner.runtimeGeneration == conversationRuntimeGeneration &&
+        appState.marmotOrNull() === conversationMarmot &&
+        appState.accountSwitchHandoff.isCurrent(owner.activationGeneration) &&
+        !appState.signOutInProgress &&
+        !appState.wipeInProgress
+
+/** Pending overlays for the currently owned account, runtime and group. */
+internal val ConversationController.queuedRosterChanges: List<OptimisticGroupRosterMutation>
+    get() = currentRosterChangeOwner()?.let(appState.groupRosterChanges::pending).orEmpty()
+
+/** Presentation captured at review time for a pending recipient. */
+internal fun ConversationController.pendingInviteLabel(memberIdHex: String): SubmittedMemberLabel? =
+    queuedRosterChanges
+        .filterIsInstance<OptimisticGroupRosterMutation.Invite>()
+        .firstNotNullOfOrNull { invite -> invite.memberLabels[memberIdHex.lowercase()] }
+
+/** An authorized admin may cancel only their own invitation before native handoff. */
+internal fun ConversationController.canCancelPendingInvite(memberIdHex: String): Boolean =
+    canAdministerMembersFromAuthoritativeRoster() &&
+        currentRosterChangeOwner()?.let { appState.groupRosterChanges.canCancelPendingInvite(it, memberIdHex) } == true
+
+/** Drops the exact unsent recipient from this group's queue. */
+internal fun ConversationController.cancelPendingInvite(memberIdHex: String): Boolean =
+    canAdministerMembersFromAuthoritativeRoster() &&
+        currentRosterChangeOwner()?.let { appState.groupRosterChanges.cancelPendingInvite(it, memberIdHex) } == true
+
+/** Pending roster work and other group commands keep separate admission slots. */
+internal val ConversationController.rosterMutationInFlight: Boolean get() = queuedRosterChanges.isNotEmpty()
+internal val ConversationController.otherGroupMutationInFlight: Boolean get() = mutationPresentation.inFlight
+internal val ConversationController.invitationInFlight: Boolean
+    get() = queuedRosterChanges.any { it is OptimisticGroupRosterMutation.Invite }
+
+/** Removals and role changes are exclusive for a member already in the roster. */
+internal fun OptimisticGroupRosterMutation.ownsMember(target: String): Boolean =
+    when (this) {
+        is OptimisticGroupRosterMutation.Remove -> memberIdHex.equals(target, ignoreCase = true)
+        is OptimisticGroupRosterMutation.SetAdmin -> memberIdHex.equals(target, ignoreCase = true)
+        is OptimisticGroupRosterMutation.Invite -> false
+    }
+
+/** An independent roster target stays available while a different roster change is pending. */
+internal fun ConversationController.isRosterTargetBusy(memberIdHex: String): Boolean {
+    if (otherGroupMutationInFlight) return true
+    return isMemberMutationPending(memberIdHex)
+}
+
+/** True if this account and group already accepted any of the selected recipients. */
+internal fun ConversationController.inviteAlreadyAdmitted(refs: List<String>): Boolean =
+    queuedRosterChanges.filterIsInstance<OptimisticGroupRosterMutation.Invite>().any { invite ->
+        invite.memberRefs.any { pending -> refs.any { it.equals(pending, ignoreCase = true) } }
+    }
+
 /** Starts a roster read only while this controller still owns its account presentation. */
 private fun ConversationController.beginMemberRosterRefresh(): Long? =
     synchronized(liveSubscriptionLock) {

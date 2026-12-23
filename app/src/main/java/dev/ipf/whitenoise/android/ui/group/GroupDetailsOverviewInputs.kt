@@ -126,6 +126,7 @@ internal data class GroupDetailsAddMemberInputs(
     val addReviewOpen: MutableState<Boolean>,
     val addSelection: SnapshotStateList<RecipientSearch.Candidate>,
     val addAdminSelection: SnapshotStateList<String>,
+    val openMembers: (fromChat: Boolean) -> Unit,
 )
 
 /** What the transfer-admin picker, the pending confirmation and the abandonment review read. */

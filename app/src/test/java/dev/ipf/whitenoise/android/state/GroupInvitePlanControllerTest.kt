@@ -19,6 +19,7 @@ import dev.ipf.marmotkit.GroupManagementStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.InviteMembersResultFfi
 import dev.ipf.marmotkit.InviteMembersWithPlanResultFfi
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MemberResolutionOutcomeFfi
 import dev.ipf.marmotkit.MemberResolutionStatusFfi
 import dev.ipf.marmotkit.OversizedArtifactFfi
@@ -54,6 +55,167 @@ class GroupInvitePlanControllerTest {
             controller.onCleared()
         }
     }
+
+    /** Cancels a single target while the lock is held and checks the native command retains the other target. */
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun cancelDuringCommitLockWaitKeepsOnlyTheOtherReviewedRecipient() =
+        runTest {
+            val attempted = CompletableDeferred<Pair<List<String>, List<String>>>()
+            val finishNative = CompletableDeferred<Unit>()
+            GroupInvitePlanTestFixture(
+                beforeInvite = { members, admins, _ ->
+                    attempted.complete(members to admins)
+                    finishNative.await()
+                },
+            ).exercise { fixture ->
+                val releaseLock = CompletableDeferred<Unit>()
+                val lockHeld = CompletableDeferred<Unit>()
+                val holder =
+                    launch {
+                        fixture.state.withGroupCommitLock(ACCOUNT, ConversationTimelineTestIds.GROUP_ID) {
+                            lockHeld.complete(Unit)
+                            releaseLock.await()
+                        }
+                    }
+                try {
+                    lockHeld.await()
+                    assertTrue(fixture.controller.refreshManagementState())
+                    val submission =
+                        async {
+                            fixture.controller.inviteMembers(listOf(PEER, OTHER), addAsAdmin = true, onAdmitted = {})
+                        }
+                    runCurrent()
+                    assertEquals(listOf(PEER, OTHER), fixture.controller.pendingInviteMemberRefs)
+                    assertFalse(attempted.isCompleted)
+                    assertTrue(fixture.controller.cancelPendingInvite(PEER))
+                    assertEquals(listOf(OTHER), fixture.controller.pendingInviteMemberRefs)
+                    releaseLock.complete(Unit)
+                    assertEquals(listOf(OTHER) to listOf(OTHER), attempted.await())
+                    assertFalse(fixture.controller.cancelPendingInvite(OTHER))
+                    finishNative.complete(Unit)
+                    assertTrue(submission.await())
+                    assertEquals(listOf(SELF, OTHER), fixture.controller.members.map { it.memberIdHex })
+                } finally {
+                    releaseLock.complete(Unit)
+                    finishNative.complete(Unit)
+                    holder.join()
+                }
+            }
+        }
+
+    /** Rejects a retired account activation while preserving controller reuse after a failed switch. */
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun aFailedAccountSwitchRetiresTheOldIntentButAllowsANewOneOnTheSameController() =
+        runTest {
+            val attempts = mutableListOf<List<String>>()
+            GroupInvitePlanTestFixture(beforeInvite = { members, _, _ -> attempts.add(members) }).exercise { fixture ->
+                assertTrue(fixture.controller.refreshManagementState())
+                val releaseLock = CompletableDeferred<Unit>()
+                val lockHeld = CompletableDeferred<Unit>()
+                launch {
+                    fixture.state.withGroupCommitLock(ACCOUNT, ConversationTimelineTestIds.GROUP_ID) {
+                        lockHeld.complete(Unit)
+                        releaseLock.await()
+                    }
+                }
+                try {
+                    lockHeld.await()
+                    val stale = async { fixture.controller.inviteMembers(listOf(PEER), onAdmitted = {}) }
+                    runCurrent()
+                    assertEquals(listOf(PEER), fixture.controller.pendingInviteMemberRefs)
+                    val failedSwitch = fixture.state.accountSwitchHandoff.beginRequest("bob")
+                    fixture.state.accountSwitchHandoff.finishRequest(failedSwitch)
+                    assertEquals(ACCOUNT, fixture.state.activeAccountRef)
+                    assertTrue(fixture.controller.pendingInviteMemberRefs.isEmpty())
+                    val current = async { fixture.controller.inviteMembers(listOf(OTHER), onAdmitted = {}) }
+                    runCurrent()
+                    assertEquals(listOf(OTHER), fixture.controller.pendingInviteMemberRefs)
+                    releaseLock.complete(Unit)
+                    assertFalse(stale.await())
+                    assertTrue(current.await())
+                    assertEquals(listOf(listOf(OTHER)), attempts)
+                } finally {
+                    releaseLock.complete(Unit)
+                }
+            }
+        }
+
+    /** Keeps eligible recipients and their reviewed roles after fresh membership already covers one peer. */
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun refreshedRosterSkipsExistingRecipientAndStillHandsOffTheRestWithTheirReviewedRole() =
+        runTest {
+            val first = "ee".repeat(32)
+            val firstEntered = CompletableDeferred<Unit>()
+            val releaseFirst = CompletableDeferred<Unit>()
+            val attempts = mutableListOf<Pair<List<String>, List<String>>>()
+            GroupInvitePlanTestFixture(
+                beforeInvite = { members, admins, _ ->
+                    attempts.add(members to admins)
+                    if (members == listOf(first)) {
+                        firstEntered.complete(Unit)
+                        releaseFirst.await()
+                    }
+                },
+            ).exercise { fixture ->
+                assertTrue(fixture.controller.refreshManagementState())
+                val earlier = async { fixture.controller.inviteMembers(listOf(first)) }
+                try {
+                    firstEntered.await()
+                    val later =
+                        async {
+                            fixture.controller.inviteMembers(listOf(PEER, OTHER), addAsAdmin = true, onAdmitted = {})
+                        }
+                    runCurrent()
+                    assertEquals(listOf(first, PEER, OTHER), fixture.controller.pendingInviteMemberRefs)
+                    fixture.publishRoster(listOf(SELF, PEER), listOf(SELF))
+                    releaseFirst.complete(Unit)
+                    assertTrue(earlier.await())
+                    assertTrue(later.await())
+                    assertEquals(listOf(listOf(first) to emptyList(), listOf(OTHER) to listOf(OTHER)), attempts)
+                    assertEquals(listOf(SELF, PEER, first, OTHER), fixture.controller.members.map { it.memberIdHex })
+                    assertEquals(listOf(SELF, OTHER), fixture.controller.group.admins)
+                } finally {
+                    releaseFirst.complete(Unit)
+                }
+            }
+        }
+
+    /** Verifies a changed roster leaves the consent unapplied and reports a stale action to the original owner. */
+    @Test
+    fun aLateRosterRefusalExplainsTheFailureAndCannotSpendConsentOnASubset() =
+        runTest {
+            var beforeRetry: suspend (GroupPlanInviteAdmission) -> Unit = {}
+            var attempts = 0
+            GroupInvitePlanTestFixture(
+                beforeInvite = { members, admins, admission ->
+                    attempts++
+                    assertEquals(listOf(PEER, OTHER), members)
+                    assertEquals(listOf(OTHER), admins)
+                    beforeRetry(admission)
+                },
+            ).exercise { fixture ->
+                assertTrue(fixture.controller.refreshManagementState())
+                beforeRetry = { throw GroupChangeDeclinedException(MarmotKitException.GroupCatchingUp("fixture")) }
+                assertFalse(fixture.controller.inviteMembers(listOf(PEER, OTHER), initialAdminRefs = listOf(OTHER)))
+                assertNull(fixture.controller.lastMutationError)
+                beforeRetry = { admission ->
+                    fixture.publishRoster(listOf(SELF, PEER), listOf(SELF))
+                    admission.recheckBeforeAcknowledgement()
+                    error("Changed targets reached acknowledgement")
+                }
+                assertFalse(fixture.controller.inviteMembers(listOf(PEER, OTHER), initialAdminRefs = listOf(OTHER)))
+                assertEquals(2, attempts)
+                assertEquals(
+                    AppText.Resource(R.string.toast_group_roster_changed),
+                    fixture.controller.lastMutationError?.message,
+                )
+                assertEquals(listOf(SELF, PEER), fixture.controller.members.map { it.memberIdHex })
+                assertTrue(fixture.controller.pendingInviteMemberRefs.isEmpty())
+            }
+        }
 
     /** A mixed-limit plan surfaces execution failures omitted from memberOutcomes while applying confirmed roles. */
     @Test
@@ -488,6 +650,7 @@ internal class GroupInvitePlanTestFixture(
     private val selectedOverride: ((List<String>) -> List<String>)? = null,
     private val outcomesOverride: ((List<String>) -> List<MemberResolutionOutcomeFfi>)? = null,
     private val onInviteAttempt: () -> Unit = {},
+    private val beforeInvite: suspend (List<String>, List<String>, GroupPlanInviteAdmission) -> Unit = { _, _, _ -> },
     private val plansReader: suspend () -> List<AppInvitePlanFfi> = { emptyList() },
     private val failSecondSnapshotRead: Boolean = false,
     private val onSnapshotRead: suspend () -> Unit = {},
@@ -546,13 +709,14 @@ internal class GroupInvitePlanTestFixture(
                 if (failSecondSnapshotRead && snapshotReads >= 2) error("local snapshot read failed")
                 current
             },
-            initialAdminInviteWriter = { _, _, members, admins ->
+            initialAdminInviteWriter = { _, _, members, admins, admission ->
                 onInviteAttempt()
+                beforeInvite(members, admins, admission)
                 val selected = selectedOverride?.invoke(members) ?: members
                 current =
                     GroupInvitePlanControllerTest.snapshot(
-                        listOf(GroupInvitePlanControllerTest.SELF) + selected,
-                        listOf(GroupInvitePlanControllerTest.SELF) + admins.filter(selected::contains),
+                        (current.details.members.map { it.memberIdHex } + selected).distinct(),
+                        (current.details.group.admins + admins.filter(selected::contains)).distinct(),
                     )
                 if (loseReply) error("native response lost after commit")
                 nativeInviteResult(members, selected)

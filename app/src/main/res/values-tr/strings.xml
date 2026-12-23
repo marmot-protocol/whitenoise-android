@@ -943,6 +943,8 @@
     <string name="toast_member_removed">Üye kaldırıldı</string>
     <string name="toast_couldnt_remove_member">Üye çıkarılamadı. Lütfen tekrar deneyin.</string>
     <string name="toast_group_roster_changed">Grup üyeliği değişti. Grubu gözden geçirip tekrar deneyin.</string>
+    <string name="toast_group_member_changes_busy">Bir üye değişikliğinin tamamlanmasını bekleyin.</string>
+    <string name="toast_group_member_change_unconfirmed">Değişiklik doğrulanmadı. Yeniden denemeden önce üye listesini yenileyin.</string>
     <string name="toast_keep_one_admin">Bir yöneticiyi tut</string>
     <string name="toast_promote_before_removing_admin">Bu yöneticiyi kaldırmadan önce başka bir üyenin tanıtımını yapın.</string>
     <string name="toast_admin_added">Yönetici eklendi</string>
