@@ -5,6 +5,7 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupMlsStateFfi
 import dev.ipf.marmotkit.GroupConversationSnapshotFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
+import dev.ipf.marmotkit.GroupEncryptionStatusFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupManagementStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
@@ -579,6 +580,7 @@ class AtomicAdminInviteTest {
         const val NPUB_A = "npub1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1111"
         const val NPUB_B = "npub1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb2222"
 
+        /** A group snapshot whose member [ids] include the given [admins]. */
         fun snapshot(
             ids: List<String>,
             admins: List<String>,
@@ -610,6 +612,7 @@ class AtomicAdminInviteTest {
                         false,
                         disbandingBlockers = emptyList(),
                         disbandRequest = null,
+                        encryptionStatus = GroupEncryptionStatusFfi.UNAVAILABLE,
                     ),
                 )
             val management =

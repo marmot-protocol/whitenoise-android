@@ -8,4 +8,4 @@ Done in the staged-attachment preview removes exactly the entries unchecked when
 
 ## Owning primitive or boundary
 
-`ApplyPreviewExclusions` in `ui/conversation/media/MediaPreview.kt`, `removeStagedDocumentAt` in `ui/conversation/ConversationMediaDraft.kt`, and the preview and composer-shelf document removal callbacks that call it
+`ApplyPreviewExclusions` in `ui/conversation/media/MediaPreview.kt`, `removeStagedDocumentAt` in `ui/conversation/ConversationMediaDraft.kt`, and the preview (`ConversationMediaDraftHost.kt`) and composer-shelf document removal callbacks that call it

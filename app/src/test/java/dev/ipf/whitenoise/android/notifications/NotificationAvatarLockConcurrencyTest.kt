@@ -11,6 +11,7 @@ import dev.ipf.marmotkit.AppGroupMlsStateFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
+import dev.ipf.marmotkit.GroupEncryptionStatusFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.NotificationTriggerFfi
@@ -416,6 +417,7 @@ class NotificationAvatarLockConcurrencyTest {
                         disbanding = false,
                         disbandingBlockers = emptyList(),
                         disbandRequest = null,
+                        encryptionStatus = GroupEncryptionStatusFfi.UNAVAILABLE,
                     ),
             )
         val proxy =

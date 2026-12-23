@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.EmojiSetFfi
 import dev.ipf.marmotkit.EmojiSetSyncResultFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
+import dev.ipf.marmotkit.GroupEncryptionStatusFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.InstalledCustomEmojiAssetFfi
 import dev.ipf.marmotkit.InstalledCustomEmojiFfi
@@ -285,6 +286,7 @@ internal object MarmotTransferTestFixtures {
                     disbanding = false,
                     disbandingBlockers = emptyList(),
                     disbandRequest = null,
+                    encryptionStatus = GroupEncryptionStatusFfi.UNAVAILABLE,
                 ),
         )
     }

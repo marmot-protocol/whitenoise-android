@@ -24,7 +24,6 @@ import dev.ipf.whitenoise.android.state.cacheKey
 import dev.ipf.whitenoise.android.state.downloadAttachmentPlaintextSource
 import dev.ipf.whitenoise.android.state.enforceAppOwnedAttachmentAcquisitionPolicy
 import dev.ipf.whitenoise.android.state.openNativeAttachment
-import dev.ipf.whitenoise.android.state.requireCreatedGroupId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
@@ -50,6 +49,7 @@ internal object ControlledAttachmentProbe {
     private const val FAILING_PATTERN = 241
     private const val FAILING_FILE_NAME = "failure.txt"
     private const val PHASES_CASE = "native-phases"
+    private const val FIXTURE_GROUP = "Generated fixture"
 
     /** Explicit large-read comparisons leave the normal small-file baseline unchanged. */
     @Suppress("LongMethod") // One guarded sequence keeps disposable peers and measured source identity together.
@@ -91,11 +91,9 @@ internal object ControlledAttachmentProbe {
                 val sender = marmot.createIdentity(relays, relays)
                 accounts += sender.label
                 marmot.enforceAppOwnedAttachmentAcquisitionPolicy(listOf(receiver.label, sender.label))
+                val members = listOf(receiver.accountIdHex)
                 val group =
-                    marmot
-                        .createGroup(sender.label, "Generated fixture", listOf(receiver.accountIdHex), null)
-                        .requireCreatedGroupId()
-                awaitReceivedGroup(marmot, receiver.label, group)
+                    createJoinedFixtureGroup(marmot, blobPort, sender.label, FIXTURE_GROUP, members, receiver.label)
                 val bytes = ByteArray(payloadBytes) { (it % 251).toByte() }
                 val reference =
                     if (androidSendController) {

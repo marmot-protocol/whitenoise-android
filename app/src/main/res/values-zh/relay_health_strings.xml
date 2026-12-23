@@ -61,4 +61,21 @@
     <string name="relay_inbox_suggestion_detail">添加后，邀请多了一条到达你的途径。你的其他收件中继器会保留。</string>
     <string name="relay_add_suggested">添加 %1$s</string>
     <string name="relay_add_both_whitenoise">添加两个 White Noise 中继器</string>
+    <string name="relay_health_many_inbox_title">收件中继器过多</string>
+    <string name="relay_health_many_inbox_detail">你的收件列表中的中继器超出所需。少量可靠的中继器更省电，而邀请你的人可能会跳过长列表中的部分中继器。</string>
+    <string name="relay_health_many_title">中继器过多</string>
+    <string name="relay_health_many_detail">你的中继器列表包含的中继器超出所需。中继器越少，连接越快，也越省电。</string>
+    <string name="relay_health_offline_title">部分收件中继器离线</string>
+    <string name="relay_health_offline_detail">%1$s 已有 12 小时或更久没有响应，发送到那里的邀请可能无法送达你。</string>
+    <string name="relay_health_all_offline_detail">你的收件中继器都无法使用。%1$s 已有 12 小时或更久没有响应。</string>
+    <string name="relay_health_posting_offline_title">部分“我发布到哪里”中继器离线</string>
+    <string name="relay_health_posting_offline_detail">你的“我发布到哪里”列表中的 %1$s 已有 12 小时或更久没有响应。</string>
+    <string name="relay_health_posting_not_allowed_title">部分“我发布到哪里”中继器无法使用</string>
+    <string name="relay_health_posting_not_allowed_detail">此设备不使用你的“我发布到哪里”列表中的 %1$s。无法使用的条目会减慢查找他人的速度。</string>
+    <string name="relay_health_size_limit_title">中继器大小限制过小</string>
+    <string name="relay_health_size_limit_detail">%1$s 可能因大小限制而拒绝较大的事件，例如群组变更。</string>
+    <string name="relay_health_restricts_title">部分收件中继器限制发送者</string>
+    <string name="relay_health_restricts_detail">%1$s 可能要求发送者登录、付费或获得批准，这可能使他人无法邀请你。</string>
+    <string name="relay_health_pow_title">中继器要求额外工作</string>
+    <string name="relay_health_pow_detail">%1$s 可能要求每个事件进行额外的反垃圾工作，这会减慢或阻止从此设备发布。</string>
 </resources>

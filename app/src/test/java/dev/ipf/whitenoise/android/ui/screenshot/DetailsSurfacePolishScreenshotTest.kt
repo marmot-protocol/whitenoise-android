@@ -34,6 +34,7 @@ import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.BlockListSubscriptionInterface
+import dev.ipf.marmotkit.GroupEncryptionStatusFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.UserProfileMetadataFfi
@@ -270,6 +271,7 @@ class DetailsSurfacePolishScreenshotTest : ShotsComposeV2Test() {
                 disbandingBlockers = emptyList(),
                 disbandRequest = null,
                 convergenceParked = false,
+                encryptionStatus = GroupEncryptionStatusFfi.UNAVAILABLE,
             )
         val marmot =
             Proxy.newProxyInstance(

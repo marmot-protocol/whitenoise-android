@@ -21,8 +21,6 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -66,6 +64,67 @@ class ChatsNewMessageFabTest {
         assertEquals(0, opens)
     }
 
+    /** A new account's lists arrive after Chats opens (#6094); the button never sends its user to the relays. */
+    @Test fun newAccountKeepsNewMessageWhileItsRelaysAreSetUp() {
+        var publishing = true
+        var reads = 0
+        show(publishingSetup = { publishing }) {
+            reads++
+            chatOrganizationRelays(configured = !publishing)
+        }
+        composeRule.onNodeWithContentDescription(context.getString(R.string.new_message)).assertIsDisplayed()
+        fab().performClick()
+        assertEquals(1, opens)
+        publishing = false
+        composeRule.mainClock.advanceTimeBy(1_000)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.new_message)).assertIsDisplayed()
+        val settled = reads
+        composeRule.mainClock.advanceTimeBy(60_000)
+        assertEquals(settled, reads)
+    }
+
+    /** Setup that stopped still reads as unfinished; the relays are offered after a minute until the list arrives. */
+    @Test fun setupThatStoppedOffersRelaysUntilTheInboxListArrives() {
+        var configured = false
+        show(publishingSetup = { true }) { chatOrganizationRelays(configured) }
+        composeRule.mainClock.advanceTimeBy(30_000)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.new_message)).assertIsDisplayed()
+        composeRule.mainClock.advanceTimeBy(40_000)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.chats_check_relays)).assertIsDisplayed()
+        configured = true
+        composeRule.mainClock.advanceTimeBy(10_000)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.new_message)).assertIsDisplayed()
+    }
+
+    /** Setup that ends without a receiving list, or whose state needs recovery, still offers the relays. */
+    @Test fun setupThatEndsWithoutAnInboxListOffersRelays() {
+        var publishing = true
+        show(publishingSetup = { publishing }) { chatOrganizationRelays(configured = false) }
+        composeRule.onNodeWithContentDescription(context.getString(R.string.new_message)).assertIsDisplayed()
+        publishing = false
+        composeRule.mainClock.advanceTimeBy(1_000)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.chats_check_relays)).assertIsDisplayed()
+    }
+
+    /** Lists published between the first read and the setup check are read again, never reported as missing. */
+    @Test fun setupThatEndsBetweenTwoReadsIsNotReportedAsMissing() {
+        var published = false
+        show(publishingSetup = { false.also { published = true } }) { chatOrganizationRelays(configured = published) }
+        composeRule.onNodeWithContentDescription(context.getString(R.string.new_message)).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.chats_check_relays)).assertDoesNotExist()
+    }
+
+    /** An account left during its setup cannot change the button of the account that replaced it. */
+    @Test fun setupOfTheOldAccountCannotChangeTheNewAccountsFab() {
+        var publishing = true
+        show(publishingSetup = { it == "alice" && publishing }) { chatOrganizationRelays(configured = it == "bob") }
+        composeRule.runOnIdle { replaceChatOrganizationAccount(app, "bob") }
+        publishing = false
+        composeRule.mainClock.advanceTimeBy(1_000)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.new_message)).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.chats_check_relays)).assertDoesNotExist()
+    }
+
     @Test fun oldAccountResultCannotChangeTheNewAccountsFab() {
         val held = CompletableDeferred<AccountRelayListsFfi?>()
         show { if (it == "alice") held.await() else awaitCancellation() }
@@ -97,20 +156,13 @@ class ChatsNewMessageFabTest {
         assertEquals(0, opens)
     }
 
-    @Test fun unavailableUnsafeAndMissingPublicationFollowActualInboxEvidence() {
-        assertFalse(chatsFabNeedsRelays(null))
-        assertFalse(chatsFabNeedsRelays(chatOrganizationRelays(true)))
-        assertTrue(chatsFabNeedsRelays(chatOrganizationRelays(false)))
-        assertTrue(
-            chatsFabNeedsRelays(chatOrganizationRelays(true).copy(missing = listOf(MissingRelayListKindFfi.INBOX))),
-        )
-        assertTrue(
-            chatsFabNeedsRelays(
-                chatOrganizationRelays(true).copy(
-                    inbox = RelayListFfi(10_050uL, listOf("ws://unsafe.example.com")),
-                ),
-            ),
-        )
+    /** Only a list that is known to lack a usable receiving relay changes the button; a failed read does not. */
+    @Test fun unavailableAndUnsafeListsFollowActualInboxEvidence() {
+        val unsafe = RelayListFfi(10_050uL, listOf("ws://unsafe.example.com"))
+        show { if (it == "alice") null else chatOrganizationRelays(true).copy(inbox = unsafe) }
+        composeRule.onNodeWithContentDescription(context.getString(R.string.new_message)).assertIsDisplayed()
+        composeRule.runOnIdle { replaceChatOrganizationAccount(app, "bob") }
+        composeRule.onNodeWithContentDescription(context.getString(R.string.chats_check_relays)).assertIsDisplayed()
     }
 
     /** The FAB node under test. */
@@ -123,8 +175,13 @@ class ChatsNewMessageFabTest {
         )
 
     /** Shows the surface under test. */
-    private fun show(load: suspend (String) -> AccountRelayListsFfi?) {
-        composeRule.setContent { WhiteNoiseTheme { ChatsNewMessageFab(app, { opens++ }, load) } }
+    private fun show(
+        publishingSetup: suspend (String) -> Boolean = { false },
+        load: suspend (String) -> AccountRelayListsFfi?,
+    ) {
+        composeRule.setContent {
+            WhiteNoiseTheme { ChatsNewMessageFab(app, { opens++ }, load, isPublishingSetup = publishingSetup) }
+        }
     }
 }
 

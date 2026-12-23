@@ -1,13 +1,11 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.content.Context
-import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.SharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.pdf.PdfMetadataResult
 import dev.ipf.whitenoise.android.media.pdf.PdfMetadataScrubber
-import dev.ipf.whitenoise.android.media.sharedPlaintextSuffix
 import dev.ipf.whitenoise.android.media.withSharedPlaintextWrite
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
 import dev.ipf.whitenoise.android.state.CollectionAdmission
@@ -123,13 +121,15 @@ internal suspend fun WhiteNoiseAppState.reconcileDraftSends(
     if (!group.isRetired && !group.unrecoverable) {
         reconcilePendingAcceptedReplyCleanups(account, group.groupIdHex)
         restoreCollectionOperations(account, group.groupIdHex, readable = { canReadCollectionUri(appContext, it) })
+        dropEarlySendRows(account, group.groupIdHex)
     }
 }
 
 /**
  * Original draft IDs the composer shelf must not offer: those covered by a collection or awaiting a single-send
  * acceptance lookup, and those a send of this chat still owns in this process. A reply keeps its picks on the shelf
- * until acceptance, so its cleanup record hides only originals MDK accepted and Android has not yet removed.
+ * until acceptance, so its cleanup record hides only originals MDK accepted and Android has not yet removed. A send
+ * that took photos early may have no draft row for one, so it hides that photo's pick by the pick's own id.
  */
 internal fun WhiteNoiseAppState.collectionOwnedDraftIds(
     account: String,
@@ -142,7 +142,7 @@ internal fun WhiteNoiseAppState.collectionOwnedDraftIds(
                 operation.pendingDraftFiles.map { it.attachmentId }
             } else {
                 operation.items.mapNotNull { item ->
-                    item.storedDraft?.attachmentId.takeUnless {
+                    (item.storedDraft?.attachmentId ?: operation.earlyPickId(item)).takeUnless {
                         item.state == CollectionItemState.SKIPPED ||
                             item.state == CollectionItemState.CANCELLED
                     }
@@ -201,7 +201,7 @@ internal suspend fun ownCollectionDraftSources(
             if (body == null || descriptor == null) {
                 item.copy(storedDraft = body?.captureDraftSource())
             } else {
-                val target = files.fileFor(context, operation, index, collectionDraftSuffix(body))
+                val target = files.fileFor(context, operation, index, heldSuffix(body.mediaType))
                 item.copy(
                     uri =
                         copyStoredCollectionItem(
@@ -238,10 +238,4 @@ private suspend fun copyStoredCollectionItem(
         throw UnverifiedStoredDraftPdf()
     }
     return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", target, name).toString()
-}
-
-/** Gives the private file a filesystem-safe suffix independent of its display name. */
-private fun collectionDraftSuffix(pending: PendingAttachment): String {
-    val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(pending.mediaType)
-    return sharedPlaintextSuffix(extension?.let { "body.$it" } ?: "body.bin")
 }

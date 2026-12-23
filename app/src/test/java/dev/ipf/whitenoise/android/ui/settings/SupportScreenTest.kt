@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import android.content.Context
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -9,6 +10,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -76,6 +78,47 @@ class SupportScreenTest {
         composeRule.onNodeWithTag("support.relays").performScrollTo().performClick()
         assertEquals(1, relaysOpened)
         assertEquals(emptyList<String>(), presented)
+    }
+
+    /** A new account's relays are still being set up (#6094), so Support waits instead of asking for a repair. */
+    @Test fun newAccountCanStartOnceItsRelaysAreSetUp() {
+        var publishing = true
+        val inbox = listOf("wss://inbox.example.com")
+        show(
+            load = { relayLists(emptyList(), if (publishing) emptyList() else inbox) },
+            publishingSetup = { publishing },
+        )
+        composeRule.onNodeWithText(context.getString(R.string.support_relays_loading)).assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.support_relays_attention)).assertDoesNotExist()
+        composeRule.onNodeWithTag("support.relays").assertDoesNotExist()
+        composeRule.onNodeWithTag("support.start").performScrollTo().assertIsNotEnabled()
+        publishing = false
+        composeRule.mainClock.advanceTimeBy(1_000)
+        composeRule.onNodeWithTag("support.start").performScrollTo().assertIsEnabled()
+        assertEquals(emptyList<String>(), presented)
+    }
+
+    /**
+     * MDK can stop setup and still call it unfinished. Support then offers the relays after a minute, offers them at
+     * once when its user comes back from that page, and allows the chat when the list arrives after all.
+     */
+    @Test fun stoppedSetupOffersRelaysAndAcceptsALateInboxList() {
+        val inbox = mutableListOf<String>()
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent {
+            WhiteNoiseTheme { Support({ relayLists(emptyList(), inbox.toList()) }, publishingSetup = { true }) }
+        }
+        composeRule.mainClock.advanceTimeBy(30_000)
+        composeRule.onNodeWithTag("support.relays").assertDoesNotExist()
+        composeRule.mainClock.advanceTimeBy(40_000)
+        composeRule.onNodeWithTag("support.relays").performScrollTo().performClick()
+        assertEquals(1, relaysOpened)
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.onNodeWithTag("support.relays").assertExists()
+        composeRule.onNodeWithTag("support.start").performScrollTo().assertIsNotEnabled()
+        inbox += "wss://inbox.example.com"
+        composeRule.mainClock.advanceTimeBy(10_000)
+        composeRule.onNodeWithTag("support.start").performScrollTo().assertIsEnabled()
     }
 
     /** Unavailable projections have Retry, and a successful explicit retry updates only this account's state. */
@@ -183,19 +226,27 @@ class SupportScreenTest {
     private fun show(
         load: suspend (String) -> AccountRelayListsFfi?,
         existing: (String) -> ChatListItem? = { null },
+        publishingSetup: suspend (String) -> Boolean = { false },
     ) {
-        composeRule.setUiOtherContent {
-            SupportScreen(
-                owner.value,
-                {},
-                { opened.add(it) },
-                { relaysOpened++ },
-                load,
-                existingChat = existing,
-                presentProfile = { presented.add(it) },
-            )
-        }
+        composeRule.setUiOtherContent { Support(load, existing, publishingSetup) }
     }
+
+    /** The screen under test for the current [owner], recording what it opens. */
+    @Composable
+    private fun Support(
+        load: suspend (String) -> AccountRelayListsFfi?,
+        existing: (String) -> ChatListItem? = { null },
+        publishingSetup: suspend (String) -> Boolean = { false },
+    ) = SupportScreen(
+        owner.value,
+        {},
+        { opened.add(it) },
+        { relaysOpened++ },
+        load,
+        existingChat = existing,
+        presentProfile = { presented.add(it) },
+        isPublishingSetup = publishingSetup,
+    )
 
     /** Both toolbar backs return through Support and restore the original Settings home viewport. */
     @Test fun recoveryReturnsThroughSupportToTheSameHubPosition() {

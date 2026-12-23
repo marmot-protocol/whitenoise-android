@@ -61,4 +61,21 @@
     <string name="relay_inbox_suggestion_detail">新增後，邀請多了一條送達你的途徑。你的其他收件中繼站會保留。</string>
     <string name="relay_add_suggested">新增 %1$s</string>
     <string name="relay_add_both_whitenoise">新增兩個 White Noise 中繼站</string>
+    <string name="relay_health_many_inbox_title">收件中繼站過多</string>
+    <string name="relay_health_many_inbox_detail">你的收件列表中的中繼站超出所需。少量可靠的中繼站更省電，而邀請你的人可能會略過長列表中的部分中繼站。</string>
+    <string name="relay_health_many_title">中繼站過多</string>
+    <string name="relay_health_many_detail">你的中繼站列表包含的中繼站超出所需。中繼站越少，連線越快，也越省電。</string>
+    <string name="relay_health_offline_title">部分收件中繼站離線</string>
+    <string name="relay_health_offline_detail">%1$s 已有 12 小時或更久沒有回應，傳送到那裡的邀請可能無法送達你。</string>
+    <string name="relay_health_all_offline_detail">你的收件中繼站都無法使用。%1$s 已有 12 小時或更久沒有回應。</string>
+    <string name="relay_health_posting_offline_title">部分「我發布到哪裡」中繼站離線</string>
+    <string name="relay_health_posting_offline_detail">你的「我發布到哪裡」列表中的 %1$s 已有 12 小時或更久沒有回應。</string>
+    <string name="relay_health_posting_not_allowed_title">部分「我發布到哪裡」中繼站無法使用</string>
+    <string name="relay_health_posting_not_allowed_detail">此裝置不使用你的「我發布到哪裡」列表中的 %1$s。無法使用的項目會減慢尋找他人的速度。</string>
+    <string name="relay_health_size_limit_title">中繼站大小限制過小</string>
+    <string name="relay_health_size_limit_detail">%1$s 可能因大小限制而拒絕較大的事件，例如群組變更。</string>
+    <string name="relay_health_restricts_title">部分收件中繼站限制傳送者</string>
+    <string name="relay_health_restricts_detail">%1$s 可能要求傳送者登入、付費或取得核准，這可能使他人無法邀請你。</string>
+    <string name="relay_health_pow_title">中繼站要求額外工作</string>
+    <string name="relay_health_pow_detail">%1$s 可能要求每個事件進行額外的防垃圾訊息工作，這會減慢或阻止從此裝置發布。</string>
 </resources>

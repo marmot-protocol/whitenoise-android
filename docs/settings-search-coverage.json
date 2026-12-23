@@ -117,7 +117,7 @@
           "represented_by": "home.Relays"
         },
         {
-          "declaration": "\"repair.${warning.kind.name}\"",
+          "declaration": "\"repair.${warning.tag}\"",
           "excluded": "Per-relay status and state-dependent relay health action; live status excluded, relay management stays indexed."
         }
       ]
