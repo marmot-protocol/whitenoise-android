@@ -162,6 +162,14 @@ class AppSelfUpdateContentTest {
         assertEquals(listOf("dismiss"), calls)
     }
 
+    /** Back on the checking window, shown again by Retry, dismisses without deleting a kept part (#5978). */
+    @Test fun backWhileResolvingDismissesWithoutCancelling() = assertBackDismisses(AppSelfUpdateState.Resolving)
+
+    /** Back on the confirmation window dismisses without the explicit cancel (#5978). */
+    @Test fun backOnConfirmationDismissesWithoutCancelling() {
+        assertBackDismisses(AppSelfUpdateState.Confirming(updateTestAsset()))
+    }
+
     /** Every active phase uses the same cancel callback, including verified files and permission review. */
     @Test fun cancelRemainsReachableAcrossAllRealPhases() {
         render()
@@ -308,6 +316,16 @@ class AppSelfUpdateContentTest {
             onCancel = { calls += "cancel" },
         )
         assertEquals(emptyList<String>(), calls)
+    }
+
+    /** Shows [phase], presses Back and expects only the dismiss action, never the deleting cancel. */
+    private fun assertBackDismisses(phase: AppSelfUpdateState) {
+        state.value = phase
+        render()
+        composeRule.onNodeWithTag(APP_UPDATE_DIALOG_TAG).assertIsDisplayed()
+        Espresso.pressBack()
+        composeRule.waitForIdle()
+        assertEquals(listOf("dismiss"), calls)
     }
 
     /** Injects current owner state and independently observable actions into the real dialog content. */

@@ -76,8 +76,10 @@ fun AppSelfUpdateDialog(appState: WhiteNoiseAppState) {
 /**
  * Presentation of authoritative flow phases, with no inferred verification or installation success.
  * A running download or verification can be hidden through [onHide] and keeps running while [windowHidden].
- * Back or a tap outside the confirmation or failure window calls [onDismiss], which keeps a kept download
- * part, and only the explicit Cancel button calls [onCancel].
+ * Back or a tap outside the checking, confirmation or failure window calls [onDismiss], which keeps a kept
+ * download part, and only the explicit Cancel button calls [onCancel]. The ready and permission windows hold no
+ * part (it became the verified file), and their Cancel button shares the dialog's dismissal, so both stay on
+ * [onCancel].
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -107,6 +109,7 @@ internal fun AppSelfUpdateContent(
                 showProgress = true,
                 indeterminate = true,
                 onCancel = onCancel,
+                onDismiss = onDismiss,
                 canRemindLater = canRemindLater,
                 onRemindLater = onRemindLater,
             )
@@ -229,6 +232,8 @@ private fun AppSelfUpdateRunningDialog(
 /**
  * Names the real operation and exposes bounded or indeterminate progress with optional cancellation.
  * With [onHide], Back and a tap outside only hide the window, and Cancel stays the one action that stops it.
+ * Without it, Back and a tap outside call [onDismiss], which keeps a kept download part, while the Cancel
+ * button calls [onCancel], which deletes it.
  */
 @Composable
 @Suppress("FunctionNaming", "LongParameterList")
@@ -240,6 +245,7 @@ private fun AppSelfUpdateProgressDialog(
     progress: Float? = null,
     cancellable: Boolean = true,
     onCancel: () -> Unit,
+    onDismiss: () -> Unit = onCancel,
     canRemindLater: Boolean = false,
     onRemindLater: () -> Unit = {},
     onHide: (() -> Unit)? = null,
@@ -249,7 +255,7 @@ private fun AppSelfUpdateProgressDialog(
         onDismissRequest = {
             when {
                 onHide != null -> onHide()
-                cancellable -> onCancel()
+                cancellable -> onDismiss()
             }
         },
         title = { Text(title) },
