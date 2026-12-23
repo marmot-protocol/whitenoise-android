@@ -1922,7 +1922,7 @@
     <string name="app_self_update_ready_title">Valmis asennettavaksi</string>
     <string name="app_self_update_ready_message">Versio %1$s ladattu ja tarkistettu. Avaa järjestelmän asennusohjelma napauttamalla Asenna.</string>
     <string name="app_self_update_hash_mismatch">Ladattu tiedosto ei läpäissyt tarkistusta. Se voi olla vioittunut tai peukaloitu, joten asennus estettiin.</string>
-    <string name="app_self_update_download_failed">Päivityksen lataus epäonnistui. Osittainen tiedosto poistettiin.</string>
+    <string name="app_self_update_download_failed">Päivityksen lataus keskeytyi. Jatka latausta yrittämällä uudelleen.</string>
     <string name="app_self_update_resolve_failed">Tälle laitteelle ei löytynyt allekirjoitettua julkaisua.</string>
     <string name="app_self_update_no_asset">Mikään luotettu APK-tiedosto ei vastaa tätä sovellusversiota ja laitteen arkkitehtuuria.</string>
     <string name="app_self_update_install_failed">Järjestelmän asennusohjelmaa ei voitu avata.</string>

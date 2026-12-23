@@ -1809,7 +1809,7 @@
     <string name="app_self_update_ready_title">Готово к установке</string>
     <string name="app_self_update_ready_message">Версия %1$s загружена и проверена. Нажмите «Установить», чтобы открыть системный установщик.</string>
     <string name="app_self_update_hash_mismatch">Загруженный файл не прошёл проверку. Возможно, он повреждён или изменён — установка заблокирована.</string>
-    <string name="app_self_update_download_failed">Не удалось загрузить обновление. Частичный файл удалён.</string>
+    <string name="app_self_update_download_failed">Загрузка обновления прервалась. Повторите попытку, чтобы продолжить её.</string>
     <string name="app_self_update_resolve_failed">Не удалось найти подписанный релиз для этого устройства.</string>
     <string name="app_self_update_no_asset">Нет доверенного APK для этой версии приложения и архитектуры устройства.</string>
     <string name="app_self_update_install_failed">Не удалось открыть системный установщик.</string>

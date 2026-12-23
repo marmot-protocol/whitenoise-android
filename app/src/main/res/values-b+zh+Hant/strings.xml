@@ -1682,7 +1682,7 @@
     <string name="app_self_update_ready_title">可以安裝</string>
     <string name="app_self_update_ready_message">版本 %1$s 已下載並驗證。點按「安裝」以開啟系統安裝程式。</string>
     <string name="app_self_update_hash_mismatch">下載的檔案未通過驗證，可能已損壞或被竄改，已阻止安裝。</string>
-    <string name="app_self_update_download_failed">更新下載失敗，已刪除部分檔案。</string>
+    <string name="app_self_update_download_failed">更新下載已中斷。請重試以繼續下載。</string>
     <string name="app_self_update_resolve_failed">無法為此裝置解析已簽署的版本。</string>
     <string name="app_self_update_no_asset">沒有與此應用程式版本和裝置架構相符的可信 APK。</string>
     <string name="app_self_update_install_failed">無法開啟系統安裝程式。</string>

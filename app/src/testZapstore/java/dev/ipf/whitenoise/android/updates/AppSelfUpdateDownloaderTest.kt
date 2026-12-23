@@ -27,8 +27,9 @@ import java.nio.file.Files
 import java.util.concurrent.TimeUnit
 
 class AppSelfUpdateDownloaderTest {
+    /** Connect and read waits stay bounded, but no total call limit cuts off a slow download that keeps moving. */
     @Test
-    fun defaultClientBoundsConnectionReadsAndOverallCall() {
+    fun defaultClientBoundsConnectionAndReadsWithoutTotalCallLimit() {
         val client = AppSelfUpdateDownloader.defaultHttpClient()
 
         assertEquals(
@@ -39,10 +40,7 @@ class AppSelfUpdateDownloaderTest {
             TimeUnit.SECONDS.toMillis(AppSelfUpdateDownloader.READ_TIMEOUT_SECONDS),
             client.readTimeoutMillis.toLong(),
         )
-        assertEquals(
-            TimeUnit.MINUTES.toMillis(AppSelfUpdateDownloader.CALL_TIMEOUT_MINUTES),
-            client.callTimeoutMillis.toLong(),
-        )
+        assertEquals(0, client.callTimeoutMillis)
         assertEquals(Proxy.NO_PROXY, client.proxy)
         assertFalse(client.followRedirects)
         assertFalse(client.followSslRedirects)
@@ -408,15 +406,17 @@ class AppSelfUpdateDownloaderTest {
             assertFalse(partial.exists())
         }
 
+    /** A connection lost mid-body keeps the bytes that arrived, bound to the asset, and publishes nothing. */
     @Test
-    fun streamFailureCleansUpPartialAndDestination() =
+    fun streamFailureKeepsPartialAndDeletesDestination() =
         runBlocking {
-            val body = byteArrayOf(0x01, 0x02, 0x03, 0x04)
+            val body = ByteArray(10) { it.toByte() }
             val hash = sha256(body).toHex()
             server.enqueue(
                 MockResponse()
-                    .setBody(body.toRequestBody())
-                    .setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY),
+                    .setBody(body.copyOf(6).toRequestBody())
+                    .setHeader("Content-Length", body.size)
+                    .setSocketPolicy(SocketPolicy.DISCONNECT_AT_END),
             )
 
             val destination = File(tempDir, "darkmatter.apk")
@@ -430,7 +430,7 @@ class AppSelfUpdateDownloaderTest {
 
             assertTrue(result.isFailure)
             assertFalse(destination.exists())
-            assertFalse(File(tempDir, "${destination.name}.part").exists())
+            assertEquals(6L, File(tempDir, "${destination.name}.part").length())
         }
 
     private fun rewriteHttpsToLocalHttpInterceptor(): Interceptor =

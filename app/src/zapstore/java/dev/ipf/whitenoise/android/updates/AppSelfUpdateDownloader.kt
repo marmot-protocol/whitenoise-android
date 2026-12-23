@@ -3,8 +3,12 @@ package dev.ipf.whitenoise.android.updates
 import dev.ipf.whitenoise.android.core.HostSafety
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.Call
 import okhttp3.Dns
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
@@ -13,6 +17,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.InetAddress
@@ -20,10 +25,14 @@ import java.net.Proxy
 import java.net.UnknownHostException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.coroutineContext
 
 class AppSelfUpdateDownloader(
     private val httpClient: OkHttpClient = defaultHttpClient(),
+    private val progressWindowMillis: Long = TimeUnit.SECONDS.toMillis(PROGRESS_WINDOW_SECONDS),
+    private val minimumBytesPerWindow: Long = MINIMUM_BYTES_PER_WINDOW,
 ) {
     private val downloadClient: OkHttpClient =
         httpClient
@@ -32,7 +41,12 @@ class AppSelfUpdateDownloader(
             .followSslRedirects(false)
             .build()
 
-    /** Streams and hashes the bounded asset, then announces the real comparison before publishing the final file. */
+    /**
+     * Streams and hashes the bounded asset, continuing a kept part of the same signed asset with an HTTP range
+     * when it can, then announces the real comparison before publishing the final file. The SHA-256 always
+     * covers the whole file, kept bytes included. A transport interruption keeps the part for the next try,
+     * while cancellation, a rejected answer or a hash mismatch deletes it.
+     */
     suspend fun downloadVerifiedApk(
         asset: ZapstoreApkAsset,
         destination: File,
@@ -40,14 +54,13 @@ class AppSelfUpdateDownloader(
         onProgress: suspend (bytesRead: Long, totalBytes: Long?) -> Unit,
     ): Result<Unit> =
         withContext(Dispatchers.IO) {
-            val partial = File(destination.parentFile, "${destination.name}.part")
+            val partial = AppSelfUpdatePartialDownload.partialFile(destination)
             AppSelfUpdateStorage.deleteFile(destination)
-            AppSelfUpdateStorage.deleteFile(partial)
             try {
                 requireApkLengthWithinLimit(asset.sizeBytes, "published asset")
                 val initialUrl =
                     AppSelfUpdateUrlPolicy.parseTrustedDownloadUrl(asset.downloadUrl)
-                        ?: throw IOException("Untrusted download URL")
+                        ?: throw RejectedDownloadException("Untrusted download URL")
                 val target =
                     DownloadTarget(
                         asset = asset,
@@ -55,33 +68,44 @@ class AppSelfUpdateDownloader(
                         destination = destination,
                         maximumBytes = asset.sizeBytes ?: MAX_APK_BYTES,
                     )
-                downloadWithValidatedRedirects(
-                    initialUrl = initialUrl,
-                    target = target,
-                    onVerificationStarted = onVerificationStarted,
-                    onProgress = onProgress,
-                )
+                val kept = AppSelfUpdatePartialDownload.resumableBytes(partial, asset)
+                if (kept == 0L) AppSelfUpdatePartialDownload.beginFresh(partial, asset)
+                try {
+                    downloadWithValidatedRedirects(initialUrl, target, kept, onVerificationStarted, onProgress)
+                } catch (_: RangeNotHonouredException) {
+                    AppSelfUpdatePartialDownload.beginFresh(partial, asset)
+                    downloadWithValidatedRedirects(initialUrl, target, 0L, onVerificationStarted, onProgress)
+                }
                 coroutineContext.ensureActive()
                 Result.success(Unit)
             } catch (error: CancellationException) {
-                AppSelfUpdateStorage.deleteFile(partial)
+                AppSelfUpdatePartialDownload.discard(partial)
                 AppSelfUpdateStorage.deleteFile(destination)
                 throw error
-            } catch (error: HashMismatchException) {
-                AppSelfUpdateStorage.deleteFile(partial)
-                AppSelfUpdateStorage.deleteFile(destination)
-                Result.failure(error)
             } catch (error: Exception) {
-                AppSelfUpdateStorage.deleteFile(partial)
+                if (!keepsPartAfter(error, partial)) AppSelfUpdatePartialDownload.discard(partial)
                 AppSelfUpdateStorage.deleteFile(destination)
                 Result.failure(error)
             }
         }
 
-    /** Follows validated HTTPS redirect hops up to [MAX_REDIRECT_HOPS] before streaming the response. */
+    /** Only a transport failure keeps a bound, non-empty part, and every rejection deletes it. */
+    private fun keepsPartAfter(
+        error: Exception,
+        partial: File,
+    ): Boolean =
+        error is IOException &&
+            error !is RejectedDownloadException &&
+            AppSelfUpdatePartialDownload.isKeepable(partial)
+
+    /**
+     * Follows validated HTTPS redirect hops up to [MAX_REDIRECT_HOPS] before streaming the response. Every hop
+     * passes the same URL checks, and asks for the bytes from [rangeStart] on when it is above zero.
+     */
     private suspend fun downloadWithValidatedRedirects(
         initialUrl: HttpUrl,
         target: DownloadTarget,
+        rangeStart: Long,
         onVerificationStarted: suspend () -> Unit,
         onProgress: suspend (bytesRead: Long, totalBytes: Long?) -> Unit,
     ) {
@@ -89,20 +113,70 @@ class AppSelfUpdateDownloader(
         var redirects = 0
         while (true) {
             coroutineContext.ensureActive()
-            val request = Request.Builder().url(currentUrl).build()
+            val request =
+                Request
+                    .Builder()
+                    .url(currentUrl)
+                    .apply { if (rangeStart > 0L) header("Range", "bytes=$rangeStart-") }
+                    .build()
             var nextRedirectUrl: HttpUrl? = null
-            downloadClient.newCall(request).execute().use { response ->
-                if (response.code in REDIRECT_STATUS_CODES) {
-                    nextRedirectUrl = nextValidatedRedirectUrl(currentUrl, response, redirects)
-                } else {
-                    streamAndVerifyResponse(response, target, onVerificationStarted, onProgress)
+            var computed: ByteArray? = null
+            val call = downloadClient.newCall(request)
+            withMinimumProgress(call) { received ->
+                call.execute().use { response ->
+                    if (response.code in REDIRECT_STATUS_CODES) {
+                        nextRedirectUrl = nextValidatedRedirectUrl(currentUrl, response, redirects)
+                    } else {
+                        computed = streamResponse(ResponseStream(response, rangeStart, received), target, onProgress)
+                    }
                 }
             }
-            val redirectTarget = nextRedirectUrl ?: return
+            val redirectTarget = nextRedirectUrl
+            if (redirectTarget == null) {
+                verifyAndPublish(checkNotNull(computed), target, onVerificationStarted)
+                return
+            }
             currentUrl = redirectTarget
             redirects += 1
         }
     }
+
+    /**
+     * Runs [block] for [call] while a watchdog cancels the call when fewer than [minimumBytesPerWindow] body
+     * bytes arrive in any [progressWindowMillis] window, waiting for headers included. This replaces a total
+     * time limit, so a slow download with steady progress may take as long as it needs, while a server that
+     * trickles almost nothing is still cut off. The per-read timeout separately stops a silent server.
+     */
+    private suspend fun <T> withMinimumProgress(
+        call: Call,
+        block: suspend (received: AtomicLong) -> T,
+    ): T =
+        coroutineScope {
+            val received = AtomicLong(0L)
+            val stalled = AtomicBoolean(false)
+            val watchdog =
+                launch {
+                    var counted = 0L
+                    while (true) {
+                        delay(progressWindowMillis)
+                        val now = received.get()
+                        if (now - counted < minimumBytesPerWindow) {
+                            stalled.set(true)
+                            call.cancel()
+                            return@launch
+                        }
+                        counted = now
+                    }
+                }
+            try {
+                block(received)
+            } catch (error: IOException) {
+                if (stalled.get() && error !is RejectedDownloadException) throw TooLittleProgressException(error)
+                throw error
+            } finally {
+                watchdog.cancel()
+            }
+        }
 
     /** Resolves and validates one redirect hop's Location header against [AppSelfUpdateUrlPolicy]. */
     private fun nextValidatedRedirectUrl(
@@ -117,25 +191,39 @@ class AppSelfUpdateDownloader(
                 else -> null
             }
         if (failureReason != null) {
-            throw IOException(failureReason)
+            throw RejectedDownloadException(failureReason)
         }
         val location = response.header("Location").orEmpty()
         return AppSelfUpdateUrlPolicy.resolveTrustedRedirectUrl(currentUrl, location)
-            ?: throw IOException("Untrusted redirect URL")
+            ?: throw RejectedDownloadException("Untrusted redirect URL")
     }
 
-    /** Streams, digests, verifies, and atomically publishes a validated download response. */
+    /**
+     * Streams and digests a validated download response into the part file and returns the SHA-256. A continued
+     * answer first feeds the kept bytes into the digest, so the result always covers the complete file.
+     */
     @Suppress("MissingUseCall") // the caller's use block closes the response
-    private suspend fun streamAndVerifyResponse(
-        response: Response,
+    private suspend fun streamResponse(
+        stream: ResponseStream,
         target: DownloadTarget,
-        onVerificationStarted: suspend () -> Unit,
         onProgress: suspend (bytesRead: Long, totalBytes: Long?) -> Unit,
-    ) {
-        val body = validatedResponseBody(response, target.maximumBytes)
+    ): ByteArray {
+        val offset = continuationOffset(stream, target)
+        val body = validatedResponseBody(stream.response, target.maximumBytes - offset)
         val responseBytes = body.contentLength().takeIf { it >= 0L }
         val totalBytes = target.asset.sizeBytes ?: responseBytes?.takeIf { it > 0L }
-        val computed = streamAndDigestBody(body, target, totalBytes, onProgress)
+        val digest = MessageDigest.getInstance("SHA-256")
+        if (offset > 0L) AppSelfUpdatePartialDownload.digestKeptBytes(target.partial, offset, digest)
+        streamAndDigestBody(body, target, offset, digest, stream.received, totalBytes, onProgress)
+        return digest.digest()
+    }
+
+    /** Announces the real comparison, checks the whole-file SHA-256, then atomically publishes the final file. */
+    private suspend fun verifyAndPublish(
+        computed: ByteArray,
+        target: DownloadTarget,
+        onVerificationStarted: suspend () -> Unit,
+    ) {
         coroutineContext.ensureActive()
         onVerificationStarted()
         coroutineContext.ensureActive()
@@ -147,6 +235,31 @@ class AppSelfUpdateDownloader(
             target.partial.copyTo(target.destination, overwrite = true)
             AppSelfUpdateStorage.deleteFile(target.partial)
         }
+        AppSelfUpdatePartialDownload.discard(target.partial)
+    }
+
+    /**
+     * Returns the byte offset this answer continues from. Only a 206 whose Content-Range names exactly the
+     * remaining bytes of the signed size continues the kept part. A full 200 answer starts over from zero.
+     * A wrong range or a refused range throws [RangeNotHonouredException], so the caller downloads it all.
+     */
+    private fun continuationOffset(
+        stream: ResponseStream,
+        target: DownloadTarget,
+    ): Long {
+        val response = stream.response
+        val start = stream.rangeStart
+        val size = target.asset.sizeBytes
+        val partial = response.code == HTTP_PARTIAL_CONTENT
+        val exactRange = size != null && response.header("Content-Range") == "bytes $start-${size - 1}/$size"
+        val refused = response.code == HTTP_RANGE_NOT_SATISFIABLE
+        return when {
+            start == 0L && partial -> throw RejectedDownloadException("Unrequested partial response")
+            start == 0L -> 0L
+            refused || (partial && !exactRange) -> throw RangeNotHonouredException()
+            partial -> start
+            else -> 0L
+        }
     }
 
     /** Checks response status, final URL safety, and declared length bounds before streaming. */
@@ -154,52 +267,58 @@ class AppSelfUpdateDownloader(
         response: Response,
         maximumDownloadBytes: Long,
     ): ResponseBody {
-        val failureReason =
-            when {
-                !response.isSuccessful -> "HTTP ${response.code}"
-                !AppSelfUpdateUrlPolicy.isTrustedDownloadUrl(response.request.url) -> "Untrusted download URL"
-                else -> null
-            }
-        if (failureReason != null) {
-            throw IOException(failureReason)
+        if (!AppSelfUpdateUrlPolicy.isTrustedDownloadUrl(response.request.url)) {
+            throw RejectedDownloadException("Untrusted download URL")
+        }
+        if (!response.isSuccessful) {
+            throw IOException("HTTP ${response.code}")
         }
         val body = response.body
-        val responseBytes = body.contentLength().takeIf { it >= 0L }
-        requireApkLengthWithinLimit(responseBytes, "HTTP response")
-        if (responseBytes != null && responseBytes > maximumDownloadBytes) {
-            throw ApkTooLargeException("HTTP response exceeds the signed asset length")
-        }
+        requireResponseLengthWithin(body.contentLength().takeIf { it >= 0L }, maximumDownloadBytes)
         return body
     }
 
-    /** Streams bounded APK bytes into the partial file while computing its SHA-256 digest. */
+    /**
+     * Streams bounded APK bytes into the partial file from [offset] on while updating [digest]. A fresh answer
+     * truncates the part, and a continued one appends to the kept bytes.
+     */
+    @Suppress("LongParameterList") // One streaming step needs the answer, its file, its digest and both counters.
     private suspend fun streamAndDigestBody(
         body: ResponseBody,
         target: DownloadTarget,
+        offset: Long,
+        digest: MessageDigest,
+        received: AtomicLong,
         totalBytes: Long?,
         onProgress: suspend (bytesRead: Long, totalBytes: Long?) -> Unit,
-    ): ByteArray {
-        val digest = MessageDigest.getInstance("SHA-256")
+    ) {
         body.byteStream().use { input ->
-            target.partial.outputStream().use { output ->
+            FileOutputStream(target.partial, offset > 0L).use { output ->
                 val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                var downloaded = 0L
+                var downloaded = offset
                 while (true) {
                     coroutineContext.ensureActive()
                     val read = input.read(buffer)
                     if (read == -1) break
                     downloaded = checkedDownloadedApkBytes(downloaded, read.toLong(), target.maximumBytes)
+                    received.addAndGet(read.toLong())
                     digest.update(buffer, 0, read)
                     output.write(buffer, 0, read)
                     onProgress(downloaded, totalBytes)
                 }
                 if (target.asset.sizeBytes != null && downloaded != target.asset.sizeBytes) {
-                    throw IOException("Downloaded size mismatch")
+                    throw RejectedDownloadException("Downloaded size mismatch")
                 }
             }
         }
-        return digest.digest()
     }
+
+    /** One non-redirect answer, the range it was asked for, and the body bytes counted for the watchdog. */
+    private class ResponseStream(
+        val response: Response,
+        val rangeStart: Long,
+        val received: AtomicLong,
+    )
 
     private data class DownloadTarget(
         val asset: ZapstoreApkAsset,
@@ -208,18 +327,34 @@ class AppSelfUpdateDownloader(
         val maximumBytes: Long,
     )
 
-    class HashMismatchException : IOException("APK hash mismatch")
+    /** A failure that condemns the bytes or the answer itself, so the kept part is deleted, not continued. */
+    open class RejectedDownloadException(
+        detail: String,
+    ) : IOException(detail)
+
+    class HashMismatchException : RejectedDownloadException("APK hash mismatch")
 
     class ApkTooLargeException(
         detail: String = "APK exceeds the download size limit",
-    ) : IOException(detail)
+    ) : RejectedDownloadException(detail)
+
+    /** The server answered a continue request with a wrong or refused range, so the file is fetched whole. */
+    private class RangeNotHonouredException : RejectedDownloadException("Server did not honour the requested range")
+
+    /** Fewer than the minimum bytes arrived within one progress window, so the call was cut off. */
+    class TooLittleProgressException(
+        cause: Throwable? = null,
+    ) : IOException("Update download made too little progress", cause)
 
     companion object {
         internal const val MAX_APK_BYTES: Long = 256L * 1024L * 1024L
         internal const val MAX_REDIRECT_HOPS = 5
         internal const val CONNECT_TIMEOUT_SECONDS = 30L
         internal const val READ_TIMEOUT_SECONDS = 30L
-        internal const val CALL_TIMEOUT_MINUTES = 30L
+        internal const val PROGRESS_WINDOW_SECONDS = 120L
+        internal const val MINIMUM_BYTES_PER_WINDOW: Long = 32L * 1024L
+        private const val HTTP_PARTIAL_CONTENT = 206
+        private const val HTTP_RANGE_NOT_SATISFIABLE = 416
         private const val HTTP_TEMPORARY_REDIRECT = 307
         private const val HTTP_PERMANENT_REDIRECT = 308
         private val REDIRECT_STATUS_CODES =
@@ -238,6 +373,17 @@ class AppSelfUpdateDownloader(
         ) {
             if (bytes != null && (bytes <= 0L || bytes > MAX_APK_BYTES)) {
                 throw ApkTooLargeException("Invalid $source length: $bytes")
+            }
+        }
+
+        /** Reject a declared response length that is invalid or longer than the bytes still expected. */
+        private fun requireResponseLengthWithin(
+            responseBytes: Long?,
+            maximumDownloadBytes: Long,
+        ) {
+            requireApkLengthWithinLimit(responseBytes, "HTTP response")
+            if (responseBytes != null && responseBytes > maximumDownloadBytes) {
+                throw ApkTooLargeException("HTTP response exceeds the signed asset length")
             }
         }
 
@@ -287,7 +433,10 @@ class AppSelfUpdateDownloader(
                 }
             }
 
-        /** Require no proxy, disabled auto-redirects, strict URL checks, safe DNS, and bounded waits. */
+        /**
+         * Require no proxy, disabled auto-redirects, strict URL checks, safe DNS, and bounded waits. There is no
+         * total call limit: the downloader's minimum-progress rule bounds a slow transfer instead.
+         */
         internal fun defaultHttpClient(): OkHttpClient =
             OkHttpClient
                 .Builder()
@@ -298,7 +447,6 @@ class AppSelfUpdateDownloader(
                 .dns(ssrfSafeDns)
                 .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                 .readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-                .callTimeout(CALL_TIMEOUT_MINUTES, TimeUnit.MINUTES)
                 .build()
     }
 }
