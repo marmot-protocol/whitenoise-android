@@ -117,6 +117,9 @@ internal class ConversationMediaDraftState(
 
     private var requestedEditor: EditorRequest? = null
 
+    /** Tells which picks Send may take before they are prepared. */
+    val early = EarlyPhotoReadiness()
+
     /**
      * Refreshes the latest shelf projection without making it the byte owner, and tells the controller which picks the
      * composer holds, so a draft that was sent or emptied gains no later pick.
@@ -162,8 +165,9 @@ internal class ConversationMediaDraftState(
 
     /** Stages picks on the process lifetime so navigation cannot cancel native-draft persistence. */
     fun prepareMissingAttachments() {
+        appState.launchMutation { early.classify(context.contentResolver, currentSlots) }
         appState.launchMutation {
-            preparationMutex.withLock { prepareMissingAttachmentsNow() }
+            early.duringPass { preparationMutex.withLock { prepareMissingAttachmentsNow() } }
         }
     }
 

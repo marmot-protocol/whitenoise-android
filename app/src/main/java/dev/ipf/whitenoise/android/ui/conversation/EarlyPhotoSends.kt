@@ -1,0 +1,209 @@
+package dev.ipf.whitenoise.android.ui.conversation
+
+import android.content.Context
+import android.net.Uri
+import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.media.MediaPipeline
+import dev.ipf.whitenoise.android.media.SharedPlaintextWrite
+import dev.ipf.whitenoise.android.media.sharedPlaintextSuffix
+import dev.ipf.whitenoise.android.media.withSharedPlaintextWrite
+import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
+import dev.ipf.whitenoise.android.state.CollectionDraftSourceFiles
+import dev.ipf.whitenoise.android.state.MediaQuality
+import dev.ipf.whitenoise.android.state.PendingAttachment
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.attachmentCollections
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.state.skipItems
+import dev.ipf.whitenoise.android.state.withFailedItems
+import dev.ipf.whitenoise.android.ui.conversation.media.FILE_BACKED_DISK_RESERVE_BYTES
+import dev.ipf.whitenoise.android.ui.conversation.media.StagedUploadSource
+import dev.ipf.whitenoise.android.ui.conversation.media.prepareStagingDirectory
+import dev.ipf.whitenoise.android.ui.conversation.media.queryContentSize
+import dev.ipf.whitenoise.android.ui.conversation.media.releaseUnadoptedStagedSources
+import dev.ipf.whitenoise.android.ui.conversation.media.safeGetType
+import dev.ipf.whitenoise.android.ui.conversation.media.usableSpaceFor
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
+
+/** Whether a send that is no reply becomes a journaled collection: several picks, or a photo nobody prepared yet. */
+internal fun sendsAsCollection(
+    pickCount: Int,
+    unpreparedPhotoIds: Set<String>,
+): Boolean = pickCount > 1 || unpreparedPhotoIds.isNotEmpty()
+
+/**
+ * How large an unprepared photo of [sourceBytes] and [mediaType] may be once prepared at [quality], for planning
+ * albums. Preparing bounds a camera photo's pixels, so a large original no longer splits an album its prepared copy
+ * fits into, nor does one whose provider gives no size. Other types can be sent as they are, so they count in full.
+ */
+internal fun estimatedPreparedPhotoBytes(
+    sourceBytes: Long?,
+    mediaType: String,
+    quality: MediaQuality,
+): Long? {
+    val growthTenths = REENCODE_GROWTH_TENTHS[mediaType.lowercase()]
+    if (growthTenths == null || quality.preservesOriginalImageBytes) return sourceBytes
+    val edge = quality.imageMaxEdgePx.toLong()
+    // One byte a pixel is more than a detailed photo needs at these JPEG qualities.
+    val bound = edge * edge
+    return sourceBytes?.let { minOf(bound, it * growthTenths / TENTHS) } ?: bound
+}
+
+/**
+ * Gives an [operation] that took unprepared photos its own copy of every photo or video still in memory or in the
+ * picker, so the send survives the composer, the picker's grant and the process. A photo is read before the shared
+ * write lock is taken, because a slow provider must not hold up other files. One that cannot be read keeps its picker
+ * URI and fails when its message is prepared, where the person can retry it or send the rest.
+ */
+internal suspend fun holdEarlyPhotos(
+    context: Context,
+    operation: AttachmentCollectionOperation,
+    request: CollectionSendRequest,
+    permit: SharedPlaintextWrite,
+): AttachmentCollectionOperation {
+    if (request.unpreparedPhotoIds.isEmpty()) return operation
+    val files = CollectionDraftSourceFiles(context.cacheDir)
+    val items =
+        operation.items.mapIndexed { index, item ->
+            val body =
+                if (item.id in request.unpreparedPhotoIds) {
+                    readPickedPhoto(context, Uri.parse(item.uri))
+                } else {
+                    request.preparedImages[item.id]?.heldBody()
+                }
+            if (body == null) {
+                item
+            } else {
+                val target = files.fileFor(context, operation, index, heldSuffix(body.mediaType))
+                val uri = withSharedPlaintextWrite(permit) { body.writeTo(context, target) }
+                if (uri == null) item else item.copy(uri = uri, heldMediaType = body.mediaType)
+            }
+        }
+    return operation.copy(items = items, sentEarly = true)
+}
+
+/**
+ * Settles the picks of a chunk that could not be read, and tells whether the chunk may still be sent. A send that took
+ * photos early holds the whole message and names each such photo, because the composer never got to refuse it. Any
+ * other send skips and counts them, as the composer had already shown what it could prepare.
+ */
+internal suspend fun WhiteNoiseAppState.settleUnreadPicks(
+    operation: AttachmentCollectionOperation,
+    chunkId: String,
+    unread: Set<String>,
+    reason: Int?,
+    staged: Collection<StagedUploadSource>,
+): Boolean {
+    val registry = attachmentCollections
+    when {
+        unread.isEmpty() -> Unit
+        operation.sentEarly -> {
+            releaseUnadoptedStagedSources(staged, emptySet())
+            registry.update(operation.id) { it.withFailedItems(chunkId, unread, registry.now()) }
+            present(reason ?: R.string.toast_couldnt_decode_image)
+        }
+        else -> {
+            registry.update(operation.id) { it.skipItems(unread, registry.now()) }
+            presentSkippedAttachments(unread.size, reason)
+            retainedConversationStates.recordNativeComposerCleanup(operation.accountRef, operation.groupIdHex)
+        }
+    }
+    return unread.isEmpty() || !operation.sentEarly
+}
+
+/** One pick's body on its way into the operation's private file: [bytes], or a stream over [source] when too large. */
+private class HeldBody(
+    val mediaType: String,
+    private val bytes: ByteArray? = null,
+    private val source: Uri? = null,
+) {
+    /**
+     * Writes the copy, leaving the free space every staged file leaves, and returns its provider URI. Null means the
+     * provider failed part way, so the pick itself has to be read again later.
+     */
+    suspend fun writeTo(
+        context: Context,
+        target: File,
+    ): String? {
+        val directory = checkNotNull(target.parentFile)
+        val size = bytes?.size?.toLong() ?: source?.let { queryContentSize(context.contentResolver, it) } ?: 0L
+        val room = usableSpaceFor(directory) - FILE_BACKED_DISK_RESERVE_BYTES
+        if (!prepareStagingDirectory(directory) || room < size) {
+            throw IOException("Could not retain a photo that was still being prepared")
+        }
+        val written =
+            if (bytes != null) {
+                target.writeBytes(bytes)
+                true
+            } else {
+                runCatchingCancellable { copySource(context, target, room) }.getOrDefault(false)
+            }
+        if (!written) target.delete()
+        return target
+            .takeIf { written }
+            ?.let { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", it).toString() }
+    }
+
+    /** Streams the pick into [target], and gives up once it passes [room] bytes. */
+    private fun copySource(
+        context: Context,
+        target: File,
+        room: Long,
+    ): Boolean {
+        val input = source?.let(context.contentResolver::openInputStream) ?: return false
+        return input.use { from ->
+            target.outputStream().use { to ->
+                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                var copied = 0L
+                var read = from.read(buffer)
+                while (read >= 0 && copied + read <= room) {
+                    to.write(buffer, 0, read)
+                    copied += read
+                    read = from.read(buffer)
+                }
+                read < 0
+            }
+        }
+    }
+}
+
+/** The prepared body as the composer would have sent it, edits included; null when a file already holds it. */
+private fun PendingAttachment.heldBody(): HeldBody? {
+    val inMemory = plaintextBytes.isNotEmpty() && draftFile == null
+    return if (inMemory) HeldBody(mediaType, bytes = plaintextBytes) else null
+}
+
+/** Reads the picked photo at [uri], or null when its provider refuses it. */
+private suspend fun readPickedPhoto(
+    context: Context,
+    uri: Uri,
+): HeldBody? =
+    withContext(Dispatchers.IO) {
+        runCatchingCancellable {
+            val resolver = context.contentResolver
+            val declared = safeGetType(resolver, uri)
+            resolver.openInputStream(uri)?.use { stream ->
+                val bytes = MediaPipeline.readBoundedBytes(stream, MEDIA_ALBUM_MAX_TOTAL_BYTES.toInt())
+                when {
+                    bytes == null -> HeldBody(declared, source = uri)
+                    bytes.isEmpty() -> null
+                    else -> HeldBody(MediaPipeline.sniffImageMediaType(bytes) ?: declared, bytes = bytes)
+                }
+            }
+        }.getOrNull()
+    }
+
+/** A filesystem-safe suffix that lets the file provider report the body's type. */
+private fun heldSuffix(mediaType: String): String {
+    val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mediaType)
+    return sharedPlaintextSuffix(extension?.let { "body.$it" } ?: "body.bin")
+}
+
+/** How much a camera photo may grow when it is encoded again as JPEG, in tenths of its own size. */
+private val REENCODE_GROWTH_TENTHS = mapOf("image/jpeg" to 15L, "image/heic" to 30L, "image/heif" to 30L)
+private const val TENTHS = 10L

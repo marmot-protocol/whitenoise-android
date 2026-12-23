@@ -148,8 +148,8 @@ internal class PhotoEditorRenderer(
         recipe: PhotoEditRecipe,
         quality: MediaQuality,
         domain: MediaTrustDomain = MediaTrustDomain.Unique,
-        outputCeiling: PhotoEditorOutputCeiling? = null,
         inspected: PhotoEditorInspectResult.Success? = null,
+        outputCeiling: PhotoEditorOutputCeiling? = null,
     ): PhotoEditorRenderResult =
         withContext(renderContext(domain)) {
             processRenderMutex.withLock {

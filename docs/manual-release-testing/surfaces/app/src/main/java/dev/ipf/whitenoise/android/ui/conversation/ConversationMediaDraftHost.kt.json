@@ -23,6 +23,38 @@
         "test_ids": [
           "MED-031"
         ]
+      },
+      {
+        "surface": "Photo editor refuses an animated image",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaDraftHost.kt",
+        "anchor": "R.string.photo_editor_not_editable_animation",
+        "test_ids": [
+          "MED-031"
+        ]
+      },
+      {
+        "surface": "Photo editor refuses an unsafe image",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaDraftHost.kt",
+        "anchor": "R.string.photo_editor_not_editable_source",
+        "test_ids": [
+          "MED-031"
+        ]
+      },
+      {
+        "surface": "Photo editor could not save the edit",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaDraftHost.kt",
+        "anchor": "R.string.photo_editor_save_failed",
+        "test_ids": [
+          "MED-003"
+        ]
+      },
+      {
+        "surface": "Photo editor has no original source left",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaDraftHost.kt",
+        "anchor": "R.string.photo_editor_source_unavailable",
+        "test_ids": [
+          "MED-003"
+        ]
       }
     ]
   }

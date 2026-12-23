@@ -178,7 +178,7 @@ internal class AttachmentCollectionSender(
     }
 
     /** Prepares, queues and uploads one chunk, recording its MDK token in the journal before the upload. */
-    @Suppress("ReturnCount") // Withdrawal, nothing to send, a failed seed and an unrecorded token each stop here.
+    @Suppress("ReturnCount") // Withdrawal, a held or empty chunk, a failed seed and an unrecorded token stop here.
     private suspend fun sendChunk(
         run: CollectionRun,
         operation: AttachmentCollectionOperation,
@@ -193,11 +193,8 @@ internal class AttachmentCollectionSender(
             releaseUnadoptedStagedSources(prepared.staged, emptySet())
             return
         }
-        if (prepared.skipped.isNotEmpty()) {
-            persist(run) { op, now -> op.skipItems(prepared.skipped, now) }
-            appState.presentSkippedAttachments(prepared.skipped.size, prepared.reason)
-            appState.retainedConversationStates.recordNativeComposerCleanup(run.accountRef, run.groupIdHex)
-        }
+        val unread = prepared.skipped
+        if (!appState.settleUnreadPicks(operation, chunk.id, unread, prepared.reason, prepared.staged)) return
         val current = sender
         var seeded: ConversationController.QueuedAttachmentSend? = null
         try {
@@ -305,11 +302,7 @@ internal class AttachmentCollectionSender(
                         staging = FileBackedSendStaging { staged += it },
                         keepPdfMetadata = run.keepPdfMetadata,
                         pickKey = run::pickKey,
-                        ownedMime =
-                            item.storedDraft
-                                ?.takeIf { it.fileBacked }
-                                ?.let { mapOf(uri to it.mediaType) }
-                                .orEmpty(),
+                        ownedMime = item.ownedMediaType?.let { mapOf(uri to it) }.orEmpty(),
                     )
                 val attachment = (prepared.images + prepared.documents.attachments).singleOrNull()
                 val bytes = attachment?.inMemoryBytes?.size?.toLong() ?: 0L

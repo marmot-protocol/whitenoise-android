@@ -240,8 +240,7 @@ internal class PhotoDraftStager(
             val attachment =
                 originalAttachment(sourceBytes, attachmentId, quality, domain)
                     ?: run {
-                        val recipe = PhotoEditRecipe.Original
-                        val rendered = renderer.render(sourceBytes, recipe, quality, domain, inspected = source)
+                        val rendered = renderer.render(sourceBytes, PhotoEditRecipe.Original, quality, domain, source)
                         if (rendered !is PhotoEditorRenderResult.Success) {
                             return PhotoDraftStageResult.SourceUnavailable
                         }

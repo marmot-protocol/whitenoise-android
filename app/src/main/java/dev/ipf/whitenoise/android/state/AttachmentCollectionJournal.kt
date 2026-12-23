@@ -246,10 +246,11 @@ internal fun encodeCollectionOperation(
         items.put(
             JSONObject()
                 .put("id", item.id)
-                .put("uri", if (withUris || item.storedDraft?.fileBacked == true) item.uri else "")
+                .put("uri", if (withUris || item.ownedMediaType != null) item.uri else "")
                 .put("kind", item.kind.name)
                 .put("state", item.state.name)
-                .put("draft", item.storedDraft?.let(::encodeStoredCollectionDraft)),
+                .put("draft", item.storedDraft?.let(::encodeStoredCollectionDraft))
+                .put("heldMime", item.heldMediaType),
         )
     }
     val chunks = JSONArray()
@@ -273,6 +274,7 @@ internal fun encodeCollectionOperation(
         .put("updated", operation.updatedAtMs)
         .put("items", items)
         .put("cleanupOnly", operation.cleanupOnly)
+        .put("sentEarly", operation.sentEarly)
         .put("sentCaption", operation.sentCaption?.let(::encodeSentCaption))
         .put("chunks", chunks)
         .toString()
@@ -345,6 +347,7 @@ internal fun decodeCollectionOperation(bytes: ByteArray): AttachmentCollectionOp
                                 draft.optString("fileName").takeIf { it.isNotEmpty() },
                             )
                         },
+                    heldMediaType = item.optString("heldMime").takeIf { it.isNotEmpty() },
                 )
             },
         chunks =
@@ -364,6 +367,7 @@ internal fun decodeCollectionOperation(bytes: ByteArray): AttachmentCollectionOp
         updatedAtMs = json.getLong("updated"),
         paused = true,
         cleanupOnly = json.optBoolean("cleanupOnly"),
+        sentEarly = json.optBoolean("sentEarly"),
         sentCaption = decodeSentCaption(json.optJSONObject("sentCaption")),
     )
 }

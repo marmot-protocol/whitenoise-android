@@ -1,0 +1,16 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/EarlyPhotoReadiness.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Send available while only photos are still being prepared",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/EarlyPhotoReadiness.kt",
+        "anchor": "fun ConversationMediaDraftState.blocksSend(",
+        "test_ids": [
+          "MED-104"
+        ]
+      }
+    ]
+  }
+}
