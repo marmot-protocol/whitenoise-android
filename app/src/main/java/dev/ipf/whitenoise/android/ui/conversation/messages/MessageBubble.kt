@@ -432,7 +432,6 @@ internal fun MessageBubble(
     // over the original projection. Keyed on editState so a fresh edit
     // recomposes the bubble in place.
     val editState = controller.editsByTarget[record.messageIdHex]
-    var translationTarget by remember(controller, record.messageIdHex) { mutableStateOf<String?>(null) }
     val audioTranscription = rememberReceivedAudioTranscription(record.messageIdHex, mine)
     val voiceTranscription = LocalVoiceTranscription.current
     val translationSource =
@@ -447,7 +446,6 @@ internal fun MessageBubble(
             account = controller.boundAccountRef,
             group = controller.group.groupIdHex,
             automaticEligible = messageBubbleAutomaticTranslationEligible(item, mine, restrictLocalActions),
-            selectedTarget = translationTarget,
             incomingRecordedAt = record.recordedAt.takeUnless { mine || restrictLocalActions },
             sourceRevision = translationSourceRevision(record, editState),
         )
@@ -455,9 +453,9 @@ internal fun MessageBubble(
     val translationPreferences = dev.ipf.whitenoise.android.translation.LocalTranslationPreferences.current
     val translationNoticeOpenState = remember(record.messageIdHex) { mutableStateOf(false) }
     var translationNoticeOpen by translationNoticeOpenState
-    val translateMessage = {
+    val translateMessage: () -> Unit = {
         if (translationSource != null && translationSession != null) {
-            translationTarget = translationSession.translateMessage(translationSource).target
+            translationSession.translateMessage(translationSource)
         }
     }
     if (translationNoticeOpen) {
