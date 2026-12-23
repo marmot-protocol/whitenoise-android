@@ -1,3 +1,5 @@
+@file:Suppress("MatchingDeclarationName") // The button owns the small launch declaration it hands to its host.
+
 package dev.ipf.whitenoise.android.ui.chats
 
 import androidx.activity.compose.BackHandler
@@ -35,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.marmotkit.AccountRelayListsFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ToastMessage
@@ -63,20 +66,12 @@ import dev.ipf.whitenoise.android.ui.navigation.composerFabSurface
 import dev.ipf.whitenoise.android.ui.navigation.floatingDictationAnchor
 import dev.ipf.whitenoise.android.ui.settings.RelaysScreen
 import dev.ipf.whitenoise.android.ui.settings.SupportRelayState
-import dev.ipf.whitenoise.android.ui.settings.loadSettledRelayLists
 import dev.ipf.whitenoise.android.ui.settings.settingsPenSource
-import dev.ipf.whitenoise.android.ui.settings.supportRelayState
+import dev.ipf.whitenoise.android.ui.settings.watchReceivingRelays
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseElevation
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
-import kotlinx.coroutines.CancellationException
-
-/** Only actual known-missing receiving configuration changes New Message into a recovery route. */
-internal fun chatsFabNeedsRelays(lists: AccountRelayListsFfi?): Boolean {
-    val relayState = supportRelayState(lists)
-    return relayState == SupportRelayState.Missing
-}
 
 /** Motion source and starting destination for a new conversation. */
 internal data class NewMessageFlowLaunch(
@@ -90,32 +85,10 @@ internal data class NewMessageFlowLaunch(
 }
 
 /**
- * Reports to [onChecked] whether the FAB has to offer relay recovery for [account]. While the account is still being
- * set up the answer is no, and the final answer follows once setup has settled.
- */
-@Suppress("TooGenericExceptionCaught")
-private suspend fun checkFabRelays(
-    account: String,
-    loadRelays: suspend (String) -> AccountRelayListsFfi?,
-    isPublishingSetup: suspend (String) -> Boolean,
-    onChecked: (needsRelays: Boolean) -> Unit,
-) {
-    val lists =
-        try {
-            loadSettledRelayLists(account, loadRelays, isPublishingSetup) { onChecked(false) }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            null
-        }
-    onChecked(chatsFabNeedsRelays(lists))
-}
-
-/**
  * The FAB opens New Message or receiving-relay recovery using their existing owners. Ctrl+N takes the same New
  * Message path while the FAB offers it. While a new account's relays are still being set up it offers New Message.
  */
-@Suppress("TooGenericExceptionCaught", "LongMethod", "CyclomaticComplexMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun ChatsNewMessageFab(
     appState: WhiteNoiseAppState,
@@ -141,11 +114,13 @@ internal fun ChatsNewMessageFab(
     var relaysChecked by remember(appState, account, runtime) { mutableStateOf(false) }
     var relayOpening by remember(appState, account, runtime) { mutableStateOf<Any?>(null) }
     var refresh by remember(appState, account, runtime) { mutableIntStateOf(0) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(appState, account, runtime, refresh) {
         if (!current() || account == null) return@LaunchedEffect
-        checkFabRelays(account, loadRelays, isPublishingSetup) { needsRelays ->
+        watchReceivingRelays(account, loadRelays, isPublishingSetup, lifecycle, alreadyWaited = missing) { state ->
             if (current()) {
-                missing = needsRelays
+                // Only a list that is known to be missing turns New Message into a recovery route.
+                missing = state == SupportRelayState.Missing
                 relaysChecked = true
             }
         }

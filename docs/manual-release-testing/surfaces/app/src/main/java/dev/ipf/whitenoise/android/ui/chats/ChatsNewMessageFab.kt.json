@@ -77,18 +77,10 @@
       {
         "surface": "Chat FAB uses native receiving relay evidence",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsNewMessageFab.kt",
-        "anchor": "internal fun chatsFabNeedsRelays(",
+        "anchor": "missing = state == SupportRelayState.Missing",
         "test_ids": [
           "NCH-001",
           "DIC-002"
-        ]
-      },
-      {
-        "surface": "New message stays on Chats while a new account is set up",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsNewMessageFab.kt",
-        "anchor": "private suspend fun checkFabRelays(",
-        "test_ids": [
-          "ONB-003"
         ]
       }
     ]

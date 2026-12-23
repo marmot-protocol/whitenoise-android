@@ -21,8 +21,6 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -85,6 +83,19 @@ class ChatsNewMessageFabTest {
         assertEquals(settled, reads)
     }
 
+    /** Setup that stopped still reads as unfinished; the relays are offered after a minute until the list arrives. */
+    @Test fun setupThatStoppedOffersRelaysUntilTheInboxListArrives() {
+        var configured = false
+        show(publishingSetup = { true }) { chatOrganizationRelays(configured) }
+        composeRule.mainClock.advanceTimeBy(30_000)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.new_message)).assertIsDisplayed()
+        composeRule.mainClock.advanceTimeBy(40_000)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.chats_check_relays)).assertIsDisplayed()
+        configured = true
+        composeRule.mainClock.advanceTimeBy(10_000)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.new_message)).assertIsDisplayed()
+    }
+
     /** Setup that ends without a receiving list, or whose state needs recovery, still offers the relays. */
     @Test fun setupThatEndsWithoutAnInboxListOffersRelays() {
         var publishing = true
@@ -145,20 +156,13 @@ class ChatsNewMessageFabTest {
         assertEquals(0, opens)
     }
 
-    @Test fun unavailableUnsafeAndMissingPublicationFollowActualInboxEvidence() {
-        assertFalse(chatsFabNeedsRelays(null))
-        assertFalse(chatsFabNeedsRelays(chatOrganizationRelays(true)))
-        assertTrue(chatsFabNeedsRelays(chatOrganizationRelays(false)))
-        assertTrue(
-            chatsFabNeedsRelays(chatOrganizationRelays(true).copy(missing = listOf(MissingRelayListKindFfi.INBOX))),
-        )
-        assertTrue(
-            chatsFabNeedsRelays(
-                chatOrganizationRelays(true).copy(
-                    inbox = RelayListFfi(10_050uL, listOf("ws://unsafe.example.com")),
-                ),
-            ),
-        )
+    /** Only a list that is known to lack a usable receiving relay changes the button; a failed read does not. */
+    @Test fun unavailableAndUnsafeListsFollowActualInboxEvidence() {
+        val unsafe = RelayListFfi(10_050uL, listOf("ws://unsafe.example.com"))
+        show { if (it == "alice") null else chatOrganizationRelays(true).copy(inbox = unsafe) }
+        composeRule.onNodeWithContentDescription(context.getString(R.string.new_message)).assertIsDisplayed()
+        composeRule.runOnIdle { replaceChatOrganizationAccount(app, "bob") }
+        composeRule.onNodeWithContentDescription(context.getString(R.string.chats_check_relays)).assertIsDisplayed()
     }
 
     /** The FAB node under test. */
