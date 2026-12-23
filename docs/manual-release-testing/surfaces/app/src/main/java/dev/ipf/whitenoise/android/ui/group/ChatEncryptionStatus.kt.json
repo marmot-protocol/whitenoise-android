@@ -18,6 +18,14 @@
         "test_ids": [
           "GRP-057"
         ]
+      },
+      {
+        "surface": "ChatEncryptionFact",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
+        "anchor": "fun ChatEncryptionFact(",
+        "test_ids": [
+          "GRP-057"
+        ]
       }
     ],
     "source_coverage": [
@@ -65,6 +73,30 @@
         "surface": "R.string.chat_encryption_not_received_subtitle",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
         "anchor": "R.string.chat_encryption_not_received_subtitle",
+        "test_ids": [
+          "GRP-057"
+        ]
+      },
+      {
+        "surface": "R.string.chat_encryption",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
+        "anchor": "R.string.chat_encryption",
+        "test_ids": [
+          "GRP-057"
+        ]
+      },
+      {
+        "surface": "R.string.chat_encryption_loading",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
+        "anchor": "R.string.chat_encryption_loading",
+        "test_ids": [
+          "GRP-057"
+        ]
+      },
+      {
+        "surface": "R.string.chat_encryption_status_unavailable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
+        "anchor": "R.string.chat_encryption_status_unavailable",
         "test_ids": [
           "GRP-057"
         ]

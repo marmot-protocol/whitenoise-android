@@ -35,10 +35,18 @@ class PeerKeyChangesTest {
         assertEquals(PeerKeyNotice(change, true), alerts.noticeFor(change.groupIdHex, null))
         assertNull(alerts.noticeFor("another group", change.accountIdHex))
         assertNull(alerts.noticeFor(null, "another person"))
-        val direct = change.copy(source = PeerPqKeyAlertSourceFfi.KEY_PACKAGE, groupIdHex = null)
-        assertEquals(direct, listOf(direct).noticeFor("dm", change.accountIdHex)?.alert)
-        assertNull(listOf(direct).noticeFor("dm", null))
-        assertEquals(change, listOf(direct, change).noticeFor(change.groupIdHex, change.accountIdHex)?.alert)
+    }
+
+    /** A KeyPackage is used only to invite, so its alert belongs to the contact and never to a chat with them. */
+    @Test
+    fun invitationOnlyAlertStaysOnTheContactProfile() {
+        val inviteOnly = change.copy(source = PeerPqKeyAlertSourceFfi.KEY_PACKAGE, groupIdHex = null)
+        val peer = change.accountIdHex
+        assertNull(listOf(inviteOnly).noticeFor("dm", peer))
+        assertEquals(PeerKeyNotice(inviteOnly, true), listOf(inviteOnly).noticeFor(null, peer))
+        for (inChat in listOf(change, change.copy(source = PeerPqKeyAlertSourceFfi.WELCOME))) {
+            assertEquals(inChat, listOf(inviteOnly, inChat).noticeFor(change.groupIdHex, peer)?.alert)
+        }
     }
 
     /** MDK hides a peer/hash across all routes, including KeyPackages and re-reported Welcome leaves. */
@@ -47,7 +55,7 @@ class PeerKeyChangesTest {
         runTest {
             val direct = change.copy(source = PeerPqKeyAlertSourceFfi.KEY_PACKAGE, groupIdHex = null)
             val alerts = listOf(change, direct)
-            assertEquals(PeerKeyNotice(direct, true), alerts.noticeFor("dm", direct.accountIdHex))
+            assertEquals(PeerKeyNotice(change, true), alerts.noticeFor(null, direct.accountIdHex))
             assertEquals(PeerKeyNotice(change, true), alerts.reviewableNotice(change.groupIdHex, null) { true })
             val unavailable = listOf(change).reviewableNotice(change.groupIdHex, null) { false }
             assertEquals(PeerKeyNotice(change, true), unavailable)

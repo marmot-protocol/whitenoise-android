@@ -83,6 +83,23 @@ class ChatEncryptionStatusTest {
         )
     }
 
+    /** MDK answers a retired group's MLS read for its successor, which says nothing about the group on screen. */
+    @Test fun successorStateDoesNotDescribeTheRetiredGroup() {
+        val successorMls = mlsState(listOf(0x8010u)).copy(groupIdHex = "33".repeat(32))
+        assertNull(resolveChatEncryptionStatus(group(), isSelfMember = true, mlsState = successorMls))
+    }
+
+    /** Developer tools names a confirmed status in Chat Info's words and never presents an upgrade notice as one. */
+    @Test fun developerToolsNamesOnlyAConfirmedStatus() {
+        val unavailable = R.string.chat_encryption_status_unavailable
+        assertEquals(unavailable, chatEncryptionLabel(loading = false, status = null))
+        ChatEncryptionStatus.entries.forEach { status ->
+            val confirmed = status == ChatEncryptionStatus.QUANTUM_SAFE
+            val expected = if (confirmed) R.string.chat_encryption_quantum_safe_title else unavailable
+            assertEquals(status.name, expected, chatEncryptionLabel(loading = false, status = status))
+        }
+    }
+
     @Test fun nonActiveOrNonMemberOrLeavingGroupsHideQuantumSafeCard() {
         val reinitMls = mlsState(listOf(0x8010u))
         assertNull(resolveChatEncryptionStatus(group(), isSelfMember = false, mlsState = reinitMls))
