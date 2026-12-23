@@ -343,7 +343,6 @@ private fun NewMessageAccountScreen(
         if (!canOpen || queryState.text.toString() != query) return
         startChatError = null
         creatingHex = hexForProgress
-        scannerSession = null
         appState.beginChatCreateOpenTiming()
         val interaction =
             tappedDiagnostic?.takeIf { it.first == npub }?.second

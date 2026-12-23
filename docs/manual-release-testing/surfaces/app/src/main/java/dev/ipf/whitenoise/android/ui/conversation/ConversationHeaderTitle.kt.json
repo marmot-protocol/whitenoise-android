@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationHeaderTitle.kt",
         "anchor": "fun conversationLiveHeaderTitle(",
         "test_ids": [
-          "GRP-069"
+          "GRP-071"
         ]
       }
     ]
