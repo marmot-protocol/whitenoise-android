@@ -62,19 +62,21 @@ class GlobalSearchPresentationScreenshotTest : ShotsComposeTest() {
     /** A typed address waits for a tap on the row that names the domain it would contact. */
     @Test fun addressOfferLight() = capture("address_offer_light", ADDRESS, lookup = addressLookup())
 
+    /** The offer keeps its contrast in the dark theme. */
     @Test fun addressOfferDark() = capture("address_offer_dark", ADDRESS, dark = true, lookup = addressLookup())
 
     /** A long domain wraps in full at large text, so the person can read where the request goes. */
     @Test
     @Config(sdk = [36], qualifiers = "ar-w320dp-h780dp-mdpi")
     fun addressOfferLargeRtl() {
-        val lookup = addressLookup("alice@" + LONG_DOMAIN)
-        capture("address_offer_large_rtl", ADDRESS, largeRtl = true, lookup = lookup)
+        val address = "alice@" + LONG_DOMAIN
+        capture("address_offer_large_rtl", address, largeRtl = true, lookup = addressLookup(address))
     }
 
     /** A failed lookup names the address and offers another try. */
     @Test fun addressFailedLight() = capture("address_failed_light", ADDRESS, lookup = failedAddressLookup())
 
+    /** Retry sits below the message at large text, so neither is squeezed. */
     @Test
     @Config(sdk = [36], qualifiers = "ar-w320dp-h780dp-mdpi")
     fun addressFailedLargeRtl() {

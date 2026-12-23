@@ -50,6 +50,7 @@ class ChatListAddressLookupTest {
     private var browsingAttachments by mutableStateOf(false)
     private lateinit var lookup: ChatListIdentifierLookup
 
+    /** Typing and a long pause contact nobody; the tap sends the exact address and opens the person found. */
     @Test fun typingAnAddressSendsNothingUntilTheTap() {
         show()
         ADDRESS.indices.forEach { end -> type(ADDRESS.take(end + 1)) }
@@ -64,6 +65,7 @@ class ChatListAddressLookupTest {
         awaitAlice()
     }
 
+    /** A bare domain waits for the same tap, then asks for its root address. */
     @Test fun bareDomainSendsNothingUntilTheTap() {
         show()
         type("Example.com.")
@@ -75,6 +77,7 @@ class ChatListAddressLookupTest {
         assertEquals(listOf("_@example.com"), domains.asked)
     }
 
+    /** A failure stays on screen without repeating itself, and Retry asks the domain again. */
     @Test fun failedLookupCanBeRetried() {
         show()
         type(ADDRESS)
@@ -92,6 +95,7 @@ class ChatListAddressLookupTest {
         awaitAlice()
     }
 
+    /** A second tap while the first request runs sends nothing more. */
     @Test fun repeatedTapsWhileLookingUpSendOneRequest() {
         show()
         type(ADDRESS)
@@ -103,24 +107,31 @@ class ChatListAddressLookupTest {
         assertEquals(listOf(ADDRESS), domains.asked)
     }
 
+    /** Permission for one address never covers another, even at the same domain. */
     @Test fun editedTextNeedsItsOwnTapAndDropsTheLateAnswer() =
         assertTapDoesNotOutlive(
             change = { query = "bob@example.com" },
             restore = { query = ADDRESS },
         )
 
+    /** Closing search forgets the tap, so the same address waits again on return. */
     @Test fun leavingSearchDropsTheLateAnswerAndTheTap() =
         assertTapDoesNotOutlive(
-            change = { query = "" },
+            change = {
+                val open = GlobalSearchState(isOpen = true, query = query)
+                query = GlobalSearchTransitions.closeSearch(open).query
+            },
             restore = { query = ADDRESS },
         )
 
+    /** A lookup one account asked for never answers in another. */
     @Test fun switchingAccountDropsTheLateAnswerAndTheTap() =
         assertTapDoesNotOutlive(
             change = { app.switchMediaSessionForTest("second") },
             restore = { app.switchMediaSessionForTest("first") },
         )
 
+    /** Sign-out cancels the lookup and offers no new one while it runs. */
     @Test fun signingOutDropsTheLateAnswerAndOffersNoLookup() {
         assertTapDoesNotOutlive(
             change = { app.signOutInProgress = true },
@@ -129,6 +140,7 @@ class ChatListAddressLookupTest {
         )
     }
 
+    /** A pasted key is decoded on the device, so it needs neither a tap nor a request. */
     @Test fun publicKeyResolvesWithoutATapOrARequest() {
         show()
         type(ALICE_NPUB)
@@ -136,6 +148,7 @@ class ChatListAddressLookupTest {
         assertEquals(emptyList<String>(), domains.asked)
     }
 
+    /** A file name under Files & media is never taken for a domain. */
     @Test fun attachmentSearchNeverOffersToContactAFileName() {
         browsingAttachments = true
         show()
@@ -215,6 +228,7 @@ class ChatListAddressLookupTest {
         val asked = mutableListOf<String>()
         val answers = mutableListOf<CompletableDeferred<String?>>()
 
+        /** Stands in for the network request and stays open until the test answers it. */
         suspend fun resolve(address: String): String? {
             asked += address
             val answer = CompletableDeferred<String?>().also(answers::add)
