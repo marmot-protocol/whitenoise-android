@@ -2309,14 +2309,11 @@
     <string name="signup_generated_name_hint">注册时会提供一个随机名字。你可以保留它、掷骰子换一个，或输入自己的名字。</string>
     <string name="signup_about_prompt">介绍一下自己</string>
     <string name="signup_preparing_photo">正在准备照片…</string>
-    <string name="signup_publishing_profile">正在发布个人资料…</string>
     <string name="signup_create_failed">身份创建未完成。请检查连接后重试。</string>
-    <string name="signup_photo_failed">身份已创建，但照片上传未完成。重试将使用同一身份。</string>
     <string name="signup_publish_failed">身份已创建，但个人资料发布未完成。重试将使用同一身份。</string>
     <string name="signup_owner_changed">你在注册过程中切换了账户。请关闭此表单并选择一个个人资料以继续。你已创建的个人资料仍然存在。</string>
     <string name="signup_profile_incomplete_title">个人资料更改未完成</string>
     <string name="signup_leave_profile_detail">您的身份将被保留。这些个人资料更改可能不完整，您可以稍后编辑。</string>
-    <string name="signup_continue_without_profile">不应用这些更改并继续</string>
     <string name="qr_camera_access_needed">需要相机权限</string>
     <string name="qr_private_key_permission_detail">允许访问相机以扫描私钥二维码。</string>
     <string name="qr_turn_flashlight_on">打开手电筒</string>

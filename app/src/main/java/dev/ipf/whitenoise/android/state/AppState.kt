@@ -2781,7 +2781,7 @@ class WhiteNoiseAppState private constructor(
     suspend fun ensureNotificationRuntimeStartedAndAwaitPushDrain(timeoutMs: Long = NOTIFICATION_PUSH_DRAIN_TIMEOUT_MILLIS): Boolean =
         ensureNotificationPushDrainImpl(timeoutMs)
 
-    private val profileSignUp =
+    internal val profileSignUp =
         AppProfileSignUp(
             this,
             ::activateCreatedIdentity,
@@ -3592,7 +3592,7 @@ class WhiteNoiseAppState private constructor(
 
     /** Retires only the signed-out account's transient drafts and controllers, preserving a replacement account. */
     private suspend fun clearSignedOutAccountMemory(account: String): Boolean {
-        accounts.firstOrNull { it.label == account }?.let { privateKeyReminders.forget(it.accountIdHex) }
+        accounts.firstOrNull { it.label == account }?.let { forgetAccountLeftovers(it.accountIdHex) }
         withContext(Dispatchers.IO) { EnforcedAttachmentPolicyAccounts.forgetAccount(account) }
         forgetAccountRuntimeMirrors(account)
         receivedVoiceTranscripts.forgetAccount(account)

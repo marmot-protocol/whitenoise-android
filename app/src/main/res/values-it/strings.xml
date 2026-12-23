@@ -2364,14 +2364,11 @@
     <string name="signup_generated_name_hint">La registrazione inizia con un nome casuale. Tienilo, tira i dadi per averne un altro o scrivi il tuo.</string>
     <string name="signup_about_prompt">Raccontaci di te</string>
     <string name="signup_preparing_photo">Preparazione della foto…</string>
-    <string name="signup_publishing_profile">Pubblicazione del profilo…</string>
     <string name="signup_create_failed">La creazione dell’identità non è terminata. Controlla la connessione e riprova.</string>
-    <string name="signup_photo_failed">La tua identità è stata creata, ma il caricamento della foto non è terminato. Il nuovo tentativo usa la stessa identità.</string>
     <string name="signup_publish_failed">La tua identità è stata creata, ma la pubblicazione del profilo non è terminata. Il nuovo tentativo usa la stessa identità.</string>
     <string name="signup_owner_changed">Hai cambiato account durante la registrazione. Chiudi questo modulo e scegli un profilo per continuare. I profili che hai già creato restano disponibili.</string>
     <string name="signup_profile_incomplete_title">Le modifiche al profilo sono incomplete</string>
     <string name="signup_leave_profile_detail">La tua identità verrà conservata. Queste modifiche potrebbero essere incomplete; potrai modificare il profilo in seguito.</string>
-    <string name="signup_continue_without_profile">Continua senza queste modifiche</string>
     <string name="qr_camera_access_needed">Accesso alla fotocamera necessario</string>
     <string name="qr_private_key_permission_detail">Consenti l’accesso alla fotocamera per scansionare il codice QR di una chiave privata.</string>
     <string name="qr_turn_flashlight_on">Accendi la torcia</string>

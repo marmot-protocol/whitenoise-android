@@ -2310,14 +2310,11 @@
     <string name="signup_generated_name_hint">註冊時會提供一個隨機名字。你可以保留它、擲骰子換一個，或輸入自己的名字。</string>
     <string name="signup_about_prompt">介紹一下自己</string>
     <string name="signup_preparing_photo">正在準備照片…</string>
-    <string name="signup_publishing_profile">正在發布個人資料…</string>
     <string name="signup_create_failed">身分建立未完成。請檢查連線後重試。</string>
-    <string name="signup_photo_failed">身分已建立，但照片上傳未完成。重試將使用同一身分。</string>
     <string name="signup_publish_failed">身分已建立，但個人資料發布未完成。重試將使用同一身分。</string>
     <string name="signup_owner_changed">你在註冊過程中切換了帳戶。請關閉此表單並選擇一個個人檔案以繼續。你已建立的個人檔案仍然存在。</string>
     <string name="signup_profile_incomplete_title">個人資料變更未完成</string>
     <string name="signup_leave_profile_detail">您的身分將被保留。這些個人資料變更可能不完整，您可以稍後編輯。</string>
-    <string name="signup_continue_without_profile">不套用這些變更並繼續</string>
     <string name="qr_camera_access_needed">需要相機權限</string>
     <string name="qr_private_key_permission_detail">允許存取相機以掃描私鑰 QR 碼。</string>
     <string name="qr_turn_flashlight_on">開啟手電筒</string>

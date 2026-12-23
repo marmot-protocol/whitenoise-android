@@ -15,6 +15,7 @@ import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.declineDiagnosticsInvitation
 import dev.ipf.whitenoise.android.state.diagnosticsInvitation
+import dev.ipf.whitenoise.android.state.signUpProfileDelivery
 import kotlinx.coroutines.delay
 
 internal const val DIAGNOSTICS_INVITATION_TAG = "chats.diagnostics_invitation"
@@ -22,8 +23,9 @@ internal const val DIAGNOSTICS_INVITATION_REVIEW_TAG = "chats.diagnostics_invita
 internal const val DIAGNOSTICS_INVITATION_DECLINE_TAG = "chats.diagnostics_invitation.decline"
 
 /**
- * The chat list shows at most one reminder card. Saving a new key comes first; the deferred diagnostics question
- * follows once that is settled, so a new account is never asked two things at once.
+ * The chat list shows at most one reminder card. A profile that sign-up couldn't publish comes first, then saving a
+ * new key; the deferred diagnostics question follows once those are settled, so a new account is never asked two
+ * things at once.
  */
 @Composable
 internal fun ChatListReminders(
@@ -31,8 +33,14 @@ internal fun ChatListReminders(
     controller: ChatsController,
     visible: Boolean,
     onSaveKey: (() -> Unit)?,
+    onWelcome: ((WelcomeAction) -> Unit)? = null,
 ) {
     if (!visible) return
+    val unpublished = appState.signUpProfileDelivery.notice(appState.activeAccount?.accountIdHex)
+    if (unpublished != null) {
+        SignUpProfileReminder(appState, unpublished, onEditProfile = { onWelcome?.invoke(WelcomeAction.EditProfile) })
+        return
+    }
     val hasConversations =
         controller.boundAccountRef == appState.activeAccountRef &&
             (controller.items.isNotEmpty() || controller.archivedItems.isNotEmpty())

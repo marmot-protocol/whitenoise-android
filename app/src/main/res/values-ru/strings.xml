@@ -2460,14 +2460,11 @@
     <string name="signup_generated_name_hint">При регистрации предлагается случайное имя. Оставьте его, бросьте кубик, чтобы получить другое, или введите своё.</string>
     <string name="signup_about_prompt">Расскажите о себе</string>
     <string name="signup_preparing_photo">Подготовка фото…</string>
-    <string name="signup_publishing_profile">Публикация профиля…</string>
     <string name="signup_create_failed">Создание учётной записи не завершено. Проверьте подключение и повторите попытку.</string>
-    <string name="signup_photo_failed">Учётная запись создана, но загрузка фото не завершена. Повторная попытка использует ту же запись.</string>
     <string name="signup_publish_failed">Учётная запись создана, но публикация профиля не завершена. Повторная попытка использует ту же запись.</string>
     <string name="signup_owner_changed">Во время регистрации вы сменили аккаунт. Закройте форму и выберите профиль, чтобы продолжить. Уже созданные профили останутся на месте.</string>
     <string name="signup_profile_incomplete_title">Изменения профиля не завершены</string>
     <string name="signup_leave_profile_detail">Учётная запись будет сохранена. Изменения профиля могут быть неполными; профиль можно изменить позже.</string>
-    <string name="signup_continue_without_profile">Продолжить без этих изменений</string>
     <string name="qr_camera_access_needed">Требуется доступ к камере</string>
     <string name="qr_private_key_permission_detail">Разрешите доступ камере для сканирования кода закрытого ключа QR.</string>
     <string name="qr_turn_flashlight_on">Включите фонарик</string>

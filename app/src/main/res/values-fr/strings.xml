@@ -2364,14 +2364,11 @@
     <string name="signup_generated_name_hint">Un nom aléatoire est proposé à l’inscription. Gardez-le, relancez les dés pour en obtenir un autre ou saisissez le vôtre.</string>
     <string name="signup_about_prompt">Présentez-vous</string>
     <string name="signup_preparing_photo">Préparation de la photo…</string>
-    <string name="signup_publishing_profile">Publication du profil…</string>
     <string name="signup_create_failed">La création de votre identité est inachevée. Vérifiez votre connexion et réessayez.</string>
-    <string name="signup_photo_failed">Votre identité est créée, mais le transfert de la photo est inachevé. Le nouvel essai utilise la même identité.</string>
     <string name="signup_publish_failed">Votre identité est créée, mais la publication du profil est inachevée. Le nouvel essai utilise la même identité.</string>
     <string name="signup_owner_changed">Vous avez changé de compte pendant l’inscription. Fermez ce formulaire et choisissez un profil pour continuer. Les profils déjà créés sont toujours là.</string>
     <string name="signup_profile_incomplete_title">Les modifications du profil sont incomplètes</string>
     <string name="signup_leave_profile_detail">Votre identité sera conservée. Ces modifications peuvent être incomplètes ; vous pourrez modifier votre profil plus tard.</string>
-    <string name="signup_continue_without_profile">Continuer sans ces modifications</string>
     <string name="qr_camera_access_needed">Accès à la caméra requis</string>
     <string name="qr_private_key_permission_detail">Autorisez la caméra pour scanner le code QR d’une clé privée.</string>
     <string name="qr_turn_flashlight_on">Allumer la lampe torche</string>

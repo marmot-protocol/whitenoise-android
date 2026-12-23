@@ -2356,14 +2356,11 @@
     <string name="signup_generated_name_hint">Kayıt rastgele bir adla başlar. Bu adı koruyabilir, başka bir ad için zar atabilir veya kendi adınızı yazabilirsiniz.</string>
     <string name="signup_about_prompt">Kendinizden bahsedin</string>
     <string name="signup_preparing_photo">Fotoğraf hazırlanıyor…</string>
-    <string name="signup_publishing_profile">Profil yayınlanıyor…</string>
     <string name="signup_create_failed">Kimlik oluşturma tamamlanmadı. Bağlantınızı kontrol edip yeniden deneyin.</string>
-    <string name="signup_photo_failed">Kimliğiniz oluşturuldu ancak fotoğraf yüklemesi tamamlanmadı. Yeniden deneme aynı kimliği kullanır.</string>
     <string name="signup_publish_failed">Kimliğiniz oluşturuldu ancak profil yayını tamamlanmadı. Yeniden deneme aynı kimliği kullanır.</string>
     <string name="signup_owner_changed">Kayıt olurken hesap değiştirdiniz. Devam etmek için bu formu kapatın ve bir profil seçin. Daha önce oluşturduğunuz profil hâlâ duruyor.</string>
     <string name="signup_profile_incomplete_title">Profil değişiklikleri tamamlanmadı</string>
     <string name="signup_leave_profile_detail">Kimliğiniz korunacak. Bu profil değişiklikleri eksik olabilir; profilinizi daha sonra düzenleyebilirsiniz.</string>
-    <string name="signup_continue_without_profile">Bu değişiklikler olmadan devam et</string>
     <string name="qr_camera_access_needed">Kamera erişimi gerekiyor</string>
     <string name="qr_private_key_permission_detail">Özel anahtar QR kodunu taramak için kamera erişimine izin verin.</string>
     <string name="qr_turn_flashlight_on">El fenerini aç</string>

@@ -2455,14 +2455,11 @@
     <string name="signup_generated_name_hint">Rekisteröityminen alkaa satunnaisella nimellä. Pidä se, heitä noppaa saadaksesi toisen tai kirjoita oma.</string>
     <string name="signup_about_prompt">Kerro itsestäsi</string>
     <string name="signup_preparing_photo">Valmistellaan kuvaa…</string>
-    <string name="signup_publishing_profile">Julkaistaan profiilia…</string>
     <string name="signup_create_failed">Identiteetin luonti ei valmistunut. Tarkista yhteys ja yritä uudelleen.</string>
-    <string name="signup_photo_failed">Identiteettisi luotiin, mutta kuvan lähetys ei valmistunut. Uusi yritys käyttää samaa identiteettiä.</string>
     <string name="signup_publish_failed">Identiteettisi luotiin, mutta profiilin julkaisu ei valmistunut. Uusi yritys käyttää samaa identiteettiä.</string>
     <string name="signup_owner_changed">Vaihdoit tiliä kesken rekisteröitymisen. Sulje tämä lomake ja jatka valitsemalla profiili. Jo luomasi profiilit ovat yhä tallessa.</string>
     <string name="signup_profile_incomplete_title">Profiilin muutokset ovat keskeneräisiä</string>
     <string name="signup_leave_profile_detail">Identiteettisi säilyy. Nämä profiilin muutokset voivat olla keskeneräisiä. Voit muokata profiiliasi myöhemmin.</string>
-    <string name="signup_continue_without_profile">Jatka ilman näitä muutoksia</string>
     <string name="qr_camera_access_needed">Kameran käyttöoikeus tarvitaan</string>
     <string name="qr_private_key_permission_detail">Salli kameran käyttö, jotta voit skannata yksityisen avaimen QR-koodin.</string>
     <string name="qr_turn_flashlight_on">Sytytä taskulamppu</string>

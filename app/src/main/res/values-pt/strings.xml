@@ -2364,14 +2364,11 @@
     <string name="signup_generated_name_hint">O cadastro começa com um nome aleatório. Mantenha-o, jogue os dados para gerar outro ou digite o seu.</string>
     <string name="signup_about_prompt">Conte um pouco sobre você</string>
     <string name="signup_preparing_photo">Preparando foto…</string>
-    <string name="signup_publishing_profile">Publicando perfil…</string>
     <string name="signup_create_failed">A criação da identidade não foi concluída. Verifique sua conexão e tente novamente.</string>
-    <string name="signup_photo_failed">Sua identidade foi criada, mas o envio da foto não foi concluído. A nova tentativa usa a mesma identidade.</string>
     <string name="signup_publish_failed">Sua identidade foi criada, mas a publicação do perfil não foi concluída. A nova tentativa usa a mesma identidade.</string>
     <string name="signup_owner_changed">Você trocou de conta durante o cadastro. Feche este formulário e escolha um perfil para continuar. Os perfis que você já criou continuam lá.</string>
     <string name="signup_profile_incomplete_title">As alterações do perfil estão incompletas</string>
     <string name="signup_leave_profile_detail">Sua identidade será mantida. Estas alterações podem estar incompletas; você poderá editar o perfil depois.</string>
-    <string name="signup_continue_without_profile">Continuar sem estas alterações</string>
     <string name="qr_camera_access_needed">Acesso à câmara necessário</string>
     <string name="qr_private_key_permission_detail">Permita o acesso à câmara para ler o código QR de uma chave privada.</string>
     <string name="qr_turn_flashlight_on">Ligar a lanterna</string>

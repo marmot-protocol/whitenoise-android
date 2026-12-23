@@ -76,7 +76,7 @@ class IdentityCreationFlowTest {
     /** The profile save's readiness wait never holds the account lifetime, which teardown also needs. */
     @Test
     fun profileSaveWaitsForReadinessWithoutHoldingTheAccountLifetime() {
-        val wait = appStateSource("AppProfileSignUp.kt").readText().functionBody("awaitOwnedNetworkReadiness")
+        val wait = appStateSource("AppProfileSignUp.kt").readText().functionBody("awaitSetup")
         assertFalse(wait.contains("withAccountLifetime"))
     }
 

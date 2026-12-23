@@ -1,0 +1,242 @@
+package dev.ipf.whitenoise.android.state
+
+import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.setValue
+import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.UserProfileMetadataFfi
+import dev.ipf.whitenoise.android.core.ProfileSanitizer
+import dev.ipf.whitenoise.android.media.ImageUploadDraft
+import dev.ipf.whitenoise.android.ui.onboarding.SignUpProfileDraft
+import dev.ipf.whitenoise.android.ui.onboarding.profileMetadata
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+/** The account and network calls [SignUpProfileDelivery] needs. */
+internal interface SignUpProfileBackend {
+    /** Whether [account] is still signed in on this device. */
+    fun holds(account: AccountSummaryFfi): Boolean
+
+    /**
+     * Waits until the account's relays are set up; an expired wait throws the native retry error. [restart] first
+     * restarts a setup that is still unfinished, because MDK stops trying after a while.
+     */
+    suspend fun awaitSetup(
+        account: AccountSummaryFfi,
+        restart: Boolean,
+    )
+
+    /** Uploads [photo] for [account] and returns where it is stored. */
+    suspend fun upload(
+        account: AccountSummaryFfi,
+        photo: ImageUploadDraft,
+    ): String
+
+    /** The account's own profile as this device last saw it, or null when it isn't cached. */
+    suspend fun currentProfile(account: AccountSummaryFfi): UserProfileMetadataFfi?
+
+    /** Publishes [profile] for [account], whichever account is active. */
+    suspend fun publish(
+        account: AccountSummaryFfi,
+        profile: UserProfileMetadataFfi,
+    )
+}
+
+/** What the chat list tells an account whose sign-up profile was not published. */
+internal enum class SignUpProfileNotice {
+    /** The photo or the text is still held here and can be sent again. */
+    Retry,
+
+    /** The app stopped before it was published, so it has to be added again in the profile. */
+    Lost,
+}
+
+/**
+ * Publishes what sign-up left over after its form closed (#5935): the photo, which needs an account to upload under,
+ * and text that differs from the profile the account was created with. It first waits for the account's relay setup
+ * and restarts a setup that stalled, also when nothing is left to publish. Work belongs to one account and goes on
+ * when another one becomes active. The photo stays in memory only, and a saved marker tells the user when it was lost.
+ */
+internal class SignUpProfileDelivery(
+    private val scope: CoroutineScope,
+    private val preferences: SharedPreferences,
+    private val backend: SignUpProfileBackend,
+) {
+    private class Submission(
+        val account: AccountSummaryFfi,
+        val draft: SignUpProfileDraft,
+        val initialProfile: UserProfileMetadataFfi,
+    ) {
+        var pictureUrl: String? = null
+
+        val unpublished get() = draft.photo != null || draft.profileMetadata(picture = null) != initialProfile
+    }
+
+    /** The submissions held by this process, true while one failed and waits for the user. */
+    private val submissions = mutableStateMapOf<String, Pair<Submission, Boolean>>()
+
+    // Bumped on every marker write so composables that read a notice are redrawn.
+    private var revision by mutableIntStateOf(0)
+
+    /** Takes over [draft] for the account that was created with [initialProfile]. */
+    fun start(
+        account: AccountSummaryFfi,
+        draft: SignUpProfileDraft,
+        initialProfile: UserProfileMetadataFfi,
+    ) {
+        val submission = Submission(account, draft, initialProfile)
+        if (submission.unpublished) mark(account.accountIdHex, pending = true)
+        launch(submission)
+    }
+
+    /** What to tell [accountIdHex], or null when its profile is published or still on its way. */
+    fun notice(accountIdHex: String?): SignUpProfileNotice? {
+        revision
+        val held = accountIdHex?.let { submissions[key(it)] }
+        return when {
+            accountIdHex == null -> null
+            held != null -> SignUpProfileNotice.Retry.takeIf { held.second }
+            preferences.getBoolean(key(accountIdHex), false) -> SignUpProfileNotice.Lost
+            else -> null
+        }
+    }
+
+    /** Sends a failed profile again; a photo that was already uploaded is not uploaded twice. */
+    fun retry(accountIdHex: String) {
+        val (submission, failed) = submissions[key(accountIdHex)] ?: return
+        if (failed) launch(submission)
+    }
+
+    /** Drops what is left for [accountIdHex], because the user is done with it or the account left this device. */
+    fun forget(accountIdHex: String) {
+        submissions.remove(key(accountIdHex))
+        mark(accountIdHex, pending = false)
+    }
+
+    /** Starts delivering [submission], and keeps it as failed when something stays unpublished. */
+    private fun launch(submission: Submission) {
+        val key = key(submission.account.accountIdHex)
+        submissions[key] = submission to false
+        scope.launch {
+            val delivered = deliver(submission)
+            when {
+                !owns(submission) -> Unit
+                delivered || !submission.unpublished -> forget(submission.account.accountIdHex)
+                else -> submissions[key] = submission to true
+            }
+        }
+    }
+
+    /** True once everything is published; every failure is the user's to retry. */
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun deliver(submission: Submission): Boolean =
+        try {
+            awaitSetup(submission)
+            if (owns(submission) && submission.unpublished) publish(submission)
+            true
+        } catch (interrupted: CancellationException) {
+            // A replaced runtime cancels its own calls, not this job, so only that kind is left to retry.
+            currentCoroutineContext().ensureActive()
+            undelivered(interrupted)
+        } catch (failure: Exception) {
+            undelivered(failure)
+        }
+
+    /** Waits for relay setup. MDK stops after a few quick attempts, so each expired wait restarts it, ever later. */
+    private suspend fun awaitSetup(submission: Submission) {
+        val pauses = RESTART_PAUSES_MILLIS.iterator()
+        var restart = false
+        while (owns(submission)) {
+            try {
+                return backend.awaitSetup(submission.account, restart)
+            } catch (_: MarmotKitException.AccountSetupRetryRequired) {
+                delay(if (pauses.hasNext()) pauses.next() else RESTART_PAUSES_MILLIS.last())
+                restart = true
+            }
+        }
+    }
+
+    /** Uploads the photo once, then adds what was submitted to the profile as it is now. */
+    private suspend fun publish(submission: Submission) {
+        val photo = submission.draft.photo
+        if (photo != null && submission.pictureUrl == null) {
+            submission.pictureUrl =
+                checkNotNull(ProfileSanitizer.androidOwnedHttpsImageUrl(backend.upload(submission.account, photo))) {
+                    "profile image upload returned an unsafe URL"
+                }
+        }
+        if (!owns(submission)) return
+        val submitted = submission.draft.profileMetadata(submission.pictureUrl)
+        val current = backend.currentProfile(submission.account) ?: submission.initialProfile
+        val merged = submitted.addedTo(current, submission.initialProfile)
+        if (owns(submission) && merged != current) backend.publish(submission.account, merged)
+    }
+
+    /** Whether [submission] is still the one held for an account that is still signed in. */
+    private fun owns(submission: Submission): Boolean =
+        submissions[key(submission.account.accountIdHex)]?.first === submission && backend.holds(submission.account)
+
+    /** Remembers across restarts whether [accountIdHex] still has something to publish. */
+    private fun mark(
+        accountIdHex: String,
+        pending: Boolean,
+    ) {
+        val editor = preferences.edit()
+        if (pending) editor.putBoolean(key(accountIdHex), true) else editor.remove(key(accountIdHex))
+        editor.apply()
+        revision++
+    }
+
+    /** The preference key of [accountIdHex]. */
+    private fun key(accountIdHex: String) = KEY_PREFIX + accountIdHex.trim().lowercase(Locale.ROOT)
+
+    private companion object {
+        const val KEY_PREFIX = "sign_up_profile_pending."
+        val RESTART_PAUSES_MILLIS = listOf(0L, 60_000L, 5 * 60_000L, 15 * 60_000L)
+    }
+}
+
+/** Notes why a delivery ended early, and returns false as its result. */
+private fun undelivered(failure: Exception): Boolean {
+    appStateDebug(failure) { "sign-up profile was not published: ${failure.javaClass.simpleName}" }
+    return false
+}
+
+/**
+ * The [current] profile with the submitted fields added. A field the user changed after signing up, so one that no
+ * longer has its [initial] value, keeps the newer value.
+ */
+internal fun UserProfileMetadataFfi.addedTo(
+    current: UserProfileMetadataFfi,
+    initial: UserProfileMetadataFfi,
+): UserProfileMetadataFfi {
+    /** The submitted value of one field, unless the user changed that field since. */
+    fun field(read: UserProfileMetadataFfi.() -> String?): String? {
+        val changedSince = current.read().orEmpty() != initial.read().orEmpty()
+        return if (changedSince) current.read() else read()
+    }
+    return current.copy(
+        name = field { name },
+        displayName = field { displayName },
+        about = field { about },
+        picture = field { picture },
+    )
+}
+
+/** What sign-up still has to publish for the accounts on this device. */
+internal val WhiteNoiseAppState.signUpProfileDelivery: SignUpProfileDelivery
+    get() = profileSignUp.delivery
+
+/** Forgets what sign-up left for [accountIdHex] once that account signs out or is wiped. */
+internal fun WhiteNoiseAppState.forgetAccountLeftovers(accountIdHex: String) {
+    privateKeyReminders.forget(accountIdHex)
+    signUpProfileDelivery.forget(accountIdHex)
+}
