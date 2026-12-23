@@ -103,25 +103,27 @@ internal fun effectiveFilePolicyBlock(
         else -> policyBlockReason.takeIf { it.isActionablePolicyBlock() }
     }
 
-/** Terminal phases an idle tile shows as they are: the reader cancelled it, or the transfer failed for good. */
-private val IDLE_TERMINAL_PROBE_PHASES =
-    setOf(
-        AttachmentTransferStateFfi.CANCELLED,
-        AttachmentTransferStateFfi.FAILED,
-        AttachmentTransferStateFfi.RETRY_EXHAUSTED,
-    )
+/** Terminal failures an image tile shows on Retry when an idle probe finds them, for example after reopening. */
+private val IDLE_FAILURE_PROBE_PHASES =
+    setOf(AttachmentTransferStateFfi.FAILED, AttachmentTransferStateFfi.RETRY_EXHAUSTED)
 
 /**
- * Projects a bounded one-shot idle status read into [NativeAttachmentProgress] for locally removed, cancelled, failed,
- * or policy-held attachments so idle tiles never silently regress to a bare download arrow and non-actionable holds
+ * Projects a bounded one-shot idle status read into [NativeAttachmentProgress] for locally removed, cancelled, failed
+ * ([showFailure] only), or policy-held attachments so idle tiles never silently regress to a bare download arrow and non-actionable holds
  * supersede stale retained reasons without turning idle tiles into active transfers.
  */
-internal fun probedTileProgress(outcome: NativeTransferOutcome?): NativeAttachmentProgress? =
+internal fun probedTileProgress(
+    outcome: NativeTransferOutcome?,
+    showFailure: Boolean = false,
+): NativeAttachmentProgress? =
     when {
         outcome == null -> null
         outcome.state in LOCALLY_REMOVED_PHASES -> locallyRemovedProgress(outcome.state)
-        // A terminal failure, such as an explicit download past MDK's hard size ceiling, keeps its Retry on reopen.
-        outcome.state in IDLE_TERMINAL_PROBE_PHASES ->
+        outcome.state == AttachmentTransferStateFfi.CANCELLED ->
+            NativeAttachmentProgress(AttachmentTransferStateFfi.CANCELLED, 0uL, 0uL, null, null, null)
+        // An explicit download past MDK's hard size ceiling keeps its Retry on reopen. Video and voice tiles run their
+        // own resolver on a tap, which reports the failure itself, so only callers that ask see it here.
+        showFailure && outcome.state in IDLE_FAILURE_PROBE_PHASES ->
             NativeAttachmentProgress(outcome.state, 0uL, 0uL, null, null, null)
         outcome.state == AttachmentTransferStateFfi.POLICY_BLOCKED && outcome.policyBlockReason != null ->
             NativeAttachmentProgress(

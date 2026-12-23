@@ -257,6 +257,7 @@ internal fun rememberImageTileTransfer(
         idleRemoteReady = idleRemoteReady,
         policyBlockReason = admission.tracker.policyBlockReason.takeUnless { originalDownloadRequested },
         interactiveActive = intent.readerRequested || originalDownloadRequested,
+        showIdleFailure = true,
     )
 }
 
