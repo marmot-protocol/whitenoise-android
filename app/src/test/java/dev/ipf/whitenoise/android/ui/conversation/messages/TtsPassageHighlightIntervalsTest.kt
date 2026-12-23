@@ -22,7 +22,7 @@ import dev.ipf.whitenoise.android.audio.tts.speech.SpokenOriginRun
 import dev.ipf.whitenoise.android.audio.tts.speech.provenance
 import dev.ipf.whitenoise.android.ui.SpeakableTextProjection
 import dev.ipf.whitenoise.android.ui.SpeakableTextProjectionSpan
-import dev.ipf.whitenoise.android.ui.TtsActiveLeafPrefixMatcher
+import dev.ipf.whitenoise.android.ui.TtsActiveLeaves
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.markdownDocumentOf
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.ttsPassage
 import dev.ipf.whitenoise.android.ui.markdownDocumentToSpeakableProjection
@@ -231,11 +231,11 @@ class TtsPassageHighlightIntervalsTest {
         val prepared = preparedHighlightSpeech(projection)
         val resolver = TtsHighlightProjectionResolver(projection, prepared)
 
-        val summaryMatcher = resolver.resolverFor(ttsPassage(projection, 0), "m1") as TtsActiveLeafPrefixMatcher
+        val summaryMatcher = resolver.resolverFor(ttsPassage(projection, 0), "m1") as TtsActiveLeaves
         assertFalse(summaryMatcher.hasActiveLeafUnder(listOf("b0/d")))
         assertTrue(summaryMatcher.hasActiveLeafUnder(listOf("b0/summary")))
 
-        val bodyMatcher = resolver.resolverFor(ttsPassage(projection, 1), "m1") as TtsActiveLeafPrefixMatcher
+        val bodyMatcher = resolver.resolverFor(ttsPassage(projection, 1), "m1") as TtsActiveLeaves
         assertTrue(bodyMatcher.hasActiveLeafUnder(listOf("b0/d")))
         assertFalse(bodyMatcher.hasActiveLeafUnder(listOf("b1/d")))
     }
