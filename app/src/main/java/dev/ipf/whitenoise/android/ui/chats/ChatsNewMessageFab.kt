@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -53,6 +54,7 @@ import dev.ipf.whitenoise.android.ui.common.SurfaceMorphSource
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseContentMaxWidth
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.motionBoundsOnScreen
+import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.conversation.MeasuredPenDialogMotion
 import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerActionRowHeight
@@ -60,12 +62,14 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerOuterVertical
 import dev.ipf.whitenoise.android.ui.keyboard.HardwareShortcutCommand
 import dev.ipf.whitenoise.android.ui.keyboard.KeyboardShortcut
 import dev.ipf.whitenoise.android.ui.navigation.ComposerFabEndpoint
+import dev.ipf.whitenoise.android.ui.navigation.FloatingControlVisibility
 import dev.ipf.whitenoise.android.ui.navigation.LocalComposerFabHandoff
 import dev.ipf.whitenoise.android.ui.navigation.LocalFloatingControlShown
 import dev.ipf.whitenoise.android.ui.navigation.composerFabSurface
 import dev.ipf.whitenoise.android.ui.navigation.floatingDictationAnchor
 import dev.ipf.whitenoise.android.ui.settings.RelaysScreen
 import dev.ipf.whitenoise.android.ui.settings.SupportRelayState
+import dev.ipf.whitenoise.android.ui.settings.rememberRelaysOverdue
 import dev.ipf.whitenoise.android.ui.settings.settingsPenSource
 import dev.ipf.whitenoise.android.ui.settings.watchReceivingRelays
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
@@ -84,6 +88,31 @@ internal data class NewMessageFlowLaunch(
     val searchFocus = NewMessageSearchFocus(focusSearch)
 }
 
+/** The FAB while Chats offers it. Search and selection remove the button, but not what is known about its relays. */
+@Composable
+internal fun ChatsNewMessageFabSlot(
+    appState: WhiteNoiseAppState,
+    visible: Boolean,
+    onNewMessage: () -> Unit,
+    onNewMessageOrigin: (MeasuredPenDialogMotion?) -> Unit = {},
+    hidePen: () -> Boolean = { false },
+    loadRelays: suspend (String) -> AccountRelayListsFfi? = appState::loadAccountRelayLists,
+    isPublishingSetup: suspend (String) -> Boolean = appState::isPublishingAccountSetup,
+) {
+    val relaysOverdue = rememberRelaysOverdue(appState.activeAccountRef)
+    FloatingControlVisibility(visible = visible, motionEnabled = rememberSystemAnimationsEnabled()) {
+        ChatsNewMessageFab(
+            appState,
+            onNewMessage,
+            loadRelays,
+            onNewMessageOrigin,
+            hidePen,
+            isPublishingSetup,
+            relaysOverdue,
+        )
+    }
+}
+
 /**
  * The FAB opens New Message or receiving-relay recovery using their existing owners. Ctrl+N takes the same New
  * Message path while the FAB offers it. While a new account's relays are still being set up it offers New Message.
@@ -97,6 +126,7 @@ internal fun ChatsNewMessageFab(
     onNewMessageOrigin: (MeasuredPenDialogMotion?) -> Unit = {},
     hidePen: () -> Boolean = { false },
     isPublishingSetup: suspend (String) -> Boolean = appState::isPublishingAccountSetup,
+    relaysOverdue: MutableState<Boolean> = rememberRelaysOverdue(appState.activeAccountRef),
 ) {
     val account = appState.activeAccountRef
     val runtime = appState.runtimeGeneration
@@ -110,14 +140,14 @@ internal fun ChatsNewMessageFab(
             !appState.signOutInProgress && !appState.wipeInProgress && appState.retainedAccountReactivationRef == null
         return active && sameOwner && available
     }
-    var missing by remember(appState, account, runtime) { mutableStateOf(false) }
+    var missing by remember(appState, account, runtime) { mutableStateOf(relaysOverdue.value) }
     var relaysChecked by remember(appState, account, runtime) { mutableStateOf(false) }
     var relayOpening by remember(appState, account, runtime) { mutableStateOf<Any?>(null) }
     var refresh by remember(appState, account, runtime) { mutableIntStateOf(0) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(appState, account, runtime, refresh) {
         if (!current() || account == null) return@LaunchedEffect
-        watchReceivingRelays(account, loadRelays, isPublishingSetup, lifecycle, alreadyWaited = missing) { state ->
+        watchReceivingRelays(account, loadRelays, isPublishingSetup, lifecycle, relaysOverdue) { state ->
             if (current()) {
                 // Only a list that is known to be missing turns New Message into a recovery route.
                 missing = state == SupportRelayState.Missing

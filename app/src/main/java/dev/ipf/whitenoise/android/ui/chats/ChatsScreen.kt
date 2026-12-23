@@ -81,11 +81,9 @@ import dev.ipf.whitenoise.android.ui.common.TopNoticeSlot
 import dev.ipf.whitenoise.android.ui.common.loadFailurePlacement
 import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
 import dev.ipf.whitenoise.android.ui.common.rememberScrollEdgeFadeMotion
-import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
 import dev.ipf.whitenoise.android.ui.conversation.LocalShellPlaybackHost
 import dev.ipf.whitenoise.android.ui.conversation.PlaybackTransportBar
-import dev.ipf.whitenoise.android.ui.navigation.FloatingControlVisibility
 import dev.ipf.whitenoise.android.ui.navigation.conversationRouteBodyMotion
 import dev.ipf.whitenoise.android.ui.settings.ChatFolderEditScreen
 import dev.ipf.whitenoise.android.ui.settings.ChatFoldersScreen
@@ -1333,19 +1331,13 @@ internal fun ChatsScreen(
             )
         },
         floatingActionButton = {
-            FloatingControlVisibility(
+            ChatsNewMessageFabSlot(
+                appState,
                 visible = !searchOpen && !selectionMode,
-                motionEnabled = rememberSystemAnimationsEnabled(),
-            ) {
-                ChatsNewMessageFab(
-                    appState,
-                    openNewMessageFlow,
-                    onNewMessageOrigin = { pen ->
-                        newChatFlowLaunch = pen?.let { NewMessageFlowLaunch(it.origin, it) }
-                    },
-                    hidePen = { showNewChatFlow && newChatFlowLaunch?.pen?.drawsSource?.invoke() == true },
-                )
-            }
+                onNewMessage = openNewMessageFlow,
+                onNewMessageOrigin = { pen -> newChatFlowLaunch = pen?.let { NewMessageFlowLaunch(it.origin, it) } },
+                hidePen = { showNewChatFlow && newChatFlowLaunch?.pen?.drawsSource?.invoke() == true },
+            )
         },
     ) { padding ->
         if (searchFilterOptions != null && shouldPresentGlobalSearchFilterSheet(globalSearchState, selectionMode)) {

@@ -16,7 +16,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,16 +78,13 @@ internal fun SupportScreen(
     var refresh by remember(appState, account) { mutableIntStateOf(0) }
     val hasExistingChat = account != null && existingChat(SupportContact.NPUB) != null
     // Saved, so that coming back from the relays page does not start the wait for a new account's setup again.
-    var setupOverdue by rememberSaveable(account) { mutableStateOf(false) }
+    val relaysOverdue = rememberRelaysOverdue(account)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(appState, account, refresh) {
         if (account == null) return@LaunchedEffect
         relayState = SupportRelayState.Loading
-        watchReceivingRelays(account, loadRelayLists, isPublishingSetup, lifecycle, setupOverdue) { state ->
-            if (appState.activeAccountRef == account) {
-                relayState = state
-                setupOverdue = state == SupportRelayState.Missing
-            }
+        watchReceivingRelays(account, loadRelayLists, isPublishingSetup, lifecycle, relaysOverdue) { state ->
+            if (appState.activeAccountRef == account) relayState = state
         }
     }
     SupportContent(
