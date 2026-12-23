@@ -6,6 +6,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.media.sandbox.installLocalStoreTestKeys
+import dev.ipf.whitenoise.android.state.HIDDEN_MESSAGE_STORE_RETRY_DELAYS_MILLIS
 import dev.ipf.whitenoise.android.state.KeystoreSecureStore
 import dev.ipf.whitenoise.android.state.MessageHidePreferences
 import dev.ipf.whitenoise.android.state.MessageHideSecureStore
@@ -92,6 +93,8 @@ class GlobalSearchHideListRecoveryTest {
         val queriesBeforeRecovery = model.timelineQueries.size
 
         keystoreLocked.set(false)
+        // One capped delay always reaches the retry's next reread, however few polls a slow machine fits in.
+        ShadowLooper.idleMainLooper(HIDDEN_MESSAGE_STORE_RETRY_DELAYS_MILLIS.last(), TimeUnit.MILLISECONDS)
         awaitReads { checkNotNull(session).state.results.isNotEmpty() }
 
         assertEquals(listOf(MATCH), checkNotNull(session).state.results.map { it.messageIdHex })
