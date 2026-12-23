@@ -1,0 +1,32 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/EarlyPhotoSends.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "A photo Send took early that cannot be read holds its message",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/EarlyPhotoSends.kt",
+        "anchor": "suspend fun WhiteNoiseAppState.settleUnreadPicks(",
+        "test_ids": [
+          "MED-104"
+        ]
+      },
+      {
+        "surface": "Private copies of photos sent before they were prepared",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/EarlyPhotoSends.kt",
+        "anchor": "suspend fun holdEarlyPhotos(",
+        "test_ids": [
+          "MED-104"
+        ]
+      },
+      {
+        "surface": "Unreadable photo of an early send: R.string.toast_couldnt_decode_image",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/EarlyPhotoSends.kt",
+        "anchor": "R.string.toast_couldnt_decode_image",
+        "test_ids": [
+          "MED-104"
+        ]
+      }
+    ]
+  }
+}

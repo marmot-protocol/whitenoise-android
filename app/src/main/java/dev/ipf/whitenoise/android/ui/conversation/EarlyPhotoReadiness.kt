@@ -1,0 +1,86 @@
+package dev.ipf.whitenoise.android.ui.conversation
+
+import android.content.ContentResolver
+import android.net.Uri
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
+import dev.ipf.whitenoise.android.ui.conversation.media.safeGetType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * Knows whether the composer is preparing its shelf and which of the picks are photos, the only kind Send may take
+ * before it is prepared (#5944). Main-thread confined.
+ */
+@Stable
+internal class EarlyPhotoReadiness {
+    private var photos by mutableStateOf<Map<String, Boolean>>(emptyMap())
+    private var passes by mutableIntStateOf(0)
+
+    /** Whether a pass over the shelf is running, including one still waiting for its turn. */
+    val passRunning: Boolean
+        get() = passes > 0
+
+    /** Whether the provider said the pick in [slotId] is a photo; false until it answered. */
+    fun isPhoto(slotId: String): Boolean = photos[slotId] == true
+
+    /** Counts [pass] as running from its start to its end, however it ends. */
+    suspend fun duringPass(pass: suspend () -> Unit) {
+        passes += 1
+        try {
+            pass()
+        } finally {
+            passes -= 1
+        }
+    }
+
+    /** Asks the provider, off the main thread, which of [slots] are photos. Answers are kept for the screen's life. */
+    suspend fun classify(
+        contentResolver: ContentResolver,
+        slots: List<PendingMediaSlot>,
+    ) {
+        val unknown = slots.filter { it.id !in photos }
+        if (unknown.isEmpty()) return
+        photos +=
+            withContext(Dispatchers.IO) {
+                unknown.associate { slot ->
+                    slot.id to safeGetType(contentResolver, slot.uri).startsWith("image/", ignoreCase = true)
+                }
+            }
+    }
+}
+
+/** Whether the composer is still working through its shelf, so some picks may yet become ready. */
+private val ConversationMediaDraftState.isWorking: Boolean
+    get() = isPreparing || early.passRunning
+
+/** Whether the native draft already holds the prepared body of the pick in [slotId]. */
+private fun ConversationMediaDraftState.holds(slotId: String) = slotId in backedPhotos || slotId in preparedPhotos
+
+/**
+ * Whether Send has to wait for the picks in [slots] and [documents]. Photos never hold it up: the send prepares them
+ * itself. A video or document must finish first, and so must every pick of a reply, whose attachments share one
+ * native draft. Once the composer has stopped working, a pick it could not prepare no longer blocks.
+ */
+internal fun ConversationMediaDraftState.blocksSend(
+    slots: List<PendingMediaSlot>,
+    documents: List<Uri>,
+    isReply: Boolean,
+): Boolean =
+    when {
+        !isWorking -> false
+        isReply -> isPreparing
+        else -> slots.any { !holds(it.id) && !early.isPhoto(it.id) } || documents.any { it !in preparedDocuments }
+    }
+
+/** The photos in [slots] a non-reply Send takes over before the composer has prepared them. */
+internal fun ConversationMediaDraftState.unpreparedPhotoIds(slots: List<PendingMediaSlot>): Set<String> =
+    if (isWorking) {
+        slots.filter { !holds(it.id) && early.isPhoto(it.id) }.mapTo(linkedSetOf()) { it.id }
+    } else {
+        emptySet()
+    }

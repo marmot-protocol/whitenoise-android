@@ -175,7 +175,10 @@ internal class ConversationAttachmentReader(
         )
     }
 
-    /** Re-encodes a picked image as a bounded JPEG at the chosen media quality, within [remainingBytes]. */
+    /**
+     * Re-encodes a picked image as a bounded JPEG at the chosen media quality, within [remainingBytes]. Original has no
+     * edge of its own, so it gets the photo editor's: the decoder refuses to be asked for more.
+     */
     private fun readRecompressedImageAttachment(
         uri: android.net.Uri,
         remainingBytes: Long,
@@ -186,7 +189,7 @@ internal class ConversationAttachmentReader(
             MediaPipeline.readDownscaledJpeg(
                 context.contentResolver,
                 uri,
-                maxEdgePx = quality.imageMaxEdgePx,
+                maxEdgePx = minOf(quality.imageMaxEdgePx, MediaPipeline.EDITED_MAX_EDGE_PX),
                 quality = quality.imageJpegQuality,
             )
         return when {

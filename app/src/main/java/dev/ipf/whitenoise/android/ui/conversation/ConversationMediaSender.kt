@@ -39,6 +39,7 @@ import dev.ipf.whitenoise.android.ui.conversation.share.buildVCard
 import dev.ipf.whitenoise.android.ui.conversation.share.contactVCardFileName
 import dev.ipf.whitenoise.android.ui.conversation.share.formatContactShareText
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
@@ -181,7 +182,8 @@ internal class ConversationMediaSender(
      * [ATTACHMENT_CHUNK_MAX_ITEMS], goes as one message; several picks become a collection operation whose
      * bounded chunks carry the caption on chunk 1 only. The picks keep their draft's outgoing worker for the whole
      * send, its reads, pending previews and just-sent thumbnails, while a pick made after this call starts a new
-     * draft. The draft's worker retires once the send has ended and no sent pick remains staged.
+     * draft. The draft's worker retires once the send has ended and no sent pick remains staged. A send with
+     * [unpreparedPhotoIds] is always a collection, which copies those photos and prepares them after acceptance.
      */
     @Suppress("LongMethod") // The collection hand-off precedes the unchanged single-message path.
     fun sendStagedAttachments(
@@ -196,6 +198,7 @@ internal class ConversationMediaSender(
         onAfterSend: () -> Unit = {},
         keepPdfMetadata: Set<android.net.Uri> = emptySet(),
         releasedModelChoices: AgentModelPromptChoices? = null,
+        unpreparedPhotoIds: Set<String> = emptySet(),
         admission: StagedSendAdmission = StagedSendAdmission(),
     ) {
         val replyTarget = controller.replyingTo?.messageIdHex
@@ -210,7 +213,8 @@ internal class ConversationMediaSender(
         val pendingDraftClear = appState.captureDraftForSend(controller.boundAccountRef, controller.group.groupIdHex)
         val trimmedCaption = caption.trim().takeIf { it.isNotBlank() }
         val sendDrafts = controller.beginOutgoingSend(imageSlots.map { it.id } + documentUris.map { it.toString() })
-        if (replyTarget == null && imageSlots.size + documentUris.size > 1) {
+        val pickCount = imageSlots.size + documentUris.size
+        if (replyTarget == null && sendsAsCollection(pickCount, unpreparedPhotoIds)) {
             // Several picks become one ordered collection operation, sent as bounded chunks (#2576).
             val request =
                 CollectionSendRequest(
@@ -222,6 +226,7 @@ internal class ConversationMediaSender(
                     pendingDraftClear,
                     keepPdfMetadata,
                     releasedModelChoices,
+                    unpreparedPhotoIds,
                     admission.canQueue,
                 )
             return startCollectionSend(request, completion, onAfterSend, sendDrafts)
@@ -269,12 +274,18 @@ internal class ConversationMediaSender(
             } finally {
                 controller.endOutgoingSend(sendDrafts)
                 releaseUnadoptedStagedSources(stagedSources.toList(), adoptedSources)
-                if (!accepted) {
-                    withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { sourceLease?.release() }
-                    completion.reject()
-                }
+                if (!accepted) withContext(NonCancellable) { rejectStagedSend(sourceLease, completion) }
             }
         }
+    }
+
+    /** Gives back the sources of a send that was not accepted, then tells the composer it keeps its picks. */
+    private suspend fun rejectStagedSend(
+        sourceLease: PrivateShareSendLease?,
+        completion: StagedMediaSendCompletion,
+    ) {
+        withContext(Dispatchers.IO) { sourceLease?.release() }
+        completion.reject()
     }
 
     /** Replies cannot silently drop failed picks; all prepared items share one typed native draft. */

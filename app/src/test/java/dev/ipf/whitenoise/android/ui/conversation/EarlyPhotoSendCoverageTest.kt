@@ -1,0 +1,248 @@
+package dev.ipf.whitenoise.android.ui.conversation
+
+import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
+import dev.ipf.whitenoise.android.media.withSharedPlaintextWrite
+import dev.ipf.whitenoise.android.state.CollectionItemState
+import dev.ipf.whitenoise.android.state.CollectionOperationPhase
+import dev.ipf.whitenoise.android.state.MediaQuality
+import dev.ipf.whitenoise.android.state.PendingAttachment
+import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Sends photos the composer has not prepared (#5944) through the shipping sender, with scripted native calls. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "en")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class EarlyPhotoSendCoverageTest {
+    private companion object {
+        /** Four such photos fit one message as they were taken, about 17 MB, but not once turned, about 44 MB. */
+        const val ROTATED_WIDTH = 4_000
+    }
+
+    /** The dimensions one message uploads for the photos at [indices]. */
+    private fun upload(vararg indices: Int) = "upload " + indices.joinToString { "${PICKED_WIDTH + it}x30" }
+
+    /** Unprepared and prepared photos leave as one message in the picked order, and their copies go with it. */
+    @Test
+    fun unpreparedPhotosAreAcceptedThenSentInPickedOrder() =
+        earlyPhotoConversation { fixture ->
+            val slots = List(3) { fixture.photo(it) }
+            val dim = "${PICKED_WIDTH + 1}x30"
+            val prepared = PendingAttachment(ByteArray(8) { 1 }, "image/jpeg", "ready.jpg", dim = dim)
+            fixture.send(slots, "holiday", prepared = mapOf("slot-1" to prepared))
+            awaitUntil("operation finished") { "publish holiday" in fixture.events && fixture.operation == null }
+            assertEquals(listOf("accepted", upload(0, 1, 2), "publish holiday"), fixture.events)
+            assertTrue("the private copies are deleted", fixture.copies.isEmpty())
+        }
+
+    /** One photo sent early goes through the same journaled path, so it survives as several do. */
+    @Test
+    fun aSingleUnpreparedPhotoIsSentOnce() =
+        earlyPhotoConversation { fixture ->
+            fixture.send(listOf(fixture.photo(0)))
+            awaitUntil("operation finished") { fixture.events.size == 3 && fixture.operation == null }
+            assertEquals(listOf("accepted", upload(0), "publish null"), fixture.events)
+        }
+
+    /** A photo that cannot be read holds its message and is the only one named as failed. */
+    @Test
+    fun anUnreadablePhotoIsNamedAndCanBeSkippedOrRetried() =
+        earlyPhotoConversation { fixture ->
+            val slots = List(3) { fixture.photo(it) }
+            PickedPhotoProvider.refused += "1"
+            fixture.send(slots, "holiday")
+            awaitUntil("message held") { fixture.operation?.phase == CollectionOperationPhase.BLOCKED }
+            assertEquals(listOf("accepted"), fixture.events)
+            val failed = requireNotNull(fixture.operation)
+            assertEquals(
+                listOf(CollectionItemState.QUEUED, CollectionItemState.FAILED, CollectionItemState.QUEUED),
+                failed.items.map { it.state },
+            )
+
+            fixture.controller.retryCollectionChunk(failed.id, failed.chunks.single().id)
+            awaitUntil("the retry to fail again") {
+                val now = fixture.operation
+                now?.phase == CollectionOperationPhase.BLOCKED && now.updatedAtMs > failed.updatedAtMs
+            }
+            assertEquals("nothing is sent without the person's choice", listOf("accepted"), fixture.events)
+
+            fixture.controller.skipCollectionChunk(failed.id, failed.chunks.single().id)
+            awaitUntil("operation finished") { "publish holiday" in fixture.events && fixture.operation == null }
+            assertEquals(listOf("accepted", upload(0, 2), "publish holiday"), fixture.events)
+        }
+
+    /** Retry after the provider recovers sends the whole message. */
+    @Test
+    fun retryAfterTheProviderRecoversSendsEveryPhoto() =
+        earlyPhotoConversation { fixture ->
+            val slots = List(2) { fixture.photo(it) }
+            PickedPhotoProvider.refused += "0"
+            fixture.send(slots)
+            awaitUntil("message held") { fixture.operation?.phase == CollectionOperationPhase.BLOCKED }
+            PickedPhotoProvider.refused.clear()
+            val held = requireNotNull(fixture.operation)
+            fixture.controller.retryCollectionChunk(held.id, held.chunks.single().id)
+            awaitUntil("operation finished") { fixture.events.size == 3 && fixture.operation == null }
+            assertEquals(listOf("accepted", upload(0, 1), "publish null"), fixture.events)
+        }
+
+    /** After the process ends the message waits paused with every photo, though the picker's grants are gone. */
+    @Test
+    fun aRestartBeforePreparationKeepsEveryPhotoAndSendsItOnce() =
+        earlyPhotoConversation { fixture ->
+            val slots = List(2) { fixture.photo(it) }
+            val context = fixture.state.appContext
+            fixture.journalEarlySend(slots)
+            PickedPhotoProvider.refused += listOf("0", "1")
+
+            repeat(2) {
+                fixture.state.restoreCollectionOperations(
+                    fixture.account,
+                    fixture.group,
+                    readable = { uri -> canReadCollectionUri(context, uri) },
+                )
+            }
+            val restored = requireNotNull(fixture.operation) { "the send is kept" }
+            assertEquals(CollectionOperationPhase.PAUSED, restored.phase)
+            assertEquals(emptySet<String>(), restored.unrecoverableItemIds)
+            assertTrue(fixture.events.isEmpty())
+
+            fixture.sender.resumeCollection(restored.id)
+            awaitUntil("operation finished") { fixture.events.size == 2 && fixture.operation == null }
+            assertEquals(listOf(upload(0, 1), "publish null"), fixture.events)
+            assertTrue(fixture.copies.isEmpty())
+            assertNull(fixture.state.toast)
+        }
+
+    /** A composer Android saved before the send was accepted does not offer the same photos again after a restart. */
+    @Test
+    fun aSavedComposerDoesNotOfferTheRestoredPhotosAgain() =
+        earlyPhotoConversation { fixture ->
+            val slots = List(2) { fixture.photo(it) }
+            fixture.journalEarlySend(slots)
+            val composer = fixture.composerWith(slots).mediaDraftState
+            awaitUntil("the composer's rows stored") { fixture.draftRows.size == slots.size }
+            val (sources, leases) = fixture.keepEditorSources()
+
+            val shelf = requireNotNull(composer.restorePersistedAttachments())
+            assertEquals(emptyList<PendingMediaSlot>(), shelf.mediaSlots)
+            assertTrue("no draft row brings a photo back", fixture.draftRows.isEmpty())
+            assertEquals("the editor's copies are freed", listOf(null, null), leases.map(sources::lease))
+
+            fixture.sender.resumeCollection(requireNotNull(fixture.operation).id)
+            awaitUntil("operation finished") { fixture.events.size == 2 && fixture.operation == null }
+            assertEquals(listOf(upload(0, 1), "publish null"), fixture.events)
+        }
+
+    /** A photo its camera stored sideways is sent upright at Original quality, not refused. */
+    @Test
+    fun aTurnedPhotoIsSentUprightAtOriginalQuality() =
+        earlyPhotoConversation { fixture ->
+            fixture.state.updateMediaQuality(MediaQuality.Original)
+            fixture.send(listOf(PendingMediaSlot("slot-0", fixture.picker.addRotated("0", 40))))
+            awaitUntil("operation finished") { fixture.events.size == 3 && fixture.operation == null }
+            assertEquals("upload ${PickedPhotoProvider.ROTATED_HEIGHT}x40", fixture.events[1])
+        }
+
+    /** Photos that grow past one message while they are prepared move on to the next, and none is called failed. */
+    @Test
+    fun photosThatOutgrowTheirMessageAreSentInTheNextOne() =
+        earlyPhotoConversation { fixture ->
+            fixture.state.updateMediaQuality(MediaQuality.Original)
+            val widths = List(4) { ROTATED_WIDTH + it }
+            val slots = widths.map { PendingMediaSlot("slot-$it", fixture.picker.addRotated("$it", it)) }
+            fixture.send(slots, "holiday")
+            var failed = false
+            awaitUntil("operation finished") {
+                val now = fixture.operation
+                failed = failed || now?.phase == CollectionOperationPhase.BLOCKED
+                failed || (now == null && fixture.events.size > 1)
+            }
+            assertFalse("no photo is called failed", failed)
+            val uploads = fixture.events.filter { it.startsWith("upload ") }.map { it.removePrefix("upload ") }
+            assertTrue("one message could not hold them: $uploads", uploads.size > 1)
+            assertEquals(widths.map { "${PickedPhotoProvider.ROTATED_HEIGHT}x$it" }, uploads.flatMap { it.split(", ") })
+            val captions = fixture.events.filter { it.startsWith("publish ") }
+            assertEquals(listOf("publish holiday") + List(uploads.size - 1) { "publish null" }, captions)
+            assertTrue("the private copies are deleted", fixture.copies.isEmpty())
+        }
+
+    /** Large camera photos share an album at the size they will be sent in; other types count in full. */
+    @Test
+    fun albumsArePlannedForThePreparedSize() {
+        val large = 12L * 1024 * 1024
+        val prepared = estimatedPreparedPhotoBytes(large, "image/jpeg", MediaQuality.Standard)
+        assertEquals(2048L * 2048L, prepared)
+        assertEquals(large, estimatedPreparedPhotoBytes(large, "image/jpeg", MediaQuality.Original))
+        assertEquals(large, estimatedPreparedPhotoBytes(large, "image/gif", MediaQuality.Standard))
+        assertEquals(2048L * 2048L, estimatedPreparedPhotoBytes(null, "image/jpeg", MediaQuality.Standard))
+        assertNull(estimatedPreparedPhotoBytes(null, "image/png", MediaQuality.Standard))
+        assertEquals(3_000L, estimatedPreparedPhotoBytes(1_000L, "image/heic", MediaQuality.High))
+    }
+
+    /** The shelf clears at once, and a draft row stored while Send was taking the photo does not bring it back. */
+    @Test
+    fun theComposerClearsAndKeepsNoSecondCopyOfASentPhoto() =
+        earlyPhotoConversation { fixture ->
+            PickedPhotoProvider.stallReads()
+            val composer = fixture.composerWith(listOf(fixture.photo(0)))
+            val draft = composer.mediaDraftState
+            // Send copies its photos under this lock, so the composer stores its draft row before Send is accepted.
+            val copying = CompletableDeferred<Unit>()
+            launch { withSharedPlaintextWrite(captureSharedPlaintextWrite(fixture.account)) { copying.await() } }
+            awaitUntil("Send available") {
+                draft.isPreparing && !draft.blocksSend(composer.pendingMediaSlots, emptyList(), isReply = false)
+            }
+            composer.sendWithCaption("holiday", { fixture.events += "accepted $it" }, keepPdfMetadata = emptySet())
+            PickedPhotoProvider.releaseReads()
+            awaitUntil("the composer's row stored") { fixture.draftRows.size == 1 }
+            assertEquals(1, composer.pendingMediaSlots.size)
+
+            copying.complete(Unit)
+            awaitUntil("operation finished") { fixture.events.size == 3 && fixture.operation == null }
+            assertEquals(listOf("accepted true", upload(0), "publish holiday"), fixture.events)
+            assertTrue(composer.pendingMediaSlots.isEmpty())
+            awaitUntil("the row removed") { fixture.draftRows.isEmpty() }
+        }
+
+    /** Leaving the chat and coming back while Send copies its photos does not offer them a second time. */
+    @Test
+    fun aChatReopenedWhileItsPhotosAreCopiedDoesNotOfferThemAgain() =
+        earlyPhotoConversation { fixture ->
+            PickedPhotoProvider.stallReads()
+            val slots = List(2) { fixture.photo(it) }
+            val left = fixture.composerWith(slots)
+            val copying = CompletableDeferred<Unit>()
+            launch { withSharedPlaintextWrite(captureSharedPlaintextWrite(fixture.account)) { copying.await() } }
+            awaitUntil("Send available") {
+                val draft = left.mediaDraftState
+                draft.isPreparing && !draft.blocksSend(left.pendingMediaSlots, emptyList(), isReply = false)
+            }
+            left.sendWithCaption("holiday", { fixture.events += "accepted $it" }, keepPdfMetadata = emptySet())
+            left.mediaDraftState.dispose()
+            val reopened = fixture.composerWith(slots).mediaDraftState
+            PickedPhotoProvider.releaseReads()
+            awaitUntil("both composers done") { fixture.draftRows.size == 2 && !reopened.early.passRunning }
+
+            fixture.uploads.lock()
+            copying.complete(Unit)
+            awaitUntil("the send accepted") { fixture.events.isNotEmpty() && fixture.operation != null }
+            awaitUntil("the first composer's rows removed") { fixture.draftRows.isEmpty() }
+            val shelf = requireNotNull(reopened.restorePersistedAttachments())
+            assertEquals(emptyList<PendingMediaSlot>(), shelf.mediaSlots)
+            fixture.uploads.unlock()
+            awaitUntil("operation finished") { fixture.operation == null }
+            assertEquals(listOf("accepted true", upload(0, 1), "publish holiday"), fixture.events)
+            assertTrue("no draft row brings a photo back", fixture.draftRows.isEmpty())
+        }
+}
