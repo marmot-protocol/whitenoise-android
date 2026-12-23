@@ -134,6 +134,9 @@ class AgentModelPromptAdmissionTest {
             assertEquals(listOf("gpt-5.3-codex"), admit("gpt-5.3-codex")?.map { it.value })
             assertNull("the session no longer runs it", admit("gpt-5.2-codex"))
             assertEquals(older, timeline.olderPages())
+
+            timeline.put(agent.session("s2", 9_900, "gpt-5.3-codex"), index = 9_900)
+            assertNull("a stored session replaced it, still unannounced", admit("gpt-5.3-codex"))
             history.streamClosed()
         }
 

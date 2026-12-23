@@ -97,51 +97,95 @@ class AgentStopTargetCoverageTest {
      */
     @Test
     fun stopInALongSessionReadsNoOlderPages() =
+        withOpenChat {
+            assertEquals("accepted", stop("first"))
+            val older = timeline.olderPages()
+            assertTrue("the first Stop searches the session", older > 0)
+            timeline.records += agent.messages(10, from = 20_000)
+            assertEquals("accepted", stop("second"))
+            assertEquals("accepted", setModel("model"))
+
+            timeline.records += agent.turn("t2", "s", 30_000)
+            assertNull("a replaced turn", stop("replaced"))
+            timeline.records = timeline.records.dropLast(1)
+            val closed = session.copy(agentItem = session.agentItem?.copy(state = AgentItemStateFfi.DONE))
+            timeline.put(closed)
+            history.changed(
+                agentProjectionEvent(
+                    controller.group.groupIdHex,
+                    TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.AGENT_ITEM, closed),
+                ),
+            )
+            assertNull("a closed session", stop("closed"))
+            assertNull("a closed session's settings", setModel("closed-model"))
+            assertEquals(older, timeline.olderPages())
+        }
+
+    /** A turn or session that MDK has stored refuses the controls of the one it replaced before it is announced. */
+    @Test
+    fun aStoredReplacementRefusesControlsBeforeItIsAnnounced() =
+        withOpenChat {
+            assertEquals("accepted", stop("known"))
+            assertEquals("accepted", setModel("known-model"))
+
+            timeline.put(agent.turn("t2", "s", 9_900), index = 9_900)
+            assertNull("the turn was replaced", stop("replaced"))
+            assertEquals("the session was not", "accepted", setModel("same-session"))
+
+            timeline.put(agent.session("s2", 9_901), index = 9_901)
+            assertNull("the session was replaced", setModel("replaced-session"))
+        }
+
+    /** Runs [block] in an open chat whose agent sent 10,000 messages since the turn it is still working on. */
+    private fun withOpenChat(block: suspend OpenChat.() -> Unit) =
         runTest {
-            val agent = AgentHistoryRows()
             val timeline = FakeAgentTimeline()
-            val turnRow = agent.turn("t", "s", 2)
-            timeline.records = listOf(agent.session("s", 1), turnRow) + agent.messages(10_000, from = 3)
-            val shown = requireNotNull(AgentItemReader.read(requireNotNull(AgentItemReader.input(turnRow))))
-            val published = mutableListOf<List<List<String>>>()
-            val native = stopNative(timeline::read, published)
+            val native = stopNative(timeline::read, mutableListOf())
             val app = scriptedMediaSendAppState(StandardTestDispatcher(testScheduler), native)
             val controller = fileBackedController(app) { _, _ -> error("unused") }
-            val stop = AgentRequest.Interrupt(words = "Stop")
-            val history =
-                app.retainedConversationStates
-                    .agentHistory(controller.boundAccountRef, controller.group.groupIdHex)
+            val chat = OpenChat(timeline, controller)
+            timeline.records = listOf(chat.session, chat.turn) + chat.agent.messages(10_000, from = 3)
             try {
                 controller.retryMembers()
-                history.streamOpened()
-                assertEquals("accepted", controller.sendAgentRequest(shown, stop, "first")?.eventId)
-                val older = timeline.olderPages()
-                assertTrue("the first Stop searches the session", older > 0)
-                timeline.records += agent.messages(10, from = 20_000)
-                assertEquals("accepted", controller.sendAgentRequest(shown, stop, "second")?.eventId)
-
-                timeline.records += agent.turn("t2", "s", 30_000)
-                assertNull("a replaced turn", controller.sendAgentRequest(shown, stop, "replaced"))
-                val done = AgentItemStateFfi.DONE
-                timeline.records =
-                    timeline.records.dropLast(1).map { row ->
-                        val item = row.agentItem?.takeIf { it.itemType == AGENT_SESSION_ITEM }
-                        if (item == null) row else row.copy(agentItem = item.copy(state = done))
-                    }
-                history.changed(
-                    agentProjectionEvent(
-                        controller.group.groupIdHex,
-                        TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.AGENT_ITEM, timeline.records.first()),
-                    ),
-                )
-                assertNull("a closed session", controller.sendAgentRequest(shown, stop, "closed"))
-                assertEquals(2, published.size)
-                assertEquals(older, timeline.olderPages())
+                chat.history.streamOpened()
+                chat.block()
             } finally {
-                history.streamClosed()
+                chat.history.streamClosed()
                 controller.onCleared()
             }
         }
+
+    /** An open chat with one working agent, and the controls a person would press in it. */
+    private class OpenChat(
+        val timeline: FakeAgentTimeline,
+        val controller: ConversationController,
+    ) {
+        val agent = AgentHistoryRows()
+        val session = agent.session("s", 1)
+        val turn = agent.turn("t", "s", 2)
+        val history =
+            controller.appState.retainedConversationStates
+                .agentHistory(controller.boundAccountRef, controller.group.groupIdHex)
+
+        /** Presses the turn's Stop and returns the sent request, or null when it was refused. */
+        suspend fun stop(token: String): String? = send(turn, AgentRequest.Interrupt(words = "Stop"), token)
+
+        /** Picks a model in the session's settings and returns the sent request, or null when it was refused. */
+        suspend fun setModel(token: String): String? {
+            val request = AgentRequest.Set("model", "gpt-5.3-codex", "Model")
+            return send(session, request, token)
+        }
+
+        /** Sends [request] for the item shown from [row]. */
+        private suspend fun send(
+            row: TimelineMessageRecordFfi,
+            request: AgentRequest,
+            token: String,
+        ): String? {
+            val shown = requireNotNull(AgentItemReader.read(requireNotNull(AgentItemReader.input(row))))
+            return controller.sendAgentRequest(shown, request, token)?.eventId
+        }
+    }
 
     /** A native chat whose agent has [rows], keeping the tags of each published request in [published]. */
     private fun stopNative(

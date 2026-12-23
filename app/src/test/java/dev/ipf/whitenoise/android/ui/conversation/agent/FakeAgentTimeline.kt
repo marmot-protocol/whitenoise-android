@@ -56,16 +56,31 @@ internal class FakeAgentTimeline(
     /** Every query, in the order they arrived. */
     val queries = CopyOnWriteArrayList<TimelineMessageQueryFfi>()
 
-    /** How many reads paged back from an earlier message, for [sender] alone when given. */
+    /**
+     * How many reads paged back through the history from an earlier message, for [sender] alone when given. A read
+     * bounded to a time range does not count.
+     */
     fun olderPages(sender: String? = null): Int {
-        val older = queries.filter { it.beforeMessageId != null }
+        val older = queries.filter { it.beforeMessageId != null && it.since == null }
         return older.count { sender == null || it.sender == sender }
     }
 
     private val streams = CopyOnWriteArrayList<EventStream>()
 
+    /** How many streams of changes are open. */
+    val openStreams: Int get() = streams.size
+
     /** Opens a stream of the changes made with [put] and [remove]. */
     fun openEvents(): RuntimeEventStream = EventStream().also { streams += it }
+
+    /** Replaces [row]'s earlier version and moves it to [index], as when an item's first event follows an edit. */
+    fun move(
+        row: TimelineMessageRecordFfi,
+        index: Int,
+    ) {
+        records = records.filterNot { it.messageIdHex == row.messageIdHex }
+        put(row, index)
+    }
 
     /** Adds [row] at [index], the newest place by default, or replaces its earlier version where it is. */
     fun put(
@@ -239,4 +254,16 @@ internal class AgentHistoryRows(
             val at = from + index
             turn.copy(messageIdHex = id(at), timelineAt = at.toULong(), agentItem = null)
         }
+
+    /** One message item the agent wrote at [at], working in turn [name] of [session]. */
+    fun output(
+        name: String,
+        session: String,
+        at: Int,
+    ): TimelineMessageRecordFfi =
+        turn.copy(
+            messageIdHex = id(at),
+            timelineAt = at.toULong(),
+            agentItem = turn.agentItem?.copy(itemType = "message", session = session, turn = name),
+        )
 }

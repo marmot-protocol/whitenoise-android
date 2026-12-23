@@ -12,6 +12,10 @@ import dev.ipf.whitenoise.android.state.AgentRowLookup
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.lookUpAgent
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * An agent's latest session and turn, and when the newer of the two landed. [stamp] holds the loaded agent rows when
@@ -45,6 +49,35 @@ internal class AgentSessionReads {
     /** The serial the next read will carry. */
     var nextSerial = 1L
         private set
+
+    /** Whether the chat still waits for its first reads, which keeps its composer back. */
+    var opening by mutableStateOf(false)
+        private set
+
+    private var opened = false
+
+    /**
+     * Runs the chat's first [read], [opening] until it ends or [budgetMillis] have passed. A longer read goes on and
+     * fills the composer in, and one that has nothing to wait for ends before a frame can see it. Only the first call
+     * does anything, so a chat that is loaded again keeps its composer.
+     */
+    suspend fun open(
+        budgetMillis: Long,
+        read: suspend () -> Unit,
+    ) {
+        if (opened) return
+        opened = true
+        opening = true
+        try {
+            coroutineScope {
+                val reading = launch(start = CoroutineStart.UNDISPATCHED) { runCatchingCancellable { read() } }
+                if (reading.isActive) withTimeoutOrNull(budgetMillis) { reading.join() }
+                opening = false
+            }
+        } finally {
+            opening = false
+        }
+    }
 
     /** Starts a read and returns its serial. */
     fun begin(): Long = nextSerial++

@@ -163,7 +163,11 @@ private suspend fun WhiteNoiseAppState.isCurrentAgentSession(
     target: AgentRequestTarget,
 ): Boolean {
     if (!target.isSession) return true
-    val currentSession = lookUpAgent(native, account, group, target.agent) { newest(AGENT_SESSION_ITEM) }
+    val currentSession =
+        lookUpAgent(native, account, group, target.agent) {
+            confirm()
+            newest(AGENT_SESSION_ITEM)
+        }
     val item = currentSession?.agentItem
     return currentSession?.messageIdHex == target.rowId && item?.isOpen == true && !item.session.isNullOrBlank()
 }
@@ -172,6 +176,7 @@ private suspend fun WhiteNoiseAppState.isCurrentAgentSession(
 internal fun AgentRowLookup.Look.isCurrentTurn(shown: AgentItem): Boolean {
     val session = shown.session?.takeIf(String::isNotBlank)
     val turn = shown.turn?.takeIf(String::isNotBlank) ?: return false
+    confirm()
     // Hermes has one session per sender. A session row may be missing from the local history.
     val currentSession = session?.let { newest(AGENT_SESSION_ITEM, it)?.agentItem }
     return currentSession?.isOpen != false &&
@@ -190,6 +195,12 @@ private val AgentItemFfi.isOpen: Boolean
 
 /** True for session items that are neither deleted nor invalidated. */
 internal fun TimelineMessageRecordFfi.isUsableAgentSession(): Boolean = isUsableAgentItem(AGENT_SESSION_ITEM)
+
+/** True for session and turn items that are neither deleted nor invalidated. */
+internal fun TimelineMessageRecordFfi.isUsableAgentWork(): Boolean {
+    val isSession = isUsableAgentItem(AGENT_SESSION_ITEM)
+    return isSession || isUsableAgentItem(AGENT_TURN_ITEM)
+}
 
 /** True for [itemType] items that are neither deleted nor invalidated. */
 internal fun TimelineMessageRecordFfi.isUsableAgentItem(itemType: String): Boolean =

@@ -125,7 +125,7 @@ internal data class InitialThumbnailTarget(
 /**
  * The local presentation a conversation's first page warms before the route shows it: sender profiles, the newest
  * images' persisted display thumbnails, and the messages whose public event cards should restore from MDK's cache on
- * their first frame (#2238). [readAgents] reads the chat's agents for the composer beside the profiles (#6004).
+ * their first frame (#2238).
  *
  * [hydratedRecords] is the page's in-flight Markdown hydration, when it has one. The card warm reads references from
  * its parsed records instead of parsing the same messages a second time.
@@ -136,10 +136,9 @@ internal data class InitialPresentationWarmWork(
     val hydratedRecords: Deferred<List<TimelineMessageRecordFfi>>? = null,
     val displayThumbnails: List<InitialThumbnailTarget> = emptyList(),
     val eventCardOrder: Comparator<TimelineMessageRecordFfi> = NEWEST_TIMELINE_RECORD_FIRST,
-    val readAgents: (suspend () -> Unit)? = null,
 ) {
-    /** True when the short-budget half has sender profiles, display thumbnails or agents to read. */
-    val hasQuickWork: Boolean get() = senders.isNotEmpty() || displayThumbnails.isNotEmpty() || readAgents != null
+    /** True when the short-budget half has sender profiles or display thumbnails to warm. */
+    val hasQuickWork: Boolean get() = senders.isNotEmpty() || displayThumbnails.isNotEmpty()
 
     /** True when there is nothing to warm, so readiness need not wait. */
     fun isEmpty(): Boolean = !hasQuickWork && eventCardRecords.isEmpty()
@@ -151,8 +150,7 @@ internal data class InitialPresentationWarmWork(
  * Sender profiles and event cards warm side by side under separate budgets, both measured from the first page and
  * never restarted by a later one. Profiles keep the short [profileBudgetMillis]: an unwarmed name only fills in late.
  * The newest images' display thumbnails share that short budget, so they never lengthen the open: a thumbnail read in
- * time is in memory when its bubble first composes, and one that is not loads in the bubble as before. The chat's agent
- * reads share it too: an agent read in time shows its exact model in the composer's first frame.
+ * time is in memory when its bubble first composes, and one that is not loads in the bubble as before.
  * A page that names event cards also waits for their cache read, up to [eventCardBudgetMillis], because an unwarmed
  * card would start as Loading and then grow under the reader (#2238). The controller keeps such a page unpublished
  * until [onReady], so its rows compose with their cards in place whichever path opened the conversation. Expiring the
@@ -228,8 +226,8 @@ internal class ConversationInitialPresentationWarmCoordinator(
     }
 
     /**
-     * Warms the short-budget half: sender profiles, display thumbnails and agent reads side by side. The other reads
-     * start first, since they suspend at once on their IO hop. A failed one never cancels the profile warm.
+     * Warms the short-budget half: sender profiles and display thumbnails side by side. The thumbnail reads start
+     * first, since they suspend at once on their IO hop. A failed thumbnail read never cancels the profile warm.
      */
     private suspend fun warmQuickPresentation(work: InitialPresentationWarmWork) =
         coroutineScope {
@@ -237,9 +235,6 @@ internal class ConversationInitialPresentationWarmCoordinator(
                 launch(start = CoroutineStart.UNDISPATCHED) {
                     runCatchingCancellable { warmDisplayThumbnails(work.displayThumbnails) }
                 }
-            }
-            work.readAgents?.let { readAgents ->
-                launch(start = CoroutineStart.UNDISPATCHED) { runCatchingCancellable { readAgents() } }
             }
             if (work.senders.isNotEmpty()) warmProfiles(work.senders)
         }

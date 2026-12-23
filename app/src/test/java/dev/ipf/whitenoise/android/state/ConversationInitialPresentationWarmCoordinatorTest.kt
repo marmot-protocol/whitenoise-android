@@ -273,27 +273,6 @@ class ConversationInitialPresentationWarmCoordinatorTest {
             assertEquals(1, readyCount)
         }
 
-    /** Agent reads run beside the profiles: a failed one settles, and a slow one ends with the shared budget. */
-    @Test
-    fun agentReadsShareTheProfileBudget() =
-        runTest {
-            var readyAt: Long? = null
-            coordinator(onReady = { readyAt = currentTime })
-                .prepare(InitialPresentationWarmWork(emptyList(), readAgents = { error("synthetic read failure") }))
-            runCurrent()
-            assertEquals(0L, readyAt)
-
-            var slowReadyAt: Long? = null
-            coordinator(onReady = { slowReadyAt = currentTime })
-                .prepare(InitialPresentationWarmWork(listOf("sender"), readAgents = { awaitCancellation() }))
-            advanceTimeBy(INITIAL_PRESENTATION_PROFILE_WARM_BUDGET_MILLIS - 1L)
-            runCurrent()
-            assertEquals(null, slowReadyAt)
-            advanceTimeBy(1L)
-            runCurrent()
-            assertEquals(INITIAL_PRESENTATION_PROFILE_WARM_BUDGET_MILLIS, slowReadyAt)
-        }
-
     /** A coordinator over [this] test scope with the production budgets unless a test overrides them. */
     private fun TestScope.coordinator(
         warmProfiles: suspend (List<String>) -> Unit = {},

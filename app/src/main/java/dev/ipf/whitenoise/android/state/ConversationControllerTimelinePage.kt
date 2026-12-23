@@ -13,7 +13,6 @@ import dev.ipf.whitenoise.android.core.EditState
 import dev.ipf.whitenoise.android.core.MdkReferenceDecoder
 import dev.ipf.whitenoise.android.core.nostrEventReferenceTokens
 import dev.ipf.whitenoise.android.core.withAuthoritativeEdits
-import dev.ipf.whitenoise.android.ui.conversation.agent.readOpeningAgents
 import dev.ipf.whitenoise.android.ui.conversation.nostr.mayRenderNostrEventCard
 import dev.ipf.whitenoise.android.ui.markdownDocumentProfileReferenceBech32s
 import kotlinx.coroutines.CompletableDeferred
@@ -117,9 +116,9 @@ internal fun ConversationController.trimStateForWindowReplacement() {
 }
 
 /**
- * Warms existing local profile presentation state, the newest images' persisted display thumbnails, the chat's agent
- * reads and cached event cards. Only viewport-near event cards participate in the blocking readiness barrier (up to
- * its tight budget); any remaining off-screen cards warm independently in a replaceable background job (#2238, #5641).
+ * Warms existing local profile presentation state, the newest images' persisted display thumbnails and cached event
+ * cards. Only viewport-near event cards participate in the blocking readiness barrier (up to its tight budget); any
+ * remaining off-screen cards warm independently in a replaceable background job (#2238, #5641).
  */
 internal fun ConversationController.scheduleProfilePresentationWarm(
     records: List<TimelineMessageRecordFfi>,
@@ -149,7 +148,6 @@ internal fun ConversationController.scheduleProfilePresentationWarm(
             hydratedRecords = barrierHydrated,
             displayThumbnails = initialPresentationThumbnailTargets(records),
             eventCardOrder = eventCardOrder,
-            readAgents = if (records.isEmpty()) null else ({ readOpeningAgents(records) }),
         ),
     )
     eventCardPresentation.scheduleBackgroundEventCards(

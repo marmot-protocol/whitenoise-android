@@ -174,7 +174,7 @@ internal fun ConversationBottomBarSlot(
                 search.loadFailurePlacement == LoadFailurePlacement.FullScreen ||
                     search.initialEntry.backfillStalled ||
                     search.transcriptPresentationNeedsRetry,
-            composerGate = input.presentation.gate,
+            composerGate = controller.shownComposerGate(input.presentation.gate),
             blockedDmUnblockInFlight = input.presentation.unblockInFlight.value,
             onUnblockBlockedDm = input.presentation.unblock,
             controller = controller,

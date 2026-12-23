@@ -5,17 +5,17 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.INITIAL_PRESENTATION_PROFILE_WARM_BUDGET_MILLIS
 import dev.ipf.whitenoise.android.state.KnownAgentAccounts
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.knownAgentAccountsStore
-import dev.ipf.whitenoise.android.state.scheduleProfilePresentationWarm
 import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
+import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
+import dev.ipf.whitenoise.android.ui.conversation.shownComposerGate
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.junit.After
@@ -32,8 +32,9 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * What a chat reads about its agents before it shows, and what the composer's first frame then has for agents whose
- * session rows are older than the first page (#6004), without paging through the chat twice (#5947).
+ * What a chat that starts to open reads about its agents, how long its composer waits for that, and what the
+ * composer's first frame then has for agents whose session rows are older than the first page (#6004), without paging
+ * through the chat twice (#5947).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -46,13 +47,13 @@ class AgentOpeningReadsTest {
     private val agents = listOf(codex.sender, claude.sender)
     private val harness = AgentTranscriptHarness()
     private val scope = CoroutineScope(Dispatchers.Main.immediate)
-    private var controller: ConversationController? = null
+    private val controllers = mutableListOf<ConversationController>()
 
-    /** Ends the chat's reads and releases its controller. */
+    /** Ends the chats' reads and releases their controllers. */
     @After
     fun release() {
         scope.cancel()
-        controller?.onCleared()
+        controllers.forEach { it.onCleared() }
     }
 
     /** Two idle agents with sessions far behind the first page have their models in the composer's first frame. */
@@ -60,7 +61,7 @@ class AgentOpeningReadsTest {
     fun firstFrameHasBothExactModels() {
         val native = timeline()
         val (state, chat) = open(native)
-        warm(chat, native)
+        awaitComposer(chat)
         val first = frames(state, chat).first()
         assertEquals(mapOf(codex.sender to "gpt-5.2-codex", claude.sender to "claude-opus-5-5"), first.models())
         assertEquals(listOf(AgentLab.OpenAi, AgentLab.Anthropic), agents.map { first.getValue(it).lab })
@@ -72,7 +73,7 @@ class AgentOpeningReadsTest {
     fun oneAgentsFailedReadLeavesTheOthersModel() {
         val native = timeline().apply { failingSenders += claude.sender }
         val (state, chat) = open(native)
-        warm(chat, native)
+        awaitComposer(chat)
         val first = frames(state, chat).first()
         assertEquals(mapOf(codex.sender to "gpt-5.2-codex", claude.sender to null), first.models())
         assertTrue(first.getValue(claude.sender).loading)
@@ -84,12 +85,11 @@ class AgentOpeningReadsTest {
         val native = timeline()
         val slow = CountDownLatch(1).also { native.heldSenders[claude.sender] = it }
         val (state, chat) = open(native)
-        chat.scheduleProfilePresentationWarm(firstPage(native), null, markInitialPresentationReady = true)
+        start(chat)
         await { codex.sender in chat.agentTimeline.sessionReads.latest }
-        assertFalse(chat.hasPreparedInitialPresentation)
-        val budget = INITIAL_PRESENTATION_PROFILE_WARM_BUDGET_MILLIS
-        shadowOf(Looper.getMainLooper()).idleFor(budget, TimeUnit.MILLISECONDS)
-        assertTrue(chat.hasPreparedInitialPresentation)
+        assertFalse("the composer shows before the budget is over", chat.showsComposer())
+        shadowOf(Looper.getMainLooper()).idleFor(AGENT_OPENING_BUDGET_MS, TimeUnit.MILLISECONDS)
+        assertTrue(chat.showsComposer())
 
         val frames = frames(state, chat)
         assertEquals("gpt-5.2-codex", frames.first().getValue(codex.sender).modelValue)
@@ -100,29 +100,57 @@ class AgentOpeningReadsTest {
 
     /** A chat opened before its roster is known, such as from a notification, waits for it and shows both models. */
     @Test
-    fun aRosterThatFollowsTheFirstPageIsWaitedFor() {
+    fun aRosterThatIsStillReadIsWaitedFor() {
         val native = timeline()
         val (state, chat) = open(native)
         val roster = chat.members
         chat.members = emptyList()
-        chat.scheduleProfilePresentationWarm(firstPage(native), null, markInitialPresentationReady = true)
-        var checks = 0
-        await { chat.hasPreparedInitialPresentation || ++checks == ROSTER_CHECKS }
-        assertFalse("the chat shows without its agents", chat.hasPreparedInitialPresentation)
+        start(chat)
+        repeat(ROSTER_CHECKS) { pass() }
+        assertFalse("the composer shows without its agents", chat.showsComposer())
         chat.members = roster
-        await { chat.hasPreparedInitialPresentation }
+        await { chat.showsComposer() }
         val models = frames(state, chat).first().models()
         assertEquals(mapOf(codex.sender to "gpt-5.2-codex", claude.sender to "claude-opus-5-5"), models)
     }
 
-    /** An account that has met no agents never waits for a chat's roster. */
+    /** A chat without a known agent shows its composer at once and reads nothing, with or without its roster. */
     @Test
-    fun aMissingRosterHoldsNoChatWithoutAgents() {
+    fun aChatWithoutKnownAgentsWaitsForNothing() {
         val native = timeline()
         val (_, chat) = open(native, known = emptyList())
         chat.members = emptyList()
-        warm(chat, native)
+        start(chat)
+        assertTrue(chat.showsComposer())
+
+        val (_, other) = open(native, known = listOf("66".repeat(32)))
+        start(other)
+        assertTrue(other.showsComposer())
         assertTrue(native.queries.isEmpty())
+    }
+
+    /** A chat that is loaded again, as after a failed start, never takes its composer away. */
+    @Test
+    fun loadingTheChatAgainKeepsItsComposer() {
+        val native = timeline()
+        val (_, chat) = open(native)
+        awaitComposer(chat)
+        start(chat)
+        assertTrue(chat.showsComposer())
+    }
+
+    /** A chat left while its agents are read ends those reads and the watch they opened. */
+    @Test
+    fun leavingTheChatEndsItsOpeningReads() {
+        val native = timeline()
+        val slow = CountDownLatch(1).also { native.heldSenders[claude.sender] = it }
+        val (_, chat) = open(native)
+        val opening = start(chat)
+        await { codex.sender in chat.agentTimeline.sessionReads.latest }
+        opening.cancel()
+        slow.countDown()
+        await { opening.isCompleted && native.openStreams == 0 }
+        assertFalse(claude.sender in chat.agentTimeline.sessionReads.latest)
     }
 
     /** The opening reads and the screen's own share one search, also for an agent without a session or a turn. */
@@ -131,8 +159,7 @@ class AgentOpeningReadsTest {
         val native = timeline()
         native.records = native.records.filterNot { it.sender == claude.sender && it.agentItem != null }
         val (state, chat) = open(native)
-        scope.launch { chat.timelineSession.runReadScope { awaitCancellation() } }
-        warm(chat, native)
+        awaitComposer(chat)
         frames(state, chat)
         val reads = chat.agentTimeline.sessionReads
         await { agents.all { (reads.latest[it]?.serial ?: 0L) > 0L } }
@@ -150,7 +177,7 @@ class AgentOpeningReadsTest {
         native.records = listOf(stranger.session("other", 1, "gemini-2.5-pro")) + native.records
         val (state, chat) = open(native)
         state.knownAgentAccountsStore.rememberAll("alice", listOf(stranger.sender))
-        warm(chat, native)
+        awaitComposer(chat)
         assertEquals(agents.toSet(), chat.agentTimeline.sessionReads.latest.keys)
         assertTrue(native.queries.none { it.sender == stranger.sender })
     }
@@ -167,9 +194,6 @@ class AgentOpeningReadsTest {
                 ) + codex.messages(450, from = 5) + claude.messages(450, from = 455)
         }
 
-    /** The page the chat opens on, which holds none of the agents' sessions or turns. */
-    private fun firstPage(native: FakeAgentTimeline): List<TimelineMessageRecordFfi> = native.records.takeLast(50)
-
     /** A chat with both agents, of which earlier visits met the [known] ones, reading from [native]. */
     private fun open(
         native: FakeAgentTimeline,
@@ -179,17 +203,26 @@ class AgentOpeningReadsTest {
         state.knownAgentAccountsStore.rememberAll("alice", known)
         val chat =
             harness.controller(state, group = true, moreAgents = listOf(claude.sender), events = native::openEvents)
-        controller = chat
+        controllers += chat
         return state to chat
     }
 
-    /** Applies the first page's warm and waits until it would let the chat show. */
-    private fun warm(
-        chat: ConversationController,
-        native: FakeAgentTimeline,
-    ) {
-        chat.scheduleProfilePresentationWarm(firstPage(native), null, markInitialPresentationReady = true)
-        await { chat.hasPreparedInitialPresentation }
+    /** Starts the chat's reads of its agents, as the controller does before the chat's first composition. */
+    private fun start(chat: ConversationController): Job {
+        val now = CoroutineStart.UNDISPATCHED
+        return scope.launch(start = now) { chat.openAgents() }
+    }
+
+    /** Starts [chat] and waits until its composer may show. */
+    private fun awaitComposer(chat: ConversationController) {
+        start(chat)
+        await { chat.showsComposer() }
+    }
+
+    /** Whether a chat the viewer may write in shows its composer. */
+    private fun ConversationController.showsComposer(): Boolean {
+        val gate = ComposerGate.COMPOSER
+        return shownComposerGate(gate) == gate
     }
 
     /** Composes the composer's agents and collects each applied frame's entries by agent. */
@@ -215,17 +248,25 @@ class AgentOpeningReadsTest {
     /** Runs the main looper, state writes and the clock until [condition] holds. */
     private fun await(condition: () -> Boolean) =
         composeRule.waitUntil(TIMEOUT_MS) {
-            Snapshot.sendApplyNotifications()
-            shadowOf(Looper.getMainLooper()).idle()
-            composeRule.mainClock.advanceTimeBy(STEP_MS)
+            pass()
             condition()
         }
+
+    /** Applies state writes and runs what is due on the main looper, after a short real wait for reads off it. */
+    private fun pass() {
+        Thread.sleep(REAL_WAIT_MS)
+        Snapshot.sendApplyNotifications()
+        shadowOf(Looper.getMainLooper()).idle()
+        composeRule.mainClock.advanceTimeBy(STEP_MS)
+    }
 
     private companion object {
         const val TIMEOUT_MS = 15_000L
         const val STEP_MS = 100L
 
-        /** Looper passes, each with a short real wait, in which a read that did not wait would have finished. */
+        const val REAL_WAIT_MS = 5L
+
+        /** Passes in which a read that did not wait would have finished. */
         const val ROSTER_CHECKS = 30
         const val PAGE = 200
     }

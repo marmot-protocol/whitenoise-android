@@ -151,6 +151,102 @@ class AgentRowLookupTest {
         look { assertEquals("t1", newest(AGENT_TURN_ITEM, session = "s1")?.agentItem?.turn) }
     }
 
+    /**
+     * A row built from an edit moves when the item's first event arrives, with the same ID and time but an earlier
+     * epoch. The turn it stood in front of is then the newest, whether or not the change was announced (#6076).
+     */
+    @Test
+    fun aKnownRowThatMovesNoLongerCountsAsTheNewest() {
+        val original = rows.turn("t2", "s", 10).copy(sourceEpoch = 3uL)
+        val fromEdit = original.copy(sourceEpoch = 7uL, agentItemFirstEventMissing = true)
+        val before = listOf(rows.session("s", 1), rows.turn("t1", "s", 10).copy(sourceEpoch = 5uL), fromEdit)
+        for (announced in listOf(true, false)) {
+            native.records = before + rows.messages(300, from = 11)
+            history.clear()
+            assertEquals("s" to "t2", names())
+
+            native.move(original, index = 1)
+            if (announced) report(original)
+            assertEquals("announced: $announced", "s" to "t1", names())
+        }
+    }
+
+    /** A known row that moves in front of the newest one becomes it. */
+    @Test
+    fun aKnownRowThatMovesLaterBecomesTheNewest() {
+        val moved = rows.turn("t1", "s", 10).copy(sourceEpoch = 9uL)
+        native.records =
+            listOf(rows.session("s", 1), moved.copy(sourceEpoch = 3uL), rows.turn("t2", "s", 10)) +
+            rows.messages(300, from = 11)
+        assertEquals("s" to "t2", names())
+
+        native.move(moved, index = 2)
+        report(moved)
+        assertEquals("s" to "t1", names())
+    }
+
+    /** When the message a search stopped at has moved, the next search does not skip the rows it moved over. */
+    @Test
+    fun aSearchDoesNotSkipRowsItsStoppingPlaceMovedOver() {
+        val stop = rows.output("t", "s", 3).copy(sourceEpoch = 7uL, agentItemFirstEventMissing = true)
+        native.records =
+            listOf(rows.turn("t", "s", 1)) + rows.messages(1, from = 2) + stop + rows.messages(198, from = 4) +
+            rows.session("s", 500)
+        assertEquals("s", session()?.agentItem?.session)
+
+        native.move(stop.copy(sourceEpoch = 1uL, agentItemFirstEventMissing = false), index = 0)
+        assertEquals("s" to "t", names())
+    }
+
+    /** A known row is found among hundreds of later ones of the same second, without searching the history again. */
+    @Test
+    fun aRowSharingItsSecondWithManyOthersIsReadWithoutAnotherSearch() {
+        val second = rows.messages(450, from = 3).map { it.copy(timelineAt = 2uL) }
+        native.records = listOf(rows.session("s", 1), rows.turn("t", "s", 2)) + second + rows.messages(300, from = 600)
+        assertEquals("s" to "t", names())
+        val older = native.olderPages()
+        repeat(5) { assertEquals("s" to "t", names()) }
+        assertEquals(older, native.olderPages())
+
+        native.records = native.records.filterNot { it.agentItem?.turn == "t" }
+        assertEquals("a removed row is still noticed", "s" to null, names())
+    }
+
+    /** Before a request, a stored row the change stream has yet to name is found among the newest messages. */
+    @Test
+    fun confirmingFindsAStoredRowBeforeItsAnnouncement() {
+        native.records =
+            listOf(rows.session("s", 1), rows.turn("t", "s", 2)) + rows.messages(1_000, from = 3)
+        assertEquals("s" to "t", names())
+        val older = native.olderPages()
+        assertEquals("s" to "t", confirmedNames())
+        assertEquals("a chat without news needs no older page", older, native.olderPages())
+
+        native.put(rows.turn("t2", "s", 900), index = 900)
+        assertEquals("s" to "t2", confirmedNames())
+        native.put(rows.session("s2", 901), index = 901)
+        assertEquals("s2" to "t2", confirmedNames())
+    }
+
+    /** One further back is found when the newest messages belong to it, and looked for only once when it is missing. */
+    @Test
+    fun confirmingFindsTheTurnTheNewestMessagesBelongTo() {
+        val later = List(1_000) { rows.output("t2", "s", 10 + it) }
+        native.records = listOf(rows.session("s", 1), rows.turn("t", "s", 2)) + later
+        assertEquals("s" to "t", names())
+        assertEquals("s" to "t", confirmedNames())
+        val older = native.olderPages()
+        repeat(3) { assertEquals("s" to "t", confirmedNames()) }
+        assertEquals("a missing turn is looked for once", older, native.olderPages())
+
+        history.clear()
+        native.records = listOf(rows.session("s", 1), rows.turn("t", "s", 2)) + rows.messages(1_000, from = 10)
+        assertEquals("s" to "t", names())
+        native.records =
+            native.records.take(2) + rows.turn("t2", "s", 3) + native.records.drop(2) + rows.output("t2", "s", 2_000)
+        assertEquals("s" to "t2", confirmedNames())
+    }
+
     /** Lookups are kept while any stream of the chat is open, one per agent, and dropped with the last stream. */
     @Test
     fun lookupsLastAsLongAsAStreamIsOpen() {
@@ -171,10 +267,14 @@ class AgentRowLookupTest {
         index: Int = native.records.size,
     ) {
         native.put(row, index)
+        report(row)
+    }
+
+    /** Announces [row] as the chat's change stream does. */
+    private fun report(row: TimelineMessageRecordFfi) =
         history.changed(
             agentProjectionEvent(GROUP_ID, TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.AGENT_ITEM, row)),
         )
-    }
 
     /** Takes [row] out of the history without a word from the change stream, so only the next lookup can notice. */
     private fun remove(row: TimelineMessageRecordFfi) = native.remove(row)
@@ -189,11 +289,20 @@ class AgentRowLookupTest {
     private fun session() = look { newest(AGENT_SESSION_ITEM) }
 
     /** The names of the newest session and turn. */
-    private fun names(): Pair<String?, String?> =
+    private fun names(): Pair<String?, String?> = look { newestNames() }
+
+    /** The names of the newest session and turn, as a request that is about to be sent reads them. */
+    private fun confirmedNames(): Pair<String?, String?> =
         look {
-            val session = newest(AGENT_SESSION_ITEM)
-            session?.agentItem?.session to newest(AGENT_TURN_ITEM)?.agentItem?.turn
+            confirm()
+            newestNames()
         }
+
+    /** The names of the newest session and turn in this look. */
+    private fun AgentRowLookup.Look.newestNames(): Pair<String?, String?> {
+        val session = newest(AGENT_SESSION_ITEM)
+        return session?.agentItem?.session to newest(AGENT_TURN_ITEM)?.agentItem?.turn
+    }
 
     /** The versions of the newest session and turn. */
     private fun versions(): Pair<ULong?, ULong?> =
