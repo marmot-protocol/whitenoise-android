@@ -317,7 +317,7 @@ class AppSelfUpdateDownloader(
         onProgress: suspend (bytesRead: Long, totalBytes: Long?) -> Unit,
     ) {
         body.byteStream().use { input ->
-            FileOutputStream(target.partial, offset > 0L).use { output ->
+            openPart(target.partial, append = offset > 0L).use { output ->
                 val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                 var downloaded = offset
                 while (true) {
@@ -327,7 +327,7 @@ class AppSelfUpdateDownloader(
                     downloaded = checkedDownloadedApkBytes(downloaded, read.toLong(), target.maximumBytes)
                     received.addAndGet(read.toLong())
                     digest.update(buffer, 0, read)
-                    output.write(buffer, 0, read)
+                    writePart(output, buffer, read)
                     onProgress(downloaded, totalBytes)
                 }
                 if (target.asset.sizeBytes != null && downloaded != target.asset.sizeBytes) {
@@ -354,7 +354,8 @@ class AppSelfUpdateDownloader(
     /** A failure that condemns the bytes or the answer itself, so the kept part is deleted, not continued. */
     open class RejectedDownloadException(
         detail: String,
-    ) : IOException(detail)
+        cause: Throwable? = null,
+    ) : IOException(detail, cause)
 
     class HashMismatchException : RejectedDownloadException("APK hash mismatch")
 
@@ -364,6 +365,11 @@ class AppSelfUpdateDownloader(
 
     /** The server answered a continue request with a wrong or refused range, so the file is fetched whole. */
     private class RangeNotHonouredException : RejectedDownloadException("Server did not honour the requested range")
+
+    /** Writing the part on this device failed, for example on a full disk, so the part is deleted to free it. */
+    class PartWriteException(
+        cause: IOException,
+    ) : RejectedDownloadException("Could not write the update part", cause)
 
     /** Fewer than the minimum bytes arrived within one progress window, so the call was cut off. */
     class TooLittleProgressException(
@@ -397,6 +403,30 @@ class AppSelfUpdateDownloader(
         ) {
             if (bytes != null && (bytes <= 0L || bytes > MAX_APK_BYTES)) {
                 throw ApkTooLargeException("Invalid $source length: $bytes")
+            }
+        }
+
+        /** Opens the part for writing, treating a local failure (no space, no permission) as a rejection. */
+        private fun openPart(
+            partial: File,
+            append: Boolean,
+        ): FileOutputStream =
+            try {
+                FileOutputStream(partial, append)
+            } catch (error: IOException) {
+                throw PartWriteException(error)
+            }
+
+        /** Writes downloaded bytes to the part, so a full disk deletes the part instead of keeping it. */
+        private fun writePart(
+            output: FileOutputStream,
+            buffer: ByteArray,
+            length: Int,
+        ) {
+            try {
+                output.write(buffer, 0, length)
+            } catch (error: IOException) {
+                throw PartWriteException(error)
             }
         }
 

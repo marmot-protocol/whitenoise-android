@@ -153,6 +153,15 @@ class AppSelfUpdateContentTest {
         assertEquals(listOf("cancel"), calls)
     }
 
+    /** Back on the failure window dismisses without the explicit cancel, so a kept part survives (#5978). */
+    @Test fun backOnFailureDismissesWithoutCancelling() {
+        state.value = AppSelfUpdateState.Error(R.string.app_self_update_download_failed, true)
+        render()
+        Espresso.pressBack()
+        composeRule.waitForIdle()
+        assertEquals(listOf("dismiss"), calls)
+    }
+
     /** Every active phase uses the same cancel callback, including verified files and permission review. */
     @Test fun cancelRemainsReachableAcrossAllRealPhases() {
         render()
@@ -320,6 +329,7 @@ class AppSelfUpdateContentTest {
                     onInstall = { calls += "install" },
                     onOpenSettings = { calls += "settings" },
                     onRetry = { calls += "retry" },
+                    onDismiss = { calls += "dismiss" },
                     canRemindLater = remindLater,
                     onRemindLater = onRemind,
                     windowHidden = hidden.value,

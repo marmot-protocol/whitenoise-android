@@ -291,6 +291,11 @@ internal class ZapstoreAppSelfUpdateFlow(
         AppSelfUpdatePartialDownload.discardFor(AppSelfUpdateStorage.apkFileForVersion(appContext, asset.version))
     }
 
+    /** Returns to idle like [cancel], but keeps the confirmed asset's part, so a later start continues from it. */
+    override fun dismiss(onStateChanged: (AppSelfUpdateState) -> Unit) {
+        cancelOperation(deleteVerifiedApk = true, onStateChanged = onStateChanged)
+    }
+
     /** Invalidate callbacks immediately unless commit ownership is already claimed, returning false then. */
     private fun cancelOperation(
         deleteVerifiedApk: Boolean,

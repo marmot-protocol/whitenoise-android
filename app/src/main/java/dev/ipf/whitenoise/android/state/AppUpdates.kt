@@ -147,6 +147,11 @@ internal class AppUpdates(
         selfUpdateFlow.cancel(deleteVerifiedApk = true, onStateChanged = ::publishSelfUpdateState)
     }
 
+    /** Closes the confirmation or failure window and returns to idle, keeping a kept download part (#5978). */
+    fun dismissSelfUpdate() {
+        selfUpdateFlow.dismiss(::publishSelfUpdateState)
+    }
+
     /** Starts a retryable failed flow again for the latest known version. */
     fun retrySelfUpdate() {
         val version = appUpdateInfo.latestVersion ?: return

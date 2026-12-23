@@ -166,6 +166,20 @@ class AppSelfUpdateResumeDownloadTest {
             assertEquals(emptyList<String>(), tempDir.list()?.toList())
         }
 
+    /** A part that can no longer be written on this device (full disk, no permission) is deleted, not kept. */
+    @Test
+    fun failedLocalWriteDeletesPartInsteadOfKeepingIt() =
+        runBlocking {
+            interruptAt(KEPT_BYTES)
+            assertTrue(partial.setWritable(false))
+            server.enqueue(partialAnswer(start = KEPT_BYTES))
+
+            val result = download()
+
+            assertTrue(result.isFailure)
+            assertEquals(emptyList<String>(), tempDir.list()?.toList())
+        }
+
     /** An asset without a signed size cannot be continued, so its interrupted part is not kept. */
     @Test
     fun unsizedAssetDoesNotKeepPart() =

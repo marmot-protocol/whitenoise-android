@@ -46,6 +46,7 @@ private const val HTTP_PARTIAL_CONTENT = 206
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
+@Suppress("TooManyFunctions") // Each retry, dismiss and cancel contract sits beside the shared transport fixture.
 class ZapstoreResumeFlowTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private lateinit var scope: CoroutineScope
@@ -112,6 +113,23 @@ class ZapstoreResumeFlowTest {
             assertFalse(partial.exists())
             flow.start(scope, verificationAsset().version, ::record)
             assertTrue(awaitState { it is AppSelfUpdateState.Confirming } is AppSelfUpdateState.Confirming)
+        }
+
+    /** Back, a tap outside or Remind me later on the failure keeps the part, and the next start continues it. */
+    @Test fun dismissedFailureKeepsPartAndNextStartContinuesIt() =
+        runBlocking {
+            val flow = createFlow { verificationAsset() }
+            failFirstDownload(flow)
+
+            flow.dismiss(::record)
+            assertEquals(KEPT_BYTES.toLong(), partial.length())
+            flow.start(scope, verificationAsset().version, ::record)
+            awaitState { it is AppSelfUpdateState.Confirming }
+            flow.confirmDownload(scope, ::record)
+            awaitState { it is AppSelfUpdateState.Verified }
+
+            assertEquals("bytes=$KEPT_BYTES-", requests.last().header("Range"))
+            assertTrue(destination.readBytes().contentEquals(VERIFICATION_BYTES))
         }
 
     /** Confirms the download, loses the connection after [KEPT_BYTES], and checks the part survived the failure. */
