@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -45,7 +46,8 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /**
  * The remote-signer pairing flow: method choice, exact permission review, pairing and verified sign-in. The
- * screen is secure because links and connection codes carry pairing secrets. [onClose] leaves the flow.
+ * screen is secure because links and connection codes carry pairing secrets. Every step opens at its top, however
+ * far the one before was scrolled. [onClose] leaves the flow.
  */
 @Suppress("FunctionNaming")
 @Composable
@@ -77,7 +79,7 @@ internal fun RemoteSignerScreen(
                 Modifier
                     .widthIn(max = OnboardingMaxContentWidth)
                     .fillMaxSize()
-                    .whiteNoiseVerticalScroll(rememberScrollState())
+                    .whiteNoiseVerticalScroll(key(step::class) { rememberScrollState() })
                     .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin, vertical = WhiteNoiseSpacing.Section),
                 verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
             ) {

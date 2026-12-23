@@ -6,6 +6,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onNodeWithTag
@@ -34,6 +36,8 @@ import dev.ipf.whitenoise.android.ui.settings.remoteSignerAccountItems
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -95,9 +99,18 @@ class RemoteSignerScreenshotTest : ShotsComposeTest() {
     /** The answered account is named in full before anything is saved. */
     @Test fun confirmAccountAmoled() = captureFlow("remote_signer_confirm_amoled") { answered() }
 
-    /** At 200% text in RTL the whole key can be read, and Continue and Cancel stay in reach. */
+    /**
+     * At 200% text in RTL the confirmation opens at its top although the code screen was scrolled to its relays. The
+     * whole key can be read, and Continue and Cancel stay in reach.
+     */
     @Test fun confirmAccountRtlLargeText() {
-        captureFlow("remote_signer_confirm_rtl_200", dark = false, rtl = true, scale = 2f) { answered() }
+        showFlow(dark = false, rtl = true, scale = 2f) { showsCode() }
+        composeRule.onNodeWithTag("remote_signer.relays").performScrollTo()
+        assertTrue("The code screen is scrolled", scrollOffset() > 0f)
+        composeRule.runOnIdle { session.connectReply.complete(ANSWERED_ACCOUNT) }
+        composeRule.onNodeWithTag("remote_signer.confirm").assertIsDisplayed()
+        assertEquals("The confirmation opens at its top", 0f, scrollOffset(), 0f)
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/remote_signer_confirm_rtl_200.png")
         composeRule.onNodeWithTag("remote_signer.confirm.copy").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("remote_signer.confirm.continue").assertIsDisplayed()
         composeRule.onNodeWithTag("remote_signer.cancel").assertIsDisplayed()
@@ -234,9 +247,17 @@ class RemoteSignerScreenshotTest : ShotsComposeTest() {
 
     /** Lets the signer answer for one account. */
     private fun RemoteSignerPairing.answered() {
-        session.connectReply.complete("qy352eufp27daufrgzn4y4gfktg9l5q3yudkz3vnkf4u4rmq9d5se7r8ep")
+        session.connectReply.complete(ANSWERED_ACCOUNT)
         showsCode()
     }
+
+    /** How far the current step is scrolled down. */
+    private fun scrollOffset(): Float =
+        composeRule
+            .onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+            .fetchSemanticsNode()
+            .config[SemanticsProperties.VerticalScrollAxisRange]
+            .value()
 
     /** Renders a deterministic fake pairing step using the shared screenshot host. */
     private fun captureFlow(
@@ -246,13 +267,24 @@ class RemoteSignerScreenshotTest : ShotsComposeTest() {
         scale: Float = 1f,
         setup: RemoteSignerPairing.() -> Unit,
     ) {
+        showFlow(dark, rtl, scale, setup)
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
+    }
+
+    /** Shows a fake pairing at the step [setup] leaves it on. */
+    private fun showFlow(
+        dark: Boolean,
+        rtl: Boolean,
+        scale: Float,
+        setup: RemoteSignerPairing.() -> Unit,
+    ) {
         session = FakeRemoteSignerSession()
         val host = FakeRemoteSignerHost(session)
         // Unconfined throughout, so each step is on screen before the capture.
         val unconfined = Dispatchers.Unconfined
         val pairing = RemoteSignerPairing(host, CoroutineScope(unconfined), sessionDispatcher = unconfined)
         pairing.setup()
-        capture(name, dark, rtl, scale) { RemoteSignerScreen(pairing, onClose = {}, onOpenApproval = { true }) }
+        show(dark, rtl, scale) { RemoteSignerScreen(pairing, onClose = {}, onOpenApproval = { true }) }
     }
 
     private fun capture(
@@ -284,4 +316,9 @@ class RemoteSignerScreenshotTest : ShotsComposeTest() {
 
     private fun actions(health: RemoteSignerHealth) =
         RemoteSignerAccountActions(RemoteSignerAccountStatus(health), approvalOpened = false, hasSession = true) {}
+
+    private companion object {
+        /** The account key the fake signer answers with. */
+        const val ANSWERED_ACCOUNT = "qy352eufp27daufrgzn4y4gfktg9l5q3yudkz3vnkf4u4rmq9d5se7r8ep"
+    }
 }
