@@ -12,6 +12,23 @@
           "FIND-005",
           "FIND-007"
         ]
+      },
+      {
+        "surface": "AddressLookupOffer",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListIdentifierResult.kt",
+        "anchor": "fun AddressLookupOffer(",
+        "test_ids": [
+          "FIND-007"
+        ]
+      },
+      {
+        "surface": "FailedIdentifier",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListIdentifierResult.kt",
+        "anchor": "fun FailedIdentifier(",
+        "test_ids": [
+          "FIND-005",
+          "FIND-007"
+        ]
       }
     ],
     "settings_controls": [
