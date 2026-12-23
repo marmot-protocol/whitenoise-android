@@ -499,7 +499,9 @@ private suspend fun WhiteNoiseAppState.postNotificationContentCorrection(
  * sender picture on an account whose chat list was not loaded. The row's
  * peer, whose private picture the row shows instead, is carried along so
  * the rewrite records them. A missing sender picture gets a loader with
- * the late refresh's longer bound. Reaction cards show only the reactor's picture.
+ * the late refresh's longer bound. A direct chat's sender slot reads MDK's
+ * stored copy first too, and nothing then downloads it (#6081). Reaction
+ * cards show only the reactor's picture.
  */
 private suspend fun WhiteNoiseAppState.prepareLateNotificationIdentity(
     update: NotificationUpdateFfi,
@@ -509,7 +511,10 @@ private suspend fun WhiteNoiseAppState.prepareLateNotificationIdentity(
     if (content == null) return null
     val reaction = LocalNotificationFormatter.isReaction(update)
     val isDm = !content.isGroupConversation
-    val warmed = notificationAvatarCoordinator.preWarm(update, firstPost.engineMuted)
+    val storedShown = firstPost.avatars.storedConversationBitmap != null
+    val row = if (storedShown) null else storedConversationIdentity(update)
+    val storedSender = firstPost.avatars.storedSenderPicture(row, update.sender.accountIdHex)
+    val warmed = notificationAvatarCoordinator.preWarm(update, firstPost.engineMuted, storedSender.held)
     val pictures =
         firstPost.avatars
             .lateIdentitySources(
@@ -523,13 +528,11 @@ private suspend fun WhiteNoiseAppState.prepareLateNotificationIdentity(
             ).withLateLoaders(
                 isDm = isDm,
                 reactorOnly = reaction,
-                storedShown = firstPost.avatars.storedConversationBitmap != null,
-                row = {
-                    storedConversationIdentity(update)?.takeUnless { reaction && it.contact != null }
-                },
+                storedShown = storedShown,
+                row = { row?.takeUnless { reaction && it.contact != null } },
                 encryptedGroupLoader = { encryptedGroupIdentityLoader(update) },
                 urlLoader = { url, domain, group -> latePictureLoader(url, domain, update.sender.accountIdHex, group) },
-            )
+            ).copy(storedSenderLoader = storedSender.loader)
     return if (pictures.mayRefresh) LateNotificationIdentity(content, pictures) else null
 }
 
@@ -543,18 +546,6 @@ private fun WhiteNoiseAppState.latePictureLoader(
     lockCheckedPictureLoader(url, domain, { !notificationRemoteAvatarFetchAllowed() }) { target, trust ->
         AvatarImageLoader.loadBitmap(target, trust, sender, group, ::notificationRemoteAvatarFetchAllowed)
     }
-
-/**
- * #3635: reads MDK's presented chat row without network for a late refresh, returning its stored-avatar loader and
- * private-picture peer (never acquiring missing copies and dropping results while the lock screen shows).
- */
-private suspend fun WhiteNoiseAppState.storedConversationIdentity(update: NotificationUpdateFfi): LateRowIdentity? {
-    val row = presentedNotificationChatRow(update) ?: return null
-    val account = update.accountRef
-    val item =
-        chatListItemFromProjection(row.row, row.presentation, row.avatarAsset, activeAccountIdHex = update.accountIdHex)
-    return lateRowIdentity(account, item)
-}
 
 /**
  * #3635: [storedConversationIdentity] for a row already read. Once the loader decodes the row's stored picture, it
@@ -583,7 +574,7 @@ internal fun WhiteNoiseAppState.lateRowIdentity(
                 }
             }
         }
-    return LateRowIdentity(loader, contact)
+    return LateRowIdentity(loader, contact, storedPeer = item.storedPicturePeer())
 }
 
 /**
@@ -1265,6 +1256,7 @@ internal fun WhiteNoiseAppState.readyNotificationAvatars(update: NotificationUpd
             groupAvatarBitmap =
                 ready.groupAvatarBitmap ?: GroupAvatarImageLoader.peek(encryptedKey)?.asAndroidBitmap(),
         ).withChatRow(item, update.accountRef)
+        .withStoredSender(item, update.sender.accountIdHex)
 }
 
 /**

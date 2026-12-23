@@ -16,9 +16,11 @@ import dev.ipf.marmotkit.SelectedAvatarFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -125,6 +127,51 @@ class NotificationStoredAvatarTest {
         assertNull("another account", pictures.ready("another-account", PEER))
         pictures.record(ACCOUNT, "c".repeat(64), asset("other-picture"))
         assertNull("past capacity", pictures.ready(ACCOUNT, PEER))
+    }
+
+    /** #6081: MDK's copy serves a contact once it is stored, never while held, and again once the hold is released. */
+    @Test
+    fun onlyAStoredPictureNamesTheDirectChatsPeer() {
+        val held =
+            asset("peer-picture", AvatarAvailabilityFfi.MISSING)
+                .copy(reference = null, acquisition = AvatarAcquisitionStateFfi.HELD_FOR_POLICY)
+        val released = asset("peer-picture")
+        val stale = asset("peer-picture", AvatarAvailabilityFfi.STALE)
+
+        /** The direct chat's stored-picture peer when MDK reports [asset] for it. */
+        fun peer(asset: AvatarAssetFfi?): String? {
+            val item = chatListItemFromProjection(directRow(), peerPresentation(), asset)
+            return item.storedPicturePeer()
+        }
+
+        assertNull("no selected picture", peer(null))
+        assertNull("on hold", peer(held))
+        assertEquals("released and stored", PEER, peer(released))
+        assertEquals("kept while MDK refreshes it", PEER, peer(stale))
+        val named = chatListItemFromProjection(groupRow(), peerPresentation(), released)
+        assertNull("a named group is nobody's picture", named.storedPicturePeer())
+        val invite = directRow().copy(pendingConfirmation = true)
+        val pending = chatListItemFromProjection(invite, peerPresentation(), released)
+        assertNull("nothing before the invite is accepted", pending.storedPicturePeer())
+    }
+
+    /** #6081: the first post draws the peer from the stored pixels, and leaves any other sender alone. */
+    @Test
+    fun firstPostDrawsThePeerFromTheStoredPixels() {
+        val asset = asset("peer-picture")
+        val item = chatListItemFromProjection(directRow(), peerPresentation(), asset)
+        val stored = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
+        val published = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
+        val ready = PreWarmedNotificationAvatars(null, null, senderAvatarBitmap = published)
+        val undecoded = ready.withChatRow(item, ACCOUNT).withStoredSender(item, PEER)
+        assertSame("no decoded pixels yet", published, undecoded.senderAvatarBitmap)
+        assertFalse(undecoded.senderStored)
+        AvatarImageLoader.putCached(checkNotNull(asset.cacheKey(ACCOUNT)), stored.asImageBitmap())
+        val decoded = ready.withChatRow(item, ACCOUNT)
+        val peer = decoded.withStoredSender(item, PEER.uppercase())
+        assertSame(stored, peer.senderAvatarBitmap)
+        assertTrue(peer.senderStored)
+        assertSame("another sender", published, decoded.withStoredSender(item, "c".repeat(64)).senderAvatarBitmap)
     }
 
     /** Without a loaded chat row, as on an account whose chat list is not open, the snapshot adds nothing. */
