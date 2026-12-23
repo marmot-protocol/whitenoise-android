@@ -10,6 +10,7 @@ import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import kotlinx.coroutines.CompletableDeferred
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicReference
 
 internal data class AccountSwitchPresentationSeeds(
     val activeAccountIdHex: String?,
@@ -269,6 +270,8 @@ internal data class AccountSwitchLocalSnapshot(
     internal val profiles: List<AccountSwitchProfileSeed>,
     /** Atomic 0.9.20 row/presentation pairs for the target account's first frame. */
     val presentedRows: List<PresentedChatRowFfi>? = null,
+    /** What [FirstListDemand.capture] returned before the rows were read, or null when they never expire. */
+    val rowsRevision: Long? = null,
     /** Stored avatars decoded for the first frame; [AccountSwitchLocalSnapshotHandoff.publish] reinstalls them. */
     val firstFrameAvatars: List<FirstFrameDurableAvatar> = emptyList(),
     /** Starting revisions for the bounded picker read that overlaps a switch. */
@@ -315,7 +318,12 @@ internal class AccountSwitchLocalSnapshotHandoff(
 
     /** The launch's targeted notification row read started beside `Marmot.start()`, until route open takes it. */
     val startupNotificationRowPrefetch = StartupNotificationRowPrefetchSlot()
-    private var pending: AccountSwitchLocalSnapshot? = null
+
+    /** Whether a first chat list is wanted, and whether rows read for it are still current. */
+    val firstList = FirstListDemand()
+
+    /** The stored snapshot until [consume] takes it or [discardOutdated] drops it, which can happen on any thread. */
+    internal val pending = AtomicReference<AccountSwitchLocalSnapshot?>()
 
     @Volatile
     private var requestedAccountRef: String? = null
@@ -327,7 +335,7 @@ internal class AccountSwitchLocalSnapshotHandoff(
     fun beginRequest(accountRef: String? = null): Long =
         requests
             .advance {
-                pending = null
+                pending.set(null)
                 replaceRequest(accountRef)
             }.also { onRequestStarted() }
 
@@ -338,7 +346,7 @@ internal class AccountSwitchLocalSnapshotHandoff(
     ): Long? =
         requests
             .advanceIfCurrent(expected) {
-                pending = null
+                pending.set(null)
                 replaceRequest(accountRef)
             }?.also { onRequestStarted() }
 
@@ -398,13 +406,17 @@ internal class AccountSwitchLocalSnapshotHandoff(
     ): Boolean =
         requests.runIfCurrent(requestGeneration) {
             snapshot?.installFirstFrameDurableAvatars()
-            pending = snapshot
+            pending.set(snapshot)
+            // Checked after storing, so rows that go out of date meanwhile are dropped here or by the event itself.
+            val revision = snapshot?.rowsRevision
+            if (revision != null && !firstList.isCurrent(snapshot.accountRef, revision)) {
+                pending.compareAndSet(snapshot, null)
+            }
         }
 
     /** Consumes the one-shot handoff only for its target account and always clears the slot. */
     fun consume(accountRef: String?): AccountSwitchLocalSnapshot? {
-        val snapshot = pending
-        pending = null
+        val snapshot = pending.getAndSet(null)
         return snapshot?.takeIf { accountRef != null && it.accountRef == accountRef }
     }
 }

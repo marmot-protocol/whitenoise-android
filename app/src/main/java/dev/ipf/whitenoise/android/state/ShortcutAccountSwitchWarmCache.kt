@@ -272,7 +272,10 @@ internal fun WhiteNoiseAppState.evictWipedAccountSwitchCaches(wipedRef: String) 
     evictAccountActionColors(wipedRef)
 }
 
-/** Runs post-publish avatar prewarm and mention name recheck, then idle warming for other shortcut accounts. */
+/**
+ * Runs post-publish avatar prewarm and mention name recheck, or the unread count an unseen start reads instead, then
+ * idle warming for other shortcut accounts.
+ */
 internal fun WhiteNoiseAppState.onAccountSwitchPublished(
     label: String,
     generation: Long,
@@ -283,6 +286,7 @@ internal fun WhiteNoiseAppState.onAccountSwitchPublished(
         launchPostPublishSwitchAvatarPrewarm(label, snapshot.presentedRows, generation)
     }
     snapshot?.let { refreshSwitchPreviewMentionNames(label, it.previewMentionAccountIds.values) }
+        ?: refreshUnreadWithoutRows()
     scheduleAttachmentRemovalDrain()
     if (switchingAccounts) scheduleShortcutAccountSwitchWarmup()
 }
@@ -295,14 +299,5 @@ internal fun WhiteNoiseAppState.clearBackgroundTransientCaches() {
 
 /** Invalidates the affected account's warm switch snapshot whenever MDK emits a chat or group change event. */
 internal fun WhiteNoiseAppState.invalidateShortcutWarmCacheForEvent(event: MarmotEventFfi) {
-    when (event) {
-        is MarmotEventFfi.MessageReceived -> shortcutSwitchWarmCache.invalidate(event.received.accountLabel)
-        is MarmotEventFfi.ProjectionUpdated -> shortcutSwitchWarmCache.invalidate(event.update.accountLabel)
-        is MarmotEventFfi.GroupEvent -> shortcutSwitchWarmCache.invalidate(event.accountLabel)
-        is MarmotEventFfi.GroupStateUpdated -> shortcutSwitchWarmCache.invalidate(event.accountLabel)
-        is MarmotEventFfi.GroupJoined -> shortcutSwitchWarmCache.invalidate(event.accountLabel)
-        is MarmotEventFfi.ChatHistoryImportsChanged -> shortcutSwitchWarmCache.invalidate(event.accountLabel)
-        is MarmotEventFfi.DeviceUnlinked -> shortcutSwitchWarmCache.invalidate(event.accountLabel)
-        else -> Unit
-    }
+    accountWithChangedChats(event)?.let(shortcutSwitchWarmCache::invalidate)
 }
