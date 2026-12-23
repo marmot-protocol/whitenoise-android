@@ -23,7 +23,7 @@ import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.MarmotTraceSection
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.hiddenMessageIdsInGroup
+import dev.ipf.whitenoise.android.state.hiddenMessageIdsInGroupOrNull
 import dev.ipf.whitenoise.android.state.messageSearchNativeGate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
@@ -64,7 +64,7 @@ internal fun rememberGlobalSearchResults(
             scope = scope,
             environment =
                 GlobalSearchResultsEnvironment(
-                    hiddenMessageIds = { group -> appState.hiddenMessageIdsInGroup(active, group) },
+                    hiddenMessageIds = { group -> appState.hiddenMessageIdsInGroupOrNull(active, group) },
                     isCurrent = { appState.runtimeGeneration == generation && appState.activeAccountRef == active },
                 ),
         )

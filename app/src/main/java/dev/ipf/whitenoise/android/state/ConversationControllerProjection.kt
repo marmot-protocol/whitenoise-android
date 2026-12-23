@@ -533,6 +533,8 @@ internal fun ConversationController.publishTimelineFromIndexesInternal() {
         publishPending = true
         return
     }
+    // An unreadable "Delete for me" list keeps the last filtered timeline, and its recovery republishes (#5909).
+    val hiddenIds = appState.hiddenMessageIdsInGroupOrNull(conversationAccountRef, group.groupIdHex) ?: return
     // Read-anchored local expiry (#797) uses only the policy pinned to each
     // row. The mutable group policy cannot reinterpret projected history.
     // When no row owns a deadline, keep the no-filter-allocation fast path.
@@ -558,7 +560,6 @@ internal fun ConversationController.publishTimelineFromIndexesInternal() {
                 )
             }
         }
-    val hiddenIds = appState.hiddenMessageIdsInGroup(conversationAccountRef, group.groupIdHex)
     val visible =
         if (hiddenIds.isEmpty()) {
             live

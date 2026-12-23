@@ -236,7 +236,7 @@ private fun ConversationController.resolveTailAppendItems(
         previousRecordCount != null &&
             hasSteadyAuthoritativeTailState() &&
             timelineRecords.size == previousRecordCount + appendedRowIds.size &&
-            appState.hiddenMessageIdsInGroup(conversationAccountRef, group.groupIdHex).isEmpty()
+            appState.hiddenMessageIdsInGroupOrNull(conversationAccountRef, group.groupIdHex)?.isEmpty() == true
     val prevTailOrder = if (ready) timeline.lastOrNull()?.authoritativeOrder else null
     val appendedItems = prevTailOrder?.let { collectSortedTailItems(appendedRowIds, it) }
     return appendedItems?.takeIf { timeline.size + it.size == timelineOrder.size }

@@ -33,6 +33,10 @@ internal val WhiteNoiseAppState.hiddenMessagesStore: MessageHideSecureStore
 /**
  * Returns the locally hidden message IDs for [accountRef] and [groupIdHex], or `null` when the encrypted
  * hidden-message store cannot currently be read (for example while the Keystore is unavailable at cold start).
+ *
+ * There is deliberately no variant that reads `null` as "nothing hidden" (#5909). Every caller must withhold what
+ * it would show until the store opens, and a `null` answer starts the bounded reread that publishes the real list
+ * once it does (see [scheduleHiddenMessageStoreRecovery]).
  */
 internal fun WhiteNoiseAppState.hiddenMessageIdsInGroupOrNull(
     accountRef: String?,
@@ -40,14 +44,13 @@ internal fun WhiteNoiseAppState.hiddenMessageIdsInGroupOrNull(
 ): Set<String>? {
     val key = MessageHidePreferences.preferenceKey(accountRef, groupIdHex) ?: return emptySet()
     val ids = hiddenMessageIdsByAccountGroup[key]?.value ?: hiddenMessagesStore.readHiddenIdsOrNull(key)
-    if (ids != null) scheduleChatUpgradeDiscoveryRetryIfPending(accountRef)
+    if (ids == null) {
+        scheduleHiddenMessageStoreRecovery(key)
+    } else {
+        scheduleChatUpgradeDiscoveryRetryIfPending(accountRef)
+    }
     return ids
 }
-
-fun WhiteNoiseAppState.hiddenMessageIdsInGroup(
-    accountRef: String?,
-    groupIdHex: String,
-): Set<String> = hiddenMessageIdsInGroupOrNull(accountRef, groupIdHex).orEmpty()
 
 /**
  * Hides one message on this device only, persisting it encrypted for its account and conversation, and retracts

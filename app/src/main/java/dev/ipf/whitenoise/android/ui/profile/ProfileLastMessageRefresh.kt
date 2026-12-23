@@ -8,7 +8,7 @@ import dev.ipf.marmotkit.TimelineMessageChangeFfi
 import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
 import dev.ipf.whitenoise.android.state.ProfileGroupContext
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.hiddenMessageIdsInGroup
+import dev.ipf.whitenoise.android.state.hiddenMessageIdsInGroupOrNull
 import dev.ipf.whitenoise.android.state.openRuntimeEventStream
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
@@ -51,8 +51,13 @@ internal fun rememberProfileLastMessageRefresh(
 ) {
     LaunchedEffect(controller, context) {
         if (context == null) return@LaunchedEffect
-        snapshotFlow { appState.hiddenMessageIdsInGroup(context.accountRef, context.groupIdHex) }
-            .collect { hidden -> controller.refreshIfShownAffected(hidden) }
+        // An unreadable "Delete for me" list answers null, and the first readable answer retries the lookup (#5909).
+        snapshotFlow { appState.hiddenMessageIdsInGroupOrNull(context.accountRef, context.groupIdHex) }
+            .collect { hidden ->
+                if (hidden == null) return@collect
+                if (controller.state == ProfileGroupLastMessageUiState.Unavailable) controller.retry()
+                controller.refreshIfShownAffected(hidden)
+            }
     }
     LaunchedEffect(controller, context) {
         if (context == null) return@LaunchedEffect

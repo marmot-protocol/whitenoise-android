@@ -275,7 +275,7 @@ private suspend fun WhiteNoiseAppState.readNotificationReconciliationState(
     var delayMillis = NotificationReceiptLoopTiming.reconciliationRetryMillis
     repeat(NOTIFICATION_RECONCILIATION_ATTEMPTS) { attempt ->
         runCatchingCancellable {
-            val hidden = withContext(Dispatchers.IO) { hiddenMessageIdsInGroup(accountRef, groupIdHex) }
+            val hidden = withContext(Dispatchers.IO) { requireHiddenMessageIdsInGroup(accountRef, groupIdHex) }
             val (row, page) =
                 if (marmot != null) {
                     withContext(Dispatchers.IO) {

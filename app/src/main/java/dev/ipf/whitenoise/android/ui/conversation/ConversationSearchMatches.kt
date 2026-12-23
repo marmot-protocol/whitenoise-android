@@ -10,7 +10,7 @@ import dev.ipf.whitenoise.android.core.MessageSearchConstraints
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.hiddenMessageIdsInGroup
+import dev.ipf.whitenoise.android.state.hiddenMessageIdsInGroupOrNull
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchLookupResult
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchState
 import dev.ipf.whitenoise.android.ui.chats.messageSearchConstraintsFor
@@ -115,7 +115,7 @@ private fun rememberConversationHistoryScan(
     hasSearchRequest: Boolean,
 ): GlobalSearchLookupResult<List<ConversationSearchMatch>?>? {
     val conversationAccountRef = controller.boundAccountRef
-    val hiddenIds = appState.hiddenMessageIdsInGroup(conversationAccountRef, controller.group.groupIdHex)
+    val hiddenIds = appState.hiddenMessageIdsInGroupOrNull(conversationAccountRef, controller.group.groupIdHex)
     val historySearchRequest =
         remember(
             controller,
