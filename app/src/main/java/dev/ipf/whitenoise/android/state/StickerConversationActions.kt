@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.ui.conversation.stickers.StickerMetrics
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withContext
@@ -195,7 +196,15 @@ private fun ConversationController.stickerMayBeDelivered(
     return kept
 }
 
-/** Hands the sticker to MDK once the group's commit lock is free, unless the user deleted it while it waited. */
+/**
+ * Hands the sticker to MDK once the group's commit lock is free, unless the user deleted it while it waited. When that
+ * fails or is cancelled, MDK is asked whether it took the sticker before the answer was lost. The lock is still held
+ * then, so a delete waits for the answer and cannot take back a sticker that goes out.
+ */
+@Suppress(
+    "TooGenericExceptionCaught",
+    "SuspendFunSwallowedCancellation", // Every failure, cancellation too, is rethrown once MDK has answered.
+)
 private suspend fun ConversationController.admitSticker(
     account: String,
     token: String,
@@ -207,14 +216,21 @@ private suspend fun ConversationController.admitSticker(
         requireOptimisticSendNotCancelled("msg:$token")
         check(canSendWithSeededMembership)
         optimisticSendPhases["msg:$token"] = OptimisticSendPhase.PRE_ACCEPTANCE
-        val summary =
-            appState.marmotIo {
-                admitLocalSend(account, groupId, token, probeExistingAdmission = false) {
-                    submitTaggedSticker(account, groupId, ref, tags, token)
-                }
+        try {
+            appState
+                .marmotIo {
+                    admitLocalSend(account, groupId, token, probeExistingAdmission = false) {
+                        submitTaggedSticker(account, groupId, ref, tags, token)
+                    }
+                }.also { recordOptimisticSendAcceptance("msg:$token", it) }
+        } catch (failure: Throwable) {
+            withContext(NonCancellable) {
+                runCatchingCancellable { appState.marmotIo { recoveredLocalSend(account, groupId, token) } }
+                    .getOrNull()
+                    ?.let { recordOptimisticSendAcceptance("msg:$token", it) }
             }
-        recordOptimisticSendAcceptance("msg:$token", summary)
-        summary
+            throw failure
+        }
     }
 }
 

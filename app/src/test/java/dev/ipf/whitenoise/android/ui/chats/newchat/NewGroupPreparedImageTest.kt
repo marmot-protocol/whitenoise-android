@@ -4,6 +4,7 @@ import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.PreparedGroupImageUploadFfi
 import dev.ipf.marmotkit.PreparedGroupImageUploadStateFfi
 import dev.ipf.whitenoise.android.media.ImageUploadDraft
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runCurrent
@@ -220,6 +221,22 @@ class NewGroupPreparedImageTest {
             nativeState = PreparedGroupImageUploadStateFfi.UPLOADED
             assertEquals("upload-1", controller.resolveUploadedIdForCreate(imageA))
             assertEquals(PreparedGroupImageState.Uploaded(imageA, "upload-1"), controller.state)
+        }
+
+    /** Leaving while the last status read waits ends only that read; the photo then goes with the group itself. */
+    @Test
+    fun leavingDuringTheStatusReadDoesNotStopTheCreation() =
+        runTest {
+            val backend =
+                FakePreparedImageBackend(
+                    uploadOverride = { throw MarmotKitException.Publish("interrupted") },
+                    statusOverride = { throw CancellationException("Group image status owner replaced") },
+                )
+            val controller = NewGroupPreparedImageController(this, ACCOUNT, { true }, backend)
+            controller.sync(imageA)
+            runCurrent()
+            assertEquals(PreparedGroupImageState.Failed(imageA, "upload-1"), controller.state)
+            assertNull(controller.resolveUploadedIdForCreate(imageA))
         }
 
     /** Re-stages cleanly when MDK reports that a previously staged upload ID was evicted. */

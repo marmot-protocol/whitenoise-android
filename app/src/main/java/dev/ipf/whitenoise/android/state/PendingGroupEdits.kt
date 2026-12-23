@@ -225,8 +225,13 @@ internal fun ConversationController.saveGroupEdit(draft: GroupEditDraft) {
                 }
         } finally {
             // Signing out dropped this account's texts already, and its late failure must not bring one back.
-            val accountIsHere = appState.accounts.any { it.accountIdHex.equals(conversationAccountIdHex, true) }
-            if (!saved && accountIsHere) edits.keepUnsaved(conversationAccountIdHex, groupIdHex, draft)
+            val signedIn =
+                appState.accounts.any { !it.signedOut && it.accountIdHex.equals(conversationAccountIdHex, true) }
+            when {
+                // The text of an earlier save that failed meanwhile is older than what the group has now.
+                saved -> edits.takeUnsaved(conversationAccountIdHex, groupIdHex)
+                signedIn -> edits.keepUnsaved(conversationAccountIdHex, groupIdHex, draft)
+            }
         }
     }
 }

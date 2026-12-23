@@ -44,6 +44,17 @@ class GroupCreationStagesTest {
             }
         }
 
+    /** Going to another account and back is still a new selection, so the stages left do not run. */
+    @Test fun switchingAwayAndBackEndsTheRemainingStages() =
+        runTest {
+            var selection = 1
+            val owner = GroupCreationSession { true }
+            owner.submittedSelection = { selection == 1 }
+            assertEquals("done", owner.creationValue { "done" })
+            selection = 3
+            assertTrue(runCatching { owner.creationValue { "late" } }.exceptionOrNull() is CancellationException)
+        }
+
     /** Atomic native founding may finish for its captured account but cannot open replacement-account UI. */
     @Test fun heldNativeCreateThenAccountSwitchDoesNotOpenReplacementUi() =
         runTest {
