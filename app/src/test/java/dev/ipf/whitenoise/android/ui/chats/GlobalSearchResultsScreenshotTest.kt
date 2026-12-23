@@ -89,6 +89,19 @@ class GlobalSearchResultsScreenshotTest : ShotsComposeV2Test() {
         captureShortMatch(name, PARTIAL_WORD_LARGE_WIDTH, largeRtl = true, dark = true)
     }
 
+    /** A match that fits a line, but leaves no room for an ellipsis after it, shows whole without the text after it. */
+    @Test
+    fun matchLeavingNoRoomForAnEllipsisStaysWhole() {
+        val start = TIGHT_SENTENCE.indexOf(TIGHT_MATCH)
+        val snippet = SnippetHighlight(TIGHT_SENTENCE, start, start + TIGHT_MATCH.length)
+        composeRule.setContent { SnippetFixture(snippet, TIGHT_MATCH_WIDTH) }
+        assertTrue("The whole match must be visible", matchIsVisible(TIGHT_MATCH))
+        val line = layoutOf(TIGHT_MATCH).layoutInput.text.text
+        assertEquals("the text after the match makes way for it", TIGHT_MATCH, line)
+        val baseline = "src/test/snapshots/global_search_results_tight_match.png"
+        composeRule.onNodeWithTag("results").captureRoboImage(baseline)
+    }
+
     /** A match too long for one line keeps the two-line paragraph, which shows more of it than one line would. */
     @Test
     fun longMatchKeepsTheTwoLineParagraph() {
@@ -342,6 +355,9 @@ class GlobalSearchResultsScreenshotTest : ShotsComposeV2Test() {
         const val MAX_SNIPPET_WIDTH = 260
         const val PARTIAL_WORD_WIDTH = 140
         const val PARTIAL_WORD_LARGE_WIDTH = 260
+        const val TIGHT_SENTENCE = "@Wren Willow x interpretation at dawn"
+        const val TIGHT_MATCH = "interpretation"
+        const val TIGHT_MATCH_WIDTH = 96
         const val LONG_MATCH = "trail just beyond the bend by the stream"
         const val LONG_MATCH_WIDTH = 200
         const val CLIPPED_SNIPPET = "…said gm before sunrise and then we left"
