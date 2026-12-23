@@ -17,7 +17,12 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
-/** Serves the one generated Blossom blob over loopback and controls the first response. */
+/**
+ * Serves the one generated Blossom blob over loopback and controls the first response.
+ *
+ * Group setup can also upload the invite's group tree (mdk#4686). Inside the window that
+ * [createJoinedFixtureGroup] marks, any bounded upload is kept apart and served without counting as an attachment.
+ */
 internal class AttachmentRecoveryBlobServer(
     private val payloadSize: Int,
     private val interruptFirstBody: Boolean,
@@ -34,6 +39,9 @@ internal class AttachmentRecoveryBlobServer(
     private val shutdown = CountDownLatch(1)
     private var blob: ByteArray? = null
     private var hash = ""
+    private val invites = mutableMapOf<String, ByteArray>()
+
+    @Volatile private var inviteWindow = false
 
     @Volatile private var client: Socket? = null
     private val worker = thread(name = "attachment-recovery-http", isDaemon = true, block = ::serve)
@@ -73,8 +81,12 @@ internal class AttachmentRecoveryBlobServer(
         repeat(MAX_HEADERS) {
             val line = input.readHeaderLine()
             if (line.isEmpty()) {
+                val upload = request[0] == "PUT" && request[1] == "/upload"
                 when {
-                    request[0] == "PUT" && request[1] == "/upload" && blob == null -> accept(input, output, headers)
+                    request[0] == "POST" && request[1] in INVITE_MARKERS -> mark(output, request[1])
+                    upload && inviteWindow -> acceptInvite(input, output, headers)
+                    request[1].removePrefix("/").removeSuffix(".bin") in invites -> downloadInvite(output, request)
+                    upload && blob == null -> accept(input, output, headers)
                     request[1] == "/$hash.bin" -> download(output, request[0], headers)
                     else -> output.sendHeaders("404 Not Found", 0)
                 }
@@ -82,6 +94,64 @@ internal class AttachmentRecoveryBlobServer(
             }
             headers[line.substringBefore(':').lowercase()] = line.substringAfter(':').trim()
         }
+    }
+
+    /** Opens or closes the invite setup window; the attachment upload stays exact outside it. */
+    private fun mark(
+        output: OutputStream,
+        path: String,
+    ) {
+        inviteWindow = path == INVITE_START
+        output.sendHeaders("200 OK", 0)
+    }
+
+    /** Keeps an invite tree blob uploaded during group setup apart from the counted attachment. */
+    private fun acceptInvite(
+        input: DataInputStream,
+        output: OutputStream,
+        headers: Map<String, String>,
+    ) {
+        val size = headers["content-length"]?.toIntOrNull()
+        if (size == null || size !in 0..MAX_INVITE_BYTES) return output.sendHeaders("413 Content Too Large", 0)
+        if (headers["expect"] == "100-continue") {
+            output.write("HTTP/1.1 100 Continue\r\n\r\n".toByteArray())
+            output.flush()
+        }
+        val body = ByteArray(size).also(input::readFully)
+        val digest = MessageDigest.getInstance("SHA-256").digest(body).joinToString("") { "%02x".format(it) }
+        invites[digest] = body
+        output.sendUploadResult(digest, size)
+    }
+
+    /** Serves an invite tree blob in full without recording it as an attachment download. */
+    private fun downloadInvite(
+        output: OutputStream,
+        request: List<String>,
+    ) {
+        val body = invites.getValue(request[1].removePrefix("/").removeSuffix(".bin"))
+        if (request[0] != "GET" && request[0] != "HEAD") return output.sendHeaders("405 Method Not Allowed", 0)
+        output.sendHeaders("200 OK", body.size, "Content-Type: application/octet-stream\r\n")
+        if (request[0] == "GET") output.write(body)
+        output.flush()
+    }
+
+    /** Writes the Blossom descriptor for a stored blob. */
+    private fun OutputStream.sendUploadResult(
+        digest: String,
+        size: Int,
+    ) {
+        val result =
+            JSONObject()
+                .put("url", "http://127.0.0.1:$port/$digest.bin")
+                .put("sha256", digest)
+                .put("size", size)
+                .put("type", "application/octet-stream")
+                .put("uploaded", System.currentTimeMillis() / 1000)
+                .toString()
+                .toByteArray()
+        sendHeaders("200 OK", result.size, "Content-Type: application/json\r\n")
+        write(result)
+        flush()
     }
 
     /** Bounds the upload to the known payload plus the native ciphertext authentication tag. */
@@ -102,18 +172,7 @@ internal class AttachmentRecoveryBlobServer(
         val body = ByteArray(size).also(input::readFully)
         blob = body
         hash = MessageDigest.getInstance("SHA-256").digest(body).joinToString("") { "%02x".format(it) }
-        val result =
-            JSONObject()
-                .put("url", "http://127.0.0.1:$port/$hash.bin")
-                .put("sha256", hash)
-                .put("size", size)
-                .put("type", "application/octet-stream")
-                .put("uploaded", System.currentTimeMillis() / 1000)
-                .toString()
-                .toByteArray()
-        output.sendHeaders("200 OK", result.size, "Content-Type: application/json\r\n")
-        output.write(result)
-        output.flush()
+        output.sendUploadResult(hash, size)
     }
 
     /** Records the offset actually served and returns a partial body only for a matching validator. */
@@ -211,6 +270,9 @@ internal class AttachmentRecoveryBlobServer(
         const val MAX_HEADER_BYTES = 8 * 1024
         const val MAX_HEADERS = 64
         const val SOCKET_TIMEOUT_MILLIS = 15_000
+        const val MAX_INVITE_BYTES = 16 * 1024 * 1024
+        const val INVITE_START = "/__invite-setup-start"
+        val INVITE_MARKERS = setOf(INVITE_START, "/__invite-setup-end")
         val RANGE = Regex("bytes=([0-9]+)-")
     }
 }
