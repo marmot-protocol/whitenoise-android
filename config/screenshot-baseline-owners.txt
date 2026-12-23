@@ -50,6 +50,7 @@
 *.ChatActionSheetTest.actionSheetMarkReadDarkScreenshot
 *.ChatActionSheetTest.actionSheetMarkReadLightScreenshot
 *.ChatActionSheetTest.actionSheetMarkReadRtlLargeScreenshot
+*.ChatListOpenWithoutLoadingScreenTest.profileDirectChatKeepsChromeWithoutLoaderWhileHistoryIsHeld
 *.ChatListPinnedBoundaryTest.pinnedBoundaryAmoled
 *.ChatListPinnedBoundaryTest.pinnedBoundaryDark
 *.ChatListPinnedBoundaryTest.pinnedBoundaryLight
@@ -263,6 +264,8 @@
 *.VoiceTransportBarTest.amoled
 *.VoiceTransportBarTest.largeRtl
 *.VoiceTransportBarTest.paused
+
+*.GroupInviteRetrySelectionTest.detailsPickerShowsPendingMembersBeforeNativeAndKeepsFailedAdminSelection
 
 # Persistent playback across actual Chats folder destinations.
 *.ChatContextMenuFlowTest.folderManagerRetainsPlaybackControls

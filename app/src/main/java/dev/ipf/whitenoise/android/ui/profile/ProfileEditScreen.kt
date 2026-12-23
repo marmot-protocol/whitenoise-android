@@ -458,7 +458,7 @@ internal fun ProfileEditScreen(
     val initialDraft = cachedDraft ?: ProfileEditDraft()
     val opensInEditMode = openPictureActionsOnEntry && saved?.pending != true
     val entryDraft = remember(appState, saveOwner) { saved?.draft?.takeIf { opensInEditMode } ?: initialDraft }
-    val fields = key(saveOwner) { rememberProfileEditFields(appState, activeAccountId, cachedDraft, entryDraft) }
+    val fields = rememberProfileEditFields(appState, saveOwner, cachedDraft, entryDraft)
     val saveState =
         remember(appState, saveOwner) {
             ProfileEditSaveState().apply {
@@ -469,16 +469,15 @@ internal fun ProfileEditScreen(
             }
         }
     val baselineDraft = saved?.confirmed ?: fields.baseline
-    var isEditing by rememberSaveable(appState, saveOwner) { mutableStateOf(opensInEditMode) }
+    var isEditing by rememberProfileEditMode(appState, saveOwner, opensInEditMode)
     var editRevision by remember(appState, saveOwner) { mutableIntStateOf(0) }
-    var imageDrafts by key(saveOwner) {
+    var imageDrafts by
         rememberProfileImageDrafts(
-            activeAccountId,
+            saveOwner,
             baselineDraft.picture,
             baselineDraft.banner,
             ProfileImageDrafts(entryDraft.picture, entryDraft.banner, initialDraft.picture, initialDraft.banner),
         )
-    }
     val picture = imageDrafts.picture
     val banner = imageDrafts.banner
     // In-flight / failed LNURL-pay resolution of the lud16 field (#795). The

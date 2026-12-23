@@ -1,0 +1,59 @@
+package dev.ipf.whitenoise.android.state
+
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.GroupProjector
+import dev.ipf.whitenoise.android.state.OptimisticGroupRosterMutation.SetAdmin
+
+/** Verifies the requested role after a native reply cannot establish the settled state. */
+internal suspend fun ConversationController.reconcileAdminChange(
+    owner: GroupRosterQueueOwner,
+    change: SetAdmin,
+    failure: Throwable? = null,
+): GroupRosterChangeResult {
+    val confirmed = withRosterChangeAuthority(owner, true, null) { authoritativeAdminRoleMatches(change) }
+    if (ownsRosterChange(owner)) {
+        when {
+            confirmed == true -> presentAdminCommitOutcome(GroupAdministrationCommitOutcome.COMMITTED, change.admin)
+            failure != null -> recordAdminChangeFailure(failure, uncertain = confirmed == null)
+            confirmed == null ->
+                presentUnconfirmedRosterChange(R.string.toast_couldnt_update_admin, ADMIN_UPDATE_OPERATION)
+            else -> presentRosterChanged(R.string.toast_couldnt_update_admin)
+        }
+    }
+    return GroupRosterChangeResult(listOf(confirmed == true), authorityUncertain = confirmed == null)
+}
+
+/** Reads back only an invoked role change and retains the native failure when it did not settle. */
+internal suspend fun ConversationController.failedAdminChange(
+    owner: GroupRosterQueueOwner,
+    change: SetAdmin,
+    invoked: Boolean,
+    failure: Throwable,
+): GroupRosterChangeResult {
+    if (!ownsRosterChange(owner)) return GroupRosterChangeResult(listOf(false))
+    if (invoked) return reconcileAdminChange(owner, change, failure)
+    recordAdminChangeFailure(failure, uncertain = false)
+    return GroupRosterChangeResult(listOf(false))
+}
+
+private const val ADMIN_UPDATE_OPERATION = "GROUP_MEMBER_ADMIN_UPDATE"
+
+/** Preserves the original cause and distinguishes an unreadable outcome after native handoff. */
+private fun ConversationController.recordAdminChangeFailure(
+    failure: Throwable,
+    uncertain: Boolean,
+) {
+    val detail = if (uncertain) R.string.toast_group_member_change_unconfirmed else R.string.error_try_again
+    recordMutationFailure(
+        R.string.toast_couldnt_update_admin,
+        ADMIN_UPDATE_OPERATION,
+        failure,
+        AppText.Resource(detail),
+    )
+}
+
+/** Requires a verified member and the exact reviewed role. */
+internal fun ConversationController.authoritativeAdminRoleMatches(change: SetAdmin): Boolean {
+    val member = members.singleOrNull { it.memberIdHex.equals(change.memberIdHex, ignoreCase = true) } ?: return false
+    return membersVerified && GroupProjector.isAdmin(group, member) == change.admin
+}

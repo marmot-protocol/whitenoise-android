@@ -549,8 +549,7 @@ class WhiteNoiseAppState private constructor(
         requestedMaxEdgePx: Int,
     ): dev.ipf.whitenoise.android.media.MediaThumbnail? {
         assertMainThread { "cachedMediaThumbnailEntry" }
-        val account = attachmentCacheAccount(cacheKey)
-        if (AttachmentBodyFence.capture(account) == null) return null
+        if (AttachmentBodyFence.capture(attachmentCacheAccount(cacheKey)) == null) return null
         return mediaThumbnailCache.get(cacheKey)?.takeIf { it.satisfies(requestedMaxEdgePx) }
     }
 
@@ -561,12 +560,13 @@ class WhiteNoiseAppState private constructor(
         maxEdgePx: Int = dev.ipf.whitenoise.android.media.MediaPipeline.THUMBNAIL_MAX_EDGE_PX,
         bodyToken: AttachmentBodyFence.Token?,
         durationMs: Long = 0L,
+        animated: Boolean? = null,
     ): Boolean {
         assertMainThread { "cacheMediaThumbnail" }
         var retained = false
         AttachmentBodyFence.publishMemoryFor(bodyToken, attachmentCacheAccount(cacheKey)) {
             val entry =
-                mediaThumbnailCache.get(cacheKey).mergeThumbnailUpdate(thumbnail, maxEdgePx, durationMs)
+                mediaThumbnailCache.get(cacheKey).mergeThumbnailUpdate(thumbnail, maxEdgePx, durationMs, animated)
                     ?: return@publishMemoryFor
             val previous = mediaThumbnailCache.put(cacheKey, entry)
             retained = mediaThumbnailCache.get(cacheKey) === entry
@@ -665,8 +665,7 @@ class WhiteNoiseAppState private constructor(
     /** Publishes a runtime, invalidates obsolete permission work, and seeds synchronization for retained accounts. */
     private fun publishMarmotRuntime(runtime: AppMarmotRuntime) {
         if (marmotRuntime !== runtime) {
-            profileSave.clear()
-            profileGroupInvites.clear()
+            clearTransientProfileAndRosterActions()
             AvatarImageLoader.clearStoredAvatars()
             network.invalidateRelayHealth()
         }
@@ -684,8 +683,7 @@ class WhiteNoiseAppState private constructor(
     /** Clears only the runtime that failed and immediately fences its permission callbacks. */
     private fun clearMarmotRuntime(runtime: AppMarmotRuntime) {
         if (marmotRuntime !== runtime) return
-        profileSave.clear()
-        profileGroupInvites.clear()
+        clearTransientProfileAndRosterActions()
         chatMuteOwner.upgrades.endBootstrap()
         StartupDiagnostics.unbindNative(runtime.marmot)
         HistoryBackupConditions.detach(runtime.marmot)
@@ -907,7 +905,7 @@ class WhiteNoiseAppState private constructor(
 
     internal val shortcutSwitchWarmCache = ShortcutAccountSwitchWarmCache()
     internal val wipeJournalIndex = AccountWipeJournalIndex()
-    internal val accountUnreadStore = AccountUnreadStore(shortcutSwitchWarmCache::invalidate)
+    internal val accountUnreadStore = AccountUnreadStore(::invalidateShortcutWarmCacheForAccountChange)
     internal val runtimeMirrors = RuntimeMirrors(currentRuntimeGeneration = { runtimeGeneration })
     internal val freshGroupCreations = FreshGroupCreationRegistry()
 
@@ -1331,7 +1329,7 @@ class WhiteNoiseAppState private constructor(
                 shortcutSwitchWarmCache.clear()
             },
             presentNotice = { present(it) },
-            resumeForegroundWork = { if (appInForeground) initializedConversationDictation()?.onAppForegrounded() },
+            resumeForegroundWork = { resumeForegroundWorkAfterAppLock() },
             resumeDeferredWork = ::resumePendingInviteNotificationIdentityRefreshes,
             onUnlockSucceeded = { dismissRetainedVisibleConversation ->
                 pushWakeRecovery.resumePushWakeEpisodeFromLifecycle()
@@ -1390,6 +1388,7 @@ class WhiteNoiseAppState private constructor(
 
     /** App-wide progress for the Add to groups flow. */
     internal val profileGroupInvites = ProfileGroupInvites(mutationsScope)
+    internal val groupRosterChanges = GroupRosterChangeQueue()
     internal val draftWriter =
         CoalescingMessageDraftWriter(
             scope = mutationsScope,
@@ -2136,8 +2135,7 @@ class WhiteNoiseAppState private constructor(
     /** Retires observation tickets whenever destructive recovery replaces the runtime generation. */
     private fun applyDestructiveWipeRuntimeState(state: DestructiveAccountWipeRuntimeState) {
         if (runtimeGeneration != state.runtimeGeneration) {
-            profileSave.clear()
-            profileGroupInvites.clear()
+            clearTransientProfileAndRosterActions()
             AvatarImageLoader.clearStoredAvatars()
             shortcutSwitchWarmCache.clear()
             actionColors.clear()
@@ -3290,8 +3288,7 @@ class WhiteNoiseAppState private constructor(
      */
     internal fun clearCrossAccountCaches(interactiveSwitch: Boolean = false) {
         assertMainThread { "clearCrossAccountCaches" }
-        profileSave.clear()
-        profileGroupInvites.clear()
+        clearTransientProfileAndRosterActions()
         dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
             .resetForAccount()
         // Revoke decrypted speech and voice playback before another identity can use controls.
@@ -4069,17 +4066,7 @@ class WhiteNoiseAppState private constructor(
             if (dismissRetainedVisibleConversation) {
                 dismissVisibleConversationNotifications()
             }
-            notificationOpenPriority.runOrDeferForegroundMaintenance(mutationsScope, { appInForeground }) {
-                refreshLocalNotificationPermission()
-                localNotificationPresenter.reconcileNotificationGroup()
-                notificationDelivery.refreshNotificationBatteryPolicyInBackground()
-                refillForegroundDisplayAvatars()
-                notificationScope.launch { catchUpAfterForegroundActivation() }
-                scheduleForegroundDisplayThumbnailReconciliation()
-                notificationScope.launch { notificationDelivery.reconcileNotificationDeliveryMode() }
-                notificationScope.launch { refreshAppUpdateIfStale(notifyIfNewer = false) }
-                refreshAppSelfUpdateInstallPermission()
-            }
+            scheduleForegroundMaintenance()
         } else {
             network.invalidateRelayHealth()
             notificationOpenPriority.onBackgrounded()

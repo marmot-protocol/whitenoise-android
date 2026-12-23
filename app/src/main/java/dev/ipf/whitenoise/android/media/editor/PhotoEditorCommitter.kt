@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.media.editor
 
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
-import dev.ipf.marmotkit.MessageDraftFfi
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.state.runCatchingException
@@ -13,8 +12,11 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 internal sealed interface PhotoEditorCommitResult {
+    /**
+     * The edit replaced the draft's attachment with [attachment]. The saved draft is not carried: its other
+     * attachments come back without their bodies, so the caller keeps its own copy of them.
+     */
     data class Success(
-        val draft: MessageDraftFfi,
         val attachment: MessageDraftAttachmentFfi,
         val outputPlan: PhotoEditorOutputPlan,
         val sessionRecoveryPending: Boolean,
@@ -103,7 +105,7 @@ internal class PhotoEditorCommitter(
                 )
         ) {
             is MessageDraftMutationResult.Success -> {
-                val draft = result.draft ?: return PhotoEditorCommitResult.MissingAttachment
+                if (result.draft == null) return PhotoEditorCommitResult.MissingAttachment
                 val previousLease = result.previousEditorSession?.sourceLeaseId
                 if (!result.editorSessionRecoveryPending && previousLease != null && previousLease != sourceLeaseId) {
                     withContext(NonCancellable + sourceDispatcher) {
@@ -111,7 +113,6 @@ internal class PhotoEditorCommitter(
                     }
                 }
                 PhotoEditorCommitResult.Success(
-                    draft = draft,
                     attachment = replacement,
                     outputPlan = rendered.plan,
                     sessionRecoveryPending = result.editorSessionRecoveryPending,

@@ -406,23 +406,17 @@ class ConversationController(
 
     /** Roster shown by group-management UI while MDK reconciles a local action. */
     val presentedMembers: List<AppGroupMemberRecordFfi>
-        get() = projectedGroupMembers(members, optimisticGroupRosterMutation.current)
+        get() = projectedGroupMembers(members, queuedRosterChanges)
 
     /** Invite targets shown as pending rows until detailed MDK state arrives. */
     val pendingInviteMemberRefs: List<String>
-        get() = pendingGroupInviteRefs(members, optimisticGroupRosterMutation.current)
+        get() = pendingGroupInviteRefs(members, queuedRosterChanges)
 
     val presentedMemberCount: Int
         get() = GroupProjector.uniqueMemberCount(presentedMembers)
 
-    fun isMemberMutationPending(memberIdHex: String): Boolean =
-        when (val mutation = optimisticGroupRosterMutation.current) {
-            is OptimisticGroupRosterMutation.Remove ->
-                mutation.memberIdHex.equals(memberIdHex, ignoreCase = true)
-            is OptimisticGroupRosterMutation.SetAdmin ->
-                mutation.memberIdHex.equals(memberIdHex, ignoreCase = true)
-            else -> false
-        }
+    /** Whether a queued roster action already owns this member. */
+    fun isMemberMutationPending(memberIdHex: String): Boolean = queuedRosterChanges.any { it.ownsMember(memberIdHex) }
 
     // Use cached members immediately to avoid a blank composer gap while the
     // first refresh verifies the roster.
@@ -609,8 +603,8 @@ class ConversationController(
             window.pagePosition.hasMoreAfter = value
         }
 
-    /** Shared action slot, independent of the subscription attempt's lifetime. */
-    val mutationInFlight: Boolean get() = mutationPresentation.inFlight
+    /** Keeps non-roster actions excluded while member changes are still settling. */
+    val mutationInFlight: Boolean get() = otherGroupMutationInFlight || rosterMutationInFlight
     var lastMutationError: ErrorPresentation?
         get() = mutationPresentation.error
         internal set(value) {
@@ -654,7 +648,11 @@ class ConversationController(
     internal suspend fun <T> withMutationLockResult(
         defaultValue: T,
         block: suspend () -> T,
-    ): T = if (group.reinitialized) defaultValue else mutationPresentation.runIfIdle(defaultValue, block = block)
+    ): T =
+        when {
+            group.reinitialized || rosterMutationInFlight -> defaultValue
+            else -> mutationPresentation.runIfIdle(defaultValue, block)
+        }
 
     internal val conversationAccountRef = accountRefOverride ?: appState.activeAccountRef
     internal val conversationRuntimeGeneration = appState.runtimeGeneration
@@ -2429,11 +2427,12 @@ class ConversationController(
     internal val canCancelBlockedLeave: Boolean
         get() = blockedLeaveNeedsReadback || (group.leaveBlocked && managementState?.canCancelLeave == true)
 
+    /** Reads the role displayed in the roster. Authorization still uses the confirmed role. */
     fun isAdmin(member: AppGroupMemberRecordFfi): Boolean =
         projectedGroupAdmin(
             authoritativeAdmin = GroupProjector.isAdmin(group, member),
             memberIdHex = member.memberIdHex,
-            mutation = optimisticGroupRosterMutation.current,
+            mutations = queuedRosterChanges,
         )
 
     internal fun isAuthoritativeAdmin(member: AppGroupMemberRecordFfi): Boolean = GroupProjector.isAdmin(group, member)

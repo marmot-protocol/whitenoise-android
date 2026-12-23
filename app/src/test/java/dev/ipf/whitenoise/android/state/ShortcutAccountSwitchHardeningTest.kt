@@ -17,6 +17,7 @@ import dev.ipf.marmotkit.ChatListViewFfi
 import dev.ipf.marmotkit.ChatListWindowSnapshotFfi
 import dev.ipf.marmotkit.ConversationPresentationFfi
 import dev.ipf.marmotkit.LocalCleanupReportFfi
+import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.PresentationResolutionFfi
 import dev.ipf.marmotkit.PresentationSourceFfi
 import dev.ipf.marmotkit.PresentationTextFfi
@@ -357,6 +358,62 @@ class ShortcutAccountSwitchHardeningTest {
                 assertFalse(app.warmShortcutAccountSnapshot(ACCOUNT_B))
                 assertEquals(0, app.shortcutSwitchWarmCache.sizeForTest())
                 setAppLockEvaluationPending(app.appLock, false)
+            }
+        }
+
+    /** A real foreground return and an inactive account event independently refill its shortcut snapshot. */
+    @Test
+    fun returningToForegroundAndInactiveAccountChangesRefillWithoutSwitching() =
+        runBlocking {
+            val inactiveRow = AtomicReference(presentedRow(ACCOUNT_B))
+            val inactiveReads = AtomicInteger()
+            val fixture =
+                NotificationBootstrapTestFixture(
+                    context = context,
+                    accounts = listOf(account(ACCOUNT_A, ACCOUNT_A_ID), account(ACCOUNT_B, ACCOUNT_B_ID)),
+                    emitStartupNotification = false,
+                    onPresentedRows = { label ->
+                        if (label == ACCOUNT_B) {
+                            inactiveReads.incrementAndGet()
+                            listOf(inactiveRow.get())
+                        } else {
+                            listOf(presentedRow(label))
+                        }
+                    },
+                )
+            fixture.use {
+                fixture.bootstrap()
+                val app = fixture.appState
+                app.updateQuickAccountSwitching(true)
+                app.setAppInForeground(true)
+                awaitMainLooper { app.shortcutSwitchWarmCache.sizeForTest() == 1 }
+                app.setAppInForeground(false)
+                assertEquals(0, app.shortcutSwitchWarmCache.sizeForTest())
+                app.setAppInForeground(true)
+                awaitMainLooper { app.shortcutSwitchWarmCache.sizeForTest() == 1 }
+
+                val updated = inactiveRow.updateAndGet { it.copy(row = it.row.copy(unreadCount = 3uL)) }
+                app.invalidateShortcutWarmCacheForEvent(
+                    MarmotEventFfi.GroupStateUpdated(
+                        accountIdHex = ACCOUNT_B_ID,
+                        accountLabel = ACCOUNT_B,
+                        groupIdHex = updated.row.groupIdHex,
+                    ),
+                )
+                assertEquals(0, app.shortcutSwitchWarmCache.sizeForTest())
+                awaitMainLooper { app.shortcutSwitchWarmCache.sizeForTest() == 1 }
+                assertEquals(ACCOUNT_A, app.activeAccountRef)
+                val readsBeforeSwitch = inactiveReads.get()
+                assertTrue(
+                    fixture.runOnMainLooperPumping {
+                        withTimeout(FIXTURE_AWAIT_TIMEOUT_MS) {
+                            app.setActiveAccount(ACCOUNT_B, preloadPolicy = INTERACTIVE_LOCAL_ROWS)
+                        }
+                    },
+                )
+                val warmed = checkNotNull(app.consumeAccountSwitchLocalSnapshot(ACCOUNT_B))
+                assertEquals(3uL, warmed.rows.single().unreadCount)
+                assertEquals(readsBeforeSwitch, inactiveReads.get())
             }
         }
 

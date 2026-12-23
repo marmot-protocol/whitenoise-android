@@ -60,6 +60,7 @@ private fun MissingPeerKeyPresentation(fixture: MaestroPresentationFixture) {
                 contactName = "Ada",
                 busy = false,
                 readFailed = false,
+                readChecking = false,
                 decisionFailed = false,
                 retry = { error("A successful observation cannot be retried") },
             ) { decision, completed ->

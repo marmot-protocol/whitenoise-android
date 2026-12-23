@@ -102,6 +102,7 @@ internal fun ContactPickerScreen(
     // A picker that overlays a chat and returns to it, like Share user, leads with Close; pushed steps keep Back.
     navigation: WhiteNoiseTopBarNavigation = WhiteNoiseTopBarNavigation.Back,
 ) {
+    val selection = eligibleContactSelection(selected, excludeAccountIdHexes)
     val queryState = rememberTextFieldState()
     val query = queryState.text.toString()
     var showScanner by remember { mutableStateOf(false) }
@@ -128,7 +129,7 @@ internal fun ContactPickerScreen(
 
     if (reviewingSelection && reviewGroup == null) {
         SelectedMembersReviewScreen(
-            members = selected,
+            members = selection,
             appState = appState,
             busy = busy,
             onBack = { reviewingSelection = false },
@@ -150,14 +151,14 @@ internal fun ContactPickerScreen(
         GroupMembersReviewDialog(
             appState = appState,
             groups = listOf(reviewGroup),
-            members = selected,
+            members = selection,
             busy = busy,
             onDismiss = { reviewingSelection = false },
             onConfirm = {
                 reviewingSelection = false
                 onConfirm()
             },
-            confirmLabel = stringResource(groupReviewAddMembersLabel(selected.size)),
+            confirmLabel = stringResource(groupReviewAddMembersLabel(selection.size)),
             initialAdminIds = initialAdminIds,
             onInitialAdminChange = onInitialAdminChange,
             description = reviewDescription,
@@ -187,17 +188,16 @@ internal fun ContactPickerScreen(
                 accountIdHex = appState::accountIdHexForMention,
             )
         }
-    val selection = selected.toList()
     val (selectedHexes, pinSelection, matches) = rememberContactPickerMatches(selection, directory, query)
-    val canConfirm = (allowEmptyConfirm || selected.isNotEmpty()) && !busy
+    val canConfirm = (allowEmptyConfirm || selection.isNotEmpty()) && !busy
     // Selected (N) narrows the list to the picked people; an emptied selection returns to the whole list.
     var showSelectedFilter by rememberSelectedFilterState(
         appState.activeAccountRef,
         appState.runtimeGeneration,
-        selectedCount = selected.size,
+        selectedCount = selection.size,
         query = query,
     )
-    val showingSelected = showSelectedFilter && selected.isNotEmpty()
+    val showingSelected = showSelectedFilter && selection.isNotEmpty()
 
     val listState = rememberLazyListState()
     val addingMembers = reviewGroup != null
@@ -239,7 +239,7 @@ internal fun ContactPickerScreen(
         bottomBar = {
             WhiteNoiseSelectionConfirmBar(
                 label = confirmLabel,
-                count = selected.size,
+                count = selection.size,
                 enabled = canConfirm,
                 busy = busy,
                 icon = confirmIcon,
@@ -276,7 +276,7 @@ internal fun ContactPickerScreen(
                 modifier = Modifier.padding(horizontal = Dimens.spaceLg, vertical = Dimens.spaceSm),
             )
             WhiteNoiseSelectedFilter(
-                selectedCount = selected.size,
+                selectedCount = selection.size,
                 showingSelected = showingSelected,
                 onShowSelected = { queryState.switchSelectedFilter(it) { show -> showSelectedFilter = show } },
                 tagPrefix = "contact_picker.filter",
@@ -468,6 +468,17 @@ private fun RecipientSearch.Candidate.forGroupSelection(appState: WhiteNoiseAppS
     val name = reviewMemberPublicName(searchProfile?.name) ?: reviewMemberPublicName(searchProfile?.displayName)
     return copy(displayName = name.orEmpty())
 }
+
+/** Returns the staged rows that the current picker can still confirm. */
+private fun eligibleContactSelection(
+    selected: List<RecipientSearch.Candidate>,
+    excludedIds: Set<String>,
+): List<RecipientSearch.Candidate> =
+    if (excludedIds.isEmpty()) {
+        selected.toList()
+    } else {
+        selected.filter { member -> excludedIds.none { it.equals(member.accountIdHex, ignoreCase = true) } }
+    }
 
 /** Memoizes normalized selected hexes and directory rows excluding pinned picks when browsing. */
 @Composable

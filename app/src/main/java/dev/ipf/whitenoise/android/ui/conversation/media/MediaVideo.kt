@@ -207,7 +207,7 @@ internal fun MediaVideoBubble(
                     onLongPress = onLongPress,
                     onOpen = {
                         when {
-                            load.isLocalReady(localFile) -> scope.launch { dispatchReadyVideo() }
+                            load.tapOpensLocally(localFile) -> scope.launch { dispatchReadyVideo() }
                             load.retainedPlaintextOnEntry -> dispatchViewerOpen()
                             load.sendingFromStagedFile -> Unit
                             else -> requestDownload()
@@ -391,6 +391,7 @@ internal class VideoTileLoadState(
     val decodeRequest: ThumbnailDecodeRequest,
     private val intentState: MutableState<AttachmentMaterializationIntent>,
     val retainedPlaintextOnEntry: Boolean,
+    val cachedPlaintextOnEntry: Boolean,
     val cachedDeferredReady: Boolean,
     val sendingFromStagedFile: Boolean,
     val cacheProbeReady: Boolean,
@@ -401,6 +402,13 @@ internal class VideoTileLoadState(
 ) {
     /** True when the tile has a live local file or deferred locally cached bytes with ready poster/duration. */
     fun isLocalReady(localFile: File?): Boolean = localFile != null || cachedDeferredReady
+
+    /**
+     * True when a tap opens the clip rather than downloading it: it is ready to play, or its bytes are confirmed on
+     * the phone while the tile still prepares its poster. Opening then leaves the materialization intent alone, so
+     * the tile's running copy is not restarted (#5974) and the tap path rechecks local availability before opening.
+     */
+    fun tapOpensLocally(localFile: File?): Boolean = isLocalReady(localFile) || cachedPlaintextOnEntry
 
     /** True when downloading should retry a failed or deliberately retriable transfer. */
     fun shouldRetryDownload(localFile: File?): Boolean =
@@ -473,15 +481,19 @@ internal fun rememberVideoTileLoadState(binding: VideoTileBinding): VideoTileLoa
     val startDownload = intentState.value.shouldMaterialize
     // Offer Download only once both host/MDK probes answered and the intent absorbed the policy they produced.
     val cacheProbeReady = localFile != null || sendingFromStagedFile || startDownload || (probesReady && policySettled)
-    val cachedDeferredReady =
-        state.canDeferCachedMaterialization(localFile, cachedPlaintextOnEntry, decodeRequest.maxEdgePx)
-    videoMaterializationEffect(binding, state, intentState, cachedPlaintextOnEntry, cachedDeferredReady)
+    val cachedDeferredReady = state.canDeferCachedMaterialization(localFile, cachedPlaintextOnEntry)
+    // Hold the copy until a saved poster has been looked up, since a hit with a length skips it (#5974).
+    val posterLookupSettled = persistedVideoPosterSettled(binding, state, decodeRequest)
+    saveShownVideoPosterEffect(binding, state)
+    val holdCopy = cachedDeferredReady || !posterLookupSettled
+    videoMaterializationEffect(binding, state, intentState, cachedPlaintextOnEntry, holdCopy)
     videoPosterEffects(binding, state, decodeRequest, localFile, retainedPendingVideoBytes)
     return VideoTileLoadState(
         state = state,
         decodeRequest = decodeRequest,
         intentState = intentState,
         retainedPlaintextOnEntry = retainedPlaintextOnEntry,
+        cachedPlaintextOnEntry = cachedPlaintextOnEntry,
         cachedDeferredReady = cachedDeferredReady,
         sendingFromStagedFile = sendingFromStagedFile,
         cacheProbeReady = cacheProbeReady,

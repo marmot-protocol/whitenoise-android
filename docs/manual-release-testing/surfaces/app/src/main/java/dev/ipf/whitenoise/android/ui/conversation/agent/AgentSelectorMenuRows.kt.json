@@ -9,7 +9,8 @@
         "anchor": "fun AgentSelectorHeader(",
         "test_ids": [
           "CON-072",
-          "CON-094"
+          "CON-094",
+          "CON-112"
         ]
       },
       {
@@ -35,7 +36,8 @@
         "anchor": "fun AgentSummaryLabel(",
         "test_ids": [
           "CON-072",
-          "CON-100"
+          "CON-100",
+          "CON-112"
         ]
       },
       {
@@ -93,6 +95,14 @@
         "anchor": "R.string.agent_selector_loading",
         "test_ids": [
           "CON-072"
+        ]
+      },
+      {
+        "surface": "R.string.agent_selector_model_not_reported",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenuRows.kt",
+        "anchor": "R.string.agent_selector_model_not_reported",
+        "test_ids": [
+          "CON-112"
         ]
       },
       {

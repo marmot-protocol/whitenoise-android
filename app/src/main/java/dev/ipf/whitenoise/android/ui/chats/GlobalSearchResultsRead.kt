@@ -61,11 +61,14 @@ private fun batchSource(
 ): GlobalSearchBatchSource<TimelineMessageRecordFfi> {
     /** Each pass checks current hidden rows when it admits its results. */
     fun admission(): (TimelineMessageRecordFfi) -> GlobalSearchResult? {
-        val hidden = HashMap<String, Set<String>>()
+        val hidden = HashMap<String, Set<String>?>()
         return { record ->
             current.admit(
                 record,
-                { group -> hidden.getOrPut(group) { environment.hiddenMessageIds(group) } },
+                { group ->
+                    if (group !in hidden) hidden[group] = environment.hiddenMessageIds(group)
+                    hidden[group]
+                },
                 environment.nowMillis(),
             )
         }

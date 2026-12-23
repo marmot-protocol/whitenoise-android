@@ -1275,6 +1275,8 @@
     <string name="toast_member_removed">Member removed</string>
     <string name="toast_couldnt_remove_member">Couldn\'t remove member</string>
     <string name="toast_group_roster_changed">Group membership changed. Review the group and try again.</string>
+    <string name="toast_group_member_changes_busy">Wait for a member change to finish.</string>
+    <string name="toast_group_member_change_unconfirmed">Change unconfirmed. Refresh Members before trying again.</string>
     <string name="toast_keep_one_admin">Keep one admin</string>
     <string name="toast_promote_before_removing_admin">Promote another member before removing this admin.</string>
     <string name="toast_admin_added">Admin added</string>
@@ -3105,6 +3107,9 @@
     <string name="remote_signer_code_copied">Copied. White Noise clears it from the clipboard in a minute.</string>
     <string name="remote_signer_code_description">Connection code for your signer</string>
     <string name="remote_signer_waiting">Waiting for your signer…</string>
+    <string name="remote_signer_relays_detail">Your signer answers over these relays. When it connects, you’ll check which account it’s for.</string>
+    <string name="remote_signer_confirm_title">Is this your account?</string>
+    <string name="remote_signer_confirm_body">Your signer answered for this account. Continue only if it’s yours.</string>
     <string name="remote_signer_approval_title">Your signer needs an extra check</string>
     <string name="remote_signer_approval_body">Open %1$s in your browser, finish there, then come back.</string>
     <string name="remote_signer_approval_open">Open approval page</string>

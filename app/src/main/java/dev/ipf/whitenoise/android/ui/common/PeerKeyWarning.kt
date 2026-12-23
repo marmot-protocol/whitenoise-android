@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.ui.common
 
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -15,6 +17,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
@@ -22,14 +28,22 @@ import dev.ipf.whitenoise.android.core.graphemeBoundaryAtOrBefore
 import dev.ipf.whitenoise.android.state.PeerKeyDecision
 import dev.ipf.whitenoise.android.state.PeerKeyNotice
 import dev.ipf.whitenoise.android.state.PeerKeyOwner
+import dev.ipf.whitenoise.android.state.PeerKeyReadResult
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.blocksInvite
-import dev.ipf.whitenoise.android.state.peerKeyNotice
+import dev.ipf.whitenoise.android.state.peerKeyNoticeFromAlerts
 import dev.ipf.whitenoise.android.state.peerKeyOwner
+import dev.ipf.whitenoise.android.state.peerKeyRuntimeReady
+import dev.ipf.whitenoise.android.state.readPeerKeyAlerts
+import dev.ipf.whitenoise.android.state.readPeerKeysWithRetry
 import dev.ipf.whitenoise.android.state.resolvePeerKey
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.launch
+
+/** Read state shown only after bounded retries exhaust or while an explicit manual retry runs. */
+private enum class PeerKeyReadState { IDLE, RETRYING, FAILED }
 
 /** Destroy the dialog and its pending callbacks when the route or signing account changes. */
 @Composable
@@ -42,11 +56,16 @@ internal fun PeerKeyWarning(
     PeerKeyWarningCard(rememberPeerKeyWarning(appState, accountRef, group, peer))
 }
 
+/**
+ * Route-owned peer-key notice shared by the header and the inline card. [readFailed] means bounded retries
+ * exhausted, and [readChecking] means a manual retry of that failed read is running.
+ */
 internal class PeerKeyWarningState(
     val presentation: Pair<PeerKeyNotice, String>?,
     val contactName: String?,
     val busy: Boolean,
     val readFailed: Boolean,
+    val readChecking: Boolean,
     val decisionFailed: Boolean,
     val retry: () -> Unit,
     val decide: (PeerKeyDecision, () -> Unit) -> Unit,
@@ -79,17 +98,18 @@ private fun PeerKeyObserver(
     val revision by appState.peerKeyChanges.changes.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var presentation by remember { mutableStateOf<Pair<PeerKeyNotice, String>?>(null) }
-    var readFailed by remember { mutableStateOf(false) }
+    var readState by remember { mutableStateOf(PeerKeyReadState.IDLE) }
     var busy by remember { mutableStateOf(false) }
     LaunchedEffect(revision) {
-        // A restored route can draw before native startup. Publication invalidates this read.
-        if (appState.marmotOrNull() == null) return@LaunchedEffect
-        runCatchingCancellable {
-            appState.peerKeyNotice(owner, group, peer)
-        }.onSuccess {
-            readFailed = false
-            presentation = it
-        }.onFailure { readFailed = true }
+        if (readState == PeerKeyReadState.FAILED) readState = PeerKeyReadState.RETRYING
+        when (val result = loadPeerKeyPresentation(appState, owner, revision, group, peer)) {
+            PeerKeyReadResult.Unavailable -> readState = PeerKeyReadState.IDLE
+            is PeerKeyReadResult.Success -> {
+                readState = PeerKeyReadState.IDLE
+                presentation = result.value
+            }
+            PeerKeyReadResult.Failed -> readState = PeerKeyReadState.FAILED
+        }
     }
     val current = presentation
     val decisionTarget = current?.takeIf { it.second.isNotEmpty() }
@@ -102,7 +122,8 @@ private fun PeerKeyObserver(
         current,
         peerId?.let { appState.contactDisplayNameCachedOrNull(owner.label, it) },
         busy,
-        readFailed,
+        readState == PeerKeyReadState.FAILED,
+        readState == PeerKeyReadState.RETRYING,
         decisionFailed,
         appState.peerKeyChanges::invalidate,
     ) { decision, onSuccess ->
@@ -134,8 +155,8 @@ internal fun PeerKeyWarningCard(
     if (warning == null) return
     val current = warning.presentation
     if (current == null) {
-        if (warning.readFailed) {
-            TextButton(onClick = warning.retry) { Text(stringResource(R.string.peer_key_retry)) }
+        if (warning.readFailed || warning.readChecking) {
+            PeerKeyReadFailureCallout(checking = warning.readChecking, onRetry = warning.retry)
         }
         return
     }
@@ -151,6 +172,71 @@ internal fun PeerKeyWarningCard(
             warning.decide(it) {}
         }
     }
+}
+
+/** Reads shared alerts first, then resolves notice details only when a matching alert exists. */
+private suspend fun loadPeerKeyPresentation(
+    appState: WhiteNoiseAppState,
+    owner: PeerKeyOwner,
+    revision: Long,
+    group: String?,
+    peer: String?,
+): PeerKeyReadResult<Pair<PeerKeyNotice, String>?> {
+    val alerts = appState.readPeerKeyAlerts(owner, revision)
+    return when (alerts) {
+        PeerKeyReadResult.Unavailable -> PeerKeyReadResult.Unavailable
+        PeerKeyReadResult.Failed -> PeerKeyReadResult.Failed
+        is PeerKeyReadResult.Success ->
+            if (alerts.value.isEmpty()) {
+                PeerKeyReadResult.Success(null)
+            } else {
+                readPeerKeysWithRetry({ appState.peerKeyRuntimeReady(owner) }) {
+                    appState.peerKeyNoticeFromAlerts(owner, alerts.value, group, peer)
+                }
+            }
+    }
+}
+
+/** Explains an exhausted key-check failure and provides recovery without alarming like a key change. */
+@Composable
+internal fun PeerKeyReadFailureCallout(
+    checking: Boolean,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    WhiteNoiseCallout(
+        modifier =
+            modifier
+                .padding(
+                    horizontal = WhiteNoiseSpacing.CompactScreenMargin,
+                    vertical = WhiteNoiseSpacing.NoticeVerticalInset,
+                ).semantics { liveRegion = LiveRegionMode.Polite }
+                .testTag("peer.key.read.failed"),
+        title = stringResource(if (checking) R.string.peer_key_checking else R.string.peer_key_check_failed),
+        icon = R.drawable.ic_warning,
+        isError = false,
+        leading =
+            if (checking) {
+                {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(WhiteNoiseSizes.ProgressRowLeading).clearAndSetSemantics {},
+                        strokeWidth = WhiteNoiseSizes.ProgressRowLeadingStroke,
+                    )
+                }
+            } else {
+                null
+            },
+        content =
+            if (checking) {
+                null
+            } else {
+                {
+                    FlowRow {
+                        TextButton(onClick = onRetry) { Text(stringResource(R.string.peer_key_retry)) }
+                    }
+                }
+            },
+    )
 }
 
 private const val WARNING_NAME_LIMIT = 24

@@ -12,6 +12,7 @@ import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.GroupRosterFfi
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.whitenoise.android.BuildConfig
+import dev.ipf.whitenoise.android.ui.conversation.agent.openAgents
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -46,6 +47,8 @@ internal suspend fun ConversationController.runStart(account: String) {
     terminalLoadFailure = false
     try {
         timelineSession.runReadScope {
+            // Undispatched, so the first composition already knows whether its composer waits for the chat's agents.
+            val agentsJob = launch(start = CoroutineStart.UNDISPATCHED) { openAgents() }
             // Global relay catch-up is owned by the chat-list/foreground
             // lifecycle. The timeline and group handles below subscribe to
             // local projections, so opening them does not need another
@@ -79,6 +82,7 @@ internal suspend fun ConversationController.runStart(account: String) {
                 // A terminal initial-open failure returns normally from
                 // the subscription loop. Stop its infinite sibling so
                 // runStart can finish and release its lifecycle state.
+                agentsJob.cancel()
                 foregroundSweepJob.cancel()
                 seedThumbnailWarmJob.cancel()
                 convergenceEventsJob.cancel()

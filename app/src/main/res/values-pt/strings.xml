@@ -945,6 +945,8 @@
     <string name="toast_member_removed">Membro removido</string>
     <string name="toast_couldnt_remove_member">Não foi possível remover o membro. Tente novamente.</string>
     <string name="toast_group_roster_changed">Os membros do grupo mudaram. Verifique o grupo e tente novamente.</string>
+    <string name="toast_group_member_changes_busy">Espere que uma alteração nos membros termine.</string>
+    <string name="toast_group_member_change_unconfirmed">Alteração por confirmar. Atualize a lista de membros antes de tentar novamente.</string>
     <string name="toast_keep_one_admin">Mantenha um administrador</string>
     <string name="toast_promote_before_removing_admin">Promova outro membro antes de remover este administrador.</string>
     <string name="toast_admin_added">Administrador adicionado</string>
@@ -2896,6 +2898,9 @@
     <string name="remote_signer_code_copied">Copiado. O White Noise remove o código da área de transferência após um minuto.</string>
     <string name="remote_signer_code_description">Código de conexão para o seu aplicativo de assinatura</string>
     <string name="remote_signer_waiting">À espera do teu aplicativo de assinatura...</string>
+    <string name="remote_signer_relays_detail">Seu assinador responde por estes relays. Quando ele se conectar, você vai conferir a qual conta ele corresponde.</string>
+    <string name="remote_signer_confirm_title">Esta é a sua conta?</string>
+    <string name="remote_signer_confirm_body">Seu assinador respondeu por esta conta. Continue somente se ela for sua.</string>
     <string name="remote_signer_approval_title">Seu assinador precisa de uma verificação adicional</string>
     <string name="remote_signer_approval_body">Abra %1$s no navegador, conclua a verificação e volte para o White Noise.</string>
     <string name="remote_signer_approval_open">Página de aprovação aberta</string>

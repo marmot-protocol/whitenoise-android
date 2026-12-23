@@ -88,18 +88,15 @@ internal suspend fun reopenOrDownloadVideo(
 }
 
 /**
- * True when this tile already has locally cached encrypted bytes plus a cached poster at sufficient resolution and a
- * positive duration, so scroll-in can render Play immediately without decrypting an ephemeral file until tapped.
+ * True when this tile already has locally cached encrypted bytes plus a cached poster and a positive duration, so
+ * scroll-in can render Play immediately without decrypting an ephemeral file until tapped. A poster smaller than the
+ * tile's decode size still counts: copying a whole clip only to sharpen its pre-play picture costs more than it
+ * gives, for example when a clip first seen in a small Shared media tile opens in a larger chat bubble (#5974).
  */
 internal fun VideoTileState.canDeferCachedMaterialization(
     localFile: File?,
     cachedPlaintextOnEntry: Boolean,
-    requestedMaxEdgePx: Int,
-): Boolean {
-    if (localFile != null || !cachedPlaintextOnEntry || failed) return false
-    if (posterBitmap == null || durationMs <= 0L) return false
-    return requestedMaxEdgePx <= 0 || !needsPosterFor(requestedMaxEdgePx)
-}
+): Boolean = localFile == null && cachedPlaintextOnEntry && !failed && posterBitmap != null && durationMs > 0L
 
 /**
  * Runs lifecycle-gated, serialized video materialization in the foreground only, retiring any non-SingleFlight result

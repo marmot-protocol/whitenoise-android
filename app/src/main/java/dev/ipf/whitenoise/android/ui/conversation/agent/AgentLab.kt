@@ -45,22 +45,21 @@ internal fun agentLabFor(
 ): AgentLab? = agentLabForSettings(settings) ?: harnessDefaultLabs[harness.trim().lowercase()]
 
 /**
- * The mark after a session refresh, given the mark the same session showed before ([previous], when [hadPrevious]). A
- * refresh that names a model decides the mark, an unrecognised model included, so a real model change always shows. A
- * refresh that names no model (no `model` row, or one with no value) keeps the earlier mark instead of the harness
- * fallback, so the button never swaps marks while session data arrives.
+ * The model and mark to show for an agent whose session is [session], given what it showed before ([seen]). A session
+ * that names a model decides both, an unrecognised model included, so a real model change always shows. A refresh of
+ * the same session that names no model (no `model` row, or one with no value) keeps both, so the text and the mark
+ * agree and never swap while session data arrives. Any other session starts from its own data.
  */
-internal fun agentLabAfterRefresh(
+internal fun agentMarkFor(
+    session: String?,
     harness: String,
     settings: List<AgentSessionSetting>,
-    previous: AgentLab?,
-    hadPrevious: Boolean,
-): AgentLab? =
-    if (hadPrevious && settings.firstOrNull { it.id == AGENT_MODEL_SETTING_ID }?.value.isNullOrBlank()) {
-        previous
-    } else {
-        agentLabFor(harness, settings)
-    }
+    seen: SeenAgentMark? = null,
+): SeenAgentMark {
+    val model = settings.firstOrNull { it.id == AGENT_MODEL_SETTING_ID }?.value?.takeIf { it.isNotBlank() }
+    val kept = seen?.takeIf { model == null && session != null && it.session == session }
+    return kept ?: SeenAgentMark(session, agentLabFor(harness, settings), model)
+}
 
 /** The lab behind the model these session [settings] name. */
 internal fun agentLabForSettings(settings: List<AgentSessionSetting>): AgentLab? =

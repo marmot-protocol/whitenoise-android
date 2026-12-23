@@ -8,15 +8,17 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/ProfileLastMessageReveal.kt",
         "anchor": "fun profileConversationOpenContext(",
         "test_ids": [
-          "PRO-016"
+          "PRO-016",
+          "PRO-005"
         ]
       },
       {
-        "surface": "Profile last-message transcript reveal",
+        "surface": "Profile conversation transcript reveal",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/ProfileLastMessageReveal.kt",
-        "anchor": "revealForProfileJump(",
+        "anchor": "revealForProfileOpen(",
         "test_ids": [
-          "PRO-016"
+          "PRO-016",
+          "PRO-005"
         ]
       }
     ]

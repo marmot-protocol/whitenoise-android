@@ -52,6 +52,12 @@ private class AppRemoteSignerHost(
         }
     }
 
+    /** Encodes the account key on the runtime that verified it, and fails rather than fall back to the raw key. */
+    override suspend fun publicKey(userHex: String): String {
+        val owner = checkNotNull(runtime) { "Remote signer session has no runtime" }
+        return checkNotNull(withContext(Dispatchers.IO) { owner.npub(userHex) }) { "Account key could not be encoded" }
+    }
+
     override suspend fun finish(
         session: Nip46SessionFfiInterface,
         userHex: String,

@@ -943,6 +943,8 @@
     <string name="toast_member_removed">Mitglied entfernt</string>
     <string name="toast_couldnt_remove_member">Mitglied konnte nicht entfernt werden. Bitte erneut versuchen.</string>
     <string name="toast_group_roster_changed">Die Gruppenmitgliedschaft hat sich geändert. Prüfen Sie die Gruppe und versuchen Sie es erneut.</string>
+    <string name="toast_group_member_changes_busy">Warte, bis eine Mitgliedsänderung abgeschlossen ist.</string>
+    <string name="toast_group_member_change_unconfirmed">Änderung unbestätigt. Aktualisiere die Mitgliederliste vor einem neuen Versuch.</string>
     <string name="toast_keep_one_admin">Behalten Sie einen Administrator</string>
     <string name="toast_promote_before_removing_admin">Befördern Sie ein anderes Mitglied, bevor Sie diesen Administrator entfernen.</string>
     <string name="toast_admin_added">Administrator hinzugefügt</string>
@@ -2910,6 +2912,9 @@
     <string name="remote_signer_code_copied">Kopiert. White Noise löscht den Code nach einer Minute aus der Zwischenablage.</string>
     <string name="remote_signer_code_description">Anschlusscode für Ihre Signatur-App</string>
     <string name="remote_signer_waiting">Ich warte auf deine Signatur-App...</string>
+    <string name="remote_signer_relays_detail">Deine Signier-App antwortet über diese Relays. Sobald sie verbunden ist, prüfst du, zu welchem Konto sie gehört.</string>
+    <string name="remote_signer_confirm_title">Ist das dein Konto?</string>
+    <string name="remote_signer_confirm_body">Deine Signier-App hat für dieses Konto geantwortet. Fahre nur fort, wenn es dir gehört.</string>
     <string name="remote_signer_approval_title">Deine Signier-App verlangt eine zusätzliche Bestätigung</string>
     <string name="remote_signer_approval_body">Öffne %1$s im Browser, schließe dort die Bestätigung ab und kehre dann zurück.</string>
     <string name="remote_signer_approval_open">Öffnen der Genehmigungsseite</string>

@@ -2,13 +2,19 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -68,23 +74,73 @@ class InvitationActionsScreenshotTest : ShotsComposeV2Test() {
             amoled = true,
         )
 
+    /** In-flight key check explains why Accept is disabled on the invitation bar. */
+    @Test fun keyCheckInFlightLight() {
+        capture(
+            name = "key_checking_light",
+            account = null,
+            keyCheck = InviteKeyCheck.CHECKING,
+        )
+        composeRule.onNodeWithText("Checking keys…").assertIsDisplayed()
+        composeRule.onNodeWithText("Accept").assertIsNotEnabled()
+    }
+
+    /** Exhausted key-check failure pairs concise context with Retry checking keys in light theme. */
+    @Test fun keyCheckFailedLight() {
+        capture(
+            name = "key_failed_light",
+            account = null,
+            keyCheck = InviteKeyCheck.FAILED,
+        )
+        composeRule.onNodeWithText("Couldn’t check keys").assertIsDisplayed()
+        composeRule.onNodeWithText("Retry checking keys").assertIsDisplayed()
+        composeRule.onNodeWithText("Accept").assertIsNotEnabled()
+    }
+
+    /** Exhausted key-check failure stays readable and uncluttered at narrow width, large font, and RTL. */
+    @Test fun keyCheckFailedDarkLargeRtl() {
+        capture(
+            name = "key_failed_dark_rtl",
+            account = null,
+            dark = true,
+            rtl = true,
+            fontScale = 1.5f,
+            keyCheck = InviteKeyCheck.FAILED,
+        )
+        composeRule.onNodeWithText("Couldn’t check keys").assertIsDisplayed()
+        composeRule.onNodeWithText("Retry checking keys").assertIsDisplayed()
+        composeRule.onNodeWithText("Accept").assertIsNotEnabled()
+    }
+
+    /** Captures [InvitationActions] in a narrow 320 dp pane with deterministic theme, direction, and text scale. */
+    @Suppress("LongParameterList")
     private fun capture(
         name: String,
         account: InviteReceivingAccount?,
         dark: Boolean = false,
         amoled: Boolean = false,
+        rtl: Boolean = false,
+        fontScale: Float = 1f,
+        keyCheck: InviteKeyCheck = InviteKeyCheck.CLEAR,
     ) {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = dark, amoled = amoled) {
-                Box(Modifier.width(320.dp)) {
-                    InvitationActions(
-                        inviterName = "Alice",
-                        mutationInFlight = false,
-                        onAccept = {},
-                        onDecline = {},
-                        modifier = Modifier.testTag("invite-actions"),
-                        receivingAccount = account,
-                    )
+                CompositionLocalProvider(
+                    LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                    LocalDensity provides Density(LocalDensity.current.density, fontScale),
+                ) {
+                    Box(Modifier.width(320.dp)) {
+                        InvitationActions(
+                            inviterName = "Alice",
+                            mutationInFlight = false,
+                            onAccept = {},
+                            onDecline = {},
+                            keyCheck = keyCheck,
+                            retryKeys = {},
+                            modifier = Modifier.testTag("invite-actions"),
+                            receivingAccount = account,
+                        )
+                    }
                 }
             }
         }

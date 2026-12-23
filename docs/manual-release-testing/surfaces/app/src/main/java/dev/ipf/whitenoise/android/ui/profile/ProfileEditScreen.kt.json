@@ -279,7 +279,7 @@
         ]
       },
       {
-        "surface": "Typed profile text returns with its baseline after App Lock and Activity recreation",
+        "surface": "Unsaved profile edits return after App Lock and same-account Activity or process recreation",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileEditScreen.kt",
         "anchor": "rememberProfileEditFields(",
         "test_ids": [

@@ -531,7 +531,7 @@ class AtomicAdminInviteTest {
                     snapshotReads++
                     current
                 },
-                initialAdminInviteWriter = { account, group, members, admins ->
+                initialAdminInviteWriter = { account, group, members, admins, _ ->
                     assertEquals(ACCOUNT, account)
                     assertEquals(ConversationTimelineTestIds.GROUP_ID, group)
                     invocations += members.toList() to admins.toList()

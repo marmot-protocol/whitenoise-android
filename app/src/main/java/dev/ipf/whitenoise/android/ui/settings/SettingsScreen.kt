@@ -50,7 +50,6 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.RelayListChange
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.handleAppUpdateAction
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.account.AccountSelectorSheet
 import dev.ipf.whitenoise.android.ui.common.Avatar
@@ -277,13 +276,7 @@ private fun SettingsHomeScreen(
         onViewportChange = onViewportChange,
         onAppUpdateAction = {
             if (!appState.signOutInProgress) {
-                scope.launch {
-                    runSettingsAppUpdateAction(
-                        info = appState.appUpdateInfo,
-                        refresh = { appState.refreshAppUpdate(force = true, notifyIfNewer = false) },
-                        onUpdate = { appState.handleAppUpdateAction(context) },
-                    )
-                }
+                scope.launch { appState.runSettingsAppUpdateAction(context) }
             }
         },
     )

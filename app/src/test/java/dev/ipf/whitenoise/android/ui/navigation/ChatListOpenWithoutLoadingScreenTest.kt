@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.navigation
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
@@ -10,8 +11,12 @@ import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
+import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.NotificationScenario
@@ -31,7 +36,9 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_INITIAL_LOADING_TEST_TAG
+import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_TOP_BAR_TAG
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScreen
+import dev.ipf.whitenoise.android.ui.conversation.ConversationSurfaceState
 import dev.ipf.whitenoise.android.ui.conversation.SEARCH_TARGET_RETRY_CHIP_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestTag
 import dev.ipf.whitenoise.android.ui.conversation.nostr.noteBech32
@@ -39,6 +46,7 @@ import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -69,6 +77,24 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
                 .onNodeWithTag(messageBubbleRowTestTag(rows.last().messageIdHex), useUnmergedTree = true)
                 .assertIsDisplayed()
             assertNoIndicator()
+        }
+    }
+
+    /** An existing DM opened from a profile uses the same held-history presentation as a Chats row. */
+    @Test fun profileDirectChatKeepsChromeWithoutLoaderWhileHistoryIsHeld() {
+        val rows = history()
+        withDelayedPage(rows, unreadCount = 0) { open ->
+            val profileOpen = open.existingDirectChatProfileContext()
+            open.mount(chatListOpen = profileOpen.chatListOpen, amoled = true)
+            open.assertChromeWithoutIndicator()
+            composeRule.onNodeWithTag(CONVERSATION_TOP_BAR_TAG).assertIsDisplayed()
+            composeRule.onNode(hasSetTextAction()).assertIsDisplayed()
+            composeRule.onRoot().captureRoboImage("src/test/snapshots/profile_message_held_history_amoled.png")
+            open.releasePage()
+            open.awaitRevealed()
+            composeRule
+                .onNodeWithTag(messageBubbleRowTestTag(rows.last().messageIdHex), useUnmergedTree = true)
+                .assertIsDisplayed()
         }
     }
 
@@ -425,18 +451,54 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
         private val focusIsFromSearch = mutableStateOf(false)
         private val focusRequestId = mutableLongStateOf(0L)
 
+        /** Takes the open context from the real shell action, which must distinguish all three profile entry paths. */
+        fun existingDirectChatProfileContext(): ConversationOpenContext =
+            composeRule.runOnIdle {
+                val holder = MainShellStateHolder(fixture.appState, SavedStateHandle())
+                try {
+                    holder.chatsController(fixture.appState.activeAccountRef, fixture.appState.runtimeGeneration)
+                    val open =
+                        holder.profileOpenGroupAction(
+                            surfaceState = ConversationSurfaceState(),
+                            chatListReturnHeadSnap = mutableStateOf(ChatListReturnHeadSnapState.Unarmed),
+                            commitExplicitConversationOpen = {},
+                            clearPresentedProfile = {},
+                        )
+                    val row = requireNotNull(fixture.chat.projection)
+                    val group =
+                        fixture.chat.copy(projection = row.copy(conversationKind = ChatConversationKindFfi.GROUP))
+                    val direct =
+                        fixture.chat.copy(projection = row.copy(conversationKind = ChatConversationKindFfi.DIRECT))
+                    open(group, false, null)
+                    assertEquals(group, holder.selectedChat.value)
+                    assertFalse("a group keeps the ordinary loader", holder.selectedChatOpenContext.value.chatListOpen)
+                    open(direct, true, null)
+                    assertEquals(direct, holder.selectedChat.value)
+                    assertFalse(
+                        "a newly created DM keeps the ordinary loader",
+                        holder.selectedChatOpenContext.value.chatListOpen,
+                    )
+                    open(direct, false, null)
+                    assertEquals(direct, holder.selectedChat.value)
+                    holder.selectedChatOpenContext.value
+                } finally {
+                    holder.release()
+                }
+            }
+
         fun mount(
             chatListOpen: Boolean,
             focusMessageId: String? = null,
             focusFromSearch: Boolean = false,
             notificationOpenRequestId: Long = 0L,
             routeInMotion: Boolean = false,
+            amoled: Boolean = false,
         ) {
             focus.value = focusMessageId
             focusIsFromSearch.value = focusFromSearch
             composeRule.setContent {
                 if (mounted.value) {
-                    WhiteNoiseTheme {
+                    WhiteNoiseTheme(darkTheme = amoled || isSystemInDarkTheme(), amoled = amoled) {
                         ConversationScreen(
                             appState = fixture.appState,
                             chat = fixture.chat,
