@@ -2491,6 +2491,7 @@
     <string name="delete_local_does_not_leave">此操作不會退出對話。</string>
     <string name="user_search_address_unverified">無法驗證此地址。</string>
     <string name="user_search_address_result">地址未驗證</string>
+    <string name="user_search_address_action">在 %1$s 上查找</string>
     <string name="onboarding_share_usage_title">分享使用情況</string>
     <string name="onboarding_share_usage_summary">哪些功能被使用以及它們的回應速度。</string>
     <string name="onboarding_share_logs_title">分享診斷日誌</string>

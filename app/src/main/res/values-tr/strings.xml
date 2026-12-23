@@ -2541,6 +2541,7 @@
     <string name="delete_local_does_not_leave">Bu işlem sohbetten ayrılmanıza neden olmaz.</string>
     <string name="user_search_address_unverified">Bu adres doğrulanamadı.</string>
     <string name="user_search_address_result">Adres doğrulanmadı</string>
+    <string name="user_search_address_action">%1$s üzerinde ara</string>
     <string name="onboarding_share_usage_title">Kullanım verilerini paylaş</string>
     <string name="onboarding_share_usage_summary">Hangi özelliklerin kullanıldığı ve ne kadar hızlı yanıt verdikleri.</string>
     <string name="onboarding_share_logs_title">Tanılama günlüklerini paylaş</string>

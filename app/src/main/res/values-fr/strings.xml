@@ -2549,6 +2549,7 @@
     <string name="delete_local_does_not_leave">Cela ne quitte pas la conversation.</string>
     <string name="user_search_address_unverified">Impossible de vérifier cette adresse.</string>
     <string name="user_search_address_result">Adresse non vérifiée</string>
+    <string name="user_search_address_action">Rechercher sur %1$s</string>
     <string name="onboarding_share_usage_title">Partager les données d’utilisation</string>
     <string name="onboarding_share_usage_summary">Les fonctions utilisées et leur rapidité de réponse.</string>
     <string name="onboarding_share_logs_title">Partager les journaux de diagnostic</string>

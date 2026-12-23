@@ -14,6 +14,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.ChatListIdentifierSearch
 import dev.ipf.whitenoise.android.search.GlobalSearchContentFilterSelection
 import dev.ipf.whitenoise.android.search.GlobalSearchContentKind
 import dev.ipf.whitenoise.android.state.DraftStore
@@ -57,6 +59,41 @@ class GlobalSearchPresentationScreenshotTest : ShotsComposeTest() {
     /** A valid key with no published metadata still offers a tappable profile and copyable key. */
     @Test fun identifierFallbackLight() = capture("identifier_fallback_light", "npub1", person = PersonPreview.Unknown)
 
+    /** A typed address waits for a tap on the row that names the domain it would contact. */
+    @Test fun addressOfferLight() = capture("address_offer_light", ADDRESS, lookup = addressLookup())
+
+    @Test fun addressOfferDark() = capture("address_offer_dark", ADDRESS, dark = true, lookup = addressLookup())
+
+    /** A long domain wraps in full at large text, so the person can read where the request goes. */
+    @Test
+    @Config(sdk = [36], qualifiers = "ar-w320dp-h780dp-mdpi")
+    fun addressOfferLargeRtl() {
+        val lookup = addressLookup("alice@" + LONG_DOMAIN)
+        capture("address_offer_large_rtl", ADDRESS, largeRtl = true, lookup = lookup)
+    }
+
+    /** A failed lookup names the address and offers another try. */
+    @Test fun addressFailedLight() = capture("address_failed_light", ADDRESS, lookup = failedAddressLookup())
+
+    @Test
+    @Config(sdk = [36], qualifiers = "ar-w320dp-h780dp-mdpi")
+    fun addressFailedLargeRtl() {
+        capture("address_failed_large_rtl", ADDRESS, largeRtl = true, lookup = failedAddressLookup())
+    }
+
+    /** The state a typed address starts in, before any request. */
+    private fun addressLookup(address: String = ADDRESS): ChatListIdentifierLookup {
+        val identifier = ChatListIdentifierSearch.Identifier.Nip05(address)
+        return ChatListIdentifierLookup(identifier)
+    }
+
+    /** The state after the domain gave no answer. */
+    private fun failedAddressLookup() =
+        addressLookup().apply {
+            resolution =
+                IdentifierResolution.Failed(R.string.chat_list_search_nip05_not_found, ADDRESS, canRetry = true)
+        }
+
     /** Check-row presentation remains a bounded component, not a claim of native filter availability. */
     @Test fun stagedContentLargeRtl() = capture("staged_content_large_rtl", largeRtl = true, content = true)
 
@@ -70,6 +107,7 @@ class GlobalSearchPresentationScreenshotTest : ShotsComposeTest() {
         largeRtl: Boolean = false,
         person: PersonPreview? = null,
         content: Boolean = false,
+        lookup: ChatListIdentifierLookup? = null,
     ) {
         val app =
             WhiteNoiseAppState(
@@ -99,6 +137,9 @@ class GlobalSearchPresentationScreenshotTest : ShotsComposeTest() {
                                     onOpen = {},
                                 )
                             }
+                            if (lookup != null) {
+                                ChatListIdentifierResult(lookup, app, null, { null }, {}, {})
+                            }
                             if (content) {
                                 GlobalSearchContentFilterChips(
                                     GlobalSearchContentFilterSelection(setOf(GlobalSearchContentKind.TEXT)),
@@ -114,5 +155,10 @@ class GlobalSearchPresentationScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag("global-search-preview").captureRoboImage(
             "src/test/snapshots/global_search_presentation_" + name + ".png",
         )
+    }
+
+    private companion object {
+        const val ADDRESS = "alice@example.com"
+        const val LONG_DOMAIN = "community.directory.example.com"
     }
 }
