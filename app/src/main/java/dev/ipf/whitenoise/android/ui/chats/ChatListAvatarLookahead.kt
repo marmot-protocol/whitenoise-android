@@ -35,17 +35,23 @@ import dev.ipf.whitenoise.android.state.prepareFolderDisplayAvatars
 import dev.ipf.whitenoise.android.ui.common.LocalAvatarLoadsAllowed
 import dev.ipf.whitenoise.android.ui.common.LocalChatRowAvatarEdgePx
 import dev.ipf.whitenoise.android.ui.common.RetainedGroupAvatarPreparation
+import dev.ipf.whitenoise.android.ui.conversation.messageDayLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.util.Locale
 
 private const val AVATAR_ROWS_AHEAD = 32
 private const val AVATAR_ROWS_BEHIND = 12
 private const val IDLE_AVATAR_START_MS = 400L
 
+/** Prepares avatars near the visible rows, and the first chat's day label, before the reader reaches them. */
 @Composable
 internal fun WhiteNoiseAppState.observeChatListAvatarLookahead(
     rows: List<ChatListItem>,
@@ -61,6 +67,7 @@ internal fun WhiteNoiseAppState.observeChatListAvatarLookahead(
     val lifetime = AvatarImageLoader.currentCacheLifetime()
     val runtime = runtimeGeneration
     val edgePx = with(LocalDensity.current) { CHAT_ROW_AVATAR_SIZE.roundToPx() }
+    LaunchedEffect(listState) { prepareFirstChatDayLabel(listState) }
     LaunchedEffect(this, runtime, accountRef, listState, lifetime, lifecycle, preparation, edgePx) {
         val account = accountRef ?: return@LaunchedEffect
         val retained = preparation?.pixels?.takeIf { it.matchesOwner(account, runtime, lifetime) }
@@ -97,6 +104,18 @@ internal fun WhiteNoiseAppState.observeChatListAvatarLookahead(
             }
         }
     }
+}
+
+/**
+ * Builds the platform's day-label formatter in the background once [listState] shows chats, so the first chat opened
+ * does not build it in its opening frame. The platform keeps it for the current language.
+ */
+internal suspend fun prepareFirstChatDayLabel(
+    listState: LazyListState,
+    prepare: () -> Unit = { messageDayLabel(Instant.now().epochSecond.toULong(), Locale.getDefault()) },
+) {
+    snapshotFlow { listState.layoutInfo.visibleItemsInfo.isNotEmpty() }.first { it }
+    withContext(Dispatchers.Default) { prepare() }
 }
 
 private data class AvatarLookaheadWindow(

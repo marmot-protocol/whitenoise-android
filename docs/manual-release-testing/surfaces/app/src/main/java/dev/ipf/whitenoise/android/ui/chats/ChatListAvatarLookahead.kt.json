@@ -12,6 +12,16 @@
           "CHL-048"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListAvatarLookahead.kt",
+        "surface": "Builds the day-label formatter in the background once the chat list shows chats, so the first chat opened does not wait for it.",
+        "anchor": "internal suspend fun prepareFirstChatDayLabel(",
+        "test_ids": [
+          "CON-002"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

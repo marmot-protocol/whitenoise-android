@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.navigation
 
+import android.util.LruCache
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
@@ -15,9 +16,11 @@ import androidx.test.espresso.Espresso
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.translation.IncomingLanguageDetector
 import dev.ipf.whitenoise.android.ui.composableRuns
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -46,6 +49,20 @@ class ShellChatOpenFrameContractTest {
         assertEquals(LIST_PARTS, LIST_PARTS.intersect(runs.toSet()))
     }
 
+    /** The list builds the platform's day-label formatter in the background, so opening a chat finds it ready. */
+    @Test
+    fun openingAChatDoesNotBuildTheDayLabelFormatter() {
+        val formatters = platformDayLabelFormatters()
+        formatters.evictAll()
+        shell.withMountedShell(mutableStateOf(360.dp), messageFixture()) { fixture, _ ->
+            shell.awaitCondition { formatters.size() > 0 }
+            val built = formatters.putCount()
+            val frames = openingFrames(fixture.target.groupIdHex)
+            assertTrue("The first frame builds the conversation", CONVERSATION in frames.first())
+            assertEquals(built, formatters.putCount())
+        }
+    }
+
     /** The first open and a repeat open compose the conversation without the list screen, its bars or a whole row. */
     @Test fun openingAChatDoesNotComposeTheListAgain() {
         shell.withMountedShell(mutableStateOf(360.dp), messageFixture()) { fixture, holder ->
@@ -62,6 +79,19 @@ class ShellChatOpenFrameContractTest {
                 shell.settle()
                 composeRule.onNodeWithTag(rowTag(fixture.target.groupIdHex)).assertIsDisplayed()
             }
+        }
+    }
+
+    /** A closed translation feature must not compile its language patterns while the first chat is appearing. */
+    @Test
+    fun openingAChatDoesNotBuildTheLanguageDetector() {
+        val shared = IncomingLanguageDetector::class.java.getDeclaredField("sharedDetector")
+        shared.isAccessible = true
+        shell.withMountedShell(mutableStateOf(360.dp), messageFixture()) { fixture, _ ->
+            shared.set(null, null)
+            val frames = openingFrames(fixture.target.groupIdHex)
+            assertTrue("The first frame builds the conversation", CONVERSATION in frames.first())
+            assertNull(shared.get(null))
         }
     }
 
@@ -152,6 +182,13 @@ class ShellChatOpenFrameContractTest {
         composeRule.mainClock.autoAdvance = true
         shell.settle()
         return frames
+    }
+
+    /** The cache Android fills when it first formats a relative day such as "Today". */
+    private fun platformDayLabelFormatters(): LruCache<*, *> {
+        val field = Class.forName("android.text.format.RelativeDateTimeFormatter").getDeclaredField("CACHED_FORMATTERS")
+        field.isAccessible = true
+        return field.get(null) as LruCache<*, *>
     }
 
     private fun rowTag(groupId: String) = "chat.row.$groupId"
