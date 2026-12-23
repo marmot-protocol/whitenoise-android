@@ -28,7 +28,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -84,6 +83,7 @@ internal data class AudioTranscriptUi(
 
 /** One attachment's contribution to its message's transcribe disc. */
 private data class AudioTranscriptSlot(
+    val attachmentKey: String,
     val ready: Boolean,
     val working: Boolean,
     val failedAutomatically: Boolean,
@@ -115,10 +115,15 @@ internal class AudioTranscriptionToggleState(
 
     fun explicitlyRequested(provided: VoiceTranscriptionScope?) = scope(provided).requestedExplicitly(messageIdHex)
 
+    /** Shows or hides the transcript. Asking for it again also lets each recording that failed run once more. */
     fun setRequested(
         provided: VoiceTranscriptionScope?,
         value: Boolean,
-    ) = scope(provided).setShown(messageIdHex, value)
+    ) {
+        val target = scope(provided)
+        if (value) slots.values.forEach { target.forgetFailure(it.attachmentKey) }
+        target.setShown(messageIdHex, value)
+    }
 
     /** Returns the cached transcript for this recording while the message's transcript is shown. */
     fun completedText(
@@ -141,11 +146,12 @@ internal class AudioTranscriptionToggleState(
 
     fun register(
         key: Any,
+        attachmentKey: String,
         ready: Boolean,
         working: Boolean,
         failedAutomatically: Boolean,
     ) {
-        slots[key] = AudioTranscriptSlot(ready, working, failedAutomatically)
+        slots[key] = AudioTranscriptSlot(attachmentKey, ready, working, failedAutomatically)
     }
 
     fun unregister(key: Any) {
@@ -167,8 +173,9 @@ internal fun rememberReceivedAudioTranscription(
  * Transcribes the received recording on this device while its message's transcript is shown, either because the
  * automatic setting is on or because the person turned the side disc on, and reveals the text beneath the voice
  * row once it is ready. Turning the disc off hides it and cancels pending work. Leaving the foreground clears
- * the conversation cache and cancels work. An automatic attempt that
- * fails stays quiet. An explicit request retries and can show guidance. Transcripts never enter the message
+ * the conversation cache and cancels work. A failed attempt stays in that cache, so the row does not run again when
+ * it scrolls back; asking for the transcript, Retry or a new audio copy clears the failure and starts one attempt.
+ * An automatic failure stays quiet and a requested one shows guidance. Transcripts never enter the message
  * store or composer. [file] is read when recognition starts, so a copy prepared or retired for playback leaves a
  * running recognition alone.
  */
@@ -191,57 +198,48 @@ internal fun ReceivedAudioTranscription(
     val shown = toggle.requested(provided)
     val explicit = toggle.explicitlyRequested(provided)
     val cached = scope.result(attachmentKey)
-    val complete = cached?.takeIf { it.phase == AudioTranscriptPhase.COMPLETE }
+    val failed = cached?.phase == AudioTranscriptPhase.FAILED
     var pending by remember(scope, attachmentKey) { mutableStateOf<AudioTranscriptUi?>(null) }
-    var attempt by remember(scope, attachmentKey) { mutableIntStateOf(0) }
     val tried = remember(scope, attachmentKey) { TriedAudioCopy() }
     var listingFailed by remember { mutableStateOf(false) }
-    val failedAutomatically = shown && cached.isAutomaticFailure(explicit, pending)
-    val ui = if (shown) complete ?: pending.takeUnless { failedAutomatically } else null
+    val failedAutomatically = shown && failed && !explicit
+    val ui = (cached ?: pending).takeIf { shown && !failedAutomatically }
     val working = ui?.phase == AudioTranscriptPhase.WORKING
 
     val hasAudioSource = hasTranscriptAudioSource(file, locallyAvailable)
-    val ready = scope.active && (hasAudioSource || complete != null)
-    LaunchedEffect(toggle, ready, working, failedAutomatically) {
-        toggle.register(slotKey, ready, working, failedAutomatically)
+    val ready = scope.active && (hasAudioSource || cached?.phase == AudioTranscriptPhase.COMPLETE)
+    LaunchedEffect(toggle, attachmentKey, ready, working, failedAutomatically) {
+        toggle.register(slotKey, attachmentKey, ready, working, failedAutomatically)
     }
     DisposableEffect(toggle) { onDispose { toggle.unregister(slotKey) } }
 
     val reconciliationChange by AttachmentBodyFence.reconciliationChanges.collectAsState()
-    val canRecognize = shown && complete == null && hasAudioSource && started
+    val canRecognize = shown && cached == null && hasAudioSource && started
     val currentFile by rememberUpdatedState(file)
     val currentRematerialize by rememberUpdatedState(rematerializeForTranscription)
-    // A previous effect must use the retry count it was launched for.
-    val requestedAttempt = attempt
-    LaunchedEffect(file) { tried.retryWith(file) { attempt++ } }
-    LaunchedEffect(scope, attachmentKey, canRecognize, explicit, requestedAttempt, reconciliationChange) {
+    LaunchedEffect(file) { tried.retryWith(file) { scope.forgetFailure(attachmentKey) } }
+    LaunchedEffect(scope, attachmentKey, canRecognize, explicit, reconciliationChange) {
         listingFailed = false
-        val source = currentFile
-        val previouslyFailed = scope.result(attachmentKey)?.phase == AudioTranscriptPhase.FAILED
-        if (canRecognize && tried.start(source, requestedAttempt, explicit, previouslyFailed)) {
+        if (canRecognize) {
+            val source = currentFile
+            tried.start(source)
             val result =
                 runRecognizedTranscriptEffect(
                     file = source,
                     attachmentKey = attachmentKey,
                     scope = scope,
                     onPending = { pending = it },
-                    rememberFailure = !explicit,
                     load = { loadAudioTranscript(context, source, scope, explicit, currentRematerialize) },
                 )
-            tried.finish(requestedAttempt, result)
-            pending = result
-        } else {
-            pending = null
+            tried.finish(result)
         }
+        pending = null
     }
 
     AudioTranscriptBody(
         state = ui.takeUnless { completedInFooter && it?.phase == AudioTranscriptPhase.COMPLETE },
         listingError = if (listingFailed) stringResource(R.string.dictation_ostt_recommendation_open_failed) else null,
-        onRetry = {
-            listingFailed = false
-            attempt++
-        },
+        onRetry = { scope.forgetFailure(attachmentKey) },
         onGetProvider = { listingFailed = !openOfflineSpeechToTextListing(context) },
     )
 }
@@ -249,31 +247,17 @@ internal fun ReceivedAudioTranscription(
 /** The copy the latest recognition read. A failure may lie with it, so a different one earns one new attempt. */
 private class TriedAudioCopy {
     private var file: File? = null
-    private var failedAttempt: Int = 0
     private var failed = false
 
-    /** Records a copy only when the mounted row accepts an attempt. */
-    fun start(
-        source: File?,
-        attempt: Int,
-        explicit: Boolean,
-        previouslyFailed: Boolean,
-    ): Boolean {
-        if (previouslyFailed && !explicit && failedAttempt == attempt) return false
+    /** Records the copy an attempt reads. */
+    fun start(source: File?) {
         file = source
         failed = false
-        return true
     }
 
     /** A cancellation or fenced result leaves the retry available for a restarted effect. */
-    fun finish(
-        attempt: Int,
-        result: AudioTranscriptUi?,
-    ) {
-        if (result?.phase == AudioTranscriptPhase.FAILED) {
-            failedAttempt = attempt
-            failed = true
-        }
+    fun finish(result: AudioTranscriptUi?) {
+        failed = result?.phase == AudioTranscriptPhase.FAILED
     }
 
     /** Calls [retry] when [next] is a different copy and the last attempt failed. */

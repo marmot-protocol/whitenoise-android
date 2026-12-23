@@ -8,7 +8,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.audio.VoicePlaybackSource
 import dev.ipf.whitenoise.android.media.AttachmentBodyFence
@@ -23,9 +26,12 @@ import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.groupController
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,6 +43,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicInteger
@@ -54,7 +61,7 @@ class VoiceTranscriptionPlaybackCoverageTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val deferredDeletes = EphemeralTestQueuedExecutor()
     private val fixture = MediaDownloadIntegrationFixture()
-    private val scope = VoiceTranscriptionScope(ReceivedVoiceTranscripts(), "alice", automatic = true)
+    private var scope = VoiceTranscriptionScope(ReceivedVoiceTranscripts(), "alice", automatic = true)
     private val toggle = AudioTranscriptionToggleState(MESSAGE)
     private val runtime = CopyingVoiceRuntime()
     private lateinit var previousExecutor: Executor
@@ -238,6 +245,104 @@ class VoiceTranscriptionPlaybackCoverageTest {
         composeRule.onNodeWithTag(AUDIO_TRANSCRIPT_TEST_TAG).assertExists()
     }
 
+    /**
+     * A manual failure stays with its guidance after a remount, claims no priority over a waiting automatic
+     * request, and runs again once when the person asks, even though the transcript was already requested.
+     */
+    @Test
+    fun remountingAManuallyFailedRowKeepsItsGuidanceUntilAnotherRequest() {
+        useManualTranscription()
+        holdRecognition()
+        showTranscription()
+        settle()
+        assertFalse("nothing runs before the request", toggle.working)
+        requestFromMenu()
+        awaitTranscriptionCopy()
+        finishRecognition()
+        deferredDeletes.drain()
+        assertFailureShown(R.string.audio_transcription_provider_missing)
+
+        holdRecognition()
+        remountRow()
+        assertFalse("returning to the row starts nothing", toggle.working)
+        assertEquals(1, runtime.materializationAttempts.get())
+        assertFailureShown(R.string.audio_transcription_provider_missing)
+        assertTrue("a waiting automatic request goes next", automaticRequestRunsNext())
+
+        holdRecognition()
+        assertTrue("the first request is still the visible choice", scope.requestedExplicitly(MESSAGE))
+        requestFromMenu()
+        composeRule.waitUntil(WAIT_MS) { runtime.copies.size == 2 && toggle.working }
+        requestFromMenu()
+        assertTrue("asking again leaves the running attempt alone", toggle.working)
+        finishRecognition()
+        settle()
+        assertEquals("one request starts one attempt", 2, runtime.materializationAttempts.get())
+        assertFailureShown(R.string.audio_transcription_provider_missing)
+    }
+
+    /** Retry on a returned row starts one attempt, and its failure stays put after the next return. */
+    @Test
+    fun retryOnARemountedRowStartsOneAttempt() {
+        useManualTranscription()
+        runtime.failing = true
+        showTranscription()
+        settle()
+        requestFromMenu()
+        assertFailureShown(R.string.audio_transcription_audio_rejected)
+
+        listOf(1, 2).forEach { attempts ->
+            remountRow()
+            assertEquals(attempts, runtime.materializationAttempts.get())
+            assertFailureShown(R.string.audio_transcription_audio_rejected)
+            composeRule.onNodeWithText(context.getString(R.string.retry)).performClick()
+            settle()
+            assertEquals(attempts + 1, runtime.materializationAttempts.get())
+            assertFailureShown(R.string.audio_transcription_audio_rejected)
+        }
+    }
+
+    /** Only a finished attempt answers a manual request, so one cut short by scrolling runs again. */
+    @Test
+    fun remountingARowWhoseManualRequestWasInterruptedResumesIt() {
+        useManualTranscription()
+        holdRecognition()
+        showTranscription()
+        settle()
+        requestFromMenu()
+        awaitTranscriptionCopy()
+
+        remountRow()
+        composeRule.waitUntil(WAIT_MS) { runtime.materializationAttempts.get() == 2 && toggle.working }
+        finishRecognition()
+        assertFailureShown(R.string.audio_transcription_provider_missing)
+    }
+
+    /** A manual failure still earns one attempt for a new copy, and none when that copy is offered again. */
+    @Test
+    fun manualFailureRetriesOnceForANewCopy() {
+        useManualTranscription()
+        runtime.failing = true
+        showTranscription()
+        settle()
+        requestFromMenu()
+        assertFailureShown(R.string.audio_transcription_audio_rejected)
+
+        val played = playbackCopy("played")
+        composeRule.runOnIdle { rowFile = played }
+        settle()
+        // The offered copy decodes far enough to look for a provider, which the prepared one never did.
+        assertFailureShown(R.string.audio_transcription_provider_missing)
+
+        holdRecognition()
+        listOf(null, played).forEach { copy ->
+            composeRule.runOnIdle { rowFile = copy }
+            settle()
+            assertFalse("the same copy starts nothing", toggle.working)
+        }
+        assertEquals(1, runtime.materializationAttempts.get())
+    }
+
     /** Hiding the transcript still cancels the recognition at once and gives its copy back. */
     @Test
     fun hidingTheTranscriptCancelsTheRecognition() {
@@ -258,6 +363,48 @@ class VoiceTranscriptionPlaybackCoverageTest {
     private fun finishRecognition() {
         scope.transcripts.gate.unlock()
         composeRule.waitUntil(WAIT_MS) { !toggle.working }
+    }
+
+    /** Turns automatic transcription off, so only a request starts recognition. */
+    private fun useManualTranscription() {
+        scope = VoiceTranscriptionScope(ReceivedVoiceTranscripts(), "alice", automatic = false)
+    }
+
+    /** Chooses Transcribe from the message menu. */
+    private fun requestFromMenu() {
+        composeRule.runOnIdle { checkNotNull(toggle.menuAction(scope)).invoke() }
+        settle()
+    }
+
+    /** Scrolls the row out of the list and back. */
+    private fun remountRow() {
+        composeRule.runOnIdle { rowMounted = false }
+        settle()
+        assertFalse("the old row disposed its control", toggle.present)
+        composeRule.runOnIdle { rowMounted = true }
+        settle()
+        assertTrue("the recording can still be transcribed", toggle.enabled)
+    }
+
+    /** Lets the held queue go and reports whether a waiting automatic request ran before any new row attempt. */
+    private fun automaticRequestRunsNext(): Boolean =
+        runBlocking {
+            val attempts = runtime.materializationAttempts.get()
+            val automatic =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    scope.transcripts.withRecognition(manual = false) {
+                        !toggle.working && runtime.materializationAttempts.get() == attempts
+                    }
+                }
+            scope.transcripts.gate.unlock()
+            withTimeoutOrNull(WAIT_MS) { automatic.await() } ?: false.also { automatic.cancel() }
+        }
+
+    /** The row explains the failure under the recording and is idle. */
+    private fun assertFailureShown(guidance: Int) {
+        assertFalse(toggle.working)
+        composeRule.onNodeWithTag(AUDIO_TRANSCRIPT_TEST_TAG).assertExists()
+        composeRule.onNodeWithText(context.getString(guidance)).assertExists()
     }
 
     /** Shows the production voice row with the fixture's playback copy and local audio availability. */
@@ -328,6 +475,9 @@ class VoiceTranscriptionPlaybackCoverageTest {
         val copies = CopyOnWriteArrayList<File>()
         val materializationAttempts = AtomicInteger()
         val materializationFailures = CopyOnWriteArrayList<Throwable>()
+
+        /** Rejects every copy the transcription prepares for itself, a failure the row lets the person retry. */
+        @Volatile var failing = false
         override val playbackState = MutableStateFlow(VoicePlaybackController.PlaybackState())
         override val playbackFailures = MutableSharedFlow<VoicePlaybackController.PlaybackFailure>()
 
@@ -335,6 +485,7 @@ class VoiceTranscriptionPlaybackCoverageTest {
         override suspend fun materialize(request: VoiceAttachmentMaterializationRequest): File {
             materializationAttempts.incrementAndGet()
             return runCatching {
+                if (failing) throw IOException("Unreadable recording")
                 materializeVoiceAttachmentSource(request.context, request.messageIdHex, 0, request.reference) {
                     AttachmentPlaintext.Bytes(AUDIO)
                 }
