@@ -29,7 +29,7 @@
     <string name="group_account_devices_confirm">允许</string>
     <string name="group_account_devices_enabled">已关联设备可以加入此聊天</string>
     <string name="group_account_devices_legacy">此聊天无法与已关联设备共享。</string>
-    <string name="group_account_devices_members_need_update">此聊天中有人需要先更新 White Noise。</string>
+    <string name="group_account_devices_members_need_update">此聊天中可能有人需要更新 White Noise 并打开此聊天。</string>
     <string name="group_account_devices_need_replacement">此聊天中有一台设备需要先重新加入。</string>
     <string name="group_account_devices_limit">有人在此聊天中的设备过多。</string>
     <string name="toast_couldnt_enable_account_devices">无法允许已关联设备</string>

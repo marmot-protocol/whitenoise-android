@@ -29,7 +29,7 @@
     <string name="group_account_devices_confirm">Permitir agora</string>
     <string name="group_account_devices_enabled">Dispositivos vinculados podem entrar nesta conversa</string>
     <string name="group_account_devices_legacy">Esta conversa não pode ser compartilhada com dispositivos vinculados.</string>
-    <string name="group_account_devices_members_need_update">Alguém nesta conversa precisa atualizar o White Noise primeiro.</string>
+    <string name="group_account_devices_members_need_update">Alguém nesta conversa talvez precise atualizar o White Noise e abrir esta conversa.</string>
     <string name="group_account_devices_need_replacement">Um dispositivo nesta conversa precisa entrar de novo primeiro.</string>
     <string name="group_account_devices_limit">Alguém tem dispositivos demais nesta conversa.</string>
     <string name="toast_couldnt_enable_account_devices">Não foi possível permitir dispositivos vinculados</string>

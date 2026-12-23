@@ -29,7 +29,7 @@
     <string name="group_account_devices_confirm">Consenti</string>
     <string name="group_account_devices_enabled">I dispositivi collegati possono entrare in questa chat</string>
     <string name="group_account_devices_legacy">Questa chat non può essere condivisa con i dispositivi collegati.</string>
-    <string name="group_account_devices_members_need_update">Qualcuno in questa chat deve prima aggiornare White Noise.</string>
+    <string name="group_account_devices_members_need_update">Qualcuno in questa chat potrebbe dover aggiornare White Noise e aprire questa chat.</string>
     <string name="group_account_devices_need_replacement">Un dispositivo in questa chat deve prima rientrare.</string>
     <string name="group_account_devices_limit">Qualcuno ha troppi dispositivi in questa chat.</string>
     <string name="toast_couldnt_enable_account_devices">Impossibile consentire i dispositivi collegati</string>

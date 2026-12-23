@@ -29,7 +29,7 @@
     <string name="group_account_devices_confirm">Разрешить</string>
     <string name="group_account_devices_enabled">Связанные устройства могут вступать в этот чат</string>
     <string name="group_account_devices_legacy">Этот чат нельзя сделать доступным связанным устройствам.</string>
-    <string name="group_account_devices_members_need_update">Сначала кому-то в этом чате нужно обновить White Noise.</string>
+    <string name="group_account_devices_members_need_update">Возможно, кому-то в этом чате нужно обновить White Noise и открыть этот чат.</string>
     <string name="group_account_devices_need_replacement">Сначала одному из устройств в этом чате нужно вступить заново.</string>
     <string name="group_account_devices_limit">У кого-то в этом чате слишком много устройств.</string>
     <string name="toast_couldnt_enable_account_devices">Не удалось разрешить связанные устройства</string>

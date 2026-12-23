@@ -29,7 +29,7 @@
     <string name="group_account_devices_confirm">Permitir</string>
     <string name="group_account_devices_enabled">Los dispositivos vinculados pueden unirse a este chat</string>
     <string name="group_account_devices_legacy">Este chat no se puede compartir con dispositivos vinculados.</string>
-    <string name="group_account_devices_members_need_update">Alguien de este chat tiene que actualizar White Noise primero.</string>
+    <string name="group_account_devices_members_need_update">Puede que alguien de este chat tenga que actualizar White Noise y abrir este chat.</string>
     <string name="group_account_devices_need_replacement">Un dispositivo de este chat tiene que volver a unirse primero.</string>
     <string name="group_account_devices_limit">Alguien tiene demasiados dispositivos en este chat.</string>
     <string name="toast_couldnt_enable_account_devices">No se pudieron permitir los dispositivos vinculados</string>
