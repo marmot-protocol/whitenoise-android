@@ -411,7 +411,8 @@ internal object ConversationMediaSendFixtures {
         cancelBeforeUpload: Boolean = false,
         replyTarget: String? = null,
     ) = runTest {
-        val calls = mutableListOf<String>()
+        // Background profile lookups reach this fake from IO threads while the test reads it.
+        val calls = CopyOnWriteArrayList<String>()
         var uploadedRequest: MediaUploadRequestFfi? = null
         lateinit var controller: ConversationController
         val reference = mediaReference().copy(fileName = fileName, mediaType = mediaType)
