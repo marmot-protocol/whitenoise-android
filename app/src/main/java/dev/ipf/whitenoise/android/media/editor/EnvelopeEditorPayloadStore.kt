@@ -90,6 +90,27 @@ internal fun envelopeEditorPayloads(
         },
     )
 
+/**
+ * The software key for editor sources, wrapped by [wrappingKey] in [wrapped]. These are originals of unsent drafts,
+ * not a cache, so only an authentication failure counts as a lost key. Any other Keystore error is rethrown, and the
+ * cache keeps its entries as transiently unreadable until the key works again (#5965).
+ *
+ * Stranded entries fail authentication when the index loads and are deleted there, so key recovery has no
+ * derivatives of its own to clear, and clearing them here would re-enter the cache that asked for the key.
+ */
+internal fun editorSourceKeyEnvelope(
+    wrapped: File,
+    wrappingKey: DiskByteCacheKeyProvider,
+    resetWrappingKey: () -> Unit,
+): EnvelopeCacheKeyProvider =
+    EnvelopeCacheKeyProvider(
+        AtomicFile(wrapped),
+        wrappingKey,
+        resetWrappingKey,
+        { true },
+        recoverOnlyFromAuthenticationFailure = true,
+    )
+
 /** The production payload store in the app's no-backup directory, with its Keystore-wrapped software key. */
 internal fun createEditorSourcePayloads(
     context: Context,
@@ -97,15 +118,8 @@ internal fun createEditorSourcePayloads(
     maxEntryBytes: Long,
 ): EnvelopeEditorPayloadStore {
     val wrappingKey = AndroidKeystoreDiskByteCacheKeyProvider(EDITOR_SOURCE_KEK_ALIAS)
-    // Stranded entries fail authentication when the index loads and are deleted there, so key recovery has no
-    // derivatives of its own to clear. Clearing them here would re-enter the cache that asked for the key.
-    val envelope =
-        EnvelopeCacheKeyProvider(
-            AtomicFile(File(context.noBackupFilesDir, EDITOR_SOURCE_WRAPPED_KEY_FILE)),
-            wrappingKey,
-            wrappingKey::delete,
-            { true },
-        )
+    val wrapped = File(context.noBackupFilesDir, EDITOR_SOURCE_WRAPPED_KEY_FILE)
+    val envelope = editorSourceKeyEnvelope(wrapped, wrappingKey, wrappingKey::delete)
     val legacyKey = AndroidKeystoreDiskByteCacheKeyProvider(LEGACY_EDITOR_SOURCE_KEY_ALIAS)
     return envelopeEditorPayloads(
         currentDir = File(context.noBackupFilesDir, EDITOR_SOURCE_DIRECTORY),

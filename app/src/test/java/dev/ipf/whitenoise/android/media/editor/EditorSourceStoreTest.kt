@@ -2,11 +2,9 @@ package dev.ipf.whitenoise.android.media.editor
 
 import android.app.Application
 import android.net.Uri
-import android.util.AtomicFile
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.media.DiskByteCache
 import dev.ipf.whitenoise.android.media.DiskByteCacheKeyProvider
-import dev.ipf.whitenoise.android.media.EnvelopeCacheKeyProvider
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -23,6 +21,7 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.security.InvalidKeyException
 import javax.crypto.spec.SecretKeySpec
 
 @RunWith(RobolectricTestRunner::class)
@@ -32,6 +31,7 @@ class EditorSourceStoreTest {
     private val wrappedKey = File(fixture, EDITOR_SOURCE_WRAPPED_KEY_FILE)
     private val legacyKey = DiskByteCacheKeyProvider { SecretKeySpec(ByteArray(32) { 7 }, "AES") }
     private val kek = SecretKeySpec(ByteArray(32) { 3 }, "AES")
+    private val workingKek = DiskByteCacheKeyProvider { kek }
     private var legacyKeyRetired = false
     private var nextId = 0
 
@@ -306,9 +306,34 @@ class EditorSourceStoreTest {
         assertEquals(2, records.writes)
     }
 
-    /** A store over [fixture] that writes new sources under the wrapped software key and reads legacy ones. */
-    private fun upgradedPayloads(): EnvelopeEditorPayloadStore {
-        val envelope = EnvelopeCacheKeyProvider(AtomicFile(wrappedKey), { kek }, {}, { true })
+    /**
+     * A Keystore error that is not an authentication failure, here on the first unwrap after a restart, must not be
+     * taken for a lost key: every original stays on disk and reads back once the key works again.
+     */
+    @Test
+    fun aTransientWrappingKeyErrorKeepsEveryOriginal() {
+        val records = InMemoryEditorStrings()
+        val originals = List(3) { byteArrayOf(it.toByte(), 9) }
+        val writer = store(upgradedPayloads(), records)
+        val leases = originals.map { (writer.stageBytes(it) as Success).lease }
+        var failures = 1
+        val flaky =
+            DiskByteCacheKeyProvider {
+                if (failures-- > 0) throw InvalidKeyException("Keystore temporarily unavailable")
+                kek
+            }
+
+        runCatching { store(upgradedPayloads(flaky), records).bytes(leases.first().id) }
+
+        assertTrue(wrappedKey.exists())
+        assertEquals(originals.size, entryFiles(EDITOR_SOURCE_DIRECTORY))
+        val reopened = store(upgradedPayloads(), records)
+        leases.forEachIndexed { index, lease -> assertArrayEquals(originals[index], reopened.bytes(lease.id)) }
+    }
+
+    /** A store over [fixture] that writes new sources under [wrapping]'s software key and reads legacy ones. */
+    private fun upgradedPayloads(wrapping: DiskByteCacheKeyProvider = workingKek): EnvelopeEditorPayloadStore {
+        val envelope = editorSourceKeyEnvelope(wrappedKey, wrapping) {}
         return envelopeEditorPayloads(
             editorSourceDir(fixture),
             legacyEditorSourceDir(fixture),

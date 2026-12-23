@@ -18,12 +18,17 @@ internal class EnvelopeCacheKeyProvider(
     private val resetWrappingKey: () -> Unit,
     private val clearDerivatives: () -> Boolean,
     private val onCreated: () -> Unit = {},
+    private val recoverOnlyFromAuthenticationFailure: Boolean = false,
 ) {
     private var cached: SecretKey? = null
     private val pendingResetMarker: File
         get() = File("${wrapped.baseFile.path}.reset-pending")
 
-    /** Returns the cached software key, unwrapping it from disk or creating/recovering it on first use. */
+    /**
+     * Returns the cached software key, unwrapping it from disk or creating/recovering it on first use. With
+     * [recoverOnlyFromAuthenticationFailure], a Keystore error that is not an authentication failure is rethrown
+     * instead, so a temporary fault never replaces the key and strands what it sealed.
+     */
     @Synchronized
     fun getOrCreate(): SecretKey {
         cached?.let { return it }
@@ -32,7 +37,8 @@ internal class EnvelopeCacheKeyProvider(
                 unwrap()
             } catch (_: FileNotFoundException) {
                 create()
-            } catch (_: GeneralSecurityException) {
+            } catch (failure: GeneralSecurityException) {
+                if (recoverOnlyFromAuthenticationFailure && !failure.isAuthenticationFailure()) throw failure
                 recover()
             } catch (_: IOException) {
                 recover()
