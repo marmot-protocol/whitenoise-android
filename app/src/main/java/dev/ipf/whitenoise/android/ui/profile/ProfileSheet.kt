@@ -34,8 +34,6 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.Nip05Resolver
 import dev.ipf.whitenoise.android.core.RecipientSearch
-import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
-import dev.ipf.whitenoise.android.diagnostics.DmCreationInteraction
 import dev.ipf.whitenoise.android.share.activeAccountInvite
 import dev.ipf.whitenoise.android.share.shareAppInviteText
 import dev.ipf.whitenoise.android.state.BlockOutcome
@@ -47,7 +45,6 @@ import dev.ipf.whitenoise.android.state.ProfileGroupPickerLoadState
 import dev.ipf.whitenoise.android.state.ToastMessage
 import dev.ipf.whitenoise.android.state.TransientNotice
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.createProfileChatGroup
 import dev.ipf.whitenoise.android.state.defaultPseudonymOrNull
 import dev.ipf.whitenoise.android.state.forwardTargetsRevision
 import dev.ipf.whitenoise.android.state.isUserBlocked
@@ -62,11 +59,7 @@ import dev.ipf.whitenoise.android.state.startProfileGroupInvites
 import dev.ipf.whitenoise.android.state.teamReportingAvailable
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.account.startingAccount
-import dev.ipf.whitenoise.android.ui.chats.newchat.StartChatAttemptResult
-import dev.ipf.whitenoise.android.ui.chats.newchat.StartChatErrorUiState
-import dev.ipf.whitenoise.android.ui.chats.newchat.attemptOpenOrStartProfileChat
 import dev.ipf.whitenoise.android.ui.chats.newchat.recipientNip05Verified
-import dev.ipf.whitenoise.android.ui.chats.newchat.withDmCreationOwner
 import dev.ipf.whitenoise.android.ui.common.LocalTopNoticeScope
 import dev.ipf.whitenoise.android.ui.common.LocalWhiteNoiseTextFieldContainerColor
 import dev.ipf.whitenoise.android.ui.common.PreparedGroupAvatarContent
@@ -248,11 +241,6 @@ internal fun ProfileSheet(
     val nip05Verified = recipientNip05Verified(nip05, nip05ResolvedHex, hex)
     val lightningAddress = profile.lightningAddress
     val activeAccountHex = appState.activeAccount?.accountIdHex
-    // True while a brand-new DM is being created+published, so the Message
-    // button shows progress and we don't dismiss into a blank gap before the
-    // conversation opens.
-    var creatingChat by remember(npub) { mutableStateOf(false) }
-    var startChatError by remember(npub) { mutableStateOf<StartChatErrorUiState?>(null) }
     var page by remember(npub) {
         mutableStateOf(if (openGroupsInCommon) ProfileSheetPage.GROUPS_IN_COMMON else ProfileSheetPage.PROFILE)
     }
@@ -265,6 +253,19 @@ internal fun ProfileSheet(
     // state-layer addable-groups helper still rejects self as a defensive check
     // for the add-to-existing-groups path.
     val targetIsSelf = hex?.let { activeAccountHex?.equals(it, ignoreCase = true) == true } == true
+    val messageAction =
+        rememberProfileMessageAction(
+            appState,
+            owner,
+            accountAtOpen,
+            npub,
+            hex,
+            messageVisible = !targetIsSelf && page == ProfileSheetPage.PROFILE,
+            displayTitle,
+            inviteName,
+            onOpenGroup,
+        )
+    val creatingChat = messageAction.creatingChat
     // Keyed by account as well as profile: a failed read keeps the previous value, which must not carry one account's
     // relationship into the next. The held follow list answers the first frame; the read below only confirms it.
     val cachedFollowing = cachedProfileFollowing(appState, hex?.takeUnless { targetIsSelf })
@@ -348,69 +349,6 @@ internal fun ProfileSheet(
         }
     }
 
-    val profileDmDiagnostic = remember(owner, npub) { DmCreationInteraction() }
-
-    /** Opens the direct chat with this profile or creates it. */
-    fun openOrCreateProfileChat(retryGroupIdHex: String? = null) {
-        if (!owner.canAct() || creatingChat) return
-        val progressHex = hex ?: return
-        startChatError = null
-        creatingChat = true
-        val diagnosticAttempt = profileDmDiagnostic.nextAttempt()
-        appState.beginChatCreateOpenTiming()
-        appState.launchMutation {
-            try {
-                withDmCreationOwner(diagnosticAttempt, owner::canAct) { markOpened ->
-                    when (
-                        val result =
-                            attemptOpenOrStartProfileChat(
-                                npub = npub,
-                                progressHex = progressHex,
-                                recipientName = displayTitle,
-                                retryGroupIdHex = retryGroupIdHex,
-                                resolveDirectChat = {
-                                    owner.requireCurrent()
-                                    appState.resolveExistingDirectChat(npub, diagnosticAttempt = diagnosticAttempt)
-                                },
-                                createGroup = { reference ->
-                                    owner.requireCurrent()
-                                    appState.createProfileChatGroup(reference)
-                                },
-                                loadCreatedChatListItem = { id ->
-                                    owner.requireCurrent()
-                                    appState.loadCreatedChatListItem(id)
-                                },
-                                displayName = appState::displayName,
-                                invitationRecipientName = {
-                                    appState.contactDisplayNameCachedOrNull(it) ?: inviteName
-                                },
-                                markCreateOpenStage = appState::markChatCreateOpenStage,
-                                abandonCreateOpenTiming = appState::abandonChatCreateOpenTiming,
-                                diagnosticAttempt = diagnosticAttempt,
-                            )
-                    ) {
-                        is StartChatAttemptResult.Open ->
-                            owner.leave {
-                                accountAtOpen?.let {
-                                    DmCreationDiagnostics.awaitFrame(
-                                        it,
-                                        result.item.group.groupIdHex,
-                                        appState.runtimeGeneration,
-                                        diagnosticAttempt,
-                                    )
-                                }
-                                markOpened()
-                                onOpenGroup(result.item, result.newlyCreated)
-                            }
-                        is StartChatAttemptResult.Failed -> if (owner.canAct()) startChatError = result.error
-                    }
-                }
-            } finally {
-                creatingChat = false
-            }
-        }
-    }
-
     /** Starts background group invitations for this profile and returns straight to the chat list. */
     fun addProfileToGroups(selected: List<ProfileGroupInviteTarget>) {
         val targetHex = hex ?: return
@@ -485,7 +423,7 @@ internal fun ProfileSheet(
             sharedGroupCount = sharedRows.size,
             copied = copied,
             onBack = { if (!creatingChat) dismissProfile() },
-            onMessage = { openOrCreateProfileChat() },
+            onMessage = { messageAction.open(null) },
             block =
                 hex?.takeIf { !targetIsSelf }?.let {
                     ProfileBlockRowState(
@@ -563,8 +501,8 @@ internal fun ProfileSheet(
                 val target = ProfileSheetLookalikeTarget(hex, targetIsSelf, personName, profile)
                 val errors =
                     ProfileSheetChatErrorActions(
-                        startChatError,
-                        { openOrCreateProfileChat(it) },
+                        messageAction.error,
+                        messageAction.open,
                         { if (owner.canAct()) appState.shareAppInviteText(context, invite, "PROFILE_INVITE_SHARE") },
                         { clipboard.copy(it) },
                     )

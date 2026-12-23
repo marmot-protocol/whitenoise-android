@@ -50,6 +50,7 @@
 *.ChatActionSheetTest.actionSheetMarkReadDarkScreenshot
 *.ChatActionSheetTest.actionSheetMarkReadLightScreenshot
 *.ChatActionSheetTest.actionSheetMarkReadRtlLargeScreenshot
+*.ChatListOpenWithoutLoadingScreenTest.profileDirectChatKeepsChromeWithoutLoaderWhileHistoryIsHeld
 *.ChatListPinnedBoundaryTest.pinnedBoundaryAmoled
 *.ChatListPinnedBoundaryTest.pinnedBoundaryDark
 *.ChatListPinnedBoundaryTest.pinnedBoundaryLight
