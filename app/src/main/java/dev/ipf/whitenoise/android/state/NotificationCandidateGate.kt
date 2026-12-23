@@ -181,8 +181,9 @@ internal class NotificationCandidateGate(
     ): NotificationCandidateState {
         val hidden =
             withContext(Dispatchers.IO) { host.hiddenMessageIds(update.accountRef, update.groupIdHex) }
-                // An unreadable "Delete for me" list cannot clear the candidate, so its first post is withheld (#5909).
-                ?: return NotificationCandidateState.Unknown
+                // An unreadable "Delete for me" list cannot clear the candidate. It fails this attempt, so the bounded
+                // retry reads it again, and a list still unreadable withholds the first post as Unknown (#5909).
+                ?: throw HiddenMessageStoreUnavailableException()
         if (hidden.any { it.equals(messageIdHex, ignoreCase = true) }) return NotificationCandidateState.Removed
         val row = host.chatListRow(update.accountRef, update.groupIdHex)
         if (unacceptedInvite(update.accountRef, update.groupIdHex, row)) {

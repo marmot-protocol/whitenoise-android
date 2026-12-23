@@ -70,6 +70,20 @@ class HiddenMessageFailClosedCoverageTest {
         )
     }
 
+    /**
+     * A composed reader that withholds content while a hide list is unreadable registers for recovery, which keeps
+     * the scheduled reread going while it is shown and hands it the revision that tells it to read again.
+     */
+    @Test
+    fun composedHideListReadersRegisterForRecovery() {
+        val sources = mainSources()
+        val unregistered =
+            COMPOSED_RECOVERY_READERS.filterNot { path ->
+                "rememberHiddenMessageStoreRecoveryRevision(appState)" in checkNotNull(sources[path]) { path }
+            }
+        assertEquals(emptyList<String>(), unregistered)
+    }
+
     /** Production Kotlin sources keyed by their path below the app package, with comments removed. */
     private fun mainSources(): Map<String, String> {
         val root = appModuleFile("src/main/java")
@@ -98,6 +112,15 @@ class HiddenMessageFailClosedCoverageTest {
             Regex("""hiddenMessageIdsInGroupOrNull\([^()]*\)\s*(\.orEmpty\(\)|\?:\s*(emptySet|setOf)\(\))""")
         val BLOCK_COMMENT = Regex("""/\*[\s\S]*?\*/""")
         val LINE_COMMENT = Regex("""//[^\n]*""")
+
+        /** Composed readers that withhold content on an unreadable hide list and must recover without a tap. */
+        val COMPOSED_RECOVERY_READERS =
+            listOf(
+                "ui/chats/GlobalSearchResultsSession.kt",
+                "ui/conversation/ConversationSearchMatches.kt",
+                "ui/profile/ProfileLastMessageRefresh.kt",
+            )
+
         val PINNED_READERS =
             setOf(
                 "state/AppStateNotificationContent.kt",

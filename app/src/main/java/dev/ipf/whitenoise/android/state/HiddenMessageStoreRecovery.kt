@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
@@ -90,16 +91,24 @@ internal fun rememberHiddenMessageStoreRecoveryRevision(appState: WhiteNoiseAppS
 
 /**
  * Rereads the pending keys with a doubling, capped delay. After the first round of delays the retry continues only
- * while a reader is mounted, so a store that stays unreadable costs nothing once nothing shows its content.
+ * while a reader is mounted, so a store that stays unreadable costs nothing once nothing shows its content. Deciding
+ * to stop and clearing the running job are one locked step, so a key noted after that decision starts a new retry.
  */
 private suspend fun WhiteNoiseAppState.rereadHiddenMessageStore(recovery: HiddenMessageStoreRecovery) {
+    val self = currentCoroutineContext()[Job]
     var attempt = 0
     while (true) {
         delay(hiddenMessageStoreRetryDelayMillis(attempt))
         attempt++
-        if (recoverPendingKeys(recovery)) return
+        recoverPendingKeys(recovery)
         val budgetSpent = attempt >= HIDDEN_MESSAGE_STORE_RETRY_DELAYS_MILLIS.size
-        if (budgetSpent && !hasMountedHideListReader(recovery)) return
+        synchronized(recovery) {
+            val keepGoing = recovery.pendingKeys.isNotEmpty() && (!budgetSpent || hasMountedHideListReader(recovery))
+            if (!keepGoing) {
+                if (recovery.job === self) recovery.job = null
+                return
+            }
+        }
     }
 }
 
@@ -107,30 +116,26 @@ private suspend fun WhiteNoiseAppState.rereadHiddenMessageStore(recovery: Hidden
 private fun hiddenMessageStoreRetryDelayMillis(attempt: Int): Long =
     HIDDEN_MESSAGE_STORE_RETRY_DELAYS_MILLIS.getOrElse(attempt) { HIDDEN_MESSAGE_STORE_RETRY_DELAYS_MILLIS.last() }
 
-/** Publishes every pending key that opens now, and returns true when nothing is left waiting. */
-private suspend fun WhiteNoiseAppState.recoverPendingKeys(recovery: HiddenMessageStoreRecovery): Boolean {
+/** Publishes every pending key that opens now, then wakes the readers that wait on a recovery. */
+private suspend fun WhiteNoiseAppState.recoverPendingKeys(recovery: HiddenMessageStoreRecovery) {
     val keys = synchronized(recovery) { recovery.pendingKeys.toSet() }
-    if (keys.isEmpty()) return true
+    if (keys.isEmpty()) return
     val recovered = publishRecoveredHideLists(keys)
-    if (recovered.isEmpty()) return false
-    val done =
-        synchronized(recovery) {
-            recovery.pendingKeys -= recovered
-            recovery.pendingKeys.isEmpty()
-        }
+    if (recovered.isEmpty()) return
+    synchronized(recovery) { recovery.pendingKeys -= recovered }
     withContext(Dispatchers.Main.immediate) { recovery.revision.intValue++ }
     republishMountedTimelines(recovered)
-    return done
 }
 
-/** True while a screen that rechecks on recovery is composed, or a conversation waiting on a pending key is open. */
-private fun WhiteNoiseAppState.hasMountedHideListReader(recovery: HiddenMessageStoreRecovery): Boolean {
-    val (screens, keys) = synchronized(recovery) { recovery.mountedReaders to recovery.pendingKeys.toSet() }
-    return screens > 0 ||
+/**
+ * True while a screen that rechecks on recovery is composed, or a conversation waiting on a pending key is open.
+ * The caller holds the lock on [recovery].
+ */
+private fun WhiteNoiseAppState.hasMountedHideListReader(recovery: HiddenMessageStoreRecovery): Boolean =
+    recovery.mountedReaders > 0 ||
         conversationControllers.snapshot().any {
-            MessageHidePreferences.preferenceKey(it.conversationAccountRef, it.group.groupIdHex) in keys
+            MessageHidePreferences.preferenceKey(it.conversationAccountRef, it.group.groupIdHex) in recovery.pendingKeys
         }
-}
 
 /**
  * Reads [keys] once more, stores each list that opens in the observable cache unless a hide made meanwhile already

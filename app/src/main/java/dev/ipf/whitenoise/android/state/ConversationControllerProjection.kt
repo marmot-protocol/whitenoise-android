@@ -533,8 +533,8 @@ internal fun ConversationController.publishTimelineFromIndexesInternal() {
         publishPending = true
         return
     }
-    // An unreadable "Delete for me" list keeps the last filtered timeline, and its recovery republishes (#5909).
-    val hiddenIds = appState.hiddenMessageIdsInGroupOrNull(conversationAccountRef, group.groupIdHex) ?: return
+    // An unreadable "Delete for me" list admits no row not already shown, though expiry still drops rows (#5909).
+    val hiddenIds = appState.hiddenMessageIdsInGroupOrNull(conversationAccountRef, group.groupIdHex)
     // Read-anchored local expiry (#797) uses only the policy pinned to each
     // row. The mutable group policy cannot reinterpret projected history.
     // When no row owns a deadline, keep the no-filter-allocation fast path.
@@ -561,10 +561,13 @@ internal fun ConversationController.publishTimelineFromIndexesInternal() {
             }
         }
     val visible =
-        if (hiddenIds.isEmpty()) {
-            live
-        } else {
-            live.filter { message -> isTimelineMessageVisible(message.record.messageIdHex, hiddenIds) }
+        when {
+            hiddenIds == null -> {
+                val shown = timeline.mapTo(HashSet()) { it.record.messageIdHex }
+                live.filter { it.record.messageIdHex in shown }
+            }
+            hiddenIds.isEmpty() -> live
+            else -> live.filter { message -> isTimelineMessageVisible(message.record.messageIdHex, hiddenIds) }
         }
     val aggregated = aggregateTimelineEdits()
     pruneConfirmedOptimisticEdits(aggregated)

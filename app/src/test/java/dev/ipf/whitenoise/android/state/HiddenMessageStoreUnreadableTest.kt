@@ -1,9 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
-import android.content.Context
 import android.os.Looper
-import androidx.test.core.app.ApplicationProvider
-import dev.ipf.whitenoise.android.media.sandbox.installLocalStoreTestKeys
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.marmotkit.TimelinePageFfi
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -15,101 +14,80 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.security.ProviderException
 import java.time.Duration
-import java.util.concurrent.atomic.AtomicBoolean
-import javax.crypto.SecretKey
-import javax.crypto.spec.SecretKeySpec
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Messages removed with "Delete for me" stay hidden while the encrypted hidden-message store cannot be read, and the
- * real hide list applies on its own once the store opens again (#5909).
+ * real hide list applies on its own once the store opens again (#5909). Every wait observes a reread or a published
+ * result, bounded in real time, rather than assuming a background read finished within a fixed interval.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 class HiddenMessageStoreUnreadableTest {
-    private val context = ApplicationProvider.getApplicationContext<Context>()
-    private val securePreferences =
-        context.getSharedPreferences(MessageHideSecureStore.SECURE_PREFERENCES_NAME, Context.MODE_PRIVATE)
-    private val keystoreLocked = AtomicBoolean(false)
-    private val keyProvider =
-        object : SecureStoreKeyProvider {
-            private val key = SecretKeySpec(ByteArray(32) { (it + 59).toByte() }, "AES")
-
-            override fun secretKey(): SecretKey = if (keystoreLocked.get()) throw ProviderException("locked") else key
-        }
+    private val store = LockableHiddenMessageStore(keySeed = 59)
     private val groupId = conversationTimelineTestGroup().groupIdHex
     private val visible = hydratedRecord(hexId(1), 10uL, "still here")
     private val hidden = hydratedRecord(hexId(2), 20uL, "deleted for me")
 
-    /** Installs the switchable key and starts from an empty hidden-message store. */
+    /** Installs the lockable key and starts from an empty hidden-message store. */
     @Before
-    fun installSwitchableKey() {
-        securePreferences.edit().clear().commit()
-        MessageHideSecureStore.installKeyProvider(keyProvider)
-    }
+    fun installLockableKey() = store.install()
 
     /** Removes the sealed payload and restores the shared test keys. */
     @After
-    fun restoreKeys() {
-        securePreferences.edit().clear().commit()
-        installLocalStoreTestKeys()
-    }
+    fun restoreKeys() = store.restore()
 
     /** A cold, unreadable store withholds the timeline, and the first reread publishes it filtered, with no event. */
     @Test
     fun unreadableStoreNeverPublishesHiddenRowAndRecoversWithoutNewEvent() =
         runBlocking {
-            val payload = sealHideListOutsideReadCache(hidden.messageIdHex)
-            keystoreLocked.set(true)
+            val payload = store.seal(ACCOUNT, groupId, setOf(hidden.messageIdHex))
+            store.locked.set(true)
             withSeededController(listOf(visible, hidden)) { controller ->
                 controller.appState.attachConversationController(controller)
                 assertNull(controller.appState.hiddenMessageIdsInGroupOrNull(ACCOUNT, groupId))
                 assertTrue(controller.timelineIds().isEmpty())
 
-                keystoreLocked.set(false)
-                idleMainLooperUntil(Duration.ofSeconds(1)) { visible.messageIdHex in controller.timelineIds() }
+                store.locked.set(false)
+                advanceUntil("the timeline recovers") { visible.messageIdHex in controller.timelineIds() }
 
                 assertEquals(listOf(visible.messageIdHex), controller.timelineIds())
                 val recovered = controller.appState.hiddenMessageIdsInGroupOrNull(ACCOUNT, groupId)
                 assertEquals(setOf(hidden.messageIdHex), recovered)
-                assertEquals(payload, securePreferences.getString(PAYLOAD_KEY, null))
+                assertEquals(payload, store.payload())
             }
         }
 
-    /** A store that never opens keeps the hidden row out after the retry gives up, and keeps its payload intact. */
+    /** A store that stays shut through a whole retry round keeps the hidden row out and its payload intact. */
     @Test
     fun permanentlyUnreadableStoreKeepsHiddenRowOutAndPayloadIntact() =
         runBlocking {
-            val payload = sealHideListOutsideReadCache(hidden.messageIdHex)
-            keystoreLocked.set(true)
+            val payload = store.seal(ACCOUNT, groupId, setOf(hidden.messageIdHex))
+            store.locked.set(true)
             withSeededController(listOf(visible, hidden)) { controller ->
                 controller.appState.attachConversationController(controller)
-                val everyRetry = Duration.ofMillis(HIDDEN_MESSAGE_STORE_RETRY_DELAYS_MILLIS.sum())
-                shadowOf(Looper.getMainLooper()).idleFor(everyRetry)
-                shadowOf(Looper.getMainLooper()).idle()
+                awaitRereads(HIDDEN_MESSAGE_STORE_RETRY_DELAYS_MILLIS.size)
 
                 assertTrue(hidden.messageIdHex !in controller.timelineIds())
                 assertNull(controller.appState.hiddenMessageIdsInGroupOrNull(ACCOUNT, groupId))
-                assertEquals(payload, securePreferences.getString(PAYLOAD_KEY, null))
+                assertEquals(payload, store.payload())
             }
         }
 
-    /** A mounted conversation keeps rereading after the first retry budget, so a longer outage still recovers. */
+    /** A mounted conversation keeps rereading after the first retry round, so a longer outage still recovers. */
     @Test
     fun mountedConversationRecoversAfterTheFirstRetryBudget() =
         runBlocking {
-            sealHideListOutsideReadCache(hidden.messageIdHex)
-            keystoreLocked.set(true)
+            store.seal(ACCOUNT, groupId, setOf(hidden.messageIdHex))
+            store.locked.set(true)
             withSeededController(listOf(visible, hidden)) { controller ->
                 controller.appState.attachConversationController(controller)
-                exhaustFirstRetryBudget()
+                awaitRereads(HIDDEN_MESSAGE_STORE_RETRY_DELAYS_MILLIS.size + 1)
                 assertTrue(controller.timelineIds().isEmpty())
 
-                keystoreLocked.set(false)
-                idleMainLooperUntil(Duration.ofMillis(HIDDEN_MESSAGE_STORE_RETRY_DELAYS_MILLIS.last())) {
-                    visible.messageIdHex in controller.timelineIds()
-                }
+                store.locked.set(false)
+                advanceUntil("the timeline recovers") { visible.messageIdHex in controller.timelineIds() }
 
                 assertEquals(listOf(visible.messageIdHex), controller.timelineIds())
             }
@@ -119,19 +97,47 @@ class HiddenMessageStoreUnreadableTest {
     @Test
     fun successfulReadOfAPendingKeyPublishesTheRecoveredList() =
         runBlocking {
-            sealHideListOutsideReadCache(hidden.messageIdHex)
-            keystoreLocked.set(true)
+            store.seal(ACCOUNT, groupId, setOf(hidden.messageIdHex))
+            store.locked.set(true)
             withSeededController(listOf(visible, hidden)) { controller ->
                 val appState = controller.appState
                 val key = checkNotNull(MessageHidePreferences.preferenceKey(ACCOUNT, groupId))
-                exhaustFirstRetryBudget()
+                awaitRereads(HIDDEN_MESSAGE_STORE_RETRY_DELAYS_MILLIS.size)
+                assertRetryStopped()
                 assertNull(appState.hiddenMessageIdsByAccountGroup[key])
 
-                keystoreLocked.set(false)
+                store.locked.set(false)
                 assertEquals(setOf(hidden.messageIdHex), appState.hiddenMessageIdsInGroupOrNull(ACCOUNT, groupId))
-                idleMainLooperUntil(Duration.ZERO) { appState.hiddenMessageIdsByAccountGroup[key] != null }
+                advanceUntil("the read publishes") { appState.hiddenMessageIdsByAccountGroup[key] != null }
 
                 assertEquals(setOf(hidden.messageIdHex), appState.hiddenMessageIdsByAccountGroup[key]?.value)
+            }
+        }
+
+    /** An unreadable store admits no new row, but a row already shown still leaves at its disappearing deadline. */
+    @Test
+    fun unreadableStoreStillDropsShownRowsPastTheirDeadline() =
+        runBlocking {
+            val now = AtomicLong(LIVE_MILLIS)
+            val expiring =
+                // A sent message, so its deadline is not deferred until read.
+                hydratedRecord(hexId(3), 30uL, "disappearing").copy(
+                    direction = "sent",
+                    retentionSeconds = RETENTION_SECONDS,
+                    retentionExpiresAt = EXPIRES_AT_SECONDS,
+                )
+            store.seal(ACCOUNT, groupId, setOf(hidden.messageIdHex))
+            withClockedController(listOf(visible, hidden, expiring), now::get) { controller ->
+                assertEquals(listOf(visible.messageIdHex, expiring.messageIdHex), controller.timelineIds())
+                // A fresh ciphertext the decrypted cache has never seen, so the next read must reach the locked key.
+                store.seal(ACCOUNT, groupId, setOf(hidden.messageIdHex))
+                store.locked.set(true)
+                assertNull(controller.appState.hiddenMessageIdsInGroupOrNull(ACCOUNT, groupId))
+
+                now.set(EXPIRED_MILLIS)
+                controller.publishTimelineFromIndexes()
+
+                assertEquals(listOf(visible.messageIdHex), controller.timelineIds())
             }
         }
 
@@ -139,69 +145,92 @@ class HiddenMessageStoreUnreadableTest {
     @Test
     fun emptyStoreOpensTimelineWithoutKeystore() =
         runBlocking {
-            keystoreLocked.set(true)
+            store.locked.set(true)
             withSeededController(listOf(visible, hidden)) { controller ->
                 assertEquals(listOf(visible.messageIdHex, hidden.messageIdHex), controller.timelineIds())
             }
         }
 
-    /**
-     * Seals a hide list holding [messageIdHex] through a non-caching store and copies it into the real store file,
-     * so the process-wide decrypted cache has never seen this ciphertext and the next read must open it.
-     */
-    private fun sealHideListOutsideReadCache(messageIdHex: String): String {
-        val scratch = context.getSharedPreferences("hidden-message-unreadable-seal", Context.MODE_PRIVATE)
-        val sealer =
-            KeystoreSecureStore(
-                context = null,
-                fileName = "hidden-message-unreadable-seal",
-                keyProvider = keyProvider,
-                backingPreferences = scratch,
-            )
-        val key = checkNotNull(MessageHidePreferences.preferenceKey(ACCOUNT, groupId))
-        assertTrue(sealer.replaceAllDurably(mapOf(key to checkNotNull(encodeJsonStringSet(setOf(messageIdHex))))))
-        val payload = checkNotNull(scratch.getString(PAYLOAD_KEY, null))
-        scratch.edit().clear().commit()
-        securePreferences.edit().putString(PAYLOAD_KEY, payload).commit()
-        return payload
-    }
-
     /** The published timeline's message ids in display order. */
     private fun ConversationController.timelineIds(): List<String> = timeline.map { it.record.messageIdHex }
 
+    /** Advances the clock until [count] more scheduled rereads have reached the key than had when it was called. */
+    private fun awaitRereads(count: Int) {
+        val target = store.backgroundKeyReads.get() + count
+        advanceUntil("$count scheduled rereads") { store.backgroundKeyReads.get() >= target }
+    }
+
+    /** Checks that a stopped retry makes no further reread across two capped delays. */
+    private fun assertRetryStopped() {
+        val reads = store.backgroundKeyReads.get()
+        repeat(STOPPED_CHECK_STEPS) { step() }
+        assertEquals("the retry stopped after its first round", reads, store.backgroundKeyReads.get())
+    }
+
     /**
-     * Steps through every delay of the first retry round and lets each reread land before the next, so the round has
-     * really run out. One long idle would race ahead of rereads still on the IO dispatcher.
+     * Advances the main looper in short steps until [condition] holds. A background reread lands in real time, so
+     * each step also gives it a moment, and the wait is bounded in real time.
      */
-    private fun exhaustFirstRetryBudget() {
-        for (delayMillis in HIDDEN_MESSAGE_STORE_RETRY_DELAYS_MILLIS) {
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(delayMillis))
-            repeat(REREAD_SETTLE_POLLS) {
-                Thread.sleep(POLL_MILLIS)
-                shadowOf(Looper.getMainLooper()).idle()
-            }
+    private fun advanceUntil(
+        what: String,
+        condition: () -> Boolean,
+    ) {
+        val deadline = System.currentTimeMillis() + WAIT_MILLIS
+        while (!condition()) {
+            check(System.currentTimeMillis() < deadline) { "timed out waiting for $what" }
+            step()
         }
     }
 
-    /** Advances the main looper by [advance], then lets the reread's background read land until [condition] holds. */
-    private fun idleMainLooperUntil(
-        advance: Duration,
-        condition: () -> Boolean,
+    /** Lets a background read land, then advances the main looper by one step and runs what became due. */
+    private fun step() {
+        Thread.sleep(POLL_MILLIS)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(STEP_MILLIS))
+    }
+
+    /** Runs a check against a loaded controller on [clockMillis] and closes its scripted subscription. */
+    private suspend fun withClockedController(
+        seed: List<TimelineMessageRecordFfi>,
+        clockMillis: () -> Long,
+        block: suspend (ConversationController) -> Unit,
     ) {
-        shadowOf(Looper.getMainLooper()).idleFor(advance)
-        val deadline = System.currentTimeMillis() + WAIT_MILLIS
-        while (!condition()) {
-            check(System.currentTimeMillis() < deadline) { "hidden-message store did not recover" }
-            Thread.sleep(POLL_MILLIS)
+        val page = TimelinePageFfi(seed, hasMoreBefore = false, hasMoreAfter = false)
+        val subscription = ScriptedConversationTimelineSubscription(snapshotPage = page)
+        val scripted =
+            ScriptedConversationLiveSubscriptions(
+                timelineScripts = listOf(subscription),
+                group = conversationTimelineTestGroup(),
+            )
+        val controller =
+            ConversationController(
+                appState = conversationTimelineTestAppState(scripted.subscriptions),
+                initialGroup = conversationTimelineTestGroup(),
+                initialMemberSnapshot = conversationTimelineMemberSnapshot(),
+                groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
+                startOnConstruction = true,
+                clockMillis = clockMillis,
+            )
+        try {
             shadowOf(Looper.getMainLooper()).idle()
+            controller.applyTimelinePage(page, replaceWindow = true, updatePagination = true)
+            block(controller)
+        } finally {
+            controller.onCleared()
+            awaitOpenedTimelineSubscriptionsClosed(scripted)
         }
     }
 
     private companion object {
         const val ACCOUNT = ConversationTimelineTestIds.ACCOUNT_REF
-        const val PAYLOAD_KEY = "payload"
-        const val WAIT_MILLIS = 5_000L
+        const val WAIT_MILLIS = 20_000L
         const val POLL_MILLIS = 5L
-        const val REREAD_SETTLE_POLLS = 20
+        const val STEP_MILLIS = 500L
+
+        /** Two capped retry delays, in steps. */
+        const val STOPPED_CHECK_STEPS = 120
+        const val RETENTION_SECONDS = 60uL
+        const val EXPIRES_AT_SECONDS = 2_000uL
+        const val LIVE_MILLIS = 1_000_000L
+        const val EXPIRED_MILLIS = 3_000_000L
     }
 }
