@@ -20,11 +20,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.AttachmentLocalAssetFfi
 import dev.ipf.marmotkit.AttachmentTransferSnapshotFfi
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
@@ -61,11 +58,12 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationGroupStateSubscriptionHandle
 import dev.ipf.whitenoise.android.state.ConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ConversationTimelineSubscriptionHandle
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
+import dev.ipf.whitenoise.android.state.GroupRecords
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.NotificationSuppression
 import dev.ipf.whitenoise.android.state.TimelinePageOutcome.Advanced
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -397,7 +395,6 @@ class ConversationVoiceDownloadProductionAndroidTest {
                     chatId = savedGroupId,
                     accountRef = savedAccountRef,
                     runtimeGeneration = 1,
-                    presentationKey = 1,
                     create = { rebuilt.controller },
                 )
             reconstructedControllerOwned = true
@@ -690,7 +687,7 @@ internal fun instrumentedConversationFixture(
     val appState =
         WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(InstrumentedDraftPersistence()),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = { DEVICE_ACCOUNT_ID },
             accounts =
                 listOf(
@@ -855,38 +852,16 @@ private fun instrumentedLocalSnapshot(
 
 /** Lightweight authoritative row that makes the saved group route resolvable from local state. */
 private fun instrumentedChatListRow(lastRecord: TimelineMessageRecordFfi): ChatListRowFfi =
-    ChatListRowFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
-        unreadMentionCount = 0uL,
-        unreadMention = false,
+    GroupRecords.chatListRow(
         groupIdHex = DEVICE_GROUP_ID,
-        archived = false,
-        pendingConfirmation = false,
         title = "Instrumented voice group",
         groupName = "Instrumented voice group",
-        avatarUrl = null,
-        avatar = null,
-        lastMessage = null,
-        unreadCount = 0uL,
-        hasUnread = false,
-        firstUnreadMessageIdHex = null,
         lastReadMessageIdHex = lastRecord.messageIdHex,
         lastReadTimelineAt = lastRecord.timelineAt,
         conversationCreatedAt = 1uL,
         activitySortAt = lastRecord.timelineAt,
         updatedAt = lastRecord.timelineAt,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        manuallyMarkedUnread = false,
         conversationKind = ChatConversationKindFfi.GROUP,
-        muted = false,
-        mutedUntilMs = null,
-        pinned = false,
-        pinnedPosition = null,
-        lifecycleState = GroupLifecycleStateFfi.STABLE,
-        disbanding = false,
-        disbandRequest = null,
     )
 
 /** Exact fixture-owned cache path; cleanup never touches another account's or message's file. */
@@ -1358,52 +1333,12 @@ private fun instrumentedVoiceReference(
 
 /** Stable single-member group used by production controller ownership tests. */
 private fun instrumentedGroup(): AppGroupRecordFfi =
-    AppGroupRecordFfi(
+    GroupRecords.groupRecord(
         groupIdHex = DEVICE_GROUP_ID,
-        protocolProfile = AppProtocolProfileFfi.LEGACY,
-        endpoint = "wss://relay.example",
+        nostrGroupIdHex = "04".repeat(32),
         profilePresent = true,
         name = "Instrumented voice group",
-        description = "",
         admins = listOf(DEVICE_ACCOUNT_ID),
-        relays = emptyList(),
-        nostrGroupIdHex = "04".repeat(32),
-        avatarUrl = null,
-        avatarDim = null,
-        avatarThumbhash = null,
-        imageHashHex = null,
-        encryptedMedia =
-            AppGroupEncryptedMediaComponentFfi(
-                componentId = 0x8008u,
-                component = "marmot.group.encrypted-media.v1",
-                required = true,
-                version = EncryptedMediaVersionFfi.V1,
-                mediaFormat = "encrypted-media-v1",
-                allowedLocatorKinds = listOf("blossom-v1"),
-                defaultBlobEndpoints =
-                    listOf(
-                        AppBlobEndpointFfi(
-                            locatorKind = "blossom-v1",
-                            baseUrl = "https://blossom.example",
-                        ),
-                    ),
-            ),
-        disappearingMessageSecs = 0uL,
-        archived = false,
-        pendingConfirmation = false,
-        unrecoverable = false,
-        selfMembership = SelfMembershipFfi.MEMBER,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        disbanding = false,
-        disbandRequest = null,
-        disbanded = false,
-        reinitialized = false,
-        successorGroupIdHex = null,
-        successorStatus = null,
-        welcomerAccountIdHex = null,
-        viaWelcomeMessageIdHex = null,
     )
 
 /** Loaded local member snapshot for the instrumented conversation. */
@@ -1440,16 +1375,6 @@ private fun instrumentedRoster(): GroupRosterFfi =
         memberCount = 1u,
         lifecycleState = GroupLifecycleStateFfi.STABLE,
     )
-
-/** In-memory drafts keep instrumented conversation setup off persistent user storage. */
-private class InstrumentedDraftPersistence : DraftPersistence {
-    override fun read(): Map<String, String> = emptyMap()
-
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
-}
 
 private const val DEVICE_MESSAGE_COUNT = 36
 private const val DEVICE_HISTORY_VOICE_INDEX = 18

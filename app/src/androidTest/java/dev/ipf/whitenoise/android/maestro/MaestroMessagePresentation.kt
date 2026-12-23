@@ -20,7 +20,7 @@ import dev.ipf.whitenoise.android.ui.conversation.GroupSystemSummaryMenu
 import dev.ipf.whitenoise.android.ui.conversation.composer.MentionPicker
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingStatusOverlay
 import dev.ipf.whitenoise.android.ui.conversation.messages.EditHistoryDialog
-import dev.ipf.whitenoise.android.ui.conversation.messages.MediaFooterOverlay
+import dev.ipf.whitenoise.android.ui.conversation.messages.MessageInlineFooter
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.MoreVert
 
@@ -54,9 +54,14 @@ internal fun MaestroMessagePresentation(fixture: MaestroPresentationFixture) {
                     },
             )
         else ->
-            Box(Modifier.size(240.dp, 160.dp)) {
-                MediaFooterOverlay(timeText = "12:34", showStatus = true, status = MessageStatus.Sent)
-            }
+            MessageInlineFooter(
+                timeText = "12:34",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                showStatus = true,
+                status = MessageStatus.Sent,
+                editedLabel = null,
+                onEditedClick = null,
+            )
     }
 }
 

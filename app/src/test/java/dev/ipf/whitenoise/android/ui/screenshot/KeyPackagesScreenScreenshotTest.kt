@@ -79,13 +79,32 @@ class KeyPackagesScreenScreenshotTest : ShotsComposeTest() {
         capture(emptyList(), "src/test/snapshots/key_packages_empty_rtl_large_font.png", look = ShotsLook.DarkLargeRtl)
     }
 
-    /** Records the whole page for one inventory, one load state and one device status. */
+    /** A running deletion names itself under the top bar and disables refreshing and publishing. */
+    @Test fun keyPackagesDeletingLight() =
+        capture(
+            packages = listOf(keyPackage("34".repeat(32), "ab".repeat(32), true)),
+            path = "src/test/snapshots/key_packages_deleting_light.png",
+            look = ShotsLook.Light,
+            deleting = true,
+        )
+
+    /** The deletion line wraps and mirrors on black with large right-to-left text. */
+    @Test fun keyPackagesDeletingAmoledLargeRtl() =
+        capture(
+            packages = listOf(keyPackage("34".repeat(32), "ab".repeat(32), true)),
+            path = "src/test/snapshots/key_packages_deleting_amoled_large_rtl.png",
+            look = ShotsLook.AmoledLargeRtl,
+            deleting = true,
+        )
+
+    /** Records the whole page for one inventory, one load, deletion or failure state and one device status. */
     private fun capture(
         packages: List<AccountKeyPackageFfi>,
         path: String,
         look: ShotsLook = ShotsLook.Dark,
         refreshFailed: Boolean = false,
         relayEvents: List<AccountKeyPackageRelayEventFfi> = emptyList(),
+        deleting: Boolean = false,
         loading: Boolean = false,
         deviceStatus: DeviceSecurityReadOutcome? = DeviceSecurityReadOutcome(statusWithoutSlots, failed = false),
     ) {
@@ -96,9 +115,10 @@ class KeyPackagesScreenScreenshotTest : ShotsComposeTest() {
                         hasActiveAccount = true,
                         loaded = !loading,
                         loading = loading,
-                        working = false,
+                        working = deleting,
                         packageCount = packages.count { it.relay },
                         refreshFailed = refreshFailed,
+                        deleting = deleting,
                     ),
                 packages = packages,
                 onBack = {},

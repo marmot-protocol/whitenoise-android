@@ -25,20 +25,34 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.CompromiseWarningItemFfi
 import dev.ipf.marmotkit.CompromiseWarningReasonFfi
+import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.SignInResponseFfi
 import dev.ipf.marmotkit.UnrecognizedSignInFfi
 import dev.ipf.marmotkit.UnrecognizedSignInStateFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AppText
+import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.LinkedDeviceAction
+import dev.ipf.whitenoise.android.state.LinkedDeviceActionFailure
 import dev.ipf.whitenoise.android.state.LinkedDeviceChatCounts
+import dev.ipf.whitenoise.android.state.LinkedDeviceManagementController
+import dev.ipf.whitenoise.android.state.LinkedDeviceRoster
 import dev.ipf.whitenoise.android.state.LinkedDeviceRow
 import dev.ipf.whitenoise.android.state.LinkedDeviceSettingsPatch
 import dev.ipf.whitenoise.android.state.SignInListState
+import dev.ipf.whitenoise.android.state.SignInReviewController
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.common.ExplanationHost
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -47,6 +61,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.lang.reflect.Proxy
+import java.time.Instant
 
 /** Managing devices and reviewing sign-ins sends exactly what the user chose and keeps distinct actions distinct. */
 @RunWith(RobolectricTestRunner::class)
@@ -150,6 +166,66 @@ class DeviceManagementContentTest {
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
         compose.onNodeWithText(context.getString(R.string.ok)).performClick()
         compose.onNodeWithText(context.getString(R.string.device_action_link_pending)).assertDoesNotExist()
+    }
+
+    /** A refused removal opens recoverable guidance without pointing to an approver that is being removed. */
+    @Test fun removalRefusalWithAnApproverBeingRemovedShowsOnlyTheFallback() {
+        val account = "personal"
+        val approver = fixtureDevice("laptop", label = "Laptop", removalPending = true)
+        val target =
+            fixtureDevice("tablet", label = "Tablet").copy(
+                linkedBySlotIdHex = approver.slotIdHex,
+                linkedAtSeconds = Instant.now().epochSecond,
+            )
+        val roster = LinkedDeviceRoster(thisDevice = null, others = listOf(target), removing = listOf(approver))
+        val unexpectedNative =
+            Proxy.newProxyInstance(
+                MarmotInterface::class.java.classLoader,
+                arrayOf(MarmotInterface::class.java),
+            ) { _, method, _ ->
+                error("Unexpected native method: ${method.name}")
+            } as MarmotInterface
+        val native =
+            object : MarmotInterface by unexpectedNative {
+                override suspend fun removeLinkedDevice(
+                    accountRef: String,
+                    slotIdHex: String,
+                ) {
+                    assertEquals(account, accountRef)
+                    assertEquals(target.slotIdHex, slotIdHex)
+                    throw MarmotKitException.Runtime("device group refused: device_link_pending")
+                }
+            }
+        val state =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore(UiOtherFixtures.NoDrafts),
+                accountIdHexResolver = { null },
+                accounts = emptyList(),
+                activeAccountRef = null,
+                initialMarmotRuntime = AppMarmotRuntime("test", native),
+                marmotIoDispatcher = Dispatchers.Unconfined,
+            )
+        val management =
+            DeviceManagement(
+                LinkedDeviceManagementController(account, RuntimeLinkedDeviceManagement(state)),
+                SignInReviewController(account, RuntimeSignInReview(state)),
+            )
+        compose.setUiOtherContent { DeviceManagementFailureEffect(state, management, roster) }
+        compose.runOnIdle { runBlocking { management.devices.remove(target.slotIdHex) } }
+
+        compose.onNodeWithText(context.getString(R.string.device_action_link_pending)).assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(
+                LinkedDeviceActionFailure.LinkPending(LinkedDeviceAction.Remove, target.slotIdHex),
+                management.devices.failure,
+            )
+            assertNull(state.toast)
+        }
+        compose.onNodeWithText(context.getString(R.string.device_link_pending_approver_unknown)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.ok)).performClick()
+        compose.onNodeWithText(context.getString(R.string.device_action_link_pending)).assertDoesNotExist()
+        compose.runOnIdle { assertNull(management.devices.failure) }
     }
 
     /** This device cannot be removed from its own page; signing out is how it leaves. */

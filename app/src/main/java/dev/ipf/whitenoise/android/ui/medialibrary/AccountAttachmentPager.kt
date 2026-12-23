@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.AccountAttachmentCursor
 import dev.ipf.marmotkit.AccountAttachmentEntryFfi
 import dev.ipf.marmotkit.AccountAttachmentPageReadFfi
 import dev.ipf.marmotkit.AccountAttachmentVersion
+import dev.ipf.marmotkit.AttachmentHistoryChangeFfi
 
 /** Native page reads a visible batch may consume before it returns its last continuation. */
 internal const val ACCOUNT_ATTACHMENT_BATCH_PAGES = 4
@@ -107,8 +108,9 @@ internal class AccountAttachmentPager(
         private set
 
     override val keepBaselineOnAdditions = false
-    override val holdDuringChange = true
     override val admitsEntry = admits
+    override val heldRowChanges =
+        setOf(AttachmentHistoryChangeFfi.ADDITIONS, AttachmentHistoryChangeFfi.RESTART_REQUIRED)
 
     /** Reads up to the batch's page budget, stopping early once enough rows were admitted. */
     override suspend fun readStep() {

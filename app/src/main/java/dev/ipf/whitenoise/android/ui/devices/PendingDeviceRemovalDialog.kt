@@ -28,7 +28,7 @@ internal fun pendingDeviceRemovalAdvice(
 ): List<AppText> {
     val device = slotIdHex?.let { roster?.device(it) }
     val approver = device?.linkedBySlotIdHex?.let { roster?.device(it) }
-    if (device == null || approver == null) {
+    if (device == null || approver == null || approver.removalPending) {
         return listOf(AppText.Resource(R.string.device_link_pending_approver_unknown))
     }
     val approvalAdvice =

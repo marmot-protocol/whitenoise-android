@@ -539,7 +539,8 @@ internal class AppReadAloud(
         var adoptedHandle: TtsEngineHandle? = null
         var replacementPublished = false
         try {
-            val (replacement, choiceRequired) = resolveReplacement(candidateHandles)
+            val (replacement, choiceRequired) =
+                ttsEngineResolver.findEngine(ttsEnginePreferences.selectedEngine(), candidateHandles)
             val previousRouteIsCurrent =
                 previousHandle != null && withContext(Dispatchers.IO) { previousHandle.providerRouteIsCurrent() }
             val recheckFailed = languageRecheckFailed(replacement, choiceRequired)
@@ -559,28 +560,6 @@ internal class AppReadAloud(
                 runCatching { previousHandle?.release() }
             }
         }
-    }
-
-    private suspend fun resolveReplacement(handles: MutableList<TtsEngineHandle>): Pair<TtsResolutionResult, Boolean> {
-        val bootstrap = resolveTtsOnDispatcher { ttsEngineResolver.resolve(enginePackage = null) }
-        bootstrap.handle?.let(handles::add)
-        val preferredPackage =
-            ttsEngineResolver.preferredEnginePackage(
-                engines = bootstrap.engines,
-                defaultPackage = bootstrap.defaultEnginePackage,
-                selectedOverride = ttsEnginePreferences.selectedEngine(),
-            )
-        val replacement =
-            when {
-                preferredPackage == null -> bootstrap.copy(handle = null)
-                preferredPackage == bootstrap.handle?.enginePackage -> bootstrap
-                else -> {
-                    val selected = resolveTtsOnDispatcher { ttsEngineResolver.resolve(preferredPackage) }
-                    selected.handle?.let(handles::add)
-                    if (selected.handle?.enginePackage == preferredPackage) selected else bootstrap.copy(handle = null)
-                }
-            }
-        return replacement to (preferredPackage == null && bootstrap.hasUsableEngine)
     }
 
     /** Keeps a healthy same-package handle and its speech when its voice availability matches. */

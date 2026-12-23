@@ -1061,7 +1061,6 @@ internal fun ChatsScreen(
             appState.activeAccountRef,
             controller.items,
             controller.archivedItems,
-            controller.memberSnapshotsRevision,
         ) {
             accountFolders
                 .mapNotNullTo(mutableSetOf()) { folder ->

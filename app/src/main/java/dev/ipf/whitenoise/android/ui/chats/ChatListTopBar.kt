@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -199,7 +200,7 @@ internal fun ChatListTopBar(
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth().searchCollapseHost(searchCollapse)) {
             val topBarWidthDp = maxWidth
-            TopAppBar(
+            CenterAlignedTopAppBar(
                 title = {
                     CompositionLocalProvider(LocalSearchCollapse provides searchCollapse) {
                         when {
@@ -236,7 +237,7 @@ internal fun ChatListTopBar(
                             else ->
                                 ChatListInlineConnectivityIndicator(
                                     state = connectivityState,
-                                    modifier = Modifier.padding(start = 12.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp),
                                 )
                         }
                     }
