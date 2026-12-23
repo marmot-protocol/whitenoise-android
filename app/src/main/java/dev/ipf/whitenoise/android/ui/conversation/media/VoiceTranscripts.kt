@@ -20,11 +20,15 @@ import dev.ipf.whitenoise.android.state.isRetired
 import dev.ipf.whitenoise.android.ui.rememberOfflineSpeechReady
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Received voice-message transcripts for this process. Results are derived on this device, never enter the
- * message store. The foreground cache spares a recording from being transcribed again after it scrolls away.
+ * message store. The foreground cache retains completed transcripts and automatic failures while rows scroll.
  * Entries are scoped by account and chat and evicted oldest first past [capacity].
  */
 @Stable
@@ -48,6 +52,40 @@ internal class ReceivedVoiceTranscripts(
 
     /** One recognition at a time: OSTT runs a single model, and automatic mode may queue a whole screen of clips. */
     val gate = Mutex()
+    private val manualRequests = MutableStateFlow(0)
+
+    /** Registers manual priority before an audio copy is prepared and releases it even on cancellation. */
+    suspend fun <T> prioritizeRecognition(
+        manual: Boolean,
+        block: suspend () -> T,
+    ): T {
+        if (!manual) return block()
+        manualRequests.update { it + 1 }
+        try {
+            return block()
+        } finally {
+            manualRequests.update { it - 1 }
+        }
+    }
+
+    /** Lets queued automatic requests yield the recognizer while a manual request is waiting. */
+    suspend fun <T> withRecognition(
+        manual: Boolean,
+        block: suspend () -> T,
+    ): T {
+        if (manual) return gate.withLock { block() }
+        do {
+            manualRequests.first { it == 0 }
+            gate.lock()
+            if (manualRequests.value == 0) break
+            gate.unlock()
+        } while (true)
+        try {
+            return block()
+        } finally {
+            gate.unlock()
+        }
+    }
 
     fun result(key: String): AudioTranscriptUi? = synchronized(recognitionLock) { results[key] }
 
@@ -408,6 +446,15 @@ internal class VoiceTranscriptionScope(
     private fun attachmentKey(key: String) = "${keyPrefix}a|$key"
 }
 
+/** An automatic failure stays quiet until an explicit request or a retry from this row. */
+internal fun AudioTranscriptUi?.isAutomaticFailure(
+    explicit: Boolean,
+    pending: AudioTranscriptUi?,
+): Boolean {
+    if (explicit || this?.phase == AudioTranscriptPhase.COMPLETE) return false
+    return (pending ?: this)?.phase == AudioTranscriptPhase.FAILED
+}
+
 /** Captures the body fence, tracks the active recognition job atomically, and publishes only if still current. */
 @Suppress("SuspendFunSwallowedCancellation") // Clears WORKING state before immediately rethrowing cancellation.
 internal suspend fun runRecognizedTranscriptEffect(
@@ -415,6 +462,7 @@ internal suspend fun runRecognizedTranscriptEffect(
     attachmentKey: String,
     scope: VoiceTranscriptionScope,
     onPending: (AudioTranscriptUi?) -> Unit,
+    rememberFailure: Boolean = false,
     load: suspend () -> AudioTranscriptUi?,
 ): AudioTranscriptUi? {
     val bodyToken = scope.captureBodyToken() ?: return null
@@ -434,12 +482,12 @@ internal suspend fun runRecognizedTranscriptEffect(
         }
     var pending: AudioTranscriptUi? = null
     scope.publishBody(bodyToken) {
-        if (result?.phase == AudioTranscriptPhase.COMPLETE) {
+        val complete = result?.phase == AudioTranscriptPhase.COMPLETE
+        val automaticFailure = rememberFailure && result?.phase == AudioTranscriptPhase.FAILED
+        if (result != null && (complete || automaticFailure)) {
             scope.storeResult(attachmentKey, result)
-            pending = null
-        } else {
-            pending = result
         }
+        pending = result.takeUnless { complete }
     }
     return pending
 }
