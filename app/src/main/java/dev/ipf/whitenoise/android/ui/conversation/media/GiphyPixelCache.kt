@@ -2,6 +2,29 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 
 import dev.ipf.whitenoise.android.media.ByteSizeLruCache
 import dev.ipf.whitenoise.android.media.PresentationMemoryTrim
+import dev.ipf.whitenoise.android.state.ConversationController
+
+/** Room for the stills of about thirty GIF messages, so one that scrolls back needs no new decoder process (#5953). */
+private const val GIPHY_STILL_CACHE_MAX_BYTES = 16L * 1024 * 1024
+
+/** Decoded stills by address, each with whether its GIF is animated. */
+internal val giphyStills =
+    GiphyPixelCache<DecodedAttachmentPresentation.Static>(GIPHY_STILL_CACHE_MAX_BYTES) { it.bitmap.allocationByteCount }
+
+/** Lets go of every decoded picture from GIF search when another account takes over. */
+internal fun clearGiphyPictures() {
+    giphyStills.clear()
+    GiphyPreviewLoader.sharedPreviews.clear()
+}
+
+/** The still a returning row shows at once. Without its bytes it could not play, so the row then loads as usual. */
+internal fun recentGiphyStill(
+    controller: ConversationController,
+    url: String?,
+): DecodedAttachmentPresentation.Static? =
+    url
+        ?.takeIf { controller.ownsRetainedForegroundPresentation && giphyByteCache.get(it) != null }
+        ?.let(giphyStills::get)
 
 /**
  * Keeps recently decoded GIPHY pictures by address, within [maxBytes], so a returning tile or message needs no new

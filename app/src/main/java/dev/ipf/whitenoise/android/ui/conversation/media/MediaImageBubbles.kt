@@ -567,17 +567,9 @@ internal fun rememberImageLoadState(
     val requestedMaxEdgePx = decodeRequest.maxEdgePx
     var presentationMaxEdgePx by remember(*keys) { mutableIntStateOf(cachedThumbnail?.maxEdgePx ?: 0) }
     // Reuse verified memory pixels on the first frame, including recreation and account-override controllers.
-    // Animated and ambiguous sources retain their animation-aware decoder path.
+    // Ambiguous sources retain their animation-aware decoder path until a decode has said whether they move.
     var presentation by remember(*keys) {
-        val cached =
-            if (MediaPipeline.canSeedStaticThumbnailFromMediaType(reference.mediaType)) {
-                cachedThumbnail?.bitmap
-            } else {
-                null
-            }
-        mutableStateOf<DecodedAttachmentPresentation?>(
-            cached?.let { DecodedAttachmentPresentation.Static(it) },
-        )
+        mutableStateOf<DecodedAttachmentPresentation?>(cachedThumbnail?.knownStill(reference.mediaType))
     }
     val animationSource =
         rememberInlineAnimationSource(
@@ -682,8 +674,9 @@ internal fun rememberImageLoadState(
             return@AdoptWarmedThumbnailEffect
         }
         // L1 does not record where pixels came from, so the L2 write effect re-checks the store before writing.
+        val still = warmed.knownStill(reference.mediaType) ?: return@AdoptWarmedThumbnailEffect
         presentationPersisted = false
-        presentation = DecodedAttachmentPresentation.Static(warmed.bitmap)
+        presentation = still
         presentationMaxEdgePx = warmed.maxEdgePx
         decodeRequest.onDecodedSize(warmed.bitmap.width, warmed.bitmap.height)
     }
@@ -714,14 +707,18 @@ internal fun rememberImageLoadState(
             return false
         }
         val seedStatic = MediaPipeline.canSeedStaticThumbnailFromMediaType(reference.mediaType)
-        if (presentation != null && presentationMaxEdgePx >= requestedMaxEdgePx) return@LaunchedEffect
+        // An animated still without its file can't start playing, so that file is loaded and decoded again.
+        var playable = controller.holdsFileToPlay(presentation, messageIdHex, attachmentIndex, retainedPlaintextOnEntry)
+        if (playable && presentation != null && presentationMaxEdgePx >= requestedMaxEdgePx) return@LaunchedEffect
         val cached = controller.thumbnailEntryFor(messageIdHex, attachmentIndex)
-        if (cached != null && seedStatic) {
+        val cachedStill = cached?.knownStill(reference.mediaType)
+        if (cachedStill != null) {
             presentationPersisted = false
-            presentation = DecodedAttachmentPresentation.Static(cached.bitmap)
+            presentation = cachedStill
             presentationMaxEdgePx = cached.maxEdgePx
             decodeRequest.onDecodedSize(cached.bitmap.width, cached.bitmap.height)
-            if (cached.maxEdgePx >= requestedMaxEdgePx) {
+            playable = controller.holdsFileToPlay(cachedStill, messageIdHex, attachmentIndex, retainedPlaintextOnEntry)
+            if (playable && cached.maxEdgePx >= requestedMaxEdgePx) {
                 return@LaunchedEffect
             }
         }
@@ -730,7 +727,7 @@ internal fun rememberImageLoadState(
             if (seedStatic) awaitInFlightDisplayThumbnailWarm(controller, messageIdHex, attachmentIndex) else null
         if (coalesced != null && loadCurrent()) {
             presentationPersisted = false
-            presentation = DecodedAttachmentPresentation.Static(coalesced.bitmap)
+            presentation = coalesced.knownStill(reference.mediaType)
             presentationMaxEdgePx = coalesced.maxEdgePx
             decodeRequest.onDecodedSize(coalesced.bitmap.width, coalesced.bitmap.height)
             if (coalesced.maxEdgePx >= requestedMaxEdgePx) return@LaunchedEffect
@@ -778,7 +775,7 @@ internal fun rememberImageLoadState(
                     return@LaunchedEffect
                 }
             if (!loadCurrent()) return@LaunchedEffect
-            if (presentation != null && presentationMaxEdgePx >= requestedMaxEdgePx) return@LaunchedEffect
+            if (playable && presentation != null && presentationMaxEdgePx >= requestedMaxEdgePx) return@LaunchedEffect
             val decodeResult =
                 measureImagePreviewDecode(appState) {
                     decodeBubbleAttachmentImage(

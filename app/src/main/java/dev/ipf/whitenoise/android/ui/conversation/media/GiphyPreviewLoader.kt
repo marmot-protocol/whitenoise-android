@@ -62,6 +62,7 @@ internal fun clearRemoteGiphyPickerCaches() {
     dev.ipf.whitenoise.android.media.RemoteGiphyAutoLoadSession
         .clear()
     GiphyPreviewLoader.clearSharedCache()
+    giphyStills.clear()
 }
 
 /**
