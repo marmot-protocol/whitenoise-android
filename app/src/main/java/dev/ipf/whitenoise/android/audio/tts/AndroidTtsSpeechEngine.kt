@@ -294,8 +294,7 @@ internal class AndroidTtsSpeechEngine(
                 onStart,
                 { id ->
                     id?.let(confirmedUtteranceRates::remove)
-                    playback.finished(id)
-                    onDone(id)
+                    playback.finished(id) { onDone(id) }
                 },
                 { id, error ->
                     id?.let(confirmedUtteranceRates::remove)
@@ -457,9 +456,10 @@ internal class AndroidTtsSpeechEngine(
     ): VoiceCheckResult {
         if (playbackCheck?.covers(submission, checkedVoice) == true) return VoiceCheckResult(true)
         val check = voiceAllowed(voice, voiceKey, current)
-        if (check.allowed == true && check.readPlaybackConnection) {
+        val waiting = check.lastWaitingSubmission
+        if (check.allowed == true && waiting != null) {
             val lookAhead = submission + TtsPlaybackQueue.TTS_ENQUEUE_LOOKAHEAD_CHUNKS - 1
-            playbackCheck = PlaybackVoiceCheck(current, checkedVoice, minOf(submissions.get(), lookAhead))
+            playbackCheck = PlaybackVoiceCheck(current, checkedVoice, minOf(waiting, lookAhead))
         }
         return check
     }
@@ -479,10 +479,11 @@ internal class AndroidTtsSpeechEngine(
                     checks =
                         OfflineVoiceChecks(
                             current = current,
-                            awaitPlaybackSilent = { playback.awaitSilent(current) },
+                            awaitPlaybackSilent = { playback.awaitSilent(current, afterReports = true) },
                             playbackVoice = { connectionHealth.voiceRead.measure(::currentFrameworkVoice) },
                             playbackVoices = { connectionHealth.voiceRead.measure(::currentFrameworkVoices) },
                             readCatalogue = { connectionHealth.voiceRead.measure { voiceCatalogue?.read() } },
+                            lastSubmission = submissions::get,
                         ),
                 )
             else -> VoiceCheckResult(true)
@@ -528,8 +529,9 @@ internal class AndroidTtsSpeechEngine(
      * Marks the adapter quarantined and invalidates queued submissions without blocking on [handOffs] or binder IPC.
      */
     internal fun quarantineNow() {
-        markQuarantined()
+        // The queue goes first, so a check that the quarantine wakes finds it stopped instead of waiting on.
         handOffs.quarantine()
+        markQuarantined()
     }
 
     override fun onPlaybackStalled() {

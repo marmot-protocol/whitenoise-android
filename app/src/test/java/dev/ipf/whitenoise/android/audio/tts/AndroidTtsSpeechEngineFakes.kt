@@ -70,6 +70,10 @@ internal class CountingVoiceTextToSpeech(
     @Volatile
     var listedVoices: Set<Voice>? = null
 
+    /** Runs once, after the next voice list is taken, to act right after a check has read the voice. */
+    @Volatile
+    var afterNextListRead: (() -> Unit)? = null
+
     @Volatile
     var rateWrites = 0
         private set
@@ -132,13 +136,18 @@ internal class CountingVoiceTextToSpeech(
         return synchronized(instanceLock) { languageStatus }
     }
 
-    /** Offers [listedVoices] or the active voice, holding the instance like Android, optionally on [voicesGate]. */
+    /**
+     * Offers [listedVoices] or the active voice, holding the instance like Android, optionally on [voicesGate], then
+     * runs [afterNextListRead] once.
+     */
     override fun getVoices(): MutableSet<Voice> =
         synchronized(instanceLock) {
             listReads++
             voicesStarted.countDown()
             if (voicesGate?.opensWithinHangGuard() == false) voicesGateTimedOut = true
-            listedVoices?.toMutableSet() ?: mutableSetOf(activeVoice)
+            val listed = listedVoices?.toMutableSet() ?: mutableSetOf(activeVoice)
+            afterNextListRead?.also { afterNextListRead = null }?.invoke()
+            listed
         }
 
     /** Accepts the active voice. */

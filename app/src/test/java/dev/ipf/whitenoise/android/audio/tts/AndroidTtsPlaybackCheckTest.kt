@@ -387,6 +387,94 @@ class AndroidTtsPlaybackCheckTest {
             assertEquals(listReads + 2, tts.listReads)
         }
 
+    /** A sentence submitted after a check read the voice list was not waiting for it, so it gets its own check. */
+    @Test
+    fun sentenceSubmittedAfterTheVoiceReadGetsItsOwnCheck() =
+        onHeldHandOffs { tts, engine, held ->
+            tts.finishAtOnce = true
+            engine.speak("First.", "u0")
+            tts.afterNextListRead = {
+                tts.listedVoices = emptySet()
+                engine.speak("Second.", "u1")
+            }
+
+            held.run()
+            held.run()
+
+            assertEquals("the withdrawn voice gets no second sentence", listOf("u0"), tts.spokenIds)
+        }
+
+    /** A sentence submitted while a check waits for silence is waiting when the voice is read, so it is covered. */
+    @Test
+    fun sentenceSubmittedDuringTheSilenceWaitIsCovered() {
+        val tts = CountingVoiceTextToSpeech(voice("Offline", Locale.US, 300), expectedSpeaks = 1)
+        tts.finishAtOnce = false
+        onHandOffThread { thread ->
+            val handOffThread = thread.submit<Thread> { Thread.currentThread() }.get(5, TimeUnit.SECONDS)
+            val engine = offlineEngine(tts, thread)
+            engine.recordRefusals()
+            assertEquals(TextToSpeech.LANG_AVAILABLE, engine.setLanguage(Locale.US))
+            val listReads = tts.listReads
+            engine.speak("First.", "u0")
+            tts.allSpoken.awaitSignal()
+            engine.speak("Second.", "u1")
+            awaitParkedIn(handOffThread, "awaitSilent")
+
+            engine.speak("Third.", "u2")
+            requireNotNull(tts.listener).onDone("u0")
+            thread.submit {}.get(5, TimeUnit.SECONDS)
+
+            assertEquals("the third goes with the second", listOf("u0", "u1", "u2"), tts.spokenIds)
+            assertEquals(listReads + 2, tts.listReads)
+        }
+    }
+
+    /** The queue submits its next sentence while it is told one ended, so the waiting check covers that one too. */
+    @Test
+    fun sentenceSubmittedFromTheEndingReportIsCovered() {
+        val tts = CountingVoiceTextToSpeech(voice("Offline", Locale.US, 300), expectedSpeaks = 1)
+        tts.finishAtOnce = false
+        onHandOffThread { thread ->
+            val handOffThread = thread.submit<Thread> { Thread.currentThread() }.get(5, TimeUnit.SECONDS)
+            val engine = offlineEngine(tts, thread)
+            val queueNext: (String?) -> Unit = {
+                // A check that did not wait for this report would read the voice list meanwhile.
+                tts.voicesStarted.await(SETTLE_MS, TimeUnit.MILLISECONDS)
+                engine.speak("Third.", "u2")
+            }
+            engine.setCallbacks({}, queueNext, { _, _ -> }, { _, _, _, _ -> }, { _, _ -> })
+            assertEquals(TextToSpeech.LANG_AVAILABLE, engine.setLanguage(Locale.US))
+            val listReads = tts.listReads
+            engine.speak("First.", "u0")
+            tts.allSpoken.awaitSignal()
+            engine.speak("Second.", "u1")
+            awaitParkedIn(handOffThread, "awaitSilent")
+            tts.voicesStarted = CountDownLatch(1)
+
+            requireNotNull(tts.listener).onDone("u0")
+            thread.submit {}.get(5, TimeUnit.SECONDS)
+
+            assertEquals(listOf("u0", "u1", "u2"), tts.spokenIds)
+            assertEquals(listReads + 2, tts.listReads)
+        }
+    }
+
+    /** A sentence handed over from inside the report of an ended one does not wait for the report it is part of. */
+    @Test
+    fun sentenceHandedOverInsideTheReportDoesNotWaitForIt() {
+        val tts = CountingVoiceTextToSpeech(voice("Offline", Locale.US, 300))
+        tts.finishAtOnce = false
+        val engine = offlineEngine(tts)
+        engine.setCallbacks({}, { engine.speak("Second.", "u1") }, { _, _ -> }, { _, _, _, _ -> }, { _, _ -> })
+        engine.speak("First.", "u0")
+
+        onHandOffThread { callbacks ->
+            callbacks.submit { requireNotNull(tts.listener).onDone("u0") }.get(5, TimeUnit.SECONDS)
+        }
+
+        assertEquals(listOf("u0", "u1"), tts.spokenIds)
+    }
+
     /** A stop between two hand-overs of one check sends nothing more, and the next sentence is checked afresh. */
     @Test
     fun stopBetweenCoveredHandOversSendsNothingMore() =
