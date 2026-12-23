@@ -93,16 +93,22 @@ class InviteKeyCheckTest : ShotsComposeTest() {
                 )
             }
         }
+        composeRule.onNodeWithText("Checking keys…").assertIsDisplayed()
         composeRule.onNodeWithText("Accept").assertIsNotEnabled()
         composeRule.runOnIdle { check.value = InviteKeyCheck.FAILED }
+        composeRule.onNodeWithText("Checking keys…").assertDoesNotExist()
+        composeRule.onNodeWithText("Couldn’t check keys").assertIsDisplayed()
         composeRule.onNodeWithText("Accept").assertIsNotEnabled()
         composeRule.onNodeWithText("Retry checking keys").performClick()
+        composeRule.onNodeWithText("Couldn’t check keys").assertDoesNotExist()
         composeRule.onNodeWithText("Review the key change before joining.").assertIsDisplayed()
         composeRule.onNodeWithText("Accept").assertIsNotEnabled()
         composeRule.onNodeWithTag("invite").captureRoboImage("src/test/snapshots/invite_key_blocked.png")
         composeRule.onNodeWithText("Decline").assertIsEnabled().performClick()
         composeRule.runOnIdle { check.value = InviteKeyCheck.CLEAR }
         composeRule.onNodeWithText("Review the key change before joining.").assertDoesNotExist()
+        composeRule.onNodeWithText("Checking keys…").assertDoesNotExist()
+        composeRule.onNodeWithText("Couldn’t check keys").assertDoesNotExist()
         assertEquals(1, declined)
         assertEquals(0, accepted)
         composeRule.onNodeWithText("Accept").assertIsEnabled().performClick()

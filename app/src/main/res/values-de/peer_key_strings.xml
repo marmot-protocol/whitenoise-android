@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="peer_key_invite_blocked">Prüfe die Schlüsseländerung vor dem Beitritt.</string>
+    <string name="peer_key_checking">Schlüssel werden geprüft…</string>
+    <string name="peer_key_check_failed">Schlüssel konnten nicht geprüft werden</string>
     <string name="peer_key_retry">Schlüssel erneut prüfen</string>
     <string name="peer_key_missing">Der quantensichere Schlüssel eines Kontakts fehlt</string>
     <string name="peer_key_changed">Der quantensichere Schlüssel eines Kontakts hat sich geändert</string>
