@@ -19,6 +19,7 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.CreateGroupOptionsFfi
 import dev.ipf.marmotkit.DetailedGroupCreationResultFfi
 import dev.ipf.marmotkit.DirectConversationOptionsFfi
+import dev.ipf.marmotkit.ExistingDirectConversationFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MissingKeyPackageReasonFfi
@@ -274,7 +275,8 @@ class LeaveWhileCreatingTest {
         WhiteNoiseAppState(
             context = context,
             draftStore = DraftStore(UiOtherFixtures.NoDrafts),
-            accountIdHexResolver = { ref -> TestNip19.npubToHex(ref) },
+            // Like MDK, accepts a key that is already hex.
+            accountIdHexResolver = { ref -> TestNip19.npubToHex(ref) ?: ref.takeIf { it == NPUB_HEX } },
             accounts = listOf(account("first", "a"), account("second", "c")),
             activeAccountRef = "first",
             profileReader = { null },
@@ -298,6 +300,12 @@ class LeaveWhileCreatingTest {
         @Volatile private var result = CompletableDeferred<String>()
         val engine: MarmotInterface =
             object : MarmotInterface by unavailable() {
+                /** Says that no direct chat exists yet, the only answer that allows creating one. */
+                override suspend fun existingDirectConversation(
+                    accountRef: String,
+                    peerAccountId: String,
+                ): ExistingDirectConversationFfi? = null
+
                 /** Counts the creation, then fails with the held result. */
                 override suspend fun createGroupWithOptionsDetailed(
                     accountRef: String,
