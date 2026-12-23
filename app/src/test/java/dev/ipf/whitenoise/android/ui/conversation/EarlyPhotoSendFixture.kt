@@ -4,16 +4,26 @@ import android.net.Uri
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.MessageDraftAttachmentFfi
+import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
+import dev.ipf.whitenoise.android.media.editor.EditorAttachmentSession
+import dev.ipf.whitenoise.android.media.editor.EditorSessionPhase
 import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
+import dev.ipf.whitenoise.android.media.editor.EditorSourceStageResult
+import dev.ipf.whitenoise.android.media.editor.EditorSourceStore
+import dev.ipf.whitenoise.android.media.editor.InMemoryEditorPayloads
 import dev.ipf.whitenoise.android.media.editor.InMemoryMessageDraftGateway
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
 import dev.ipf.whitenoise.android.media.editor.NoOpEditorStringStore
+import dev.ipf.whitenoise.android.media.editor.PhotoEditRecipe
 import dev.ipf.whitenoise.android.share.PrivateShareFiles
+import dev.ipf.whitenoise.android.state.AttachmentCollectionJournal
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.ACCOUNT_ID
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.ACCOUNT_REF
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.StagedAttachmentSendClaim
@@ -28,6 +38,8 @@ import dev.ipf.whitenoise.android.state.notificationChatListRow
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
@@ -51,6 +63,9 @@ internal class EarlyPhotoFixture(
     val picker: PickedPhotoProvider,
     val draft: InMemoryMessageDraftGateway,
     val events: MutableList<String>,
+    /** Uploads wait while a test holds this. */
+    val uploads: Mutex,
+    private val sessions: EditorSessionStore,
 ) {
     val account = requireNotNull(controller.boundAccountRef)
     val group = controller.group.groupIdHex
@@ -69,6 +84,39 @@ internal class EarlyPhotoFixture(
                 .filter { "collection-" in it }
                 .toList()
         }
+
+    /** The attachments the composer's native draft holds. */
+    val draftRows: List<MessageDraftAttachmentFfi>
+        get() = draft.current?.mediaAttachments.orEmpty()
+
+    /** Gives every draft row the encrypted original its photo editor keeps, and returns the store with their ids. */
+    fun keepEditorSources(): Pair<EditorSourceStore, List<String>> {
+        val sources = EditorSourceStore(InMemoryEditorPayloads(), NoOpEditorStringStore)
+        WhiteNoiseAppState::class.java
+            .getDeclaredField("editorSourceStore")
+            .apply { isAccessible = true }
+            .set(state, sources)
+        val leases =
+            draftRows.map { row ->
+                val lease = (sources.stageBytes(row.id.toByteArray()) as EditorSourceStageResult.Success).lease.id
+                val quality = MediaQuality.Standard.name
+                val pending = EditorSessionPhase.Pending
+                val session =
+                    EditorAttachmentSession(account, group, row.id, "", lease, quality, PhotoEditRecipe(), pending, 0L)
+                check(sessions.savePending(session))
+                lease
+            }
+        return sources to leases
+    }
+
+    /** Writes the record an early send of [slots] leaves on disk when the process ends before it is prepared. */
+    suspend fun journalEarlySend(slots: List<PendingMediaSlot>) {
+        val context = state.appContext
+        val request = CollectionSendRequest(slots, emptyList(), null, unpreparedPhotoIds = slots.map { it.id }.toSet())
+        val plan = planCollectionOperation(context, account, group, request, System.currentTimeMillis())
+        val held = holdEarlyPhotos(context, plan, request, captureSharedPlaintextWrite(account))
+        check(AttachmentCollectionJournal(context.noBackupFilesDir).write(held))
+    }
 
     /** Stages a photo whose width tells it apart in the upload. */
     fun photo(index: Int) = PendingMediaSlot("slot-$index", picker.add("$index", width = PICKED_WIDTH + index))
@@ -126,6 +174,7 @@ internal fun earlyPhotoConversation(block: suspend TestScope.(EarlyPhotoFixture)
         val picker =
             Robolectric.buildContentProvider(PickedPhotoProvider::class.java).create(PickedPhotoProvider.AUTHORITY)
         val draft = InMemoryMessageDraftGateway()
+        val sessions = EditorSessionStore(NoOpEditorStringStore)
         val state =
             WhiteNoiseAppState(
                 context = ApplicationProvider.getApplicationContext(),
@@ -133,20 +182,23 @@ internal fun earlyPhotoConversation(block: suspend TestScope.(EarlyPhotoFixture)
                 accountIdHexResolver = { ACCOUNT_ID },
                 accounts = listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = ACCOUNT_ID)),
                 activeAccountRef = ACCOUNT_REF,
-                messageDraftRepository = MessageDraftRepository(draft, EditorSessionStore(NoOpEditorStringStore)),
+                messageDraftRepository = MessageDraftRepository(draft, sessions),
             )
         val events = Collections.synchronizedList(mutableListOf<String>())
+        val uploads = Mutex()
         val controller =
             collectionLifecycleController(
                 state,
-                upload = { request -> events += "upload " + request.attachments.joinToString { "${it.dim}" } },
+                upload = { request ->
+                    uploads.withLock { events += "upload " + request.attachments.joinToString { "${it.dim}" } }
+                },
                 publish = { caption -> events += "publish $caption" },
             )
         try {
             controller.retryMembers()
             val context = state.appContext
             val sender = ConversationMediaSender(state, controller, context, fileBackedLimits = { null }) {}
-            block(EarlyPhotoFixture(state, controller, sender, picker.get(), draft, events))
+            block(EarlyPhotoFixture(state, controller, sender, picker.get(), draft, events, uploads, sessions))
         } finally {
             PickedPhotoProvider.reset()
             finishMediaFixture(controller, state)

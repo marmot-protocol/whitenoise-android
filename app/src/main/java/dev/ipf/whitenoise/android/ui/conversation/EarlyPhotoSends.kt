@@ -7,6 +7,8 @@ import androidx.core.content.FileProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.SharedPlaintextWrite
+import dev.ipf.whitenoise.android.media.editor.InlineBodies
+import dev.ipf.whitenoise.android.media.editor.stagedPhotoAttachmentId
 import dev.ipf.whitenoise.android.media.sharedPlaintextSuffix
 import dev.ipf.whitenoise.android.media.withSharedPlaintextWrite
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
@@ -151,6 +153,33 @@ internal suspend fun WhiteNoiseAppState.settleUnreadPicks(
     return unread.isEmpty() || !operation.sentEarly
 }
 
+/**
+ * The composer pick [item] came from, when a send that took photos early owns it without a draft row. A pick restored
+ * from the draft has its row's own id, and hiding that row would keep the composer from removing it.
+ */
+internal fun AttachmentCollectionOperation.earlyPickId(item: CollectionItem): String? =
+    item.id.takeIf { sentEarly && it != stagedPhotoAttachmentId(accountRef, groupIdHex, it) }
+
+/**
+ * Removes the draft rows a composer stored for photos an early send already owns. The process can end, or the chat be
+ * opened again, before [ConversationStagedAttachments] removes them, and they would come back as a second copy.
+ */
+internal suspend fun WhiteNoiseAppState.dropEarlySendRows(
+    account: String,
+    group: String,
+) {
+    val rows =
+        attachmentCollections.operations.value.values
+            .filter { it.accountRef == account && it.groupIdHex == group && it.sentEarly }
+            .flatMap { it.items }
+            .filter { it.kind == CollectionItemKind.MEDIA && it.storedDraft == null }
+            .mapTo(HashSet()) { stagedPhotoAttachmentId(account, group, it.id) }
+    if (rows.isEmpty()) return
+    val read = messageDraftRepository.files.revisioned(account, group, InlineBodies.None).getOrNull()
+    val stored = read?.draft?.mediaAttachments.orEmpty()
+    removeNativeAttachments(account, group, stored.map { it.id }.filter(rows::contains))
+}
+
 /** One pick's body on its way into the operation's private file: [bytes], or a stream over [source] when too large. */
 private class HeldBody(
     val mediaType: String,
@@ -233,8 +262,8 @@ private suspend fun readPickedPhoto(
         }.getOrNull()
     }
 
-/** A filesystem-safe suffix that lets the file provider report the body's type. */
-private fun heldSuffix(mediaType: String): String {
+/** A private copy's suffix: filesystem-safe, free of its display name, and enough for the provider to tell its type. */
+internal fun heldSuffix(mediaType: String): String {
     val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mediaType)
     return sharedPlaintextSuffix(extension?.let { "body.$it" } ?: "body.bin")
 }

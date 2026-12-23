@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.withSharedPlaintextWrite
-import dev.ipf.whitenoise.android.state.AttachmentCollectionJournal
 import dev.ipf.whitenoise.android.state.CollectionItemState
 import dev.ipf.whitenoise.android.state.CollectionOperationPhase
 import dev.ipf.whitenoise.android.state.MediaQuality
@@ -103,12 +102,7 @@ class EarlyPhotoSendCoverageTest {
         earlyPhotoConversation { fixture ->
             val slots = List(2) { fixture.photo(it) }
             val context = fixture.state.appContext
-            val request =
-                CollectionSendRequest(slots, emptyList(), null, unpreparedPhotoIds = slots.map { it.id }.toSet())
-            val now = System.currentTimeMillis()
-            val plan = planCollectionOperation(context, fixture.account, fixture.group, request, now)
-            val held = holdEarlyPhotos(context, plan, request, captureSharedPlaintextWrite(fixture.account))
-            assertTrue(AttachmentCollectionJournal(context.noBackupFilesDir).write(held))
+            fixture.journalEarlySend(slots)
             PickedPhotoProvider.refused += listOf("0", "1")
 
             repeat(2) {
@@ -128,6 +122,26 @@ class EarlyPhotoSendCoverageTest {
             assertEquals(listOf(upload(0, 1), "publish null"), fixture.events)
             assertTrue(fixture.copies.isEmpty())
             assertNull(fixture.state.toast)
+        }
+
+    /** A composer Android saved before the send was accepted does not offer the same photos again after a restart. */
+    @Test
+    fun aSavedComposerDoesNotOfferTheRestoredPhotosAgain() =
+        earlyPhotoConversation { fixture ->
+            val slots = List(2) { fixture.photo(it) }
+            fixture.journalEarlySend(slots)
+            val composer = fixture.composerWith(slots).mediaDraftState
+            awaitUntil("the composer's rows stored") { fixture.draftRows.size == slots.size }
+            val (sources, leases) = fixture.keepEditorSources()
+
+            val shelf = requireNotNull(composer.restorePersistedAttachments())
+            assertEquals(emptyList<PendingMediaSlot>(), shelf.mediaSlots)
+            assertTrue("no draft row brings a photo back", fixture.draftRows.isEmpty())
+            assertEquals("the editor's copies are freed", listOf(null, null), leases.map(sources::lease))
+
+            fixture.sender.resumeCollection(requireNotNull(fixture.operation).id)
+            awaitUntil("operation finished") { fixture.events.size == 2 && fixture.operation == null }
+            assertEquals(listOf(upload(0, 1), "publish null"), fixture.events)
         }
 
     /** A photo its camera stored sideways is sent upright at Original quality, not refused. */
@@ -191,21 +205,44 @@ class EarlyPhotoSendCoverageTest {
             }
             composer.sendWithCaption("holiday", { fixture.events += "accepted $it" }, keepPdfMetadata = emptySet())
             PickedPhotoProvider.releaseReads()
-            awaitUntil("the composer's row stored") {
-                fixture.draft.current
-                    ?.mediaAttachments
-                    ?.size == 1
-            }
+            awaitUntil("the composer's row stored") { fixture.draftRows.size == 1 }
             assertEquals(1, composer.pendingMediaSlots.size)
 
             copying.complete(Unit)
             awaitUntil("operation finished") { fixture.events.size == 3 && fixture.operation == null }
             assertEquals(listOf("accepted true", upload(0), "publish holiday"), fixture.events)
             assertTrue(composer.pendingMediaSlots.isEmpty())
-            awaitUntil("the row removed") {
-                fixture.draft.current
-                    ?.mediaAttachments
-                    .isNullOrEmpty()
+            awaitUntil("the row removed") { fixture.draftRows.isEmpty() }
+        }
+
+    /** Leaving the chat and coming back while Send copies its photos does not offer them a second time. */
+    @Test
+    fun aChatReopenedWhileItsPhotosAreCopiedDoesNotOfferThemAgain() =
+        earlyPhotoConversation { fixture ->
+            PickedPhotoProvider.stallReads()
+            val slots = List(2) { fixture.photo(it) }
+            val left = fixture.composerWith(slots)
+            val copying = CompletableDeferred<Unit>()
+            launch { withSharedPlaintextWrite(captureSharedPlaintextWrite(fixture.account)) { copying.await() } }
+            awaitUntil("Send available") {
+                val draft = left.mediaDraftState
+                draft.isPreparing && !draft.blocksSend(left.pendingMediaSlots, emptyList(), isReply = false)
             }
+            left.sendWithCaption("holiday", { fixture.events += "accepted $it" }, keepPdfMetadata = emptySet())
+            left.mediaDraftState.dispose()
+            val reopened = fixture.composerWith(slots).mediaDraftState
+            PickedPhotoProvider.releaseReads()
+            awaitUntil("both composers done") { fixture.draftRows.size == 2 && !reopened.early.passRunning }
+
+            fixture.uploads.lock()
+            copying.complete(Unit)
+            awaitUntil("the send accepted") { fixture.events.isNotEmpty() && fixture.operation != null }
+            awaitUntil("the first composer's rows removed") { fixture.draftRows.isEmpty() }
+            val shelf = requireNotNull(reopened.restorePersistedAttachments())
+            assertEquals(emptyList<PendingMediaSlot>(), shelf.mediaSlots)
+            fixture.uploads.unlock()
+            awaitUntil("operation finished") { fixture.operation == null }
+            assertEquals(listOf("accepted true", upload(0, 1), "publish holiday"), fixture.events)
+            assertTrue("no draft row brings a photo back", fixture.draftRows.isEmpty())
         }
 }
