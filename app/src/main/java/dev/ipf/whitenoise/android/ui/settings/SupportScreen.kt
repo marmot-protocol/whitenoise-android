@@ -145,6 +145,25 @@ internal fun SupportScreen(
     )
 }
 
+/** Explains the relay state. Only a finished check asks for attention, as a new account can take a while to set up. */
+@Composable
+private fun SupportRelayCallout(relayState: SupportRelayState) {
+    val checking = relayState == SupportRelayState.Loading
+    SettingsCallout(
+        title = if (checking) null else stringResource(R.string.support_relays_attention),
+        icon = if (checking) R.drawable.ic_info else R.drawable.ic_warning,
+        text =
+            stringResource(
+                when (relayState) {
+                    SupportRelayState.Loading -> R.string.support_relays_loading
+                    SupportRelayState.Unavailable -> R.string.support_relays_unavailable
+                    else -> R.string.support_receiving_relay_required
+                },
+            ),
+        modifier = Modifier.padding(top = WhiteNoiseSpacing.Section).testTag("support.relay_status"),
+    )
+}
+
 /** Keep the team introduction and start action together, with relay recovery when needed. */
 @Suppress("LongMethod")
 @Composable
@@ -194,19 +213,7 @@ internal fun SupportContent(
                 }
             } else if (!hasExistingChat && relayState != SupportRelayState.Configured) {
                 item(key = "search.SupportScreen.3") {
-                    SettingsCallout(
-                        title = stringResource(R.string.support_relays_attention),
-                        icon = R.drawable.ic_warning,
-                        text =
-                            stringResource(
-                                when (relayState) {
-                                    SupportRelayState.Loading -> R.string.support_relays_loading
-                                    SupportRelayState.Unavailable -> R.string.support_relays_unavailable
-                                    else -> R.string.support_receiving_relay_required
-                                },
-                            ),
-                        modifier = Modifier.padding(top = WhiteNoiseSpacing.Section).testTag("support.relay_status"),
-                    )
+                    SupportRelayCallout(relayState)
                 }
                 if (relayState != SupportRelayState.Loading) {
                     item(key = "search.SupportScreen.4") {

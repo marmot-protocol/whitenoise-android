@@ -86,6 +86,8 @@ class SupportScreenTest {
             load = { relayLists(emptyList(), if (publishing) emptyList() else inbox) },
             publishingSetup = { publishing },
         )
+        composeRule.onNodeWithText(context.getString(R.string.support_relays_loading)).assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.support_relays_attention)).assertDoesNotExist()
         composeRule.onNodeWithTag("support.relays").assertDoesNotExist()
         composeRule.onNodeWithTag("support.start").performScrollTo().assertIsNotEnabled()
         publishing = false
