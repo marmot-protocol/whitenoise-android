@@ -3,8 +3,12 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.ProductRecordResultFfi
+import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.fileBackedController
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentHistoryRows
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRecordingFixtures.GROUP_ID
+import dev.ipf.whitenoise.android.ui.conversation.agent.FakeAgentTimeline
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -94,8 +98,53 @@ class AgentModelPromptAdmissionTest {
             }
         }
 
-    /** Simulate a detached chat without a matching receipt or an open session. */
-    private fun countingNative(reads: MutableList<String>): MarmotInterface =
+    /** A model choice is checked against its session without an older page once the open chat knows it (#5947). */
+    @Test
+    fun aKnownSessionIsCheckedWithoutOlderPages() =
+        runTest {
+            val agent = AgentHistoryRows()
+            val timeline = FakeAgentTimeline()
+            timeline.records =
+                listOf(agent.session("s", 1, "gpt-5.2-codex"), agent.turn("t", "s", 2)) +
+                agent.messages(10_000, from = 3)
+            val app =
+                scriptedMediaSendAppState(
+                    StandardTestDispatcher(testScheduler),
+                    countingNative(mutableListOf(), timeline::read),
+                )
+            val history = app.retainedConversationStates.agentHistory("alice", GROUP_ID)
+            history.streamOpened()
+            val progress = AgentRequestProgress()
+
+            /** Admits a prompt for [model], confirmed for the agent's session. */
+            suspend fun admit(model: String): List<AgentModelChange>? {
+                val target = AgentRequestTarget(timeline.records.first().messageIdHex, agent.sender, isSession = true)
+                val change =
+                    AgentModelChange(target, "s", model, "token-$model", status = AgentModelChangeStatus.Confirmed)
+                progress.beginModelChange(change)
+                return app.admitAgentModelPrompt(progress, "alice", GROUP_ID, listOf(change), false)
+            }
+
+            assertEquals(listOf("gpt-5.2-codex"), admit("gpt-5.2-codex")?.map { it.value })
+            val older = timeline.olderPages()
+            assertTrue("the first check searches the chat", older > 0)
+
+            val changed = agent.session("s", 1, "gpt-5.3-codex", version = 2)
+            timeline.records = listOf(changed) + timeline.records.drop(1)
+            assertEquals(listOf("gpt-5.3-codex"), admit("gpt-5.3-codex")?.map { it.value })
+            assertNull("the session no longer runs it", admit("gpt-5.2-codex"))
+            assertEquals(older, timeline.olderPages())
+
+            timeline.put(agent.session("s2", 9_900, "gpt-5.3-codex"), index = 9_900)
+            assertNull("a stored session replaced it, still unannounced", admit("gpt-5.3-codex"))
+            history.streamClosed()
+        }
+
+    /** Simulate a detached chat without a matching receipt, whose timeline is [timeline], empty by default. */
+    private fun countingNative(
+        reads: MutableList<String>,
+        timeline: (TimelineMessageQueryFfi) -> TimelinePageFfi = { TimelinePageFfi(emptyList(), false, false) },
+    ): MarmotInterface =
         Proxy.newProxyInstance(
             MarmotInterface::class.java.classLoader,
             arrayOf(MarmotInterface::class.java),
@@ -106,7 +155,7 @@ class AgentModelPromptAdmissionTest {
                 "equals" -> proxy === args?.firstOrNull()
                 "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
                 "messages" -> emptyList<AppMessageRecordFfi>().also { reads.add(name) }
-                "timelineMessages" -> TimelinePageFfi(emptyList(), false, false).also { reads.add(name) }
+                "timelineMessages" -> timeline(args!![1] as TimelineMessageQueryFfi).also { reads.add(name) }
                 else -> error("Unexpected call $name")
             }
         } as MarmotInterface

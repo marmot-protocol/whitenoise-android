@@ -342,7 +342,6 @@
     <string name="edit_group_info_title">Modifica gruppo</string>
     <string name="group_description">Descrizione (facoltativa)</string>
     <string name="save_group">Salva gruppo</string>
-    <string name="saving_group">Salvataggio gruppo...</string>
     <string name="info">Informazioni</string>
     <string name="group_identifiers">Identificatori del gruppo</string>
     <string name="mls_group_id">ID gruppo MLS</string>
@@ -973,6 +972,9 @@
     <string name="toast_no_audit_logs_to_delete">Nessun log diagnostico da cancellare</string>
     <string name="toast_chat_created">Chat creata</string>
     <string name="group_create_stage_creating">Creazione gruppo…</string>
+    <string name="group_create_still_running">Questo gruppo è ancora in fase di creazione. Apparirà nelle tue conversazioni quando sarà pronto.</string>
+    <string name="chat_create_failed_after_leaving">Impossibile creare “%1$s”</string>
+    <string name="chat_create_outcome_unknown">Potrebbe essere stato creato comunque. Controlla le tue conversazioni prima di riprovare.</string>
     <string name="toast_notification_permission_denied">Autorizzazione di notifica negata</string>
     <string name="toast_signed_out">Esci</string>
     <string name="group_title_invite_from">Invito da %1$s</string>
@@ -2365,14 +2367,11 @@
     <string name="signup_generated_name_hint">La registrazione inizia con un nome casuale. Tienilo, tira i dadi per averne un altro o scrivi il tuo.</string>
     <string name="signup_about_prompt">Raccontaci di te</string>
     <string name="signup_preparing_photo">Preparazione della foto…</string>
-    <string name="signup_publishing_profile">Pubblicazione del profilo…</string>
     <string name="signup_create_failed">La creazione dell’identità non è terminata. Controlla la connessione e riprova.</string>
-    <string name="signup_photo_failed">La tua identità è stata creata, ma il caricamento della foto non è terminato. Il nuovo tentativo usa la stessa identità.</string>
     <string name="signup_publish_failed">La tua identità è stata creata, ma la pubblicazione del profilo non è terminata. Il nuovo tentativo usa la stessa identità.</string>
     <string name="signup_owner_changed">Hai cambiato account durante la registrazione. Chiudi questo modulo e scegli un profilo per continuare. I profili che hai già creato restano disponibili.</string>
     <string name="signup_profile_incomplete_title">Le modifiche al profilo sono incomplete</string>
     <string name="signup_leave_profile_detail">La tua identità verrà conservata. Queste modifiche potrebbero essere incomplete; potrai modificare il profilo in seguito.</string>
-    <string name="signup_continue_without_profile">Continua senza queste modifiche</string>
     <string name="qr_camera_access_needed">Accesso alla fotocamera necessario</string>
     <string name="qr_private_key_permission_detail">Consenti l’accesso alla fotocamera per scansionare il codice QR di una chiave privata.</string>
     <string name="qr_turn_flashlight_on">Accendi la torcia</string>
@@ -2898,6 +2897,9 @@
     <string name="remote_signer_code_copied">Copiato. White Noise cancella il codice dagli appunti dopo un minuto.</string>
     <string name="remote_signer_code_description">Codice di connessione per l\'app di firma</string>
     <string name="remote_signer_waiting">Aspettando la tua app per la firma...</string>
+    <string name="remote_signer_relays_detail">La tua app di firma risponde tramite questi relay. Quando si connette, verificherai a quale account si riferisce.</string>
+    <string name="remote_signer_confirm_title">È il tuo account?</string>
+    <string name="remote_signer_confirm_body">La tua app di firma ha risposto per questo account. Continua solo se è tuo.</string>
     <string name="remote_signer_approval_title">La tua app di firma richiede un’ulteriore verifica</string>
     <string name="remote_signer_approval_body">Apri %1$s nel browser, completa la verifica e poi torna in White Noise.</string>
     <string name="remote_signer_approval_open">Pagina aperta di approvazione</string>

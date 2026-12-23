@@ -64,6 +64,13 @@ internal fun blockedDmFromMirror(
     }
 }
 
+/**
+ * What the bottom bar shows for [gate]. The first composer waits for the chat's opening agent reads, so it shows each
+ * agent's exact model at once (#6004). The wait changes only the bar, so message actions keep following [gate].
+ */
+internal fun ConversationController.shownComposerGate(gate: ComposerGate): ComposerGate =
+    if (gate == ComposerGate.COMPOSER && agentTimeline.sessionReads.opening) ComposerGate.PENDING else gate
+
 /** Reads the same transient state as ConversationScreen before either control surface is composed. */
 internal fun ConversationSurfaceState.hasVisibleComposer(
     controller: ConversationController,
@@ -76,10 +83,12 @@ internal fun ConversationSurfaceState.hasVisibleComposer(
         !hasSelectedMessages &&
         !initialTimelineBackfillNoProgress.value &&
         !(controller.error != null && controller.timeline.none(::conversationTimelineRowVisible)) &&
-        blockedDmComposerGate(
-            membershipGate = conversationControllerComposerGate(controller, notificationOpenRequestId),
-            directPeerAccount = controller.dmPeerAccount,
-            blocked = blockedDmFromMirror(controller, blockMirror),
+        controller.shownComposerGate(
+            blockedDmComposerGate(
+                membershipGate = conversationControllerComposerGate(controller, notificationOpenRequestId),
+                directPeerAccount = controller.dmPeerAccount,
+                blocked = blockedDmFromMirror(controller, blockMirror),
+            ),
         ) == ComposerGate.COMPOSER
 
 /** The bottom bar's composer gate and blocked-DM action. */

@@ -342,7 +342,6 @@
     <string name="edit_group_info_title">Editar grupo</string>
     <string name="group_description">Descripción (opcional)</string>
     <string name="save_group">Guardar grupo</string>
-    <string name="saving_group">Guardando grupo...</string>
     <string name="info">Información</string>
     <string name="group_identifiers">Identificadores del grupo</string>
     <string name="mls_group_id">ID de grupo MLS</string>
@@ -973,6 +972,9 @@
     <string name="toast_no_audit_logs_to_delete">No hay registros de diagnóstico para borrar</string>
     <string name="toast_chat_created">Chat creado</string>
     <string name="group_create_stage_creating">Creando grupo…</string>
+    <string name="group_create_still_running">Este grupo todavía se está creando. Aparecerá en tus conversaciones cuando esté listo.</string>
+    <string name="chat_create_failed_after_leaving">No se pudo crear «%1$s»</string>
+    <string name="chat_create_outcome_unknown">Es posible que se haya creado de todos modos. Revisa tus conversaciones antes de volver a intentarlo.</string>
     <string name="toast_notification_permission_denied">Permiso de notificación denegado</string>
     <string name="toast_signed_out">Cerrar sesión</string>
     <string name="group_title_invite_from">Invitación de %1$s</string>
@@ -2365,14 +2367,11 @@
     <string name="signup_generated_name_hint">Al registrarte verás un nombre al azar. Puedes conservarlo, tirar los dados para obtener otro o escribir el tuyo.</string>
     <string name="signup_about_prompt">Cuéntanos sobre ti</string>
     <string name="signup_preparing_photo">Preparando foto…</string>
-    <string name="signup_publishing_profile">Publicando perfil…</string>
     <string name="signup_create_failed">La creación de la identidad no terminó. Comprueba tu conexión e inténtalo de nuevo.</string>
-    <string name="signup_photo_failed">Tu identidad se creó, pero la subida de la foto no terminó. El reintento usa la misma identidad.</string>
     <string name="signup_publish_failed">Tu identidad se creó, pero la publicación del perfil no terminó. El reintento usa la misma identidad.</string>
     <string name="signup_owner_changed">Cambiaste de cuenta mientras te registrabas. Cierra este formulario y elige un perfil para continuar. Los perfiles que ya hayas creado siguen ahí.</string>
     <string name="signup_profile_incomplete_title">Los cambios del perfil están incompletos</string>
     <string name="signup_leave_profile_detail">Tu identidad se conservará. Estos cambios del perfil pueden estar incompletos; podrás editarlo más tarde.</string>
-    <string name="signup_continue_without_profile">Continuar sin estos cambios</string>
     <string name="qr_camera_access_needed">Se necesita acceso a la cámara</string>
     <string name="qr_private_key_permission_detail">Permite el acceso a la cámara para escanear el código QR de una clave privada.</string>
     <string name="qr_turn_flashlight_on">Encender la linterna</string>
@@ -2898,6 +2897,9 @@
     <string name="remote_signer_code_copied">Copiado. White Noise borra el código del portapapeles al cabo de un minuto.</string>
     <string name="remote_signer_code_description">Código de conexión para su aplicación de firma</string>
     <string name="remote_signer_waiting">Esperando tu aplicación de firma...</string>
+    <string name="remote_signer_relays_detail">Tu aplicación de firma responde a través de estos relés. Cuando se conecte, comprobarás a qué cuenta corresponde.</string>
+    <string name="remote_signer_confirm_title">¿Es esta tu cuenta?</string>
+    <string name="remote_signer_confirm_body">Tu aplicación de firma respondió para esta cuenta. Continúa solo si es tuya.</string>
     <string name="remote_signer_approval_title">Tu aplicación de firma necesita una verificación adicional</string>
     <string name="remote_signer_approval_body">Abre %1$s en tu navegador, completa la verificación y vuelve a White Noise.</string>
     <string name="remote_signer_approval_open">Página de aprobación abierta</string>

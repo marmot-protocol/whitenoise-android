@@ -28,6 +28,14 @@ internal sealed interface ConversationScrollMode {
 internal val ConversationScrollMode.ownsListMovement: Boolean
     get() = this is ConversationScrollMode.Restoring || this is ConversationScrollMode.ProgrammaticJump
 
+/** Rejects transient command modes where a durable post-command intent is required. */
+internal fun ConversationScrollMode.requireSettled(): ConversationScrollMode {
+    require(this is ConversationScrollMode.FollowingTail || this is ConversationScrollMode.ReadingHistory) {
+        "Transient scroll mode cannot be persisted: $this"
+    }
+    return this
+}
+
 internal enum class ConversationScrollReason {
     InitialAnchor,
     SavedRestore,

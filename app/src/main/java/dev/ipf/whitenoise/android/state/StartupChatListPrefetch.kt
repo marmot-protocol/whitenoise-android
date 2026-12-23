@@ -19,6 +19,8 @@ import kotlinx.coroutines.async
 internal class StartupChatListPrefetch(
     val accountRef: String,
     private val runtime: MarmotInterface,
+    /** Which stored rows this read saw, see [FirstListDemand]. */
+    val rowsRevision: Long,
     private val rows: Deferred<List<PresentedChatRowFfi>?>,
 ) {
     /** Whether this read belongs to [accountRef] on the [current] runtime. */
@@ -34,16 +36,35 @@ internal class StartupChatListPrefetch(
     fun cancel() = rows.cancel()
 }
 
+/** A finished [StartupChatListPrefetch]: its [rows], and which stored rows they were. */
+internal class StartupChatListRows(
+    val rows: List<PresentedChatRowFfi>,
+    val rowsRevision: Long,
+)
+
 /** Holds at most one [StartupChatListPrefetch]; replacing or clearing it cancels the previous read. */
 internal class StartupChatListPrefetchSlot {
     private var prefetch: StartupChatListPrefetch? = null
+    private var skipped: MarmotInterface? = null
 
     /** Stores [next], cancelling any read it replaces. */
     @Synchronized
     fun replace(next: StartupChatListPrefetch?) {
         prefetch?.cancel()
         prefetch = next
+        skipped = null
     }
+
+    /** Records that [runtime] started without this read, because no screen existed. */
+    @Synchronized
+    fun skip(runtime: MarmotInterface) {
+        replace(null)
+        skipped = runtime
+    }
+
+    /** Removes and returns the runtime whose read was skipped, while startup can still use the rows. */
+    @Synchronized
+    fun takeSkipped(): MarmotInterface? = skipped.also { skipped = null }
 
     /** Removes and returns the stored read. */
     @Synchronized
@@ -100,7 +121,8 @@ internal class StartupNotificationRowPrefetchSlot {
 
 /**
  * Starts either the targeted cold-start notification row read or the remembered account's full
- * chat-list read for [runtime] before `start()`, replacing any earlier prefetch.
+ * chat-list read for [runtime] before `start()`, replacing any earlier prefetch. A start without a
+ * screen reads neither, see [onChatListScreenExpected].
  */
 internal fun WhiteNoiseAppState.beginStartupChatListPrefetch(runtime: MarmotInterface) {
     val coldNotificationTarget =
@@ -116,7 +138,11 @@ internal fun WhiteNoiseAppState.beginStartupChatListPrefetch(runtime: MarmotInte
         )
     } else {
         accountSwitchHandoff.startupNotificationRowPrefetch.replace(null)
-        accountSwitchHandoff.startupPrefetch.replace(launchStartupChatListPrefetch(runtime))
+        if (accountSwitchHandoff.firstList.hasScreen()) {
+            accountSwitchHandoff.startupPrefetch.replace(launchStartupChatListPrefetch(runtime))
+        } else {
+            accountSwitchHandoff.startupPrefetch.skip(runtime)
+        }
     }
 }
 
@@ -217,6 +243,7 @@ internal suspend fun WhiteNoiseAppState.loadNotificationChatListProjection(
  */
 private fun WhiteNoiseAppState.launchStartupChatListPrefetch(runtime: MarmotInterface): StartupChatListPrefetch? {
     val accountRef = activeAccountRef ?: return null
+    val rowsRevision = accountSwitchHandoff.firstList.capture(accountRef)
     val rows =
         profileScope.async(Dispatchers.Default) {
             try {
@@ -237,14 +264,15 @@ private fun WhiteNoiseAppState.launchStartupChatListPrefetch(runtime: MarmotInte
                 null
             }
         }
-    return StartupChatListPrefetch(accountRef, runtime, rows)
+    return StartupChatListPrefetch(accountRef, runtime, rowsRevision, rows)
 }
 
 /** Consumes the matching prefetch once and cancels it if activation stops waiting. */
-internal suspend fun WhiteNoiseAppState.awaitStartupChatListPrefetch(accountRef: String): List<PresentedChatRowFfi>? {
+internal suspend fun WhiteNoiseAppState.awaitStartupChatListPrefetch(accountRef: String): StartupChatListRows? {
     val prefetch = accountSwitchHandoff.startupPrefetch.take() ?: return null
     return try {
-        if (prefetch.matches(accountRef, marmotOrNull())) prefetch.await() else null
+        val rows = if (prefetch.matches(accountRef, marmotOrNull())) prefetch.await() else null
+        rows?.let { StartupChatListRows(it, prefetch.rowsRevision) }
     } finally {
         prefetch.cancel()
     }

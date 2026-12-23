@@ -342,7 +342,6 @@
     <string name="edit_group_info_title">Modifier le groupe</string>
     <string name="group_description">Description (facultatif)</string>
     <string name="save_group">Enregistrer le groupe</string>
-    <string name="saving_group">Enregistrement du groupe...</string>
     <string name="info">Informations</string>
     <string name="group_identifiers">Identifiants du groupe</string>
     <string name="mls_group_id">ID du groupe MLS</string>
@@ -973,6 +972,9 @@
     <string name="toast_no_audit_logs_to_delete">Aucun journal de diagnostic à effacer</string>
     <string name="toast_chat_created">Chat créé</string>
     <string name="group_create_stage_creating">Création du groupe…</string>
+    <string name="group_create_still_running">Ce groupe est encore en cours de création. Il apparaîtra dans vos discussions dès qu’il sera prêt.</string>
+    <string name="chat_create_failed_after_leaving">Impossible de créer « %1$s »</string>
+    <string name="chat_create_outcome_unknown">Il a peut-être tout de même été créé. Vérifiez vos discussions avant de réessayer.</string>
     <string name="toast_notification_permission_denied">Autorisation de notification refusée</string>
     <string name="toast_signed_out">Déconnexion</string>
     <string name="group_title_invite_from">Invitation de %1$s</string>
@@ -2365,14 +2367,11 @@
     <string name="signup_generated_name_hint">Un nom aléatoire est proposé à l’inscription. Gardez-le, relancez les dés pour en obtenir un autre ou saisissez le vôtre.</string>
     <string name="signup_about_prompt">Présentez-vous</string>
     <string name="signup_preparing_photo">Préparation de la photo…</string>
-    <string name="signup_publishing_profile">Publication du profil…</string>
     <string name="signup_create_failed">La création de votre identité est inachevée. Vérifiez votre connexion et réessayez.</string>
-    <string name="signup_photo_failed">Votre identité est créée, mais le transfert de la photo est inachevé. Le nouvel essai utilise la même identité.</string>
     <string name="signup_publish_failed">Votre identité est créée, mais la publication du profil est inachevée. Le nouvel essai utilise la même identité.</string>
     <string name="signup_owner_changed">Vous avez changé de compte pendant l’inscription. Fermez ce formulaire et choisissez un profil pour continuer. Les profils déjà créés sont toujours là.</string>
     <string name="signup_profile_incomplete_title">Les modifications du profil sont incomplètes</string>
     <string name="signup_leave_profile_detail">Votre identité sera conservée. Ces modifications peuvent être incomplètes ; vous pourrez modifier votre profil plus tard.</string>
-    <string name="signup_continue_without_profile">Continuer sans ces modifications</string>
     <string name="qr_camera_access_needed">Accès à la caméra requis</string>
     <string name="qr_private_key_permission_detail">Autorisez la caméra pour scanner le code QR d’une clé privée.</string>
     <string name="qr_turn_flashlight_on">Allumer la lampe torche</string>
@@ -2898,6 +2897,9 @@
     <string name="remote_signer_code_copied">Copié. White Noise efface le code du presse-papiers au bout d’une minute.</string>
     <string name="remote_signer_code_description">Code de connexion pour votre application de signature</string>
     <string name="remote_signer_waiting">J\'attends votre app de signature...</string>
+    <string name="remote_signer_relays_detail">Votre application de signature répond via ces relais. Une fois connectée, vous vérifierez de quel compte il s’agit.</string>
+    <string name="remote_signer_confirm_title">Est-ce votre compte ?</string>
+    <string name="remote_signer_confirm_body">Votre application de signature a répondu pour ce compte. Continuez uniquement s’il est à vous.</string>
     <string name="remote_signer_approval_title">Votre application de signature demande une vérification supplémentaire</string>
     <string name="remote_signer_approval_body">Ouvrez %1$s dans votre navigateur, terminez la vérification, puis revenez dans White Noise.</string>
     <string name="remote_signer_approval_open">Page d\'approbation ouverte</string>

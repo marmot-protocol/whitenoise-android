@@ -53,7 +53,7 @@ internal fun groupCommitRefusalMessage(refused: List<GroupCommitRefusedRelayFfi>
 }
 
 /** The lowercased host of a relay URL without a trailing dot, or null when it has none. */
-private fun relayHost(url: String): String? =
+internal fun relayHost(url: String): String? =
     runCatching { URI(url.trim()).host }
         .getOrNull()
         ?.lowercase(Locale.ROOT)

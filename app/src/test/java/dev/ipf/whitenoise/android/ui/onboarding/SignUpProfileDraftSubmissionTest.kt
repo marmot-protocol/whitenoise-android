@@ -168,12 +168,12 @@ class SignUpProfileDraftSubmissionTest {
         composeRule.runOnIdle { assertEquals(1, creations.get()) }
     }
 
-    /** Native field text at the explicit tap is published to the one returned account. */
+    /** Native field text at the explicit tap is handed over for the one returned account. */
     @Test fun activeRouteWithoutOsValidationSubmitsCurrentFieldsExactlyOnce() {
         val availability = unvalidatedSignUpAvailability(context, hasDefaultRoute = true)
         var owner = SignUpOwner(1, null)
         var creations = 0
-        val publications = mutableListOf<UserProfileMetadataFfi>()
+        val submissions = mutableListOf<SignUpProfileDraft>()
         composeRule.setContent {
             val scope = rememberCoroutineScope()
             val controller =
@@ -192,13 +192,11 @@ class SignUpProfileDraftSubmissionTest {
                             owner = old.copy(accountRef = account.label)
                             true
                         },
-                        upload = { _, _ -> error("No photo selected") },
-                        publish = { account, value ->
-                            assertEquals("new", account)
-                            publications += value
-                            publications.size > 1
+                        finish = { account, _, value ->
+                            assertEquals("new", account.label)
+                            submissions += value
+                            true
                         },
-                        finish = { _, _ -> true },
                     )
                 }
             WhiteNoiseTheme { SignUpScreen(controller, availability::hasActiveNetwork, { "Quiet Otter" }, {}) }
@@ -211,22 +209,14 @@ class SignUpProfileDraftSubmissionTest {
         composeRule.onNodeWithTag("onboarding.sign_up.action").performClick()
         composeRule.runOnIdle {
             assertEquals(1, creations)
-            assertEquals("Quiet Otter", publications.single().displayName)
-            assertEquals("Current text", publications.single().about)
-        }
-        // Retry the failed publication through the same production predicate; reuse the accepted identity.
-        composeRule.onNodeWithTag("onboarding.sign_up.action").performClick()
-        composeRule.runOnIdle {
-            assertEquals(1, creations)
-            assertEquals(2, publications.size)
-            assertEquals(publications.first(), publications.last())
+            assertEquals(listOf(SignUpProfileDraft("Quiet Otter", "Current text")), submissions)
         }
     }
 
-    /** A blank name publishes, shows, and on Retry reuses one generated pseudonym instead of a nameless profile. */
-    @Test fun blankNameSubmitPublishesPseudonym() {
+    /** A blank name submits and shows one generated pseudonym instead of a nameless profile. */
+    @Test fun blankNameSubmitsAPseudonym() {
         var owner = SignUpOwner(1, null)
-        val publications = mutableListOf<UserProfileMetadataFfi>()
+        val submissions = mutableListOf<SignUpProfileDraft>()
         val pseudonyms = ArrayDeque(listOf("Prefilled Name", "Quiet Otter", "Brave Fox"))
         composeRule.setContent {
             val scope = rememberCoroutineScope()
@@ -243,23 +233,17 @@ class SignUpProfileDraftSubmissionTest {
                             owner = old.copy(accountRef = account.label)
                             true
                         },
-                        upload = { _, _ -> error("No photo selected") },
-                        publish = { _, value ->
-                            publications += value
-                            publications.size > 1
+                        finish = { _, _, value ->
+                            submissions += value
+                            true
                         },
-                        finish = { _, _ -> true },
                     )
                 }
             WhiteNoiseTheme { SignUpScreen(controller, { true }, { pseudonyms.removeFirst() }, {}) }
         }
         composeRule.onNodeWithTag("onboarding.sign_up.name").performTextReplacement("   ")
         composeRule.onNodeWithTag("onboarding.sign_up.action").performClick()
-        composeRule.onNodeWithTag("onboarding.sign_up.action").performClick()
-        composeRule.runOnIdle {
-            assertEquals(listOf("Quiet Otter", "Quiet Otter"), publications.map { it.name })
-            assertEquals(listOf("Quiet Otter", "Quiet Otter"), publications.map { it.displayName })
-        }
+        composeRule.runOnIdle { assertEquals(listOf("Quiet Otter"), submissions.map { it.name }) }
         composeRule.onNodeWithTag("onboarding.sign_up.name").assertTextContains("Quiet Otter")
     }
 
@@ -356,6 +340,7 @@ class SignUpProfileDraftSubmissionTest {
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(kept)))
     }
 
+    /** A form with a suggested name that is never submitted. */
     private fun idleSignUpController(scope: kotlinx.coroutines.CoroutineScope) =
         SignUpController(
             scope,
@@ -365,9 +350,7 @@ class SignUpProfileDraftSubmissionTest {
             hasPendingIdentityReceipt = { false },
             qualify = {},
             accept = { _, _ -> false },
-            upload = { _, _ -> error("Not submitted") },
-            publish = { _, _ -> false },
-            finish = { _, _ -> false },
+            finish = { _, _, _ -> false },
         )
 
     /** The new form remains editable offline; neither its primary action nor Retry creates an identity. */
@@ -389,9 +372,7 @@ class SignUpProfileDraftSubmissionTest {
                         hasPendingIdentityReceipt = { false },
                         qualify = {},
                         accept = { _, _ -> false },
-                        upload = { _, _ -> error("Offline must not upload") },
-                        publish = { _, _ -> false },
-                        finish = { _, _ -> false },
+                        finish = { _, _, _ -> false },
                     )
                 }
             WhiteNoiseTheme { SignUpScreen(controller, availability::hasActiveNetwork, { "Quiet Otter" }, {}) }

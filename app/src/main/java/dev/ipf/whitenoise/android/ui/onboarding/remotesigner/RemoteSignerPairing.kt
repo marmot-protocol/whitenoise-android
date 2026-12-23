@@ -14,7 +14,9 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.appStateDebug
 import dev.ipf.whitenoise.android.state.readableMessage
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.ui.conversation.relayHost
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +48,9 @@ internal interface RemoteSignerPairingHost {
         session: Nip46SessionFfiInterface,
         userHex: String,
     )
+
+    /** The public key of account [userHex] in the form people compare, off the main thread. Throws if it has none. */
+    suspend fun publicKey(userHex: String): String
 }
 
 internal enum class RemoteSignerMethod { BunkerLink, ConnectionCode }
@@ -76,6 +81,24 @@ internal sealed interface RemoteSignerStep {
         val requestId: String,
     ) : RemoteSignerStep
 
+    /**
+     * The signer that scanned the connection code answered for the account with [publicKey]. Nothing is saved until
+     * [confirm]: whoever scans the code first decides the account, so the person has to recognize it (#5908).
+     */
+    class ConfirmAccount(
+        val publicKey: String,
+    ) : RemoteSignerStep {
+        private val confirmed = CompletableDeferred<Unit>()
+
+        /** Accepts the account on screen. */
+        fun confirm() {
+            confirmed.complete(Unit)
+        }
+
+        /** Waits for [confirm]; leaving the step cancels the waiting attempt. */
+        suspend fun awaitConfirmation() = confirmed.await()
+    }
+
     data object SigningIn : RemoteSignerStep
 
     data object Done : RemoteSignerStep
@@ -87,7 +110,8 @@ internal sealed interface RemoteSignerStep {
 
 /**
  * Drives one remote-signer pairing: choose a method, review MDK's exact grant set, pair, verify the account and
- * hand the Ready session to [host]. A replaced or abandoned attempt cannot change the visible step.
+ * hand the Ready session to [host]. With a connection code the person confirms the account before the handoff. A
+ * replaced or abandoned attempt cannot change the visible step.
  * [expectedAccountHex] makes this a re-pair of that account; a signer for another account is refused.
  */
 internal class RemoteSignerPairing(
@@ -102,6 +126,9 @@ internal class RemoteSignerPairing(
         private set
     var method by mutableStateOf<RemoteSignerMethod?>(null)
         private set
+
+    /** The hosts of the relays in the connection code, where the signer answers. */
+    val offerRelayHosts: List<String> = offerRelays.mapNotNull(::relayHost).distinct()
 
     private var rejectedLink by mutableStateOf<Pair<CharSequence, Int>?>(null)
 
@@ -325,6 +352,11 @@ internal class RemoteSignerPairing(
         if (wrongAccount) {
             step = RemoteSignerStep.Failed(RemoteSignerFailure.WrongAccount)
         } else {
+            if (method == RemoteSignerMethod.ConnectionCode) {
+                val confirmation = RemoteSignerStep.ConfirmAccount(host.publicKey(userHex))
+                step = confirmation
+                confirmation.awaitConfirmation()
+            }
             // From here the account may own the session: drop the flow's reference so it is never cancelled.
             step = RemoteSignerStep.SigningIn
             session = null

@@ -38,13 +38,13 @@ class SignUpScreenshotTest : ShotsComposeTest() {
     /** Focused empty About and retained pinned action at 200 percent RTL. */
     @Test fun rtlLargeText() = render("signup_rtl_200", rtl = true, scale = 2f, initialAbout = "", focusAbout = true)
 
-    /** Failed profile stage describes the accepted identity and same-account retry. */
-    @Test fun publicationFailure() = render("signup_publication_failed", stage = SignUpStage.PublishFailed)
+    /** A failed creation says so above Retry. */
+    @Test fun creationFailure() = render("signup_creation_failed", stage = SignUpStage.CreateFailed)
 
     @Test fun offline() = render("signup_offline", offline = true)
 
-    /** Native upload stage blocks editing and names actual work. */
-    @Test fun uploadingPhoto() = render("signup_uploading", stage = SignUpStage.UploadingPhoto)
+    /** Creating the account blocks editing and names the work. */
+    @Test fun creatingAccount() = render("signup_creating", stage = SignUpStage.Creating)
 
     @Test fun generatedNameHelp() =
         render(
@@ -63,6 +63,7 @@ class SignUpScreenshotTest : ShotsComposeTest() {
             showNameHelp = true,
         )
 
+    /** Records the sign-up form in one theme, direction and text size. */
     private fun render(
         name: String,
         dark: Boolean = false,
@@ -85,12 +86,11 @@ class SignUpScreenshotTest : ShotsComposeTest() {
                         TextFieldState(initialAbout),
                         null,
                         stage,
-                        editable = stage == SignUpStage.Editing,
+                        editable = stage == SignUpStage.Editing || stage == SignUpStage.CreateFailed,
                         preparingPhoto = false,
                         offline = offline,
                         onSuggestName = {},
                         onSubmit = {},
-                        onContinueWithoutProfile = {},
                         onBack = {},
                         photoControls = {
                             FilledTonalButton(

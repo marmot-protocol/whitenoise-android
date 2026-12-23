@@ -70,7 +70,7 @@ class AgentActivityRelayDeviceTest {
                 fixture.awaitReceivedAgentItem(session.messageIds.single())
                 val row = fixture.publishAgentItem("turn", "running", 2, """{"type":"turn","body":{}}""")
                 val record = fixture.awaitReceivedAgentItem(row.messageIds.single())
-                val native = fixture.viewerRuntime.latestAgentTurn(fixture.viewer.label, fixture.group, record.sender)
+                val native = fixture.lookUp(record.sender) { newest(AGENT_TURN_ITEM) }
                 val turn = requireNotNull(AgentItemReader.read(record, native))
                 val details = fixture.viewerRuntime.groupDetails(fixture.viewer.label, fixture.group)
                 withContext(Dispatchers.Main.immediate) {
@@ -89,6 +89,12 @@ class AgentActivityRelayDeviceTest {
                 }
             }
         }
+
+    /** Looks up [agent]'s rows in the viewer's native history. */
+    private fun <T> AgentRelayGroup.lookUp(
+        agent: String,
+        block: AgentRowLookup.Look.() -> T,
+    ): T = AgentRowLookup(group, agent).look({ viewerRuntime.timelineMessages(viewer.label, it) }, block)
 
     /** Exercise the composer action, the retained timer, cold history reconstruction and the send lock. */
     private suspend fun AgentRelayGroup.verifyStopRetry(
@@ -205,9 +211,9 @@ class AgentActivityRelayDeviceTest {
         val group = fixture.group
         val row = fixture.publishAgentItem("model-session", "running", 1, modelSessionFields).messageIds.single()
         val record = fixture.awaitReceivedAgentItem(row)
-        val native = fixture.viewerRuntime.latestAgentSession(viewer, group, agent)
+        val native = fixture.lookUp(agent) { newest(AGENT_SESSION_ITEM) }
         val sessionItem = requireNotNull(AgentItemReader.read(record, native))
-        val session = requireNotNull(fixture.viewerRuntime.readAgentModelSession(viewer, group, agent))
+        val session = requireNotNull(fixture.lookUp(agent) { modelSession() })
         assertEquals("sonnet", session.model)
         assertTrue(session.answersUnaddressed)
         val details = fixture.viewerRuntime.groupDetails(viewer, group)

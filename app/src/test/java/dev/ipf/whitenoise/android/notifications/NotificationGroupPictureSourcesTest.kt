@@ -240,6 +240,28 @@ class NotificationGroupPictureSourcesTest {
             assertEquals("the chat list's picture", Color.GREEN, identityPixel(liveCard()))
         }
 
+    /**
+     * #6081: the sender's row follows MDK's stored copy too, over a published picture the first post drew, and a
+     * stored copy with the shown pixels rewrites nothing.
+     */
+    @Test
+    fun lateIdentityRefreshReplacesThePublishedSenderWithTheStoredOne() =
+        runBlocking {
+            val posts = mutableListOf<Notification>()
+            val presenter = presenter(posts, resolver = { error("a shown picture is never fetched again") })
+            val published = solid(Color.BLUE)
+            show(presenter, dm(), conversation = published, sender = published)
+            val shown = NotificationIdentityPictureSources(published, PICTURE_URL, published, PICTURE_URL)
+            val samePixels = shown.copy(storedSenderLoader = { solid(Color.BLUE) })
+            val stored = shown.copy(storedSenderLoader = { solid(Color.GREEN) })
+
+            assertFalse(refreshLateIdentity(presenter, dm(), samePixels))
+            assertEquals("no silent rewrite", 1, posts.size)
+            assertTrue(refreshLateIdentity(presenter, dm(), stored))
+
+            assertEquals(Color.GREEN, pixel(lastMessagePerson(liveCard())))
+        }
+
     /** A stored picture that is missing or has the shown picture's pixels leaves the card as it was posted. */
     @Test
     fun lateIdentityRefreshKeepsTheShownPictureWithoutADifferentStoredOne() =

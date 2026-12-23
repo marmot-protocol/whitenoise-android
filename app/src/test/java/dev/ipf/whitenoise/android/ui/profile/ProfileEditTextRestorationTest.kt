@@ -1,7 +1,11 @@
 package dev.ipf.whitenoise.android.ui.profile
 
 import android.content.Context
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.currentCompositeKeyHashCode
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextContains
@@ -16,10 +20,17 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
+import dev.ipf.whitenoise.android.ui.navigation.ShellNavDisplay
+import dev.ipf.whitenoise.android.ui.navigation.ShellRoute
+import dev.ipf.whitenoise.android.ui.navigation.ShellSectionMotion
+import dev.ipf.whitenoise.android.ui.settings.rememberSettingsPageState
+import dev.ipf.whitenoise.android.ui.settings.settingsPageStateKey
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
@@ -111,15 +122,47 @@ class ProfileEditTextRestorationTest {
         field("about").assertTextContains("A public biography")
     }
 
+    /** A new shell ancestor and account lifetime leave the same account's editor state addressable. */
+    @Test fun sameAccountKeepsTypingAfterTheProcessLifetimeChanges() {
+        owner.value.profileSave.clear()
+        val savedOwner = checkNotNull(owner.value.profileSave.owner)
+        var ancestor = "before recreation"
+        var routeKey: Long? = null
+        show { editor ->
+            key(ancestor) {
+                ProfileEditorShell(onRouteKey = { routeKey = it }, editor = editor)
+            }
+        }
+        typeNameAndRemovePicture()
+        val savedRouteKey = composeRule.runOnIdle { checkNotNull(routeKey) }
+        whileAway = {
+            // Same-process restoration otherwise keeps Navigation 3's class hash unchanged.
+            ancestor = "after recreation"
+            routeKey = null
+            owner.value = profilePortTestState(app, "alice", ACCOUNT_A)
+            assertNotEquals(savedOwner.lifetime, checkNotNull(owner.value.profileSave.owner).lifetime)
+        }
+        restoration.emulateSavedInstanceStateRestore()
+        assertEquals(savedRouteKey, composeRule.runOnIdle { checkNotNull(routeKey) })
+        field("name").assertTextContains("Typed name")
+        composeRule.onNodeWithTag("profile.save").assertIsEnabled().performClick()
+        composeRule.waitUntil { published.isNotEmpty() }
+        val saved = published.remove()
+        assertEquals("Typed name", saved.displayName)
+        assertNull(saved.picture)
+    }
+
     /** Text saved for one account is not restored when the screen returns under another account. */
     @Test fun anotherAccountStartsFromItsOwnProfile() {
         show()
         typeNameAndRemovePicture()
         whileAway = {
-            owner.value = profilePortTestState(app, "bob", ACCOUNT_B)
+            owner.value = profilePortTestState(app, "alice", ACCOUNT_B)
             cached = profilePortTestMetadata("Bob")
         }
         restoration.emulateSavedInstanceStateRestore()
+        field("name").assertTextContains("Bob")
+        composeRule.onNodeWithTag("profile.edit").performClick()
         field("name").assertTextContains("Bob")
     }
 
@@ -161,22 +204,46 @@ class ProfileEditTextRestorationTest {
     private fun field(name: String) = composeRule.onNodeWithTag("profile.${name}_field").performScrollTo()
 
     /** Renders the production editor with controlled profile reads and publication, running [whileAway] as it goes. */
-    private fun show() {
+    private fun show(container: @Composable (@Composable () -> Unit) -> Unit = { editor -> editor() }) {
         restoration.setContent {
             DisposableEffect(Unit) { onDispose { whileAway() } }
             WhiteNoiseTheme {
-                ProfileEditScreen(
-                    appState = owner.value,
-                    onBack = {},
-                    cachedProfile = { cached },
-                    loadProfile = { refresh.await() },
-                    publishProfile = { metadata ->
-                        published.add(metadata)
-                        metadata.takeIf { acceptPublication }
-                    },
-                    resolveAddress = { awaitCancellation() },
-                    resolveLightning = { true },
-                )
+                container {
+                    ProfileEditScreen(
+                        appState = owner.value,
+                        onBack = {},
+                        cachedProfile = { cached },
+                        loadProfile = { refresh.await() },
+                        publishProfile = { metadata ->
+                            published.add(metadata)
+                            metadata.takeIf { acceptPublication }
+                        },
+                        resolveAddress = { awaitCancellation() },
+                        resolveLightning = { true },
+                    )
+                }
+            }
+        }
+    }
+
+    /** Uses the shell's NavDisplay, Settings frame and destination state holder around the production editor. */
+    @Composable
+    private fun ProfileEditorShell(
+        onRouteKey: (Long) -> Unit,
+        editor: @Composable () -> Unit,
+    ) {
+        val profile = ShellRoute.Settings(SettingsDetail.Profile)
+        ShellNavDisplay(
+            stack = listOf(ShellRoute.Chats, ShellRoute.Settings(null), profile),
+            frame = { route, entry ->
+                ShellSectionMotion(route, owner.value.activeAccountRef, suppressMotion = true, content = entry)
+            },
+        ) { route ->
+            if (route == profile) {
+                val routeKey = currentCompositeKeyHashCode
+                SideEffect { onRouteKey(routeKey) }
+                val pageState = rememberSettingsPageState(listOf(profile))
+                pageState.SaveableStateProvider(settingsPageStateKey(profile), editor)
             }
         }
     }

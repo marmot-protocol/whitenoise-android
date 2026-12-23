@@ -72,17 +72,23 @@ internal fun messageDeleteCapability(
 }
 
 /**
- * Ownership boundary for an optimistic outgoing row. Only [PRE_ACCEPTANCE]
- * may be cancelled locally; every later phase is already owned by MDK or has
- * an acknowledgement whose ownership cannot be disproved safely.
+ * Ownership boundary for an optimistic outgoing row. Only [WAITING] and
+ * [PRE_ACCEPTANCE] may be cancelled locally; every later phase is already
+ * owned by MDK or has an acknowledgement whose ownership cannot be disproved safely.
  */
 internal enum class OptimisticSendPhase {
+    /** Waits for the group's commit lock with nothing handed to MDK, so it can be withdrawn without that lock. */
+    WAITING,
     PRE_ACCEPTANCE,
     ACCEPTED_PENDING,
     ACCEPTANCE_UNKNOWN,
     SETTLED,
     FAILED,
     CANCELLED,
+    ;
+
+    /** Whether the user can still take the send back. */
+    val cancellable: Boolean get() = this == WAITING || this == PRE_ACCEPTANCE
 }
 
 internal class OptimisticSendCancelledException : Exception("Optimistic send cancelled before admission")

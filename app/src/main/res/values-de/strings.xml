@@ -340,7 +340,6 @@
     <string name="edit_group_info_title">Gruppe bearbeiten</string>
     <string name="group_description">Beschreibung (optional)</string>
     <string name="save_group">Gruppe speichern</string>
-    <string name="saving_group">Gruppe wird gespeichert...</string>
     <string name="info">Infos</string>
     <string name="group_identifiers">Gruppenkennungen</string>
     <string name="mls_group_id">MLS-Gruppen-ID</string>
@@ -971,6 +970,9 @@
     <string name="toast_no_audit_logs_to_delete">Keine Diagnoseprotokolle zum Löschen vorhanden</string>
     <string name="toast_chat_created">Chat erstellt</string>
     <string name="group_create_stage_creating">Gruppe wird erstellt…</string>
+    <string name="group_create_still_running">Diese Gruppe wird noch erstellt. Sie erscheint in deinen Unterhaltungen, sobald sie bereit ist.</string>
+    <string name="chat_create_failed_after_leaving">„%1$s“ konnte nicht erstellt werden</string>
+    <string name="chat_create_outcome_unknown">Möglicherweise wurde die Gruppe trotzdem erstellt. Sieh in deinen Unterhaltungen nach, bevor du es erneut versuchst.</string>
     <string name="toast_notification_permission_denied">Benachrichtigungsberechtigung verweigert</string>
     <string name="toast_signed_out">Abmelden</string>
     <string name="group_title_invite_from">Einladung von %1$s</string>
@@ -2379,14 +2381,11 @@
     <string name="signup_generated_name_hint">Bei der Registrierung erscheint zuerst ein Zufallsname. Behalte ihn, würfle erneut oder gib deinen eigenen Namen ein.</string>
     <string name="signup_about_prompt">Erzähle etwas über dich</string>
     <string name="signup_preparing_photo">Foto wird vorbereitet…</string>
-    <string name="signup_publishing_profile">Profil wird veröffentlicht…</string>
     <string name="signup_create_failed">Die Identität wurde nicht vollständig erstellt. Prüfe die Verbindung und versuche es erneut.</string>
-    <string name="signup_photo_failed">Deine Identität wurde erstellt, aber das Foto wurde nicht vollständig hochgeladen. Ein erneuter Versuch nutzt dieselbe Identität.</string>
     <string name="signup_publish_failed">Deine Identität wurde erstellt, aber das Profil wurde nicht vollständig veröffentlicht. Ein erneuter Versuch nutzt dieselbe Identität.</string>
     <string name="signup_owner_changed">Du hast während der Registrierung das Konto gewechselt. Schließe dieses Formular und wähle ein Profil, um fortzufahren. Ein bereits erstelltes Profil bleibt erhalten.</string>
     <string name="signup_profile_incomplete_title">Profiländerungen sind unvollständig</string>
     <string name="signup_leave_profile_detail">Deine Identität bleibt erhalten. Diese Profiländerungen sind möglicherweise unvollständig; du kannst dein Profil später bearbeiten.</string>
-    <string name="signup_continue_without_profile">Ohne diese Änderungen fortfahren</string>
     <string name="qr_camera_access_needed">Kamerazugriff erforderlich</string>
     <string name="qr_private_key_permission_detail">Erlaube den Kamerazugriff, um den QR-Code eines privaten Schlüssels zu scannen.</string>
     <string name="qr_turn_flashlight_on">Taschenlampe einschalten</string>
@@ -2912,6 +2911,9 @@
     <string name="remote_signer_code_copied">Kopiert. White Noise löscht den Code nach einer Minute aus der Zwischenablage.</string>
     <string name="remote_signer_code_description">Anschlusscode für Ihre Signatur-App</string>
     <string name="remote_signer_waiting">Ich warte auf deine Signatur-App...</string>
+    <string name="remote_signer_relays_detail">Deine Signier-App antwortet über diese Relays. Sobald sie verbunden ist, prüfst du, zu welchem Konto sie gehört.</string>
+    <string name="remote_signer_confirm_title">Ist das dein Konto?</string>
+    <string name="remote_signer_confirm_body">Deine Signier-App hat für dieses Konto geantwortet. Fahre nur fort, wenn es dir gehört.</string>
     <string name="remote_signer_approval_title">Deine Signier-App verlangt eine zusätzliche Bestätigung</string>
     <string name="remote_signer_approval_body">Öffne %1$s im Browser, schließe dort die Bestätigung ab und kehre dann zurück.</string>
     <string name="remote_signer_approval_open">Öffnen der Genehmigungsseite</string>

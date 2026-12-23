@@ -169,7 +169,7 @@ class ChatListAvatarFirstFrameDeviceTest {
                             onOpenGroup = { _, _, _, _ -> },
                             selectedFolderId = null,
                             onSelectFolder = {},
-                            globalSearchState = GlobalSearchState(),
+                            currentSearch = { GlobalSearchState() },
                             onGlobalSearchStateChange = {},
                         )
                     }

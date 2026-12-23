@@ -10,6 +10,14 @@
         "test_ids": [
           "SEC-009"
         ]
+      },
+      {
+        "surface": "Replacement DM after confirmed departure from the indexed group",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/DirectChatResolution.kt",
+        "anchor": "val unresolvedMatch =",
+        "test_ids": [
+          "PRO-005"
+        ]
       }
     ]
   },

@@ -7,7 +7,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-/** Fences process-owned mutations from a dismissed or replaced recipient screen. */
+/**
+ * Fences process-owned mutations from a dismissed or replaced recipient screen. Showing results and opening a chat
+ * need the screen ([isCurrent]); a running creation needs only its account and runtime ([captureCreation]).
+ */
 internal class NewMessageSession(
     private val friends: MutableState<Boolean> = mutableStateOf(false),
     private val currentOwner: () -> Boolean,
@@ -29,10 +32,25 @@ internal class NewMessageSession(
         return { page.isCurrent(visit) }
     }
 
+    /** Closes Friends on White Noise and returns true, or returns false when New message itself is shown. */
+    fun closeFriends(): Boolean = friendsOpen.also { friendsOpen = false }
+
+    /** Whether a chat started now may still open later: not once the user left the page they started it from. */
+    fun captureOpening(): () -> Boolean {
+        val onPage = capturePage()
+        return { isCurrent() && onPage() }
+    }
+
     /** Reads the live account, including changes before Compose disposes the old screen. */
     fun isCurrent(): Boolean = active && currentOwner()
 
-    /** Invalidates callbacks without cancelling an already accepted native mutation. */
+    /** The owner of a creation started now, for as long as no account switch began ([sameSelection]). */
+    fun captureCreation(sameSelection: () -> Boolean = { true }) =
+        ChatCreationOwner {
+            currentOwner() && sameSelection()
+        }
+
+    /** Ends the screen's right to act or open a chat. A creation it started continues for its account. */
     fun dispose() {
         active = false
     }
@@ -50,5 +68,29 @@ internal class NewMessageSession(
         currentCoroutineContext().ensureActive()
         ensureCurrent()
         return value
+    }
+}
+
+/**
+ * The account, runtime and account selection that started one direct chat. They may still finish it after the user
+ * left the screen. Once any of them changed, its chat and its failure are nobody's to show.
+ */
+internal class ChatCreationOwner(
+    private val owns: () -> Boolean,
+) {
+    val isCurrent: Boolean get() = owns()
+
+    /** Runs one stage of the creation, and drops its result and its next stage once the owner was replaced. */
+    suspend fun <T> value(load: suspend () -> T): T {
+        ensureCurrent()
+        val value = load()
+        ensureCurrent()
+        return value
+    }
+
+    /** Stops a cancelled creation, and one whose account, runtime or selection was replaced. */
+    private suspend fun ensureCurrent() {
+        currentCoroutineContext().ensureActive()
+        if (!isCurrent) throw CancellationException("Chat creation owner was replaced")
     }
 }

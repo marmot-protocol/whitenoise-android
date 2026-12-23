@@ -8,4 +8,4 @@ Blocked or unresolved kind-1201 agent senders cannot populate live conversation 
 
 ## Owning primitive or boundary
 
-`state/BlockList.kt` `isBlockedOrUnresolved` and `ui/conversation/agent/` (`AgentRunningBar.kt`, `AgentSubagentBar.kt`, `AgentComposerStop.kt`, `AgentSessionCommands.kt`, `AgentSelectorLoader.kt`, `AgentOverviewLoader.kt`, `AgentItemTimelineRow.kt`, `AgentRosterAgents.kt`)
+`state/BlockList.kt` `isBlockedOrUnresolved` and `ui/conversation/agent/` (`AgentRunningBar.kt`, `AgentSubagentBar.kt`, `AgentComposerStop.kt`, `AgentSessionCommands.kt`, `AgentSelectorLoader.kt`, `AgentOpeningReads.kt`, `AgentOverviewLoader.kt`, `AgentItemTimelineRow.kt`, `AgentRosterAgents.kt`)

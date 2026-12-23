@@ -4,19 +4,23 @@ import android.content.Context
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
-import androidx.test.espresso.Espresso
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.GroupTitleCopy
+import dev.ipf.whitenoise.android.state.AccountInventory
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.GroupEditDraft
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.forgetAccountLeftovers
+import dev.ipf.whitenoise.android.state.pendingGroupEdit
+import dev.ipf.whitenoise.android.state.pendingTitle
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
@@ -28,8 +32,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 
-/** A group save that ends after its screen was recreated closes the edit it saved and no other (#5975). */
+/** Edit Group closes as soon as Save is tapped, and a save that fails gives the typed text back (#5937). */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "en-w360dp-h1200dp-mdpi")
 class GroupEditLateSaveTest {
@@ -38,18 +43,47 @@ class GroupEditLateSaveTest {
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val saved = CompletableDeferred<Unit>()
+    private lateinit var appState: WhiteNoiseAppState
 
-    /** An editor opened after Back stays open when the earlier save ends, and takes text again. */
-    @Test fun aLateSaveKeepsAnEditorOpenedAfterIt() {
-        val controller = saveNameAndRecreate()
-        val editor = GroupEditorOpenState(controller)
-        Espresso.pressBack()
-        composeRule.waitForIdle()
+    /** With the native save held, the editor is closed and only the shown title is new. */
+    @Test fun saveClosesTheEditorBeforeMdkAnswers() {
+        val controller = saveName()
+
         assertNull(controller.unsavedEdits.group)
+        assertEquals(NEW_NAME, controller.pendingTitle(GroupTitleCopy.Default))
+        assertEquals("the group still has its confirmed name", OLD_NAME, controller.group.name)
+
+        saved.complete(Unit)
+        awaitSaveEnd(controller)
+        assertNull(controller.pendingTitle(GroupTitleCopy.Default))
+        assertEquals(NEW_NAME, controller.group.name)
+    }
+
+    /** After a failure the confirmed name is back, and the editor opens once with what was typed. */
+    @Test fun aFailedSaveGivesTheTypedTextBackOnce() {
+        val controller = saveName()
+        saved.completeExceptionally(IllegalStateException("refused"))
+        awaitSaveEnd(controller)
+        assertNull(controller.pendingTitle(GroupTitleCopy.Default))
+        assertEquals(OLD_NAME, controller.group.name)
+
+        val editor = GroupEditorOpenState(controller)
         composeRule.runOnIdle { editor.value = true }
+        composeRule.onNode(hasSetTextAction() and hasText(NEW_NAME)).assertExists()
+        composeRule.runOnIdle { editor.value = false }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { editor.value = true }
+        composeRule.onNode(hasSetTextAction() and hasText(OLD_NAME)).assertExists()
+    }
+
+    /** An editor opened while the save runs keeps its own text when that save ends. */
+    @Test fun aLateFailureKeepsAnEditorOpenedMeanwhile() {
+        val controller = saveName()
+        composeRule.runOnIdle { GroupEditorOpenState(controller).value = true }
         val reopened = checkNotNull(controller.unsavedEdits.group)
 
-        finishSave(controller)
+        saved.completeExceptionally(IllegalStateException("refused"))
+        awaitSaveEnd(controller)
 
         assertSame(reopened, controller.unsavedEdits.group)
         val label = context.getString(R.string.description)
@@ -57,19 +91,37 @@ class GroupEditLateSaveTest {
         assertEquals(DESCRIPTION, reopened.description.text.toString())
     }
 
-    /** The editor that came back with the saved edit still closes once the save succeeds. */
-    @Test fun aLateSaveClosesItsOwnRestoredEditor() {
-        val controller = saveNameAndRecreate()
+    /** After sign-out, neither the shown name nor text kept from a failed save of that account remains. */
+    @Test fun signingOutForgetsTheEdit() {
+        val controller = saveName()
+        appState.attachedChatList.pendingGroupEdits.keepUnsaved(ACCOUNT_ID, GROUP_ID, GroupEditDraft(controller.group))
 
-        finishSave(controller)
+        composeRule.runOnIdle { appState.forgetAccountLeftovers(ACCOUNT_ID.uppercase()) }
 
-        assertNull(controller.unsavedEdits.group)
-        composeRule.onNodeWithText(NEW_NAME).assertDoesNotExist()
+        assertNull(controller.pendingTitle(GroupTitleCopy.Default))
+        assertNull(appState.attachedChatList.pendingGroupEdits.takeUnsaved(ACCOUNT_ID, GROUP_ID))
+        saved.complete(Unit)
     }
 
-    /** Opens the editor, starts saving a new name and recreates the screen while the save is pending. */
-    private fun saveNameAndRecreate(): ConversationController {
-        val appState =
+    /** A save that fails after its account left this device brings no text back. */
+    @Test fun aSaveThatFailsAfterSignOutKeepsNothing() {
+        val controller = saveName()
+        composeRule.runOnIdle { removeAccounts() }
+        saved.completeExceptionally(IllegalStateException("refused"))
+        awaitSaveEnd(controller)
+        assertNull(appState.attachedChatList.pendingGroupEdits.takeUnsaved(ACCOUNT_ID, GROUP_ID))
+    }
+
+    /** Empties the account list through the inventory that owns it, without native account teardown. */
+    private fun removeAccounts() {
+        val field = WhiteNoiseAppState::class.java.getDeclaredField("accountInventory")
+        field.isAccessible = true
+        (field.get(appState) as AccountInventory).accounts = emptyList()
+    }
+
+    /** Opens the editor, types a new name and taps Save, while MDK does not answer. */
+    private fun saveName(): ConversationController {
+        appState =
             UiOtherFixtures.appState(
                 context,
                 ACCOUNT_REF,
@@ -77,9 +129,8 @@ class GroupEditLateSaveTest {
                 accountIdHexResolver = { ACCOUNT_ID },
             )
         val controller = controller(appState)
-        val screen = StateRestorationTester(composeRule)
         GroupEditorOpenState(controller).value = true
-        screen.setContent {
+        composeRule.setContent {
             val editor = remember(controller) { GroupEditorOpenState(controller) }
             WhiteNoiseTheme {
                 if (editor.value) GroupEditScreen(appState, controller, onBack = { editor.value = false })
@@ -87,17 +138,17 @@ class GroupEditLateSaveTest {
         }
         composeRule.onNode(hasSetTextAction() and hasText(OLD_NAME)).performTextReplacement(NEW_NAME)
         composeRule.onNodeWithText(context.getString(R.string.save_group)).performClick()
-        composeRule.runOnIdle { assertEquals("the save is pending", OLD_NAME, controller.group.name) }
-        screen.emulateSavedInstanceStateRestore()
-        // The fields take no input while the save is pending, so the restored one is found by its text alone.
-        composeRule.onNodeWithText(NEW_NAME).assertExists()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(NEW_NAME).assertDoesNotExist()
         return controller
     }
 
-    /** Lets the native save succeed and waits until the group carries the new name. */
-    private fun finishSave(controller: ConversationController) {
-        saved.complete(Unit)
-        composeRule.waitUntil(5_000) { controller.group.name == NEW_NAME && !controller.mutationInFlight }
+    /** Waits until the save's result was applied. */
+    private fun awaitSaveEnd(controller: ConversationController) {
+        composeRule.waitUntil(5_000) {
+            ShadowLooper.idleMainLooper()
+            controller.pendingGroupEdit == null && !controller.mutationInFlight
+        }
         composeRule.waitForIdle()
     }
 

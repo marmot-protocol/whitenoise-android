@@ -271,12 +271,11 @@ internal fun MainShell(
             runtimeGeneration = appState.runtimeGeneration,
             recentsOwner = shellStateHolder.globalSearchRecents,
         )
-    val scopedGlobalSearchState = globalSearch.scopedState
     // Only the temporary view choice survives conversation navigation; native rows stay screen-owned.
     val unreadFilterAccount = appState.activeAccountRef
     val unreadFilterRuntime = appState.runtimeGeneration
     val unreadFilterFolder = selectedChatListFolderId
-    val unreadFilterSearchOpen = scopedGlobalSearchState.isOpen
+    val unreadFilterSearchOpen = globalSearch.isOpen
     val unreadFilter =
         remember(unreadFilterAccount, unreadFilterRuntime, unreadFilterFolder, unreadFilterSearchOpen) {
             mutableStateOf(false)
@@ -476,10 +475,10 @@ internal fun MainShell(
     /** Captures the current list route generation for a source message open that may suspend. */
     fun chatListOwner() = shellStateHolder.chatListOwner(appState, shellNavState, chatListBindAccountRef, listRuntime)
 
-    LaunchedEffect(globalSearch.conversationReturn, scopedGlobalSearchState.isOpen, selectedChat, sectionName) {
+    LaunchedEffect(globalSearch.conversationReturn, globalSearch.isOpen, selectedChat, sectionName) {
         val origin = globalSearch.conversationReturn ?: return@LaunchedEffect
         val inChats = sectionName == MainSection.Chats.name
-        if (!inChats || (!scopedGlobalSearchState.isOpen && selectedChat == null)) {
+        if (!inChats || (!globalSearch.isOpen && selectedChat == null)) {
             globalSearch.finishConversationSearch()
             selectedChatListFolderId = origin.previousFolderId
             val inboundRoutePending = routingAnySpecial
@@ -1498,7 +1497,7 @@ internal fun MainShell(
                                             diagnosticsPrompt()
                                         }
                                     },
-                                    globalSearchState = scopedGlobalSearchState,
+                                    currentSearch = globalSearch.scopedState,
                                     onGlobalSearchStateChange = globalSearch.update,
                                     searchViewport = globalSearch.viewport,
                                     searchRecents = globalSearch.recents,

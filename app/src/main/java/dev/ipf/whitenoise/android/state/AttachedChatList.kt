@@ -14,6 +14,9 @@ internal class AttachedChatList(
     /** Tracks optimistic or awaiting-authority Join projections until positive native confirmation settles. */
     val unconfirmedInviteJoins = UnconfirmedInviteJoinTracker()
 
+    /** Group names, descriptions and timers the user changed that MDK has not confirmed yet. */
+    val pendingGroupEdits = PendingGroupEdits()
+
     /** Presentation-only read overlay while visible conversation mark-read commits are in flight. */
     val optimisticReads = ChatListOptimisticReadOverlay()
 

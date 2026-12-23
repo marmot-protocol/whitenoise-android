@@ -599,7 +599,7 @@ class ChatListContinuityAndroidTest {
                                 },
                                 selectedFolderId = selectedFolder,
                                 onSelectFolder = { selectedFolder = it },
-                                globalSearchState = search,
+                                currentSearch = { search },
                                 onGlobalSearchStateChange = { transform -> search = transform(search) },
                                 searchViewport = searchViewport,
                             )

@@ -176,6 +176,8 @@
     <string name="agent_selector_more_settings">More settings</string>
     <!-- The agent menu's status line while the agent's session is still being read. -->
     <string name="agent_selector_loading">Loading…</string>
+    <!-- In the agent menu, where the agent's exact model name goes, when the agent has not named one yet. -->
+    <string name="agent_selector_model_not_reported">Model not reported yet</string>
     <!-- TalkBack label of the composer's agent button before the agent's status is known. %1$s is the agent's name. -->
     <string name="agent_selector_description_unknown">%1$s. Agent options</string>
     <!-- Spoken description of the composer's agent button when several agents share the chat and none is targeted; %1$d is the count. -->

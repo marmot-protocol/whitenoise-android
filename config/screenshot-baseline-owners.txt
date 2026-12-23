@@ -336,3 +336,8 @@
 *.ChatPinFollowToTopCoverageTest.jumpToTopWaitsAtTheCurrentPositionForTheTrueChatsHead
 *.AgentActivityDetailsRelevanceTest.groupOffersAgentActivityOnlyWithAKnownAgentMember
 *.AgentActivityDetailsRelevanceTest.directChatOffersAgentActivityOnlyWithAKnownAgentPeer
+
+# The sign-up card in Chats when the new profile is not published yet.
+*.SignUpProfileReminderTest.retryLight
+*.SignUpProfileReminderTest.lostDark
+*.SignUpProfileReminderTest.retryLargeRtl

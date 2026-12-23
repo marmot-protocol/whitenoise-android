@@ -151,7 +151,8 @@ internal fun ChatsScreen(
     onPresentProfile: (npub: String, visibleActiveListHead: ChatListReturnHead?) -> Unit = { npub, _ ->
         appState.presentProfile(npub)
     },
-    globalSearchState: GlobalSearchState = GlobalSearchState(),
+    // Read here and not by the caller, so typing in search does not compose the whole app frame (#5951).
+    currentSearch: () -> GlobalSearchState = { GlobalSearchState() },
     onGlobalSearchStateChange: ((GlobalSearchState) -> GlobalSearchState) -> Unit = {},
     searchViewport: GlobalSearchViewport? = null,
     searchRecents: GlobalSearchRecents? = null,
@@ -227,6 +228,9 @@ internal fun ChatsScreen(
         }
     stateBatch.BatchEffect(appState, resources)
     val selectionMode = selectedChatIds.isNotEmpty()
+    val globalSearchState = currentSearch()
+    // Null until this screen presents the latest search, so a tap on what an edit just replaced opens nothing.
+    val presentedSearchOwner = { searchNavigationOwner().takeIf { globalSearchState == currentSearch() } }
     val searchOpen = globalSearchState.isOpen
     val searchQuery = globalSearchState.query
     val globalSearchPresentationState =
@@ -657,12 +661,7 @@ internal fun ChatsScreen(
         rowCount = visibleItems.size,
     )
 
-    fun visibleRowId(item: ChatListItem): String =
-        if (searchActive) {
-            canonicalChatListGroupId(item.id)
-        } else {
-            item.id
-        }
+    fun visibleRowId(item: ChatListItem): String = chatListRowId(item, searchActive)
 
     val visibleChatIds =
         remember(visibleItems, searchActive) {
@@ -814,13 +813,13 @@ internal fun ChatsScreen(
         rememberChatListActions(
             appState = appState,
             controller = controller,
-            actionScope = actionScope,
             batchScope = batchScope,
             pinFollow = pinFollow,
             folderHandoff = folderHandoff,
-            pendingHeadDemotion = pendingHeadDemotionState,
             inputs =
                 ChatListActions.Inputs(
+                    actionScope = actionScope,
+                    pendingHeadDemotionState = pendingHeadDemotionState,
                     context = context,
                     resources = resources,
                     ordinaryActiveList = ordinaryActiveList,
@@ -1188,7 +1187,7 @@ internal fun ChatsScreen(
                     messageResultsMode -> messageResultsQuery
                     else -> null
                 },
-            routeOwner = searchNavigationOwner,
+            routeOwner = presentedSearchOwner,
         )
     val sourceChats by rememberUpdatedState(if (browsingAttachments) libraryChats else messageResultChats)
     val currentChatNavigation by rememberUpdatedState(chatNavigation)
@@ -1244,8 +1243,6 @@ internal fun ChatsScreen(
     val actions =
         rememberLatestChatsScreenActions(
             object : ChatsScreenActions {
-                override fun visibleRowIdOf(item: ChatListItem) = visibleRowId(item)
-
                 override fun pinnedIndexOf(item: ChatListItem) = pinnedIndex(item)
 
                 override fun clearChatSelection() = clearSelection()
@@ -1261,7 +1258,6 @@ internal fun ChatsScreen(
             controller = controller,
             stateBatch = stateBatch,
             chatListActions = chatListActions,
-            actionScope = actionScope,
             visibleChatIds = visibleChatIds,
             selectedFolder = selectedFolder,
             groupTitleCopy = groupTitleCopy,
@@ -1442,7 +1438,7 @@ internal fun ChatsScreen(
                 visible = globalSearchRecentsVisible(globalSearchState) && !selectionMode,
                 controller = controller,
                 appState = appState,
-                navigationOwner = searchNavigationOwner,
+                navigationOwner = presentedSearchOwner,
                 onOpenChat = { chat -> chatNavigation.openGroupFromVisibleList(chat, null, false) },
                 onOpenProfile = ::presentProfileFromVisibleList,
             )
@@ -1459,7 +1455,7 @@ internal fun ChatsScreen(
                 },
                 notice = {
                     ChatListPersistentNotices(appState, history, showNotices, sourceList, chatNavigation, relayNotice)
-                    ChatListReminders(appState, controller, showNotices, onSavePrivateKey)
+                    ChatListReminders(appState, controller, showNotices, onSavePrivateKey, onWelcome)
                 },
             ) {
                 val unreadOwnerAvailable =
@@ -1591,7 +1587,7 @@ internal fun ChatsScreen(
                                     chats = libraryChats,
                                     library = libraryContent,
                                     viewport = searchViewport,
-                                    navigation = LibraryViewerNavigation(searchNavigationOwner, ::openSearchSource),
+                                    navigation = LibraryViewerNavigation(presentedSearchOwner, ::openSearchSource),
                                     onPreviewAttachment = searchSourceNavigation::cancelPending,
                                 )
                             failedUnreadSnapshot && listEmpty ->

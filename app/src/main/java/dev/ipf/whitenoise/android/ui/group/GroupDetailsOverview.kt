@@ -35,6 +35,7 @@ import dev.ipf.whitenoise.android.state.ChatFolder
 import dev.ipf.whitenoise.android.state.ErrorPresentation
 import dev.ipf.whitenoise.android.state.folderMemberIds
 import dev.ipf.whitenoise.android.state.otherGroupMutationInFlight
+import dev.ipf.whitenoise.android.state.presentedDescription
 import dev.ipf.whitenoise.android.state.smartFolderAccountFacts
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.AdaptiveContent
@@ -174,11 +175,12 @@ private fun groupHeroSubtitle(inputs: GroupDetailsOverviewInputs): String =
         else -> ""
     }
 
+/** The line under the name: a direct chat's short npub, or the group's description. */
 private fun groupHeroDescription(inputs: GroupDetailsOverviewInputs): String =
     if (inputs.sheets.isDm) {
         inputs.dmPeerNpub?.let { IdentityFormatter.short(it, prefix = 12, suffix = 8) }.orEmpty()
     } else {
-        inputs.sheets.controller.group.description
+        inputs.sheets.controller.presentedDescription
     }
 
 /** Shows identity and actions for the current conversation, including capability only for an active group. */
@@ -212,7 +214,7 @@ private fun GroupDetailsHeroSection(inputs: GroupDetailsOverviewInputs) {
             onEdit = if (inputs.canShowEditAction) ({ showEditGroup = true }) else null,
             editEnabled = activeMutation == null && !controller.mutationInFlight,
             onAddDescription =
-                if (!isDm && inputs.canEdit && controller.group.description.isBlank()) {
+                if (!isDm && inputs.canEdit && controller.presentedDescription.isBlank()) {
                     { showEditGroup = true }
                 } else {
                     null
@@ -235,6 +237,7 @@ private fun GroupDetailsHeroSection(inputs: GroupDetailsOverviewInputs) {
                 activeMutation == null &&
                 !controller.otherGroupMutationInFlight,
         muteControl = inputs.sheets.muteControl,
+        // The shortcut cannot say that a new timer is still being saved, so it keeps the one that applies.
         disappearingState = disappearingMessagesLabel(controller.group.disappearingMessageSecs),
         disappearingEnabled = disappearingTimerEditable(inputs.canEdit, mutationsBlocked),
         onOpenDisappearing = { showDisappearingPicker = true },

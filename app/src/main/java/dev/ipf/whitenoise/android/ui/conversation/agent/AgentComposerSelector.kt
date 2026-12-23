@@ -116,9 +116,9 @@ private fun AgentComposerSelector(
 }
 
 /**
- * The selector entries for this chat's agents and each loaded agent's request sender. Holds each agent's last mark and
- * session for the life of the chat, so a refresh of the same session that names no model keeps the mark. Before an
- * agent's first read lands, the mark comes from its session row in the loaded window when there is one.
+ * The selector entries for this chat's agents and each loaded agent's request sender. Holds each agent's last mark,
+ * model and session for the life of the chat, so a refresh of the same session that names no model keeps both. Before
+ * an agent's first read lands, they come from its session row in the loaded window when there is one.
  */
 @Composable
 internal fun rememberAgentSelectorEntries(
@@ -131,9 +131,8 @@ internal fun rememberAgentSelectorEntries(
     val readOnly = !controller.canSendAgentControl || controller.group.pendingConfirmation
     val progress = rememberAgentRequestProgress(controller)
     val senders = HashMap<String, AgentRequestSender>()
-    // A refresh of the same session that names no model keeps the mark it already had, so the button never swaps marks;
-    // a different session starts from its own data. Written only once a composition is applied, so a discarded pass
-    // cannot leave a mark that never showed.
+    // What agentMarkFor keeps for a refresh that names no model. Written only once a composition is applied, so a
+    // discarded pass cannot leave a mark that never showed.
     val seenMarks = remember(controller) { HashMap<String, SeenAgentMark>() }
     // Until an agent has shown a mark, its latest session row in the loaded window gives one before its read lands.
     val windowMarks = rememberWindowAgentMarks(controller, agents, seenMarks)
@@ -144,17 +143,20 @@ internal fun rememberAgentSelectorEntries(
             val picture = rememberAgentAvatarPicture(hex, controller, appState, AgentHeaderAvatarSize)
             val allowRemoteAvatar = !controller.automaticMediaBlockedFor(hex)
             val overview = slot.agent?.overview
+            val seen = seenMarks[hex] ?: windowMarks[hex]
             if (overview == null) {
+                val shown = seen.takeIf { slot.loading }
                 AgentSelectorEntry(
                     hex,
                     nameOf(hex),
                     conversationSenderAvatarUrl(hex, controller, appState),
                     null,
-                    if (slot.loading) (seenMarks[hex] ?: windowMarks[hex])?.lab else null,
+                    shown?.lab,
                     emptyList(),
                     slot.loading,
                     allowRemoteAvatarFetch = allowRemoteAvatar,
                     picture = picture,
+                    knownModel = shown?.model,
                 )
             } else {
                 key(hex) {
@@ -162,28 +164,22 @@ internal fun rememberAgentSelectorEntries(
                     senders[hex] = sender
                     val idle = sender.status == AgentRequestStatus.Idle
                     val session = overview.session.session
-                    val seen = seenMarks[hex] ?: windowMarks[hex]
-                    val lab =
-                        agentLabAfterRefresh(
-                            overview.session.harness,
-                            overview.body.settings,
-                            previous = seen?.lab,
-                            hadPrevious = seen != null && seen.session == session,
-                        )
+                    val mark = agentMarkFor(session, overview.session.harness, overview.body.settings, seen)
                     // An item that names no session cannot replace the mark a named session will come back to.
-                    if (session != null) SideEffect { seenMarks[hex] = SeenAgentMark(session, lab) }
+                    if (session != null) SideEffect { seenMarks[hex] = mark }
                     AgentSelectorEntry(
                         pubkeyHex = hex,
                         name = nameOf(hex),
                         pictureUrl = conversationSenderAvatarUrl(hex, controller, appState),
                         status = overview.status,
-                        session = overview.session.session,
+                        session = session,
                         label = overview.body.label,
                         promptHolders = overview.body.rights.promptHolderNames(viewer, nameOf),
-                        lab = lab,
+                        lab = mark.lab,
                         settings = agentSelectorSettings(overview, viewer, readOnly, idle),
                         allowRemoteAvatarFetch = allowRemoteAvatar,
                         picture = picture,
+                        knownModel = mark.model,
                     )
                 }
             }

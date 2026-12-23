@@ -85,7 +85,7 @@ class ChatListSearchImeScreenshotTest : ShotsRobolectricTest() {
                         model.controller,
                         {},
                         { _, _, _, _ -> },
-                        globalSearchState = search,
+                        currentSearch = { search },
                         onGlobalSearchStateChange = { transition -> search = transition(search) },
                     )
                 }

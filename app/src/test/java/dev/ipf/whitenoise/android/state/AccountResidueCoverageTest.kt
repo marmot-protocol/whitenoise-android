@@ -178,7 +178,7 @@ class AccountResidueCoverageTest {
             // The account digest each action record and tap token carries, removed with its record.
             "owner_" to Decision.Registry("NotificationActionRetryStore.create(appContext).removeAccounts("),
             "post_link." to Decision.OwnFile("whitenoise.linked_device_notices"),
-            "private_key_reminder." to Decision.Own("privateKeyReminders.forget(id)"),
+            "private_key_reminder." to Decision.Own("privateKeyReminders.forget(accountIdHex)"),
             "profile_messages_v1:" to Decision.Device("notification channel id prefix, not a preference key"),
             "ready_until." to Decision.OwnFile("whitenoise.linked_device_notices"),
             "recovery_message_id_" to Decision.OwnFile("whitenoise.notification_replies"),
@@ -187,6 +187,7 @@ class AccountResidueCoverageTest {
             "recovery_timeline_at_" to Decision.OwnFile("whitenoise.notification_replies"),
             "repair.rotation." to Decision.Registry("DeviceLinkOffers.shared(appContext).removeAccounts("),
             "review-demo:" to Decision.Device("Developer Tools demo run token"),
+            "sign_up_profile_pending." to Decision.Own("signUpProfileDelivery.forget(accountIdHex)"),
             // Scoped settings: every account and chat key carries its owner, removed by owner.
             "ss1:" to Decision.Registry("scopedSettings.removeOwners"),
             "stage." to Decision.OwnFile("whitenoise.device_link_offers"),

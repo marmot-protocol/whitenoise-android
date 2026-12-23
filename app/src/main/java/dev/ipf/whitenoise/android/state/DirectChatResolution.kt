@@ -125,9 +125,14 @@ internal suspend fun resolveIndexedDirectChat(
         }
     return preferred ?: run {
         val fallback = resolve(retained() + listOfNotNull(indexedItem))
-        val usableIndexedHit =
-            indexed != null && !indexed.pendingConfirmation && !indexed.groupIdHex.equals(excludingGroupIdHex, true)
-        val unresolvedMatch = indexed != null && (indexedItem == null || usableIndexedHit)
+        // A later authoritative read can rule out the exact group named by the index.
+        val unresolvedMatch =
+            indexed != null &&
+                checked[indexed.groupIdHex.lowercase()]?.createRequired != true &&
+                (
+                    indexedItem == null ||
+                        (!indexed.pendingConfirmation && !indexed.groupIdHex.equals(excludingGroupIdHex, true))
+                )
         val unavailable = lookup == DirectLookup.Unavailable || unresolvedMatch
         if (fallback.item == null && unavailable) fallback.copy(createRequired = false) else fallback
     }

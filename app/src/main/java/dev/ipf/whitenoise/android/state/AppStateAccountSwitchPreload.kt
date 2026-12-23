@@ -34,7 +34,8 @@ internal suspend fun WhiteNoiseAppState.projectActivation(
     coroutineScope {
         val target = accounts.firstOrNull { it.label == request.label }
         val wanted = request.shouldActivate() && isAccountSwitchCurrent(generation)
-        val plan = accountSwitchPreloadPlan(switchingAccounts, wanted, request.preloadPolicy)
+        val plan =
+            withoutUnseenFirstList(accountSwitchPreloadPlan(switchingAccounts, wanted, request.preloadPolicy))
         val snapshot =
             if (plan.loadLocalRows) {
                 async { loadAccountSwitchLocalSnapshot(request.label, generation, plan) }
@@ -70,8 +71,9 @@ internal suspend fun WhiteNoiseAppState.loadAccountSwitchLocalSnapshot(
             // The picker identities depend only on the account list. Start their bounded read
             // alongside the target rows and discard it if the visible accounts change.
             val initial = startPickerRead(this, switchTopBarIds(accountRef, plan))
-            val prefetched =
-                if (plan.startupRestoration) awaitStartupChatListPrefetch(accountRef) else null
+            val prefetch = if (plan.startupRestoration) awaitStartupChatListPrefetch(accountRef) else null
+            val prefetched = prefetch?.rows
+            val rowsRevision = prefetch?.rowsRevision ?: accountSwitchHandoff.firstList.capture(accountRef)
             val presentedRows =
                 prefetched ?: marmotIo(MarmotTraceSection.CHAT_LIST_READ) {
                     presentedChatList(accountRef, includeArchived = true)
@@ -103,6 +105,7 @@ internal suspend fun WhiteNoiseAppState.loadAccountSwitchLocalSnapshot(
                 memberIds = presentation.memberIds,
                 profiles = mergePreviewMentionSeeds(presentation.profiles, mentions),
                 presentedRows = presentedRows,
+                rowsRevision = rowsRevision,
                 firstFrameAvatars = firstFrameAvatars,
                 pickerRevisions = picker.revisions,
                 prewarmAvatarsAfterPublish = !plan.awaitColdAvatarWorkers && !plan.startupRestoration,

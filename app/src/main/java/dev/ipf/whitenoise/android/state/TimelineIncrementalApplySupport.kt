@@ -153,7 +153,7 @@ internal fun ConversationController.tryPublishHydratedRowsInPlace(
             timelineItemsById.size == previousItemCount &&
             timelineRecords.size == previousRecordCount &&
             currentTimeline.size == timelineItemsById.size &&
-            appState.hiddenMessageIdsInGroup(conversationAccountRef, group.groupIdHex).isEmpty()
+            appState.hiddenMessageIdsInGroupOrNull(conversationAccountRef, group.groupIdHex)?.isEmpty() == true
     val nextTimeline =
         if (membershipUnchanged) {
             updatedRowIds

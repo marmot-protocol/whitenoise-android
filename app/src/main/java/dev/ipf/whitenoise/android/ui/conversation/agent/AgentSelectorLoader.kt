@@ -11,15 +11,20 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.rememberKnownAgents
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The chat's agents for the composer's agent button, most urgent first. Every agent in [knownAgents] or the loaded
- * timeline has a slot from the start; a slot gains its overview once the chat's agent reads find the agent's session,
- * and a failed read keeps the last successful one.
+ * timeline has a slot from the start, except one that only the chat's first page makes known, which waits for its
+ * first read. A slot gains its overview once the chat's agent reads find the agent's session, and a failed read keeps
+ * the last successful one.
  *
  * The activity sheet's overview opens its own page of the chat's activity. The composer stays on screen for the whole
  * chat, so it reads less: the agent items already in the loaded [ConversationController.timeline], plus each agent's
@@ -73,49 +78,66 @@ internal fun rememberAgentSelectorAgents(
                 loaded.mapNotNull { it.turn },
             ).map { AgentSelectorAgent(it, reads[it.agentPubkeyHex.lowercase()]?.activity ?: 0u) }
         }
-    return remember(agents, read, reads) { agentSelectorSlots(agents, read, reads.keys) }
+    val slots = remember(agents, read, reads) { agentSelectorSlots(agents, read, reads.keys) }
+    return slots.filter { !it.loading || controller.agentTimeline.sessionReads.lists(it.pubkeyHex) }
 }
 
 /**
- * Reads the agents for the life of a chat. The first request reads at once; requests that arrive while a read runs or
- * within [AGENT_SELECTOR_READ_THROTTLE_MS] of its start fold into one read after that interval, so a stream of updates
- * reads at a steady pace instead of postponing every read. An agent whose read fails keeps its last result and is read
- * again on its own after a delay that doubles up to [AGENT_SELECTOR_RETRY_MAX_MS], unless a request comes first.
- * [initial] holds results from an earlier run, keyed by lowercase key, which a restarted loop keeps until reads
- * succeed.
+ * Reads the agents for the life of a chat, each on its own schedule, so a slow or failing read holds back no other
+ * agent. An agent's first request reads at once, and requests that arrive while it is read or within
+ * [AGENT_SELECTOR_READ_THROTTLE_MS] afterwards fold into one read after that interval, so a stream of updates reads at
+ * a steady pace instead of postponing every read. When [read] reports a failure the agent is read again after a delay
+ * that doubles up to [AGENT_SELECTOR_RETRY_MAX_MS], unless a request comes first. An agent that leaves [agents] is no
+ * longer read from the next request on.
  */
-internal suspend fun <T : Any> agentSelectorReadLoop(
+internal suspend fun agentSelectorReadLoop(
     triggers: ReceiveChannel<Unit>,
     agents: () -> List<String>,
-    read: suspend (String) -> T?,
-    initial: Map<String, T> = emptyMap(),
-    publish: (Map<String, T>) -> Unit,
+    read: suspend (String) -> Boolean,
+) = coroutineScope {
+    val readers = HashMap<String, AgentReader>()
+    for (request in triggers) {
+        val current = agents().associateBy { it.lowercase() }
+        (readers.keys - current.keys).forEach { readers.remove(it)?.job?.cancel() }
+        current.forEach { (key, agent) ->
+            val reader =
+                readers.getOrPut(key) {
+                    val requests = Channel<Unit>(Channel.CONFLATED)
+                    AgentReader(requests, launch { readOnRequest(requests) { read(agent) } })
+                }
+            reader.requests.trySend(Unit)
+        }
+    }
+}
+
+/** One agent's read schedule: [requests] asks [job] for a read. */
+private class AgentReader(
+    val requests: Channel<Unit>,
+    val job: Job,
+)
+
+/** Runs [read] on each of [requests], throttled, and again after a growing delay while it fails. */
+private suspend fun readOnRequest(
+    requests: ReceiveChannel<Unit>,
+    read: suspend () -> Boolean,
 ) {
-    var results = initial
-    var failed = emptyList<String>()
+    var failed = false
     var retry = AGENT_SELECTOR_RETRY_MS
     while (true) {
         val requested =
-            if (failed.isEmpty()) {
-                triggers.receive()
-                true
+            if (failed) {
+                withTimeoutOrNull(retry) { requests.receive() } != null
             } else {
-                withTimeoutOrNull(retry) { triggers.receive() } != null
+                requests.receive()
+                true
             }
-        val wanted = if (requested) agents() else failed
-        val fresh = wanted.associateWith { read(it) }
-        failed = fresh.filterValues { it == null }.keys.toList()
+        failed = !read()
         retry =
-            if (requested || failed.isEmpty()) {
+            if (requested || !failed) {
                 AGENT_SELECTOR_RETRY_MS
             } else {
                 (retry * 2).coerceAtMost(AGENT_SELECTOR_RETRY_MAX_MS)
             }
-        val keys = agents().mapTo(HashSet()) { it.lowercase() }
-        results =
-            (results + fresh.mapNotNull { (agent, value) -> value?.let { agent.lowercase() to it } })
-                .filterKeys { it in keys }
-        publish(results)
         delay(AGENT_SELECTOR_READ_THROTTLE_MS)
     }
 }

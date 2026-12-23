@@ -81,6 +81,9 @@ internal class ConversationWindowState {
     var frame by mutableStateOf<ConversationWindowFrame?>(null)
         private set
 
+    /** The saved group name this window was opened after, until its first frame. */
+    var savedNameAtOpen: SavedGroupName? = null
+
     val pagePosition = ConversationPagePosition()
     val pageMessageIds: List<String> get() = pagePosition.messageIds
 
@@ -553,7 +556,7 @@ internal fun ConversationController.installWindowFrame(
             if (reactors.isNotEmpty()) appState.requestProfiles(reactors.distinct())
             reactionChanges
         }
-    }
+    }.also { frame?.let(::settleSavedGroupName) }
 
 /** Wakes retained screen observers after the first authoritative page of this subscription is installed. */
 internal fun ConversationController.publishReadyTimelineSubscription(

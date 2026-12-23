@@ -31,6 +31,8 @@ import dev.ipf.whitenoise.android.state.SwipeAction
 import dev.ipf.whitenoise.android.state.SwipePreferenceState
 import dev.ipf.whitenoise.android.ui.common.directionalSwipe
 import dev.ipf.whitenoise.android.ui.conversation.messages.rememberMessageReplySwipeState
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.roundToInt
 
 /** Mirrors the existing context-menu capabilities and intentionally offers no destructive or archive command. */
@@ -70,6 +72,7 @@ internal fun ChatSwipeActions(
     hasUnread: Boolean,
     isMuted: Boolean,
     isPinned: Boolean,
+    gestureScope: () -> AtomicBoolean,
     onCommit: (SwipeAction) -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -86,10 +89,13 @@ internal fun ChatSwipeActions(
     val state = rememberMessageReplySwipeState("chat", listOf(owner, settings, left, right))
     var direction by remember(state) { mutableIntStateOf(1) }
     val commit by rememberUpdatedState(onCommit)
-    val mounted = remember(state) { booleanArrayOf(true) }
+    // The list guard current when this swipe began, or null between swipes. A search or filter change since then
+    // refuses the swipe.
+    val startedScope = remember(state) { AtomicReference<AtomicBoolean?>() }
+    val currentScope by rememberUpdatedState(gestureScope)
     DisposableEffect(state) {
         onDispose {
-            mounted[0] = false
+            startedScope.set(null)
             state.cancel()
         }
     }
@@ -104,17 +110,22 @@ internal fun ChatSwipeActions(
             left = left,
             right = right,
             onDistance = { distance, side ->
+                startedScope.compareAndSet(null, currentScope())
                 direction = side
                 state.dragTo(distance, side)
             },
             onRelease = { side ->
                 state.release {
-                    if (mounted[0] && canRecognize(side)) {
+                    if (startedScope.get()?.get() == true && canRecognize(side)) {
                         commit(if (side < 0) settings.chatLeft else settings.chatRight)
                     }
                 }
+                startedScope.set(null)
             },
-            onCancel = state::cancel,
+            onCancel = {
+                startedScope.set(null)
+                state.cancel()
+            },
             canRecognize = { canRecognize(it) },
         ),
     ) {

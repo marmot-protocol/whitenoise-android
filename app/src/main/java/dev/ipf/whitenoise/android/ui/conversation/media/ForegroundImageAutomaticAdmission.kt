@@ -287,7 +287,7 @@ internal fun imagePreviewDecodeFailureLogMessage(cause: Throwable?): String =
         "image_preview_decode_failed stage=preview_decode type=${cause.javaClass.simpleName}"
     }
 
-/** Caches a static decoded presentation in L1 and updates [decodeRequest] with its physical dimensions. */
+/** Caches a decoded still in L1, with whether its file is animated, and notes its size in [decodeRequest]. */
 internal fun recordDecodedStaticThumbnail(
     target: ImageLoadTarget,
     decoded: DecodedAttachmentPresentation,
@@ -296,15 +296,13 @@ internal fun recordDecodedStaticThumbnail(
     bodyToken: dev.ipf.whitenoise.android.media.AttachmentBodyFence.Token?,
 ) {
     if (decoded !is DecodedAttachmentPresentation.Static) return
-    if (!decoded.animationDeferred) {
-        target.controller.cacheThumbnail(
-            target.messageIdHex,
-            target.attachmentIndex,
-            decoded.bitmap,
-            requestedMaxEdgePx,
-            bodyToken,
-        )
-    }
+    target.controller.cacheDecodedStill(
+        target.messageIdHex,
+        target.attachmentIndex,
+        decoded,
+        requestedMaxEdgePx,
+        bodyToken,
+    )
     decodeRequest.onDecodedSize(decoded.bitmap.width, decoded.bitmap.height)
 }
 
