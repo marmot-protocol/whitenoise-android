@@ -39,8 +39,8 @@ class BatchDeleteControllerCoverageTest {
         val batchDelete = batchDeleteSource()
         assertTrue(
             "batch deletion must retain structured commit failures without emitting one snackbar per item",
-            "deleteForEveryone = this::commitPreparedBatchDelete" in batchDelete &&
-                "hideLocally = this::commitPreparedBatchLocalHide" in batchDelete &&
+            "deleteForEveryone = { commitPreparedBatchDelete(it, onDispatch) }" in batchDelete &&
+                "hideLocally = { commitPreparedBatchLocalHide(it, onDispatch) }" in batchDelete &&
                 "BatchDeleteRetryState.from(result)" in batchDelete,
         )
         assertTrue(

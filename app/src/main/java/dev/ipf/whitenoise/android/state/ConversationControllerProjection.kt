@@ -420,9 +420,7 @@ internal fun ConversationController.pruneMessageOverlaysToWindow() {
             optimisticMessageIds = optimisticIds,
             overlayTargetIds = overlayTargets,
         )
-    if (optimisticDeleteTombstones.any { it !in retained }) {
-        optimisticDeleteTombstones = optimisticDeleteTombstones.filterTo(linkedSetOf()) { it in retained }
-    }
+    retainOptimisticDeleteTombstones(retained)
     reactionState.retainOptimisticTargets(retained)
 }
 

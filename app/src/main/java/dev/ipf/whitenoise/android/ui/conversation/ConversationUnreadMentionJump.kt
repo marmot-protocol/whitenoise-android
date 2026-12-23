@@ -346,7 +346,15 @@ private data class MentionSeedObservation(
     val anchor: String?,
     val coverage: ConversationMentionCoverage,
     val frame: ConversationWindowFrame?,
+    val unpublishedLocalHideIds: Set<String>,
 )
+
+/** Reads every state whose change can alter the seeded count, including local hides that have not published yet. */
+private fun ConversationController.seedObservation(
+    anchor: String?,
+    coverage: ConversationMentionCoverage,
+    frame: ConversationWindowFrame?,
+) = MentionSeedObservation(timeline, anchor, coverage, frame, unpublishedLocalHideIds())
 
 /** Remembers the unread mentions of the entry session; the screen reads each state only where it is used. */
 @Composable
@@ -368,7 +376,9 @@ internal fun rememberConversationUnreadMentions(
     // authoritative prepared-window classifier (#4381) so tag-only mentions match
     // unread_mention_count, falling back to cached Markdown detection on seams without a window.
     val mentionDetectionCache = remember(controller, chat.id, selfAccountIdHex) { MentionDetectionCache() }
-    val mentionsSelf: (TimelineMessage) -> Boolean = { msg ->
+    val mentionsSelf: (TimelineMessage) -> Boolean = mentionsSelf@{ msg ->
+        // Keep masked rows available as chronology boundaries, but never offer them as jump targets.
+        if (!controller.isVisibleConversationRow(msg)) return@mentionsSelf false
         timelineMessageMentionsSelf(
             message = msg,
             selfAccountIdHex = selfAccountIdHex,
@@ -422,11 +432,10 @@ internal fun rememberConversationUnreadMentions(
             derivedStateOf { mentionSeed.count(unreadMentionMessageIds, mentionCoverage) }
         }
     LaunchedEffect(mentionSeed, controller, selfAccountIdHex) {
-        snapshotFlow {
-            MentionSeedObservation(controller.timeline, readAnchorMessageId, mentionCoverage, controller.window.frame)
-        }.collect { observation ->
-            mentionSeed.observe(observation.rows, observation.anchor, observation.coverage, mentionsSelf)
-        }
+        snapshotFlow { controller.seedObservation(readAnchorMessageId, mentionCoverage, controller.window.frame) }
+            .collect { observation ->
+                mentionSeed.observe(observation.rows, observation.anchor, observation.coverage, mentionsSelf)
+            }
     }
     return ConversationUnreadMentions(mentionSeed, mentionsSelf, unreadMentionMessageIdsState, unreadMentionCountState)
 }

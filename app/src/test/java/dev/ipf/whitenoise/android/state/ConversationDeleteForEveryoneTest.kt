@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import android.graphics.Bitmap
 import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
@@ -25,7 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -60,6 +61,7 @@ import kotlin.coroutines.resume
 class ConversationDeleteForEveryoneTest {
     private val deletes = CopyOnWriteArrayList<List<Any?>>()
     private var firstDeleteReply: CompletableDeferred<Continuation<Unit>>? = null
+    private var heldFirstDelete: Continuation<Unit>? = null
     private var nativeDelete: (ConversationController) -> Unit = {}
     private lateinit var conversation: ConversationController
     private lateinit var state: WhiteNoiseAppState
@@ -344,6 +346,11 @@ class ConversationDeleteForEveryoneTest {
             withBatchDispatchers { io ->
                 val original = open(io)
                 val firstReply = holdFirstBatchDelete()
+                val deletedMedia = mediaCacheKey(TARGET_REF, GROUP_ID, MESSAGE, 0)
+                val retainedMedia = mediaCacheKey(TARGET_REF, GROUP_ID, OTHER_MESSAGE, 0)
+                val thumbnail = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+                assertTrue(state.cacheMediaThumbnail(deletedMedia, thumbnail))
+                assertTrue(state.cacheMediaThumbnail(retainedMedia, thumbnail))
                 state.accountSession.teardownSuppression.suppressing(PREVIOUS_REF) {
                     state.endMediaSessionSends(endedAccount = PREVIOUS_REF)
                     state.advanceLocalDeleteTestRuntime()
@@ -355,7 +362,10 @@ class ConversationDeleteForEveryoneTest {
                 assertEquals(listOf(MESSAGE), deletes.map { it[2] })
                 assertFalse(presentation.inFlight.value)
                 assertTrue(presentation.pendingIds.value.isEmpty())
+                assertFalse(deletedMedia in state.mediaMemoryCacheKeysSnapshot())
+                assertTrue(retainedMedia in state.mediaMemoryCacheKeysSnapshot())
                 val retry = checkNotNull(presentation.retryState.value)
+                assertEquals(1, retry.succeeded)
                 assertEquals(listOf(OTHER_MESSAGE), retry.failures.map { it.attempt.selection.action.messageId })
                 val reopened = controller(state)
                 try {
@@ -364,6 +374,47 @@ class ConversationDeleteForEveryoneTest {
                     reopened.onCleared()
                 }
                 assertNull(state.transientNotice)
+            }
+        }
+
+    /** A successor's pending roster has not dispatched the next delete, so it remains retryable after a fence. */
+    @Test
+    fun unrelatedAccountWipeWhileWaitingForRosterRetainsTheUndispatchedDelete() =
+        runTest {
+            withBatchDispatchers { io ->
+                val original = open(io)
+                val reply = holdFirstBatchDelete()
+                val successor =
+                    ConversationController(
+                        state,
+                        original.group,
+                        accountRefOverride = TARGET_REF,
+                        groupRosterReader = { _, _ -> awaitCancellation() },
+                    )
+                original.onCleared()
+                state.attachConversationController(successor)
+                val refresh = launch { successor.retryMembers() }
+                try {
+                    reply.resume(Unit)
+                    runCurrent()
+                    val presentation = original.batchDeletePresentation
+                    assertEquals(setOf(OTHER_MESSAGE), presentation.pendingIds.value)
+                    assertFalse(successor.membersVerified)
+
+                    state.accountSession.teardownSuppression.suppressing(PREVIOUS_REF) {
+                        state.advanceLocalDeleteTestRuntime()
+                        Snapshot.sendApplyNotifications()
+                        runCurrent()
+                    }
+                    assertEquals(listOf(MESSAGE), deletes.map { it[2] })
+                    assertTrue(presentation.pendingIds.value.isEmpty())
+                    val retry = checkNotNull(presentation.retryState.value)
+                    assertEquals(listOf(OTHER_MESSAGE), retry.failedAttempts.map { it.selection.action.messageId })
+                } finally {
+                    refresh.cancel()
+                    state.detachConversationController(successor)
+                    successor.onCleared()
+                }
             }
         }
 
@@ -442,10 +493,17 @@ class ConversationDeleteForEveryoneTest {
         try {
             block(io)
         } finally {
-            if (::state.isInitialized) state.mutationsScope.cancel()
+            val mutations = if (::state.isInitialized) state.mutationsScope.coroutineContext.job else null
+            mutations?.cancel()
+            heldFirstDelete?.resumeWith(Result.failure(CancellationException("Test finished")))
             io.release()
-            runCurrent()
-            Dispatchers.resetMain()
+            try {
+                // The media sweep can resume from real IO after the virtual scheduler drains.
+                mutations?.join()
+                runCurrent()
+            } finally {
+                Dispatchers.resetMain()
+            }
         }
     }
 
@@ -531,7 +589,16 @@ class ConversationDeleteForEveryoneTest {
                 deletes += args.toList().filterNot { it is kotlin.coroutines.Continuation<*> }
                 val heldReply = firstDeleteReply
                 if (heldReply != null && args[2] == MESSAGE) {
-                    heldReply.complete(args.last() as Continuation<Unit>)
+                    val callback = args.last() as Continuation<Unit>
+                    val reply =
+                        object : Continuation<Unit> by callback {
+                            override fun resumeWith(result: Result<Unit>) {
+                                heldFirstDelete = null
+                                callback.resumeWith(result)
+                            }
+                        }
+                    heldFirstDelete = reply
+                    heldReply.complete(reply)
                     COROUTINE_SUSPENDED
                 } else {
                     nativeDelete(conversation)

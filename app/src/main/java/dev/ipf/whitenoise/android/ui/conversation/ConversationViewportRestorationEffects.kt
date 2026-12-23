@@ -188,7 +188,11 @@ private suspend fun ConversationController.commitSavedViewport(
                 position != null || !isCurrent()
             }
         val position = restored?.takeIf { isCurrent() } ?: break
-        if (owner.commitInitialPosition(position, { viewport.initialAnchorLayout(position.index) }) && isCurrent()) {
+        val committed = owner.commitInitialPosition(position, { viewport.initialAnchorLayout(position.index) })
+        // A pending hide that failed during the layout wait brings its row back and moves the target, so commit again.
+        val target = savedViewportPosition(this, restore)
+        val moved = target != null && target.index != position.index
+        if (committed && !moved && isCurrent()) {
             val completion = savedViewportCompletion(position, restore)
             if (owner.completeInitialPosition(completion.position, completion.structure, viewport.height())) {
                 callbacks.onAnchored(completion.latestItemId)

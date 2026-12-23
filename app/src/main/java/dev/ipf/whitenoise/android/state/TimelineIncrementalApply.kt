@@ -185,7 +185,10 @@ internal data class PublishedTimelineScanFlags(
     }
 }
 
-/** Publishes [nextTimeline] together with its detached anchor keys and publication-coupled scan guards. */
+/**
+ * Publishes [nextTimeline] together with its detached anchor keys and publication-coupled scan guards. A null
+ * [appliedLocalHideIds] means the hidden set could not be read: no hide counts as applied, so cached ones stay masked.
+ */
 @Suppress("LongParameterList")
 internal fun ConversationController.publishTimelineSnapshot(
     nextTimeline: List<TimelineMessage>,
@@ -199,7 +202,7 @@ internal fun ConversationController.publishTimelineSnapshot(
             optimisticEdits.isNotEmpty(),
     anchorKeys: PersistentTimelineList<Pair<String, String>>? = null,
     publishMode: TimelinePublishMode = TimelinePublishMode.FULL,
-    appliedLocalHideIds: Set<String> = emptySet(),
+    appliedLocalHideIds: Set<String>? = emptySet(),
 ) {
     val published = UniqueTimelineList.from(nextTimeline)
     publishedTimelineScanFlags =
@@ -210,7 +213,7 @@ internal fun ConversationController.publishTimelineSnapshot(
             mayContainAgentItems = mayContainAgentItems,
             mayContainAgentSettlements = mayContainAgentSettlements,
             mayContainEmojiSources = mayContainEmojiSources,
-            appliedLocalHideIds = appliedLocalHideIds,
+            appliedLocalHideIds = appliedLocalHideIds.orEmpty(),
         )
     publishedTimelineAnchorKeys =
         anchorKeys

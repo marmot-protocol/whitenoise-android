@@ -63,12 +63,10 @@ internal suspend fun executeBatchDelete(
     attempts: List<BatchDeleteAttempt>,
     deleteForEveryone: suspend (AppMessageRecordFfi) -> Result<Unit>,
     hideLocally: suspend (String) -> Result<Unit>,
-    onStart: () -> Unit = {},
     onOutcome: (BatchDeleteOperationOutcome) -> Unit = {},
 ): BatchDeleteResult {
     val outcomes =
         attempts.map { attempt ->
-            onStart()
             val result =
                 try {
                     when (attempt.operation) {
