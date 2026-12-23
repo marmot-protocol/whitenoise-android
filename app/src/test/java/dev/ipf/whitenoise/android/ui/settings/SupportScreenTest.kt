@@ -78,6 +78,22 @@ class SupportScreenTest {
         assertEquals(emptyList<String>(), presented)
     }
 
+    /** A new account's relays are still being set up (#6094), so Support waits instead of asking for a repair. */
+    @Test fun newAccountCanStartOnceItsRelaysAreSetUp() {
+        var publishing = true
+        val inbox = listOf("wss://inbox.example.com")
+        show(
+            load = { relayLists(emptyList(), if (publishing) emptyList() else inbox) },
+            publishingSetup = { publishing },
+        )
+        composeRule.onNodeWithTag("support.relays").assertDoesNotExist()
+        composeRule.onNodeWithTag("support.start").performScrollTo().assertIsNotEnabled()
+        publishing = false
+        composeRule.mainClock.advanceTimeBy(1_000)
+        composeRule.onNodeWithTag("support.start").performScrollTo().assertIsEnabled()
+        assertEquals(emptyList<String>(), presented)
+    }
+
     /** Unavailable projections have Retry, and a successful explicit retry updates only this account's state. */
     @Test fun failedReadCanRetryWithoutStartingAChat() {
         var calls = 0
@@ -183,6 +199,7 @@ class SupportScreenTest {
     private fun show(
         load: suspend (String) -> AccountRelayListsFfi?,
         existing: (String) -> ChatListItem? = { null },
+        publishingSetup: suspend (String) -> Boolean = { false },
     ) {
         composeRule.setUiOtherContent {
             SupportScreen(
@@ -193,6 +210,7 @@ class SupportScreenTest {
                 load,
                 existingChat = existing,
                 presentProfile = { presented.add(it) },
+                isPublishingSetup = publishingSetup,
             )
         }
     }

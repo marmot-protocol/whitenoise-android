@@ -32,6 +32,7 @@ import dev.ipf.whitenoise.android.core.SupportContact
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isAcceptableRelayUrl
+import dev.ipf.whitenoise.android.state.isPublishingAccountSetup
 import dev.ipf.whitenoise.android.state.loadAccountRelayLists
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
@@ -39,6 +40,7 @@ import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 
 /**
  * Configuration evidence only: connection, KeyPackage and invitation readiness remain with the
@@ -56,6 +58,34 @@ internal fun supportRelayState(lists: AccountRelayListsFfi?): SupportRelayState 
     }
 
 /**
+ * Reads the relay lists of [account] for a screen that asks for a missing inbox list. Chats opens before a new
+ * account's lists are published (#6094), so a missing list is read again until it arrives or setup is no longer
+ * running, with [onSetup] called before each wait. The setup state is read before the lists, so lists published in
+ * between are never reported as missing.
+ */
+internal suspend fun loadSettledRelayLists(
+    account: String,
+    loadRelayLists: suspend (String) -> AccountRelayListsFfi?,
+    isPublishingSetup: suspend (String) -> Boolean,
+    onSetup: () -> Unit = {},
+): AccountRelayListsFfi? {
+    var lists = loadRelayLists(account)
+    var pauseMillis = FIRST_SETUP_PAUSE_MILLIS
+    while (supportRelayState(lists) == SupportRelayState.Missing) {
+        val publishing = isPublishingSetup(account)
+        lists = loadRelayLists(account)
+        if (!publishing || supportRelayState(lists) != SupportRelayState.Missing) break
+        onSetup()
+        delay(pauseMillis)
+        pauseMillis = (pauseMillis * 2).coerceAtMost(LONGEST_SETUP_PAUSE_MILLIS)
+    }
+    return lists
+}
+
+private const val FIRST_SETUP_PAUSE_MILLIS = 500L
+private const val LONGEST_SETUP_PAUSE_MILLIS = 8_000L
+
+/**
  * Explains the canonical support contact before the user explicitly opens an existing DM or the normal
  * profile flow.
  */
@@ -70,6 +100,7 @@ internal fun SupportScreen(
     loadRelayLists: suspend (String) -> AccountRelayListsFfi? = appState::loadAccountRelayLists,
     existingChat: (String) -> ChatListItem? = appState::existingDirectChat,
     presentProfile: ((String) -> Unit)? = null,
+    isPublishingSetup: suspend (String) -> Boolean = appState::isPublishingAccountSetup,
 ) {
     val account = appState.activeAccountRef
     var relayState by remember(appState, account) { mutableStateOf(SupportRelayState.Loading) }
@@ -80,7 +111,7 @@ internal fun SupportScreen(
         relayState = SupportRelayState.Loading
         val lists =
             try {
-                loadRelayLists(account)
+                loadSettledRelayLists(account, loadRelayLists, isPublishingSetup)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

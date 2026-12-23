@@ -39,6 +39,7 @@ import dev.ipf.marmotkit.AccountRelayListsFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ToastMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.isPublishingAccountSetup
 import dev.ipf.whitenoise.android.state.loadAccountRelayLists
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessageSearchFocus
 import dev.ipf.whitenoise.android.ui.common.ControlMorphSurface
@@ -62,6 +63,7 @@ import dev.ipf.whitenoise.android.ui.navigation.composerFabSurface
 import dev.ipf.whitenoise.android.ui.navigation.floatingDictationAnchor
 import dev.ipf.whitenoise.android.ui.settings.RelaysScreen
 import dev.ipf.whitenoise.android.ui.settings.SupportRelayState
+import dev.ipf.whitenoise.android.ui.settings.loadSettledRelayLists
 import dev.ipf.whitenoise.android.ui.settings.settingsPenSource
 import dev.ipf.whitenoise.android.ui.settings.supportRelayState
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
@@ -88,8 +90,30 @@ internal data class NewMessageFlowLaunch(
 }
 
 /**
+ * Reports to [onChecked] whether the FAB has to offer relay recovery for [account]. While the account is still being
+ * set up the answer is no, and the final answer follows once setup has settled.
+ */
+@Suppress("TooGenericExceptionCaught")
+private suspend fun checkFabRelays(
+    account: String,
+    loadRelays: suspend (String) -> AccountRelayListsFfi?,
+    isPublishingSetup: suspend (String) -> Boolean,
+    onChecked: (needsRelays: Boolean) -> Unit,
+) {
+    val lists =
+        try {
+            loadSettledRelayLists(account, loadRelays, isPublishingSetup) { onChecked(false) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+    onChecked(chatsFabNeedsRelays(lists))
+}
+
+/**
  * The FAB opens New Message or receiving-relay recovery using their existing owners. Ctrl+N takes the same New
- * Message path while the FAB offers it.
+ * Message path while the FAB offers it. While a new account's relays are still being set up it offers New Message.
  */
 @Suppress("TooGenericExceptionCaught", "LongMethod", "CyclomaticComplexMethod")
 @Composable
@@ -99,6 +123,7 @@ internal fun ChatsNewMessageFab(
     loadRelays: suspend (String) -> AccountRelayListsFfi? = appState::loadAccountRelayLists,
     onNewMessageOrigin: (MeasuredPenDialogMotion?) -> Unit = {},
     hidePen: () -> Boolean = { false },
+    isPublishingSetup: suspend (String) -> Boolean = appState::isPublishingAccountSetup,
 ) {
     val account = appState.activeAccountRef
     val runtime = appState.runtimeGeneration
@@ -118,17 +143,11 @@ internal fun ChatsNewMessageFab(
     var refresh by remember(appState, account, runtime) { mutableIntStateOf(0) }
     LaunchedEffect(appState, account, runtime, refresh) {
         if (!current() || account == null) return@LaunchedEffect
-        val result =
-            try {
-                loadRelays(account)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                null
+        checkFabRelays(account, loadRelays, isPublishingSetup) { needsRelays ->
+            if (current()) {
+                missing = needsRelays
+                relaysChecked = true
             }
-        if (current()) {
-            missing = chatsFabNeedsRelays(result)
-            relaysChecked = true
         }
     }
     var relayOrigin by remember(appState, account, runtime) { mutableStateOf<Rect?>(null) }

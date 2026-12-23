@@ -143,6 +143,14 @@
         "test_ids": [
           "SET-057"
         ]
+      },
+      {
+        "surface": "Support waits for a new account's relays",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SupportScreen.kt",
+        "anchor": "internal suspend fun loadSettledRelayLists(",
+        "test_ids": [
+          "ONB-003"
+        ]
       }
     ]
   },

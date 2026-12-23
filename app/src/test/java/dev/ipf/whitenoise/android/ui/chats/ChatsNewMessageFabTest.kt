@@ -66,6 +66,54 @@ class ChatsNewMessageFabTest {
         assertEquals(0, opens)
     }
 
+    /** A new account's lists arrive after Chats opens (#6094); the button never sends its user to the relays. */
+    @Test fun newAccountKeepsNewMessageWhileItsRelaysAreSetUp() {
+        var publishing = true
+        var reads = 0
+        show(publishingSetup = { publishing }) {
+            reads++
+            chatOrganizationRelays(configured = !publishing)
+        }
+        composeRule.onNodeWithContentDescription(context.getString(R.string.new_message)).assertIsDisplayed()
+        fab().performClick()
+        assertEquals(1, opens)
+        publishing = false
+        composeRule.mainClock.advanceTimeBy(1_000)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.new_message)).assertIsDisplayed()
+        val settled = reads
+        composeRule.mainClock.advanceTimeBy(60_000)
+        assertEquals(settled, reads)
+    }
+
+    /** Setup that ends without a receiving list, or whose state needs recovery, still offers the relays. */
+    @Test fun setupThatEndsWithoutAnInboxListOffersRelays() {
+        var publishing = true
+        show(publishingSetup = { publishing }) { chatOrganizationRelays(configured = false) }
+        composeRule.onNodeWithContentDescription(context.getString(R.string.new_message)).assertIsDisplayed()
+        publishing = false
+        composeRule.mainClock.advanceTimeBy(1_000)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.chats_check_relays)).assertIsDisplayed()
+    }
+
+    /** Lists published between the first read and the setup check are read again, never reported as missing. */
+    @Test fun setupThatEndsBetweenTwoReadsIsNotReportedAsMissing() {
+        var published = false
+        show(publishingSetup = { false.also { published = true } }) { chatOrganizationRelays(configured = published) }
+        composeRule.onNodeWithContentDescription(context.getString(R.string.new_message)).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.chats_check_relays)).assertDoesNotExist()
+    }
+
+    /** An account left during its setup cannot change the button of the account that replaced it. */
+    @Test fun setupOfTheOldAccountCannotChangeTheNewAccountsFab() {
+        var publishing = true
+        show(publishingSetup = { it == "alice" && publishing }) { chatOrganizationRelays(configured = it == "bob") }
+        composeRule.runOnIdle { replaceChatOrganizationAccount(app, "bob") }
+        publishing = false
+        composeRule.mainClock.advanceTimeBy(1_000)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.new_message)).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.chats_check_relays)).assertDoesNotExist()
+    }
+
     @Test fun oldAccountResultCannotChangeTheNewAccountsFab() {
         val held = CompletableDeferred<AccountRelayListsFfi?>()
         show { if (it == "alice") held.await() else awaitCancellation() }
@@ -123,8 +171,13 @@ class ChatsNewMessageFabTest {
         )
 
     /** Shows the surface under test. */
-    private fun show(load: suspend (String) -> AccountRelayListsFfi?) {
-        composeRule.setContent { WhiteNoiseTheme { ChatsNewMessageFab(app, { opens++ }, load) } }
+    private fun show(
+        publishingSetup: suspend (String) -> Boolean = { false },
+        load: suspend (String) -> AccountRelayListsFfi?,
+    ) {
+        composeRule.setContent {
+            WhiteNoiseTheme { ChatsNewMessageFab(app, { opens++ }, load, isPublishingSetup = publishingSetup) }
+        }
     }
 }
 
