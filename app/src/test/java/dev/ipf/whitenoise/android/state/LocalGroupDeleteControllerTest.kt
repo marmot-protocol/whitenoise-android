@@ -19,14 +19,10 @@ import dev.ipf.whitenoise.android.share.buildShareShortcutIntent
 import dev.ipf.whitenoise.android.ui.chats.PendingLocalChatDelete
 import dev.ipf.whitenoise.android.ui.common.finishLocalDeleteSnackbar
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -82,30 +78,26 @@ class LocalGroupDeleteControllerTest {
             assertTrue(fixture.controller.items.any { it.id == GROUP })
         }
 
+    /** A batch Retry reads native eligibility again and never deletes a chat that lost it. */
     @Test
     fun capturedBatchRetryRechecksEligibilityAndCannotExpandTargets() =
-        runTest {
-            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-            try {
-                val fixture = localGroupDeleteFixture(controllers, localDeleteEligible = { false })
-                val notice =
-                    fixture.state.localDeleteBatchRetryNotice(
-                        fixture.controller,
-                        listOf(GROUP),
-                        isCurrent = { true },
-                        requireNativeEligibility = true,
-                    )
-                requireNotNull(notice.retry).invoke(setOf(GROUP, "unconfirmed-group"))
-                fixture.state.mutationsScope.coroutineContext[Job]
-                    ?.children
-                    ?.toList()
-                    ?.forEach { it.join() }
-                assertEquals(1, fixture.calls.count { it == "presentedChatListRow" })
-                assertEquals(0, fixture.calls.count { it == "deleteGroupLocal" })
-                assertFalse(fixture.state.localGroupDeleteCleanupJournal.hasPending())
-            } finally {
-                Dispatchers.resetMain()
-            }
+        runLocalGroupDeleteTest(controllers) {
+            val fixture = localGroupDeleteFixture(controllers, localDeleteEligible = { false })
+            val notice =
+                fixture.state.localDeleteBatchRetryNotice(
+                    fixture.controller,
+                    listOf(GROUP),
+                    isCurrent = { true },
+                    requireNativeEligibility = true,
+                )
+            requireNotNull(notice.retry).invoke(setOf(GROUP, "unconfirmed-group"))
+            fixture.state.mutationsScope.coroutineContext[Job]
+                ?.children
+                ?.toList()
+                ?.forEach { it.join() }
+            assertEquals(1, fixture.calls.count { it == "presentedChatListRow" })
+            assertEquals(0, fixture.calls.count { it == "deleteGroupLocal" })
+            assertFalse(fixture.state.localGroupDeleteCleanupJournal.hasPending())
         }
 
     @Test
@@ -226,48 +218,40 @@ class LocalGroupDeleteControllerTest {
             assertFalse(fixture.state.localGroupDeleteCleanupJournal.hasPending())
         }
 
+    /** Replaying the cleanup journal clears the chat's failure warning and never repeats the native delete. */
     @Test
     fun backgroundRecoveryRetiresTheWarningWithoutAnotherNativeDelete() =
-        runTest {
-            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-            try {
-                val fixture = fixture("selectedMessageDraft")
-                assertTrue(fixture.controller.deleteGroupLocalFromChatList(GROUP))
-                fixture.state.presentLocalDeleteFailure(
-                    R.string.toast_couldnt_delete_chat,
-                    MarmotKitException.TransportClosed(),
-                    notice = LocalDeleteNotice(ACCOUNT, setOf(GROUP)),
-                )
-                fixture.failureMethod.set(null)
-                fixture.state.reconcilePendingLocalGroupDeleteCleanups()
-                assertEquals(null, fixture.state.toast)
-                assertEquals(null, fixture.state.transientNotice)
-                assertEquals(1, fixture.calls.count { it == "deleteGroupLocal" })
-                assertFalse(fixture.state.localGroupDeleteCleanupJournal.hasPending())
-            } finally {
-                Dispatchers.resetMain()
-            }
+        runLocalGroupDeleteTest(controllers) {
+            val fixture = fixture("selectedMessageDraft")
+            assertTrue(fixture.controller.deleteGroupLocalFromChatList(GROUP))
+            fixture.state.presentLocalDeleteFailure(
+                R.string.toast_couldnt_delete_chat,
+                MarmotKitException.TransportClosed(),
+                notice = LocalDeleteNotice(ACCOUNT, setOf(GROUP)),
+            )
+            fixture.failureMethod.set(null)
+            fixture.state.reconcilePendingLocalGroupDeleteCleanups()
+            assertEquals(null, fixture.state.toast)
+            assertEquals(null, fixture.state.transientNotice)
+            assertEquals(1, fixture.calls.count { it == "deleteGroupLocal" })
+            assertFalse(fixture.state.localGroupDeleteCleanupJournal.hasPending())
         }
 
+    /** Cleanup recovery leaves a warning it does not own on screen. */
     @Test
     fun deferredCleanupRetainsAnUnrelatedWarningAndRecoversSilently() =
-        runTest {
-            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-            try {
-                val fixture = fixture("selectedMessageDraft")
-                fixture.state.present(R.string.toast_couldnt_delete_chat)
-                val other = fixture.state.toast
-                assertTrue(fixture.controller.deleteGroupLocalFromChatList(GROUP))
-                assertEquals(other, fixture.state.toast)
-                assertEquals(null, fixture.state.transientNotice)
-                fixture.failureMethod.set(null)
-                fixture.state.reconcilePendingLocalGroupDeleteCleanups()
-                assertFalse(fixture.state.localGroupDeleteCleanupJournal.hasPending())
-                assertEquals(other, fixture.state.toast)
-                assertEquals(null, fixture.state.transientNotice)
-            } finally {
-                Dispatchers.resetMain()
-            }
+        runLocalGroupDeleteTest(controllers) {
+            val fixture = fixture("selectedMessageDraft")
+            fixture.state.present(R.string.toast_couldnt_delete_chat)
+            val other = fixture.state.toast
+            assertTrue(fixture.controller.deleteGroupLocalFromChatList(GROUP))
+            assertEquals(other, fixture.state.toast)
+            assertEquals(null, fixture.state.transientNotice)
+            fixture.failureMethod.set(null)
+            fixture.state.reconcilePendingLocalGroupDeleteCleanups()
+            assertFalse(fixture.state.localGroupDeleteCleanupJournal.hasPending())
+            assertEquals(other, fixture.state.toast)
+            assertEquals(null, fixture.state.transientNotice)
         }
 
     @Test
@@ -300,148 +284,131 @@ class LocalGroupDeleteControllerTest {
             assertEquals(null, fixture.state.toast)
         }
 
+    /** Retry still works after Chats leaves composition, and deletes only the chats the user confirmed. */
     @Test
     fun batchRetrySurvivesItsScreenAndCannotExpandTheConfirmedTargets() =
-        runTest {
-            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-            try {
-                val fixture = fixture()
-                val request =
-                    PendingLocalChatDelete.capture(
-                        listOf(chatListItemFromProjection(chatRow(GROUP))),
-                        fixture.controller,
-                        fixture.state,
-                    )
-                // MainShell retains the controller and hides its projection when Chats leaves composition.
-                fixture.controller.setChatListVisible(false)
-                val notice =
-                    fixture.state.localDeleteBatchRetryNotice(
-                        fixture.controller,
-                        request.groupIds,
-                        isCurrent = { request.isCurrent(fixture.state, fixture.controller) },
-                    )
-                fixture.state.presentLocalDeleteFailure(R.string.toast_couldnt_delete_chat, null, notice = notice)
-                requireNotNull(notice.retry).invoke(setOf(GROUP.uppercase(), "unconfirmed-group"))
-                fixture.state.mutationsScope.coroutineContext[Job]
-                    ?.children
-                    ?.toList()
-                    ?.forEach { it.join() }
-                assertEquals(1, fixture.calls.count { it == "deleteGroupLocal" })
-                assertEquals(null, fixture.state.toast)
-                assertEquals(null, fixture.state.transientNotice)
-            } finally {
-                Dispatchers.resetMain()
-            }
+        runLocalGroupDeleteTest(controllers) {
+            val fixture = fixture()
+            val request =
+                PendingLocalChatDelete.capture(
+                    listOf(chatListItemFromProjection(chatRow(GROUP))),
+                    fixture.controller,
+                    fixture.state,
+                )
+            // MainShell retains the controller and hides its projection when Chats leaves composition.
+            fixture.controller.setChatListVisible(false)
+            val notice =
+                fixture.state.localDeleteBatchRetryNotice(
+                    fixture.controller,
+                    request.groupIds,
+                    isCurrent = { request.isCurrent(fixture.state, fixture.controller) },
+                )
+            fixture.state.presentLocalDeleteFailure(R.string.toast_couldnt_delete_chat, null, notice = notice)
+            requireNotNull(notice.retry).invoke(setOf(GROUP.uppercase(), "unconfirmed-group"))
+            fixture.state.mutationsScope.coroutineContext[Job]
+                ?.children
+                ?.toList()
+                ?.forEach { it.join() }
+            assertEquals(1, fixture.calls.count { it == "deleteGroupLocal" })
+            assertEquals(null, fixture.state.toast)
+            assertEquals(null, fixture.state.transientNotice)
         }
 
+    /** When the last chat of a batch fails again, its own warning and Retry replace the batch warning. */
     @Test
     fun aFailedOneChatRemainderReplacesTheClearedBatchWarning() =
-        runTest {
-            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-            try {
-                val fixture = fixture("deleteGroupLocal")
-                val captured =
-                    PendingLocalChatDelete.capture(
-                        listOf("already-deleted", GROUP).map { chatListItemFromProjection(chatRow(it)) },
-                        fixture.controller,
-                        fixture.state,
-                    )
-                val request = captured.remaining(1)
-                val notice =
-                    fixture.state.localDeleteBatchRetryNotice(
-                        fixture.controller,
-                        request.groupIds,
-                        isCurrent = { request.isCurrent(fixture.state, fixture.controller) },
-                    )
-                fixture.state.presentLocalDeleteFailure(R.string.chat_list_delete_stopped, null, notice = notice)
-                val oldWarning = requireNotNull(fixture.state.toast)
-                finishLocalDeleteSnackbar(fixture.state, oldWarning, SnackbarResult.ActionPerformed)
-                fixture.state.mutationsScope.coroutineContext[Job]
-                    ?.children
-                    ?.toList()
-                    ?.forEach { it.join() }
-                val failure = requireNotNull(fixture.state.toast)
-                assertEquals(AppText.Resource(R.string.toast_couldnt_delete_chat), failure.title)
-                assertEquals(setOf(GROUP), failure.localDeleteNotice?.groupIds)
-                assertNotNull(failure.localDeleteNotice?.retry)
-                assertTrue(requireNotNull(failure.diagnosticReport).contains("phase=native_delete"))
-                assertEquals(3, fixture.calls.count { it == "deleteGroupLocal" })
-                assertEquals(null, fixture.state.transientNotice)
-            } finally {
-                Dispatchers.resetMain()
-            }
+        runLocalGroupDeleteTest(controllers) {
+            val fixture = fixture("deleteGroupLocal")
+            val captured =
+                PendingLocalChatDelete.capture(
+                    listOf("already-deleted", GROUP).map { chatListItemFromProjection(chatRow(it)) },
+                    fixture.controller,
+                    fixture.state,
+                )
+            val request = captured.remaining(1)
+            val notice =
+                fixture.state.localDeleteBatchRetryNotice(
+                    fixture.controller,
+                    request.groupIds,
+                    isCurrent = { request.isCurrent(fixture.state, fixture.controller) },
+                )
+            fixture.state.presentLocalDeleteFailure(R.string.chat_list_delete_stopped, null, notice = notice)
+            val oldWarning = requireNotNull(fixture.state.toast)
+            finishLocalDeleteSnackbar(fixture.state, oldWarning, SnackbarResult.ActionPerformed)
+            fixture.state.mutationsScope.coroutineContext[Job]
+                ?.children
+                ?.toList()
+                ?.forEach { it.join() }
+            val failure = requireNotNull(fixture.state.toast)
+            assertEquals(AppText.Resource(R.string.toast_couldnt_delete_chat), failure.title)
+            assertEquals(setOf(GROUP), failure.localDeleteNotice?.groupIds)
+            assertNotNull(failure.localDeleteNotice?.retry)
+            assertTrue(requireNotNull(failure.diagnosticReport).contains("phase=native_delete"))
+            assertEquals(3, fixture.calls.count { it == "deleteGroupLocal" })
+            assertEquals(null, fixture.state.transientNotice)
         }
 
+    /** Retry callbacks from an earlier runtime do nothing, not even a native read. */
     @Test
     fun singleAndBatchRetryCallbacksRejectAReplacedRuntimeBeforeNativeReads() =
-        runTest {
-            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-            try {
-                val fixture = fixture()
-                val runtime = fixture.state.runtimeGeneration
-                val isCurrent = { fixture.state.runtimeGeneration == runtime }
-                val single =
-                    fixture.state.localDeleteRetryNotice(ACCOUNT, GROUP, isCurrent) {
-                        fixture.controller.deleteGroupLocalFromChatList(GROUP)
-                    }
-                val batch = fixture.state.localDeleteBatchRetryNotice(fixture.controller, listOf(GROUP), isCurrent)
-                fixture.state.advanceLocalDeleteTestRuntime()
-                requireNotNull(single.retry).invoke(single.groupIds)
-                requireNotNull(batch.retry).invoke(batch.groupIds)
-                fixture.state.mutationsScope.coroutineContext[Job]
-                    ?.children
-                    ?.toList()
-                    ?.forEach { it.join() }
-                assertEquals(0, fixture.calls.count { it == "chatListRow" || it == "deleteGroupLocal" })
-            } finally {
-                Dispatchers.resetMain()
-            }
+        runLocalGroupDeleteTest(controllers) {
+            val fixture = fixture()
+            val runtime = fixture.state.runtimeGeneration
+            val isCurrent = { fixture.state.runtimeGeneration == runtime }
+            val single =
+                fixture.state.localDeleteRetryNotice(ACCOUNT, GROUP, isCurrent) {
+                    fixture.controller.deleteGroupLocalFromChatList(GROUP)
+                }
+            val batch = fixture.state.localDeleteBatchRetryNotice(fixture.controller, listOf(GROUP), isCurrent)
+            fixture.state.advanceLocalDeleteTestRuntime()
+            requireNotNull(single.retry).invoke(single.groupIds)
+            requireNotNull(batch.retry).invoke(batch.groupIds)
+            fixture.state.mutationsScope.coroutineContext[Job]
+                ?.children
+                ?.toList()
+                ?.forEach { it.join() }
+            assertEquals(0, fixture.calls.count { it == "chatListRow" || it == "deleteGroupLocal" })
         }
 
+    /** A sole-member forget with failed cleanup stays in the journal, and the retry finishes only the cleanup. */
     @Test
     fun lastMemberForgetUsesTheSameDurableCleanupJournalAndRetryDoesNotForgetAgain() =
-        runTest {
-            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-            try {
-                val fixture = fixture("selectedMessageDraft")
-                var commits = 0
-                var deferred = 0
-                assertTrue(
-                    fixture.controller.deleteGroupLocalFromChatList(
-                        GROUP,
-                        notify = false,
-                        forgetProtocol = true,
-                        observer =
-                            LocalChatDeleteObserver(
-                                onNativeCommitted = { commits++ },
-                                onCleanupDeferred = { deferred++ },
-                            ),
-                    ),
-                )
-                assertEquals(1, commits)
-                assertEquals(1, deferred)
-                assertEquals(1, fixture.calls.count { it == "forgetGroupLocal" })
-                assertEquals(0, fixture.calls.count { it == "deleteGroupLocal" || it == "leaveGroup" })
-                assertTrue(fixture.state.localGroupDeleteCleanupJournal.hasPending())
-                fixture.failureMethod.set(null)
-                assertTrue(
-                    fixture.controller.deleteGroupLocalFromChatList(GROUP, notify = false, forgetProtocol = true),
-                )
-                assertEquals(1, fixture.calls.count { it == "forgetGroupLocal" })
-                assertFalse(fixture.state.localGroupDeleteCleanupJournal.hasPending())
-                flushChatRows()
-                assertTrue(fixture.controller.items.none { it.id == GROUP })
-            } finally {
-                Dispatchers.resetMain()
-            }
+        runLocalGroupDeleteTest(controllers) {
+            val fixture = fixture("selectedMessageDraft")
+            var commits = 0
+            var deferred = 0
+            assertTrue(
+                fixture.controller.deleteGroupLocalFromChatList(
+                    GROUP,
+                    notify = false,
+                    forgetProtocol = true,
+                    observer =
+                        LocalChatDeleteObserver(
+                            onNativeCommitted = { commits++ },
+                            onCleanupDeferred = { deferred++ },
+                        ),
+                ),
+            )
+            assertEquals(1, commits)
+            assertEquals(1, deferred)
+            assertEquals(1, fixture.calls.count { it == "forgetGroupLocal" })
+            assertEquals(0, fixture.calls.count { it == "deleteGroupLocal" || it == "leaveGroup" })
+            assertTrue(fixture.state.localGroupDeleteCleanupJournal.hasPending())
+            fixture.failureMethod.set(null)
+            assertTrue(
+                fixture.controller.deleteGroupLocalFromChatList(GROUP, notify = false, forgetProtocol = true),
+            )
+            assertEquals(1, fixture.calls.count { it == "forgetGroupLocal" })
+            assertFalse(fixture.state.localGroupDeleteCleanupJournal.hasPending())
+            flushChatRows()
+            assertTrue(fixture.controller.items.none { it.id == GROUP })
         }
 
     /** Failing before channel redaction leaves durable local-delete cleanup pending until retry deletes the channel. */
     @Test
     @Config(sdk = [36], shadows = [FailingDeleteNotificationManager::class])
     fun channelRedactionFailureKeepsLocalDeleteCleanupPendingUntilRetrySucceeds() =
-        runTest {
-            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        runLocalGroupDeleteTest(controllers) {
             FailingDeleteNotificationManager.reset()
             try {
                 val fixture = fixture()
@@ -476,7 +443,6 @@ class LocalGroupDeleteControllerTest {
                 assertNull(manager.getNotificationChannel(channelId))
             } finally {
                 FailingDeleteNotificationManager.reset()
-                Dispatchers.resetMain()
             }
         }
 
@@ -484,8 +450,7 @@ class LocalGroupDeleteControllerTest {
     @Test
     @Config(sdk = [36], shadows = [FailingDeleteNotificationManager::class])
     fun liveLocalDeleteStagesBeforeNativeCommitAndRetriesChannelFailure() =
-        runTest {
-            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        runLocalGroupDeleteTest(controllers) {
             FailingDeleteNotificationManager.reset()
             try {
                 lateinit var state: WhiteNoiseAppState
@@ -531,62 +496,55 @@ class LocalGroupDeleteControllerTest {
                 assertNull(manager.getNotificationChannel(channelId))
             } finally {
                 FailingDeleteNotificationManager.reset()
-                Dispatchers.resetMain()
             }
         }
 
     /** A queued vibration-pattern write cannot recreate a `:conv:` channel after local conversation deletion wins. */
     @Test
     fun staleVibrationPatternWriteAfterLocalDeleteDoesNotRecreateConversationChannel() =
-        runTest {
-            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        runLocalGroupDeleteTest(controllers) {
+            val fixture = fixture()
+            val context = fixture.state.appContext
+            NotificationChannels.ensureChannels(context)
+            val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
+            val beforeJobs =
+                fixture.state.mutationsScope.coroutineContext[Job]
+                    ?.children
+                    ?.toSet()
+                    .orEmpty()
+            fixture.state.conversationVibrationChannelMutex.lock()
+            val vibrationJobs: List<Job>
             try {
-                val fixture = fixture()
-                val context = fixture.state.appContext
-                NotificationChannels.ensureChannels(context)
-                val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
-                val beforeJobs =
+                fixture.state.setConversationVibrationPattern(
+                    GROUP,
+                    isDm = false,
+                    conversationTitle = "Deleted Chat",
+                    pattern = ConversationVibrationPattern.DOUBLE,
+                )
+                vibrationJobs =
                     fixture.state.mutationsScope.coroutineContext[Job]
                         ?.children
-                        ?.toSet()
+                        ?.filterNot { it in beforeJobs }
+                        ?.toList()
                         .orEmpty()
-                fixture.state.conversationVibrationChannelMutex.lock()
-                val vibrationJobs: List<Job>
-                try {
-                    fixture.state.setConversationVibrationPattern(
-                        GROUP,
-                        isDm = false,
-                        conversationTitle = "Deleted Chat",
-                        pattern = ConversationVibrationPattern.DOUBLE,
-                    )
-                    vibrationJobs =
-                        fixture.state.mutationsScope.coroutineContext[Job]
-                            ?.children
-                            ?.filterNot { it in beforeJobs }
-                            ?.toList()
-                            .orEmpty()
-                    assertTrue(fixture.controller.deleteGroupLocalFromChatList(GROUP))
-                } finally {
-                    fixture.state.conversationVibrationChannelMutex.unlock()
-                }
-                assertTrue(vibrationJobs.isNotEmpty())
-                vibrationJobs.forEach { it.join() }
-                assertEquals(
-                    ConversationVibrationPattern.SYSTEM_DEFAULT,
-                    fixture.state.conversationVibrationPreferences.pattern(ACCOUNT, GROUP),
-                )
-                assertTrue(manager.notificationChannels.none { it.id.contains(":conv:") })
+                assertTrue(fixture.controller.deleteGroupLocalFromChatList(GROUP))
             } finally {
-                Dispatchers.resetMain()
+                fixture.state.conversationVibrationChannelMutex.unlock()
             }
+            assertTrue(vibrationJobs.isNotEmpty())
+            vibrationJobs.forEach { it.join() }
+            assertEquals(
+                ConversationVibrationPattern.SYSTEM_DEFAULT,
+                fixture.state.conversationVibrationPreferences.pattern(ACCOUNT, GROUP),
+            )
+            assertTrue(manager.notificationChannels.none { it.id.contains(":conv:") })
         }
 
     /** Failed channel cleanup still revokes launcher tokens and relabels shortcuts, keeping the journal retry. */
     @Test
     @Config(sdk = [36], shadows = [FailingDeleteNotificationManager::class])
     fun removePinnedConversationShortcutsRevokesTokensWhenChannelCleanupFails() =
-        runTest {
-            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        runLocalGroupDeleteTest(controllers) {
             FailingDeleteNotificationManager.reset()
             setPinnedConversationTestKey(SecretKeySpec(ByteArray(32) { it.toByte() }, "AES"))
             try {
@@ -631,7 +589,6 @@ class LocalGroupDeleteControllerTest {
             } finally {
                 setPinnedConversationTestKey(null)
                 FailingDeleteNotificationManager.reset()
-                Dispatchers.resetMain()
             }
         }
 

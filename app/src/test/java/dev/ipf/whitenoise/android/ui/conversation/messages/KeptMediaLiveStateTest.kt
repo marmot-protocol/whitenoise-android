@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import android.graphics.Bitmap
-import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -20,6 +19,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.cacheMediaPlaintext
 import dev.ipf.whitenoise.android.state.cacheMediaThumbnail
 import dev.ipf.whitenoise.android.state.cacheThumbnail
+import dev.ipf.whitenoise.android.state.displayThumbnailWarmKey
 import dev.ipf.whitenoise.android.state.localAssetFixture
 import dev.ipf.whitenoise.android.state.mediaCacheKey
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
@@ -36,7 +36,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -371,9 +370,13 @@ class KeptMediaLiveStateTest {
                 .get(surface.appState) as CoroutineScope
         val profileJob = profiles.coroutineContext.job
         profileJob.cancel()
-        composeRule.waitUntil(5_000) {
-            shadowOf(Looper.getMainLooper()).idle()
-            profileJob.isCompleted
+        // The first page also warms persisted posters, which reads native transfer state. Let that settle too, so
+        // the proxy records only what the kept card asks for.
+        val warmKey = displayThumbnailWarmKey(SWIPE_TEST_MESSAGE_ID, 0)
+        awaitPresentation {
+            profileJob.isCompleted &&
+                surface.controller.hasPreparedInitialPresentation &&
+                !surface.controller.displayThumbnailWarms.contains(warmKey)
         }
         return surface.copy(item = surface.controller.timeline.single())
     }
