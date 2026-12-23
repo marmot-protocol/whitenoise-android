@@ -80,6 +80,7 @@
     <string name="agent_selector_details">Dettagli dell’agente</string>
     <string name="agent_selector_more_settings">Altre impostazioni</string>
     <string name="agent_selector_loading">Caricamento…</string>
+    <string name="agent_selector_model_not_reported">Modello non ancora comunicato</string>
     <string name="agent_selector_description_unknown">%1$s. Opzioni dell’agente</string>
     <string name="composer_agent_commands">Comandi dell’agente</string>
     <string name="agent_command_insert">Inserisci comando</string>

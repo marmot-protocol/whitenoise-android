@@ -12,8 +12,9 @@ import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.marmotkit.TimelineProjectionUpdateFfi
 import dev.ipf.marmotkit.TimelineThreadRefFfi
 import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
+import dev.ipf.whitenoise.android.state.AGENT_SESSION_ITEM
+import dev.ipf.whitenoise.android.state.AgentRowLookup
 import dev.ipf.whitenoise.android.state.isUnreadEligible
-import dev.ipf.whitenoise.android.state.readLatestAgentSession
 import dev.ipf.whitenoise.android.ui.conversation.conversationTimelineRowVisible
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -127,6 +128,7 @@ class AgentThreadPresentationTest {
         assertFalse(message.copy(record = received, projected = agentWords).isUnreadEligible())
     }
 
+    /** The newest session follows MDK's page order, not row times, and passes over deleted and invalidated rows. */
     @Test
     fun latestSessionUsesNativeOrderAcrossPagesAndSkipsUnavailableRows() {
         val base = requireNotNull(approval.projected)
@@ -136,16 +138,18 @@ class AgentThreadPresentationTest {
         val deleted = session.copy(messageIdHex = "90".repeat(32), deleted = true)
         val cursors = mutableListOf<String?>()
         val selected =
-            readLatestAgentSession("group", session.sender) { query ->
-                assertEquals(session.sender, query.sender)
-                cursors += query.beforeMessageId
-                if (query.beforeMessageId == null) {
-                    TimelinePageFfi(listOf(invalidated, deleted), true, false)
-                } else {
-                    assertEquals(invalidated.timelineAt, query.before)
-                    TimelinePageFfi(listOf(older, session), false, true)
-                }
-            }
+            AgentRowLookup("group", session.sender).look(
+                read = { query ->
+                    assertEquals(session.sender, query.sender)
+                    cursors += query.beforeMessageId
+                    if (query.beforeMessageId == null) {
+                        TimelinePageFfi(listOf(invalidated, deleted), true, false)
+                    } else {
+                        assertEquals(invalidated.timelineAt, query.before)
+                        TimelinePageFfi(listOf(older, session), false, true)
+                    }
+                },
+            ) { newest(AGENT_SESSION_ITEM) }
         assertEquals(listOf(null, invalidated.messageIdHex), cursors)
         assertEquals(session, selected)
     }

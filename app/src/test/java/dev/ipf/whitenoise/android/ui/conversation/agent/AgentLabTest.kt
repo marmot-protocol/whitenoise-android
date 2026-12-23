@@ -94,52 +94,41 @@ class AgentLabTest {
         )
     }
 
-    /** A refresh that names no model keeps the earlier mark rather than the harness fallback. */
+    /** A refresh that names no model keeps the earlier model and mark rather than the harness fallback. */
     @Test
-    fun refreshWithoutAModelKeepsTheEarlierMark() {
+    fun refreshWithoutAModelKeepsTheEarlierModelAndMark() {
+        val seen = SeenAgentMark("s", AgentLab.Google, "gemini-2.5-pro")
         val effort = listOf(AgentSessionSetting("effort", "Effort", "high"))
-        assertEquals(AgentLab.Google, agentLabAfterRefresh("antigravity", effort, AgentLab.Google, hadPrevious = true))
-        assertEquals(
-            AgentLab.Google,
-            agentLabAfterRefresh("antigravity", emptyList(), AgentLab.Google, hadPrevious = true),
-        )
-        assertNull(agentLabAfterRefresh("antigravity", emptyList(), previous = null, hadPrevious = true))
+        assertEquals(seen, agentMarkFor("s", "antigravity", effort, seen))
+        assertEquals(seen, agentMarkFor("s", "codex", emptyList(), seen))
+        val unmarked = SeenAgentMark("s", null, "llama-3.3-70b")
+        assertEquals(unmarked, agentMarkFor("s", "antigravity", emptyList(), unmarked))
         listOf(null, "", "  ").forEach { value ->
             val valueless = listOf(AgentSessionSetting("model", "Model", value))
-            assertEquals(
-                "model value $value",
-                AgentLab.Google,
-                agentLabAfterRefresh("antigravity", valueless, AgentLab.Google, hadPrevious = true),
-            )
+            assertEquals("model value $value", seen, agentMarkFor("s", "antigravity", valueless, seen))
         }
     }
 
-    /** The first refresh without a model falls back to the harness. */
+    /** Without an earlier mark, or for a session that replaced it or names none, the harness alone gives the mark. */
     @Test
-    fun firstRefreshWithoutAModelUsesTheHarness() {
-        assertEquals(
-            AgentLab.Google,
-            agentLabAfterRefresh("antigravity", emptyList(), previous = null, hadPrevious = false),
-        )
+    fun anotherSessionWithoutAModelStartsFromTheHarness() {
+        val seen = SeenAgentMark("s", AgentLab.Google, "gemini-2.5-pro")
+        assertEquals(SeenAgentMark("s", AgentLab.OpenAi, null), agentMarkFor("s", "codex", emptyList()))
+        assertEquals(SeenAgentMark("new", AgentLab.OpenAi, null), agentMarkFor("new", "codex", emptyList(), seen))
+        assertEquals(SeenAgentMark(null, AgentLab.OpenAi, null), agentMarkFor(null, "codex", emptyList(), seen))
     }
 
-    /** A refresh that names a model decides the mark, an unrecognised model or a model change included. */
+    /** A refresh that names a model decides the text and the mark, an unrecognised model or a model change included. */
     @Test
-    fun refreshNamingAModelDecidesTheMark() {
-        /** Settings that name only [name] as the model. */
-        fun model(name: String) = listOf(AgentSessionSetting("model", "Model", name))
-        assertNull(agentLabAfterRefresh("opencode", model("llama-3.3-70b"), AgentLab.Google, hadPrevious = true))
-        assertEquals(
-            AgentLab.Anthropic,
-            agentLabAfterRefresh("antigravity", model("claude-sonnet-4"), AgentLab.Google, hadPrevious = true),
-        )
-        assertEquals(
-            AgentLab.Google,
-            agentLabAfterRefresh("antigravity", model("gemini-2.5-pro"), AgentLab.Anthropic, hadPrevious = true),
-        )
-        assertEquals(
-            AgentLab.Google,
-            agentLabAfterRefresh("antigravity", model("default"), AgentLab.Google, hadPrevious = true),
-        )
+    fun refreshNamingAModelDecidesTheModelAndMark() {
+        val seen = SeenAgentMark("s", AgentLab.Google, "gemini-2.5-pro")
+        listOf(
+            Triple("opencode", "llama-3.3-70b", null),
+            Triple("antigravity", "claude-sonnet-4", AgentLab.Anthropic),
+            Triple("antigravity", "default", AgentLab.Google),
+        ).forEach { (harness, model, lab) ->
+            val named = listOf(AgentSessionSetting("model", "Model", model))
+            assertEquals(SeenAgentMark("s", lab, model), agentMarkFor("s", harness, named, seen))
+        }
     }
 }

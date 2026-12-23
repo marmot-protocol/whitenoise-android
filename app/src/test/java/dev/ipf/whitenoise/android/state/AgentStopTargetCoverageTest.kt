@@ -5,13 +5,18 @@ import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.LocalSendAcceptanceFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.ProductRecordResultFfi
+import dev.ipf.marmotkit.TimelineMessageChangeFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.fileBackedController
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentHistoryRows
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRecordingFixtures
+import dev.ipf.whitenoise.android.ui.conversation.agent.FakeAgentTimeline
+import dev.ipf.whitenoise.android.ui.conversation.agent.agentProjectionEvent
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -22,6 +27,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+/** Stop acts only on the exact open turn it was shown for, however long the session is (#5577, #5947). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class AgentStopTargetCoverageTest {
@@ -85,21 +91,161 @@ class AgentStopTargetCoverageTest {
             }
         }
 
+    /**
+     * Once the open chat knows the turn, Stop reads no older page however many messages followed, and is still refused
+     * after the turn was replaced or its session closed (#5947).
+     */
+    @Test
+    fun stopInALongSessionReadsNoOlderPages() =
+        withOpenChat {
+            assertEquals("accepted", stop("first"))
+            val older = timeline.olderPages()
+            assertTrue("the first Stop searches the session", older > 0)
+            timeline.records += agent.messages(10, from = 20_000)
+            assertEquals("accepted", stop("second"))
+            assertEquals("accepted", setModel("model"))
+
+            timeline.records += agent.turn("t2", "s", 30_000)
+            assertNull("a replaced turn", stop("replaced"))
+            timeline.records = timeline.records.dropLast(1)
+            val closed = session.copy(agentItem = session.agentItem?.copy(state = AgentItemStateFfi.DONE))
+            timeline.put(closed)
+            history.changed(
+                agentProjectionEvent(
+                    controller.group.groupIdHex,
+                    TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.AGENT_ITEM, closed),
+                ),
+            )
+            assertNull("a closed session", stop("closed"))
+            assertNull("a closed session's settings", setModel("closed-model"))
+            assertEquals(older, timeline.olderPages())
+        }
+
+    /** A turn or session that MDK has stored refuses the controls of the one it replaced before it is announced. */
+    @Test
+    fun aStoredReplacementRefusesControlsBeforeItIsAnnounced() =
+        withOpenChat {
+            assertEquals("accepted", stop("known"))
+            assertEquals("accepted", setModel("known-model"))
+
+            timeline.put(agent.turn("t2", "s", 9_900), index = 9_900)
+            assertNull("the turn was replaced", stop("replaced"))
+            assertEquals("the session was not", "accepted", setModel("same-session"))
+
+            timeline.put(agent.session("s2", 9_901), index = 9_901)
+            assertNull("the session was replaced", setModel("replaced-session"))
+        }
+
+    /**
+     * A Stop that met a turn without a row before looks for it afresh, so the replacement refuses the old Stop as soon
+     * as MDK stores it, more than a page back and unannounced (#6076).
+     */
+    @Test
+    fun aReplacementStoredAfterAnEarlierStopRefusesTheNextOne() =
+        withOpenChat {
+            timeline.records = listOf(session, turn) + List(300) { agent.output("t2", "s", 100 + it) }
+            repeat(3) { assertEquals("no other turn is stored", "accepted", stop("before-$it")) }
+
+            timeline.put(agent.turn("t2", "s", 99), index = 2)
+            assertNull("the turn was replaced", stop("replaced"))
+        }
+
+    /**
+     * When the agent's newest messages belong to a turn without a row, and a bounded read cannot tell whether one is
+     * stored, Stop is refused and can be pressed again. It passes once they belong to the shown turn. The session's
+     * settings do not depend on the turn.
+     */
+    @Test
+    fun stopIsRefusedWhileTheNewestTurnCannotBeSettled() =
+        withOpenChat {
+            assertEquals("accepted", stop("known"))
+            timeline.records += agent.output("t2", "s", 20_000)
+            repeat(2) {
+                timeline.queries.clear()
+                assertNull("the newest messages belong to another turn", stop("unsettled-$it"))
+                assertTrue("the read is bounded", timeline.queries.size <= AGENT_CHECK_PAGES + 2)
+            }
+            assertEquals("accepted", setModel("same-session"))
+
+            timeline.records += List(200) { agent.output("t", "s", 20_001 + it) }
+            assertEquals("accepted", stop("settled"))
+        }
+
+    /** Runs [block] in an open chat whose agent sent 10,000 messages since the turn it is still working on. */
+    private fun withOpenChat(block: suspend OpenChat.() -> Unit) =
+        runTest {
+            val timeline = FakeAgentTimeline()
+            val native = stopNative(timeline::read, mutableListOf())
+            val app = scriptedMediaSendAppState(StandardTestDispatcher(testScheduler), native)
+            val controller = fileBackedController(app) { _, _ -> error("unused") }
+            val chat = OpenChat(timeline, controller)
+            timeline.records = listOf(chat.session, chat.turn) + chat.agent.messages(10_000, from = 3)
+            try {
+                controller.retryMembers()
+                chat.history.streamOpened()
+                chat.block()
+            } finally {
+                chat.history.streamClosed()
+                controller.onCleared()
+            }
+        }
+
+    /** An open chat with one working agent, and the controls a person would press in it. */
+    private class OpenChat(
+        val timeline: FakeAgentTimeline,
+        val controller: ConversationController,
+    ) {
+        val agent = AgentHistoryRows()
+        val session = agent.session("s", 1)
+        val turn = agent.turn("t", "s", 2)
+        val history =
+            controller.appState.retainedConversationStates
+                .agentHistory(controller.boundAccountRef, controller.group.groupIdHex)
+
+        /** Presses the turn's Stop and returns the sent request, or null when it was refused. */
+        suspend fun stop(token: String): String? = send(turn, AgentRequest.Interrupt(words = "Stop"), token)
+
+        /** Picks a model in the session's settings and returns the sent request, or null when it was refused. */
+        suspend fun setModel(token: String): String? {
+            val request = AgentRequest.Set("model", "gpt-5.3-codex", "Model")
+            return send(session, request, token)
+        }
+
+        /** Sends [request] for the item shown from [row]. */
+        private suspend fun send(
+            row: TimelineMessageRecordFfi,
+            request: AgentRequest,
+            token: String,
+        ): String? {
+            val shown = requireNotNull(AgentItemReader.read(requireNotNull(AgentItemReader.input(row))))
+            return controller.sendAgentRequest(shown, request, token)?.eventId
+        }
+    }
+
+    /** A native chat whose agent has [rows], keeping the tags of each published request in [published]. */
     private fun stopNative(
         agent: String,
         published: MutableList<List<List<String>>>,
         rows: () -> List<TimelineMessageRecordFfi>,
+    ) = stopNative(
+        { query ->
+            assertEquals(agent, query.sender)
+            TimelinePageFfi(rows(), false, false)
+        },
+        published,
+    )
+
+    /** A native chat answering timeline reads with [read], keeping each published request's tags in [published]. */
+    private fun stopNative(
+        read: (TimelineMessageQueryFfi) -> TimelinePageFfi,
+        published: MutableList<List<List<String>>>,
     ): MarmotInterface {
         val boundary =
             nativeBoundary { name, args ->
                 when (name) {
                     "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
                     "messages" -> emptyList<AppMessageRecordFfi>()
-                    "timelineMessages" -> {
-                        val query = args[1] as TimelineMessageQueryFfi
-                        assertEquals(agent, query.sender)
-                        TimelinePageFfi(rows(), false, false)
-                    }
+                    "timelineMessages" -> read(args[1] as TimelineMessageQueryFfi)
                     else -> error("Unexpected call $name")
                 }
             }

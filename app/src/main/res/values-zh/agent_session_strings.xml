@@ -78,6 +78,7 @@
     <string name="agent_selector_details">代理详细信息</string>
     <string name="agent_selector_more_settings">更多设置</string>
     <string name="agent_selector_loading">正在加载…</string>
+    <string name="agent_selector_model_not_reported">尚未报告模型</string>
     <string name="agent_selector_description_unknown">%1$s。代理选项</string>
     <string name="composer_agent_commands">代理命令</string>
     <string name="agent_command_insert">插入命令</string>

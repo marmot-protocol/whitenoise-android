@@ -45,6 +45,7 @@ import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.common.StateAction
 import dev.ipf.whitenoise.android.ui.common.StateContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
@@ -141,18 +142,24 @@ private fun activeAgentSessions(
 /**
  * Asks for a read on [changes] when the stream opens and whenever the runtime reports a change that could alter an
  * agent's latest session or turn in this chat, since the bounded loaded window can omit a newer one and its deletion.
+ * While the stream is open the chat keeps its agent row lookups, which hear of each change here. [opened] completes
+ * once the first attempt to open the stream has ended.
  */
 internal suspend fun observeAgentSessionChanges(
     controller: ConversationController,
     account: String,
     group: String,
     changes: Channel<Unit>,
+    opened: CompletableDeferred<Unit>,
 ) = withContext(Dispatchers.IO) {
+    val history = controller.appState.retainedConversationStates.agentHistory(account, group)
     while (true) {
         val stream =
             withContext(NonCancellable) {
                 runCatchingCancellable { controller.runtimeEventStreamOpener() }.getOrNull()
             }
+        if (stream != null) history.streamOpened()
+        opened.complete(Unit)
         try {
             currentCoroutineContext().ensureActive()
             if (stream != null) {
@@ -160,12 +167,18 @@ internal suspend fun observeAgentSessionChanges(
                 runCatchingCancellable {
                     while (true) {
                         val event = stream.next() ?: break
-                        if (event.affectsAgentSessions(account, group)) changes.trySend(Unit)
+                        if (event.affectsAgentSessions(account, group)) {
+                            history.changed(event)
+                            changes.trySend(Unit)
+                        }
                     }
                 }
             }
         } finally {
-            stream?.let { withContext(NonCancellable) { runCatching { it.destroy() } } }
+            if (stream != null) {
+                history.streamClosed()
+                withContext(NonCancellable) { runCatching { stream.destroy() } }
+            }
         }
         delay(AGENT_SESSION_STREAM_RETRY_MS)
     }

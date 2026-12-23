@@ -63,6 +63,12 @@ internal class RetainedConversationStates(
         groupIdHex: String,
     ): AgentRequestProgress = retained(accountRef, groupIdHex) { agentRequests }
 
+    /** Returns this chat's agent row lookups, which hold rows' places only while the chat follows its changes. */
+    fun agentHistory(
+        accountRef: String?,
+        groupIdHex: String,
+    ): AgentHistory = retained(accountRef, groupIdHex) { agentHistory }
+
     /** Every composer and dictation send for this draft waits for the same pending option taps. */
     fun agentAnswerWrites(
         accountRef: String?,
@@ -293,6 +299,7 @@ internal class RetainedConversationStates(
         // under the same bounded conversation-state lifecycle.
         val durableAcceptanceCallbacks = unguarded { mutableMapOf<String, () -> Unit>() }
         val agentRequests = unguarded { AgentRequestProgress() }
+        val agentHistory = unguarded { AgentHistory() }
         val answerWrites = unguarded { AgentAnswerWrites() }
         val projectedMessageIds = unguarded { mutableSetOf<String>() }
         val timelineOrderOverrides = unguarded { mutableMapOf<String, ULong>() }
@@ -361,6 +368,7 @@ internal class RetainedConversationStates(
             optimisticMessages.existing?.clear()
             durableAcceptanceCallbacks.existing?.clear()
             agentRequests.existing?.clear()
+            agentHistory.existing?.clear()
             projectedMessageIds.existing?.clear()
             timelineOrderOverrides.existing?.clear()
             timelineTimestampOverrides.existing?.clear()

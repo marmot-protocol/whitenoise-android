@@ -76,7 +76,7 @@ class AgentColdChatControlsTest {
                 assertEquals(app.toast?.diagnosticReport, "accepted", admitted?.eventId)
                 assertEquals(1, published.size)
                 val readsBeforeSecret = timelineReads.get()
-                assertEquals(2, readsBeforeSecret)
+                assertEquals("one search finds the session and its turn", 1, readsBeforeSecret)
 
                 val questionItem = shown.copy(rowId = "cold-secret-question")
                 val secretRequest =

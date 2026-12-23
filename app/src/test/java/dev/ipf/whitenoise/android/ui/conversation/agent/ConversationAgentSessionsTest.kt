@@ -13,11 +13,13 @@ import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.BlockedUserFfi
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationTimelineSubscriptionHandle
 import dev.ipf.whitenoise.android.state.TimelinePageOutcome
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.reportedModel
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRecordingFixtures.AGENT_ID
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRecordingFixtures.VIEWER_ID
 import kotlinx.coroutines.awaitCancellation
@@ -107,12 +109,15 @@ class ConversationAgentSessionsTest {
         val controller = harness.controller(state, group = true).also { tracked += it }
         lateinit var sessions: ConversationAgentSessions
         composeRule.setContent { sessions = rememberAgentSessionsOwner(controller) { listOf(AGENT_ID) } }
-        awaitReads { sessions.read(AGENT_ID) != null }
-        val good = checkNotNull(sessions.read(AGENT_ID))
+        awaitReads { (sessions.read(AGENT_ID)?.serial ?: 0L) > 0L }
         assertTrue(AGENT_ID.lowercase() in sessions.attempted)
 
         native.failing = true
         composeRule.runOnIdle { sessions.refresh() }
+        awaitReads { native.failures > 0 }
+        val good = checkNotNull(sessions.read(AGENT_ID))
+        assertNotNull(good.session)
+        assertNotNull(good.turn)
         awaitReads { native.failures > 1 }
         assertSame(good, sessions.read(AGENT_ID))
 
@@ -199,17 +204,66 @@ class ConversationAgentSessionsTest {
                 sessions = rememberAgentSessionsOwner(controller) { listOf(AGENT_ID) }
             }
         }
-        awaitReads { sessions.read(AGENT_ID) != null }
-        val good = checkNotNull(sessions.read(AGENT_ID))
-        assertNotNull(good.session)
-        assertNotNull(good.turn)
+        awaitReads { (sessions.read(AGENT_ID)?.serial ?: 0L) > 0L }
 
         native.failing = true
         composeRule.runOnIdle { owner.lifecycle.currentState = Lifecycle.State.CREATED }
+        composeRule.waitForIdle()
+        val good = checkNotNull(sessions.read(AGENT_ID))
+        assertNotNull(good.session)
+        assertNotNull(good.turn)
         val before = native.failures
         composeRule.runOnIdle { owner.lifecycle.currentState = Lifecycle.State.STARTED }
         awaitReads { native.failures > before + 1 }
         assertSame(good, sessions.read(AGENT_ID))
+    }
+
+    /** Twenty updates of a turn followed by 10,000 messages reach the chat without another older page (#5947). */
+    @Test
+    fun updatesOfALongTurnReadNoOlderPages() {
+        val agent = AgentHistoryRows()
+        val native = FakeAgentTimeline()
+        native.records = listOf(agent.session("s", 1), agent.turn("t", "s", 2)) + agent.messages(10_000, from = 3)
+        val state = harness.appState("Codex", native.marmot())
+        val controller = harness.controller(state, group = true, events = native::openEvents).also { tracked += it }
+        lateinit var sessions: ConversationAgentSessions
+        composeRule.setContent { sessions = rememberAgentSessionsOwner(controller) { listOf(AGENT_ID) } }
+        awaitReads { (sessions.read(AGENT_ID)?.serial ?: 0L) > 0L }
+        val older = native.olderPages()
+
+        repeat(20) { update ->
+            native.put(agent.turn("t", "s", 2, version = update + 2))
+            awaitReads { sessions.read(AGENT_ID)?.turn?.version == update + 2L }
+        }
+        assertEquals(older, native.olderPages())
+    }
+
+    /** While the turn cannot be read, the session's model still shows and follows a new session. */
+    @Test
+    fun aFailedTurnReadKeepsTheModelCurrent() {
+        val agent = AgentHistoryRows()
+        val native = FakeAgentTimeline().apply { failingOlderPages = true }
+        native.records = agent.messages(300, from = 1) + agent.session("s1", 400, "gpt-5.2-codex")
+        val state = harness.appState("Codex", native.marmot())
+        val controller = harness.controller(state, group = true, events = native::openEvents).also { tracked += it }
+        lateinit var sessions: ConversationAgentSessions
+        composeRule.setContent { sessions = rememberAgentSessionsOwner(controller) { listOf(AGENT_ID) } }
+        awaitReads { native.failures > 0 }
+        assertEquals("gpt-5.2-codex", sessions.model())
+
+        native.put(agent.session("s2", 500, "gpt-5.3-codex"))
+        awaitReads { sessions.model() == "gpt-5.3-codex" }
+        assertEquals("a read without its turn is not a whole one", 0L, sessions.read(AGENT_ID)?.serial)
+
+        native.failingOlderPages = false
+        awaitReads { (sessions.read(AGENT_ID)?.serial ?: 0L) > 0L }
+        assertEquals("gpt-5.3-codex", sessions.model())
+    }
+
+    /** The model the agent's last read reports. */
+    private fun ConversationAgentSessions.model(): String? {
+        val body = read(AGENT_ID)?.session?.body as? AgentItemBody.Session
+        return body?.reportedModel
     }
 
     /** A new chat starts without the old chat's reads and reads its own agents. */
