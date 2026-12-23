@@ -1,10 +1,12 @@
 package dev.ipf.whitenoise.android.ui.chats.newchat
 
+import android.content.Context
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,14 +23,21 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.FollowAvailabilityFfi
 import dev.ipf.marmotkit.FollowAvailabilityPageFfi
 import dev.ipf.marmotkit.FollowAvailabilityRefreshPhaseFfi
 import dev.ipf.marmotkit.FollowAvailabilityRefreshStatusFfi
 import dev.ipf.marmotkit.FollowAvailabilitySourceFfi
 import dev.ipf.marmotkit.FollowAvailabilityStateFfi
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.state.AppMarmotRuntime
+import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.AppText
+import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.actions
 import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.hex
 import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.newDiscovery
@@ -36,18 +45,111 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.peopl
 import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.state
 import dev.ipf.whitenoise.android.ui.common.FollowedPeople
 import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
+import dev.ipf.whitenoise.android.ui.common.ReadyPeopleSource
+import dev.ipf.whitenoise.android.ui.common.rememberReadyPeopleSource
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.lang.reflect.Proxy
 
 @RunWith(RobolectricTestRunner::class)
 class FriendsOnMarmotScreenTest {
     @get:Rule val rule = createComposeRule()
+
+    @Test fun entryAttachesWhenUnreadAccountsBecomeAuthoritative() {
+        val account = AccountSummaryFfi("friend-owner", hex(1), true, false, false, true, false)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val marmot =
+            Proxy.newProxyInstance(
+                MarmotInterface::class.java.classLoader,
+                arrayOf(MarmotInterface::class.java),
+            ) { _, method, _ ->
+                error("Inventory publication must not call ${method.name}")
+            } as MarmotInterface
+        val appState =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore.forContext(context),
+                accountIdHexResolver = { null },
+                accounts = listOf(account),
+                activeAccountRef = account.label,
+                initialMarmotRuntime = AppMarmotRuntime("friends-screen", marmot),
+            ).apply { accountListLoaded = false }
+        try {
+            var discovery: FriendsOnMarmotDiscovery? = null
+            rule.setContent {
+                val attached = rememberFriendsOnMarmot(appState, account.label)
+                SideEffect { discovery = attached }
+            }
+            rule.runOnIdle {
+                assertNull(appState.authoritativeAccounts.value)
+                assertNull(discovery)
+                appState.accountListLoaded = true
+            }
+            rule.runOnIdle {
+                assertEquals(listOf(account), appState.authoritativeAccounts.value)
+                assertNotNull(discovery)
+            }
+        } finally {
+            appState.mutationsScope.cancel()
+            appState.notificationScope.cancel()
+            appState.profileScope.cancel()
+        }
+    }
+
+    @Test fun readyBadgesAttachWhenInventoryRecoversInTheSameComposition() {
+        val account = AccountSummaryFfi("badge-owner", hex(1), true, false, false, true, false)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val marmot =
+            Proxy.newProxyInstance(
+                MarmotInterface::class.java.classLoader,
+                arrayOf(MarmotInterface::class.java),
+            ) { _, method, _ ->
+                check(method.name.substringBefore('-') == "followAvailabilityPage")
+                FollowAvailabilityPageFfi(emptyList(), null)
+            } as MarmotInterface
+        val appState =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore.forContext(context),
+                accountIdHexResolver = { null },
+                accounts = listOf(account),
+                activeAccountRef = account.label,
+                initialMarmotRuntime = AppMarmotRuntime("ready-badges", marmot),
+            ).apply { accountListLoaded = false }
+        try {
+            WhiteNoiseAppState::class.java
+                .getDeclaredMethod("setPhase", AppPhase::class.java)
+                .apply { isAccessible = true }
+                .invoke(appState, AppPhase.Ready)
+            var source: ReadyPeopleSource? = null
+            rule.setContent {
+                val attached = rememberReadyPeopleSource(appState, FollowedPeople.None)
+                SideEffect { source = attached }
+            }
+            rule.runOnIdle {
+                assertEquals(AppPhase.Ready, appState.phase)
+                assertNull(appState.authoritativeAccounts.value)
+                assertNull(source)
+                appState.accountListLoaded = true
+            }
+            rule.runOnIdle {
+                assertEquals(AppPhase.Ready, appState.phase)
+                assertEquals(account.label, source?.accountRef)
+            }
+        } finally {
+            appState.mutationsScope.cancel()
+            appState.notificationScope.cancel()
+            appState.profileScope.cancel()
+        }
+    }
 
     @Test fun entryIsHiddenWhenTheAccountFollowsNobody() {
         var entry: FriendsOnMarmotEntry? = FriendsOnMarmotEntry(null)
@@ -167,6 +269,13 @@ class FriendsOnMarmotScreenTest {
         assertEquals(1, retries)
     }
 
+    /** Default counts cannot render the completed empty page while the cache is unread. */
+    @Test fun completionWithoutLoadedRowsKeepsTheListVisible() {
+        setScreen(actions(), FriendsOnMarmotState(phase = FriendsOnMarmotPhase.Done))
+        rule.onNodeWithTag("friends_on_marmot.list").assertExists()
+        rule.onNodeWithTag("friends_on_marmot.none_ready").assertDoesNotExist()
+    }
+
     @Test fun completeCheckWithNobodyReadyShowsTheInvitePage() {
         setScreen(actions(), state(FriendsOnMarmotPhase.Done, total = 12, ready = 0))
         rule.onNodeWithTag("friends_on_marmot.none_ready").assertExists()
@@ -264,8 +373,7 @@ class FriendsOnMarmotScreenTest {
         state: FollowAvailabilityStateFfi,
     ) = FollowAvailabilityFfi(hex(index), state, 1uL, null, null, FollowAvailabilitySourceFfi.NETWORK)
 
-    /** Backgrounding the app or leaving the page cancels MDK's refresh; returning starts a fresh visit. */
-    @Test fun visitStopsInTheBackgroundAndWhenLeftAndStartsAgainOnReturn() {
+    @Test fun backgroundingAndLeavingThePageKeepTheSameCheckOnReturn() {
         val owner = TestLifecycleOwner()
         val reader = RunningReader()
         var shown by mutableStateOf(true)
@@ -285,22 +393,30 @@ class FriendsOnMarmotScreenTest {
             owner.handle(Lifecycle.Event.ON_STOP)
         }
         rule.waitForIdle()
-        assertEquals(listOf(1uL), reader.cancelled)
-        assertEquals(FriendsOnMarmotPhase.Idle, discovery.state.value.phase)
+        assertEquals(emptyList<ULong>(), reader.cancelled)
+        assertEquals(FriendsOnMarmotPhase.Checking, discovery.state.value.phase)
         rule.runOnUiThread {
             owner.handle(Lifecycle.Event.ON_START)
             owner.handle(Lifecycle.Event.ON_RESUME)
         }
         rule.waitForIdle()
-        assertEquals(2, reader.refreshes)
+        assertEquals(1, reader.refreshes)
         rule.runOnUiThread {
             shown = false
             Snapshot.sendApplyNotifications()
         }
         rule.mainClock.advanceTimeByFrame()
         rule.waitForIdle()
-        assertEquals(listOf(1uL, 2uL), reader.cancelled)
-        assertEquals(FriendsOnMarmotPhase.Idle, discovery.state.value.phase)
+        assertEquals(emptyList<ULong>(), reader.cancelled)
+        assertEquals(FriendsOnMarmotPhase.Checking, discovery.state.value.phase)
+        rule.runOnUiThread {
+            shown = true
+            Snapshot.sendApplyNotifications()
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
+        assertEquals(1, reader.refreshes)
+        assertEquals(emptyList<ULong>(), reader.cancelled)
     }
 
     /** Back is ignored while a tapped person's chat is being created, as on New message. */

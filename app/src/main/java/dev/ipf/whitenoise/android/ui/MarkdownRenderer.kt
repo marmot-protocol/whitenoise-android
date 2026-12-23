@@ -32,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -768,6 +769,8 @@ private fun MarkdownCodeBlockView(
     var viewportWidthPx by remember { mutableIntStateOf(0) }
     val sentenceReporter =
         rememberMarkdownCodeHorizontalFollowReporter(scrollState, leafId, text, layoutResult, viewportWidthPx)
+    val shape = RoundedCornerShape(Radii.sm)
+    val background = if (useDecorativeBackground) LocalContentColor.current.copy(alpha = 0.08f) else Color.Transparent
 
     CompositionLocalProvider(
         LocalLayoutDirection provides LayoutDirection.Ltr,
@@ -777,14 +780,9 @@ private fun MarkdownCodeBlockView(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .background(
-                        if (useDecorativeBackground) {
-                            LocalContentColor.current.copy(alpha = 0.08f)
-                        } else {
-                            Color.Transparent
-                        },
-                        RoundedCornerShape(Radii.sm),
-                    ).padding(horizontal = Dimens.spaceMd, vertical = Dimens.spaceSm),
+                    .background(background, shape)
+                    .clip(shape)
+                    .padding(vertical = Dimens.spaceSm),
         ) {
             MarkdownBodyText(
                 leafId = leafId,
@@ -799,7 +797,8 @@ private fun MarkdownCodeBlockView(
                     Modifier
                         .onSizeChanged { viewportWidthPx = it.width }
                         .codeOverflowFade(scrollState)
-                        .horizontalScroll(scrollState, enabled = scrollState.maxValue > 0),
+                        .horizontalScroll(scrollState, enabled = scrollState.maxValue > 0)
+                        .padding(horizontal = MARKDOWN_CODE_CONTENT_INSET),
             )
         }
     }

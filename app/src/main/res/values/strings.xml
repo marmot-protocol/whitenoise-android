@@ -468,11 +468,10 @@
     <string name="no_share_target_available">No share target available</string>
     <string name="outbound_share_failed">Couldn’t open sharing</string>
     <string name="mls">MLS</string>
-    <string name="loading_mls_state">Loading MLS state...</string>
     <string name="mls_state_unavailable">MLS state unavailable.</string>
     <string name="epoch">Epoch</string>
-    <string name="mls_members">MLS members</string>
-    <string name="required_components">Required components</string>
+    <string name="mls_members">Member accounts</string>
+    <string name="required_components">Required features</string>
     <string name="push_delivery">Push delivery</string>
     <string name="loading_push_debug_info">Loading push delivery info...</string>
     <string name="push_debug_info_unavailable">Push delivery info unavailable.</string>

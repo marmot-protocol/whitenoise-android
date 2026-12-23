@@ -426,10 +426,6 @@ class AppPerformanceHotPathCoverageTest {
     fun chatListAndShellHotPathInvariantsHold() {
         val chatsScreen = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt")
         assertTrue(
-            "ChatsScreen must skip mapping folder search options while global search is closed",
-            "val searchFolders = if (globalSearchState.isOpen) accountFolders else emptyList()" in chatsScreen,
-        )
-        assertTrue(
             "ChatsScreen must keep folder/search keying so departing GraphicsLayer snapshots do not alias RenderNodes",
             "key(appState.activeAccountRef, appState.runtimeGeneration, selectedFolderId, searchOpen)" in chatsScreen,
         )

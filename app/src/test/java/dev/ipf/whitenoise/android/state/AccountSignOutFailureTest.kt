@@ -56,7 +56,7 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
     /** Unknown durable status retains the session instead of guessing that cleanup committed. */
     @Test
     fun thrownReplyAndFailedStatusReadKeepTheActiveAccount() =
-        runBlocking {
+        runMainLooperTest {
             signOutFailure = IllegalStateException("synthetic reply failure")
             listAccountsFailure = IllegalStateException("synthetic read failure")
             val state = appState()
@@ -73,7 +73,7 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
     /** Losing a reply after native commit still retires the local account and preserves a signed-in successor. */
     @Test
     fun thrownReplyAfterNativeCommitCompletesLocalSignOutAndSelectsSuccessor() =
-        runBlocking {
+        runMainLooperTest {
             signOutFailure = IllegalStateException("synthetic lost reply")
             persistSignedOutBeforePartialFailure = true
             additionalAccounts =
@@ -116,7 +116,7 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
     /** The default UI path shows failure while startup sees the same still-signed-in native account. */
     @Test
     fun defaultUiSignOutFailureIsHonestAcrossColdBootstrap() =
-        runBlocking {
+        runMainLooperTest {
             signOutFailure = IllegalStateException("synthetic native rejection")
             val state = appState()
             markReady(state)
@@ -144,7 +144,7 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
     /** Confirmed native commit with a lost reply stays signed out on restart and reports unknown relay cleanup. */
     @Test
     fun confirmedNativeSignOutSurvivesLostReplyAndColdBootstrap() =
-        runBlocking {
+        runMainLooperTest {
             signOutFailure = IllegalStateException("synthetic lost reply")
             persistSignedOutBeforePartialFailure = true
             val state = appState()
@@ -162,7 +162,7 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
     /** Confirmed native sign-out with unfinished local cleanup reports signed out, not a failed sign-out (#3626). */
     @Test
     fun partialReplyAfterConfirmedSignOutReportsSignedOutWithLocalCleanupIncomplete() =
-        runBlocking {
+        runMainLooperTest {
             signOutOutcome =
                 signOutOutcome.copy(
                     localCleanup = dev.ipf.marmotkit.LocalCleanupReportFfi(false, "account worker still active"),
@@ -183,7 +183,7 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
     /** Ordinary relay failures remain best-effort cleanup after a successful native local commit. */
     @Test
     fun typedRelayFailureStillCompletesLocalSignOut() =
-        runBlocking {
+        runMainLooperTest {
             signOutOutcome = signOutOutcome.copy(keyPackageFailures = listOf(RelayFailureFfi("", "unavailable")))
             val state = appState()
             assertEquals(SignOutCompletion.RelayCleanupIncomplete, state.signOutActiveAccount())
@@ -226,7 +226,7 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
     /** Permanent inventory read errors still capture mounted chats and never trap sign-out on a degraded store. */
     @Test
     fun permanentInventoryReadFailureUsesMountedChatsWithoutBlockingSignOut() =
-        runBlocking {
+        runMainLooperTest {
             val mountedGroup = "cc".repeat(16)
             val chatAttempts = AtomicInteger(0)
             chatListReply = {
@@ -253,7 +253,7 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
     /** Multi-account sign-out and wipe abort before native revocation if reads fail with an unowned :conv: channel. */
     @Test
     fun multiAccountSignOutAndWipeAbortBeforeRevocationWhenInventoryFailsWithUnownedChannel() =
-        runBlocking {
+        runMainLooperTest {
             val unmountedGroup = "dd".repeat(16)
             val shortcutId = checkNotNull(conversationShortcutId(accountRef, unmountedGroup))
             val channelId = "${NotificationChannelSpec.GROUP_MESSAGES.id}:conv:$shortcutId"
@@ -289,7 +289,7 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
     /** Owner-record persistence retries transient failures and aborts sign-out and wipe before native revocation. */
     @Test
     fun ownerRecordSaveRetriesAndAbortsSignOutAndWipeBeforeNativeRevocationWhenUnsaved() =
-        runBlocking {
+        runMainLooperTest {
             val groupHex = "ef".repeat(16)
             val ownerPrefs = context.getSharedPreferences(CONVERSATION_CHANNEL_OWNERS_PREFS, Context.MODE_PRIVATE)
             ownerPrefs.edit().clear().commit()
@@ -329,7 +329,7 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
     /** Plain sign-out reports local cleanup incomplete when session media deletion fails, while keeping drafts. */
     @Test
     fun failedSessionMediaDeletionDuringPlainSignOutReportsLocalCleanupIncomplete() =
-        runBlocking {
+        runMainLooperTest {
             val state = appState()
             markReady(state)
             val groupHex = "ab".repeat(16)
@@ -459,7 +459,7 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
     /** Failed voice-draft deletion during plain sign-out reports incomplete cleanup and retries across restart. */
     @Test
     fun failedVoiceDraftDeletionDuringPlainSignOutRetriesAcrossRestartWithoutTouchingOtherAccounts(): Unit =
-        runBlocking {
+        runMainLooperTest {
             val store = VoiceDraftStore(context.noBackupFilesDir.resolve("voice-drafts"))
             val groupHex = "cd".repeat(16)
             val departingFile = saveVoiceTake(store, accountRef, groupHex)

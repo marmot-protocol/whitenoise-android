@@ -22,7 +22,15 @@ internal data class TranslationSource(
     val target: String,
     val revision: String = "",
     val incomingRecordedAt: ULong? = null,
-)
+) {
+    /** Use the manual action's configured target or the device language when none is supported. */
+    fun manualRequestSource(): TranslationSource =
+        if (OfflineTranslatorLanguageCatalog.supportsTarget(target)) {
+            this
+        } else {
+            copy(target = OfflineTranslatorLanguageCatalog.systemTarget())
+        }
+}
 
 /** Names a message, its revision and the target without its text, so it may be remembered after the message expires. */
 private data class TranslationAttempt(
@@ -37,11 +45,12 @@ internal data class TranslationRendition(
     val text: String,
     val showTranslation: Boolean = true,
     val sourceLanguage: String? = null,
+    val rowComposed: Boolean = true,
 )
 
 internal val LocalConversationTranslation = staticCompositionLocalOf<ConversationTranslationSession?> { null }
 
-/** This object belongs to one mounted account/group/runtime route, never an application singleton. */
+/** Owns translation requests, the bounded rendition cache and invalidation for one mounted account/group/runtime. */
 internal class ConversationTranslationSession(
     private val scope: CoroutineScope,
     private val engine: suspend () -> TranslationEngine,
@@ -96,7 +105,7 @@ internal class ConversationTranslationSession(
         generation: Long,
     ): Boolean = generation == epoch && ownerCurrent() && pending[source] === currentCoroutineContext().job
 
-    /** Insert the current result within the same bounded window as the visible translations. */
+    /** Keep completed results in the bounded conversation cache. */
     private suspend fun publishRendition(
         source: TranslationSource,
         generation: Long,
@@ -104,7 +113,10 @@ internal class ConversationTranslationSession(
     ) {
         if (!currentRequest(source, generation)) return
         if (renditions.size >= MAX_RENDITIONS) {
-            renditionOrder.firstOrNull()?.let { oldest ->
+            val eviction =
+                renditionOrder.firstOrNull { renditions[it]?.rowComposed == false }
+                    ?: renditionOrder.firstOrNull()
+            eviction?.let { oldest ->
                 renditionOrder.remove(oldest)
                 renditions.remove(oldest)?.let { replyLanguage.retain(oldest, it) }
             }
@@ -159,21 +171,45 @@ internal class ConversationTranslationSession(
         if (source in explicit && failure == null) failure = cause
     }
 
-    fun isCurrent(): Boolean = ownerCurrent()
+    val isCurrent: Boolean get() = ownerCurrent()
 
-    fun isPending(source: TranslationSource): Boolean = source in pending
+    val pendingSources: Set<TranslationSource> get() = pending.keys
 
-    /** Drops the work and result of a message that left the screen, but not that its language is undetectable. */
-    fun remove(source: TranslationSource) {
-        pending.remove(source)?.cancel()
-        explicit.remove(source)
-        renditions.remove(source)?.let { replyLanguage.retain(source, it) }
-        renditionOrder.remove(source)
-        capacityRevision += 1L
+    /** Sources that still have unfinished work or cached text. */
+    val trackedSources: Set<TranslationSource> get() = pending.keys + renditions.keys
+
+    /** Scrolling cancels unfinished work and keeps the finished result and toggle choice. */
+    fun rowExited(source: TranslationSource) {
+        cancelPending(source)
+        renditions[source]?.let {
+            replyLanguage.retain(source, it)
+            renditions[source] = it.copy(rowComposed = false)
+        }
     }
 
-    fun toggle(source: TranslationSource) {
-        renditions[source]?.let { renditions[source] = it.copy(showTranslation = !it.showTranslation) }
+    /** Discard all work and cached text for an invalidated source. */
+    fun remove(source: TranslationSource) {
+        cancelPending(source)
+        renditions.remove(source)
+        renditionOrder.remove(source)
+    }
+
+    /** Free a pending slot and wake visible rows waiting for capacity. */
+    private fun cancelPending(source: TranslationSource) {
+        pending.remove(source)?.let { job ->
+            explicit.remove(source)
+            job.cancel()
+            capacityRevision += 1L
+        }
+    }
+
+    /** Retire the cached plaintext and selected reply evidence before acknowledging an authoritative removal. */
+    fun retireRemovals(
+        messageIds: Set<String>,
+        acknowledge: (Set<String>) -> Unit,
+    ) {
+        trackedSources.filter { it.messageId in messageIds }.forEach(::remove)
+        replyLanguage.retireRemovals(messageIds, acknowledge)
     }
 
     fun retry() {
@@ -288,9 +324,9 @@ internal fun ConversationTranslationSession.suggestedTarget(
     replyId: String?,
     nowSeconds: ULong = TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis()).toULong(),
 ): String? {
-    if (!isCurrent()) return null
+    if (!isCurrent) return null
     val recent = (nowSeconds - minOf(nowSeconds, SUGGESTION_MAX_AGE_SECONDS))..nowSeconds
-    val translatedIncoming = renditions.entries.filter { it.key.incomingRecordedAt != null }
+    val translatedIncoming = renditions.entries.filter { it.value.rowComposed && it.key.incomingRecordedAt != null }
     val replyLanguage =
         translatedIncoming
             .mapNotNull { (source, rendition) -> rendition.sourceLanguage.takeIf { source.messageId == replyId } }

@@ -412,11 +412,10 @@
     <string name="no_share_target_available">Нет доступной цели для отправки</string>
     <string name="outbound_share_failed">Не удалось открыть меню отправки</string>
     <string name="mls">MLS</string>
-    <string name="loading_mls_state">Загрузка состояния MLS...</string>
     <string name="mls_state_unavailable">Состояние MLS недоступно.</string>
     <string name="epoch">Эпоха</string>
-    <string name="mls_members">MLS членов</string>
-    <string name="required_components">Необходимые компоненты</string>
+    <string name="mls_members">Аккаунты участников</string>
+    <string name="required_components">Необходимые функции</string>
     <string name="push_delivery">Доставка push</string>
     <string name="loading_push_debug_info">Загрузка сведений о доставке push...</string>
     <string name="push_debug_info_unavailable">Сведения о доставке push недоступны.</string>

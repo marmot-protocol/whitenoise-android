@@ -41,6 +41,7 @@ class ProfileEditTextRestorationTest {
     private var cached: UserProfileMetadataFfi? = profilePortTestMetadata("Alice").copy(picture = PICTURE)
     private var whileAway: () -> Unit = {}
     private var refresh = CompletableDeferred<UserProfileMetadataFfi?>()
+    private var acceptPublication = true
 
     /** A read that settles after the return updates only the untouched field, and Save publishes every edit. */
     @Test fun aLateRefreshKeepsTypedTextAndUpdatesTheRest() {
@@ -122,6 +123,32 @@ class ProfileEditTextRestorationTest {
         field("name").assertTextContains("Bob")
     }
 
+    /** Refreshing a rejected name edit keeps the new biography and the retry survives recreation. */
+    @Test fun refreshedRejectedDraftCanBeEditedAndRestored() {
+        acceptPublication = false
+        show()
+        composeRule.onNodeWithTag("profile.edit").performClick()
+        field("name").performTextReplacement("Rejected name")
+        composeRule.onNodeWithTag("profile.save").performClick()
+        composeRule.waitUntil {
+            val presentation = owner.value.profileSave.presentation
+            presentation?.pending == false
+        }
+
+        refresh = CompletableDeferred(profilePortTestMetadata("Alice", "New biography"))
+        restoration.emulateSavedInstanceStateRestore()
+        field("about").assertTextContains("New biography")
+        composeRule.onNodeWithTag("profile.edit").performClick()
+        field("name").assertTextContains("Rejected name")
+        field("about").assertTextContains("New biography")
+        field("name").performTextReplacement("Updated retry")
+
+        restoration.emulateSavedInstanceStateRestore()
+        field("name").assertTextContains("Updated retry")
+        field("about").assertTextContains("New biography")
+        composeRule.onNodeWithTag("profile.save").assertIsEnabled()
+    }
+
     /** Edits the name and removes the picture through the controls a user has. */
     private fun typeNameAndRemovePicture() {
         composeRule.onNodeWithTag("profile.edit").performClick()
@@ -143,7 +170,10 @@ class ProfileEditTextRestorationTest {
                     onBack = {},
                     cachedProfile = { cached },
                     loadProfile = { refresh.await() },
-                    publishProfile = { published.add(it) },
+                    publishProfile = { metadata ->
+                        published.add(metadata)
+                        metadata.takeIf { acceptPublication }
+                    },
                     resolveAddress = { awaitCancellation() },
                     resolveLightning = { true },
                 )

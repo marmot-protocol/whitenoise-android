@@ -49,9 +49,12 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.REVIEW_FIRST_MEMBER_NPUB
 import dev.ipf.whitenoise.android.ui.chats.newchat.withGroupReviewActorNpub
 import dev.ipf.whitenoise.android.ui.common.FollowedPeople
 import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
+import dev.ipf.whitenoise.android.ui.group.CHAT_ENCRYPTION_FACT_TAG
 import dev.ipf.whitenoise.android.ui.group.CHAT_ENCRYPTION_STATUS_TAG
+import dev.ipf.whitenoise.android.ui.group.ChatEncryptionStatus
 import dev.ipf.whitenoise.android.ui.group.ChatInfoQuickActions
 import dev.ipf.whitenoise.android.ui.group.ConversationMuteControl
+import dev.ipf.whitenoise.android.ui.group.GROUP_INFO_COPY_MEMBER_LIST_TAG
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
 import dev.ipf.whitenoise.android.ui.profile.PROFILE_MESSAGE_ACTION_TAG
 import dev.ipf.whitenoise.android.ui.profile.ProfileSheet
@@ -233,6 +236,22 @@ class DetailsSurfacePolishScreenshotTest : ShotsComposeV2Test() {
         val developerTools = composeRule.onNodeWithTag("chat_info.developer_tools")
         assertTrue(developerTools.fetchSemanticsNode().boundsInRoot.bottom <= footerTop)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$snapshot.png")
+        assertDeveloperToolsAgree(state)
+    }
+
+    /** Developer tools gives the footer's answer for the same chat, and only while Developer mode is on. */
+    private fun assertDeveloperToolsAgree(state: WhiteNoiseAppState) {
+        composeRule.onNodeWithTag("chat_info.developer_tools").performScrollTo().performClick()
+        composeRule.onNodeWithTag(GROUP_INFO_COPY_MEMBER_LIST_TAG).assertExists()
+        composeRule.onNodeWithTag(CHAT_ENCRYPTION_FACT_TAG).assertDoesNotExist()
+        composeRule.runOnIdle { state.updateDeveloperMode(true) }
+        val confirmed = hasText(app.getString(ChatEncryptionStatus.QUANTUM_SAFE.titleRes))
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule
+                .onAllNodes(hasTestTag(CHAT_ENCRYPTION_FACT_TAG) and confirmed)
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
     }
 
     /** Supplies a deterministic upgraded-chat status to the real overview. */

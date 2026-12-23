@@ -102,7 +102,7 @@ class AppStateSignUpReentryTest {
                     "publishUserProfile" -> {
                         assertEquals("created", args!![0])
                         if (publications.incrementAndGet() == 1) error("Synthetic publication failure")
-                        Unit
+                        UiOtherFixtures.publishedProfile(args)
                     }
                     "listAccounts" -> listOf(created)
                     "attachmentDownloadPolicy" -> AttachmentDownloadPolicyFfi(true, 2_000uL, 300uL, 40uL)
@@ -361,7 +361,10 @@ class AppStateSignUpReentryTest {
                         "accountSetupReadiness" -> readinessReads.incrementAndGet().let { readiness() }
                         "start" -> starts.incrementAndGet().let { Unit }
                         "uploadProfileImage" -> "https://images.example/profile.jpg"
-                        "publishUserProfile" -> publications.incrementAndGet().let { Unit }
+                        "publishUserProfile" -> {
+                            publications.incrementAndGet()
+                            UiOtherFixtures.publishedProfile(requireNotNull(args))
+                        }
                         "accountRelayLists" ->
                             AccountRelayListsFfi(
                                 complete = true,
