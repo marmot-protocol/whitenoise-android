@@ -1839,6 +1839,7 @@
     <string name="user_search_result">Hakutulos</string>
     <string name="user_search_address_unverified">Tätä osoitetta ei voitu vahvistaa.</string>
     <string name="user_search_address_result">Osoitetta ei vahvistettu</string>
+    <string name="user_search_address_action">Hae palvelimelta %1$s</string>
     <string name="start_chat">Aloita keskustelu</string>
     <string name="coming_soon">Tulossa pian</string>
     <string name="quick_action_audio">Ääni</string>
