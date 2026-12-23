@@ -25,6 +25,7 @@ import dev.ipf.marmotkit.DetailedGroupCreationResultFfi
 import dev.ipf.marmotkit.DirectConversationOptionsFfi
 import dev.ipf.marmotkit.ExistingDirectConversationFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
+import dev.ipf.marmotkit.GroupEncryptionStatusFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.MarmotInterface
@@ -410,6 +411,7 @@ class LeaveWhileCreatingTest {
                         disbanding = false,
                         disbandingBlockers = emptyList(),
                         disbandRequest = null,
+                        encryptionStatus = GroupEncryptionStatusFfi.UNAVAILABLE,
                     ),
                 group = UiOtherFixtures.groupRecord(groupIdHex, "03".repeat(32)),
                 members = listOf(GroupMemberDetailsFfi("a".repeat(64), "first", true, true, true, "npub1me", "Me")),
