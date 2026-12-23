@@ -1436,7 +1436,10 @@ tasks.withType<Test>().configureEach {
     // InvariantGateRegistryTest reads the registry from disk, so a registry-only edit must invalidate local
     // incremental/cached unit-test results instead of leaving every unit-test variant UP-TO-DATE.
     inputs
-        .file(rootProject.file("docs/invariant-gates.md"))
+        .files(
+            rootProject.file("docs/invariant-gates.md"),
+            rootProject.fileTree("docs/invariant-gates"),
+        )
         .withPropertyName("invariantGateRegistry")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     // DependencySecurityPolicyCoverageTest reads the policy and both enforcers from disk for the same reason.
