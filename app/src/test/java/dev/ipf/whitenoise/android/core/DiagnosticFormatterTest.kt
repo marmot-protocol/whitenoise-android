@@ -414,6 +414,9 @@ class DiagnosticFormatterTest {
                 MarmotKitException.ChatWindowStale() to "STALE_WINDOW",
                 MarmotKitException.ConversationWindowQuery("closed") to "WINDOW_QUERY",
                 MarmotKitException.ChatWindowQuery("no such view") to "WINDOW_QUERY",
+                // MarmotKit 0.25.0 refusals whose names mention relays, which would otherwise read as connectivity.
+                MarmotKitException.RelayWarningNotDismissible() to "INVALID_INPUT",
+                MarmotKitException.StaleRelayRepairProposal() to "INVALID_INPUT",
             )
 
         cases.forEach { (failure, expected) ->

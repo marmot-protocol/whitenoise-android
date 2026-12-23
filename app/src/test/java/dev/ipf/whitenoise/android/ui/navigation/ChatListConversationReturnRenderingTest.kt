@@ -28,6 +28,7 @@ import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatListViewFfi
 import dev.ipf.marmotkit.ChatListWindowSnapshotFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
+import dev.ipf.marmotkit.GroupEncryptionStatusFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.PresentationSourceFfi
@@ -534,6 +535,7 @@ internal class ReturnFixture(
                     disbanding = false,
                     disbandingBlockers = emptyList(),
                     disbandRequest = null,
+                    encryptionStatus = GroupEncryptionStatusFfi.UNAVAILABLE,
                 ),
         )
 }

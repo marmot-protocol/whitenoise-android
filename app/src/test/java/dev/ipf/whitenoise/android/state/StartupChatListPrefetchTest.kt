@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatListRowFfi
+import dev.ipf.marmotkit.ChatNotificationModeFfi
 import dev.ipf.marmotkit.ChatNotificationSettingsFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import kotlinx.coroutines.CancellationException
@@ -105,7 +106,7 @@ class StartupChatListPrefetchTest {
                     rowMuted = muted::get,
                     onSetChatMuted = { account, group, until ->
                         muted.set(true)
-                        ChatNotificationSettingsFfi(account, SELF, group, true, until, 1L)
+                        ChatNotificationSettingsFfi(account, SELF, group, true, until, 1L, ChatNotificationModeFfi.ALL)
                     },
                 ) { firstRead.complete(Unit) }
             try {

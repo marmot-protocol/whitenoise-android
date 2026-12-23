@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.ChatNotificationModeFfi
 import dev.ipf.marmotkit.ChatNotificationSettingsFfi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -79,6 +80,7 @@ private class AdmissionMuteGateway : ChatMuteGateway {
         return current
     }
 
+    /** MDK's notification settings for the test chat, muted or not, notifying for every message otherwise. */
     private fun settings(muted: Boolean) =
         ChatNotificationSettingsFfi(
             accountRef = "account",
@@ -87,5 +89,6 @@ private class AdmissionMuteGateway : ChatMuteGateway {
             muted = muted,
             mutedUntilMs = null,
             updatedAtMs = 1L,
+            mode = ChatNotificationModeFfi.ALL,
         )
 }

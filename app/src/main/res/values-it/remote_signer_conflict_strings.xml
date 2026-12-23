@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_signer_error_account_bound">Questo account è già collegato a un’altra app di firma su questo dispositivo.</string>
+    <string name="remote_signer_error_client_key_in_use">Questa connessione è già in uso su questo dispositivo. Ricomincia con un nuovo link dalla tua app di firma.</string>
+</resources>

@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.RelayHealthFaultFfi
 import dev.ipf.marmotkit.RelayHealthRowFfi
 import dev.ipf.marmotkit.RelayHealthStateFfi
 import dev.ipf.marmotkit.RelayRepairActionFfi
+import dev.ipf.marmotkit.RelayRoleFfi
 import dev.ipf.marmotkit.RelayWarningKindFfi
 import dev.ipf.marmotkit.RelayWarningSeverityFfi
 import dev.ipf.whitenoise.android.state.RelayListChange
@@ -45,6 +46,19 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h2000dp-mdpi")
     fun relayCountGuidanceRtlLargeFont() = captureCount("relay_count_guidance_rtl_large_font.png", ShotsLook.LargeRtl)
+
+    /**
+     * MarmotKit 0.25.0's warnings: an offline inbox relay with its removal, both size-limit tiers at once, and kinds
+     * whose list trims Android does not offer. Size-limit warnings stay informational, with no removal.
+     */
+    @Test fun newWarningKindsLight() {
+        captureList(name = "relay_health_new_warning_kinds_light.png", view = NEW_KINDS_VIEW)
+        composeRule.onNodeWithTag("relay-warning.RELAY_EVENT_LIMIT_TOO_SMALL.WARNING").assertExists()
+        composeRule.onNodeWithTag("relay-warning.RELAY_EVENT_LIMIT_TOO_SMALL.NOTICE").assertExists()
+        composeRule.onNodeWithTag("relay-warning.RELAY_EVENT_LIMIT_TOO_SMALL.WARNING.repair").assertDoesNotExist()
+        composeRule.onNodeWithTag("relay-warning.RELAY_EVENT_LIMIT_TOO_SMALL.NOTICE.repair").assertDoesNotExist()
+        composeRule.onNodeWithTag("relay-warning.INBOX_RELAY_UNREACHABLE.repair").assertExists()
+    }
 
     /** No inbox relay works: the critical warning offers Add, and the check row shows its progress. */
     @Test fun unreachableWhileChecking() =
@@ -248,6 +262,7 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
         const val WORKING = "wss://relay.example.com"
         const val FAILING = "wss://paid.example.com"
         const val BACKUP = "wss://backup.example.com"
+        const val POSTING = "wss://posting.example.com"
         const val CHECKED_AT = 1_764_500_000uL
         val FAILING_ROW =
             healthRow(
@@ -258,6 +273,54 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
             )
         val WORKING_ROW = healthRow(url = WORKING, state = RelayHealthStateFfi.HEALTHY, checkedAtUnix = CHECKED_AT)
         val BACKUP_ROW = healthRow(url = BACKUP, state = RelayHealthStateFfi.HEALTHY, checkedAtUnix = CHECKED_AT)
+        val NEW_KINDS_VIEW =
+            RelayHealthView(
+                health(
+                    rows =
+                        listOf(
+                            FAILING_ROW,
+                            WORKING_ROW,
+                            healthRow(
+                                url = POSTING,
+                                state = RelayHealthStateFfi.HEALTHY,
+                                roles = listOf(RelayRoleFfi.WRITE),
+                            ),
+                        ),
+                    warnings =
+                        listOf(
+                            warning(
+                                kind = RelayWarningKindFfi.INBOX_RELAY_UNREACHABLE,
+                                relays = listOf(FAILING),
+                                actions = listOf(RelayRepairActionFfi.REMOVE_INBOX_RELAY),
+                            ),
+                            warning(
+                                kind = RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL,
+                                relays = listOf(WORKING, POSTING),
+                                actions =
+                                    listOf(
+                                        RelayRepairActionFfi.REMOVE_INBOX_RELAY,
+                                        RelayRepairActionFfi.REMOVE_NIP65_RELAY,
+                                    ),
+                            ),
+                            warning(
+                                kind = RelayWarningKindFfi.NIP65_RELAYS_NOT_ALLOWED,
+                                relays = listOf(POSTING),
+                                actions = listOf(RelayRepairActionFfi.REMOVE_NIP65_RELAY),
+                            ),
+                            warning(
+                                kind = RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL,
+                                severity = RelayWarningSeverityFfi.NOTICE,
+                                relays = listOf(FAILING),
+                                actions = listOf(RelayRepairActionFfi.REMOVE_INBOX_RELAY),
+                            ),
+                            warning(
+                                kind = RelayWarningKindFfi.TOO_MANY_RELAYS,
+                                severity = RelayWarningSeverityFfi.NOTICE,
+                                actions = listOf(RelayRepairActionFfi.TRIM_RELAYS),
+                            ),
+                        ),
+                ),
+            )
         val DEFAULT_VIEW =
             RelayHealthView(
                 health(
