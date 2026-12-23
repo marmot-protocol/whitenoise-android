@@ -28,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -112,15 +113,16 @@ internal fun MarkdownMathBlockView(
     val contentColor = LocalContentColor.current
     val backgroundColor =
         if (useDecorativeBackground) contentColor.copy(alpha = DECORATIVE_BG_ALPHA) else Color.Transparent
+    val shape = RoundedCornerShape(Radii.sm)
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Row(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .background(backgroundColor, RoundedCornerShape(Radii.sm))
+                    .background(backgroundColor, shape)
+                    .clip(shape)
                     .padding(
-                        start = Dimens.spaceMd,
                         end = Dimens.spaceXs,
                         top = Dimens.spaceSm,
                         bottom = Dimens.spaceSm,
@@ -133,7 +135,8 @@ internal fun MarkdownMathBlockView(
                         .weight(1f)
                         .semantics(mergeDescendants = true) { contentDescription = formulaDescription }
                         .codeOverflowFade(scrollState)
-                        .horizontalScroll(scrollState, enabled = scrollState.maxValue > 0),
+                        .horizontalScroll(scrollState, enabled = scrollState.maxValue > 0)
+                        .padding(start = Dimens.spaceMd),
                 contentAlignment = Alignment.Center,
             ) {
                 MathDocumentLayout(document = parsed, contentColor = contentColor)
