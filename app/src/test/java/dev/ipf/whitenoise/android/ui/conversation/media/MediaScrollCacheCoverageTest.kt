@@ -4,6 +4,9 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -15,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.media.AttachmentBodyFence
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.MediaThumbnail
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -92,6 +96,55 @@ class MediaScrollCacheCoverageTest {
         assertLengthShownWithoutACopy()
     }
 
+    /**
+     * A poster saved at a small size, as a Shared media tile saves it, still lets a larger chat bubble skip the copy:
+     * the bubble shows it with its length, and nothing is copied until the clip is played.
+     */
+    @Test
+    fun aSmallSavedPosterLetsALargerBubbleWaitForPlay() {
+        retainClipOnThePhoneWithASavedPoster(maxEdgePx = SMALL_EDGE_PX)
+        composeRule.setContent { WhiteNoiseTheme { VideoBubble() } }
+        assertLengthShownWithoutACopy()
+        composeRule.onNodeWithTag(videoAttachmentOpenTestTag(request(0).messageIdHex, 0)).performClick()
+        composeRule.waitUntil(WAIT_MILLIS) {
+            composeRule.waitForIdle()
+            opens == 1
+        }
+        composeRule.runOnIdle { assertEquals("the tap copied the clip instead of opening it", 0, copies.get()) }
+    }
+
+    /**
+     * A poster and length shown from memory, as an upload's poster or a tile whose earlier save was cut short leaves
+     * them, are saved when the tile shows them, so a reopen with an empty memory cache copies nothing.
+     */
+    @Test
+    fun aPosterShownFromMemoryIsSavedForAReopenWithAnEmptyMemoryCache() {
+        fixture.state.network.activeNetworkTypesSnapshot = emptySet<MediaAutoDownloadNetwork>()
+        fixture.retainNatively(0, ByteArray(64) { it.toByte() })
+        val key = controller.mediaCacheKey(MediaDownloadIntegrationFixture.ACCOUNT, request(0).messageIdHex, 0)
+        composeRule.runOnIdle {
+            val poster = Bitmap.createBitmap(48, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) }
+            val token = AttachmentBodyFence.capture(MediaDownloadIntegrationFixture.ACCOUNT)
+            assertTrue(controller.cacheThumbnail(request(0).messageIdHex, 0, poster, FULL_EDGE_PX, token, LENGTH_MS))
+        }
+        var shown by mutableStateOf(true)
+        composeRule.setContent { WhiteNoiseTheme { if (shown) VideoBubble() } }
+        assertLengthShownWithoutACopy()
+        composeRule.waitUntil(WAIT_MILLIS) {
+            composeRule.waitForIdle()
+            fixture.thumbnails.storedSources().any { it.attachmentKey == key }
+        }
+        composeRule.runOnIdle {
+            shown = false
+            fixture.state.removeMediaMemoryCacheEntry(key)
+        }
+        composeRule.runOnIdle {
+            assertNull(controller.thumbnailEntryFor(request(0).messageIdHex, 0))
+            shown = true
+        }
+        assertLengthShownWithoutACopy()
+    }
+
     /** A saved poster of a clip that is no longer on the phone is not shown, and a tap downloads it in place. */
     @Test
     fun aSavedPosterOfAClipNotOnThePhoneIsNotShownAndATapDownloads() {
@@ -117,35 +170,38 @@ class MediaScrollCacheCoverageTest {
     }
 
     /** Puts the clip in MDK, offline, and saves its poster with [LENGTH_MS] as an earlier process would have. */
-    private fun retainClipOnThePhoneWithASavedPoster() {
+    private fun retainClipOnThePhoneWithASavedPoster(maxEdgePx: Int = MediaPipeline.THUMBNAIL_MAX_EDGE_PX) {
         fixture.state.network.activeNetworkTypesSnapshot = emptySet<MediaAutoDownloadNetwork>()
         fixture.retainNatively(0, ByteArray(64) { it.toByte() })
-        savePoster()
+        savePoster(maxEdgePx)
     }
 
-    /** Writes a poster with [LENGTH_MS] for the clip to the encrypted store, leaving the memory cache empty. */
-    private fun savePoster() {
+    /** Writes a [maxEdgePx] poster with [LENGTH_MS] to the encrypted store, leaving the memory cache empty. */
+    private fun savePoster(maxEdgePx: Int = MediaPipeline.THUMBNAIL_MAX_EDGE_PX) {
         val poster = Bitmap.createBitmap(48, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) }
         composeRule.runOnIdle {
             val thumbnailRequest = checkNotNull(controller.displayThumbnailRequest(request(0).messageIdHex, 0, clip))
             fixture.thumbnails.write(
                 thumbnailRequest.source,
-                MediaThumbnail(poster, MediaPipeline.THUMBNAIL_MAX_EDGE_PX, LENGTH_MS),
+                MediaThumbnail(poster, maxEdgePx, LENGTH_MS),
                 thumbnailRequest.generation,
             )
             assertNull(controller.thumbnailEntryFor(request(0).messageIdHex, 0))
         }
     }
 
-    /** Waits for the saved length to show, lets a copy start if one would, and checks none did. */
+    /**
+     * Waits until the tile shows the saved length and offers Play, which it does only once its local probes have
+     * answered and the copy decision is made, then checks that no copy started.
+     */
     private fun assertLengthShownWithoutACopy() {
         composeRule.waitUntil(WAIT_MILLIS) {
             composeRule.waitForIdle()
-            composeRule.onAllNodesWithText(LENGTH_TEXT).fetchSemanticsNodes().isNotEmpty()
-        }
-        repeat(SETTLE_ROUNDS) {
-            composeRule.waitForIdle()
-            Thread.sleep(SETTLE_STEP_MS)
+            composeRule.onAllNodesWithText(LENGTH_TEXT).fetchSemanticsNodes().isNotEmpty() &&
+                composeRule
+                    .onAllNodesWithContentDescription(appString(R.string.reply_media_video))
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
         }
         composeRule.runOnIdle {
             assertEquals("a clip on the phone with a saved poster was copied", 0, copies.get())
@@ -288,7 +344,7 @@ class MediaScrollCacheCoverageTest {
         const val LENGTH_MS = 9_000L
         const val LENGTH_TEXT = "0:09"
         const val WAIT_MILLIS = 30_000L
-        const val SETTLE_ROUNDS = 10
-        const val SETTLE_STEP_MS = 50L
+        const val SMALL_EDGE_PX = 128
+        const val FULL_EDGE_PX = MediaPipeline.THUMBNAIL_MAX_EDGE_PX
     }
 }

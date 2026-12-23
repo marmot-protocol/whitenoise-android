@@ -14,9 +14,9 @@
     ],
     "source_coverage": [
       {
-        "surface": "A decoded video poster is saved with its length to the encrypted display-thumbnail store",
+        "surface": "A video tile saves the poster and length it shows, retrying each time it returns",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/PersistedVideoPoster.kt",
-        "anchor": "fun persistVideoPoster(",
+        "anchor": "fun saveShownVideoPosterEffect(",
         "test_ids": [
           "MED-037"
         ]

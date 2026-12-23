@@ -19,7 +19,6 @@ import dev.ipf.whitenoise.android.media.sandbox.AutomaticAvDomain
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.MediaProbe
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.displayThumbnailRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -125,10 +124,7 @@ private fun pendingVideoPosterEffect(
     }
 }
 
-/**
- * Probes a materialized video file for duration and a poster frame at [requestedMaxEdgePx], and saves a new poster
- * with its length to the encrypted display-thumbnail store so the next start need not copy the clip again (#5974).
- */
+/** Probes a materialized video file for duration and a poster frame at [requestedMaxEdgePx]. */
 @Suppress("LongParameterList")
 @Composable
 private fun materializedVideoPosterEffect(
@@ -147,8 +143,6 @@ private fun materializedVideoPosterEffect(
         val account = binding.controller.conversationAccountRef ?: return@LaunchedEffect
         val bodyToken = AttachmentBodyFence.capture(account) ?: return@LaunchedEffect
         val domain = receivedVideoTrustDomain(binding.controller, binding.reference, binding.mine, binding.sender)
-        val thumbnailRequest =
-            binding.controller.displayThumbnailRequest(binding.messageIdHex, binding.attachmentIndex, binding.reference)
         val (bitmap, durationMs) =
             withContext(Dispatchers.IO) {
                 holdCacheFileInUse(file)
@@ -160,23 +154,19 @@ private fun materializedVideoPosterEffect(
                 }
             }
         var published = false
-        var shownPoster: Bitmap? = null
         AttachmentBodyFence.publishMemoryFor(bodyToken, account) {
             if (durationMs > 0L) {
                 state.durationMs = durationMs
                 if (bitmap == null) state.recordCachedDuration(binding, durationMs, bodyToken)
             }
-            if (bitmap != null &&
+            if (bitmap != null) {
                 state.applyDecodedPoster(binding, decodeRequest, bitmap, requestedMaxEdgePx, bodyToken)
-            ) {
-                shownPoster = bitmap
             }
             published = true
         }
         if (!published) {
             bitmap?.recycle()
         }
-        shownPoster?.let { persistVideoPoster(binding, thumbnailRequest, it, requestedMaxEdgePx, state.durationMs) }
     }
 }
 
@@ -205,7 +195,7 @@ private fun VideoTileState.recordCachedDuration(
     }
 }
 
-/** Publishes and caches a decoded poster bitmap when it still improves on the displayed bucket; true when shown. */
+/** Publishes and caches a decoded poster bitmap when it still improves on the displayed bucket. */
 @Suppress("LongParameterList")
 private fun VideoTileState.applyDecodedPoster(
     binding: VideoTileBinding,
@@ -213,11 +203,11 @@ private fun VideoTileState.applyDecodedPoster(
     bitmap: Bitmap,
     requestedMaxEdgePx: Int,
     bodyToken: AttachmentBodyFence.Token?,
-): Boolean {
+) {
     if (!needsPosterFor(requestedMaxEdgePx)) {
         recordCachedDuration(binding, durationMs, bodyToken)
         bitmap.recycle()
-        return false
+        return
     }
     binding.controller.cacheThumbnail(
         binding.messageIdHex,
@@ -230,7 +220,6 @@ private fun VideoTileState.applyDecodedPoster(
     posterBitmap = bitmap.asImageBitmap()
     posterMaxEdgePx = requestedMaxEdgePx
     decodeRequest.onDecodedSize(bitmap.width, bitmap.height)
-    return true
 }
 
 /** Wires bucketed poster sizing and bubble aspect constraints onto [MediaVideoBubble]'s surface. */

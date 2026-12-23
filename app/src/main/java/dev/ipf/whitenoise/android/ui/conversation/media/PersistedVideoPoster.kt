@@ -1,15 +1,14 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
-import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import dev.ipf.whitenoise.android.media.MediaThumbnail
-import dev.ipf.whitenoise.android.state.DisplayThumbnailRequest
 import dev.ipf.whitenoise.android.state.cachePersistedThumbnail
 import dev.ipf.whitenoise.android.state.displayAttachmentNativeState
 import dev.ipf.whitenoise.android.state.displayThumbnailRequest
@@ -77,17 +76,26 @@ private fun VideoTileState.adoptPersistedPoster(
 }
 
 /**
- * Saves a decoded video [poster] with its [durationMs] to the encrypted display-thumbnail store, so the next start
- * can show both without copying the clip. [request] was captured before the clip was read, so a deletion, expiry
- * or account wipe that lands during the decode rejects the write.
+ * Saves the poster the tile shows, with its length, to the encrypted display-thumbnail store once both are known, so
+ * the next start can show them without copying the clip (#5974). It covers every way a tile gets its poster: decoded
+ * from the clip, from an upload's bytes with the length found later, or from memory. Each time the tile returns it
+ * tries again, so a save cut short by scrolling away is retried. The store skips a size it already holds and writes
+ * only while MDK or Android still holds the clip, and a deletion, expiry or account wipe fences the write.
  */
-internal suspend fun persistVideoPoster(
+@Composable
+internal fun saveShownVideoPosterEffect(
     binding: VideoTileBinding,
-    request: DisplayThumbnailRequest?,
-    poster: Bitmap,
-    maxEdgePx: Int,
-    durationMs: Long,
+    state: VideoTileState,
 ) {
-    if (request == null || durationMs <= 0L) return
-    binding.appState.persistDisplayThumbnail(request, WeakReference(poster), maxEdgePx, durationMs)
+    val poster = state.posterBitmap
+    val maxEdgePx = state.posterMaxEdgePx
+    val lengthKnown = state.durationMs > 0L
+    LaunchedEffect(binding.pillKey, binding.epoch, poster, maxEdgePx, lengthKnown) {
+        if (poster == null || !lengthKnown) return@LaunchedEffect
+        val request =
+            binding.controller.displayThumbnailRequest(binding.messageIdHex, binding.attachmentIndex, binding.reference)
+                ?: return@LaunchedEffect
+        val pixels = WeakReference(poster.asAndroidBitmap())
+        binding.appState.persistDisplayThumbnail(request, pixels, maxEdgePx, state.durationMs)
+    }
 }
