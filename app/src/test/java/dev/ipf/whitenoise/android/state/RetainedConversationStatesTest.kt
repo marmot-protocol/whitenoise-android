@@ -72,7 +72,7 @@ class RetainedConversationStatesTest {
         assertNotSame(held.messages, states.optimisticMessages(ACCOUNT, "a"))
     }
 
-    /** An account wipe empties every collection the account's conversations hold. */
+    /** An account wipe empties all the account's conversations hold, except which waiting sends were deleted. */
     @Test
     fun accountWipeEmptiesEveryHeldCollectionAndDropsAllRecords() {
         val first = fill("a")
@@ -92,7 +92,7 @@ class RetainedConversationStatesTest {
             assertTrue(held.retentionAtSend.isEmpty())
             assertTrue(held.acceptedTextIds.isEmpty())
             assertTrue(held.phases.isEmpty())
-            assertTrue(held.discarded.isEmpty())
+            assertEquals(setOf("discarded"), held.discarded)
             assertEquals(0, held.uploads.size())
             assertTrue(held.sourceReleased)
             assertTrue(held.activeUploadKeys.isEmpty())
@@ -110,6 +110,7 @@ class RetainedConversationStatesTest {
         )
     }
 
+    /** A reset wipes other conversations and leaves the kept one as it was. */
     @Test
     fun clearAllExceptWipesOtherRecordsWhileKeepingTargetLiveCollectionsAndRetention() {
         val targetHeld = HeldState(states, "target-group", accountRef = OTHER_ACCOUNT).also { it.populate() }
@@ -130,7 +131,7 @@ class RetainedConversationStatesTest {
         assertTrue(otherHeld.retentionAtSend.isEmpty())
         assertTrue(otherHeld.acceptedTextIds.isEmpty())
         assertTrue(otherHeld.phases.isEmpty())
-        assertTrue(otherHeld.discarded.isEmpty())
+        assertEquals(setOf("discarded"), otherHeld.discarded)
         assertEquals(0, otherHeld.uploads.size())
         assertTrue(otherHeld.sourceReleased)
         assertTrue(otherHeld.activeUploadKeys.isEmpty())

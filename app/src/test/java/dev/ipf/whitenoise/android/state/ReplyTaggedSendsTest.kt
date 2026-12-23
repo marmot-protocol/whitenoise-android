@@ -37,6 +37,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 
@@ -305,11 +307,33 @@ class ReplyTaggedSendsTest {
             assertEquals(emptyList<Pair<String, List<Any?>>>(), recorder.sends)
         }
 
-    /** A send cancelled after MDK took the sticker keeps its row, so the user does not send it a second time. */
+    /** A sticker deleted while it waits stays deleted when the user switches account before its turn comes. */
+    @Test
+    fun aStickerDeletedBeforeAnAccountSwitchIsNeverSent() =
+        runTest {
+            val recorder = SendRecorder()
+            val state = appState(recorder.engine)
+            val controller = controller(state)
+            withHeldCommitLock(state) { release ->
+                val send =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        controller.sendSticker(STICKER, controller.snapshotReply())
+                    }
+                assertTrue(controller.deleteMessage(controller.timeline.single().record))
+                state.endMediaSessionSends(endedAccount = null)
+                release()
+                assertFalse(send.await())
+            }
+            assertEquals(emptyList<Pair<String, List<Any?>>>(), recorder.sends)
+        }
+
+    /** A send cancelled after MDK took the sticker keeps its row, also when the user deletes it during the check. */
     @Test
     fun aStickerMdkTookBeforeTheCancelStaysPending() =
         runTest {
             val submitted = CompletableDeferred<Continuation<*>>()
+            val checking = CompletableDeferred<Unit>()
+            val answer = CountDownLatch(1)
             val engine =
                 native { name, args ->
                     when (name) {
@@ -317,7 +341,11 @@ class ReplyTaggedSendsTest {
                             submitted.complete(args.last() as Continuation<*>)
                             COROUTINE_SUSPENDED
                         }
-                        "localSendStatus" -> LocalSendStatusFfi.EngineOwned(OTHER_ID)
+                        "localSendStatus" -> {
+                            checking.complete(Unit)
+                            check(answer.await(ANSWER_WAIT_SECONDS, TimeUnit.SECONDS))
+                            LocalSendStatusFfi.EngineOwned(OTHER_ID)
+                        }
                         else -> error("Unused native test call: $name")
                     }
                 }
@@ -328,7 +356,12 @@ class ReplyTaggedSendsTest {
             send.cancel()
             // A cancelled native call ends without its answer, as a real one does.
             call.resumeWith(Result.failure<Nothing>(CancellationException()))
+            checking.await()
+            val row = controller.timeline.single().record
+            val delete = async(start = CoroutineStart.UNDISPATCHED) { controller.cancelOptimisticSendResult(row) }
+            answer.countDown()
             send.join()
+            assertTrue("a sticker that goes out was not deleted", delete.await().isFailure)
             assertEquals(MessageStatus.Pending, controller.timeline.single().status)
             assertNull(controller.replyingTo)
         }
@@ -495,6 +528,7 @@ class ReplyTaggedSendsTest {
         val SEND_CALLS = setOf("createTaggedPoll", "submitTaggedSticker")
         val OPEN: () -> Unit = {}
         val OTHER_ID = "d4".repeat(32)
+        const val ANSWER_WAIT_SECONDS = 10L
         const val PENDING_ID = "6f1d2a3b-0c4d-4e5f-8a9b-0c1d2e3f4a5b"
         val REPLY_TAGS = listOf(listOf("e", MESSAGE_ID), listOf("q", MESSAGE_ID))
         val PACK = "30031:${"cd".repeat(32)}:pack"

@@ -162,7 +162,7 @@ internal suspend fun ConversationController.sendSticker(
         if (!settled.acceptedPending) optimisticSendPhases.remove("msg:$token")
         true
     } catch (cancelled: CancellationException) {
-        if (!stickerMayBeDelivered(account, token, cancelled)) {
+        if (!stickerMayBeDelivered(token, cancelled)) {
             discardOptimisticSend("msg:$token", token, OptimisticSendDiscard.ABANDONED)
             restoreReply()
         }
@@ -171,7 +171,7 @@ internal suspend fun ConversationController.sendSticker(
         discardCancelledSendAttempt("msg:$token", token)
         false
     } catch (throwable: Throwable) {
-        val mayBeDelivered = stickerMayBeDelivered(account, token, throwable)
+        val mayBeDelivered = stickerMayBeDelivered(token, throwable)
         if (!mayBeDelivered) {
             discardOptimisticSend("msg:$token", token, OptimisticSendDiscard.ABANDONED)
             restoreReply()
@@ -184,28 +184,27 @@ internal suspend fun ConversationController.sendSticker(
 
 /**
  * Whether the sticker behind [token] may reach the group despite [failure], because MDK holds it or a relay may have
- * it. Its row then stays Pending until MDK's own row settles it; sending again could show the sticker twice. MDK is
- * asked also when the send was cancelled, because the sticker may have been admitted before its answer arrived.
+ * it. Its row then stays Pending until MDK's own row settles it; sending again could show the sticker twice.
  */
-private suspend fun ConversationController.stickerMayBeDelivered(
-    account: String,
+private fun ConversationController.stickerMayBeDelivered(
     token: String,
     failure: Throwable,
 ): Boolean {
-    if (optimisticSendPhases["msg:$token"] == OptimisticSendPhase.PRE_ACCEPTANCE) {
-        withContext(NonCancellable) {
-            runCatchingCancellable { appState.marmotIo { recoveredLocalSend(account, group.groupIdHex, token) } }
-                .getOrNull()
-                ?.let { recordOptimisticSendAcceptance("msg:$token", it) }
-        }
-    }
     if (isAmbiguousRelayDeliveryError(failure)) markTextDeliveryUncertain("msg:$token", token, trace = null)
     val kept = optimisticSendIsMdkOwnedOrUnknown("msg:$token")
     if (kept) publishTimelineFromIndexes()
     return kept
 }
 
-/** Hands the sticker to MDK once the group's commit lock is free, unless the user deleted it while it waited. */
+/**
+ * Hands the sticker to MDK once the group's commit lock is free, unless the user deleted it while it waited. When that
+ * fails or is cancelled, MDK is asked whether it took the sticker before the answer was lost. The lock is still held
+ * then, so a delete waits for the answer and cannot take back a sticker that goes out.
+ */
+@Suppress(
+    "TooGenericExceptionCaught",
+    "SuspendFunSwallowedCancellation", // Every failure, cancellation too, is rethrown once MDK has answered.
+)
 private suspend fun ConversationController.admitSticker(
     account: String,
     token: String,
@@ -217,14 +216,21 @@ private suspend fun ConversationController.admitSticker(
         requireOptimisticSendNotCancelled("msg:$token")
         check(canSendWithSeededMembership)
         optimisticSendPhases["msg:$token"] = OptimisticSendPhase.PRE_ACCEPTANCE
-        val summary =
-            appState.marmotIo {
-                admitLocalSend(account, groupId, token, probeExistingAdmission = false) {
-                    submitTaggedSticker(account, groupId, ref, tags, token)
-                }
+        try {
+            appState
+                .marmotIo {
+                    admitLocalSend(account, groupId, token, probeExistingAdmission = false) {
+                        submitTaggedSticker(account, groupId, ref, tags, token)
+                    }
+                }.also { recordOptimisticSendAcceptance("msg:$token", it) }
+        } catch (failure: Throwable) {
+            withContext(NonCancellable) {
+                runCatchingCancellable { appState.marmotIo { recoveredLocalSend(account, groupId, token) } }
+                    .getOrNull()
+                    ?.let { recordOptimisticSendAcceptance("msg:$token", it) }
             }
-        recordOptimisticSendAcceptance("msg:$token", summary)
-        summary
+            throw failure
+        }
     }
 }
 

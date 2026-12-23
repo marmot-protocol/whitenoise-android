@@ -366,7 +366,8 @@ internal class RetainedConversationStates(
 
         /**
          * The optimistic rows hold decrypted outgoing records and the override maps their ordering
-         * keys, so the account wipe empties every collection a controller may still hold.
+         * keys, so the account wipe empties every collection a controller may still hold. Only the random ids of
+         * sends deleted while they wait survive, because such a send reads its mark once its turn comes.
          */
         fun wipe() {
             retainedMediaUploads.existing?.clear()
@@ -382,8 +383,7 @@ internal class RetainedConversationStates(
             optimisticSendPositionPreserves.existing?.clear()
             retentionAtSend.existing?.clear()
             acceptedPendingTextOptimisticIds.existing?.clear()
-            optimisticSendPhases.existing?.clear()
-            discardedDuringRetry.existing?.clear()
+            optimisticSendPhases.existing?.keys?.retainAll(discardedDuringRetry.existing.orEmpty())
         }
     }
 
