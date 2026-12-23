@@ -26,9 +26,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RecipientSearch
-import dev.ipf.whitenoise.android.diagnostics.DmCreationAttempt
-import dev.ipf.whitenoise.android.diagnostics.DmCreationOutcome
-import dev.ipf.whitenoise.android.diagnostics.DmCreationPhase
 import dev.ipf.whitenoise.android.media.GroupImageDraftProcessor
 import dev.ipf.whitenoise.android.media.IdentityImageCropShape
 import dev.ipf.whitenoise.android.media.ImageUploadDraft
@@ -37,13 +34,10 @@ import dev.ipf.whitenoise.android.media.renderIdentityImageDraft
 import dev.ipf.whitenoise.android.state.ChatCreateOpenTiming
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.MediaQuality
-import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.defaultDisappearingMessagesSeconds
 import dev.ipf.whitenoise.android.state.groupCreateFailureDetail
-import dev.ipf.whitenoise.android.state.groupCreateSelectionFailureDetail
 import dev.ipf.whitenoise.android.state.presentFailure
-import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.account.startingAccount
 import dev.ipf.whitenoise.android.ui.common.IdentityImageCropFlow
 import dev.ipf.whitenoise.android.ui.common.rememberAvatarPreparationRecovery
@@ -60,53 +54,6 @@ import dev.ipf.whitenoise.android.ui.group.groupImageFailureDetail
 import dev.ipf.whitenoise.android.ui.rememberRecentEmojiRecentsOwner
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-
-/**
- * Opens the created group once the canonical create confirms, or reports the recovery state. Without MDK's member
- * report, the people missing from the created roster are shown as not added.
- */
-@Suppress("LongParameterList") // Carries projection, toast, retry, and open callbacks for canonical recovery.
-internal suspend fun openCreatedGroupAfterCanonicalCreate(
-    appState: WhiteNoiseAppState,
-    accountRef: String,
-    groupIdHex: String,
-    submission: NewGroupSubmission,
-    showCreatedToast: Boolean,
-    createRequestToken: Long,
-    onCreateCompletedOpen: (ChatListItem, Long) -> Unit,
-    onRetryGroupIdCleared: () -> Unit,
-    onAuthoritativeReadFailed: (Throwable) -> Unit,
-    owner: GroupCreationSession,
-    diagnostic: DmCreationAttempt,
-) {
-    diagnostic.record(DmCreationPhase.PROJECTION, DmCreationOutcome.START)
-    runCatchingCancellable {
-        val (item, memberIds) =
-            owner.currentValue {
-                loadCreatedGroupForOwner(appState, accountRef, groupIdHex, owner)
-            }
-        diagnostic.record(DmCreationPhase.PROJECTION, DmCreationOutcome.SUCCESS)
-        val skipped = owner.takeSkippedMembers(appState, submission, memberIds)
-        onRetryGroupIdCleared()
-        val title = createdGroupNoticeTitle(showCreatedToast, skipped)
-        if (title != null) {
-            appState.presentConversationTransient(
-                accountRef,
-                groupIdHex,
-                title,
-                skipped,
-                kind = if (skipped == null) TransientNoticeKind.Confirmation else TransientNoticeKind.Partial,
-            )
-        }
-        onCreateCompletedOpen(item, createRequestToken)
-    }.onFailure {
-        diagnostic.failed(DmCreationPhase.PROJECTION, it)
-        if (owner.isCurrent()) {
-            appState.abandonChatCreateOpenTiming(ChatCreateOpenTiming.STAGE_AUTHORITATIVE_READ_FAILED)
-        }
-        onAuthoritativeReadFailed(it)
-    }
-}
 
 /**
  * Final step of the New Group flow: name the group, preview the invited
@@ -126,6 +73,7 @@ internal fun NewGroupSetupScreen(
     prepareRemoteImage: suspend (String) -> ImageUploadDraft = GroupImageDraftProcessor::fromGroupRemoteUrl,
     onRemoveMember: (String) -> Unit = {},
     preparedImage: NewGroupPreparedImageController? = null,
+    onLeaveWhileCreating: () -> Unit = onBack,
 ) {
     if (appState.signOutInProgress || appState.wipeInProgress) return
     key(appState, appState.activeAccountRef, appState.runtimeGeneration) {
@@ -148,6 +96,7 @@ internal fun NewGroupSetupScreen(
             prepareRemoteImage,
             onRemoveMember,
             preparedImage,
+            onLeaveWhileCreating,
         )
     }
 }
@@ -166,6 +115,7 @@ private fun NewGroupSetupAccountScreen(
     prepareRemoteImage: suspend (String) -> ImageUploadDraft,
     onRemoveMember: (String) -> Unit,
     suppliedPreparedImage: NewGroupPreparedImageController?,
+    onLeaveWhileCreating: () -> Unit,
 ) {
     val accountRef = appState.activeAccountRef
     val activeHex = appState.accountHexForRef(accountRef)
@@ -281,13 +231,18 @@ private fun NewGroupSetupAccountScreen(
         val submittedMembers = members.toList()
         val submittedRetention = retentionSecs
         val baseSubmission = captureNewGroupSubmission(draft, submittedMembers, imageDraft, submittedRetention)
+        val creation = RunningGroupCreations.begin(appState, account, baseSubmission, isRetryLoad)
+        if (creation == null) {
+            error = context.getString(R.string.group_create_still_running)
+            return
+        }
         val submittedAttempt = ++attempt
         recovery = null
         busy = true
         createStage = null
         error = null
         if (!isRetryLoad) createRequestToken = onCreateSubmitted()
-        if (!owner.isCurrent()) return
+        if (!owner.isCurrent()) return RunningGroupCreations.end(appState, creation)
         appState.beginChatCreateOpenTiming()
         appState.launchMutation {
             try {
@@ -302,17 +257,14 @@ private fun NewGroupSetupAccountScreen(
                     onStage = { if (owner.isCurrent()) createStage = it },
                     onRetryGroupId = { if (owner.isCurrent()) retryGroupIdHex = it },
                     onCreateError = { failure ->
+                        val captured = groupCreationRecovery(failure, submittedAttempt, submittedMembers)
+                        val detail = groupCreationFailureDetail(appState, failure, submittedMembers, captured.recipient)
                         if (owner.isCurrent() && attempt == submittedAttempt) {
-                            val captured = groupCreationRecovery(failure, submittedAttempt, submittedMembers)
                             recovery = captured
-                            error =
-                                groupCreateSelectionFailureDetail(failure, captured.recipient?.displayName) { ref ->
-                                    submittedMembers
-                                        .firstOrNull { it.accountIdHex.equals(ref, ignoreCase = true) }
-                                        ?.let { selectedMemberDisplayName(it, appState) }
-                                        .orEmpty()
-                                }.resolve(context)
+                            error = detail.resolve(context)
                             if (newGroupPreparedImageEligible(draft, members, activeHex)) preparedImage.retryUpload()
+                        } else if (!owner.isCurrent() && owner.ownsCreation) {
+                            appState.presentLeftCreationFailure(baseSubmission.name, failure, detail)
                         }
                     },
                     onCreateCompletedOpen = { item, token ->
@@ -326,6 +278,7 @@ private fun NewGroupSetupAccountScreen(
                     owner = owner,
                 )
             } finally {
+                RunningGroupCreations.end(appState, creation)
                 busy = false
                 createStage = null
             }
@@ -378,15 +331,15 @@ private fun NewGroupSetupAccountScreen(
         }
     }
 
-    // Installed unconditionally: a disabled handler would let back fall
-    // through to the Activity while the create is mid-flight.
-    BackHandler {
-        if (!busy && owner.isCurrent()) {
-            cropRecovery.settled()
-            owner.dispose()
-            onBack()
-        }
+    /** Leaves setup. A running creation continues for the account, and its group never opens by itself. */
+    fun leave() {
+        if (!owner.isCurrent()) return
+        cropRecovery.settled()
+        if (busy) appState.abandonChatCreateOpenTiming(ChatCreateOpenTiming.STAGE_CANCELLED)
+        owner.dispose()
+        if (busy) onLeaveWhileCreating() else onBack()
     }
+    BackHandler(onBack = ::leave)
 
     val imagePickerScope = rememberCoroutineScope()
     var imagePickGeneration by remember { mutableStateOf(0) }
@@ -436,13 +389,7 @@ private fun NewGroupSetupAccountScreen(
             ),
         actions =
             NewGroupSetupActions(
-                back = {
-                    if (!busy && owner.isCurrent()) {
-                        cropRecovery.settled()
-                        owner.dispose()
-                        onBack()
-                    }
-                },
+                back = ::leave,
                 create = { create(retryLoadGroupIdHex = retryGroupIdHex) },
                 photo = {
                     if (detailsEditableNow()) {

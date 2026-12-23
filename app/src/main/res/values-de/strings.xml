@@ -970,6 +970,9 @@
     <string name="toast_no_audit_logs_to_delete">Keine Diagnoseprotokolle zum Löschen vorhanden</string>
     <string name="toast_chat_created">Chat erstellt</string>
     <string name="group_create_stage_creating">Gruppe wird erstellt…</string>
+    <string name="group_create_still_running">Diese Gruppe wird noch erstellt. Sie erscheint in deinen Unterhaltungen, sobald sie bereit ist.</string>
+    <string name="chat_create_failed_after_leaving">„%1$s“ konnte nicht erstellt werden</string>
+    <string name="chat_create_outcome_unknown">Möglicherweise wurde die Gruppe trotzdem erstellt. Sieh in deinen Unterhaltungen nach, bevor du es erneut versuchst.</string>
     <string name="toast_notification_permission_denied">Benachrichtigungsberechtigung verweigert</string>
     <string name="toast_signed_out">Abmelden</string>
     <string name="group_title_invite_from">Einladung von %1$s</string>

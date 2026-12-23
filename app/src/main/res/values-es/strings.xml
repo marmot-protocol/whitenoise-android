@@ -972,6 +972,9 @@
     <string name="toast_no_audit_logs_to_delete">No hay registros de diagnóstico para borrar</string>
     <string name="toast_chat_created">Chat creado</string>
     <string name="group_create_stage_creating">Creando grupo…</string>
+    <string name="group_create_still_running">Este grupo todavía se está creando. Aparecerá en tus conversaciones cuando esté listo.</string>
+    <string name="chat_create_failed_after_leaving">No se pudo crear «%1$s»</string>
+    <string name="chat_create_outcome_unknown">Es posible que se haya creado de todos modos. Revisa tus conversaciones antes de volver a intentarlo.</string>
     <string name="toast_notification_permission_denied">Permiso de notificación denegado</string>
     <string name="toast_signed_out">Cerrar sesión</string>
     <string name="group_title_invite_from">Invitación de %1$s</string>

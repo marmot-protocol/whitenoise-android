@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/LeftCreation.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "R.string.chat_create_failed_after_leaving",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/LeftCreation.kt",
+        "anchor": "R.string.chat_create_failed_after_leaving",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "R.string.chat_create_outcome_unknown",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/LeftCreation.kt",
+        "anchor": "R.string.chat_create_outcome_unknown",
+        "test_ids": [
+          "NCH-015"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

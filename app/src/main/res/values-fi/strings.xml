@@ -1233,6 +1233,9 @@
     <string name="toast_couldnt_save_audit_logs">Diagnostiikkalokeja ei voitu tallentaa</string>
     <string name="toast_chat_created">Keskustelu luotu</string>
     <string name="group_create_stage_creating">Luodaan ryhmää…</string>
+    <string name="group_create_still_running">Tätä ryhmää luodaan vielä. Se näkyy keskusteluissasi, kun se on valmis.</string>
+    <string name="chat_create_failed_after_leaving">Kohdetta ”%1$s” ei voitu luoda</string>
+    <string name="chat_create_outcome_unknown">Se on silti voitu luoda. Tarkista keskustelusi ennen kuin yrität uudelleen.</string>
     <string name="toast_notification_permission_denied">Ilmoituslupa evätty</string>
     <string name="toast_signed_out">Kirjautunut ulos</string>
     <string name="group_title_invite_from">Kutsu käyttäjältä %1$s</string>

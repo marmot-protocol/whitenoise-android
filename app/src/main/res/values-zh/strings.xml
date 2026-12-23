@@ -952,6 +952,9 @@
     <string name="toast_no_audit_logs_to_delete">没有可清除的诊断日志</string>
     <string name="toast_chat_created">聊天已创建</string>
     <string name="group_create_stage_creating">正在创建群组…</string>
+    <string name="group_create_still_running">此群组仍在创建中，完成后会显示在你的聊天列表中。</string>
+    <string name="chat_create_failed_after_leaving">无法创建“%1$s”</string>
+    <string name="chat_create_outcome_unknown">它可能已经创建成功。请先查看聊天列表，再重试。</string>
     <string name="toast_notification_permission_denied">通知权限被拒绝</string>
     <string name="toast_signed_out">退出登录</string>
     <string name="group_title_invite_from">来自 %1$s 的邀请</string>

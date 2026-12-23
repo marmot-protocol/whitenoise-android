@@ -7,7 +7,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-/** Fences process-owned mutations from a dismissed or replaced recipient screen. */
+/**
+ * Fences process-owned mutations from a dismissed or replaced recipient screen. Showing results and opening a chat
+ * need the screen ([isCurrent]); a running creation needs only its account and runtime ([ownsCreation]).
+ */
 internal class NewMessageSession(
     private val friends: MutableState<Boolean> = mutableStateOf(false),
     private val currentOwner: () -> Boolean,
@@ -29,10 +32,37 @@ internal class NewMessageSession(
         return { page.isCurrent(visit) }
     }
 
+    /** Closes Friends on White Noise and returns true, or returns false when New message itself is shown. */
+    fun closeFriends(): Boolean = friendsOpen.also { friendsOpen = false }
+
+    /** Whether a chat started now may still open later: not once the user left the page they started it from. */
+    fun captureOpening(): () -> Boolean {
+        val onPage = capturePage()
+        return { isCurrent() && onPage() }
+    }
+
     /** Reads the live account, including changes before Compose disposes the old screen. */
     fun isCurrent(): Boolean = active && currentOwner()
 
-    /** Invalidates callbacks without cancelling an already accepted native mutation. */
+    /** True while the account and runtime that started a creation may still finish it, also after the user left. */
+    val ownsCreation: Boolean get() = currentOwner()
+
+    /** Stops a creation's next stage once another account or runtime took over. */
+    fun ensureOwnsCreation() {
+        if (!ownsCreation) throw CancellationException("Chat creation owner was replaced")
+    }
+
+    /** Runs one stage of a creation, which leaving the screen does not stop but an account change does. */
+    suspend fun <T> creationValue(load: suspend () -> T): T {
+        currentCoroutineContext().ensureActive()
+        ensureOwnsCreation()
+        val value = load()
+        currentCoroutineContext().ensureActive()
+        ensureOwnsCreation()
+        return value
+    }
+
+    /** Ends the screen's right to act or open a chat. A creation it started continues for its account. */
     fun dispose() {
         active = false
     }

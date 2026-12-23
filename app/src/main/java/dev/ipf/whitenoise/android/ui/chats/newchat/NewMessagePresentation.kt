@@ -105,7 +105,7 @@ internal fun NewMessageContent(
     SettingsScaffold(
         topBarActions = { StartingAccountIndicator(startingAs) },
         title = stringResource(R.string.new_message),
-        onBack = { if (!busy) actions.back() },
+        onBack = actions.back,
         modifier = Modifier.imePadding().testTag("new_message.screen"),
     ) {
         WhiteNoiseLazyColumn(

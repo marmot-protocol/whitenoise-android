@@ -253,11 +253,12 @@ class NewMessageSessionTest {
             }
         }
 
-    /** Accepted native creation remains accepted, but a dismissed screen cannot start its projection read. */
-    @Test fun disposalAfterCreateRejectsLateCanonicalResult() =
+    /** Leaving the screen does not stop a creation, but takes away its right to open the chat. */
+    @Test fun leavingDuringCreateFinishesItWithoutOpening() =
         runTest {
             val owner = NewMessageSession { true }
             val release = CompletableDeferred<Unit>()
+            val mayOpen = owner.captureOpening()
             var creates = 0
             var reads = 0
             val attempt =
@@ -275,9 +276,10 @@ class NewMessageSessionTest {
                 runCurrent()
                 owner.dispose()
                 release.complete(Unit)
-                assertTrue(runCatching { attempt.await() }.exceptionOrNull() is CancellationException)
+                assertTrue(attempt.await() is StartChatAttemptResult.Open)
                 assertEquals(1, creates)
-                assertEquals(0, reads)
+                assertEquals(1, reads)
+                assertFalse(mayOpen())
             } finally {
                 release.complete(Unit)
                 attempt.cancel()
@@ -344,11 +346,22 @@ class NewMessageSessionTest {
             assertEquals(listOf("canonical"), ids)
         }
 
-    /** A captured callback rejected before launch cannot invoke even the lookup owner. */
-    @Test fun disposedBeforeAttemptDoesNoNativeWork() =
+    /** Closing Friends leaves a chat started there, so it no longer opens, while New message stays usable. */
+    @Test fun closingFriendsWithdrawsTheChatStartedThere() {
+        val owner = NewMessageSession { true }
+        owner.friendsOpen = true
+        val mayOpen = owner.captureOpening()
+        assertTrue(mayOpen())
+        assertTrue(owner.closeFriends())
+        assertFalse(mayOpen())
+        assertTrue(owner.captureOpening()())
+        assertFalse(owner.closeFriends())
+    }
+
+    /** An attempt queued before the account changed does not even look up a chat. */
+    @Test fun replacedAccountBeforeAttemptDoesNoNativeWork() =
         runTest {
-            val owner = NewMessageSession { true }
-            owner.dispose()
+            val owner = NewMessageSession { false }
             val result = runCatching { ownedAttempt(owner, lookup = { error("must not lookup") }) }
             assertTrue(result.exceptionOrNull() is CancellationException)
         }
@@ -366,9 +379,9 @@ class NewMessageSessionTest {
             progressHex = "b".repeat(64),
             recipientName = "Recipient",
             retryGroupIdHex = retryId,
-            resolveDirectChat = { owner.currentValue(lookup) },
-            createGroup = { target -> owner.currentValue { create(target) } },
-            loadCreatedChatListItem = { id -> owner.currentValue { read(id) } },
+            resolveDirectChat = { owner.creationValue(lookup) },
+            createGroup = { target -> owner.creationValue { create(target) } },
+            loadCreatedChatListItem = { id -> owner.creationValue { read(id) } },
             displayName = { it },
         )
 

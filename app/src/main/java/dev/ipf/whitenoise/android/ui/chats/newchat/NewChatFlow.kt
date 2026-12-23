@@ -85,6 +85,10 @@ internal fun NewChatFlowHost(
                         onGroupCreateFlowSuperseded()
                         if (directGroup) onClose() else stepName = NewChatStep.NewMessage.name
                     },
+                    onLeaveWhileCreating = {
+                        onGroupCreateFlowSuperseded()
+                        onClose()
+                    },
                 )
         }
     }
@@ -102,6 +106,7 @@ internal fun NewGroupFlow(
     onCreateSubmitted: () -> Long = { 0L },
     onCreateFlowSuperseded: () -> Unit = {},
     initialMembers: List<RecipientSearch.Candidate> = emptyList(),
+    onLeaveWhileCreating: () -> Unit = onClose,
 ) = NewGroupCreationFlow(
     appState,
     onCreateCompletedOpen,
@@ -109,6 +114,7 @@ internal fun NewGroupFlow(
     onCreateSubmitted,
     onCreateFlowSuperseded,
     initialMembers,
+    onLeaveWhileCreating,
 )
 
 /** Owns recipient presentation state per active account while native mutations retain their owner. */
@@ -198,19 +204,14 @@ private fun NewMessageAccountScreen(
         }
     }
 
-    /** Leaves the screen through [action] after closing the scanner, unless the flow is busy. */
+    /** Leaves through [action] once the scanner is closed. A chat being created continues without opening. */
     fun leaveScreen(action: () -> Unit) {
-        if (!session.isCurrent() || creatingHex != null || scannerSession != null) return
-        if (agentSettingsOpen) return
-        scannerSession = null
+        if (!session.isCurrent() || scannerSession != null || agentSettingsOpen) return
+        if (creatingHex != null) appState.abandonChatCreateOpenTiming(ChatCreateOpenTiming.STAGE_CANCELLED)
         session.dispose()
         action()
     }
 
-    // Back must stay installed (a disabled handler lets the event fall through
-    // to the Activity) but no-op while a tapped person's chat is being created;
-    // otherwise the process-lifetime create would yank the user into the new
-    // conversation seconds after they left this screen.
     BackHandler {
         when {
             agentSettingsOpen -> if (session.isCurrent()) agentSettingsOpen = false
@@ -354,10 +355,11 @@ private fun NewMessageAccountScreen(
                     it.chatRevision == appState.forwardTargetsRevision
             }
         val preparedLookup = preparationKeyForTap?.let(preparationCoordinator::current)
+        val mayOpen = session.captureOpening()
         appState.launchMutation {
             try {
-                withDmCreationOwner(diagnosticAttempt, session::isCurrent) { markOpened ->
-                    session.ensureCurrent()
+                withDmCreationOwner(diagnosticAttempt, session::ownsCreation) { markOpened ->
+                    session.ensureOwnsCreation()
                     when (
                         val result =
                             attemptOpenOrStartProfileChat(
@@ -366,7 +368,7 @@ private fun NewMessageAccountScreen(
                                 recipientName = recipientName,
                                 retryGroupIdHex = retryGroupIdHex,
                                 resolveDirectChat = {
-                                    session.currentValue {
+                                    session.creationValue {
                                         preparedLookupOrFresh(
                                             preparedLookup,
                                             revisionMatches = {
@@ -377,7 +379,7 @@ private fun NewMessageAccountScreen(
                                                 npub = npub,
                                                 existingDmGroupIdHex = existingDmGroupIdHex,
                                                 provenanceDirectChat = { provenance, target ->
-                                                    session.currentValue {
+                                                    session.creationValue {
                                                         appState.resolveProvenanceDirectChat(
                                                             provenance,
                                                             target,
@@ -386,7 +388,7 @@ private fun NewMessageAccountScreen(
                                                     }
                                                 },
                                                 existingDirectChat = { target ->
-                                                    session.currentValue {
+                                                    session.creationValue {
                                                         appState.resolveExistingDirectChat(
                                                             target,
                                                             existingDmGroupIdHex,
@@ -399,26 +401,24 @@ private fun NewMessageAccountScreen(
                                     }
                                 },
                                 createGroup = { target ->
-                                    session.currentValue { appState.createProfileChatGroup(target) }
+                                    session.creationValue { appState.createProfileChatGroup(target) }
                                 },
                                 loadCreatedChatListItem = { id ->
-                                    session.currentValue { appState.loadCreatedChatListItem(id) }
+                                    session.creationValue { appState.loadCreatedChatListItem(id) }
                                 },
                                 displayName = appState::displayName,
                                 invitationRecipientName = { accountIdHex ->
                                     appState.contactDisplayNameCachedOrNull(accountIdHex)
                                         ?: recipientName?.takeUnless { abbreviatesPublicKey(it, npub) }
                                 },
-                                markCreateOpenStage = { if (session.isCurrent()) appState.markChatCreateOpenStage(it) },
-                                abandonCreateOpenTiming = {
-                                    if (session.isCurrent()) appState.abandonChatCreateOpenTiming(it)
-                                },
+                                markCreateOpenStage = { if (mayOpen()) appState.markChatCreateOpenStage(it) },
+                                abandonCreateOpenTiming = { if (mayOpen()) appState.abandonChatCreateOpenTiming(it) },
                                 directChatLookupAlreadyStarted = preparedLookup != null,
                                 diagnosticAttempt = diagnosticAttempt,
                             )
                     ) {
                         is StartChatAttemptResult.Open ->
-                            if (session.isCurrent()) {
+                            if (mayOpen()) {
                                 accountRef?.let {
                                     DmCreationDiagnostics.awaitFrame(
                                         it,
@@ -431,11 +431,12 @@ private fun NewMessageAccountScreen(
                                 session.dispose()
                                 onOpenConversation(result.item, result.newlyCreated)
                             }
-                        is StartChatAttemptResult.Failed -> if (session.isCurrent()) startChatError = result.error
+                        is StartChatAttemptResult.Failed ->
+                            appState.deliverChatFailure(result.error, mayOpen()) { startChatError = it }
                     }
                 }
             } finally {
-                creatingHex = null
+                if (mayOpen()) creatingHex = null
             }
         }
     }
@@ -480,8 +481,9 @@ private fun NewMessageAccountScreen(
     }
     val actions =
         NewMessageActions(
-            back = { if (session.friendsOpen) session.friendsOpen = false else leaveScreen(onBack) },
-            newGroup = { leaveScreen(onNewGroup) },
+            // Leaving Friends also leaves a chat started there, which continues without holding up New message.
+            back = { if (session.closeFriends()) creatingHex = null else leaveScreen(onBack) },
+            newGroup = { if (creatingHex == null) leaveScreen(onNewGroup) },
             scanQr = {
                 if (canInteract() && myQrContent != null) {
                     nextScannerSession++
