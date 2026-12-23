@@ -67,15 +67,6 @@
         ]
       },
       {
-        "surface": "Account teardown notification lifecycle",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
-        "anchor": "internal suspend fun stopNotificationListenerForAccountTeardown()",
-        "test_ids": [
-          "ACC-014",
-          "NTF-011"
-        ]
-      },
-      {
         "surface": "source:app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
         "anchor": "class WhiteNoiseAppState",

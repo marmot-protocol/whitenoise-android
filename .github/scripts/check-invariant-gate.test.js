@@ -7,6 +7,7 @@ const {
   evaluate,
   isBugIssue,
   parseDeclaration,
+  parseRegistrations,
   parseRegistry,
   run,
 } = require('./check-invariant-gate')
@@ -34,9 +35,12 @@ test('parses gate names and repository-relative paths from the registry table', 
   assert.equal(parseRegistry('| [`Outside`](../x/OutsideCoverageTest.kt) | a | b |').size, 0)
 })
 
-test('reads every checked-in registry row the JVM consistency test validates', () => {
-  const markdown = fs.readFileSync(path.join(__dirname, '..', '..', REGISTRY_PATH), 'utf8')
-  const gates = parseRegistry(markdown)
+test('reads the checked-in gate records the JVM consistency test validates', () => {
+  const root = path.join(__dirname, '..', '..')
+  const directory = path.join(root, 'docs', 'invariant-gates')
+  const documents = fs.readdirSync(directory).map(name => [name, fs.readFileSync(path.join(directory, name), 'utf8')])
+  const gates = parseRegistrations(fs.readFileSync(path.join(root, REGISTRY_PATH), 'utf8'), documents)
+  assert.equal(gates.size, documents.length)
   assert.ok(gates.size > 0)
   for (const [name, file] of gates) assert.ok(file.endsWith(`/${name}.kt`), `${name} -> ${file}`)
 })
@@ -314,61 +318,84 @@ test('accepts an explanation or a link after a named gate', () => {
   assert.deepEqual(parseDeclaration('Invariant gate: A, B — both apply').gates, ['A', 'B'])
 })
 
-test('run reads the proposed registry as data through the API at the live head commit', async () => {
-  const contentRequests = []
-  const failures = []
+const recordName = 'StalenessGuardCoverageTest.md'
+const record = [
+  '# StalenessGuardCoverageTest', '', '[Test](../../' + GATE_PATH + ')', '',
+  '## Invariant', '', 'Latest wins.', '', '## Owning primitive or boundary', '', 'Guard', '',
+].join('\n')
+
+function blob(text, fields = {}) {
+  return { text, isBinary: false, isTruncated: false, ...fields }
+}
+
+function treeEntry(text = record, fields = {}) {
+  return { name: recordName, mode: 0o100644, type: 'blob', object: blob(text), ...fields }
+}
+
+async function runWithRef({
+  legacy = null,
+  entries = null,
+  files = [productionFile],
+  body = 'Invariant gate: StalenessGuardCoverageTest',
+} = {}) {
+  const requests = []
   const github = {
-    graphql: async () => ({
-      repository: {
-        pullRequest: {
-          body: 'Invariant gate: StalenessGuardCoverageTest',
-          headRefOid: 'head-sha',
-          closingIssuesReferences: { nodes: [bug] },
-        },
-      },
-    }),
-    paginate: async () => [productionFile],
-    rest: {
-      pulls: { listFiles: () => {} },
-      repos: {
-        getContent: async request => {
-          contentRequests.push(request)
-          return { data: REGISTRY }
-        },
-      },
+    graphql: async (_query, variables) => {
+      requests.push(variables)
+      if (variables.legacy) return { repository: { legacy, records: entries === null ? null : { entries } } }
+      const pullRequest = {
+        body,
+        headRefOid: 'head-sha',
+        closingIssuesReferences: { nodes: [bug] },
+      }
+      return { repository: { pullRequest } }
     },
+    paginate: async () => files,
+    rest: { pulls: { listFiles: () => {} } },
   }
   const context = { payload: { pull_request: { number: 42 } }, repo: { owner: 'marmot', repo: 'base' } }
-  const core = { info: () => {}, setFailed: message => failures.push(message) }
+  const core = { info: () => {}, setFailed: () => {} }
+  return { outcome: await run({ github, context, core }), requests }
+}
 
-  const outcome = await run({ github, context, core })
-
-  assert.deepEqual(contentRequests, [{
-    owner: 'marmot',
-    repo: 'base',
-    path: REGISTRY_PATH,
-    ref: 'head-sha',
-    mediaType: { format: 'raw' },
-  }])
-  assert.equal(outcome.status, 'pass')
-  assert.deepEqual(failures, [])
+test('loads either gate format in one data request pinned to the live head', async () => {
+  for (const data of [{ legacy: blob(REGISTRY) }, { entries: [treeEntry()] }]) {
+    const { outcome, requests } = await runWithRef(data)
+    assert.equal(outcome.status, 'pass')
+    assert.deepEqual(requests, [
+      { owner: 'marmot', repo: 'base', number: 42, after: null },
+      { owner: 'marmot', repo: 'base', legacy: 'head-sha:' + REGISTRY_PATH, records: 'head-sha:docs/invariant-gates' },
+    ])
+  }
 })
 
-test('run treats a registry missing at the head commit as empty instead of crashing', async () => {
-  const github = {
-    graphql: async () => ({
-      repository: {
-        pullRequest: { body: 'Invariant gate: StalenessGuardCoverageTest', headRefOid: 'h', closingIssuesReferences: { nodes: [bug] } },
-      },
-    }),
-    paginate: async () => [productionFile],
-    rest: {
-      pulls: { listFiles: () => {} },
-      repos: { getContent: async () => { throw Object.assign(new Error('Not Found'), { status: 404 }) } },
-    },
+test('leaves the name unregistered when the head has no registry', async () => {
+  const { outcome } = await runWithRef()
+  assert.match(outcome.message, /not a gate registered/)
+})
+
+test('credits a changed test from a gate record and requires a declaration for a record-only edit', async () => {
+  const entries = [treeEntry()]
+  for (const [file, status] of [
+    [{ filename: GATE_PATH, status: 'modified' }, 'pass'],
+    [{ filename: GATE_PATH, status: 'removed' }, 'fail'],
+    [{ filename: 'docs/invariant-gates/' + recordName, status: 'added' }, 'fail'],
+  ]) {
+    const { outcome } = await runWithRef({ entries, files: [productionFile, file], body: '' })
+    assert.equal(outcome.status, status)
   }
-  const failures = []
-  const context = { payload: { pull_request: { number: 1 } }, repo: { owner: 'o', repo: 'r' } }
-  await run({ github, context, core: { info: () => {}, setFailed: m => failures.push(m) } })
-  assert.match(failures[0], /not a gate registered/)
+})
+
+test('refuses unreadable, malformed and ambiguous gate records', async () => {
+  for (const entry of [
+    treeEntry(record, { mode: 0o120000 }),
+    treeEntry(record, { object: blob(record, { isTruncated: true }) }),
+    treeEntry(record, { object: blob(record, { isBinary: true }) }),
+    treeEntry(record.replace('# StalenessGuardCoverageTest', '# DifferentCoverageTest')),
+    treeEntry(record.replace(GATE_PATH, 'app/src/test/../main/StalenessGuardCoverageTest.kt')),
+    treeEntry(record.replace('Guard\n', '  \n')),
+  ]) {
+    await assert.rejects(runWithRef({ entries: [entry] }), /invariant (gate record|registry text)/)
+  }
+  await assert.rejects(runWithRef({ legacy: blob(REGISTRY), entries: [treeEntry()] }), /Duplicate invariant gate/)
 })

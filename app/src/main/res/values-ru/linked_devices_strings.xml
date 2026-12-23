@@ -116,7 +116,13 @@
     <string name="device_detail_remove_detail">Удаляет это устройство из связанных устройств и из всех чатов. Учётная запись выйдет на нём.</string>
     <string name="device_detail_remove_confirm">Удалить %1$s? Устройство будет отвязано и выйдет из аккаунта. Другие ваши устройства по возможности удалят его из чатов.</string>
     <string name="device_action_busy">Ваши устройства ещё применяют предыдущее изменение. Повторите попытку чуть позже.</string>
-    <string name="device_action_link_pending">Это устройство ещё связывается. Дождитесь завершения связывания, затем удалите его.</string>
+    <string name="device_action_link_pending">Пока нельзя удалить устройство</string>
+    <string name="device_link_pending_approver_here">Не закрывайте White Noise и оставайтесь в сети. Это устройство подтвердило связывание.</string>
+    <string name="device_link_pending_approver_named">Откройте White Noise и оставайтесь в сети на устройстве %1$s, подтвердившем связывание.</string>
+    <string name="device_link_pending_approver_unknown">Подтвердившее устройство неизвестно. Когда связывание завершится, удалите связываемое устройство.</string>
+    <string name="device_link_pending_cleanup_window">Незавершённое связывание может сброситься примерно через час после начала.</string>
+    <string name="device_link_pending_next_step">Когда связывание завершится, удалите связываемое устройство. Если связывание будет сброшено, свяжите устройство снова.</string>
+    <string name="device_repair_busy">Ваши устройства ещё применяют предыдущее изменение. Попробуйте позже.</string>
     <string name="device_action_failed">Не удалось изменить это устройство</string>
     <string name="devices_closed_chats">Чатов, недоступных связанным устройствам: %1$d</string>
     <string name="devices_closed_chats_detail">Эти чаты пока не могут принять ещё одно устройство этой учётной записи. Администратор чата может включить это в сведениях о чате. Ноль не означает, что каждое устройство попало в каждый чат.</string>

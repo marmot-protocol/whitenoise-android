@@ -116,7 +116,13 @@
     <string name="device_detail_remove_detail">Entfernt dieses Gerät aus deinen verknüpften Geräten und aus allen Chats. Das Konto wird dort abgemeldet.</string>
     <string name="device_detail_remove_confirm">%1$s entfernen? Die Verknüpfung wird aufgehoben und das Gerät abgemeldet. Deine anderen Geräte entfernen es nach Möglichkeit aus den Chats.</string>
     <string name="device_action_busy">Deine Geräte wenden noch eine frühere Änderung an. Versuche es gleich noch einmal.</string>
-    <string name="device_action_link_pending">Dieses Gerät wird noch verknüpft. Warte, bis die Verknüpfung abgeschlossen ist, und entferne es dann.</string>
+    <string name="device_action_link_pending">Gerät kann noch nicht entfernt werden</string>
+    <string name="device_link_pending_approver_here">Lass White Noise offen und bleib online. Dieses Gerät hat die Verknüpfung freigegeben.</string>
+    <string name="device_link_pending_approver_named">%1$s hat die Verknüpfung freigegeben. Öffne dort White Noise und bleib online.</string>
+    <string name="device_link_pending_approver_unknown">Das freigebende Gerät ist unbekannt. Entferne das ausstehende Gerät nach der Verknüpfung.</string>
+    <string name="device_link_pending_cleanup_window">Unvollständige Verknüpfungen können etwa eine Stunde nach Beginn gelöscht werden.</string>
+    <string name="device_link_pending_next_step">Sobald die Verknüpfung abgeschlossen ist, entferne das zu verknüpfende Gerät. Wird sie gelöscht, verknüpfe es erneut.</string>
+    <string name="device_repair_busy">Deine Geräte wenden noch eine frühere Änderung an. Versuche es später erneut.</string>
     <string name="device_action_failed">Dieses Gerät konnte nicht geändert werden</string>
     <string name="devices_closed_chats">Chats, die nicht mit verknüpften Geräten geteilt werden: %1$d</string>
     <string name="devices_closed_chats_detail">Diese Chats können noch kein weiteres Gerät dieses Kontos aufnehmen. Ein Chat-Admin kann das in den Chat-Details aktivieren. Null bedeutet nicht, dass jedes Gerät jeden Chat erreicht hat.</string>

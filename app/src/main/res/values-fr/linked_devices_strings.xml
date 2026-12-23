@@ -116,7 +116,13 @@
     <string name="device_detail_remove_detail">Supprime cet appareil de vos appareils associés et de toutes les discussions. Le compte y est déconnecté.</string>
     <string name="device_detail_remove_confirm">Retirer %1$s ? Cet appareil sera dissocié et déconnecté du compte. Vos autres appareils le retireront des discussions lorsque ce sera possible.</string>
     <string name="device_action_busy">Vos appareils appliquent encore une modification précédente. Réessayez dans un instant.</string>
-    <string name="device_action_link_pending">Cet appareil est encore en cours d’association. Attendez la fin de l’association, puis supprimez-le.</string>
+    <string name="device_action_link_pending">Impossible de supprimer l’appareil pour l’instant</string>
+    <string name="device_link_pending_approver_here">Laissez White Noise ouvert et restez en ligne. Cet appareil a approuvé l’association.</string>
+    <string name="device_link_pending_approver_named">Ouvrez White Noise et restez en ligne sur %1$s, qui a approuvé l’association.</string>
+    <string name="device_link_pending_approver_unknown">L’appareil qui a approuvé l’association est inconnu. Supprimez l’appareil en attente une fois associé.</string>
+    <string name="device_link_pending_cleanup_window">Une association inachevée peut s’effacer environ une heure après le début.</string>
+    <string name="device_link_pending_next_step">Une fois l’association terminée, supprimez l’appareil en cours d’association. Si l’association est effacée, associez-le à nouveau.</string>
+    <string name="device_repair_busy">Vos appareils appliquent encore une modification précédente. Réessayez plus tard.</string>
     <string name="device_action_failed">Impossible de modifier cet appareil</string>
     <string name="devices_closed_chats">Discussions non partagées avec les appareils associés : %1$d</string>
     <string name="devices_closed_chats_detail">Ces discussions ne peuvent pas encore accueillir un autre appareil de ce compte. Un administrateur peut l’activer dans les détails de la discussion. Zéro ne signifie pas que chaque appareil a rejoint chaque discussion.</string>

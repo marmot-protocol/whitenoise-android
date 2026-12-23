@@ -32,29 +32,42 @@ internal class FriendsOnMarmotDiscoveryTest : FriendsOnMarmotDiscoveryFixture() 
             assertEquals(0, reader.refreshes)
         }
 
-    @Test fun truncatedRefreshContinuesAfterTheCadenceGap() =
+    @Test fun truncatedRefreshAsksForTheNextRoundImmediatelyAndWaitsForThrottleOnly() =
         runTest {
             val reader = FakeReader(List(150) { row(it, UNKNOWN, checkedAt = null) })
             reader.onRefresh = { call ->
-                val checked = now()
-                reader.rows =
-                    reader.rows.mapIndexed { index, row ->
-                        if (index < 100 * call) row.copy(state = READY, checkedAt = checked) else row
-                    }
-                status(FollowAvailabilityRefreshPhaseFfi.COMPLETE, truncated = call == 1)
+                if (call == 2) {
+                    status(FollowAvailabilityRefreshPhaseFfi.THROTTLED)
+                } else {
+                    val checked = now()
+                    reader.rows =
+                        reader.rows.mapIndexed { index, row ->
+                            if (index < 100 || call > 2) row.copy(state = READY, checkedAt = checked) else row
+                        }
+                    status(FollowAvailabilityRefreshPhaseFfi.COMPLETE, truncated = call == 1)
+                }
             }
             val discovery = discovery(reader)
             discovery.start()
             runCurrent()
-            assertEquals(1, reader.refreshes)
+            assertEquals(0L, testScheduler.currentTime)
+            assertEquals(2, reader.refreshes)
             assertEquals(FriendsOnMarmotPhase.Waiting, discovery.state.value.phase)
             assertEquals(100, discovery.state.value.checked)
             assertEquals(100, discovery.state.value.readyIds.size)
-            advanceTimeBy(TIMING.roundGapMillis + 1)
+            discovery.enter()
+            discovery.start()
+            runCurrent()
             assertEquals(2, reader.refreshes)
+            advanceTimeBy(TIMING.throttleRetryMillis)
+            runCurrent()
+            assertEquals(3, reader.refreshes)
             advanceUntilIdle()
             assertEquals(FriendsOnMarmotPhase.Done, discovery.state.value.phase)
             assertEquals(150, discovery.state.value.readyIds.size)
+            discovery.enter()
+            advanceUntilIdle()
+            assertEquals(3, reader.refreshes)
         }
 
     @Test fun roundsStopAtTheCapWhenFollowsStayUnchecked() =
@@ -85,7 +98,7 @@ internal class FriendsOnMarmotDiscoveryTest : FriendsOnMarmotDiscoveryFixture() 
             val discovery = discovery(reader)
             discovery.start()
             runCurrent()
-            assertEquals(FriendsOnMarmotPhase.Checking, discovery.state.value.phase)
+            assertEquals(FriendsOnMarmotPhase.Waiting, discovery.state.value.phase)
             advanceUntilIdle()
             assertEquals(3, reader.refreshes)
             assertEquals(2 * TIMING.throttleRetryMillis, testScheduler.currentTime)

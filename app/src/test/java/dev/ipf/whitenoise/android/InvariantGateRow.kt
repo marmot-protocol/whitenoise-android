@@ -1,22 +1,31 @@
 package dev.ipf.whitenoise.android
 
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption
 
-/** One row of the invariant-gate registry in `docs/invariant-gates.md`, with a repository-relative path. */
+/** One invariant registration with a repository-relative test path. */
 internal data class InvariantGateRow(
     val name: String,
     val path: String,
     val invariant: String,
     val owner: String,
-    val line: Int,
+    val location: String,
 )
 
 internal const val INVARIANT_GATE_REGISTRY_PATH = "docs/invariant-gates.md"
+internal const val INVARIANT_GATE_RECORD_DIRECTORY = "docs/invariant-gates"
 private const val REGISTRY_START = "<!-- invariant-gates:start -->"
 private const val REGISTRY_END = "<!-- invariant-gates:end -->"
 private const val COVERAGE_TEST_SUFFIX = "CoverageTest.kt"
 private const val REGISTRY_COLUMNS = 3
 private val gateCell = Regex("""^\[`([A-Za-z0-9_]+)`]\(\.\./([^)\s]+)\)$""")
+private val recordName = Regex("""([A-Za-z0-9_]+)\.md""")
+private val recordContents =
+    Regex(
+        """# ([A-Za-z0-9_]+)\n\n\[Test\]\(\.\./\.\./([^)\s]+)\)\n\n## Invariant\n\n([\s\S]+?)""" +
+            """\n\n## Owning primitive or boundary\n\n([\s\S]+)""",
+    )
 private val skippedDirectories = setOf("build", "node_modules")
 private val gateRoots = listOf("app/src/test/", "app/src/androidTest/")
 
@@ -58,8 +67,44 @@ private fun parseRegistryRow(
         path = gate.groupValues[2],
         invariant = cells[1],
         owner = cells[2],
-        line = line,
+        location = "line $line",
     )
+}
+
+/** Reads the current records and any legacy table carried by an older checkout. */
+internal fun loadInvariantGateRegistry(root: File): List<InvariantGateRow> {
+    val guide = File(root, INVARIANT_GATE_REGISTRY_PATH).readText()
+    val legacy =
+        if (REGISTRY_START in guide || REGISTRY_END in guide) {
+            parseInvariantGateRegistry(guide)
+        } else {
+            emptyList()
+        }
+    val legacyNames = legacy.map { it.name }
+    require(legacyNames == legacyNames.sorted()) { "legacy registry rows must stay sorted" }
+    val directory = File(root, INVARIANT_GATE_RECORD_DIRECTORY)
+    if (Files.notExists(directory.toPath(), LinkOption.NOFOLLOW_LINKS)) return legacy
+    require(Files.isDirectory(directory.toPath(), LinkOption.NOFOLLOW_LINKS)) { "invalid gate record directory" }
+    val records = checkNotNull(directory.listFiles()) { "could not read gate records" }
+    return legacy +
+        records.sortedBy { it.name }.map { record ->
+            require(Files.isRegularFile(record.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+                "invalid gate record ${record.name}"
+            }
+            parseInvariantGateRecord(record.name, record.readText())
+        }
+}
+
+/** Parses the same one-test document format as the hosted PR checker. */
+internal fun parseInvariantGateRecord(
+    filename: String,
+    markdown: String,
+): InvariantGateRow {
+    val location = "$INVARIANT_GATE_RECORD_DIRECTORY/$filename"
+    val name = recordName.matchEntire(filename)?.groupValues?.get(1)
+    val fields = recordContents.matchEntire(markdown.replace("\r\n", "\n").replace('\r', '\n').trimEnd())?.groupValues
+    require(name != null && fields != null && name == fields[1]) { "$location: invalid invariant gate name or format" }
+    return InvariantGateRow(name, fields[2], fields[3], fields[4], location)
 }
 
 /**
@@ -76,8 +121,10 @@ internal fun invariantGateRegistryErrors(
     val unregistered = coverageTests - rows.map { it.path }.toSet()
     return duplicateNames.map { "duplicate registry entry for gate $it" } +
         duplicatePaths.map { "duplicate registry entry for path $it" } +
-        rows.mapNotNull { row -> row.rowError(exists)?.let { "line ${row.line}: $it" } } +
-        unregistered.sorted().map { "unregistered coverage test $it, add it to $INVARIANT_GATE_REGISTRY_PATH" }
+        rows.mapNotNull { row -> row.rowError(exists)?.let { "${row.location}: $it" } } +
+        unregistered.sorted().map {
+            "unregistered coverage test $it, add a record under $INVARIANT_GATE_RECORD_DIRECTORY"
+        }
 }
 
 /**
