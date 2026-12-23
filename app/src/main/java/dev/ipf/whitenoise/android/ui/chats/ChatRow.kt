@@ -195,8 +195,8 @@ internal fun ChatRow(
     // derivedStateOf so the title is only recomputed when its snapshot reads
     // (item, the profile-presentation revision read inside chatMemberTitle)
     // actually change, instead of every chat-list recomposition pass.
-    // Routed through the shared `chatListItemDisplayTitle` so the same
-    // projection drives the search filter.
+    // Search and folders match the confirmed title behind it, so a name that
+    // is still being saved is only drawn here.
     val title by remember(item, groupTitleCopy, titleOverride) {
         derivedStateOf { titleOverride ?: chatRowTitle(item, appState, groupTitleCopy) }
     }

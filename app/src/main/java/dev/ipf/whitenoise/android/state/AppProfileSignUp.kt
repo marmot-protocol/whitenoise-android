@@ -217,22 +217,20 @@ internal class AppProfileSignUp(
             return appState.marmotTransfer { uploadProfileImage(account.label, photo.plaintext, photo.mediaType, null) }
         }
 
-        /** Waits for a profile edit that is being saved, so what is published after it keeps that edit. */
-        override suspend fun currentProfile(account: AccountSummaryFfi): UserProfileMetadataFfi? {
-            val accountIdHex = account.accountIdHex
-            snapshotFlow { appState.profileSave.presentation }
-                .first { it?.pending != true || it.owner.accountId != accountIdHex }
-            return appState.marmotIo { userProfile(accountIdHex) }
-        }
-
-        /** Publishes [profile] on the relays of [account] and refreshes shown profiles. */
-        override suspend fun publish(
+        /** Publishes on the relays of [account] and refreshes shown profiles, taking turns with Edit Profile. */
+        override suspend fun updateProfile(
             account: AccountSummaryFfi,
-            profile: UserProfileMetadataFfi,
+            change: (UserProfileMetadataFfi?) -> UserProfileMetadataFfi?,
         ) {
             awaitTurn(account)
-            appState.marmotIo { publishUserProfileUsingAccountRelays(account.label, profile) }
-            appState.profiles.notifyProfilesChanged()
+            appState.profileSave.exclusively(account.accountIdHex) {
+                val changed = change(appState.marmotIo { userProfile(account.accountIdHex) })
+                if (changed != null) {
+                    awaitTurn(account)
+                    appState.marmotIo { publishUserProfileUsingAccountRelays(account.label, changed) }
+                    appState.profiles.notifyProfilesChanged()
+                }
+            }
         }
 
         /** Nothing new starts while an account is being signed out or wiped, nor for [account] once it is gone. */

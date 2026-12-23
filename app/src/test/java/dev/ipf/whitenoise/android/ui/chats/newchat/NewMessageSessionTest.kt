@@ -373,17 +373,19 @@ class NewMessageSessionTest {
         lookup: suspend () -> NewMessageDirectChatResolution = { NewMessageDirectChatResolution(null, true) },
         create: suspend (String) -> String = { "canonical" },
         read: suspend (String) -> ChatListItem = { item() },
-    ): StartChatAttemptResult =
-        attemptOpenOrStartProfileChat(
+    ): StartChatAttemptResult {
+        val creation = owner.captureCreation()
+        return attemptOpenOrStartProfileChat(
             npub = "npub1target",
             progressHex = "b".repeat(64),
             recipientName = "Recipient",
             retryGroupIdHex = retryId,
-            resolveDirectChat = { owner.creationValue(lookup) },
-            createGroup = { target -> owner.creationValue { create(target) } },
-            loadCreatedChatListItem = { id -> owner.creationValue { read(id) } },
+            resolveDirectChat = { creation.value(lookup) },
+            createGroup = { target -> creation.value { create(target) } },
+            loadCreatedChatListItem = { id -> creation.value { read(id) } },
             displayName = { it },
         )
+    }
 
     /** Reuses the existing native-projection fixture used by recipient-resolution regression tests. */
     private fun item() = dmChatItem("canonical", "a".repeat(64), null)

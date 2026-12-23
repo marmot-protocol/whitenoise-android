@@ -12,6 +12,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountRelayListsFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.RelayListFfi
+import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -54,6 +55,22 @@ class ProfileEditPublicationTest {
             assertEquals(AppText.Plural(R.plurals.toast_profile_published_detail, 1), app.transientNotice?.detail)
         }
         composeRule.onNodeWithTag("profile.name_field").assertTextContains("Accepted name")
+    }
+
+    /** A photo published while the editor was open, as sign-up does, stays when the name is saved (#5935). */
+    @Test fun savingKeepsAPhotoThatArrivedWhileTheEditorWasOpen() {
+        val requests = CopyOnWriteArrayList<List<Any?>>()
+        val latest = profilePortTestMetadata("Alice").copy(name = "alice", picture = "https://images.example/new.jpg")
+        val marmot = publicationEngine(latest) { requests.add(it.take(2)) }
+        val app = profilePortTestState(context, "alice", ACCOUNT, marmot, marmotIoDispatcher = Dispatchers.Unconfined)
+        show(app)
+        editName()
+        composeRule.onNodeWithTag("profile.save").performClick()
+        composeRule.waitUntil { app.profileSave.presentation?.pending == false || app.toast != null }
+        composeRule.runOnIdle {
+            assertNull(app.toast?.diagnosticReport ?: "Unexpected publication error", app.toast)
+            assertEquals(latest.copy(name = "Edited name", displayName = "Edited name"), requests.single()[1])
+        }
     }
 
     /** A switch during Lightning preflight keeps the active profile's edit and reports refusal. */
@@ -112,7 +129,10 @@ class ProfileEditPublicationTest {
     }
 
     /** Stub only the native calls used by publication and return an authoritative profile. */
-    private fun publicationEngine(onPublish: (Array<out Any?>) -> Unit): MarmotInterface =
+    private fun publicationEngine(
+        latest: UserProfileMetadataFfi? = null,
+        onPublish: (Array<out Any?>) -> Unit,
+    ): MarmotInterface =
         Proxy.newProxyInstance(
             MarmotInterface::class.java.classLoader,
             arrayOf(MarmotInterface::class.java),
@@ -128,6 +148,7 @@ class ProfileEditPublicationTest {
                         inbox = RelayListFfi(10_050uL, listOf(RELAY)),
                     )
                 "accountNip65Relays" -> listOf(RELAY)
+                "userProfile" -> latest
                 "publishUserProfile" -> {
                     val request = requireNotNull(args)
                     onPublish(request)

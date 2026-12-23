@@ -110,6 +110,19 @@ class ReplyTaggedSendsTest {
             assertSame(newer, controller.replyingTo)
         }
 
+    /** The reply of a sticker that failed does not come back over one picked during the send. */
+    @Test
+    fun aReplyPickedDuringAFailedSendIsKept() =
+        runTest {
+            val recorder = SendRecorder(failure = IllegalStateException("refused"))
+            val controller = controller(appState(recorder.engine))
+            controller.replyingTo = record(MESSAGE_ID)
+            val newer = record(OTHER_ID)
+            recorder.onSend = { controller.replyingTo = newer }
+            assertFalse(controller.sendSticker(STICKER, controller.snapshotReply()))
+            assertSame(newer, controller.replyingTo)
+        }
+
     /** A sticker or poll reply to a message still sending sends nothing, says so, and keeps the reply selected. */
     @Test
     fun replyToAnUnsentMessageIsNeverPublished() =
@@ -241,9 +254,9 @@ class ReplyTaggedSendsTest {
             assertEquals("msg:$token", controller.timeline.single().id)
         }
 
-    /** A sticker discarded while it waited for the commit lock is gone and never reaches MDK. */
+    /** Deleting a sticker that waits for the commit lock removes it at once, and it never reaches MDK. */
     @Test
-    fun aStickerDiscardedWhileWaitingIsNeverSent() =
+    fun aStickerDeletedWhileWaitingIsNeverSent() =
         runTest {
             val recorder = SendRecorder()
             val state = appState(recorder.engine)
@@ -253,7 +266,12 @@ class ReplyTaggedSendsTest {
                     async(start = CoroutineStart.UNDISPATCHED) {
                         controller.sendSticker(STICKER, controller.snapshotReply())
                     }
-                controller.optimisticSendPhases[controller.timeline.single().id] = OptimisticSendPhase.CANCELLED
+                val row = controller.timeline.single().record
+                assertTrue(controller.deleteCapabilityFor(row).canDeleteForEveryone)
+                val delete = async(start = CoroutineStart.UNDISPATCHED) { controller.deleteMessage(row) }
+                assertTrue("the delete must not wait for the lock", delete.isCompleted)
+                assertTrue(delete.await())
+                assertEquals(emptyList<TimelineMessage>(), controller.timeline)
                 release()
                 assertFalse(send.await())
             }

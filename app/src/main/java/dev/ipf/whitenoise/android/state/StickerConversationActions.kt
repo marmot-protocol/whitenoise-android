@@ -149,6 +149,7 @@ internal suspend fun ConversationController.sendSticker(
     val ref = StickerKey.from(sticker).ref
     val record = optimisticTextRecord(token, "", replyTarget, nowSeconds()).copy(sticker = ref)
     val order = insertPendingRow(record)
+    optimisticSendPhases["msg:$token"] = OptimisticSendPhase.WAITING
     val selected = replyingTo
     clearSentReply(reply)
     val clearedVersion = replySelectionVersion
@@ -194,7 +195,7 @@ private fun ConversationController.stickerMayBeDelivered(
     return kept
 }
 
-/** Hands the sticker to MDK once the group's commit lock is free, unless its row was cancelled while it waited. */
+/** Hands the sticker to MDK once the group's commit lock is free, unless the user deleted it while it waited. */
 private suspend fun ConversationController.admitSticker(
     account: String,
     token: String,
@@ -205,6 +206,7 @@ private suspend fun ConversationController.admitSticker(
     return appState.withGroupCommitLock(account, groupId) {
         requireOptimisticSendNotCancelled("msg:$token")
         check(canSendWithSeededMembership)
+        optimisticSendPhases["msg:$token"] = OptimisticSendPhase.PRE_ACCEPTANCE
         val summary =
             appState.marmotIo {
                 admitLocalSend(account, groupId, token, probeExistingAdmission = false) {

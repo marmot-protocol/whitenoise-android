@@ -336,6 +336,9 @@ private fun NewMessageAccountScreen(
         retryGroupIdHex: String? = null,
         existingDmGroupIdHex: String? = null,
     ) {
+        // Null while another account is already being selected.
+        val selection = accountRef?.let(appState.accountSwitchHandoff::captureForAccount) ?: return
+        val creation = session.captureCreation { appState.accountSwitchHandoff.isCurrent(selection) }
         val canOpen = session.isCurrent() && creatingHex == null && scannerSession == null && !agentSettingsOpen
         if (!canOpen || queryState.text.toString() != query) return
         startChatError = null
@@ -358,8 +361,7 @@ private fun NewMessageAccountScreen(
         val mayOpen = session.captureOpening()
         appState.launchMutation {
             try {
-                withDmCreationOwner(diagnosticAttempt, session::ownsCreation) { markOpened ->
-                    session.ensureOwnsCreation()
+                withDmCreationOwner(diagnosticAttempt, creation::isCurrent) { markOpened ->
                     when (
                         val result =
                             attemptOpenOrStartProfileChat(
@@ -368,7 +370,7 @@ private fun NewMessageAccountScreen(
                                 recipientName = recipientName,
                                 retryGroupIdHex = retryGroupIdHex,
                                 resolveDirectChat = {
-                                    session.creationValue {
+                                    creation.value {
                                         preparedLookupOrFresh(
                                             preparedLookup,
                                             revisionMatches = {
@@ -379,7 +381,7 @@ private fun NewMessageAccountScreen(
                                                 npub = npub,
                                                 existingDmGroupIdHex = existingDmGroupIdHex,
                                                 provenanceDirectChat = { provenance, target ->
-                                                    session.creationValue {
+                                                    creation.value {
                                                         appState.resolveProvenanceDirectChat(
                                                             provenance,
                                                             target,
@@ -388,7 +390,7 @@ private fun NewMessageAccountScreen(
                                                     }
                                                 },
                                                 existingDirectChat = { target ->
-                                                    session.creationValue {
+                                                    creation.value {
                                                         appState.resolveExistingDirectChat(
                                                             target,
                                                             existingDmGroupIdHex,
@@ -401,10 +403,10 @@ private fun NewMessageAccountScreen(
                                     }
                                 },
                                 createGroup = { target ->
-                                    session.creationValue { appState.createProfileChatGroup(target) }
+                                    creation.value { appState.createProfileChatGroup(target) }
                                 },
                                 loadCreatedChatListItem = { id ->
-                                    session.creationValue { appState.loadCreatedChatListItem(id) }
+                                    creation.value { appState.loadCreatedChatListItem(id) }
                                 },
                                 displayName = appState::displayName,
                                 invitationRecipientName = { accountIdHex ->
@@ -419,20 +421,20 @@ private fun NewMessageAccountScreen(
                     ) {
                         is StartChatAttemptResult.Open ->
                             if (mayOpen()) {
-                                accountRef?.let {
-                                    DmCreationDiagnostics.awaitFrame(
-                                        it,
-                                        result.item.group.groupIdHex,
-                                        runtimeGeneration,
-                                        diagnosticAttempt,
-                                    )
-                                }
+                                DmCreationDiagnostics.awaitFrame(
+                                    accountRef,
+                                    result.item.group.groupIdHex,
+                                    runtimeGeneration,
+                                    diagnosticAttempt,
+                                )
                                 markOpened()
                                 session.dispose()
                                 onOpenConversation(result.item, result.newlyCreated)
                             }
                         is StartChatAttemptResult.Failed ->
-                            appState.deliverChatFailure(result.error, mayOpen()) { startChatError = it }
+                            if (creation.isCurrent) {
+                                appState.deliverChatFailure(result.error, mayOpen()) { startChatError = it }
+                            }
                     }
                 }
             } finally {

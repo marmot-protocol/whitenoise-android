@@ -40,13 +40,14 @@ internal interface SignUpProfileBackend {
         photo: ImageUploadDraft,
     ): String
 
-    /** The account's own profile as this device last saw it, or null when it isn't cached. */
-    suspend fun currentProfile(account: AccountSummaryFfi): UserProfileMetadataFfi?
-
-    /** Publishes [profile] for [account], whichever account is active. */
-    suspend fun publish(
+    /**
+     * Passes [change] the profile of [account] as this device last saw it, or null when it isn't cached, and publishes
+     * what it returns, whichever account is active. Null publishes nothing. No other profile change of the account
+     * comes in between.
+     */
+    suspend fun updateProfile(
         account: AccountSummaryFfi,
-        profile: UserProfileMetadataFfi,
+        change: (UserProfileMetadataFfi?) -> UserProfileMetadataFfi?,
     )
 }
 
@@ -178,9 +179,10 @@ internal class SignUpProfileDelivery(
         }
         if (!owns(submission)) return
         val submitted = submission.draft.profileMetadata(submission.pictureUrl)
-        val current = backend.currentProfile(submission.account) ?: submission.initialProfile
-        val merged = submitted.addedTo(current, submission.initialProfile)
-        if (owns(submission) && merged != current) backend.publish(submission.account, merged)
+        backend.updateProfile(submission.account) { latest ->
+            val current = latest ?: submission.initialProfile
+            submitted.addedTo(current, submission.initialProfile).takeIf { owns(submission) && it != current }
+        }
     }
 
     /** Whether [submission] is still the one held for an account that is still signed in. */

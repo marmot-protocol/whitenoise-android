@@ -35,7 +35,6 @@ import dev.ipf.whitenoise.android.state.ChatFolder
 import dev.ipf.whitenoise.android.state.ErrorPresentation
 import dev.ipf.whitenoise.android.state.folderMemberIds
 import dev.ipf.whitenoise.android.state.presentedDescription
-import dev.ipf.whitenoise.android.state.presentedRetentionSeconds
 import dev.ipf.whitenoise.android.state.smartFolderAccountFacts
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.AdaptiveContent
@@ -233,7 +232,8 @@ private fun GroupDetailsHeroSection(inputs: GroupDetailsOverviewInputs) {
         onAddMembers = inputs.openAddMembers.takeIf { !isDm && inputs.canEdit },
         addMembersEnabled = inputs.sheets.addMember.canAdministerMembers && !mutationsBlocked,
         muteControl = inputs.sheets.muteControl,
-        disappearingState = disappearingMessagesLabel(controller.presentedRetentionSeconds),
+        // The shortcut cannot say that a new timer is still being saved, so it keeps the one that applies.
+        disappearingState = disappearingMessagesLabel(controller.group.disappearingMessageSecs),
         disappearingEnabled = disappearingTimerEditable(inputs.canEdit, mutationsBlocked),
         onOpenDisappearing = { showDisappearingPicker = true },
         onOpenSearch = inputs.onOpenSearch,

@@ -93,6 +93,16 @@ class LeaveWhileCreatingTest {
         assertNull(state.toast)
     }
 
+    /** A group's failure is dropped when the user went to another account and came back. */
+    @Test fun aGroupFailureIsDroppedAfterSwitchingAwayAndBack() {
+        startGroup()
+        back()
+        switchAwayAndBack()
+        native.finish(Result.failure(missingKey()))
+        settle()
+        assertNull(state.toast)
+    }
+
     /** Creating the same group again while the first is still running says so and creates nothing. */
     @Test fun theSameGroupIsNotCreatedTwice() {
         var visit by mutableIntStateOf(0)
@@ -132,6 +142,36 @@ class LeaveWhileCreatingTest {
         assertEquals(R.string.chat_create_failed_after_leaving, (state.toast?.title as AppText.Resource).resId)
         assertEquals(1, native.creates.get())
         assertEquals(0, opened)
+    }
+
+    /** Another account never sees the failure of a direct chat it did not start. */
+    @Test fun aDirectChatFailureIsNotShownToAnotherAccount() {
+        startDirectChat()
+        back()
+        composeRule.runOnIdle { state.replaceActiveAccountForTest("second") }
+        native.finish(Result.failure(missingKey()))
+        settle()
+        assertNull(state.toast)
+    }
+
+    /** Nor does it appear while the other account is still being selected. */
+    @Test fun aDirectChatFailureIsNotShownDuringASwitch() {
+        startDirectChat()
+        back()
+        composeRule.runOnIdle { state.accountSwitchHandoff.beginRequest("second") }
+        native.finish(Result.failure(missingKey()))
+        settle()
+        assertNull(state.toast)
+    }
+
+    /** A direct chat's failure is dropped when the user went to another account and came back. */
+    @Test fun aDirectChatFailureIsDroppedAfterSwitchingAwayAndBack() {
+        startDirectChat()
+        back()
+        switchAwayAndBack()
+        native.finish(Result.failure(missingKey()))
+        settle()
+        assertNull(state.toast)
     }
 
     /** A direct chat created after the user left stays in the list instead of opening. */
@@ -189,6 +229,17 @@ class LeaveWhileCreatingTest {
         }
         composeRule.onNodeWithTag("creation.person.$NPUB_HEX").performClick()
         composeRule.waitUntil(WAIT_MS) { settled { native.creates.get() == 1 } }
+    }
+
+    /** Selects the second account and then the first one again. */
+    private fun switchAwayAndBack() {
+        composeRule.runOnIdle {
+            for (account in listOf("second", "first")) {
+                val request = state.accountSwitchHandoff.beginRequest(account)
+                state.replaceActiveAccountForTest(account)
+                state.accountSwitchHandoff.finishRequest(request)
+            }
+        }
     }
 
     /** Taps the back arrow. */

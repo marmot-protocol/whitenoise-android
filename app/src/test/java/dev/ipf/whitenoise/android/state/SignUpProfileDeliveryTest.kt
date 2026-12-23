@@ -237,16 +237,14 @@ class SignUpProfileDeliveryTest {
             return PICTURE
         }
 
-        /** The scripted cached profile. */
-        override suspend fun currentProfile(account: AccountSummaryFfi) = current
-
-        /** Records a successful publish. */
-        override suspend fun publish(
+        /** Changes the scripted cached profile and records a successful publish. */
+        override suspend fun updateProfile(
             account: AccountSummaryFfi,
-            profile: UserProfileMetadataFfi,
+            change: (UserProfileMetadataFfi?) -> UserProfileMetadataFfi?,
         ) {
+            val changed = change(current) ?: return
             publishError?.let { throw it }
-            published += account.label to profile
+            published += account.label to changed
         }
     }
 

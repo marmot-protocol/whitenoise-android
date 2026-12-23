@@ -1132,7 +1132,7 @@ class ConversationController(
             val optimistic = optimisticKey?.let(optimisticMessages::get)
             val cancellable =
                 optimistic?.status == MessageStatus.Failed ||
-                    optimisticKey?.let(optimisticSendPhases::get) == OptimisticSendPhase.PRE_ACCEPTANCE
+                    optimisticKey?.let(optimisticSendPhases::get)?.cancellable == true
             return MessageDeleteCapability(
                 canDeleteForMe = false,
                 canDeleteForEveryone = cancellable,

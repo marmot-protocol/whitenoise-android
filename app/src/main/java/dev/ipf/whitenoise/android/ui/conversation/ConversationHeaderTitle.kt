@@ -7,12 +7,13 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatMemberNameCached
 import dev.ipf.whitenoise.android.state.pendingTitle
+import dev.ipf.whitenoise.android.state.windowTitleReplaced
 
 /**
  * The title the header shows now. MDK prepares it inside the live window, and the app's own projection stands in
  * until the first replacement arrives or when the seam has no window. A DM peer's private nickname is
  * Android-owned and outranks both, per [conversationHeaderTitle] (#2766). A name the user just saved comes first
- * until MDK confirms it (#5937).
+ * until MDK confirms it. A window title it replaced stays hidden behind the projection after that (#5937).
  */
 internal fun conversationLiveHeaderTitle(
     appState: WhiteNoiseAppState,
@@ -23,7 +24,9 @@ internal fun conversationLiveHeaderTitle(
         ?: conversationHeaderTitle(
             dmPeerAccountIdHex = controller.dmNicknamePeerAccount,
             contactNickname = appState::contactNickname,
-            preparedTitle = selectedChatPresentationTitle(controller.window.header?.selected, copy),
+            preparedTitle =
+                selectedChatPresentationTitle(controller.window.header?.selected, copy)
+                    .takeUnless { controller.windowTitleReplaced },
             projectedTitle = { headerProjectedTitle(appState, controller, copy) },
         )
 

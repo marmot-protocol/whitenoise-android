@@ -228,6 +228,7 @@ private fun NewGroupSetupAccountScreen(
         val canCreateNow = !imagePreparing && !draft.imageNeedsReselection && draft.name.text.isNotBlank()
         if (!owner.isCurrent() || !canStartNewGroupCreateAttempt(busy, canCreateNow, retryLoadGroupIdHex)) return
         val account = appState.activeAccountRef ?: return
+        val selection = appState.accountSwitchHandoff.captureForAccount(account) ?: return
         val isRetryLoad = retryLoadGroupIdHex != null
         val submittedMembers = members.toList()
         val submittedRetention = retentionSecs
@@ -264,7 +265,7 @@ private fun NewGroupSetupAccountScreen(
                             recovery = captured
                             error = detail.resolve(context)
                             if (newGroupPreparedImageEligible(draft, members, activeHex)) preparedImage.retryUpload()
-                        } else if (!owner.isCurrent() && owner.ownsCreation) {
+                        } else if (owner.ownsCreation && appState.accountSwitchHandoff.isCurrent(selection)) {
                             appState.presentLeftCreationFailure(baseSubmission.name, failure, detail)
                         }
                     },

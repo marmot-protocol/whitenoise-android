@@ -1,7 +1,10 @@
 package dev.ipf.whitenoise.android.ui.group
 
 import android.content.Context
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
@@ -9,6 +12,7 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
+import dev.ipf.whitenoise.android.state.ConversationActionFixtures.summary
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
@@ -74,6 +78,24 @@ class PendingDisappearingTimerTest {
         assertEquals(0uL, controller.presentedRetentionSeconds)
         assertNotNull(controller.lastMutationError)
         composeRule.onNodeWithText(saving, substring = true, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    /** The shortcut in Chat info announces the timer that applies, and the new one only after MDK confirmed it. */
+    @Test fun theShortcutAnnouncesTheConfirmedTimer() {
+        val appState = appState()
+        val controller = controller(appState)
+        composeRule.setContent {
+            WhiteNoiseTheme { GroupDetailsScreen(appState, controller, onBack = {}, onLeft = {}, onOpenSearch = {}) }
+        }
+        val shortcut = composeRule.onNodeWithContentDescription(context.getString(R.string.disappearing))
+        composeRule.runOnIdle { appState.launchMutation { controller.updateMessageRetention(DAY) } }
+        await { controller.pendingGroupEdit != null }
+        shortcut.assert(hasStateDescription(context.getString(R.string.disappearing_off)))
+
+        held.complete(summary())
+        await { controller.pendingGroupEdit == null }
+        assertEquals(DAY, controller.group.disappearingMessageSecs)
+        shortcut.assert(!hasStateDescription(context.getString(R.string.disappearing_off)))
     }
 
     /** A pending timer belongs to its account and group. */

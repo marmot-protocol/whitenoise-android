@@ -199,7 +199,7 @@ class AppStateSignUpReentryTest {
         idleUntil { f.readinessReads.get() > 0 }
         f.app.wipeInProgress = true
         ready.set(true)
-        settle()
+        letWorkersRun()
         assertEquals(0, f.publications.get())
         f.app.wipeInProgress = false
         idleUntil { f.publications.get() == 1 }
@@ -219,10 +219,32 @@ class AppStateSignUpReentryTest {
         val intent = checkNotNull(f.app.profileSave.capture(f.app.profileSave.owner))
         assertTrue(f.app.profileSave.submit(intent, ProfileEditDraft(), edit, edit.metadata()) { saved.await() })
         ready.set(true)
-        settle()
+        letWorkersRun()
         assertEquals(0, f.publications.get())
         saved.complete(edit.metadata())
         idleUntil { f.publications.get() == 1 }
+    }
+
+    /** An edit saved while the photo is being published waits for it, and then keeps the photo. */
+    @Test fun anEditSavedWhileThePhotoGoesOutKeepsThePhoto() {
+        val f = SetupWaitFixture { AccountSetupReadinessFfi.NETWORK_READY }
+        val release = CountDownLatch(1)
+        f.beforePublish = { release.await(5, TimeUnit.SECONDS) }
+        f.controller.submit(SignUpProfileDraft("Alice", "About", PHOTO))
+        try {
+            idleUntil { f.publications.get() == 1 }
+            val shown = ProfileEditDraft(displayName = "Alice", about = "About")
+            val edit = shown.copy(about = "Edited")
+            val intent = checkNotNull(f.app.profileSave.capture(f.app.profileSave.owner))
+            assertTrue(f.app.profileSave.submit(intent, shown, edit, edit.metadata(), publish = null))
+            letWorkersRun()
+            assertNull(f.editPublication)
+        } finally {
+            release.countDown()
+        }
+        idleUntil { f.editPublication != null }
+        assertEquals("Edited", f.editPublication?.about)
+        assertEquals("https://images.example/profile.jpg", f.editPublication?.picture)
     }
 
     /** A photo is published only once relay setup is ready, also when another account is active by then. */
@@ -356,6 +378,18 @@ class AppStateSignUpReentryTest {
         }
     }
 
+    /**
+     * Gives the main looper and the IO workers time for work that must not happen. [settle] would wait two seconds a
+     * round while a native call is held.
+     */
+    private fun letWorkersRun() {
+        repeat(SETTLE_ROUNDS) {
+            Snapshot.sendApplyNotifications()
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50))
+            Thread.sleep(10)
+        }
+    }
+
     /** The real adapter over a native double whose setup readiness each test scripts. */
     private inner class SetupWaitFixture(
         private val readiness: () -> AccountSetupReadinessFfi,
@@ -366,6 +400,15 @@ class AppStateSignUpReentryTest {
         val publications = AtomicInteger()
 
         @Volatile var publishedAccount: String? = null
+
+        /** Runs inside the native publication of the photo, before it counts as published. */
+        @Volatile var beforePublish: () -> Unit = {}
+
+        /** The profile native last accepted from sign-up, which reads then return. */
+        @Volatile var storedProfile: UserProfileMetadataFfi? = null
+
+        /** The profile Edit Profile last sent. */
+        @Volatile var editPublication: UserProfileMetadataFfi? = null
         val app: WhiteNoiseAppState
         val signUp: AppProfileSignUp
         val controller: SignUpController
@@ -389,12 +432,15 @@ class AppStateSignUpReentryTest {
                         "accountSetupReadiness" -> readinessReads.incrementAndGet().let { readiness() }
                         "start" -> starts.incrementAndGet().let { Unit }
                         "uploadProfileImage" -> "https://images.example/profile.jpg"
-                        "userProfile" -> null
+                        "userProfile" -> storedProfile
                         "publishUserProfileUsingAccountRelays" -> {
                             publishedAccount = args!![0] as String
                             publications.incrementAndGet()
-                            UiOtherFixtures.publishedProfile(args)
+                            beforePublish()
+                            UiOtherFixtures.publishedProfile(args).also { storedProfile = it }
                         }
+                        "publishUserProfile" ->
+                            UiOtherFixtures.publishedProfile(args!!).also { editPublication = it }
                         "accountRelayLists" ->
                             AccountRelayListsFfi(
                                 complete = true,

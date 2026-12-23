@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.compose.runtime.mutableStateMapOf
+import dev.ipf.marmotkit.ConversationPresentationFfi
+import dev.ipf.marmotkit.PresentationTextFfi
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 
@@ -9,6 +11,12 @@ internal class PendingGroupEdit(
     val name: String? = null,
     val description: String? = null,
     val retentionSeconds: ULong? = null,
+)
+
+/** A group name MDK accepted, with the titles it took the place of. */
+internal class SavedGroupName(
+    val name: String,
+    val replaced: Set<String>,
 )
 
 /**
@@ -20,6 +28,9 @@ internal class PendingGroupEdit(
 internal class PendingGroupEdits {
     private val pending = mutableStateMapOf<String, PendingGroupEdit>()
     private val unsaved = mutableMapOf<String, GroupEditDraft>()
+
+    /** Names MDK accepted while an open conversation can still show a window frame from before. */
+    private val saved = mutableStateMapOf<String, SavedGroupName>()
 
     /** What is on its way for this account's group, or null. Observable. */
     fun of(
@@ -56,6 +67,34 @@ internal class PendingGroupEdits {
         if (pending[key] === edit) pending.remove(key)
     }
 
+    /** Remembers that [name] took the place of the [replaced] titles, for windows that still show one of them. */
+    fun recordSaved(
+        accountIdHex: String?,
+        groupIdHex: String,
+        name: String,
+        replaced: Set<String>,
+    ) {
+        val key = key(accountIdHex, groupIdHex)
+        val earlier = saved[key]
+        saved[key] = SavedGroupName(name, replaced + earlier?.replaced.orEmpty() + setOfNotNull(earlier?.name) - name)
+    }
+
+    /** The saved name that open windows of this group may not show yet, or null. */
+    fun savedName(
+        accountIdHex: String?,
+        groupIdHex: String,
+    ): SavedGroupName? = saved[key(accountIdHex, groupIdHex)]
+
+    /** Forgets [name] once a window has caught up with it, unless a newer one was saved since. */
+    fun endSaved(
+        accountIdHex: String?,
+        groupIdHex: String,
+        name: SavedGroupName,
+    ) {
+        val key = key(accountIdHex, groupIdHex)
+        if (saved[key] === name) saved.remove(key)
+    }
+
     /** Keeps the text of an edit that was not saved, for the next time the editor opens. */
     fun keepUnsaved(
         accountIdHex: String?,
@@ -76,6 +115,7 @@ internal class PendingGroupEdits {
         val prefix = key(accountIdHex, "")
         pending.keys.filter { it.startsWith(prefix) }.forEach(pending::remove)
         unsaved.keys.removeAll { it.startsWith(prefix) }
+        saved.keys.filter { it.startsWith(prefix) }.forEach(saved::remove)
     }
 
     /** One key per account and group, whatever the letter case of their ids. */
@@ -92,6 +132,49 @@ internal val ConversationController.pendingGroupEdit: PendingGroupEdit?
 /** This group's title while a new name is on its way, or null. */
 internal fun ConversationController.pendingTitle(copy: GroupTitleCopy): String? =
     appState.attachedChatList.pendingGroupEdits.title(conversationAccountIdHex, group.groupIdHex, copy)
+
+/** This conversation's saved name that its window may not show yet, or null. */
+internal val ConversationController.savedGroupName: SavedGroupName?
+    get() = appState.attachedChatList.pendingGroupEdits.savedName(conversationAccountIdHex, group.groupIdHex)
+
+/**
+ * Whether the installed window still has a title from before the user's last saved name. The app already knows the
+ * new name then, and the window's title would bring the old one back for a moment.
+ */
+internal val ConversationController.windowTitleReplaced: Boolean
+    get() = savedGroupName?.let { window.header?.selected?.groupName in it.replaced } == true
+
+/** Remembers a saved [name] until this group's windows show it. */
+internal fun ConversationController.recordSavedGroupName(
+    name: String,
+    previous: String,
+) {
+    // A direct chat without a name of its own shows its peer, so the window's title is replaced as well.
+    val replaced = setOfNotNull(previous, window.header?.selected?.groupName)
+    appState.attachedChatList.pendingGroupEdits.recordSaved(conversationAccountIdHex, group.groupIdHex, name, replaced)
+}
+
+/**
+ * Ends the wait for a saved name when [frame] has a title that is none of the replaced ones, or is the first of a
+ * window opened after the save, which is right whatever it says.
+ */
+internal fun ConversationController.settleSavedGroupName(frame: ConversationWindowFrame) {
+    val saved = savedGroupName
+    val openedAfterSave = saved != null && window.savedNameAtOpen === saved
+    window.savedNameAtOpen = null
+    if (saved != null && (openedAfterSave || frame.header.selected.groupName !in saved.replaced)) {
+        appState.attachedChatList.pendingGroupEdits.endSaved(conversationAccountIdHex, group.groupIdHex, saved)
+    }
+}
+
+/** The group name behind a prepared title: empty for an unnamed group, null when the title is not one. */
+private val ConversationPresentationFfi.groupName: String?
+    get() =
+        when (val shown = title) {
+            is PresentationTextFfi.Literal -> shown.text
+            is PresentationTextFfi.UnnamedGroup -> ""
+            PresentationTextFfi.UnavailableConversation -> null
+        }
 
 /** The description to show: the one on its way to MDK, otherwise the confirmed one. */
 internal val ConversationController.presentedDescription: String
