@@ -17,6 +17,8 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import dev.ipf.whitenoise.android.core.SnippetHighlight
+import dev.ipf.whitenoise.android.core.graphemeBoundaryAtOrAfter
+import dev.ipf.whitenoise.android.core.graphemeBoundaryAtOrBefore
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 
 private const val SNIPPET_LINES = 2
@@ -28,7 +30,8 @@ private typealias InlineBoxes = List<AnnotatedString.Range<Placeholder>>
  * Keeps a match visible when the displayed mention leaves no room for it in the normal two-line paragraph. The match
  * gets the second line to itself when the paragraph would hide it, or would end inside a match that fits on one line.
  * The text after such a match is dropped when an ellipsis would not fit beside it. A match too long for one line keeps
- * the paragraph, which shows more of it.
+ * the paragraph, which shows more of it. The lines are sliced between whole characters, so a match that starts or ends
+ * inside one, such as before a combining accent, is shown with all of it while only the match itself stays highlighted.
  */
 @Composable
 internal fun GlobalSearchResultSnippet(
@@ -49,13 +52,15 @@ internal fun GlobalSearchResultSnippet(
         val style = MaterialTheme.typography.bodyMedium
         val bounds = Constraints(maxWidth = constraints.maxWidth, maxHeight = constraints.maxHeight)
         val placeholders = remember(text, content) { text.inlinePlaceholders(content) }
-        val split = placeholders.firstOrNull { start in it.start until it.end }?.start ?: start
+        val box = placeholders.firstOrNull { start in it.start until it.end }
+        val split = box?.start ?: text.text.graphemeBoundaryAtOrBefore(start)
+        val matchEnd = text.text.graphemeBoundaryAtOrAfter(snippet.highlightEnd)
         val matchLine = remember(text, split) { text.subSequence(split, text.length) }
-        val match = remember(text, split) { text.subSequence(split, snippet.highlightEnd) }
+        val match = remember(text, split, matchEnd) { text.subSequence(split, matchEnd) }
         val paragraphEnd = measurer.visibleEnd(text, placeholders, style, SNIPPET_LINES, bounds)
         // The second line starts at the match, so it helps a cut match only when the match alone fits it.
         val cutsShortMatch =
-            paragraphEnd < snippet.highlightEnd &&
+            paragraphEnd < matchEnd &&
                 measurer.visibleEnd(match, match.inlinePlaceholders(content), style, 1, bounds) >= match.length
         if (paragraphEnd <= start || cutsShortMatch) {
             // An ellipsis can need more room than the match leaves, the text after the match then makes way for it.

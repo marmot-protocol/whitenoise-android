@@ -102,6 +102,31 @@ class GlobalSearchResultsScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithTag("results").captureRoboImage(baseline)
     }
 
+    /** A match ending before a combining accent keeps the accent on its last letter when the suffix is trimmed. */
+    @Test
+    fun trimmedMatchKeepsTheAccentOnItsLastLetter() {
+        val accented = TIGHT_MATCH + COMBINING_ACUTE
+        val text = TIGHT_SENTENCE.replace(TIGHT_MATCH, accented)
+        val start = text.indexOf(TIGHT_MATCH)
+        val snippet = SnippetHighlight(text, start, start + TIGHT_MATCH.length)
+        composeRule.setContent { SnippetFixture(snippet, TIGHT_MATCH_WIDTH) }
+        val line = layoutOf(TIGHT_MATCH).layoutInput.text
+        assertEquals("the accent stays on the last matched letter", accented, line.text)
+        val emphasis = line.spanStyles.single { it.item.fontWeight == FontWeight.Bold }
+        assertEquals("only the match is highlighted", TIGHT_MATCH, line.text.substring(emphasis.start, emphasis.end))
+    }
+
+    /** A match starting inside a joined emoji gives the second line the whole emoji. */
+    @Test
+    fun matchInsideAJoinedEmojiStartsTheLineAtTheWholeEmoji() {
+        val text = "@Wren Willow Winters Withington $FAMILY_EMOJI by the stream"
+        val start = text.indexOf(MIDDLE_PERSON)
+        val snippet = SnippetHighlight(text, start, start + MIDDLE_PERSON.length)
+        composeRule.setContent { SnippetFixture(snippet, MIN_SNIPPET_WIDTH) }
+        val line = layoutOf(MIDDLE_PERSON).layoutInput.text.text
+        assertTrue("the second line starts with the whole emoji: $line", line.startsWith(FAMILY_EMOJI))
+    }
+
     /** A match too long for one line keeps the two-line paragraph, which shows more of it than one line would. */
     @Test
     fun longMatchKeepsTheTwoLineParagraph() {
@@ -358,6 +383,9 @@ class GlobalSearchResultsScreenshotTest : ShotsComposeV2Test() {
         const val TIGHT_SENTENCE = "@Wren Willow x interpretation at dawn"
         const val TIGHT_MATCH = "interpretation"
         const val TIGHT_MATCH_WIDTH = 96
+        const val COMBINING_ACUTE = "\u0301"
+        const val MIDDLE_PERSON = "\uD83D\uDC69"
+        const val FAMILY_EMOJI = "\uD83D\uDC68\u200D$MIDDLE_PERSON\u200D\uD83D\uDC67"
         const val LONG_MATCH = "trail just beyond the bend by the stream"
         const val LONG_MATCH_WIDTH = 200
         const val CLIPPED_SNIPPET = "…said gm before sunrise and then we left"
