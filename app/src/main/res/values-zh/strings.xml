@@ -373,11 +373,10 @@
     <string name="no_share_target_available">没有可用的分享目标</string>
     <string name="outbound_share_failed">无法打开分享</string>
     <string name="mls">MLS</string>
-    <string name="loading_mls_state">正在加载 MLS 状态...</string>
     <string name="mls_state_unavailable">MLS 状态不可用。</string>
     <string name="epoch">纪元</string>
-    <string name="mls_members">MLS 成员</string>
-    <string name="required_components">所需组件</string>
+    <string name="mls_members">成员账号</string>
+    <string name="required_components">所需功能</string>
     <string name="push_delivery">推送送达</string>
     <string name="loading_push_debug_info">正在加载推送送达信息...</string>
     <string name="push_debug_info_unavailable">推送送达信息不可用。</string>

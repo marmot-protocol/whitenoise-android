@@ -17,7 +17,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,11 +43,7 @@ internal fun MarkdownDetailsScaffold(
     activeLeafPrefixes: List<String> = emptyList(),
     content: @Composable () -> Unit,
 ) {
-    val highlightResolver = LocalTtsLeafHighlightResolver.current
-    val activeInDetails =
-        remember(highlightResolver, activeLeafPrefixes) {
-            (highlightResolver as? TtsActiveLeafPrefixMatcher)?.hasActiveLeafUnder(activeLeafPrefixes) == true
-        }
+    val activeInDetails = rememberTtsActiveUnder(activeLeafPrefixes)
     val statePath = LocalMarkdownDisclosurePrefix.current + path
     val childPrefix = "$statePath|"
     val expansion = ctx.disclosureExpansion

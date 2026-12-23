@@ -20,11 +20,15 @@
     <string name="key_package_previous_key">Предыдущий ключ</string>
     <string name="key_package_d_tag">d-тег</string>
     <string name="key_package_quantum_safe_key">Квантово-безопасный ключ</string>
+    <string name="chat_encryption">Шифрование чата</string>
+    <string name="chat_encryption_loading">Загрузка…</string>
+    <string name="chat_encryption_status_unavailable">Статус недоступен</string>
     <string name="chat_encryption_quantum_safe_title">Квантово-безопасное шифрование</string>
     <string name="chat_encryption_upgrading_title">Переход на квантовую защиту…</string>
     <string name="chat_encryption_upgrading_subtitle">Ожидание обновлённого чата.</string>
     <string name="chat_encryption_unavailable_title">Квантово-безопасное обновление недоступно</string>
     <string name="chat_encryption_not_received_subtitle">Обновлённый чат не получен.</string>
+    <string name="required_components_detail">Что должны поддерживать приложения всех участников этого чата. Это не показывает, какое шифрование используется.</string>
     <string name="mls_component_unknown">Неизвестно</string>
     <string name="explanation_settings_quantum_safe_badge">Показывает, опубликован ли на этом устройстве квантово-безопасный пакет ключей.</string>
     <string name="explanation_relays_key_package_quantum_safe_key">Отпечаток квантово-безопасного ключа аккаунта в этом пакете ключей.</string>

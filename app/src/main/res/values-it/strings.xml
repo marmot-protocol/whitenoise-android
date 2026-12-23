@@ -388,11 +388,10 @@
     <string name="no_share_target_available">Nessuna destinazione di condivisione disponibile</string>
     <string name="outbound_share_failed">Impossibile aprire la condivisione</string>
     <string name="mls">MLS</string>
-    <string name="loading_mls_state">Caricamento dello stato MLS...</string>
     <string name="mls_state_unavailable">Stato MLS non disponibile.</string>
     <string name="epoch">Epoca</string>
-    <string name="mls_members">MLS membri</string>
-    <string name="required_components">Componenti richiesti</string>
+    <string name="mls_members">Account dei membri</string>
+    <string name="required_components">Funzionalità richieste</string>
     <string name="push_delivery">Consegna push</string>
     <string name="loading_push_debug_info">Caricamento informazioni di consegna push...</string>
     <string name="push_debug_info_unavailable">Informazioni di consegna push non disponibili.</string>

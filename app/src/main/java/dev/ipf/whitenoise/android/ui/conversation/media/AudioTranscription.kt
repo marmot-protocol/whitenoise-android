@@ -218,8 +218,8 @@ internal fun ReceivedAudioTranscription(
         listingFailed = false
         val source = currentFile
         val previouslyFailed = scope.result(attachmentKey)?.phase == AudioTranscriptPhase.FAILED
-        pending =
-            if (canRecognize && tried.start(source, requestedAttempt, explicit, previouslyFailed)) {
+        if (canRecognize && tried.start(source, requestedAttempt, explicit, previouslyFailed)) {
+            val result =
                 runRecognizedTranscriptEffect(
                     file = source,
                     attachmentKey = attachmentKey,
@@ -227,10 +227,12 @@ internal fun ReceivedAudioTranscription(
                     onPending = { pending = it },
                     rememberFailure = !explicit,
                     load = { loadAudioTranscript(context, source, scope, explicit, currentRematerialize) },
-                ).also(tried::finish)
-            } else {
-                null
-            }
+                )
+            tried.finish(requestedAttempt, result)
+            pending = result
+        } else {
+            pending = null
+        }
     }
 
     AudioTranscriptBody(
@@ -247,7 +249,7 @@ internal fun ReceivedAudioTranscription(
 /** The copy the latest recognition read. A failure may lie with it, so a different one earns one new attempt. */
 private class TriedAudioCopy {
     private var file: File? = null
-    private var attempt: Int = 0
+    private var failedAttempt: Int = 0
     private var failed = false
 
     /** Records a copy only when the mounted row accepts an attempt. */
@@ -257,16 +259,21 @@ private class TriedAudioCopy {
         explicit: Boolean,
         previouslyFailed: Boolean,
     ): Boolean {
-        if (previouslyFailed && !explicit && this.attempt == attempt) return false
+        if (previouslyFailed && !explicit && failedAttempt == attempt) return false
         file = source
-        this.attempt = attempt
         failed = false
         return true
     }
 
-    /** Keeps the last attempt's failure across effect restarts that do not start recognition. */
-    fun finish(result: AudioTranscriptUi?) {
-        failed = result?.phase == AudioTranscriptPhase.FAILED
+    /** A cancellation or fenced result leaves the retry available for a restarted effect. */
+    fun finish(
+        attempt: Int,
+        result: AudioTranscriptUi?,
+    ) {
+        if (result?.phase == AudioTranscriptPhase.FAILED) {
+            failedAttempt = attempt
+            failed = true
+        }
     }
 
     /** Calls [retry] when [next] is a different copy and the last attempt failed. */

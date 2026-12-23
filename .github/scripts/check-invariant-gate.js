@@ -348,7 +348,7 @@ async function fetchRegistry(github, { owner, repo, headSha }) {
 }
 
 /**
- * Loads the pull request's live description, closing issues, files and proposed registry, then fails the job on a
+ * Loads live pull request metadata, reads the proposed registry for closing bugs, and fails the job on a
  * gate violation. Tests may pass [registryMarkdown] to skip the registry fetch.
  */
 async function run({ github, context, core, registryMarkdown }) {
@@ -357,9 +357,12 @@ async function run({ github, context, core, registryMarkdown }) {
   const number = context.payload.pull_request.number
   const { body, headSha, closingIssues } = await loadPullRequest(github, { owner, repo, number })
   const files = await github.paginate(github.rest.pulls.listFiles, { owner, repo, pull_number: number, per_page: 100 })
-  const registry = registryMarkdown === undefined
-    ? await fetchRegistry(github, { owner, repo, headSha })
-    : parseRegistry(registryMarkdown)
+  let registry = new Map()
+  if (closingIssues.some(isBugIssue)) {
+    registry = registryMarkdown === undefined
+      ? await fetchRegistry(github, { owner, repo, headSha })
+      : parseRegistry(registryMarkdown)
+  }
   const outcome = evaluate({ closingIssues, files, body, registry })
   if (outcome.status === 'fail') {
     core.setFailed(outcome.message)

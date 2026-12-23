@@ -157,8 +157,9 @@ class FileBackedMessageDraftTest {
         }
 
     /**
-     * Once the file is stored the stage is accepted: its result comes from what MarmotKit returned and the inline
-     * bodies already read, even when reading the draft again would fail, and it advances the draft's generation.
+     * Once the file is stored the stage is accepted: its result comes from what MarmotKit returned and the read
+     * before it, even when reading the draft again would fail, and it advances the draft's generation. Staging
+     * reads no inline body, so the photo already held comes back body-less.
      */
     @Test
     fun committedStageSurvivesAFailingFollowUpRead() =
@@ -173,8 +174,9 @@ class FileBackedMessageDraftTest {
 
             val draft = (result as MessageDraftMutationResult.Success).draft!!
             assertEquals(listOf("photo", "video"), draft.mediaAttachments.map { it.id })
-            assertArrayEquals(byteArrayOf(1, 2), draft.mediaAttachments[0].plaintext)
+            assertFalse(draft.mediaAttachments[0].hasInlineBody())
             assertFalse(draft.mediaAttachments[1].hasInlineBody())
+            assertEquals(0, native.calls.count { it == "messageDraftAttachmentIfRevision" })
             assertFalse(repository.coordinated.isCurrent("acct", "group", before))
         }
 

@@ -154,7 +154,7 @@ class VoiceTranscriptionPlaybackCoverageTest {
         assertTrue("the recognition read the row's copy", runtime.copies.isEmpty())
     }
 
-    /** An unrelated attachment reconciliation preserves the mounted row's retry for a different playback copy. */
+    /** Unrelated attachment reconciliation preserves the replacement retry both before and during recognition. */
     @Test
     fun failedRecognitionRetriesOnlyWithANewCopyAfterUnrelatedReconciliation() {
         val first = playbackCopy("first")
@@ -183,7 +183,18 @@ class VoiceTranscriptionPlaybackCoverageTest {
         composeRule.runOnIdle { rowFile = replacement }
         composeRule.waitForIdle()
         composeRule.waitUntil(WAIT_MS) { toggle.working }
-        finishRecognition()
+        try {
+            composeRule.runOnIdle {
+                assertTrue(AttachmentBodyFence.beginReconciliation("alice"))
+                AttachmentBodyFence.endReconciliation("alice")
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnIdle {
+                assertTrue("unrelated reconciliation must resume the replacement recognition", toggle.working)
+            }
+        } finally {
+            finishRecognition()
+        }
         assertTrue("both attempts read their offered playback copies", runtime.copies.isEmpty())
     }
 

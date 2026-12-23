@@ -347,19 +347,20 @@ class AndroidTtsSpeechEngineTest {
 
     /**
      * Every sentence is checked and handed to the service on the hand-off thread, never on the caller's thread, so a
-     * long message neither blocks the caller on the voice catalogue nor skips a sentence's check.
+     * long message neither blocks the caller on the voice catalogue nor, with a catalogue, skips a sentence's check.
      */
     @Test
     fun everySentenceIsCheckedOffTheCallingThread() {
-        val tts = CountingVoiceTextToSpeech(voice("Offline", Locale.US, 300), expectedSpeaks = 50)
-        // The production hand-off thread, not a test executor.
-        val engine = AndroidTtsSpeechEngine(tts, enginePackage = "engine.a", requireOfflineVoice = true)
+        val offline = voice("Offline", Locale.US, 300)
+        val tts = CountingVoiceTextToSpeech(offline, expectedSpeaks = 50)
+        val catalogue = FakeCatalogue(listOf(offline)) // With the production hand-off thread below.
+        val engine = catalogueEngine(tts, catalogue, newHandOffWorker())
 
         repeat(50) { assertEquals(TextToSpeech.SUCCESS, engine.speak("Sentence $it.", "u$it")) }
 
         tts.allSpoken.awaitSignal()
         assertEquals((0 until 50).map { "u$it" }, tts.spokenIds)
-        assertEquals(50, tts.voiceReads)
+        assertEquals(50, catalogue.reads.get())
         assertTrue(Thread.currentThread() !in tts.callingThreads)
     }
 
@@ -371,10 +372,9 @@ class AndroidTtsSpeechEngineTest {
         val engine = offlineEngine(tts, holdHandOffs)
         val refused = engine.recordRefusals()
         engine.speak("First.", "u1")
-        engine.speak("Second.", "u2")
-        engine.speak("Third.", "u3")
-
         held.removeFirst().run()
+        // Submitted after that check, so it does not cover them.
+        repeat(2) { engine.speak("Sentence ${it + 2}.", "u${it + 2}") }
         tts.activeVoice = voice("Network", Locale.US, 300, networkRequired = true)
         runHandOffs()
 
@@ -558,8 +558,8 @@ class AndroidTtsSpeechEngineTest {
 
     /**
      * A catalogue that cannot prove it reached the playback engine never vouches for a voice, even one it lists as
-     * installed offline. Each sentence's check then reads the playback connection, so a voice withdrawn there keeps the
-     * next sentence in the app.
+     * installed offline. The check then reads the playback connection, so a voice withdrawn there keeps a sentence
+     * submitted after that check in the app.
      */
     @Test
     fun unverifiedCatalogueLeavesTheCheckToThePlaybackConnection() {
@@ -568,17 +568,17 @@ class AndroidTtsSpeechEngineTest {
         val catalogue = FakeCatalogue(listOf(offline))
         val engine = catalogueEngine(tts, catalogue, holdHandOffs)
         val refused = engine.recordRefusals()
-        val readsAfterSetup = tts.voiceReads
+        val readsAfterSetup = tts.listReads
         catalogue.engineVerified = false
-        repeat(3) { engine.speak("Sentence $it.", "u$it") }
-
+        engine.speak("Sentence 0.", "u0")
         held.removeFirst().run()
+        repeat(2) { engine.speak("Sentence ${it + 1}.", "u${it + 1}") }
         tts.activeVoice = voice("Offline", Locale.US, 300, networkRequired = true)
         runHandOffs()
 
         assertEquals(listOf("u0"), tts.spokenIds)
         assertEquals(listOf("u1:${TextToSpeech.ERROR}"), refused)
-        assertEquals("both checks read the playback connection", readsAfterSetup + 2, tts.voiceReads)
+        assertEquals("both checks read the playback connection", readsAfterSetup + 2, tts.listReads)
     }
 
     /**

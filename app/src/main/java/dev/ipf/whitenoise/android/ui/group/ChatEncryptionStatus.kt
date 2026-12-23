@@ -5,7 +5,9 @@ package dev.ipf.whitenoise.android.ui.group
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -22,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AppGroupMlsStateFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
@@ -46,6 +49,9 @@ import dev.ipf.whitenoise.android.ui.theme.statusColors
 internal const val GROUP_REINIT_COMPONENT_ID: UShort = 0x8010u
 
 internal const val CHAT_ENCRYPTION_STATUS_TAG = "chat_info.encryption_status"
+
+/** Test tag of the plain-language encryption answer in Developer tools. */
+internal const val CHAT_ENCRYPTION_FACT_TAG = "group_info.chat_encryption"
 
 /** Proven encryption/upgrade status shown in Chat and Group Info when MDK state confirms it. */
 internal enum class ChatEncryptionStatus(
@@ -90,7 +96,8 @@ internal fun isEligibleForActiveQuantumSafeStatus(
 
 /**
  * Resolves the encryption status card strictly from authoritative MDK group and MLS state, returning
- * `null` (hidden) whenever quantum-safe upgrade state is not proven.
+ * `null` (hidden) whenever quantum-safe upgrade state is not proven. MDK answers a retired group's MLS read
+ * for its successor, so state for any other group proves nothing about the chat on screen.
  */
 internal fun resolveChatEncryptionStatus(
     group: AppGroupRecordFfi,
@@ -106,7 +113,8 @@ internal fun resolveChatEncryptionStatus(
                 null -> null
             }
         isEligibleForActiveQuantumSafeStatus(group, isSelfMember) &&
-            mlsState?.requiredAppComponents?.contains(GROUP_REINIT_COMPONENT_ID) == true ->
+            mlsState?.groupIdHex == group.groupIdHex &&
+            mlsState.requiredAppComponents.contains(GROUP_REINIT_COMPONENT_ID) ->
             ChatEncryptionStatus.QUANTUM_SAFE
         else -> null
     }
@@ -144,6 +152,36 @@ internal fun rememberChatEncryptionStatus(
         }
     }
     return resolveChatEncryptionStatus(group, controller.isSelfMember, mlsState)
+}
+
+/**
+ * Names a confirmed status as Chat Info does. An upgrade notice doesn't say which encryption is in use, and this
+ * MarmotKit doesn't report a classical suite, so those chats read as unavailable instead of being guessed.
+ */
+@StringRes
+internal fun chatEncryptionLabel(
+    loading: Boolean,
+    status: ChatEncryptionStatus?,
+): Int =
+    when {
+        loading -> R.string.chat_encryption_loading
+        status == ChatEncryptionStatus.QUANTUM_SAFE -> status.titleRes
+        else -> R.string.chat_encryption_status_unavailable
+    }
+
+/** The answer to how this chat is encrypted, stacked so large text keeps whole words and read aloud as one item. */
+@Composable
+internal fun ChatEncryptionFact(
+    @StringRes answer: Int,
+) {
+    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.testTag(CHAT_ENCRYPTION_FACT_TAG)) {
+        Text(
+            stringResource(R.string.chat_encryption),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(stringResource(answer), style = MaterialTheme.typography.bodyLarge)
+    }
 }
 
 /** Renders quiet confirmation for protected chats and detailed notices for interrupted upgrades. */

@@ -22,7 +22,7 @@
     ],
     "source_coverage": [
       {
-        "surface": "Global Search reserves a line for the matched text when a wide mention label would hide it",
+        "surface": "Global Search reserves a line for the matched text when a wide mention label would hide it or cut through a match that fits on one line",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/GlobalSearchResultSnippet.kt",
         "anchor": "fun GlobalSearchResultSnippet(",
         "test_ids": [
