@@ -40,14 +40,21 @@ internal fun ConversationController.cacheDecodedStill(
 
 /**
  * Whether [shown] needs no file, or its file is on this device so that it can start playing. A failed lookup counts as
- * a missing file, so the row loads it and reports a failure the usual way.
+ * a missing file, so the row loads it and reports a failure the usual way. So does one that [source] could not read,
+ * whatever the lookup says.
  */
 internal suspend fun ConversationController.holdsFileToPlay(
     shown: DecodedAttachmentPresentation?,
     messageIdHex: String,
     attachmentIndex: Int,
     pendingBytesHeld: Boolean,
+    source: InlineAnimationSource,
 ): Boolean =
-    (shown as? DecodedAttachmentPresentation.Static)?.animationDeferred != true ||
-        pendingBytesHeld ||
-        runCatchingCancellable { hasCachedAttachmentAfterHydration(messageIdHex, attachmentIndex) }.getOrDefault(false)
+    when {
+        (shown as? DecodedAttachmentPresentation.Static)?.animationDeferred != true -> true
+        source.fileMissing -> false
+        pendingBytesHeld -> true
+        else ->
+            runCatchingCancellable { hasCachedAttachmentAfterHydration(messageIdHex, attachmentIndex) }
+                .getOrDefault(false)
+    }

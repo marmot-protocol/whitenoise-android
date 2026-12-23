@@ -12,11 +12,15 @@ import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.PresentationMemoryTrim
 import dev.ipf.whitenoise.android.media.decodeOwnedMedia
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedAnimationDrawable
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
@@ -69,7 +73,8 @@ internal fun clearRemoteGiphyPickerCaches() {
  * Loads tile previews with two downloads and one recording at a time, because the app runs one animation process.
  *
  * Every tile that asked for a preview is first proven with two frames, which makes it sendable. Longer loops are
- * recorded only while no tile is waiting for its proof (#5949).
+ * recorded only while no tile is waiting for its proof, and one that is running stops when a new tile needs the
+ * recorder (#5949).
  */
 internal class GiphyPreviewLoader(
     private val bytes: RemoteGiphyByteCache = RemoteGiphyByteCache(PREVIEW_CACHE_MAX_BYTES),
@@ -156,17 +161,34 @@ internal class GiphyPreviewLoader(
         }
     }
 
-    /** Waits until no tile lacks a proof, then records the longer loop. */
+    /** Waits until no tile lacks a proof, then records the longer loop, again from the start if it had to stop. */
     private suspend fun recordLoop(encoded: ByteArray): GiphyPreview? {
         while (true) {
             unproven.first { it == 0 }
-            recordings.withPermit {
-                // Another tile may have appeared while this one waited for the recorder.
-                if (unproven.value == 0) return record(encoded, true)
-            }
+            recordings.withPermit { recordUnlessNeeded(encoded) }?.let { return it.loop }
         }
     }
+
+    /** Records the longer loop, or stops and returns null as soon as a tile lacks its proof. */
+    private suspend fun recordUnlessNeeded(encoded: ByteArray): FinishedRecording? =
+        coroutineScope {
+            val needed = async { unproven.first { it > 0 } }
+            val recording = async { record(encoded, true) }
+            select {
+                needed.onAwait { null }
+                recording.onAwait { FinishedRecording(it) }
+            }.also {
+                // The recorder is free only once this scope ends, after the decoder has closed.
+                needed.cancel()
+                recording.cancel()
+            }
+        }
 }
+
+/** A recording that ran to its end, with its [loop] or null when there was none to keep. */
+private class FinishedRecording(
+    val loop: GiphyPreview?,
+)
 
 /** Opens the isolated decoder for [encoded], records a preview from it, and closes it again. */
 private suspend fun recordGiphyPreview(
@@ -191,14 +213,32 @@ private data class CapturedFrame(
 )
 
 /**
- * Samples worker-delivered frames on the drawing thread. A still or stalled source cannot enable Send. Without
- * [fullLoop] it stops at the first frame that looks different and returns that one with the opening frame. A GIF
- * that shows no such frame within the sampling time counts as still.
+ * Records worker-delivered frames on the drawing thread. A still or stalled source cannot enable Send: without a frame
+ * that looks different from the opening one there is no preview, neither a proof nor a [fullLoop].
  */
 internal suspend fun captureGiphyPreview(
     drawable: IsolatedAnimationDrawable,
     fullLoop: Boolean = true,
-): GiphyPreview? {
+): GiphyPreview? = if (fullLoop) captureLoop(drawable) else captureProof(drawable)
+
+/** Looks at every delivered frame, so even a brief change counts, and keeps the opening frame and the changed one. */
+private suspend fun captureProof(drawable: IsolatedAnimationDrawable): GiphyPreview? {
+    drawable.setBounds(0, 0, drawable.intrinsicWidth, drawable.intrinsicHeight)
+    val opening = drawable.captureFrame()
+    val watcher = GiphyChangeWatcher(drawable, opening)
+    drawable.callback = watcher
+    try {
+        drawable.start()
+        withTimeoutOrNull(PREVIEW_CAPTURE_MS) { watcher.changed.await() }
+    } finally {
+        drawable.callback = null
+        if (watcher.frame == null) opening.recycle()
+    }
+    return watcher.frame?.let { GiphyPreview(listOf(opening, it).toProofFrames(), fullLoop = false) }
+}
+
+/** Samples frames for a loop that looks like the GIF, a few times a second so that it stays small. */
+private suspend fun captureLoop(drawable: IsolatedAnimationDrawable): GiphyPreview? {
     val frames = mutableListOf<CapturedFrame>()
     val updates = Channel<Unit>(Channel.CONFLATED)
     var handedOff = false
@@ -209,7 +249,7 @@ internal suspend fun captureGiphyPreview(
         var frameNumber = drawable.presentedFrame
         drawable.start()
         withTimeoutOrNull(PREVIEW_CAPTURE_MS) {
-            while (if (fullLoop) frames.size < PREVIEW_MAX_FRAMES else !frames.showChange()) {
+            while (frames.size < PREVIEW_MAX_FRAMES) {
                 updates.receive()
                 val earliestSample = frames.last().receivedAtMs + PREVIEW_MIN_FRAME_MS
                 delay((earliestSample - SystemClock.uptimeMillis()).coerceAtLeast(0L))
@@ -220,24 +260,22 @@ internal suspend fun captureGiphyPreview(
                 }
             }
         }
-        val moves = if (fullLoop) frames.size > 1 else frames.showChange()
-        if (!moves) return null
-        val kept = if (fullLoop) frames else listOf(frames.first(), frames.last())
-        (frames - kept.toSet()).forEach { it.image.asAndroidBitmap().recycle() }
+        // A pause longer than the recording would replace a moving proof with a still.
+        if (frames.none { it.differs(from = frames.first()) }) return null
         handedOff = true
-        return GiphyPreview(if (fullLoop) kept.toPreviewFrames() else kept.toProofFrames(), fullLoop)
+        return GiphyPreview(frames.toPreviewFrames())
     } finally {
         drawable.callback = null
         updates.close()
-        if (!handedOff) frames.forEach { it.image.asAndroidBitmap().recycle() }
+        if (!handedOff) frames.forEach { it.recycle() }
     }
 }
 
-/** Whether the newest frame looks different from the opening one. */
-private fun List<CapturedFrame>.showChange(): Boolean {
-    val opening = first().image.asAndroidBitmap()
-    return size > 1 && !opening.sameAs(last().image.asAndroidBitmap())
-}
+/** Whether this frame's pixels are not those of [from]. */
+private fun CapturedFrame.differs(from: CapturedFrame) = !image.asAndroidBitmap().sameAs(from.image.asAndroidBitmap())
+
+/** Frees a frame that no preview keeps. */
+private fun CapturedFrame.recycle() = image.asAndroidBitmap().recycle()
 
 /** Alternates the two frames at the slowest pace, because two frames at the GIF's own speed would flicker. */
 private fun List<CapturedFrame>.toProofFrames() = map { GiphyPreviewFrame(it.image, PREVIEW_MAX_FRAME_MS) }
@@ -260,15 +298,43 @@ private fun List<CapturedFrame>.toPreviewFrames(): List<GiphyPreviewFrame> {
     }
 }
 
-/** Receives invalidations from the isolated frame stream, which schedules its own playback. */
+/** Wakes the sampler of a loop after the worker replaces its last frame. */
 private class GiphyPreviewFrameCallback(
     private val updates: Channel<Unit>,
-) : Drawable.Callback {
-    /** Wakes the sampler after the worker replaces its last frame. */
+) : GiphyFrameCallback() {
+    /** Frames that arrive before the sampler looks count as one. */
     override fun invalidateDrawable(who: Drawable) {
         updates.trySend(Unit)
     }
+}
 
+/** Compares each frame with [opening] while it is presented, because the next one replaces its pixels. */
+private class GiphyChangeWatcher(
+    private val drawable: IsolatedAnimationDrawable,
+    private val opening: CapturedFrame,
+) : GiphyFrameCallback() {
+    /** Completes once [frame] is known. */
+    val changed = CompletableDeferred<Unit>()
+
+    /** The first frame that looks different. */
+    var frame: CapturedFrame? = null
+        private set
+
+    /** Keeps the presented frame when it is the first that looks different. */
+    override fun invalidateDrawable(who: Drawable) {
+        if (frame != null) return
+        val presented = drawable.captureFrame()
+        if (presented.differs(from = opening)) {
+            frame = presented
+            changed.complete(Unit)
+        } else {
+            presented.recycle()
+        }
+    }
+}
+
+/** Receives invalidations from the isolated frame stream, which schedules its own playback. */
+private abstract class GiphyFrameCallback : Drawable.Callback {
     /** The isolated animation session owns the frame clock. */
     override fun scheduleDrawable(
         who: Drawable,

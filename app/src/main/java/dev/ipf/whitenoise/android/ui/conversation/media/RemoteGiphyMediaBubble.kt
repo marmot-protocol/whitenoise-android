@@ -203,8 +203,8 @@ internal fun RemoteGiphyMediaBubble(
             imageRequest?.url?.let(giphyByteCache::get)
         }
 
-    LaunchedEffect(identity, shouldLoad, networkAllowed, retryToken) {
-        if (!shouldLoad || presentation != null) return@LaunchedEffect
+    LaunchedEffect(identity, shouldLoad, networkAllowed, retryToken, animationSource.fileMissing) {
+        if (!shouldLoad || (presentation != null && !animationSource.fileMissing)) return@LaunchedEffect
         failed = false
         try {
             val request = imageRequest ?: return@LaunchedEffect

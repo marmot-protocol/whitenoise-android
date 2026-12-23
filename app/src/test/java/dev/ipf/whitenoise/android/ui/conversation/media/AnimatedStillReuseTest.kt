@@ -44,9 +44,14 @@ import dev.ipf.whitenoise.android.state.cacheThumbnail
 import dev.ipf.whitenoise.android.state.clearPreviousAccountState
 import dev.ipf.whitenoise.android.state.localTimelineMessage
 import dev.ipf.whitenoise.android.state.timelineAppMessage
+import dev.ipf.whitenoise.android.ui.conversation.approveSessionGiphyIfOwned
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.enableAutomaticImages
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.groupController
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -62,6 +67,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -154,6 +160,22 @@ class AnimatedStillReuseTest {
         verifyFileIsFetchedToPlay()
     }
 
+    /** The cache can list a file whose content is gone. The row then loads it again instead of staying still. */
+    @Test
+    fun aRememberedGifWhoseListedFileIsUnreadableLoadsItAgainToPlay() {
+        fixture.disk.put(request(0).cacheKey(), twoFrameGif())
+        fixture.reopenDisk()
+        // The lookup needs the main thread too, so the test keeps that running while it waits.
+        val listed = CoroutineScope(Dispatchers.IO).async { controller.hasCachedAttachmentAfterHydration(MESSAGE, 0) }
+        awaitCondition { listed.isCompleted }
+        assertTrue(runBlocking { listed.await() })
+        val stored = File(fixture.disk.siblingCacheRoot(), "encrypted").walk().filter { it.isFile && it.length() > 0 }
+        assertTrue(stored.onEach { it.writeBytes(ByteArray(1)) }.count() > 0)
+        composeRule.runOnIdle(::rememberMovingStill)
+        mount { Attachment("image/gif") }
+        verifyFileIsFetchedToPlay()
+    }
+
     /** The same holds when the picture is remembered only after the row was composed without one. */
     @Test
     fun aGifRememberedAfterItsRowAppearedStillFetchesItsFile() {
@@ -215,6 +237,23 @@ class AnimatedStillReuseTest {
         awaitPlaying(2)
         assertEquals(1, stillDecodes.get())
         assertEquals("Nothing is requested again", 0, fixture.calls.size)
+    }
+
+    /** Without its bytes a GIPHY picture is still shown at once. They load only with consent, and it then plays. */
+    @Test
+    fun aGiphyPictureWithoutItsBytesIsShownAndPlaysOnceLoadingIsAllowed() {
+        val still = DecodedAttachmentPresentation.Static(animations.pixels(Color.RED), animationDeferred = true)
+        giphyStills.put(GIPHY.url, still, giphyStills.generation)
+        mount { GiphyMessage() }
+        composeRule.onNodeWithContentDescription(string(R.string.giphy_media_preview)).assertIsDisplayed()
+        composeRule.runOnIdle {
+            assertEquals("Nothing is loaded without consent", 0, stillDecodes.get())
+            assertEquals(0, animations.animations.size)
+            giphyByteCache.put(GIPHY.url, twoFrameGif())
+            approveSessionGiphyIfOwned(controller, GIPHY.url)
+        }
+        awaitPlaying(1)
+        assertEquals(1, stillDecodes.get())
     }
 
     /** Low memory and sign-out let go of the stills while a message still shows its own. */

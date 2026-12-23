@@ -14,6 +14,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -118,6 +120,33 @@ class GiphyPreviewLoaderTest {
     @Test
     fun aLateChangeIsProven() = runTest { assertEquals(listOf(Color.RED, Color.BLUE), proofColors(REDS + Color.BLUE)) }
 
+    /** A change that is gone before a sampler would look still proves the GIF, because every frame is compared. */
+    @Test
+    fun aBriefChangeIsProven() =
+        runTest {
+            val opening = List(3) { Color.RED }
+            assertEquals(listOf(Color.RED, Color.BLUE), proofColors(opening + Color.BLUE + opening, BRIEF_FRAME_MS))
+        }
+
+    /** A long pause that fills the whole recording must not replace a moving proof with a still. */
+    @Test
+    fun aLoopThatShowsNoChangeLeavesTheProofInPlace() =
+        runTest {
+            val loader =
+                loader { _, fullLoop ->
+                    val drawable = fixture(*(REDS + Color.BLUE).toIntArray())
+                    try {
+                        captureGiphyPreview(drawable, fullLoop)
+                    } finally {
+                        drawable.close()
+                    }
+                }
+            val shown = mutableListOf<List<Int>?>()
+            loader.load(media(1)) { shown += it?.colors() }
+            assertEquals(listOf(listOf(Color.RED, Color.BLUE)), shown)
+            assertEquals(listOf(Color.RED, Color.BLUE), loader.recent(media(1))?.colors())
+        }
+
     /** Frames that all look the same prove nothing, however many arrive. */
     @Test
     fun identicalFramesAreNoProof() = runTest { assertNull(proofColors(REDS)) }
@@ -142,6 +171,34 @@ class GiphyPreviewLoaderTest {
             jobs.joinAll()
             assertEquals(List(4) { "proof" } + List(4) { "loop" }, recorded)
             shown.forEach { assertEquals(listOf(false, true), it) }
+        }
+
+    /** A tile that appears while a longer loop records is proven at once, and the loop is recorded afterwards. */
+    @Test
+    fun aNewTileInterruptsARunningLoop() =
+        runTest {
+            var running = 0
+            val loader =
+                loader { tile, fullLoop ->
+                    assertEquals("One decoder process at a time", 1, ++running)
+                    try {
+                        delay(if (fullLoop) LOOP_MS else RECORDING_MS)
+                    } finally {
+                        running--
+                    }
+                    preview(fullLoop, tile)
+                }
+            val first = mutableListOf<Boolean?>()
+            val second = mutableListOf<Boolean?>()
+            launch { loader.load(media(1)) { first += it?.fullLoop } }
+            advanceTimeBy(RECORDING_MS + LOOP_MS / 2)
+            assertEquals(listOf(false), first)
+            launch { loader.load(media(2)) { second += it?.fullLoop } }
+            advanceTimeBy(RECORDING_MS + 1)
+            assertEquals("The new tile can be sent without waiting for the loop", listOf(false), second)
+            advanceUntilIdle()
+            assertEquals(listOf(false, true), first)
+            assertEquals(listOf(false, true), second)
         }
 
     /** A slow recording keeps no download place, so the other tiles' bytes arrive meanwhile. */
@@ -272,8 +329,11 @@ class GiphyPreviewLoaderTest {
     )
 
     /** The colors of the proof taken from a GIF that goes from red through [later], or null when there is none. */
-    private suspend fun TestScope.proofColors(later: List<Int>): List<Int>? {
-        val drawable = fixture(*later.toIntArray())
+    private suspend fun TestScope.proofColors(
+        later: List<Int>,
+        frameMs: Long = FRAME_MS,
+    ): List<Int>? {
+        val drawable = fixture(*later.toIntArray(), frameMs = frameMs)
         return try {
             captureGiphyPreview(drawable, fullLoop = false)?.colors()
         } finally {
@@ -298,9 +358,12 @@ class GiphyPreviewLoaderTest {
 
     /**
      * Supplies the real drawable with a red opening frame, then one worker-shaped frame per color in [later]. Each
-     * arrives once the sampler has read the previous one.
+     * arrives [frameMs] after the previous one, by default once the sampler of a loop has read that one.
      */
-    private fun TestScope.fixture(vararg later: Int): IsolatedAnimationDrawable {
+    private fun TestScope.fixture(
+        vararg later: Int,
+        frameMs: Long = FRAME_MS,
+    ): IsolatedAnimationDrawable {
         lateinit var drawable: IsolatedAnimationDrawable
         val session =
             object : AnimationSessionControl {
@@ -309,7 +372,7 @@ class GiphyPreviewLoaderTest {
                     later.firstOrNull()?.let { drawable.accept(pixels(it)) }
                     backgroundScope.launch {
                         later.drop(1).forEach {
-                            delay(FRAME_MS)
+                            delay(frameMs)
                             drawable.accept(pixels(it))
                         }
                     }
@@ -335,7 +398,11 @@ class GiphyPreviewLoaderTest {
     private companion object {
         const val STILL = 0
         const val RECORDING_MS = 100L
+        const val LOOP_MS = 1_500L
         const val FRAME_MS = 100L
+
+        /** Far shorter than the pause between two samples of a loop. */
+        const val BRIEF_FRAME_MS = 10L
 
         /** More frames than a full loop keeps, all like the opening one. */
         val REDS = List(11) { Color.RED }

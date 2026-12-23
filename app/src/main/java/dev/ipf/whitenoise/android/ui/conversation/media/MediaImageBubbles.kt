@@ -689,7 +689,7 @@ internal fun rememberImageLoadState(
         }
     }
 
-    LaunchedEffect(*keys, materializationIntent, reloadToken, requestedMaxEdgePx, owner) {
+    LaunchedEffect(*keys, materializationIntent, reloadToken, requestedMaxEdgePx, owner, animationSource.fileMissing) {
         if (isSeededPreview || requestedMaxEdgePx == 0) return@LaunchedEffect
         val thumbnailRequest = controller.displayThumbnailRequest(messageIdHex, attachmentIndex, reference)
         val bodyToken = controller.captureThumbnailBodyToken(thumbnailRequest)
@@ -708,7 +708,10 @@ internal fun rememberImageLoadState(
         }
         val seedStatic = MediaPipeline.canSeedStaticThumbnailFromMediaType(reference.mediaType)
         // An animated still without its file can't start playing, so that file is loaded and decoded again.
-        var playable = controller.holdsFileToPlay(presentation, messageIdHex, attachmentIndex, retainedPlaintextOnEntry)
+        val canPlay: suspend (DecodedAttachmentPresentation?) -> Boolean = {
+            controller.holdsFileToPlay(it, messageIdHex, attachmentIndex, retainedPlaintextOnEntry, animationSource)
+        }
+        var playable = canPlay(presentation)
         if (playable && presentation != null && presentationMaxEdgePx >= requestedMaxEdgePx) return@LaunchedEffect
         val cached = controller.thumbnailEntryFor(messageIdHex, attachmentIndex)
         val cachedStill = cached?.knownStill(reference.mediaType)
@@ -717,7 +720,7 @@ internal fun rememberImageLoadState(
             presentation = cachedStill
             presentationMaxEdgePx = cached.maxEdgePx
             decodeRequest.onDecodedSize(cached.bitmap.width, cached.bitmap.height)
-            playable = controller.holdsFileToPlay(cachedStill, messageIdHex, attachmentIndex, retainedPlaintextOnEntry)
+            playable = canPlay(cachedStill)
             if (playable && cached.maxEdgePx >= requestedMaxEdgePx) {
                 return@LaunchedEffect
             }

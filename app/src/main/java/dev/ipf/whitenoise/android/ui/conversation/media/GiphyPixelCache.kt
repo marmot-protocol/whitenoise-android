@@ -17,13 +17,13 @@ internal fun clearGiphyPictures() {
     GiphyPreviewLoader.sharedPreviews.clear()
 }
 
-/** The still a returning row shows at once. Without its bytes it could not play, so the row then loads as usual. */
+/** The still a returning row shows at once. Playback asks for the bytes again when they are gone. */
 internal fun recentGiphyStill(
     controller: ConversationController,
     url: String?,
 ): DecodedAttachmentPresentation.Static? =
     url
-        ?.takeIf { controller.ownsRetainedForegroundPresentation && giphyByteCache.get(it) != null }
+        ?.takeIf { controller.ownsRetainedForegroundPresentation }
         ?.let(giphyStills::get)
 
 /**

@@ -138,7 +138,7 @@ internal fun GiphySearchSheet(
                     }
                 if (matchesSource) onSend(result.media.wireText())
             },
-            preview = { result, visible -> rememberGiphySearchPreview(result, loader, visible) },
+            preview = { result, active -> rememberGiphySearchPreview(result, loader, active) },
             modifier = Modifier.heightIn(max = configuration.screenHeightDp.dp * SHEET_HEIGHT_SHARE),
         )
     }
@@ -194,10 +194,12 @@ internal fun GiphySearchContent(
         }
         items(results, key = { it.media.url }) { result ->
             var visible by remember { mutableStateOf(false) }
+            val active = visible && giphyTilesInUse()
             GiphySearchTile(
                 result = result,
-                preview = preview(result, visible),
+                preview = preview(result, active),
                 motionEnabled = motionEnabled,
+                playing = active,
                 showSpinner = visible,
                 modifier = Modifier.onVisibilityChanged(minFractionVisible = PREVIEW_VISIBLE_FRACTION) { visible = it },
                 onSend = { onSend(result) },
@@ -336,6 +338,7 @@ private fun GiphySearchTile(
     result: GiphySearchResult,
     preview: GiphyPreviewState,
     motionEnabled: Boolean,
+    playing: Boolean,
     showSpinner: Boolean,
     modifier: Modifier,
     onSend: () -> Unit,
@@ -356,7 +359,7 @@ private fun GiphySearchTile(
         contentAlignment = Alignment.Center,
     ) {
         when (preview) {
-            is GiphyPreviewState.Playable -> GiphyPreviewImage(preview.preview, title, motionEnabled)
+            is GiphyPreviewState.Playable -> GiphyPreviewImage(preview.preview, title, motionEnabled, playing)
             else ->
                 GiphyPreviewPlaceholder(
                     title,
@@ -388,39 +391,44 @@ private fun GiphyPreviewPlaceholder(
     }
 }
 
-/** Loops already-decoded pixels and honors the system's motion preference. */
+/** Loops already-decoded pixels while [playing], keeps the frame it stopped at, and honors the motion preference. */
 @Composable
 private fun GiphyPreviewImage(
     preview: GiphyPreview,
     title: String,
     motionEnabled: Boolean,
+    playing: Boolean,
 ) {
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
     var index by remember(preview, motionEnabled) { mutableIntStateOf(0) }
-    LaunchedEffect(preview, motionEnabled, lifecycle) {
-        if (motionEnabled) {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                while (true) {
-                    delay(preview.frames[index].durationMs)
-                    index = (index + 1) % preview.frames.size
-                }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(preview, motionEnabled, playing, lifecycle) {
+        if (!motionEnabled || !playing) return@LaunchedEffect
+        // A stopped app composes no more frames, so [playing] can stay true there and must not keep the timer running.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                delay(preview.frames[index].durationMs)
+                index = (index + 1) % preview.frames.size
             }
         }
     }
     Image(preview.frames[index].image, title, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
 }
 
-/** Shows the tile's recent preview at once and retires its recording when it loses visibility, focus or its result. */
+/** Whether the app is in front with a focused window, the condition for recording and playing any tile. */
+@Composable
+private fun giphyTilesInUse(): Boolean {
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow
+        .collectAsState()
+    return lifecycle.isAtLeast(Lifecycle.State.RESUMED) && LocalWindowInfo.current.isWindowFocused
+}
+
+/** Shows the tile's recent preview at once and retires its recording when it is no longer [active] or its result. */
 @Composable
 private fun rememberGiphySearchPreview(
     result: GiphySearchResult,
     loader: GiphyPreviewLoader,
-    visible: Boolean,
+    active: Boolean,
 ): GiphyPreviewState {
-    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow
-        .collectAsState()
-    val foreground = lifecycle.isAtLeast(Lifecycle.State.RESUMED)
-    val active = visible && foreground && LocalWindowInfo.current.isWindowFocused
     val state =
         remember(result.previewMedia, active) {
             val recent = loader.recent(result.previewMedia)
