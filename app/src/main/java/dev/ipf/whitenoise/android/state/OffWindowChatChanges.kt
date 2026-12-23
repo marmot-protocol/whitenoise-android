@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
@@ -21,6 +22,9 @@ import kotlinx.coroutines.launch
  * Waiting this long lets them agree again, and folds a burst of changes into one.
  */
 internal const val OFF_WINDOW_SETTLE_MS = 500L
+
+/** The longest a change waits to settle, as messages streaming into a loaded chat could otherwise hold it for good. */
+private const val OFF_WINDOW_MAX_WAIT_MS = 2_000L
 
 /** Projection updates a message causes by itself. They bring its chat into the loaded rows, which then show it. */
 private val MESSAGE_TRIGGERS =
@@ -98,16 +102,24 @@ internal fun ChatsController.offWindowChanges(): Flow<Unit> {
     return merge(snapshotFlow { events.actions }.drop(1).map { }, settledOffWindowChanges())
 }
 
-/** Emits once for each change to [offWindowChats] that lasts [OFF_WINDOW_SETTLE_MS]. */
+/**
+ * Emits once a change to [offWindowChats] has settled for [OFF_WINDOW_SETTLE_MS], or after [OFF_WINDOW_MAX_WAIT_MS]
+ * when messages in loaded chats keep moving the totals. A difference that goes away again was only such a message, so
+ * the wait starts anew with the next one.
+ */
 private fun ChatsController.settledOffWindowChanges(): Flow<Unit> =
     channelFlow {
         var seen = offWindowChats()
+        var changedAt: Long? = null
         snapshotFlow { offWindowChats() }.collectLatest { now ->
             if (now != seen) {
-                delay(OFF_WINDOW_SETTLE_MS)
+                val clock = SystemClock.elapsedRealtime()
+                val since = changedAt ?: clock.also { changedAt = it }
+                delay(minOf(OFF_WINDOW_SETTLE_MS, since + OFF_WINDOW_MAX_WAIT_MS - clock))
                 seen = now
                 send(Unit)
             }
+            changedAt = null
         }
     }
 

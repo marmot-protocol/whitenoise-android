@@ -20,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import org.junit.After
@@ -158,19 +159,52 @@ class ChatFolderRefreshTest {
         assertTrue(reads > 0)
     }
 
-    /** A mute can run out with no row changing, so a folder testing mute catches up on a later message. */
+    /** A chat archived outside the loaded rows is noticed while messages keep streaming into a loaded chat. */
     @Test
-    fun aMuteFolderCatchesUpOnALaterMessage() {
-        watch(ChatFolderRule(includeMuted = false))
+    fun anUnloadedChatEventShowsWhileMessagesStreamIn() {
+        projectionUpdated(ACTION_TARGET, ChatListUpdateTriggerFfi.ARCHIVE_CHANGED)
+        stream()
+        assertTrue(reads > 0)
+    }
+
+    /** So is a chat read elsewhere, which moves only the account totals. */
+    @Test
+    fun anUnloadedChatReadElsewhereShowsWhileMessagesStreamIn() {
+        attention(unread = 4uL, conversations = 2uL)
+        settle()
+        reads = 0
+        attention(unread = 1uL)
+        stream()
+        assertTrue(reads > 0)
+    }
+
+    /**
+     * A mute can run out with no row changing. The opened folder leaves out muted chats, so a message soon after a
+     * read, which starts none itself, is caught up with within a minute even if no other follows.
+     */
+    @Test
+    fun aMuteFolderCatchesUpWithTheLastMessage() {
+        pass(10_000)
+        receive(count = 2)
+        settle()
+        assertEquals("a message soon after a read starts none at once", 0, reads)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(1))
+        assertTrue("the last message is caught up with", reads > 0)
+        reads = 0
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(5))
+        assertEquals("a quiet list is not read again", 0, reads)
+    }
+
+    /** A folder that shows muted chats too has no expiry to catch up with. */
+    @Test
+    fun aFolderWithMutedChatsDoesNotCatchUp() {
+        folderScope.coroutineContext.cancelChildren()
+        watch(ChatFolderRule(pinnedOnly = true, includeMuted = true))
         settle()
         reads = 0
         receive(count = 2)
-        settle()
-        assertEquals("a message right after a read needs none", 0, reads)
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(2))
-        receive(count = 3)
-        settle()
-        assertTrue(reads > 0)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(5))
+        assertEquals(0, reads)
     }
 
     /** Starts keeping one folder with [rule] current. */
@@ -178,6 +212,13 @@ class ChatFolderRefreshTest {
         val query = requireNotNull(chatFolderQuery(rule, emptySet(), emptySet()))
         folderScope.launch { model.controller.keepFoldersCurrent(ACTION_ACCOUNT, mapOf("f" to query)) }
     }
+
+    /** Messages arriving in the loaded chat for three seconds, never more than 50 ms apart. */
+    private fun stream() =
+        repeat(40) { index ->
+            receive(count = index + 2)
+            pass(30)
+        }
 
     /** One message arriving in the loaded chat: its row first, then the account totals, as MarmotKit sends them. */
     private fun receive(count: Int) {

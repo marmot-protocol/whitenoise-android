@@ -9,10 +9,13 @@ import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ConversationPresentationFfi
 import dev.ipf.marmotkit.SelectedChatPreviewFfi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
-/** How often a list change re-reads folders that test mute, since a mute can run out without any row changing. */
+/** How soon after a read a list change re-reads folders that test mute, as a mute can run out with no row changing. */
 private const val MUTE_EXPIRY_CATCH_UP_MS = 60_000L
 
 /**
@@ -64,7 +67,8 @@ private fun ChatFolderQuery.testsMute() = ChatListFilterNodeFfi.Condition(ChatLi
 
 /**
  * Reads the folders in [queries] for [account] now, and again whenever something they can depend on changes, until
- * cancelled. A message that changes no such field starts no read.
+ * cancelled. A message that changes no such field starts no read, except that folders testing mute catch up with it
+ * once [MUTE_EXPIRY_CATCH_UP_MS] have passed since the last read.
  */
 internal suspend fun ChatsController.keepFoldersCurrent(
     account: String?,
@@ -77,13 +81,21 @@ internal suspend fun ChatsController.keepFoldersCurrent(
         launch { offWindowChanges().collect { folderMembership.refresh(account, queries) } }
         var inputs = folderInputs()
         var readAt = SystemClock.elapsedRealtime()
-        snapshotFlow { items to archivedItems }.collect {
+        var catchUp: Job? = null
+        snapshotFlow { items to archivedItems }.drop(1).collect {
             val latest = folderInputs()
-            val now = SystemClock.elapsedRealtime()
-            if (latest != inputs || (testsMute && now - readAt >= MUTE_EXPIRY_CATCH_UP_MS)) {
+            if (latest != inputs) {
+                catchUp?.cancel()
                 inputs = latest
-                readAt = now
+                readAt = SystemClock.elapsedRealtime()
                 folderMembership.refresh(account, queries)
+            } else if (testsMute && catchUp?.isActive != true) {
+                catchUp =
+                    launch {
+                        delay(readAt + MUTE_EXPIRY_CATCH_UP_MS - SystemClock.elapsedRealtime())
+                        readAt = SystemClock.elapsedRealtime()
+                        folderMembership.refresh(account, queries)
+                    }
             }
         }
     }
