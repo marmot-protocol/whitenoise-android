@@ -25,6 +25,11 @@
     <string name="chat_encryption_upgrading_subtitle">Aguardando a chegada da conversa atualizada.</string>
     <string name="chat_encryption_unavailable_title">Atualização com segurança quântica indisponível</string>
     <string name="chat_encryption_not_received_subtitle">A conversa atualizada não chegou.</string>
+    <string name="chat_encryption_label">Criptografia da conversa</string>
+    <string name="chat_encryption_loading">Carregando…</string>
+    <string name="chat_encryption_status_unavailable">Estado indisponível</string>
+    <string name="mls_technical_details">Detalhes técnicos</string>
+    <string name="mls_required_components_explanation">Os recursos necessários descrevem o que esta conversa espera que os clientes suportem.</string>
     <string name="mls_component_unknown">Desconhecido</string>
     <string name="explanation_settings_quantum_safe_badge">Mostra se este dispositivo tem um pacote de chaves com segurança quântica publicado.</string>
     <string name="explanation_relays_key_package_quantum_safe_key">Impressão digital da chave com segurança quântica da conta neste pacote de chaves.</string>

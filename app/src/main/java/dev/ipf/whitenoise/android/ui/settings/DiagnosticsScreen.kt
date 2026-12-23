@@ -545,6 +545,7 @@ internal fun DiagnosticRow(
     label: String,
     value: String,
     copyValue: String? = null,
+    modifier: Modifier = Modifier,
 ) {
     val clipboard = rememberClipboardCopier()
     // Opt-in tap-to-copy: callers provide the full value to copy.
@@ -552,16 +553,11 @@ internal fun DiagnosticRow(
     val copyLabel = stringResource(R.string.copy)
     val rowModifier =
         if (copyable) {
-            Modifier
-                .fillMaxWidth()
-                .clickable(
-                    onClickLabel = copyLabel,
-                    role = Role.Button,
-                ) {
-                    clipboard.copy(copyValue.orEmpty())
-                }
+            modifier.fillMaxWidth().clickable(onClickLabel = copyLabel, role = Role.Button) {
+                clipboard.copy(copyValue.orEmpty())
+            }
         } else {
-            Modifier.fillMaxWidth()
+            modifier.fillMaxWidth()
         }
     Row(
         rowModifier,

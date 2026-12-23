@@ -25,6 +25,11 @@
     <string name="chat_encryption_upgrading_subtitle">En attente de la discussion mise à niveau.</string>
     <string name="chat_encryption_unavailable_title">Mise à niveau de sécurité quantique indisponible</string>
     <string name="chat_encryption_not_received_subtitle">La discussion mise à niveau n’est pas arrivée.</string>
+    <string name="chat_encryption_label">Chiffrement de la discussion</string>
+    <string name="chat_encryption_loading">Chargement…</string>
+    <string name="chat_encryption_status_unavailable">Statut indisponible</string>
+    <string name="mls_technical_details">Détails techniques</string>
+    <string name="mls_required_components_explanation">Les fonctionnalités requises décrivent ce que cette discussion attend des clients.</string>
     <string name="mls_component_unknown">Inconnu</string>
     <string name="explanation_settings_quantum_safe_badge">Indique si cet appareil dispose d’un paquet de clés à sécurité quantique publié.</string>
     <string name="explanation_relays_key_package_quantum_safe_key">Empreinte de la clé à sécurité quantique du compte portée par ce paquet de clés.</string>

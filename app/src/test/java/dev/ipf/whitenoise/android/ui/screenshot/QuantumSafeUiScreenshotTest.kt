@@ -272,7 +272,11 @@ class QuantumSafeUiScreenshotTest : ShotsComposeTest() {
             ChatEncryptionStatusSection(ChatEncryptionStatus.UPGRADING)
             ChatEncryptionStatusSection(ChatEncryptionStatus.UPGRADED_NOT_RECEIVED)
             ChatEncryptionStatusSection(ChatEncryptionStatus.UPGRADED_DISMISSED)
-            GroupMlsDiagnosticsPanel(mlsState = mlsState, mlsLoading = false)
+            GroupMlsDiagnosticsPanel(
+                mlsState = mlsState,
+                mlsLoading = false,
+                encryptionStatus = ChatEncryptionStatus.QUANTUM_SAFE,
+            )
         }
     }
 }

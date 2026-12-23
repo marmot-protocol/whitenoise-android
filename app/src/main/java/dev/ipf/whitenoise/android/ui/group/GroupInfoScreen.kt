@@ -53,6 +53,58 @@ internal fun GroupDetailsSheetInputs.GroupInfoRoute(
     actions: GroupDetailsActions? = null,
 ) {
     BackHandler { subScreens.close() }
+    val diagnostics = rememberGroupInfoDiagnostics(controller, appState)
+    val mlsState = diagnostics.mlsState
+    val encryptionStatus = resolveChatEncryptionStatus(controller.group, controller.isSelfMember, mlsState)
+
+    detailsRoute {
+        GroupInfoScreen(
+            groupIdHex = controller.group.groupIdHex,
+            nostrGroupIdHex = controller.group.nostrGroupIdHex,
+            memberCount = controller.presentedMemberCount,
+            buildMemberList = { buildGroupMemberListCsv(appState, controller) },
+            onBack = subScreens::close,
+            canCopyMemberList = {
+                subScreens.isActive(ChatDetailsDestination.GroupInfo) &&
+                    controller.isCurrentGroupMutationOwner(appState, review.reviewRuntime) &&
+                    !appState.appLock.screenVisible &&
+                    !appState.appLock.evaluationPending
+            },
+            developerDiagnostics =
+                if (developer != null && actions != null) {
+                    {
+                        developerPanels(
+                            appState = appState,
+                            developer = developer,
+                            actions = actions,
+                            mlsState = mlsState,
+                            mlsLoading = diagnostics.mlsLoading,
+                            encryptionStatus = encryptionStatus,
+                            pushDebugInfo = diagnostics.pushDebugInfo,
+                            pushDebugLoading = diagnostics.pushDebugLoading,
+                        )
+                    }
+                } else {
+                    null
+                },
+        )
+    }
+}
+
+/** Developer-mode MLS/push diagnostics for one controller, cleared whenever its owner changes. */
+private class GroupInfoDiagnostics(
+    val mlsState: AppGroupMlsStateFfi?,
+    val mlsLoading: Boolean,
+    val pushDebugInfo: GroupPushDebugInfoFfi?,
+    val pushDebugLoading: Boolean,
+)
+
+/** Reads MLS and push diagnostics concurrently while Developer mode is on; owner changes reset both. */
+@Composable
+private fun rememberGroupInfoDiagnostics(
+    controller: dev.ipf.whitenoise.android.state.ConversationController,
+    appState: WhiteNoiseAppState,
+): GroupInfoDiagnostics {
     val diagnosticsOwner = Triple(controller, appState.activeAccountRef, appState.runtimeGeneration)
     var mlsState by remember(diagnosticsOwner) { mutableStateOf<AppGroupMlsStateFfi?>(null) }
     var mlsLoading by remember(diagnosticsOwner) { mutableStateOf(false) }
@@ -88,38 +140,7 @@ internal fun GroupDetailsSheetInputs.GroupInfoRoute(
     ) {
         runDetailsRefreshesConcurrently(::refreshMlsDetails, ::refreshPushDebugInfo)
     }
-
-    detailsRoute {
-        GroupInfoScreen(
-            groupIdHex = controller.group.groupIdHex,
-            nostrGroupIdHex = controller.group.nostrGroupIdHex,
-            memberCount = controller.presentedMemberCount,
-            buildMemberList = { buildGroupMemberListCsv(appState, controller) },
-            onBack = subScreens::close,
-            canCopyMemberList = {
-                subScreens.isActive(ChatDetailsDestination.GroupInfo) &&
-                    controller.isCurrentGroupMutationOwner(appState, review.reviewRuntime) &&
-                    !appState.appLock.screenVisible &&
-                    !appState.appLock.evaluationPending
-            },
-            developerDiagnostics =
-                if (developer != null && actions != null) {
-                    {
-                        developerPanels(
-                            appState = appState,
-                            developer = developer,
-                            actions = actions,
-                            mlsState = mlsState,
-                            mlsLoading = mlsLoading,
-                            pushDebugInfo = pushDebugInfo,
-                            pushDebugLoading = pushDebugLoading,
-                        )
-                    }
-                } else {
-                    null
-                },
-        )
-    }
+    return GroupInfoDiagnostics(mlsState, mlsLoading, pushDebugInfo, pushDebugLoading)
 }
 
 /**
@@ -161,6 +182,7 @@ private fun developerPanels(
     actions: GroupDetailsActions,
     mlsState: AppGroupMlsStateFfi?,
     mlsLoading: Boolean,
+    encryptionStatus: ChatEncryptionStatus?,
     pushDebugInfo: GroupPushDebugInfoFfi?,
     pushDebugLoading: Boolean,
 ) {
@@ -178,7 +200,7 @@ private fun developerPanels(
             }
         },
     )
-    GroupMlsDiagnosticsPanel(mlsState, mlsLoading)
+    GroupMlsDiagnosticsPanel(mlsState, mlsLoading, encryptionStatus)
     PushDeliveryDebugSection(
         info = pushDebugInfo,
         loading = pushDebugLoading,
@@ -186,12 +208,42 @@ private fun developerPanels(
     )
 }
 
+/** Test tag of the plain-language Chat encryption row that leads the MLS panel (#5957). */
+internal const val MLS_CHAT_ENCRYPTION_TAG = "group_info.mls_chat_encryption"
+
+/**
+ * The MLS diagnostics panel: the proven chat encryption status first in plain language, then the
+ * technical identifiers (group, epoch, members, required components) for support. The status
+ * reuses Chat/Group Info's [resolveChatEncryptionStatus] on this panel's own MLS read, so the
+ * confirmed labels always agree; while loading it reads Loading, and whenever no quantum-safe
+ * state is proven (#5558 owns the active-suite classification) it reads Status unavailable
+ * rather than guessing standard encryption.
+ */
 @Composable
 internal fun GroupMlsDiagnosticsPanel(
     mlsState: AppGroupMlsStateFfi?,
     mlsLoading: Boolean,
+    encryptionStatus: ChatEncryptionStatus? = null,
 ) {
     DeveloperInfoPanel(title = stringResource(R.string.mls)) {
+        DiagnosticRow(
+            label = stringResource(R.string.chat_encryption_label),
+            value =
+                when {
+                    mlsLoading -> stringResource(R.string.chat_encryption_loading)
+                    encryptionStatus == null -> stringResource(R.string.chat_encryption_status_unavailable)
+                    else -> stringResource(encryptionStatus.titleRes)
+                },
+            modifier = Modifier.testTag(MLS_CHAT_ENCRYPTION_TAG),
+        )
+        encryptionStatus?.subtitleRes?.let { subtitle ->
+            if (!mlsLoading) {
+                Text(
+                    stringResource(subtitle),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         when {
             mlsLoading ->
                 Text(
@@ -204,6 +256,11 @@ internal fun GroupMlsDiagnosticsPanel(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             else -> {
+                Text(
+                    stringResource(R.string.mls_technical_details),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 DiagnosticRow(
                     stringResource(R.string.group_id),
                     IdentityFormatter.short(mlsState.groupIdHex),
@@ -211,6 +268,10 @@ internal fun GroupMlsDiagnosticsPanel(
                 )
                 DiagnosticRow(stringResource(R.string.epoch), mlsState.epoch.toString())
                 DiagnosticRow(stringResource(R.string.mls_members), mlsState.memberCount.toString())
+                Text(
+                    stringResource(R.string.mls_required_components_explanation),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 MlsRequiredComponentsSection(mlsState.requiredAppComponents)
             }
         }

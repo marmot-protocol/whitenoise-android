@@ -25,6 +25,11 @@
     <string name="chat_encryption_upgrading_subtitle">正在等待升級後的聊天到達。</string>
     <string name="chat_encryption_unavailable_title">抗量子安全升級無法使用</string>
     <string name="chat_encryption_not_received_subtitle">未收到升級後的聊天。</string>
+    <string name="chat_encryption_label">聊天加密</string>
+    <string name="chat_encryption_loading">載入中…</string>
+    <string name="chat_encryption_status_unavailable">狀態不可用</string>
+    <string name="mls_technical_details">技術詳細資料</string>
+    <string name="mls_required_components_explanation">所需功能描述此聊天期望用戶端支援的內容。</string>
     <string name="mls_component_unknown">未知</string>
     <string name="explanation_settings_quantum_safe_badge">顯示此裝置是否已發佈抗量子安全金鑰套件。</string>
     <string name="explanation_relays_key_package_quantum_safe_key">此金鑰套件攜帶的帳號抗量子安全金鑰指紋。</string>

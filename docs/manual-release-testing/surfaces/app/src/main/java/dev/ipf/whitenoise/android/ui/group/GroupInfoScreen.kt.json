@@ -43,7 +43,8 @@
         "test_ids": [
           "GRP-001",
           "GRP-053",
-          "GRP-057"
+          "GRP-057",
+          "PRO-020"
         ]
       },
       {
@@ -161,6 +162,46 @@
         "anchor": "R.string.mls_members",
         "test_ids": [
           "GRP-001"
+        ]
+      },
+      {
+        "surface": "R.string.chat_encryption_label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInfoScreen.kt",
+        "anchor": "R.string.chat_encryption_label",
+        "test_ids": [
+          "PRO-020"
+        ]
+      },
+      {
+        "surface": "R.string.mls_technical_details",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInfoScreen.kt",
+        "anchor": "R.string.mls_technical_details",
+        "test_ids": [
+          "PRO-020"
+        ]
+      },
+      {
+        "surface": "R.string.mls_required_components_explanation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInfoScreen.kt",
+        "anchor": "R.string.mls_required_components_explanation",
+        "test_ids": [
+          "PRO-020"
+        ]
+      },
+      {
+        "surface": "R.string.chat_encryption_loading",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInfoScreen.kt",
+        "anchor": "R.string.chat_encryption_loading",
+        "test_ids": [
+          "PRO-020"
+        ]
+      },
+      {
+        "surface": "R.string.chat_encryption_status_unavailable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInfoScreen.kt",
+        "anchor": "R.string.chat_encryption_status_unavailable",
+        "test_ids": [
+          "PRO-020"
         ]
       }
     ],

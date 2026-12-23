@@ -30,6 +30,7 @@ import dev.ipf.whitenoise.android.ui.group.CHAT_ENCRYPTION_STATUS_TAG
 import dev.ipf.whitenoise.android.ui.group.ChatEncryptionStatus
 import dev.ipf.whitenoise.android.ui.group.ChatEncryptionStatusSection
 import dev.ipf.whitenoise.android.ui.group.GroupMlsDiagnosticsPanel
+import dev.ipf.whitenoise.android.ui.group.MLS_CHAT_ENCRYPTION_TAG
 import dev.ipf.whitenoise.android.ui.group.MLS_REQUIRED_COMPONENTS_TAG
 import dev.ipf.whitenoise.android.ui.settings.DeviceSecurityReadOutcome
 import dev.ipf.whitenoise.android.ui.settings.KeyPackagesContent
@@ -245,9 +246,20 @@ class QuantumSafeUiCoverageTest {
             )
         composeRule.setUiOtherContent {
             Surface {
-                GroupMlsDiagnosticsPanel(mlsState = mlsState, mlsLoading = false)
+                GroupMlsDiagnosticsPanel(
+                    mlsState = mlsState,
+                    mlsLoading = false,
+                    encryptionStatus = ChatEncryptionStatus.QUANTUM_SAFE,
+                )
             }
         }
+        // Chat encryption leads the panel (#5957) with the same localized title Chat Info shows,
+        // and the technical identifiers stay available below it.
+        composeRule.onNodeWithTag(MLS_CHAT_ENCRYPTION_TAG).assertIsDisplayed()
+        composeRule.onNodeWithText(app.getString(R.string.chat_encryption_label)).assertIsDisplayed()
+        composeRule.onNodeWithText(app.getString(R.string.chat_encryption_quantum_safe_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(app.getString(R.string.mls_technical_details)).assertIsDisplayed()
+        composeRule.onNodeWithText(app.getString(R.string.mls_required_components_explanation)).assertIsDisplayed()
         composeRule.onNodeWithTag(MLS_REQUIRED_COMPONENTS_TAG).assertIsDisplayed()
         composeRule.onNodeWithText("Group ReInit").assertIsDisplayed()
         composeRule.onNodeWithText("0x8010").assertIsDisplayed()
@@ -256,6 +268,27 @@ class QuantumSafeUiCoverageTest {
         composeRule.onNodeWithText(app.getString(R.string.mls_component_unknown)).assertIsDisplayed()
         composeRule.onNodeWithText("0x9999").assertIsDisplayed()
         composeRule.onNodeWithText("32784").assertDoesNotExist()
+    }
+
+    /** Loading and unproven states keep the same lead row instead of guessing standard encryption. */
+    @Test fun mlsDiagnosticsPanelShowsLoadingThenUnavailableWithoutGuessingStandardEncryption() {
+        var loading by mutableStateOf(true)
+        composeRule.setUiOtherContent {
+            Surface {
+                GroupMlsDiagnosticsPanel(mlsState = null, mlsLoading = loading, encryptionStatus = null)
+            }
+        }
+        composeRule.onNodeWithTag(MLS_CHAT_ENCRYPTION_TAG).assertIsDisplayed()
+        composeRule.onNodeWithText(app.getString(R.string.chat_encryption_label)).assertIsDisplayed()
+        composeRule.onNodeWithText(app.getString(R.string.chat_encryption_loading)).assertIsDisplayed()
+        // While loading, the panel's own branch shows only its loading line (not the unavailable line).
+        composeRule.onNodeWithText(app.getString(R.string.loading_mls_state)).assertIsDisplayed()
+
+        loading = false
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(MLS_CHAT_ENCRYPTION_TAG).assertIsDisplayed()
+        composeRule.onNodeWithText(app.getString(R.string.chat_encryption_status_unavailable)).assertIsDisplayed()
+        composeRule.onNodeWithText(app.getString(R.string.mls_state_unavailable)).assertIsDisplayed()
     }
 
     @Test fun userFacingEnglishCopyUsesQuantumSafeNotPostQuantum() {

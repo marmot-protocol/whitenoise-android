@@ -25,6 +25,11 @@
     <string name="chat_encryption_upgrading_subtitle">Wartet auf den aktualisierten Chat.</string>
     <string name="chat_encryption_unavailable_title">Quantensicheres Upgrade nicht verfügbar</string>
     <string name="chat_encryption_not_received_subtitle">Der aktualisierte Chat ist nicht angekommen.</string>
+    <string name="chat_encryption_label">Chat-Verschlüsselung</string>
+    <string name="chat_encryption_loading">Wird geladen…</string>
+    <string name="chat_encryption_status_unavailable">Status nicht verfügbar</string>
+    <string name="mls_technical_details">Technische Details</string>
+    <string name="mls_required_components_explanation">Erforderliche Funktionen beschreiben, was dieser Chat von Clients erwartet zu unterstützen.</string>
     <string name="mls_component_unknown">Unbekannt</string>
     <string name="explanation_settings_quantum_safe_badge">Zeigt an, ob dieses Gerät ein veröffentlichtes quantensicheres Schlüsselpaket besitzt.</string>
     <string name="explanation_relays_key_package_quantum_safe_key">Fingerabdruck des quantensicheren Kontoschlüssels in diesem Schlüsselpaket.</string>

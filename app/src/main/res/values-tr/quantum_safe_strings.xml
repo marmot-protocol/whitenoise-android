@@ -25,6 +25,11 @@
     <string name="chat_encryption_upgrading_subtitle">Yükseltilmiş sohbetin gelmesi bekleniyor.</string>
     <string name="chat_encryption_unavailable_title">Kuantum güvenli yükseltme kullanılamıyor</string>
     <string name="chat_encryption_not_received_subtitle">Yükseltilmiş sohbet gelmedi.</string>
+    <string name="chat_encryption_label">Sohbet şifreleme</string>
+    <string name="chat_encryption_loading">Yükleniyor…</string>
+    <string name="chat_encryption_status_unavailable">Durum kullanılamıyor</string>
+    <string name="mls_technical_details">Teknik ayrıntılar</string>
+    <string name="mls_required_components_explanation">Gerekli özellikler, bu sohbetin istemcilerden desteklemesini beklediklerini açıklar.</string>
     <string name="mls_component_unknown">Bilinmiyor</string>
     <string name="explanation_settings_quantum_safe_badge">Bu cihazda yayınlanmış bir kuantum güvenli anahtar paketi olup olmadığını gösterir.</string>
     <string name="explanation_relays_key_package_quantum_safe_key">Bu anahtar paketindeki hesabın kuantum güvenli anahtar parmak izi.</string>

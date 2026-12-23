@@ -25,6 +25,11 @@
     <string name="chat_encryption_upgrading_subtitle">Odotetaan päivitetyn keskustelun saapumista.</string>
     <string name="chat_encryption_unavailable_title">Kvanttiturvallinen päivitys ei ole käytettävissä</string>
     <string name="chat_encryption_not_received_subtitle">Päivitetty keskustelu ei saapunut.</string>
+    <string name="chat_encryption_label">Keskustelun salaus</string>
+    <string name="chat_encryption_loading">Ladataan…</string>
+    <string name="chat_encryption_status_unavailable">Tila ei ole käytettävissä</string>
+    <string name="mls_technical_details">Tekniset tiedot</string>
+    <string name="mls_required_components_explanation">Vaaditut ominaisuudet kuvaavat, mitä tämän keskustelun odotetaan asiakkaiden tukevan.</string>
     <string name="mls_component_unknown">Tuntematon</string>
     <string name="explanation_settings_quantum_safe_badge">Näyttää, onko tällä laitteella julkaistu kvanttiturvallinen avainpaketti.</string>
     <string name="explanation_relays_key_package_quantum_safe_key">Tämän avainpaketin sisältämän tilin kvanttiturvallisen avaimen sormenjälki.</string>

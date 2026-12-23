@@ -83,6 +83,21 @@ class ChatEncryptionStatusTest {
         )
     }
 
+    /**
+     * The Developer-tools panel must never invent a classical claim: a classical chat that only
+     * *requires* Identity Proof v3 (0x8011) without the ReInit origin stays unproven, which the
+     * panel renders as Status unavailable until #5558 exposes the active-suite classification.
+     */
+    @Test fun classicalChatRequiringIdentityProofV3StaysUnproven() {
+        assertNull(
+            resolveChatEncryptionStatus(
+                group(),
+                isSelfMember = true,
+                mlsState = mlsState(listOf(0x8001u, 0x8011u)),
+            ),
+        )
+    }
+
     @Test fun nonActiveOrNonMemberOrLeavingGroupsHideQuantumSafeCard() {
         val reinitMls = mlsState(listOf(0x8010u))
         assertNull(resolveChatEncryptionStatus(group(), isSelfMember = false, mlsState = reinitMls))

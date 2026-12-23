@@ -25,6 +25,11 @@
     <string name="chat_encryption_upgrading_subtitle">Waiting for the upgraded chat to arrive.</string>
     <string name="chat_encryption_unavailable_title">Quantum-safe upgrade unavailable</string>
     <string name="chat_encryption_not_received_subtitle">The upgraded chat didn’t arrive.</string>
+    <string name="chat_encryption_label">Chat encryption</string>
+    <string name="chat_encryption_loading">Loading…</string>
+    <string name="chat_encryption_status_unavailable">Status unavailable</string>
+    <string name="mls_technical_details">Technical details</string>
+    <string name="mls_required_components_explanation">Required features describe what this chat expects clients to support.</string>
     <string name="mls_component_unknown">Unknown</string>
     <string name="explanation_settings_quantum_safe_badge">Shows whether this device has a published quantum-safe key package.</string>
     <string name="explanation_relays_key_package_quantum_safe_key">Fingerprint of the account quantum-safe key carried by this key package.</string>

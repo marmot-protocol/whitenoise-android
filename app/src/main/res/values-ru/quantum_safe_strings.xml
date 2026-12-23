@@ -25,6 +25,11 @@
     <string name="chat_encryption_upgrading_subtitle">Ожидание обновлённого чата.</string>
     <string name="chat_encryption_unavailable_title">Квантово-безопасное обновление недоступно</string>
     <string name="chat_encryption_not_received_subtitle">Обновлённый чат не получен.</string>
+    <string name="chat_encryption_label">Шифрование чата</string>
+    <string name="chat_encryption_loading">Загрузка…</string>
+    <string name="chat_encryption_status_unavailable">Статус недоступен</string>
+    <string name="mls_technical_details">Технические детали</string>
+    <string name="mls_required_components_explanation">Требуемые функции описывают, что этот чат ожидает от клиентов.</string>
     <string name="mls_component_unknown">Неизвестно</string>
     <string name="explanation_settings_quantum_safe_badge">Показывает, опубликован ли на этом устройстве квантово-безопасный пакет ключей.</string>
     <string name="explanation_relays_key_package_quantum_safe_key">Отпечаток квантово-безопасного ключа аккаунта в этом пакете ключей.</string>
