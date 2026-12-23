@@ -113,6 +113,16 @@ class ConversationVoiceAutoplayRetractionTest {
         assertEquals(0, preparedPlayers.get())
     }
 
+    /** Deleting the note for everyone during the load stops it, even before its row leaves the timeline. */
+    @Test
+    fun aVoiceNoteDeletedWhileLoadingDoesNotPlay() {
+        controller.retainTimelineItemForTest(voiceRow())
+        completeWhileLoading {
+            controller.batchDeletePresentation.pendingIds.value = setOf(request(0).messageIdHex)
+        }
+        assertEquals(0, preparedPlayers.get())
+    }
+
     /** Finishes the previous note, runs [change] during the next note's load and waits for the chain to end. */
     private fun completeWhileLoading(change: () -> Unit) {
         val changed = AtomicBoolean()
