@@ -340,7 +340,6 @@
     <string name="edit_group_info_title">Gruppe bearbeiten</string>
     <string name="group_description">Beschreibung (optional)</string>
     <string name="save_group">Gruppe speichern</string>
-    <string name="saving_group">Gruppe wird gespeichert...</string>
     <string name="info">Infos</string>
     <string name="group_identifiers">Gruppenkennungen</string>
     <string name="mls_group_id">MLS-Gruppen-ID</string>

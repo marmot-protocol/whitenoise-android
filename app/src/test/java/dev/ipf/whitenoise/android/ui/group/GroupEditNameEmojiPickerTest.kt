@@ -104,11 +104,11 @@ class GroupEditNameEmojiPickerTest {
         composeRule.onNodeWithTag(EMOJI_PICKER_SEARCH_TEST_TAG).assertDoesNotExist()
     }
 
-    @Test fun savingAndMutationGatesDisableTheEmojiInput() {
-        assertTrue(groupNameEmojiEditable(canEdit = true, saving = false, mutationInFlight = false))
-        assertFalse(groupNameEmojiEditable(canEdit = false, saving = false, mutationInFlight = false))
-        assertFalse(groupNameEmojiEditable(canEdit = true, saving = true, mutationInFlight = false))
-        assertFalse(groupNameEmojiEditable(canEdit = true, saving = false, mutationInFlight = true))
+    /** Only an admin can add emoji to the name, and not while another group change runs. */
+    @Test fun adminAndMutationGatesControlTheEmojiInput() {
+        assertTrue(groupNameEmojiEditable(canEdit = true, mutationInFlight = false))
+        assertFalse(groupNameEmojiEditable(canEdit = false, mutationInFlight = false))
+        assertFalse(groupNameEmojiEditable(canEdit = true, mutationInFlight = true))
     }
 
     @Test fun actualGroupInfoImageEntryOpensEmojiBuilderAndDismissPreservesName() {

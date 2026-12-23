@@ -194,6 +194,14 @@
         "test_ids": [
           "GRP-001"
         ]
+      },
+      {
+        "surface": "The timer row says that a new timer is being saved",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+        "anchor": "R.string.photo_editor_saving_action",
+        "test_ids": [
+          "GRP-069"
+        ]
       }
     ]
   },

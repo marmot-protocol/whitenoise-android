@@ -407,7 +407,6 @@
     <string name="edit_group_info_title">Muokkaa ryhmää</string>
     <string name="group_description">Kuvaus (valinnainen)</string>
     <string name="save_group">Tallenna ryhmä</string>
-    <string name="saving_group">Tallennetaan ryhmää...</string>
     <string name="info">Tiedot</string>
     <string name="group_identifiers">Ryhmän tunnisteet</string>
     <string name="mls_group_id">MLS-ryhmätunnus</string>

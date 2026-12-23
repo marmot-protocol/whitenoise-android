@@ -8,8 +8,9 @@ import dev.ipf.whitenoise.android.core.GroupProjector
 /**
  * Set the per-group disappearing-message retention. `0` disables it; any
  * positive value is the NIP-40 expiration the engine applies to outgoing
- * kind:445 events. Optimistically updates the local group so the row
- * reflects the new value without waiting for the group-state subscription.
+ * kind:445 events. The timer's row shows the new value at once. The group
+ * itself keeps the confirmed one until the change succeeds, so nothing
+ * expires because of a timer that may still fail.
  */
 suspend fun ConversationController.updateMessageRetention(disappearingMessageSecs: ULong): Boolean =
     withMutationLockResult(false) {
@@ -19,15 +20,8 @@ suspend fun ConversationController.updateMessageRetention(disappearingMessageSec
         // before this completes, sending the retention change to the wrong store.
         val account = conversationAccountRef ?: return@withMutationLockResult false
         runCatchingCancellable {
-            appState.withGroupCommitLock(account, group.groupIdHex) {
-                appState.runGroupChange(
-                    account,
-                    group.groupIdHex,
-                    actionLabel = R.string.disappearing_messages,
-                    retentionSeconds = disappearingMessageSecs,
-                ) {
-                    appState.marmotIo { updateMessageRetention(account, group.groupIdHex, disappearingMessageSecs) }
-                }
+            whileShowing(PendingGroupEdit(retentionSeconds = disappearingMessageSecs)) {
+                commitMessageRetention(account, disappearingMessageSecs)
             }
             appState.retentionWakes.invalidate()
             val previousRetention = group.disappearingMessageSecs
@@ -50,6 +44,21 @@ suspend fun ConversationController.updateMessageRetention(disappearingMessageSec
             recordMutationFailure(R.string.toast_couldnt_update_disappearing, "GROUP_RETENTION_UPDATE", it)
         }.getOrDefault(false)
     }
+
+/** Commits the timer with the existing group-change admission flow, which can ask the user first. */
+private suspend fun ConversationController.commitMessageRetention(
+    account: String,
+    seconds: ULong,
+) = appState.withGroupCommitLock(account, group.groupIdHex) {
+    appState.runGroupChange(
+        account,
+        group.groupIdHex,
+        actionLabel = R.string.disappearing_messages,
+        retentionSeconds = seconds,
+    ) {
+        appState.marmotIo { updateMessageRetention(account, group.groupIdHex, seconds) }
+    }
+}
 
 /** Cancel the durable leave for the bound account, then read membership from MDK. */
 internal suspend fun ConversationController.cancelBlockedLeave(): Boolean =

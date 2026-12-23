@@ -70,9 +70,16 @@ internal class GroupEditDraft(
     val description = TextFieldState(openedDescription)
 }
 
-/** Opens Edit Group, or returns the edit already open, so a remounted editor keeps its text. */
+/**
+ * Opens Edit Group, or returns the edit already open, so a remounted editor keeps its text. After a save that failed
+ * it opens with the text of that save.
+ */
 internal fun ConversationController.openGroupEdit(): GroupEditDraft {
-    val draft = unsavedEdits.group ?: GroupEditDraft(group)
+    val unsaved = appState.attachedChatList.pendingGroupEdits
+    val draft =
+        unsavedEdits.group
+            ?: unsaved.takeUnsaved(conversationAccountIdHex, group.groupIdHex)
+            ?: GroupEditDraft(group)
     unsavedEdits.group = draft
     return draft
 }

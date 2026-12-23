@@ -418,7 +418,6 @@
     <string name="edit_group_info_title">Edit group</string>
     <string name="group_description">Description (optional)</string>
     <string name="save_group">Save group</string>
-    <string name="saving_group">Saving group...</string>
     <string name="info">Info</string>
     <string name="group_identifiers">Group identifiers</string>
     <string name="mls_group_id">MLS group ID</string>

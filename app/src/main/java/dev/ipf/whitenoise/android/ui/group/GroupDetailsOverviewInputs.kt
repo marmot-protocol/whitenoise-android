@@ -18,6 +18,7 @@ import dev.ipf.whitenoise.android.notifications.ConversationVibrationPattern
 import dev.ipf.whitenoise.android.state.ChatNotifyMode
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.pendingTitle
 import dev.ipf.whitenoise.android.ui.common.ClipboardCopier
 import dev.ipf.whitenoise.android.ui.common.GroupAvatarPresentation
 import dev.ipf.whitenoise.android.ui.medialibrary.SharedContentCategory
@@ -157,7 +158,7 @@ internal fun rememberLiveConversationTitle(
         peerAccountIdHex != null -> appState.profileAccountRevisionForCompose(peerAccountIdHex)
         controller.isDm || controller.group.name.isBlank() -> appState.profileRevisionForCompose
     }
-    return controller.title(groupTitleCopy)
+    return controller.pendingTitle(groupTitleCopy) ?: controller.title(groupTitleCopy)
 }
 
 /**

@@ -366,7 +366,6 @@
     <string name="edit_group_info_title">Изменить группу</string>
     <string name="group_description">Описание (необязательно)</string>
     <string name="save_group">Сохранить группу</string>
-    <string name="saving_group">Сохранение группы...</string>
     <string name="info">Информация</string>
     <string name="group_identifiers">Идентификаторы группы</string>
     <string name="mls_group_id">ID группы MLS</string>

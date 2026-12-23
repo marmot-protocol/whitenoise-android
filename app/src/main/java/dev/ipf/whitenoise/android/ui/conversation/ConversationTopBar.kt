@@ -60,13 +60,10 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.OfficialAccounts
-import dev.ipf.whitenoise.android.core.conversationHeaderTitle
-import dev.ipf.whitenoise.android.core.selectedChatPresentationTitle
 import dev.ipf.whitenoise.android.state.ChatListAvatarSeed
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.adoptableSelectedAvatarAsset
-import dev.ipf.whitenoise.android.state.chatMemberNameCached
 import dev.ipf.whitenoise.android.state.currentGroupAvatarItem
 import dev.ipf.whitenoise.android.state.headerRemoteAvatarFetchBlocked
 import dev.ipf.whitenoise.android.state.isPeerSourced
@@ -113,24 +110,6 @@ internal fun ConversationHeaderFrame(
     }
 }
 
-/**
- * The app's own title projection for the header. A cold or cross-account notification open can render
- * before the window title, where the projection would say "Unknown" for a direct message. The title stays
- * blank until the first roster load settles, and while the known peer has neither a cached name nor a
- * cached npub; a settled roster without a peer still reads "Unknown" (#5791).
- */
-private fun headerProjectedTitle(
-    appState: WhiteNoiseAppState,
-    controller: ConversationController,
-    copy: GroupTitleCopy,
-): String {
-    val loading = controller.memberRosterLoadTracker.awaitingFirstOutcome
-    val title = controller.title(if (loading) copy.copy(unknownTitle = "") else copy)
-    val peer = controller.dmNicknamePeerAccount ?: return title
-    val unresolved = appState.profiles.chatMemberNameCached(peer) == null && appState.npubForDisplay(peer).isEmpty()
-    return if (unresolved) "" else title
-}
-
 /** Renders frozen route-owned conversation identity and the active top-bar mode. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -166,16 +145,7 @@ internal fun ConversationTopBar(
     // receives how many buttons fit beside the chat name at this width and font size.
     actions: @Composable RowScope.(capacity: Int) -> Unit = {},
 ) {
-    // MDK 0.10.0 prepares the conversation title inside the live window; fall back to the app's own
-    // projection until the first replacement arrives or when the seam has no window. A DM peer's
-    // private nickname is Android-owned and outranks both, per [conversationHeaderTitle] (#2766).
-    val liveTitle =
-        conversationHeaderTitle(
-            dmPeerAccountIdHex = controller.dmNicknamePeerAccount,
-            contactNickname = appState::contactNickname,
-            preparedTitle = selectedChatPresentationTitle(controller.window.header?.selected, groupTitleCopy),
-            projectedTitle = { headerProjectedTitle(appState, controller, groupTitleCopy) },
-        )
+    val liveTitle = conversationLiveHeaderTitle(appState, controller, groupTitleCopy)
     val liveGroup = controller.group
     val liveAvatarAccount = controller.avatarAccount
     val liveMembersLoaded = controller.membersLoaded

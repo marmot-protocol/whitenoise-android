@@ -342,7 +342,6 @@
     <string name="edit_group_info_title">Modifier le groupe</string>
     <string name="group_description">Description (facultatif)</string>
     <string name="save_group">Enregistrer le groupe</string>
-    <string name="saving_group">Enregistrement du groupe...</string>
     <string name="info">Informations</string>
     <string name="group_identifiers">Identifiants du groupe</string>
     <string name="mls_group_id">ID du groupe MLS</string>

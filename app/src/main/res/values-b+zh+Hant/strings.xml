@@ -327,7 +327,6 @@
     <string name="edit_group_info_title">編輯群組</string>
     <string name="group_description">描述（選填）</string>
     <string name="save_group">保存群組</string>
-    <string name="saving_group">正在儲存群組...</string>
     <string name="info">資訊</string>
     <string name="group_identifiers">群組識別碼</string>
     <string name="mls_group_id">MLS 群組 ID</string>

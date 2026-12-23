@@ -340,7 +340,6 @@
     <string name="edit_group_info_title">Grubu düzenle</string>
     <string name="group_description">Açıklama (isteğe bağlı)</string>
     <string name="save_group">Grubu kaydet</string>
-    <string name="saving_group">Grup kaydediliyor...</string>
     <string name="info">Bilgi</string>
     <string name="group_identifiers">Grup tanımlayıcıları</string>
     <string name="mls_group_id">MLS grup kimliği</string>

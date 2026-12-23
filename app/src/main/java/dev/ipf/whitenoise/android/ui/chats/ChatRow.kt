@@ -53,7 +53,7 @@ import dev.ipf.marmotkit.SelectedChatPreviewFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationActivity
 import dev.ipf.whitenoise.android.core.GroupSystemPreviewNames
-import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
+import dev.ipf.whitenoise.android.core.chatRowTitle
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WarmResumeInputTrace
 import dev.ipf.whitenoise.android.state.WarmResumeRenderedSurface
@@ -198,7 +198,7 @@ internal fun ChatRow(
     // Routed through the shared `chatListItemDisplayTitle` so the same
     // projection drives the search filter.
     val title by remember(item, groupTitleCopy, titleOverride) {
-        derivedStateOf { titleOverride ?: chatListItemDisplayTitle(item, appState, groupTitleCopy) }
+        derivedStateOf { titleOverride ?: chatRowTitle(item, appState, groupTitleCopy) }
     }
     // Membership-aware unread state (#625): a group the local user has been
     // removed from keeps a frozen unread badge in the projection. Suppress it
