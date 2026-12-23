@@ -410,11 +410,11 @@ class AppSelfUpdateDownloaderTest {
     @Test
     fun streamFailureKeepsPartialAndDeletesDestination() =
         runBlocking {
-            val body = ByteArray(10) { it.toByte() }
+            val body = ByteArray(INTERRUPTED_BODY_BYTES) { it.toByte() }
             val hash = sha256(body).toHex()
             server.enqueue(
                 MockResponse()
-                    .setBody(body.copyOf(6).toRequestBody())
+                    .setBody(body.copyOf(INTERRUPTED_KEPT_BYTES).toRequestBody())
                     .setHeader("Content-Length", body.size)
                     .setSocketPolicy(SocketPolicy.DISCONNECT_AT_END),
             )
@@ -430,7 +430,7 @@ class AppSelfUpdateDownloaderTest {
 
             assertTrue(result.isFailure)
             assertFalse(destination.exists())
-            assertEquals(6L, File(tempDir, "${destination.name}.part").length())
+            assertEquals(INTERRUPTED_KEPT_BYTES.toLong(), File(tempDir, "${destination.name}.part").length())
         }
 
     private fun rewriteHttpsToLocalHttpInterceptor(): Interceptor =
@@ -480,5 +480,7 @@ class AppSelfUpdateDownloaderTest {
         private const val HTTP_FOUND = 302
         private const val HTTP_TEMPORARY_REDIRECT = 307
         private const val REDIRECT_SUCCESS_REQUESTS = 3
+        private const val INTERRUPTED_BODY_BYTES = 10
+        private const val INTERRUPTED_KEPT_BYTES = 6
     }
 }

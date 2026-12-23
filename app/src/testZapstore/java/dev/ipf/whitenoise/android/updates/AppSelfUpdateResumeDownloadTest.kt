@@ -21,6 +21,7 @@ import java.nio.file.Files
 import java.util.concurrent.TimeUnit
 
 /** Continuing an interrupted update download through the real downloader, HTTP stack and file boundary. */
+@Suppress("TooManyFunctions") // Each resume contract is its own case beside the shared server fixture.
 class AppSelfUpdateResumeDownloadTest {
     private lateinit var server: MockWebServer
     private lateinit var tempDir: File
@@ -115,7 +116,7 @@ class AppSelfUpdateResumeDownloadTest {
 
             assertTrue(result.isSuccess)
             assertTrue(destination.readBytes().contentEquals(body))
-            assertEquals(3, server.requestCount)
+            assertEquals(INTERRUPTED_THEN_RANGE_THEN_FULL_REQUESTS, server.requestCount)
         }
 
     /** A full 200 answer to a range request replaces the kept bytes instead of being appended to them. */
@@ -189,7 +190,7 @@ class AppSelfUpdateResumeDownloadTest {
 
             assertTrue(result.isSuccess)
             val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
-            assertTrue("elapsed $elapsedMs ms", elapsedMs > TEST_WINDOW_MS * 3)
+            assertTrue("elapsed $elapsedMs ms", elapsedMs > TEST_WINDOW_MS * MINIMUM_WINDOWS_CROSSED)
         }
 
     /** A server that trickles fewer bytes than the minimum per window is cut off and keeps what arrived. */
@@ -237,7 +238,10 @@ class AppSelfUpdateResumeDownloadTest {
         target: ZapstoreApkAsset = asset,
         downloader: AppSelfUpdateDownloader = AppSelfUpdateDownloader(httpClient),
         onProgress: (Long) -> Unit = {},
-    ): Result<Unit> = downloader.downloadVerifiedApk(target, destination, onProgress = { bytes, _ -> onProgress(bytes) })
+    ): Result<Unit> {
+        val reportBytes: suspend (Long, Long?) -> Unit = { bytes, _ -> onProgress(bytes) }
+        return downloader.downloadVerifiedApk(target, destination, onProgress = reportBytes)
+    }
 
     /** A downloader with a short progress window, so the minimum-progress rule runs in test time. */
     private fun windowedDownloader() =
@@ -276,5 +280,7 @@ class AppSelfUpdateResumeDownloadTest {
         private const val STEADY_CHUNK_BYTES = 100L
         private const val STEADY_CHUNK_DELAY_MS = 60L
         private const val TRICKLE_DELAY_MS = 400L
+        private const val INTERRUPTED_THEN_RANGE_THEN_FULL_REQUESTS = 3
+        private const val MINIMUM_WINDOWS_CROSSED = 3
     }
 }

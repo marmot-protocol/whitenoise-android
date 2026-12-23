@@ -56,6 +56,8 @@ class AppSelfUpdateDownloader(
         withContext(Dispatchers.IO) {
             val partial = AppSelfUpdatePartialDownload.partialFile(destination)
             AppSelfUpdateStorage.deleteFile(destination)
+            var published = false
+            var keepPart = false
             try {
                 requireApkLengthWithinLimit(asset.sizeBytes, "published asset")
                 val initialUrl =
@@ -68,26 +70,48 @@ class AppSelfUpdateDownloader(
                         destination = destination,
                         maximumBytes = asset.sizeBytes ?: MAX_APK_BYTES,
                     )
-                val kept = AppSelfUpdatePartialDownload.resumableBytes(partial, asset)
-                if (kept == 0L) AppSelfUpdatePartialDownload.beginFresh(partial, asset)
-                try {
-                    downloadWithValidatedRedirects(initialUrl, target, kept, onVerificationStarted, onProgress)
-                } catch (_: RangeNotHonouredException) {
-                    AppSelfUpdatePartialDownload.beginFresh(partial, asset)
-                    downloadWithValidatedRedirects(initialUrl, target, 0L, onVerificationStarted, onProgress)
-                }
+                continueOrDownloadWhole(initialUrl, target, onVerificationStarted, onProgress)
                 coroutineContext.ensureActive()
+                published = true
                 Result.success(Unit)
-            } catch (error: CancellationException) {
-                AppSelfUpdatePartialDownload.discard(partial)
-                AppSelfUpdateStorage.deleteFile(destination)
-                throw error
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
-                if (!keepsPartAfter(error, partial)) AppSelfUpdatePartialDownload.discard(partial)
-                AppSelfUpdateStorage.deleteFile(destination)
+                keepPart = keepsPartAfter(error, partial)
                 Result.failure(error)
+            } finally {
+                // Cancellation and every failure remove the destination, and only a transport failure keeps the part.
+                if (!published) {
+                    if (!keepPart) AppSelfUpdatePartialDownload.discard(partial)
+                    AppSelfUpdateStorage.deleteFile(destination)
+                }
             }
         }
+
+    /**
+     * Continues the kept part of [target]'s asset when one matches, or starts a fresh part. A wrong or refused
+     * range deletes the part and downloads the whole file once more in the same try.
+     */
+    private suspend fun continueOrDownloadWhole(
+        initialUrl: HttpUrl,
+        target: DownloadTarget,
+        onVerificationStarted: suspend () -> Unit,
+        onProgress: suspend (bytesRead: Long, totalBytes: Long?) -> Unit,
+    ) {
+        val kept = AppSelfUpdatePartialDownload.resumableBytes(target.partial, target.asset)
+        if (kept > 0L) {
+            try {
+                downloadWithValidatedRedirects(initialUrl, target, kept, onVerificationStarted, onProgress)
+                return
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: RangeNotHonouredException) {
+                // Fall through to a clean full download below.
+            }
+        }
+        AppSelfUpdatePartialDownload.beginFresh(target.partial, target.asset)
+        downloadWithValidatedRedirects(initialUrl, target, 0L, onVerificationStarted, onProgress)
+    }
 
     /** Only a transport failure keeps a bound, non-empty part, and every rejection deletes it. */
     private fun keepsPartAfter(

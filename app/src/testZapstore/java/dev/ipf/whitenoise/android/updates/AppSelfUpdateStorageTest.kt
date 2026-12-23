@@ -90,19 +90,25 @@ class AppSelfUpdateStorageTest {
 
         assertTrue(partial.exists())
         assertFalse(otherPartial.exists())
-        AppSelfUpdateStorage.sweepStaleApks(context, keepPartFor = apk to confirmed.copy(sha256Hex = "e".repeat(64)))
+        val changed = confirmed.copy(sha256Hex = "e".repeat(SHA256_HEX_LENGTH))
+        AppSelfUpdateStorage.sweepStaleApks(context, keepPartFor = apk to changed)
         assertFalse(partial.exists())
     }
 
     /** A signed asset with a size, so its part may be kept. */
     private fun sizedAsset(version: String) =
         ZapstoreApkAsset(
-            eventId = "a".repeat(64),
+            eventId = "a".repeat(SHA256_HEX_LENGTH),
             appId = "org.parres.darkmatter",
             version = version,
-            sha256Hex = "d".repeat(64),
+            sha256Hex = "d".repeat(SHA256_HEX_LENGTH),
             downloadUrl = "https://cdn.example.invalid/$version.apk",
-            sizeBytes = 100L,
+            sizeBytes = SIZED_ASSET_BYTES,
             platformIds = setOf("android-arm64-v8a"),
         )
+
+    private companion object {
+        private const val SHA256_HEX_LENGTH = 64
+        private const val SIZED_ASSET_BYTES = 100L
+    }
 }
