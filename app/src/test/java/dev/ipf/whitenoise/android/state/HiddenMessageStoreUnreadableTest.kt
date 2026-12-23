@@ -95,6 +95,46 @@ class HiddenMessageStoreUnreadableTest {
             }
         }
 
+    /** A mounted conversation keeps rereading after the first retry budget, so a longer outage still recovers. */
+    @Test
+    fun mountedConversationRecoversAfterTheFirstRetryBudget() =
+        runBlocking {
+            sealHideListOutsideReadCache(hidden.messageIdHex)
+            keystoreLocked.set(true)
+            withSeededController(listOf(visible, hidden)) { controller ->
+                controller.appState.attachConversationController(controller)
+                exhaustFirstRetryBudget()
+                assertTrue(controller.timelineIds().isEmpty())
+
+                keystoreLocked.set(false)
+                idleMainLooperUntil(Duration.ofMillis(HIDDEN_MESSAGE_STORE_RETRY_DELAYS_MILLIS.last())) {
+                    visible.messageIdHex in controller.timelineIds()
+                }
+
+                assertEquals(listOf(visible.messageIdHex), controller.timelineIds())
+            }
+        }
+
+    /** Once the retry has stopped, the next read that opens a pending key publishes its list to observers. */
+    @Test
+    fun successfulReadOfAPendingKeyPublishesTheRecoveredList() =
+        runBlocking {
+            sealHideListOutsideReadCache(hidden.messageIdHex)
+            keystoreLocked.set(true)
+            withSeededController(listOf(visible, hidden)) { controller ->
+                val appState = controller.appState
+                val key = checkNotNull(MessageHidePreferences.preferenceKey(ACCOUNT, groupId))
+                exhaustFirstRetryBudget()
+                assertNull(appState.hiddenMessageIdsByAccountGroup[key])
+
+                keystoreLocked.set(false)
+                assertEquals(setOf(hidden.messageIdHex), appState.hiddenMessageIdsInGroupOrNull(ACCOUNT, groupId))
+                idleMainLooperUntil(Duration.ZERO) { appState.hiddenMessageIdsByAccountGroup[key] != null }
+
+                assertEquals(setOf(hidden.messageIdHex), appState.hiddenMessageIdsByAccountGroup[key]?.value)
+            }
+        }
+
     /** With nothing stored, a locked Keystore is never consulted, so the chat opens at once. */
     @Test
     fun emptyStoreOpensTimelineWithoutKeystore() =
@@ -129,6 +169,20 @@ class HiddenMessageStoreUnreadableTest {
     /** The published timeline's message ids in display order. */
     private fun ConversationController.timelineIds(): List<String> = timeline.map { it.record.messageIdHex }
 
+    /**
+     * Steps through every delay of the first retry round and lets each reread land before the next, so the round has
+     * really run out. One long idle would race ahead of rereads still on the IO dispatcher.
+     */
+    private fun exhaustFirstRetryBudget() {
+        for (delayMillis in HIDDEN_MESSAGE_STORE_RETRY_DELAYS_MILLIS) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(delayMillis))
+            repeat(REREAD_SETTLE_POLLS) {
+                Thread.sleep(POLL_MILLIS)
+                shadowOf(Looper.getMainLooper()).idle()
+            }
+        }
+    }
+
     /** Advances the main looper by [advance], then lets the reread's background read land until [condition] holds. */
     private fun idleMainLooperUntil(
         advance: Duration,
@@ -148,5 +202,6 @@ class HiddenMessageStoreUnreadableTest {
         const val PAYLOAD_KEY = "payload"
         const val WAIT_MILLIS = 5_000L
         const val POLL_MILLIS = 5L
+        const val REREAD_SETTLE_POLLS = 20
     }
 }

@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.appMainKotlinFiles
 import dev.ipf.whitenoise.android.appModuleFile
+import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.functionBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -51,6 +53,23 @@ class HiddenMessageFailClosedCoverageTest {
         assertEquals(PINNED_READERS, readers)
     }
 
+    /**
+     * Global search drops a chat's matches while its hide list cannot be read, so its recheck effect must wake on a
+     * recovered hide list. Otherwise a mounted search stays empty until the query changes.
+     */
+    @Test
+    fun globalSearchRechecksWhenTheHideListRecovers() {
+        val effects = appModuleSource(SEARCH_SESSION).functionBody("GlobalSearchResultsRecheckEffects")
+        assertTrue(
+            "GlobalSearchResultsRecheckEffects must observe hide-list recoveries",
+            "val hideListRecoveries = rememberHiddenMessageStoreRecoveryRevision(appState)" in effects,
+        )
+        assertTrue(
+            "the recovery revision must key the recheck wakeup",
+            Regex("""LaunchedEffect\(controller, [^)]*hideListRecoveries\)""").containsMatchIn(effects),
+        )
+    }
+
     /** Production Kotlin sources keyed by their path below the app package, with comments removed. */
     private fun mainSources(): Map<String, String> {
         val root = appModuleFile("src/main/java")
@@ -71,6 +90,7 @@ class HiddenMessageFailClosedCoverageTest {
         const val PACKAGE_PATH = "dev/ipf/whitenoise/android/"
         const val STORE_FILE = "state/MessageHidePreferences.kt"
         const val ACCESSOR_FILE = "state/AppStateHiddenMessages.kt"
+        const val SEARCH_SESSION = "src/main/java/dev/ipf/whitenoise/android/ui/chats/GlobalSearchResultsSession.kt"
         val FAIL_OPEN_ACCESSOR = Regex("""fun\s+WhiteNoiseAppState\.hiddenMessageIdsInGroup\s*\(""")
         val FAIL_OPEN_STORE_READ = Regex("""\b(readHiddenIds|readHiddenMessageIds|readHiddenMessageIdsByKey)\s*\(""")
         val HIDE_LIST_READ = Regex("""\b(hiddenMessageIdsInGroupOrNull|requireHiddenMessageIdsInGroup)\s*\(""")

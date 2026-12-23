@@ -77,7 +77,7 @@ internal object GlobalSearchTestFixtures {
     /** A controller whose batches run as children of the test, with the given local hides, owner check and clock. */
     fun TestScope.controller(
         reader: GlobalSearchTimelineReader,
-        hidden: (String) -> Set<String> = { emptySet() },
+        hidden: (String) -> Set<String>? = { emptySet() },
         isCurrent: () -> Boolean = { true },
         nowMillis: () -> Long = { NOW_MILLIS },
     ) = GlobalSearchResultsController(

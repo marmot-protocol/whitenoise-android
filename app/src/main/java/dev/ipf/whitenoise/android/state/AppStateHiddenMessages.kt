@@ -35,20 +35,22 @@ internal val WhiteNoiseAppState.hiddenMessagesStore: MessageHideSecureStore
  * hidden-message store cannot currently be read (for example while the Keystore is unavailable at cold start).
  *
  * There is deliberately no variant that reads `null` as "nothing hidden" (#5909). Every caller must withhold what
- * it would show until the store opens, and a `null` answer starts the bounded reread that publishes the real list
- * once it does (see [scheduleHiddenMessageStoreRecovery]).
+ * it would show until the store opens. A `null` answer starts the reread that publishes the real list once it does,
+ * and any later read that opens the store publishes it at once (see [scheduleHiddenMessageStoreRecovery] and
+ * [noteHiddenMessageStoreReadable]).
  */
 internal fun WhiteNoiseAppState.hiddenMessageIdsInGroupOrNull(
     accountRef: String?,
     groupIdHex: String,
 ): Set<String>? {
     val key = MessageHidePreferences.preferenceKey(accountRef, groupIdHex) ?: return emptySet()
-    val ids = hiddenMessageIdsByAccountGroup[key]?.value ?: hiddenMessagesStore.readHiddenIdsOrNull(key)
-    if (ids == null) {
-        scheduleHiddenMessageStoreRecovery(key)
-    } else {
-        scheduleChatUpgradeDiscoveryRetryIfPending(accountRef)
+    val cached = hiddenMessageIdsByAccountGroup[key]?.value
+    val ids = cached ?: hiddenMessagesStore.readHiddenIdsOrNull(key)
+    when {
+        ids == null -> scheduleHiddenMessageStoreRecovery(key)
+        cached == null -> noteHiddenMessageStoreReadable(key)
     }
+    if (ids != null) scheduleChatUpgradeDiscoveryRetryIfPending(accountRef)
     return ids
 }
 

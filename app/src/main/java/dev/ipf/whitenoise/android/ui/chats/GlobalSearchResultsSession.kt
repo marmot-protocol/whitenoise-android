@@ -25,6 +25,7 @@ import dev.ipf.whitenoise.android.state.MarmotTraceSection
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.hiddenMessageIdsInGroupOrNull
 import dev.ipf.whitenoise.android.state.messageSearchNativeGate
+import dev.ipf.whitenoise.android.state.rememberHiddenMessageStoreRecoveryRevision
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -154,8 +155,8 @@ internal fun globalSearchResultsContent(
  * Rechecks loaded rows on the files and media library's triggers, narrowed to what can change them: a projection
  * update that edits, invalidates or restores a listed row or brings a new match, a block-list change, and the
  * earliest disappearing deadline among the loaded rows. Removed and deleted rows, and rows past their deadline,
- * leave at once without a reread. Wakeups coalesce and wait briefly, so a burst of updates costs one recheck
- * chain.
+ * leave at once without a reread. A recovered hide list rechecks too, because an unreadable one withheld matches.
+ * Wakeups coalesce and wait briefly, so a burst of updates costs one recheck chain.
  */
 @Composable
 private fun GlobalSearchResultsRecheckEffects(
@@ -194,6 +195,14 @@ private fun GlobalSearchResultsRecheckEffects(
     val emptyFirstPage = shouldProbeAfterFirstPage(controller.state) && !controller.stale
     LaunchedEffect(controller, controller.state.generation, emptyFirstPage) {
         if (emptyFirstPage) wakeups.send(Unit)
+    }
+    // A chat whose "Delete for me" list cannot be read lists no matches, so a recovery of that list rechecks the
+    // loaded results without a query change (#5909). Recoveries before this session composed are not a change.
+    val hideListRecoveries = rememberHiddenMessageStoreRecoveryRevision(appState)
+    val seenRecoveries = remember(controller) { intArrayOf(hideListRecoveries) }
+    LaunchedEffect(controller, hideListRecoveries) {
+        if (hideListRecoveries != seenRecoveries[0]) wakeups.send(Unit)
+        seenRecoveries[0] = hideListRecoveries
     }
     LaunchedEffect(controller, runtime) {
         if (runtime == null) return@LaunchedEffect
