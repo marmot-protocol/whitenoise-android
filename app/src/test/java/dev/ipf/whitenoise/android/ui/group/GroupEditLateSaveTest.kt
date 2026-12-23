@@ -10,6 +10,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
@@ -106,17 +107,35 @@ class GroupEditLateSaveTest {
     /** A save that fails after its account left this device brings no text back. */
     @Test fun aSaveThatFailsAfterSignOutKeepsNothing() {
         val controller = saveName()
-        composeRule.runOnIdle { removeAccounts() }
+        composeRule.runOnIdle { replaceAccounts(emptyList()) }
         saved.completeExceptionally(IllegalStateException("refused"))
         awaitSaveEnd(controller)
         assertNull(appState.attachedChatList.pendingGroupEdits.takeUnsaved(ACCOUNT_ID, GROUP_ID))
     }
 
-    /** Empties the account list through the inventory that owns it, without native account teardown. */
-    private fun removeAccounts() {
+    /** Nor does one whose account signed out but is still listed on this device. */
+    @Test fun aSaveThatFailsForASignedOutAccountKeepsNothing() {
+        val controller = saveName()
+        composeRule.runOnIdle { replaceAccounts(appState.accounts.map { it.copy(signedOut = true) }) }
+        saved.completeExceptionally(IllegalStateException("refused"))
+        awaitSaveEnd(controller)
+        assertNull(appState.attachedChatList.pendingGroupEdits.takeUnsaved(ACCOUNT_ID, GROUP_ID))
+    }
+
+    /** Text an earlier save left behind is dropped once a later save succeeds, so it can't undo that one. */
+    @Test fun aLaterSaveDropsTheTextOfAnEarlierFailure() {
+        val controller = saveName()
+        appState.attachedChatList.pendingGroupEdits.keepUnsaved(ACCOUNT_ID, GROUP_ID, GroupEditDraft(controller.group))
+        saved.complete(Unit)
+        awaitSaveEnd(controller)
+        assertNull(appState.attachedChatList.pendingGroupEdits.takeUnsaved(ACCOUNT_ID, GROUP_ID))
+    }
+
+    /** Sets the account list through the inventory that owns it, without native account teardown. */
+    private fun replaceAccounts(accounts: List<AccountSummaryFfi>) {
         val field = WhiteNoiseAppState::class.java.getDeclaredField("accountInventory")
         field.isAccessible = true
-        (field.get(appState) as AccountInventory).accounts = emptyList()
+        (field.get(appState) as AccountInventory).accounts = accounts
     }
 
     /** Opens the editor, types a new name and taps Save, while MDK does not answer. */

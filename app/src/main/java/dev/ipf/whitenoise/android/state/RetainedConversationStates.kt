@@ -124,6 +124,12 @@ internal class RetainedConversationStates(
         groupIdHex: String,
     ): MutableMap<String, OptimisticSendPhase> = retained(accountRef, groupIdHex) { optimisticSendPhases }
 
+    /** Sends the user discarded while they were still in flight. Every controller of the chat must see them. */
+    fun discardedDuringRetry(
+        accountRef: String?,
+        groupIdHex: String,
+    ): MutableSet<String> = retained(accountRef, groupIdHex) { discardedDuringRetry }
+
     fun optimisticCancellationGeneration(
         accountRef: String?,
         groupIdHex: String,
@@ -340,6 +346,7 @@ internal class RetainedConversationStates(
         // can still distinguish cancellable pre-acceptance work from an intent
         // already owned by MDK.
         val optimisticSendPhases = unguarded { mutableMapOf<String, OptimisticSendPhase>() }
+        val discardedDuringRetry = unguarded { mutableSetOf<String>() }
         val optimisticCancellationGeneration = unguarded { MutableStateFlow(0L) }
 
         // Retained-upload bytes survive screen disposal so a user who navigates
@@ -382,7 +389,8 @@ internal class RetainedConversationStates(
 
         /**
          * The optimistic rows hold decrypted outgoing records and the override maps their ordering
-         * keys, so the account wipe empties every collection a controller may still hold.
+         * keys, so the account wipe empties every collection a controller may still hold. Only the random ids of
+         * sends deleted while they wait survive, because such a send reads its mark once its turn comes.
          */
         fun wipe() {
             retainedMediaUploads.existing?.clear()
@@ -399,7 +407,7 @@ internal class RetainedConversationStates(
             optimisticSendPositionPreserves.existing?.clear()
             retentionAtSend.existing?.clear()
             acceptedPendingTextOptimisticIds.existing?.clear()
-            optimisticSendPhases.existing?.clear()
+            optimisticSendPhases.existing?.keys?.retainAll(discardedDuringRetry.existing.orEmpty())
         }
     }
 

@@ -127,6 +127,7 @@ class GroupImageFailureDetailTest {
         }
     }
 
+    /** A generated picture is previewed, captured with the submission and handed to MDK as the group image. */
     @Test fun newGroupUsesGeneratedDraftForPreviewAndInitialEncryptedImage() {
         val source = source("ui/chats/newchat/NewGroupSetupScreen.kt").readText()
         assertTrue("new-group image chooser must expose emoji generation", "onPickEmoji =" in source)
@@ -136,7 +137,7 @@ class GroupImageFailureDetailTest {
         )
         assertTrue(
             "the same draft must be captured into the submission",
-            "captureNewGroupSubmission(draft, submittedMembers, imageDraft, submittedRetention)" in source,
+            "captureNewGroupSubmission(draft, submittedMembers, imageDraft, retentionSecs)" in source,
         )
         val submission = source("ui/chats/newchat/NewGroupSubmission.kt").readText()
         assertTrue(
