@@ -1439,8 +1439,7 @@ tasks.withType<Test>().configureEach {
         .files(
             rootProject.file("docs/invariant-gates.md"),
             rootProject.fileTree("docs/invariant-gates"),
-        )
-        .withPropertyName("invariantGateRegistry")
+        ).withPropertyName("invariantGateRegistry")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     // DependencySecurityPolicyCoverageTest reads the policy and both enforcers from disk for the same reason.
     inputs
