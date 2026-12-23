@@ -386,11 +386,10 @@
     <string name="no_share_target_available">Kullanılabilir paylaşım hedefi yok</string>
     <string name="outbound_share_failed">Paylaşım açılamadı</string>
     <string name="mls">MLS</string>
-    <string name="loading_mls_state">MLS durumu yükleniyor...</string>
     <string name="mls_state_unavailable">MLS durumu kullanılamıyor.</string>
     <string name="epoch">Dönem</string>
-    <string name="mls_members">MLS üyeleri</string>
-    <string name="required_components">Gerekli bileşenler</string>
+    <string name="mls_members">Üye hesapları</string>
+    <string name="required_components">Gerekli özellikler</string>
     <string name="push_delivery">Push teslimatı</string>
     <string name="loading_push_debug_info">Push teslimat bilgileri yükleniyor...</string>
     <string name="push_debug_info_unavailable">Push teslimat bilgileri kullanılamıyor.</string>

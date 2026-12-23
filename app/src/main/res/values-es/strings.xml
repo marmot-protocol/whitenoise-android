@@ -388,11 +388,10 @@
     <string name="no_share_target_available">No hay destino para compartir disponible</string>
     <string name="outbound_share_failed">No se pudo abrir la opción de compartir</string>
     <string name="mls">MLS</string>
-    <string name="loading_mls_state">Cargando estado MLS...</string>
     <string name="mls_state_unavailable">Estado MLS no disponible.</string>
     <string name="epoch">Época</string>
-    <string name="mls_members">Miembros de MLS</string>
-    <string name="required_components">Componentes necesarios</string>
+    <string name="mls_members">Cuentas de miembros</string>
+    <string name="required_components">Funciones necesarias</string>
     <string name="push_delivery">Entrega push</string>
     <string name="loading_push_debug_info">Cargando información de entrega push...</string>
     <string name="push_debug_info_unavailable">Información de entrega push no disponible.</string>

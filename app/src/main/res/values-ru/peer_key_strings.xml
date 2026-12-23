@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="peer_key_invite_blocked">Проверьте смену ключа перед вступлением.</string>
+    <string name="peer_key_checking">Проверка ключей…</string>
+    <string name="peer_key_check_failed">Не удалось проверить ключи</string>
     <string name="peer_key_retry">Проверить ключи ещё раз</string>
     <string name="peer_key_missing">У контакта отсутствует квантово-безопасный ключ</string>
     <string name="peer_key_changed">Квантово-безопасный ключ контакта изменился</string>

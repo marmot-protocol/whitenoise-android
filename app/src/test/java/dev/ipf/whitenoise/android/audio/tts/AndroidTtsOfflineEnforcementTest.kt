@@ -50,6 +50,7 @@ class AndroidTtsOfflineEnforcementTest {
         assertEquals(listOf("u0" to TextToSpeech.ERROR), errors)
     }
 
+    /** With only the saved key known, a current voice that does not match it is refused on the unverified route. */
     @Test
     fun unverifiedRouteRefusesOfflineVoiceWhenIdentityDoesNotMatchAppliedKey() {
         val applied = voice("AppliedOffline", Locale.US, quality = 400)
@@ -62,11 +63,12 @@ class AndroidTtsOfflineEnforcementTest {
                 requireOfflineVoice = true,
                 voiceCatalogue = TtsVoiceCatalogue { TtsVoiceRead.EngineUnverified },
                 handOff = Executor(Runnable::run),
+                // No language change, so no applied voice is known and the check asks for the current one.
+                initialVoiceKey = TtsVoiceKey("engine.a", "AppliedOffline", "en-US"),
             )
         val errors = mutableListOf<Pair<String?, Int>>()
         engine.setCallbacks({}, {}, { id, code -> errors += id to code }, { _, _, _, _ -> }, { _, _ -> })
 
-        assertEquals(TextToSpeech.LANG_AVAILABLE, engine.setLanguage(Locale.US))
         engine.speak("Matches applied.", "u0")
         assertEquals(listOf("u0"), tts.spoken)
         tts.listener?.onDone("u0")

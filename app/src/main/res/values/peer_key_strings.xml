@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="peer_key_invite_blocked">Review the key change before joining.</string>
+    <string name="peer_key_checking">Checking keys…</string>
+    <string name="peer_key_check_failed">Couldn’t check keys</string>
     <string name="peer_key_retry">Retry checking keys</string>
     <string name="peer_key_missing">A contact’s quantum-safe key is missing</string>
     <string name="peer_key_changed">A contact’s quantum-safe key changed</string>

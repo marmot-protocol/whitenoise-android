@@ -456,11 +456,10 @@
     <string name="no_share_target_available">Jakokohdetta ei ole saatavilla</string>
     <string name="outbound_share_failed">Jakamista ei voitu avata</string>
     <string name="mls">MLS</string>
-    <string name="loading_mls_state">Ladataan MLS-tilaa...</string>
     <string name="mls_state_unavailable">MLS-tila ei ole saatavilla.</string>
     <string name="epoch">Epoch</string>
-    <string name="mls_members">MLS-jäsenet</string>
-    <string name="required_components">Vaaditut osat</string>
+    <string name="mls_members">Jäsentilit</string>
+    <string name="required_components">Vaaditut ominaisuudet</string>
     <string name="push_delivery">Push-toimitus</string>
     <string name="loading_push_debug_info">Ladataan push-toimituksen tietoja...</string>
     <string name="push_debug_info_unavailable">Push-toimituksen tiedot eivät ole saatavilla.</string>

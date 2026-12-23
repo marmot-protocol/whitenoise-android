@@ -386,11 +386,10 @@
     <string name="no_share_target_available">Kein Freigabeziel verfügbar</string>
     <string name="outbound_share_failed">Teilen konnte nicht geöffnet werden</string>
     <string name="mls">MLS</string>
-    <string name="loading_mls_state">MLS-Status wird geladen...</string>
     <string name="mls_state_unavailable">MLS-Status nicht verfügbar.</string>
     <string name="epoch">Epoche</string>
-    <string name="mls_members">MLS Mitglieder</string>
-    <string name="required_components">Erforderliche Komponenten</string>
+    <string name="mls_members">Mitgliedskonten</string>
+    <string name="required_components">Erforderliche Funktionen</string>
     <string name="push_delivery">Push-Zustellung</string>
     <string name="loading_push_debug_info">Push-Zustellungsinformationen werden geladen...</string>
     <string name="push_debug_info_unavailable">Push-Zustellungsinformationen nicht verfügbar.</string>

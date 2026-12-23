@@ -20,11 +20,15 @@
     <string name="key_package_previous_key">Önceki anahtar</string>
     <string name="key_package_d_tag">d-etiketi</string>
     <string name="key_package_quantum_safe_key">Kuantum güvenli anahtar</string>
+    <string name="chat_encryption">Sohbet şifrelemesi</string>
+    <string name="chat_encryption_loading">Yükleniyor…</string>
+    <string name="chat_encryption_status_unavailable">Durum kullanılamıyor</string>
     <string name="chat_encryption_quantum_safe_title">Kuantum güvenli şifreleme</string>
     <string name="chat_encryption_upgrading_title">Kuantum güvenli düzeye yükseltiliyor…</string>
     <string name="chat_encryption_upgrading_subtitle">Yükseltilmiş sohbetin gelmesi bekleniyor.</string>
     <string name="chat_encryption_unavailable_title">Kuantum güvenli yükseltme kullanılamıyor</string>
     <string name="chat_encryption_not_received_subtitle">Yükseltilmiş sohbet gelmedi.</string>
+    <string name="required_components_detail">Bu sohbetin her üyenin uygulamasından desteklemesini beklediği özellikler. Hangi şifrelemenin kullanıldığını göstermez.</string>
     <string name="mls_component_unknown">Bilinmiyor</string>
     <string name="explanation_settings_quantum_safe_badge">Bu cihazda yayınlanmış bir kuantum güvenli anahtar paketi olup olmadığını gösterir.</string>
     <string name="explanation_relays_key_package_quantum_safe_key">Bu anahtar paketindeki hesabın kuantum güvenli anahtar parmak izi.</string>

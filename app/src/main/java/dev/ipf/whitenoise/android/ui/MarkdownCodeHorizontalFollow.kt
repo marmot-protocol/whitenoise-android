@@ -42,15 +42,6 @@ internal val MARKDOWN_CODE_CONTENT_INSET = Dimens.spaceMd
 private const val MAX_CODE_FOLLOW_MARGIN_DIVISOR = 4f
 
 /**
- * Optional capability implemented by projection-backed highlight resolvers to answer whether
- * the active TTS sentence touches any leaf under one of [pathPrefixes] (such as a collapsed `<details>` body).
- */
-internal interface TtsActiveLeafPrefixMatcher {
-    /** True when the active spoken sentence contains a source leaf matching any prefix in [pathPrefixes]. */
-    fun hasActiveLeafUnder(pathPrefixes: List<String>): Boolean
-}
-
-/**
  * Keeps the active TTS word or sentence inside a horizontally scrollable code/math block visible within
  * the clear part of the viewport, including the first or last edge once its fade is gone.
  * Never fights an active user horizontal drag, and waits for an in-progress programmatic pan to settle
@@ -134,8 +125,7 @@ internal fun rememberMarkdownCodeHorizontalFollowReporter(
     layoutResult: TextLayoutResult?,
     viewportWidthPx: Int,
 ): TtsSentenceLayoutReporter? {
-    val highlightResolver = LocalTtsLeafHighlightResolver.current
-    val highlight = remember(highlightResolver, leafId, text) { highlightResolver?.invoke(leafId, text) }
+    val highlight = rememberTtsLeafHighlight(leafId, text)
     val density = LocalDensity.current
     val fadePx = with(density) { MARKDOWN_CODE_OVERFLOW_FADE_WIDTH.toPx() }
     val contentInsetPx = with(density) { MARKDOWN_CODE_CONTENT_INSET.roundToPx() }

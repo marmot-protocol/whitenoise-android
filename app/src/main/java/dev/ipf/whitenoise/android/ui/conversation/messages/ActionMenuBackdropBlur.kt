@@ -3,6 +3,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,6 +16,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -24,6 +26,7 @@ import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.conversation.ComposerEditMotion
@@ -32,6 +35,9 @@ import dev.ipf.whitenoise.android.ui.conversation.LocalComposerEditMotion
 
 internal val ActionMenuBackdropBlurRadius = 24.dp
 internal val LocalFocusedMessageBackdrop = compositionLocalOf<FocusedMessageBackdrop?> { null }
+
+/** Measured height in pixels of the conversation scaffold's top bar so tall bottom bars never overlap it. */
+internal val LocalConversationTopBarHeightPx = compositionLocalOf { 0 }
 
 /** The active menu supplies presence to the chat's drawing layer. */
 @Stable
@@ -64,12 +70,20 @@ internal fun FocusedMessageScaffold(
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val backdrop = LocalFocusedMessageBackdrop.current ?: remember { FocusedMessageBackdrop() }
-    CompositionLocalProvider(LocalFocusedMessageBackdrop provides backdrop) {
+    var topBarHeightPx by remember { mutableIntStateOf(0) }
+    CompositionLocalProvider(
+        LocalFocusedMessageBackdrop provides backdrop,
+        LocalConversationTopBarHeightPx provides topBarHeightPx,
+    ) {
         WhiteNoiseScaffold(
             modifier = Modifier.actionMenuBackdropBlur(backdrop).then(modifier),
             contentWindowInsets = contentWindowInsets,
             topNoticeSlot = topNoticeSlot,
-            topBar = topBar,
+            topBar = {
+                Box(Modifier.onSizeChanged { topBarHeightPx = it.height }) {
+                    topBar()
+                }
+            },
             bottomBar = bottomBar,
             content = content,
         )

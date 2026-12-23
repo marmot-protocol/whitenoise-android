@@ -18,7 +18,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerMemberRoleReadback.kt",
         "anchor": "R.string.error_try_again",
         "test_ids": [
-          "GRP-069"
+          "GRP-070"
         ]
       }
     ],
@@ -28,7 +28,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerMemberRoleReadback.kt",
         "anchor": "R.string.toast_group_member_change_unconfirmed",
         "test_ids": [
-          "GRP-069"
+          "GRP-070"
         ]
       }
     ]

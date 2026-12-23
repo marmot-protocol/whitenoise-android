@@ -3,6 +3,12 @@ package dev.ipf.whitenoise.android.media.editor
 import dev.ipf.marmotkit.MessageDraftFfi
 
 internal sealed interface MessageDraftMutationResult {
+    /**
+     * The mutation landed. [draft] holds the saved text, reply and every attachment's metadata in order, but only
+     * the bodies the mutation wrote or checked: an attachment it retained by identity, and every attachment after a
+     * text edit, carries an empty body (see [hasInlineBody]). Read the draft again for bytes, never send or show
+     * an empty body as content.
+     */
     data class Success(
         val draft: MessageDraftFfi?,
         val previousEditorSession: EditorAttachmentSession? = null,

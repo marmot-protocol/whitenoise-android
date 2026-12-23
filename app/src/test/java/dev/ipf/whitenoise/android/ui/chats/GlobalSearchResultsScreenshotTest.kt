@@ -5,6 +5,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -65,6 +69,75 @@ class GlobalSearchResultsScreenshotTest : ShotsComposeV2Test() {
         )
     }
 
+    /** A short match stays whole at every row width, including where the second line would cut through it. */
+    @Test
+    fun relabeledShortMatchStaysWholeAtEveryWidth() = assertShortMatchWholeAtEveryWidth(largeRtl = false)
+
+    /** The same widths at double font scale, right-to-left. */
+    @Test
+    fun relabeledShortMatchStaysWholeAtEveryWidthLargeRtl() = assertShortMatchWholeAtEveryWidth(largeRtl = true)
+
+    /** A short match the second line would cut through gets that line to itself. */
+    @Test
+    fun partialWordMatchLight() = captureShortMatch("partial_word_match_light", PARTIAL_WORD_WIDTH)
+
+    /** The same at double font scale, right-to-left, in dark. */
+    @Test
+    @Config(sdk = [36], qualifiers = "w320dp-h780dp-mdpi")
+    fun partialWordMatchLargeRtlDark() {
+        val name = "partial_word_match_large_rtl_dark"
+        captureShortMatch(name, PARTIAL_WORD_LARGE_WIDTH, largeRtl = true, dark = true)
+    }
+
+    /** A match that fits a line, but leaves no room for an ellipsis after it, shows whole without the text after it. */
+    @Test
+    fun matchLeavingNoRoomForAnEllipsisStaysWhole() {
+        val start = TIGHT_SENTENCE.indexOf(TIGHT_MATCH)
+        val snippet = SnippetHighlight(TIGHT_SENTENCE, start, start + TIGHT_MATCH.length)
+        composeRule.setContent { SnippetFixture(snippet, TIGHT_MATCH_WIDTH) }
+        assertTrue("The whole match must be visible", matchIsVisible(TIGHT_MATCH))
+        val line = layoutOf(TIGHT_MATCH).layoutInput.text.text
+        assertEquals("the text after the match makes way for it", TIGHT_MATCH, line)
+        val baseline = "src/test/snapshots/global_search_results_tight_match.png"
+        composeRule.onNodeWithTag("results").captureRoboImage(baseline)
+    }
+
+    /** A match ending before a combining accent keeps the accent on its last letter when the suffix is trimmed. */
+    @Test
+    fun trimmedMatchKeepsTheAccentOnItsLastLetter() {
+        val accented = TIGHT_MATCH + COMBINING_ACUTE
+        val text = TIGHT_SENTENCE.replace(TIGHT_MATCH, accented)
+        val start = text.indexOf(TIGHT_MATCH)
+        val snippet = SnippetHighlight(text, start, start + TIGHT_MATCH.length)
+        composeRule.setContent { SnippetFixture(snippet, TIGHT_MATCH_WIDTH) }
+        val line = layoutOf(TIGHT_MATCH).layoutInput.text
+        assertEquals("the accent stays on the last matched letter", accented, line.text)
+        val emphasis = line.spanStyles.single { it.item.fontWeight == FontWeight.Bold }
+        assertEquals("only the match is highlighted", TIGHT_MATCH, line.text.substring(emphasis.start, emphasis.end))
+    }
+
+    /** A match starting inside a joined emoji gives the second line the whole emoji. */
+    @Test
+    fun matchInsideAJoinedEmojiStartsTheLineAtTheWholeEmoji() {
+        val text = "@Wren Willow Winters Withington $FAMILY_EMOJI by the stream"
+        val start = text.indexOf(MIDDLE_PERSON)
+        val snippet = SnippetHighlight(text, start, start + MIDDLE_PERSON.length)
+        composeRule.setContent { SnippetFixture(snippet, MIN_SNIPPET_WIDTH) }
+        val line = layoutOf(MIDDLE_PERSON).layoutInput.text.text
+        assertTrue("the second line starts with the whole emoji: $line", line.startsWith(FAMILY_EMOJI))
+    }
+
+    /** A match too long for one line keeps the two-line paragraph, which shows more of it than one line would. */
+    @Test
+    fun longMatchKeepsTheTwoLineParagraph() {
+        val snippet = wideMention(LONG_MATCH)
+        composeRule.setContent { SnippetFixture(snippet, LONG_MATCH_WIDTH) }
+        val layout = layoutOf(LONG_MATCH)
+        assertEquals("one paragraph holds the mention and the match", snippet.text, layout.layoutInput.text.text)
+        assertEquals(2, layout.lineCount)
+        composeRule.onNodeWithTag("results").captureRoboImage("src/test/snapshots/global_search_results_long_match.png")
+    }
+
     /** The first batch is still reading. */
     @Test fun loadingLight() = capture("loading_light", loading(), rows = emptyList())
 
@@ -91,6 +164,74 @@ class GlobalSearchResultsScreenshotTest : ShotsComposeV2Test() {
             filterCount = 1,
             largeRtl = true,
         )
+
+    /** Sweeps the production snippet across narrow widths and checks the laid-out text, not its semantics string. */
+    private fun assertShortMatchWholeAtEveryWidth(largeRtl: Boolean) {
+        var width by mutableStateOf(MIN_SNIPPET_WIDTH)
+        composeRule.setContent { SnippetFixture(wideMention(SHORT_MATCH), width, largeRtl = largeRtl) }
+        val cut =
+            (MIN_SNIPPET_WIDTH..MAX_SNIPPET_WIDTH).filterNot {
+                width = it
+                composeRule.waitForIdle()
+                matchIsVisible(SHORT_MATCH)
+            }
+        assertEquals("widths in dp that cut the match", emptyList<Int>(), cut)
+    }
+
+    /** Captures the reported sentence at a width where its short match used to be cut mid-word. */
+    private fun captureShortMatch(
+        name: String,
+        width: Int,
+        largeRtl: Boolean = false,
+        dark: Boolean = false,
+    ) {
+        composeRule.setContent { SnippetFixture(wideMention(SHORT_MATCH), width, largeRtl, dark) }
+        assertTrue("The whole match must be visible", matchIsVisible(SHORT_MATCH))
+        composeRule.onNodeWithTag("results").captureRoboImage("src/test/snapshots/global_search_results_$name.png")
+    }
+
+    /** Renders one relabeled snippet at [width] with the production renderer. */
+    @Composable
+    private fun SnippetFixture(
+        snippet: SnippetHighlight,
+        width: Int,
+        largeRtl: Boolean = false,
+        dark: Boolean = false,
+    ) {
+        ShotsScaledTheme(
+            darkTheme = dark,
+            fontScale = if (largeRtl) 2f else 1f,
+            layoutDirection = if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+        ) {
+            Surface(modifier = Modifier.width(width.dp).testTag("results")) {
+                GlobalSearchResultSnippet(snippet, mentionRelabeled = true)
+            }
+        }
+    }
+
+    /** The reported sentence, with its mention already relabeled and [needle] highlighted. */
+    private fun wideMention(needle: String): SnippetHighlight {
+        val text = "@Wren Willow Winters Withington trail just beyond the bend by the stream"
+        val start = text.indexOf(needle)
+        return SnippetHighlight(text, start, start + needle.length)
+    }
+
+    /** Whether the laid-out lines of the node holding [needle] reach the end of its bold range. */
+    private fun matchIsVisible(needle: String): Boolean {
+        val layout = layoutOf(needle)
+        val presented = layout.layoutInput.text
+        val emphasis = presented.spanStyles.single { it.item.fontWeight == FontWeight.Bold }
+        return layout.getLineEnd(layout.lineCount - 1, visibleEnd = true) >= emphasis.end
+    }
+
+    /** The text layout of the node whose text contains [needle]. */
+    private fun layoutOf(needle: String): TextLayoutResult {
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule
+            .onNodeWithText(needle, substring = true, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        return layouts.single()
+    }
 
     /** A finished generation with no older rows. */
     private fun ended() = GlobalSearchResultsState(generation = 1, batches = 1, endReached = true)
@@ -139,16 +280,14 @@ class GlobalSearchResultsScreenshotTest : ShotsComposeV2Test() {
                 .fetchSemanticsNodes()
                 .isNotEmpty()
         }
-        val layouts = mutableListOf<TextLayoutResult>()
-        val match = composeRule.onNodeWithText(needle, substring = true, useUnmergedTree = true)
-        match.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-        val layout = layouts.single()
+        val layout = layoutOf(needle)
         val presented = layout.layoutInput.text
         val emphasis = presented.spanStyles.single { it.item.fontWeight == FontWeight.Bold }
         assertEquals(needle, presented.text.substring(emphasis.start, emphasis.end))
         val visibleEnd = layout.getLineEnd(layout.lineCount - 1, visibleEnd = true)
         assertTrue("The full matched phrase must be visible", visibleEnd >= emphasis.end)
         val results = composeRule.onNodeWithTag("results")
+        val match = composeRule.onNodeWithText(needle, substring = true, useUnmergedTree = true)
         val matchBottom = match.getUnclippedBoundsInRoot().bottom
         assertTrue("The capture includes the full text node", matchBottom <= results.getUnclippedBoundsInRoot().bottom)
         results.captureRoboImage("src/test/snapshots/global_search_results_$name.png")
@@ -236,6 +375,19 @@ class GlobalSearchResultsScreenshotTest : ShotsComposeV2Test() {
 
     private companion object {
         const val FRAME_MILLIS = 32L
+        const val SHORT_MATCH = "trail"
+        const val MIN_SNIPPET_WIDTH = 100
+        const val MAX_SNIPPET_WIDTH = 260
+        const val PARTIAL_WORD_WIDTH = 140
+        const val PARTIAL_WORD_LARGE_WIDTH = 260
+        const val TIGHT_SENTENCE = "@Wren Willow x interpretation at dawn"
+        const val TIGHT_MATCH = "interpretation"
+        const val TIGHT_MATCH_WIDTH = 96
+        const val COMBINING_ACUTE = "\u0301"
+        const val MIDDLE_PERSON = "\uD83D\uDC69"
+        const val FAMILY_EMOJI = "\uD83D\uDC68\u200D$MIDDLE_PERSON\u200D\uD83D\uDC67"
+        const val LONG_MATCH = "trail just beyond the bend by the stream"
+        const val LONG_MATCH_WIDTH = 200
         const val CLIPPED_SNIPPET = "…said gm before sunrise and then we left"
     }
 }

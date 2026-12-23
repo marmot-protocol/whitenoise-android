@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.media.editor
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MediaFileTransferControlFfi
+import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.marmotkit.MessageDraftAttachmentFileRequestFfi
 import dev.ipf.marmotkit.MessageDraftAttachmentInputFfi
 import dev.ipf.marmotkit.MessageDraftFfi
@@ -233,12 +234,7 @@ internal class FileBackedDraftNative(
                     is MessageDraftAttachmentInputFfi.Inline -> {
                         bodies[input.attachment.id] = input.attachment.plaintext
                         fileBodies -= input.attachment.id
-                        descriptor(
-                            input.attachment.id,
-                            input.attachment.plaintext.size
-                                .toULong(),
-                            fileBacked = false,
-                        )
+                        inlineDescriptor(input.attachment)
                     }
                     is MessageDraftAttachmentInputFfi.Removed -> null
                 }
@@ -287,6 +283,20 @@ internal class FileBackedDraftNative(
     private fun requireCurrent(candidate: MessageDraftRevisionFfi) {
         if (candidate !== revision) throw MarmotKitException.MessageDraftRevisionConflict()
     }
+
+    /** The descriptor MarmotKit keeps for an inline [attachment]: its own metadata and body size. */
+    private fun inlineDescriptor(attachment: MessageDraftAttachmentFfi) =
+        SelectedMessageDraftAttachmentFfi(
+            attachment.id,
+            attachment.fileName,
+            attachment.mediaType,
+            attachment.plaintext.size.toULong(),
+            attachment.dim,
+            attachment.thumbhash,
+            attachment.durationSeconds,
+            attachment.waveformSamples,
+            false,
+        )
 
     /** A descriptor for [id] with [size] bytes. */
     private fun descriptor(

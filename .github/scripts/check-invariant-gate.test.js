@@ -38,7 +38,12 @@ test('parses gate names and repository-relative paths from the registry table', 
 test('reads the checked-in gate records the JVM consistency test validates', () => {
   const root = path.join(__dirname, '..', '..')
   const directory = path.join(root, 'docs', 'invariant-gates')
-  const documents = fs.readdirSync(directory).map(name => [name, fs.readFileSync(path.join(directory, name), 'utf8')])
+  const documents = fs.readdirSync(directory).map(name => {
+    const record = path.join(directory, name)
+    const info = fs.lstatSync(record)
+    assert.ok(info.isFile() && (info.mode & 0o111) === 0, `${name}: gate record must be a non-executable regular file`)
+    return [name, fs.readFileSync(record, 'utf8')]
+  })
   const gates = parseRegistrations(fs.readFileSync(path.join(root, REGISTRY_PATH), 'utf8'), documents)
   assert.equal(gates.size, documents.length)
   assert.ok(gates.size > 0)
@@ -157,7 +162,7 @@ test('keeps a declaration after a comment opener GitHub shows as literal text', 
   for (const body of hidden) assert.equal(gate({ body }).status, 'fail', body)
 })
 
-test('run follows closing-issue pages and full label lists before deciding a PR closes no bug', async () => {
+test('run fetches the head registry for a Bug found by paginating closing issues and labels', async () => {
   const pages = [
     { nodes: [feature], pageInfo: { hasNextPage: true, endCursor: 'page-2' } },
     {
@@ -172,12 +177,18 @@ test('run follows closing-issue pages and full label lists before deciding a PR 
   ]
   const cursors = []
   const labelRequests = []
+  const registryRequests = []
   const failures = []
   const github = {
     graphql: async (_query, variables) => {
+      if (variables.legacy) {
+        assert.equal(labelRequests.length, 1)
+        registryRequests.push(variables)
+        return { repository: { legacy: null, records: { entries: [treeEntry()] } } }
+      }
       cursors.push(variables.after)
       const closingIssuesReferences = pages[cursors.length - 1]
-      return { repository: { pullRequest: { body: 'Summary', closingIssuesReferences } } }
+      return { repository: { pullRequest: { body: 'Summary', headRefOid: 'head-sha', closingIssuesReferences } } }
     },
     paginate: async (method, request) => {
       if (method !== github.rest.issues.listLabelsOnIssue) return [productionFile]
@@ -189,10 +200,13 @@ test('run follows closing-issue pages and full label lists before deciding a PR 
   const context = { payload: { pull_request: { number: 42 } }, repo: { owner: 'marmot', repo: 'base' } }
   const core = { info: () => {}, setFailed: message => failures.push(message) }
 
-  const outcome = await run({ github, context, core, registryMarkdown: REGISTRY })
+  const outcome = await run({ github, context, core })
 
   assert.deepEqual(cursors, [null, 'page-2'])
   assert.deepEqual(labelRequests, [{ owner: 'marmot', repo: 'base', issue_number: 9, per_page: 100 }])
+  assert.deepEqual(registryRequests, [
+    { owner: 'marmot', repo: 'base', legacy: 'head-sha:' + REGISTRY_PATH, records: 'head-sha:docs/invariant-gates' },
+  ])
   assert.equal(outcome.status, 'fail')
   assert.match(failures[0], /closes bug #9/)
 })
@@ -337,16 +351,21 @@ async function runWithRef({
   entries = null,
   files = [productionFile],
   body = 'Invariant gate: StalenessGuardCoverageTest',
+  closingIssues = [{ ...bug, labels: { nodes: [] } }],
+  registryError,
 } = {}) {
   const requests = []
   const github = {
     graphql: async (_query, variables) => {
       requests.push(variables)
-      if (variables.legacy) return { repository: { legacy, records: entries === null ? null : { entries } } }
+      if (variables.legacy) {
+        if (registryError) throw registryError
+        return { repository: { legacy, records: entries === null ? null : { entries } } }
+      }
       const pullRequest = {
         body,
         headRefOid: 'head-sha',
-        closingIssuesReferences: { nodes: [bug] },
+        closingIssuesReferences: { nodes: closingIssues },
       }
       return { repository: { pullRequest } }
     },
@@ -357,6 +376,20 @@ async function runWithRef({
   const core = { info: () => {}, setFailed: () => {} }
   return { outcome: await run({ github, context, core }), requests }
 }
+
+test('skips the registry request when there is no closing Bug', async () => {
+  const registryError = new Error('invariant registry request timed out')
+  for (const closingIssues of [[], [feature]]) {
+    const { outcome, requests } = await runWithRef({ closingIssues, registryError })
+    assert.equal(outcome.status, 'not-applicable')
+    assert.deepEqual(requests, [{ owner: 'marmot', repo: 'base', number: 42, after: null }])
+  }
+})
+
+test('propagates a Bug registry request failure', async () => {
+  const registryError = new Error('invariant registry request timed out')
+  await assert.rejects(runWithRef({ registryError }), { message: registryError.message })
+})
 
 test('loads either gate format in one data request pinned to the live head', async () => {
   for (const data of [{ legacy: blob(REGISTRY) }, { entries: [treeEntry()] }]) {

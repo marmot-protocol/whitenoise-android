@@ -143,7 +143,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerAdministration.kt",
         "anchor": "R.string.toast_group_member_change_unconfirmed",
         "test_ids": [
-          "GRP-069"
+          "GRP-070"
         ]
       }
     ],

@@ -16,7 +16,7 @@ class SettingsAppUpdateActionTest {
             runSettingsAppUpdateAction(failed, refresh = {
                 checks++
                 failed
-            }, onUpdate = { updates++ })
+            }, onUpdate = { updates++ }, reopenRunningUpdate = { false })
             assertEquals(1, checks)
             assertEquals(0, updates)
         }
@@ -33,6 +33,7 @@ class SettingsAppUpdateActionTest {
                     available()
                 },
                 onUpdate = { updates++ },
+                reopenRunningUpdate = { false },
             )
             assertEquals(1, checks)
             assertEquals(1, updates)
@@ -50,6 +51,7 @@ class SettingsAppUpdateActionTest {
                     available()
                 },
                 onUpdate = { updates++ },
+                reopenRunningUpdate = { false },
             )
             assertEquals(1, checks)
             assertEquals(1, updates)
@@ -63,8 +65,36 @@ class SettingsAppUpdateActionTest {
                 available(),
                 refresh = { error("Unexpected metadata check") },
                 onUpdate = { updates++ },
+                reopenRunningUpdate = { false },
             )
             assertEquals(1, updates)
+        }
+
+    /** A running download reopens before any check, so a failed or empty retry cannot strand it hidden (#5978). */
+    @Test fun runningDownloadReopensBeforeAFailedOrEmptyCheck() =
+        runTest {
+            val failed = available().copy(lastAttemptErrorReport = "metadata unavailable")
+            val empty = available().copy(latestVersion = null)
+            listOf(failed, empty).forEach { info ->
+                var checks = 0
+                var updates = 0
+                var reopened = 0
+                runSettingsAppUpdateAction(
+                    info,
+                    refresh = {
+                        checks++
+                        info
+                    },
+                    onUpdate = { updates++ },
+                    reopenRunningUpdate = {
+                        reopened++
+                        true
+                    },
+                )
+                assertEquals(1, reopened)
+                assertEquals(0, checks)
+                assertEquals(0, updates)
+            }
         }
 
     private fun available() =
