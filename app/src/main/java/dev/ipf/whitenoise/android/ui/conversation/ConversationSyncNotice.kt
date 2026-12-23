@@ -92,10 +92,7 @@ internal fun conversationSyncNotice(
     }
 }
 
-/**
- * The chat's lasting notices under the top bar: its sync line, then the admin's linked-devices banner, which steps
- * aside while the sync line shows.
- */
+/** The chat's lasting notice under the top bar: its sync line. */
 @Suppress("FunctionNaming")
 @Composable
 internal fun ChatTopNotices(
@@ -123,7 +120,6 @@ internal fun ChatTopNotices(
     ConversationSyncNoticeHost(accountRef, groupIdHex, notice) {
         ConversationGroupRecoveryCard(controller, appState)
     }
-    AccountDevicesReadyNotice(controller, appState, searchOpen, syncNoticeShown = notice != null)
 }
 
 /** Details belong to the current account and chat and close when the notice can no longer explain them. */

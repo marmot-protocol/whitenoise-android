@@ -22,14 +22,6 @@
     ],
     "settings_controls": [
       {
-        "surface": "Chat upgrade — dismiss",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
-        "anchor": "R.string.dismiss",
-        "test_ids": [
-          "GRP-057"
-        ]
-      },
-      {
         "surface": "Chat upgrade — group upgrade dismiss message",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
         "anchor": "R.string.group_upgrade_dismiss_message",
@@ -65,6 +57,14 @@
         "surface": "Chat upgrade — group upgrade pending",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
         "anchor": "R.string.group_upgrade_pending",
+        "test_ids": [
+          "GRP-057"
+        ]
+      },
+      {
+        "surface": "Chat upgrade — stop waiting",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
+        "anchor": "R.string.group_upgrade_stop_waiting",
         "test_ids": [
           "GRP-057"
         ]

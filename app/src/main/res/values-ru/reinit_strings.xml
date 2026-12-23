@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="group_upgrade_event">Чат обновлён</string>
-    <string name="group_upgrade_history">После обновления этот чат доступен только для чтения.</string>
-    <string name="group_upgrade_pending">Ожидание обновлённого чата на этом устройстве.</string>
-    <string name="group_upgrade_missing">Обновлённый чат не поступил на это устройство. Вы по-прежнему можете читать старые сообщения.</string>
+    <string name="group_upgrade_history">Этот чат обновлён. Прошлые сообщения по-прежнему можно читать здесь.</string>
+    <string name="group_upgrade_pending">Этот чат обновляется. Ожидается его новая версия.</string>
+    <string name="group_upgrade_missing">Обновлённый чат ещё не поступил. Ваши прошлые сообщения здесь.</string>
     <string name="group_upgrade_dismiss_title">Перестать ждать этот чат?</string>
-    <string name="group_upgrade_dismiss_message">Чтобы войти в обновлённый чат на этом устройстве, понадобится новое приглашение. История останется здесь.</string>
+    <string name="group_upgrade_dismiss_message">Чтобы вступить в обновлённый чат, вам понадобится новое приглашение. Ваши прошлые сообщения останутся здесь.</string>
+    <string name="group_upgrade_stop_waiting">Перестать ждать</string>
     <string name="toast_group_changing">Чат доступен только для чтения. Если идёт обновление, повторите попытку после его завершения.</string>
 </resources>

@@ -1,8 +1,11 @@
 package dev.ipf.whitenoise.android.ui.group
 
 import android.content.Context
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -220,6 +223,24 @@ class GroupAccountDevicesControlsTest {
         }
         compose.onNodeWithText(context.getString(R.string.group_linked_devices_block_rejoin)).assertExists()
         compose.onNodeWithTag(GROUP_ACCOUNT_DEVICES_ENABLE_TAG).assertDoesNotExist()
+    }
+
+    /**
+     * A device can be up to date while its chat still waits, so the chat's status and both account rows say to update
+     * only if needed and to open the chat (#5733).
+     */
+    @Test fun anUpdateBlockerSaysToOpenTheChat() {
+        val block = AccountDevicesBlockFfi.NEEDS_UPDATE
+        val readiness = AccountDevicesReadinessFfi(AccountDevicesActivationFfi.MEMBERS_NEED_UPDATE, block, emptyList())
+        compose.setUiOtherContent {
+            Column {
+                SettingsGroup { groupAccountDevicesRows(readiness, enabled = true, onEnableRequested = {}) }
+                AccountDeviceBlockerLine(block)
+            }
+        }
+        compose.onNodeWithText("Someone in this chat may need to update White Noise and open this chat.").assertExists()
+        compose.onAllNodesWithText(context.getString(R.string.group_linked_devices_block_update)).assertCountEquals(2)
+        assertTrue(context.getString(R.string.group_linked_devices_block_update).contains("open this chat"))
     }
 
     /** Each reason MDK can give for an ineligible group has its own sentence, and the other answers have none. */

@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="quantum_safe_ready">Quantum-safe ready</string>
-    <string name="quantum_safe_ready_details">This device is ready for quantum-safe encrypted chats.</string>
-    <string name="quantum_safe_badge">Quantum-Safe</string>
+    <string name="quantum_safe_ready">Upgraded to quantum-safe</string>
+    <string name="quantum_safe_ready_details">This device is upgraded. New chats can be quantum-safe when everyone in them has upgraded too.</string>
+    <string name="quantum_safe_badge">Quantum-safe</string>
     <string name="classical_badge">Classical</string>
     <string name="key_package_current_slots">This device</string>
     <string name="key_package_device_checking">Checking this device…</string>
-    <string name="key_package_device_ready_detail">Others can invite this device to quantum-safe chats.</string>
-    <string name="key_package_device_not_published">No quantum-safe key package published</string>
-    <string name="key_package_device_not_published_detail">Others can’t invite this device to quantum-safe chats until one is published.</string>
+    <string name="key_package_device_ready_detail">New chats can be quantum-safe when everyone in them has upgraded.</string>
+    <string name="key_package_device_not_published">Not upgraded to quantum-safe yet</string>
+    <string name="key_package_device_not_published_detail">Keep White Noise open and online while this device upgrades.</string>
     <string name="key_package_device_unavailable">Device status unavailable</string>
     <string name="key_package_device_failed">Couldn’t check this device</string>
     <string name="key_package_device_refresh_detail">Refresh to check again.</string>
-    <string name="key_package_device_help">A published key package is used for new invitations only. It doesn’t upgrade existing chats. To check a chat, open it and tap its name. Quantum-safe encryption is shown there when the chat uses it.</string>
+    <string name="key_package_device_help">Key packages are used for new invites only. To see if a chat is quantum-safe, open it and tap its name.</string>
     <string name="key_package_other_relay">Other key packages</string>
     <string name="key_package_status_published">Published</string>
     <string name="key_package_status_not_published">Not published</string>
@@ -25,11 +25,12 @@
     <string name="chat_encryption_status_unavailable">Status unavailable</string>
     <string name="chat_encryption_quantum_safe_title">Quantum-safe encryption</string>
     <string name="chat_encryption_upgrading_title">Upgrading to quantum-safe…</string>
-    <string name="chat_encryption_upgrading_subtitle">Waiting for the upgraded chat to arrive.</string>
-    <string name="chat_encryption_unavailable_title">Quantum-safe upgrade unavailable</string>
-    <string name="chat_encryption_not_received_subtitle">The upgraded chat didn’t arrive.</string>
+    <string name="chat_encryption_upgrading_subtitle">Waiting for the new version of this chat to arrive.</string>
+    <string name="chat_encryption_unavailable_title">Upgrade not finished</string>
+    <string name="chat_encryption_not_received_subtitle">The upgraded chat hasn’t arrived on this device yet.</string>
+    <string name="chat_encryption_dismissed_subtitle">You stopped waiting for the upgraded chat.</string>
     <string name="required_components_detail">What this chat expects everyone’s app to support. This doesn’t show which encryption is in use.</string>
     <string name="mls_component_unknown">Unknown</string>
-    <string name="explanation_settings_quantum_safe_badge">Shows whether this device has a published quantum-safe key package.</string>
+    <string name="explanation_settings_quantum_safe_badge">Shows that this device can join quantum-safe chats.</string>
     <string name="explanation_relays_key_package_quantum_safe_key">Fingerprint of the account quantum-safe key carried by this key package.</string>
 </resources>

@@ -67,7 +67,7 @@ internal data class SignInReviewFailure(
 /**
  * Mirrors one account's unrecognized sign-ins and compromise warning from MDK and sends the user's answers. The
  * answers stay separate calls with separate meanings: Not now keeps the sign-in listed, Reject records it as not the
- * user's on every device, Dismiss only ends a prompt another device already answered, and Mine, don't link sets it
+ * user's on every device, Dismiss only ends a prompt another device already answered, and Yes sets it
  * aside and has [keepMine] remember it on this device. Dismissing the warning marks it seen here and changes nothing
  * else. Late results after [retire] or an ownership change are dropped.
  */
@@ -151,7 +151,7 @@ internal class SignInReviewController(
     ) = act(SignInReviewAction.Answer) { native.answerSignIn(accountRef, slotIdHex, response) }
 
     /**
-     * Answers Mine, don't link for [signIn]: a sign-in still waiting is set aside in MDK (Not now), then this device
+     * Answers Yes for [signIn]: a sign-in still waiting is set aside in MDK (Not now), then this device
      * remembers it as the user's so it is never announced again. MDK has no answer that says this yet (marmot#519),
      * so other devices still list it. Nothing is remembered when MDK refuses the answer.
      */

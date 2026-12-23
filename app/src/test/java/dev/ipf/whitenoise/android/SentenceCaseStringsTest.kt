@@ -114,6 +114,7 @@ class SentenceCaseStringsTest {
                 "relay_health_posting_not_allowed_title",
                 "relay_health_posting_offline_title",
                 "settings_open_share_connect_for",
+                "sign_in_link_here",
                 "smart_folder_unread_hint",
                 "speech_choose_engine",
                 "toast_couldnt_update_security_privacy",

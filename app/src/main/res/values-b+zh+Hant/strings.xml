@@ -557,7 +557,7 @@
     <string name="settings">設定</string>
     <string name="account">個人檔案</string>
     <string name="key_packages">金鑰套件管理</string>
-    <string name="key_packages_settings_subtitle">檢查此裝置是否已準備好進行抗量子安全聊天</string>
+    <string name="key_packages_settings_subtitle">檢查此裝置的抗量子安全升級</string>
     <string name="notifications">通知</string>
     <string name="require_app_unlock">應用程式鎖</string>
     <string name="app_lock_delay_immediately">立即</string>

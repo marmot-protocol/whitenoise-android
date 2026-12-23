@@ -2648,19 +2648,6 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewDialog.kt",
-      "calls": {
-        "fadingVerticalScroll": 2
-      },
-      "family": "settings",
-      "policy": "Keep the sign-in details and linking instructions scrollable above the decision buttons.",
-      "test_ids": [
-        "SCR-001",
-        "SCR-002",
-        "SET-065"
-      ]
-    },
-    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
       "calls": {
         "fadingVerticalScroll": 1

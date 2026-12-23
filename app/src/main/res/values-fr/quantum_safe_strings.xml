@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="quantum_safe_ready">Prêt pour la sécurité quantique</string>
-    <string name="quantum_safe_ready_details">Cet appareil est prêt pour les discussions chiffrées à sécurité quantique.</string>
+    <string name="quantum_safe_ready">Mis à niveau vers la sécurité quantique</string>
+    <string name="quantum_safe_ready_details">Cet appareil est mis à niveau. Les nouvelles discussions peuvent être à sécurité quantique lorsque tous leurs membres ont aussi fait la mise à niveau.</string>
     <string name="quantum_safe_badge">Sécurité quantique</string>
     <string name="classical_badge">Classique</string>
     <string name="key_package_current_slots">Cet appareil</string>
     <string name="key_package_device_checking">Vérification de cet appareil…</string>
-    <string name="key_package_device_ready_detail">Les autres peuvent inviter cet appareil dans des discussions à sécurité quantique.</string>
-    <string name="key_package_device_not_published">Aucun paquet de clés à sécurité quantique publié</string>
-    <string name="key_package_device_not_published_detail">Tant qu’aucun n’est publié, les autres ne peuvent pas inviter cet appareil dans des discussions à sécurité quantique.</string>
+    <string name="key_package_device_ready_detail">Les nouvelles discussions peuvent être à sécurité quantique lorsque tous leurs membres ont fait la mise à niveau.</string>
+    <string name="key_package_device_not_published">Pas encore mis à niveau vers la sécurité quantique</string>
+    <string name="key_package_device_not_published_detail">Gardez White Noise ouvert et en ligne pendant la mise à niveau de cet appareil.</string>
     <string name="key_package_device_unavailable">Statut de l’appareil indisponible</string>
     <string name="key_package_device_failed">Impossible de vérifier cet appareil</string>
     <string name="key_package_device_refresh_detail">Actualisez pour vérifier à nouveau.</string>
-    <string name="key_package_device_help">Un paquet de clés publié ne sert qu’aux nouvelles invitations. Il ne met pas à niveau les discussions existantes. Pour vérifier une discussion, ouvrez-la et touchez son nom. Le chiffrement à sécurité quantique y est indiqué lorsque la discussion l’utilise.</string>
+    <string name="key_package_device_help">Les paquets de clés ne servent qu’aux nouvelles invitations. Pour savoir si une discussion est à sécurité quantique, ouvrez-la et touchez son nom.</string>
     <string name="key_package_other_relay">Autres paquets de clés</string>
     <string name="key_package_status_published">Publié</string>
     <string name="key_package_status_not_published">Non publié</string>
@@ -25,11 +25,12 @@
     <string name="chat_encryption_status_unavailable">Statut indisponible</string>
     <string name="chat_encryption_quantum_safe_title">Chiffrement à sécurité quantique</string>
     <string name="chat_encryption_upgrading_title">Mise à niveau vers la sécurité quantique…</string>
-    <string name="chat_encryption_upgrading_subtitle">En attente de la discussion mise à niveau.</string>
-    <string name="chat_encryption_unavailable_title">Mise à niveau de sécurité quantique indisponible</string>
-    <string name="chat_encryption_not_received_subtitle">La discussion mise à niveau n’est pas arrivée.</string>
+    <string name="chat_encryption_upgrading_subtitle">En attente de l’arrivée de la nouvelle version de cette discussion.</string>
+    <string name="chat_encryption_unavailable_title">Mise à niveau non terminée</string>
+    <string name="chat_encryption_not_received_subtitle">La discussion mise à niveau n’est pas encore arrivée sur cet appareil.</string>
+    <string name="chat_encryption_dismissed_subtitle">Vous avez cessé d’attendre la discussion mise à niveau.</string>
     <string name="required_components_detail">Ce que l’application de chaque membre doit prendre en charge pour cette discussion. Cela n’indique pas le chiffrement utilisé.</string>
     <string name="mls_component_unknown">Inconnu</string>
-    <string name="explanation_settings_quantum_safe_badge">Indique si cet appareil dispose d’un paquet de clés à sécurité quantique publié.</string>
+    <string name="explanation_settings_quantum_safe_badge">Indique que cet appareil peut rejoindre des discussions à sécurité quantique.</string>
     <string name="explanation_relays_key_package_quantum_safe_key">Empreinte de la clé à sécurité quantique du compte portée par ce paquet de clés.</string>
 </resources>

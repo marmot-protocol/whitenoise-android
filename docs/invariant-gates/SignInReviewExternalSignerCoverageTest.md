@@ -4,8 +4,8 @@
 
 ## Invariant
 
-Every account type that receives sign-in review alerts, including external signers, can clear a recognized sign-in non-destructively with Mine, don't link, Not now, or Dismiss without forcing Reject, and external signers see the same review as local keys, linking included.
+Every account type that receives sign-in review alerts, including external signers, can clear a recognized sign-in with Yes, or OK once another device answered it, without rejecting it. External signers see the same question as local keys, linking included.
 
 ## Owning primitive or boundary
 
-`ui/devices/SignInReviewDialog.kt`, `ui/devices/LinkedDevicesRoute.kt` and `state/SignInAlertTier.kt`
+`ui/devices/SignInRow.kt`, `ui/devices/LinkedDevicesRoute.kt` and `state/SignInAlertTier.kt`

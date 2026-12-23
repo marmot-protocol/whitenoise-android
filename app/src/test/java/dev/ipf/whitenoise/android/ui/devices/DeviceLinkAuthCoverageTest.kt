@@ -331,9 +331,7 @@ class DeviceLinkAuthCoverageTest {
                     LinkedDevicesDialogs(
                         management = management,
                         auth = authHarness.gate,
-                        mine = emptySet(),
-                        linkHere = false,
-                        reviewingSlot = null,
+                        rejectingSlot = null,
                         repairing = repairing.value,
                         onRepaired = { repairedCallbacks++ },
                         onClose = { repairing.value = false },

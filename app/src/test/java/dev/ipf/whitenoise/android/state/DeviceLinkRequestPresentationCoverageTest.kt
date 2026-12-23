@@ -65,6 +65,15 @@ class DeviceLinkRequestPresentationCoverageTest {
         assertTrue(close in 0 until route.indexOf("onOpen()"))
     }
 
+    /** MDK can drop the prompt, and the screen with it, before a decline returns, so the refusal is recorded first. */
+    @Test
+    fun aRefusalIsRecordedBeforeMdkIsAsked() {
+        val report = appModuleSource(CONSENT).functionBody("reportLinkRequest")
+        val decline = appModuleSource(HOST).substringAfter("onDecline = {", missingDelimiterValue = "")
+        assertTrue(report.indexOf("watcher.refuse(request)") in 0 until report.indexOf("declineDeviceLink("))
+        assertTrue(decline.indexOf("watcher.refuse(request)") in 0 until decline.indexOf("controller.decline("))
+    }
+
     /** The main source files whose text matches [call], relative to the app module. */
     private fun mainSourcesCalling(call: Regex): Set<String> {
         val root = appModuleFile("src/main/java")
@@ -93,6 +102,8 @@ class DeviceLinkRequestPresentationCoverageTest {
         const val RUNS = 200
         const val STEPS = 20
         const val REQUESTS = "src/main/java/dev/ipf/whitenoise/android/state/DeviceLinkRequests.kt"
+        const val CONSENT = "src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkConsent.kt"
+        const val HOST = "src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkRequestHost.kt"
         const val NOTICE = "src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkRequestNotice.kt"
     }
 }

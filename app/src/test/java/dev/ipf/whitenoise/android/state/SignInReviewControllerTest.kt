@@ -213,7 +213,7 @@ class SignInReviewControllerTest {
             assertEquals(3, reads)
         }
 
-    /** Mine, don't link sets a waiting sign-in aside in MDK, then keeps it as the user's on this device. */
+    /** Yes sets a waiting sign-in aside in MDK, then keeps it as the user's on this device. */
     @Test
     fun mineSetsAWaitingSignInAsideAndKeepsIt() =
         runTest {

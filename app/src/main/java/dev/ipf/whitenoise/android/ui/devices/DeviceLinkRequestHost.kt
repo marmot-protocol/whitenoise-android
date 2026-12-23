@@ -264,7 +264,9 @@ private fun ActiveProfileLinkRequest(
             onDecline = {
                 beforeCommand = watcher.snapshots[request.accountRef]
                 scope.launch {
-                    if (canRespond()) controller.decline(request.promptId)
+                    if (!canRespond()) return@launch
+                    watcher.refuse(request)
+                    controller.decline(request.promptId)
                 }
             },
             onClose = watcher::close,
@@ -272,7 +274,6 @@ private fun ActiveProfileLinkRequest(
             draft = draft,
             repeated = request.repeated,
             onReviewDevices = onReviewDevices,
-            onReport = reportCurrent,
             externalSigner = appState.signsExternally(request.accountRef),
         )
     }

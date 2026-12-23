@@ -101,7 +101,7 @@ class SignInAlertTierTest {
         assertEquals(setOf("a"), plan.announcedSignIns)
     }
 
-    /** A sign-in marked Mine, don't link is never announced. */
+    /** A sign-in answered Yes is never announced. */
     @Test
     fun aSignInMarkedMineIsNeverAnnounced() {
         val plan = plan(signInsToReview(listOf(alertSignIn("a")), mine = setOf("a")))
