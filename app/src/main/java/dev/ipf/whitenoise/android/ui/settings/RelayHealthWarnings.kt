@@ -221,13 +221,14 @@ private val AccountRelayWarningFfi.tag: String
 private val TIERED_WARNING_KINDS =
     setOf(RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL, RelayWarningKindFfi.RELAY_REQUIRES_HIGH_POW)
 
+/** A warning and the one repair the screen offers for it. */
+private typealias OfferedRepair = Pair<AccountRelayWarningFfi, RelayRepairActionFfi>
+
 /**
  * The warnings whose offered repair removes inbox entries, kept only while at least one of their relays is in the
  * inbox list.
  */
-private fun AccountRelayHealthFfi.inboxRemovals(
-    repairs: List<Pair<AccountRelayWarningFfi, RelayRepairActionFfi>>,
-): List<AccountRelayWarningFfi> =
+private fun AccountRelayHealthFfi.inboxRemovals(repairs: List<OfferedRepair>): List<AccountRelayWarningFfi> =
     repairs
         .filter { (warning, repair) ->
             repair == RelayRepairActionFfi.REMOVE_INBOX_RELAY && warning.inboxRelays(this).isNotEmpty()

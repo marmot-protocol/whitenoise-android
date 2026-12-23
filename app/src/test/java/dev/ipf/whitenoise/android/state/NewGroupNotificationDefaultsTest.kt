@@ -134,15 +134,16 @@ class NewGroupNotificationDefaultsTest {
 
     /** Returns authoritative native settings without manufacturing an Android-owned mute store. */
     private class MuteGateway : ChatMuteGateway {
-        var current = ChatNotificationSettingsFfi(
-            "alice",
-            "alice",
-            "group",
-            false,
-            null,
-            1,
-            ChatNotificationModeFfi.ALL,
-        )
+        var current =
+            ChatNotificationSettingsFfi(
+                "alice",
+                "alice",
+                "group",
+                false,
+                null,
+                1,
+                ChatNotificationModeFfi.ALL,
+            )
         val commands = mutableListOf<Boolean>()
 
         /** Reads only the synthetic account/group addressed by this test. */
