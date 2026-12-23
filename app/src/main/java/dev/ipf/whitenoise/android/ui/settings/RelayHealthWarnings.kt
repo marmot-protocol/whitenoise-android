@@ -156,7 +156,7 @@ internal fun LazyListScope.relayHealthSection(
     val removals = view.health.inboxRemovals(repairs)
     item(key = RELAY_HEALTH_SECTION_TAG) { SettingsSection(stringResource(R.string.relay_health_delivery)) }
     view.health.warnings.forEach { warning ->
-        val key = warning.tag()
+        val key = warning.tag
         item(key = key) {
             val copy = warning.kind.copy()
             val names = relayNames(warning.relays, view.health)
@@ -171,7 +171,7 @@ internal fun LazyListScope.relayHealthSection(
         }
     }
     addition?.let { warning ->
-        item(key = "${warning.tag()}.repair") {
+        item(key = "${warning.tag}.repair") {
             val label = if (backup) R.string.relay_health_add_backup_inbox else R.string.relay_health_add_inbox
             WhiteNoiseButton(
                 onClick = view.onAddInbox,
@@ -179,7 +179,7 @@ internal fun LazyListScope.relayHealthSection(
                     Modifier
                         .fillMaxWidth()
                         .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
-                        .testTag("${warning.tag()}.repair")
+                        .testTag("${warning.tag}.repair")
                         .explainOnLongPress(label, R.string.explanation_relays_health_repair),
                 enabled = !busy && listsLoaded,
             ) { Text(stringResource(label)) }
@@ -188,12 +188,12 @@ internal fun LazyListScope.relayHealthSection(
     item(key = RELAY_HEALTH_ACTIONS_TAG) {
         SettingsGroup(modifier = Modifier.testTag(RELAY_HEALTH_ACTIONS_TAG)) {
             removals.forEach { warning ->
-                row("repair.${warning.tag()}") { context ->
+                row("repair.${warning.tag}") { context ->
                     SettingsAction(
                         context = context,
                         title = stringResource(R.string.relay_health_remove_inbox),
                         onClick = { view.onRemoveInbox(warning.inboxRelays(view.health)) },
-                        modifier = Modifier.testTag("${warning.tag()}.repair"),
+                        modifier = Modifier.testTag("${warning.tag}.repair"),
                         subtitle = relayNames(warning.inboxRelays(view.health), view.health),
                         explanation = stringResource(R.string.explanation_relays_health_repair),
                         enabled = !busy && listsLoaded,
@@ -213,8 +213,9 @@ internal const val RELAY_HEALTH_ACTIONS_TAG = "relay-health.actions"
  * The test tag and list key of a warning. MDK raises a tiered kind once per severity when its relays fall into both
  * tiers, so those keys carry the severity and stay unique.
  */
-private fun AccountRelayWarningFfi.tag(): String =
-    if (kind in TIERED_WARNING_KINDS) "relay-warning.${kind.name}.${severity.name}" else "relay-warning.${kind.name}"
+private val AccountRelayWarningFfi.tag: String
+    get() =
+        "relay-warning.${kind.name}" + if (kind in TIERED_WARNING_KINDS) ".${severity.name}" else ""
 
 /** Warning kinds MDK can raise twice in one health snapshot, once for each severity tier. */
 private val TIERED_WARNING_KINDS =
