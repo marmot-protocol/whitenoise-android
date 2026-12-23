@@ -6,12 +6,12 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.media.sandbox.installLocalStoreTestKeys
-import dev.ipf.whitenoise.android.state.HIDDEN_MESSAGE_STORE_RETRY_DELAYS_MILLIS
 import dev.ipf.whitenoise.android.state.KeystoreSecureStore
 import dev.ipf.whitenoise.android.state.MessageHidePreferences
 import dev.ipf.whitenoise.android.state.MessageHideSecureStore
 import dev.ipf.whitenoise.android.state.SecureStoreKeyProvider
 import dev.ipf.whitenoise.android.state.encodeJsonStringSet
+import dev.ipf.whitenoise.android.state.hiddenMessageIdsInGroupOrNull
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -66,7 +66,7 @@ class GlobalSearchHideListRecoveryTest {
         installLocalStoreTestKeys()
     }
 
-    /** A search that found nothing while the hide list was unreadable lists the match after recovery, same query. */
+    /** A search that found nothing while the hide list was unreadable lists the match once it recovers, same query. */
     @Test
     fun mountedSearchListsTheMatchOnceTheHideListRecovers() {
         sealHideListOutsideReadCache(hidden = "e7".repeat(32))
@@ -93,9 +93,10 @@ class GlobalSearchHideListRecoveryTest {
         val queriesBeforeRecovery = model.timelineQueries.size
 
         keystoreLocked.set(false)
-        // One capped delay always reaches the retry's next reread, however few polls a slow machine fits in.
-        ShadowLooper.idleMainLooper(HIDDEN_MESSAGE_STORE_RETRY_DELAYS_MILLIS.last(), TimeUnit.MILLISECONDS)
-        awaitReads { checkNotNull(session).state.results.isNotEmpty() }
+        // Another reader opening the store publishes the pending list at once, so the recheck must follow within a
+        // few steps, well before any unrelated periodic pass could list the match instead.
+        rule.runOnIdle { model.state.hiddenMessageIdsInGroupOrNull(ACTION_ACCOUNT, ACTION_TARGET) }
+        awaitReads(RECOVERY_MAX_STEPS) { checkNotNull(session).state.results.isNotEmpty() }
 
         assertEquals(listOf(MATCH), checkNotNull(session).state.results.map { it.messageIdHex })
         assertTrue("the recovery rechecked the same query", model.timelineQueries.size > queriesBeforeRecovery)
@@ -128,14 +129,21 @@ class GlobalSearchHideListRecoveryTest {
         }
     }
 
-    /** Pumps the fixture, the main looper and the retry's delays until [ready] holds. */
-    private fun awaitReads(ready: () -> Boolean) {
-        rule.waitUntil(timeoutMillis = 10_000) {
-            scope.testScheduler.runCurrent()
-            ShadowLooper.idleMainLooper(STEP_MILLIS, TimeUnit.MILLISECONDS)
-            ready()
+    /**
+     * Pumps the fixture, the main looper and the Compose clock one step at a time, at most [maxSteps], until [ready]
+     * holds. Every step advances both clocks, so progress counts steps rather than wall time and a slow machine still
+     * reaches each coalescing delay. A short sleep lets a read on the IO dispatcher land.
+     */
+    private fun awaitReads(
+        maxSteps: Int = AWAIT_MAX_STEPS,
+        ready: () -> Boolean,
+    ) {
+        repeat(maxSteps) {
+            pump(1)
+            if (ready()) return
+            Thread.sleep(IO_SETTLE_MILLIS)
         }
-        rule.waitForIdle()
+        throw AssertionError("condition not reached within $maxSteps steps")
     }
 
     private companion object {
@@ -144,5 +152,11 @@ class GlobalSearchHideListRecoveryTest {
         const val PAYLOAD_KEY = "payload"
         const val STEP_MILLIS = 250L
         const val LOCKED_PUMP_STEPS = 72
+
+        const val AWAIT_MAX_STEPS = 120
+
+        /** Two seconds of steps: the recheck's 750 ms coalescing plus its read, far below an unrelated pass. */
+        const val RECOVERY_MAX_STEPS = 8
+        const val IO_SETTLE_MILLIS = 5L
     }
 }
