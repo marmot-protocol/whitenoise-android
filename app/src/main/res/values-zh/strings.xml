@@ -954,6 +954,7 @@
     <string name="group_create_stage_creating">正在创建群组…</string>
     <string name="group_create_still_running">此群组仍在创建中，完成后会显示在你的聊天列表中。</string>
     <string name="chat_create_failed_after_leaving">无法创建“%1$s”</string>
+    <string name="chat_create_unconfirmed_after_leaving">无法确认“%1$s”是否已创建</string>
     <string name="chat_create_outcome_unknown">它可能已经创建成功。请先查看聊天列表，再重试。</string>
     <string name="toast_notification_permission_denied">通知权限被拒绝</string>
     <string name="toast_signed_out">退出登录</string>
@@ -2316,7 +2317,7 @@
     <string name="signup_publish_failed">身份已创建，但个人资料发布未完成。重试将使用同一身份。</string>
     <string name="signup_owner_changed">你在注册过程中切换了账户。请关闭此表单并选择一个个人资料以继续。你已创建的个人资料仍然存在。</string>
     <string name="signup_profile_incomplete_title">个人资料更改未完成</string>
-    <string name="signup_leave_profile_detail">您的身份将被保留。这些个人资料更改可能不完整，您可以稍后编辑。</string>
+    <string name="signup_profile_lost_detail">应用在您的个人资料完全发布之前已关闭。如果您添加过照片，请重新选择并检查您的资料。</string>
     <string name="qr_camera_access_needed">需要相机权限</string>
     <string name="qr_private_key_permission_detail">允许访问相机以扫描私钥二维码。</string>
     <string name="qr_turn_flashlight_on">打开手电筒</string>

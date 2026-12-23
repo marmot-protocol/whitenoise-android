@@ -974,6 +974,7 @@
     <string name="group_create_stage_creating">A criar grupo…</string>
     <string name="group_create_still_running">Este grupo ainda está a ser criado. Vai aparecer nas suas conversas quando estiver pronto.</string>
     <string name="chat_create_failed_after_leaving">Não foi possível criar “%1$s”</string>
+    <string name="chat_create_unconfirmed_after_leaving">Não foi possível confirmar a criação de “%1$s”</string>
     <string name="chat_create_outcome_unknown">Pode ter sido criado mesmo assim. Verifique as suas conversas antes de tentar novamente.</string>
     <string name="toast_notification_permission_denied">Permissão de notificação negada</string>
     <string name="toast_signed_out">Sair</string>
@@ -2371,7 +2372,7 @@
     <string name="signup_publish_failed">Sua identidade foi criada, mas a publicação do perfil não foi concluída. A nova tentativa usa a mesma identidade.</string>
     <string name="signup_owner_changed">Você trocou de conta durante o cadastro. Feche este formulário e escolha um perfil para continuar. Os perfis que você já criou continuam lá.</string>
     <string name="signup_profile_incomplete_title">As alterações do perfil estão incompletas</string>
-    <string name="signup_leave_profile_detail">Sua identidade será mantida. Estas alterações podem estar incompletas; você poderá editar o perfil depois.</string>
+    <string name="signup_profile_lost_detail">O app foi fechado antes de o seu perfil ser publicado por completo. Se você adicionou uma foto, escolha-a novamente e confira seus dados.</string>
     <string name="qr_camera_access_needed">Acesso à câmara necessário</string>
     <string name="qr_private_key_permission_detail">Permita o acesso à câmara para ler o código QR de uma chave privada.</string>
     <string name="qr_turn_flashlight_on">Ligar a lanterna</string>

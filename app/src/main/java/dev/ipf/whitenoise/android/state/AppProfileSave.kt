@@ -185,7 +185,10 @@ internal suspend fun <T> AppProfileSave.exclusively(
     change: suspend () -> T,
 ): T = publications.withLock(accountIdHex.lowercase(Locale.ROOT), change)
 
-/** Publishes the fields the user changed over the profile as it is now, which can be newer than the editor's. */
+/**
+ * Publishes the fields the user changed over the profile as it is now, which can be newer than the editor's. A changed
+ * or removed photo also replaces the one sign-up may still be uploading.
+ */
 private suspend fun WhiteNoiseAppState.publishProfileEdit(
     intent: ProfileSaveIntent,
     submission: ProfileSavePresentation,
@@ -194,7 +197,10 @@ private suspend fun WhiteNoiseAppState.publishProfileEdit(
 ): ProfilePublication? {
     val latest = marmotIo { userProfile(intent.owner.accountId) }
     val merged = latest?.let { submission.draft?.metadataOver(submission.confirmed, it) } ?: metadata
-    return publishOwnProfile(intent.owner.account, merged) { this === intent.runtime?.marmot && canDispatch() }
+    val published = publishOwnProfile(intent.owner.account, merged) { this === intent.runtime?.marmot && canDispatch() }
+    val changedPhoto = submission.draft?.picture != submission.confirmed.picture
+    if (published != null && changedPhoto) signUpProfileDelivery.dropPhoto(intent.owner.accountId)
+    return published
 }
 
 /** Reuses the SDK's profile relay selection and returns the metadata actually accepted by the native store. */

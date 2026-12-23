@@ -972,6 +972,7 @@
     <string name="group_create_stage_creating">Grup oluşturuluyor…</string>
     <string name="group_create_still_running">Bu grup hâlâ oluşturuluyor. Hazır olduğunda sohbetlerinde görünecek.</string>
     <string name="chat_create_failed_after_leaving">“%1$s” oluşturulamadı</string>
+    <string name="chat_create_unconfirmed_after_leaving">“%1$s” oluşturuldu mu, doğrulanamadı</string>
     <string name="chat_create_outcome_unknown">Yine de oluşturulmuş olabilir. Yeniden denemeden önce sohbetlerini kontrol et.</string>
     <string name="toast_notification_permission_denied">Bildirim izni reddedildi</string>
     <string name="toast_signed_out">Çıkış yap</string>
@@ -2363,7 +2364,7 @@
     <string name="signup_publish_failed">Kimliğiniz oluşturuldu ancak profil yayını tamamlanmadı. Yeniden deneme aynı kimliği kullanır.</string>
     <string name="signup_owner_changed">Kayıt olurken hesap değiştirdiniz. Devam etmek için bu formu kapatın ve bir profil seçin. Daha önce oluşturduğunuz profil hâlâ duruyor.</string>
     <string name="signup_profile_incomplete_title">Profil değişiklikleri tamamlanmadı</string>
-    <string name="signup_leave_profile_detail">Kimliğiniz korunacak. Bu profil değişiklikleri eksik olabilir; profilinizi daha sonra düzenleyebilirsiniz.</string>
+    <string name="signup_profile_lost_detail">Uygulama, profiliniz tamamen yayımlanmadan kapandı. Fotoğraf eklediyseniz yeniden seçin ve bilgilerinizi kontrol edin.</string>
     <string name="qr_camera_access_needed">Kamera erişimi gerekiyor</string>
     <string name="qr_private_key_permission_detail">Özel anahtar QR kodunu taramak için kamera erişimine izin verin.</string>
     <string name="qr_turn_flashlight_on">El fenerini aç</string>

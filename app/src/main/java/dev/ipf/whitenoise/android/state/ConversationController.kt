@@ -1900,11 +1900,10 @@ class ConversationController(
             ?: editsByTarget[record.messageIdHex]?.latestText
             ?: record.plaintext
 
-    // Tracks optimistic ids the user discarded while a retry was in flight.
-    // The retry coroutine consults this set before re-inserting a failed
-    // record, so a discard during retry doesn't get clobbered by the catch
-    // path putting the message back as Failed.
-    internal val discardedDuringRetry = mutableSetOf<String>()
+    // Optimistic ids the user discarded while their send was in flight, so its failure can't bring the row back.
+    // Shared like the phases: a send may outlive the controller that started it, and be cancelled through another.
+    internal val discardedDuringRetry =
+        appState.retainedConversationStates.discardedDuringRetry(conversationAccountRef, initialGroup.groupIdHex)
 
     /** Shared wakeup lets a replacement controller release an old controller's retry. */
     internal val optimisticCancellationGeneration =

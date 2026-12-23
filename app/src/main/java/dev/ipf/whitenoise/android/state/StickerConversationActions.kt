@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.ui.conversation.stickers.StickerMetrics
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withContext
@@ -161,7 +162,7 @@ internal suspend fun ConversationController.sendSticker(
         if (!settled.acceptedPending) optimisticSendPhases.remove("msg:$token")
         true
     } catch (cancelled: CancellationException) {
-        if (!stickerMayBeDelivered(token, cancelled)) {
+        if (!stickerMayBeDelivered(account, token, cancelled)) {
             discardOptimisticSend("msg:$token", token, OptimisticSendDiscard.ABANDONED)
             restoreReply()
         }
@@ -170,7 +171,7 @@ internal suspend fun ConversationController.sendSticker(
         discardCancelledSendAttempt("msg:$token", token)
         false
     } catch (throwable: Throwable) {
-        val mayBeDelivered = stickerMayBeDelivered(token, throwable)
+        val mayBeDelivered = stickerMayBeDelivered(account, token, throwable)
         if (!mayBeDelivered) {
             discardOptimisticSend("msg:$token", token, OptimisticSendDiscard.ABANDONED)
             restoreReply()
@@ -183,12 +184,21 @@ internal suspend fun ConversationController.sendSticker(
 
 /**
  * Whether the sticker behind [token] may reach the group despite [failure], because MDK holds it or a relay may have
- * it. Its row then stays Pending until MDK's own row settles it; sending again could show the sticker twice.
+ * it. Its row then stays Pending until MDK's own row settles it; sending again could show the sticker twice. MDK is
+ * asked also when the send was cancelled, because the sticker may have been admitted before its answer arrived.
  */
-private fun ConversationController.stickerMayBeDelivered(
+private suspend fun ConversationController.stickerMayBeDelivered(
+    account: String,
     token: String,
     failure: Throwable,
 ): Boolean {
+    if (optimisticSendPhases["msg:$token"] == OptimisticSendPhase.PRE_ACCEPTANCE) {
+        withContext(NonCancellable) {
+            runCatchingCancellable { appState.marmotIo { recoveredLocalSend(account, group.groupIdHex, token) } }
+                .getOrNull()
+                ?.let { recordOptimisticSendAcceptance("msg:$token", it) }
+        }
+    }
     if (isAmbiguousRelayDeliveryError(failure)) markTextDeliveryUncertain("msg:$token", token, trace = null)
     val kept = optimisticSendIsMdkOwnedOrUnknown("msg:$token")
     if (kept) publishTimelineFromIndexes()

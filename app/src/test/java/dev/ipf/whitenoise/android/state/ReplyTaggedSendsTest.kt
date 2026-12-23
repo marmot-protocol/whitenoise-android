@@ -18,6 +18,7 @@ import dev.ipf.whitenoise.android.state.ConversationActionFixtures.native
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.summary
 import dev.ipf.whitenoise.android.ui.conversation.createPollAction
 import dev.ipf.whitenoise.android.ui.conversation.stickerSheetAction
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -278,6 +279,58 @@ class ReplyTaggedSendsTest {
             assertEquals(emptyList<TimelineMessage>(), controller.timeline)
             assertEquals(emptyList<Pair<String, List<Any?>>>(), recorder.sends)
             assertNull(state.toast)
+        }
+
+    /** A sticker deleted through the chat's next controller stays deleted, also after many other cancels. */
+    @Test
+    fun aStickerDeletedFromAReopenedChatIsNeverSent() =
+        runTest {
+            val recorder = SendRecorder()
+            val state = appState(recorder.engine)
+            val controller = controller(state)
+            withHeldCommitLock(state) { release ->
+                val send =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        controller.sendSticker(STICKER, controller.snapshotReply())
+                    }
+                val row = controller.timeline.single().record
+                assertTrue(controller(state).deleteMessage(row))
+                repeat(MAX_CANCELLED_SEND_TOMBSTONES + 1) {
+                    controller.optimisticSendPhases["msg:other-$it"] = OptimisticSendPhase.CANCELLED
+                }
+                controller.trimCancelledSendTombstones()
+                release()
+                assertFalse(send.await())
+            }
+            assertEquals(emptyList<Pair<String, List<Any?>>>(), recorder.sends)
+        }
+
+    /** A send cancelled after MDK took the sticker keeps its row, so the user does not send it a second time. */
+    @Test
+    fun aStickerMdkTookBeforeTheCancelStaysPending() =
+        runTest {
+            val submitted = CompletableDeferred<Continuation<*>>()
+            val engine =
+                native { name, args ->
+                    when (name) {
+                        "submitTaggedSticker" -> {
+                            submitted.complete(args.last() as Continuation<*>)
+                            COROUTINE_SUSPENDED
+                        }
+                        "localSendStatus" -> LocalSendStatusFfi.EngineOwned(OTHER_ID)
+                        else -> error("Unused native test call: $name")
+                    }
+                }
+            val controller = controller(appState(engine))
+            controller.replyingTo = record(MESSAGE_ID)
+            val send = launch { controller.sendSticker(STICKER, controller.snapshotReply()) }
+            val call = submitted.await()
+            send.cancel()
+            // A cancelled native call ends without its answer, as a real one does.
+            call.resumeWith(Result.failure<Nothing>(CancellationException()))
+            send.join()
+            assertEquals(MessageStatus.Pending, controller.timeline.single().status)
+            assertNull(controller.replyingTo)
         }
 
     /** MDK's own row takes the pending sticker's place by its client token, so the chat shows one sticker. */

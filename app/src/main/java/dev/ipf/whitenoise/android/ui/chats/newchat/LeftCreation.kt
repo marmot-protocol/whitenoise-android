@@ -71,7 +71,7 @@ internal fun WhiteNoiseAppState.presentLeftCreationFailure(
     chatName: String,
     failure: Throwable,
     detail: AppText,
-) = presentFailure(leftCreationTitle(chatName), "LEFT_CHAT_CREATE", failure, detail)
+) = presentFailure(leftCreationTitle(chatName, detail), "LEFT_CHAT_CREATE", failure, detail)
 
 /**
  * Hands why a direct chat could not be started to its page through [show] while the user is still [onPage], and
@@ -86,8 +86,15 @@ internal fun WhiteNoiseAppState.deliverChatFailure(
     if (onPage) return show(error)
     if (error.retryGroupIdHex != null) return
     val name = error.recipientName?.takeIf(String::isNotBlank) ?: displayName(error.progressHex)
-    presentText(leftCreationTitle(name), error.detail, error.copyable, error.diagnosticReport)
+    presentText(leftCreationTitle(name, error.detail), error.detail, error.copyable, error.diagnosticReport)
 }
 
-/** Names the chat a notice is about, since its screen is gone. */
-private fun leftCreationTitle(name: String) = AppText.Resource(R.string.chat_create_failed_after_leaving, listOf(name))
+/** Names the chat a notice is about, since its screen is gone, and calls it failed only when [detail] is sure of it. */
+private fun leftCreationTitle(
+    name: String,
+    detail: AppText,
+): AppText {
+    val unknown = detail == AppText.Resource(R.string.chat_create_outcome_unknown)
+    val failed = R.string.chat_create_failed_after_leaving
+    return AppText.Resource(if (unknown) R.string.chat_create_unconfirmed_after_leaving else failed, listOf(name))
+}

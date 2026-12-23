@@ -1016,6 +1016,7 @@
     <string name="group_create_stage_creating">Создание группы…</string>
     <string name="group_create_still_running">Эта группа ещё создаётся. Она появится в ваших чатах, когда будет готова.</string>
     <string name="chat_create_failed_after_leaving">Не удалось создать «%1$s»</string>
+    <string name="chat_create_unconfirmed_after_leaving">Не удалось подтвердить создание «%1$s»</string>
     <string name="chat_create_outcome_unknown">Возможно, группа всё же была создана. Проверьте список чатов, прежде чем пробовать снова.</string>
     <string name="toast_notification_permission_denied">Разрешение на уведомление отклонено</string>
     <string name="toast_signed_out">Выйти</string>
@@ -2467,7 +2468,7 @@
     <string name="signup_publish_failed">Учётная запись создана, но публикация профиля не завершена. Повторная попытка использует ту же запись.</string>
     <string name="signup_owner_changed">Во время регистрации вы сменили аккаунт. Закройте форму и выберите профиль, чтобы продолжить. Уже созданные профили останутся на месте.</string>
     <string name="signup_profile_incomplete_title">Изменения профиля не завершены</string>
-    <string name="signup_leave_profile_detail">Учётная запись будет сохранена. Изменения профиля могут быть неполными; профиль можно изменить позже.</string>
+    <string name="signup_profile_lost_detail">Приложение закрылось до того, как профиль был полностью опубликован. Если вы добавляли фото, выберите его снова и проверьте данные.</string>
     <string name="qr_camera_access_needed">Требуется доступ к камере</string>
     <string name="qr_private_key_permission_detail">Разрешите доступ камере для сканирования кода закрытого ключа QR.</string>
     <string name="qr_turn_flashlight_on">Включите фонарик</string>

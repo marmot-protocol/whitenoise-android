@@ -32,6 +32,7 @@ class RetainedConversationStatesTest {
         assertStable { retentionAtSend(ACCOUNT, "a") }
         assertStable { acceptedPendingTextOptimisticIds(ACCOUNT, "a") }
         assertStable { optimisticSendPhases(ACCOUNT, "a") }
+        assertStable { discardedDuringRetry(ACCOUNT, "a") }
         assertStable { optimisticCancellationGeneration(ACCOUNT, "a") }
         assertStable { retainedMediaUploads(ACCOUNT, "a") }
         assertStable { activeUploadKeys(ACCOUNT, "a") }
@@ -61,6 +62,7 @@ class RetainedConversationStatesTest {
         assertEquals(mapOf("retention" to 3uL), held.retentionAtSend)
         assertEquals(mapOf("event" to "optimistic"), held.acceptedTextIds)
         assertEquals(mapOf("send" to OptimisticSendPhase.ACCEPTED_PENDING), held.phases)
+        assertEquals(setOf("discarded"), held.discarded)
         assertEquals(4L, held.cancellationGeneration.value)
         assertEquals(setOf("upload"), held.activeUploadKeys)
         assertEquals(setOf("projection"), held.projectionsAwaitingBridge.keys)
@@ -90,6 +92,7 @@ class RetainedConversationStatesTest {
             assertTrue(held.retentionAtSend.isEmpty())
             assertTrue(held.acceptedTextIds.isEmpty())
             assertTrue(held.phases.isEmpty())
+            assertTrue(held.discarded.isEmpty())
             assertEquals(0, held.uploads.size())
             assertTrue(held.sourceReleased)
             assertTrue(held.activeUploadKeys.isEmpty())
@@ -127,6 +130,7 @@ class RetainedConversationStatesTest {
         assertTrue(otherHeld.retentionAtSend.isEmpty())
         assertTrue(otherHeld.acceptedTextIds.isEmpty())
         assertTrue(otherHeld.phases.isEmpty())
+        assertTrue(otherHeld.discarded.isEmpty())
         assertEquals(0, otherHeld.uploads.size())
         assertTrue(otherHeld.sourceReleased)
         assertTrue(otherHeld.activeUploadKeys.isEmpty())
@@ -145,6 +149,8 @@ class RetainedConversationStatesTest {
         assertSame(targetHeld.retentionAtSend, states.retentionAtSend(OTHER_ACCOUNT, "target-group"))
         assertSame(targetHeld.acceptedTextIds, states.acceptedPendingTextOptimisticIds(OTHER_ACCOUNT, "target-group"))
         assertSame(targetHeld.phases, states.optimisticSendPhases(OTHER_ACCOUNT, "target-group"))
+        assertSame(targetHeld.discarded, states.discardedDuringRetry(OTHER_ACCOUNT, "target-group"))
+        assertEquals(setOf("discarded"), targetHeld.discarded)
         assertSame(
             targetHeld.cancellationGeneration,
             states.optimisticCancellationGeneration(OTHER_ACCOUNT, "target-group"),
@@ -292,6 +298,7 @@ class RetainedConversationStatesTest {
         val retentionAtSend = states.retentionAtSend(accountRef, groupIdHex)
         val acceptedTextIds = states.acceptedPendingTextOptimisticIds(accountRef, groupIdHex)
         val phases = states.optimisticSendPhases(accountRef, groupIdHex)
+        val discarded = states.discardedDuringRetry(accountRef, groupIdHex)
         val cancellationGeneration = states.optimisticCancellationGeneration(accountRef, groupIdHex)
         val uploads = states.retainedMediaUploads(accountRef, groupIdHex)
         val activeUploadKeys = states.activeUploadKeys(accountRef, groupIdHex)
@@ -310,6 +317,7 @@ class RetainedConversationStatesTest {
             retentionAtSend["retention"] = 3uL
             acceptedTextIds["event"] = "optimistic"
             phases["send"] = OptimisticSendPhase.ACCEPTED_PENDING
+            discarded += "discarded"
             cancellationGeneration.value = 4L
             val upload = RetainedMediaUpload(emptyList(), null)
             upload.retainSource { sourceReleased = true }

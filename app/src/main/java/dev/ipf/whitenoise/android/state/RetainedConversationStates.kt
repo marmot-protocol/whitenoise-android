@@ -110,6 +110,12 @@ internal class RetainedConversationStates(
         groupIdHex: String,
     ): MutableMap<String, OptimisticSendPhase> = retained(accountRef, groupIdHex) { optimisticSendPhases }
 
+    /** Sends the user discarded while they were still in flight. Every controller of the chat must see them. */
+    fun discardedDuringRetry(
+        accountRef: String?,
+        groupIdHex: String,
+    ): MutableSet<String> = retained(accountRef, groupIdHex) { discardedDuringRetry }
+
     fun optimisticCancellationGeneration(
         accountRef: String?,
         groupIdHex: String,
@@ -317,6 +323,7 @@ internal class RetainedConversationStates(
         // can still distinguish cancellable pre-acceptance work from an intent
         // already owned by MDK.
         val optimisticSendPhases = unguarded { mutableMapOf<String, OptimisticSendPhase>() }
+        val discardedDuringRetry = unguarded { mutableSetOf<String>() }
         val optimisticCancellationGeneration = unguarded { MutableStateFlow(0L) }
 
         // Retained-upload bytes survive screen disposal so a user who navigates
@@ -376,6 +383,7 @@ internal class RetainedConversationStates(
             retentionAtSend.existing?.clear()
             acceptedPendingTextOptimisticIds.existing?.clear()
             optimisticSendPhases.existing?.clear()
+            discardedDuringRetry.existing?.clear()
         }
     }
 

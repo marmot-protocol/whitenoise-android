@@ -1310,6 +1310,7 @@
     <string name="group_create_still_running">This group is still being created. It will appear in your chats when it\'s ready.</string>
     <!-- Title of a notice after the user left the screen. %1$s is a group name or a person's name, for example "Book club". -->
     <string name="chat_create_failed_after_leaving">Couldn\'t create “%1$s”</string>
+    <string name="chat_create_unconfirmed_after_leaving">Couldn\'t confirm that “%1$s” was created</string>
     <!-- Detail when no relay confirmed a new group, so the app cannot tell whether it exists. -->
     <string name="chat_create_outcome_unknown">It may still have been created. Check your chats before you try again.</string>
     <string name="toast_notification_permission_denied">Notification permission denied</string>
@@ -2572,7 +2573,7 @@
     <string name="signup_publish_failed">Your identity was created, but profile publication did not finish. Retry uses the same identity.</string>
     <string name="signup_owner_changed">You switched accounts while signing up. Close this form and pick a profile to continue. Any profile you already created is still there.</string>
     <string name="signup_profile_incomplete_title">Profile changes are incomplete</string>
-    <string name="signup_leave_profile_detail">Your identity will be kept. These profile changes may be incomplete; you can edit your profile later.</string>
+    <string name="signup_profile_lost_detail">The app closed before your profile was fully published. If you added a photo, choose it again and check your details.</string>
     <string name="qr_camera_access_needed">Camera access needed</string>
     <string name="qr_private_key_permission_detail">Allow camera access to scan a private key QR code.</string>
     <string name="qr_turn_flashlight_on">Turn flashlight on</string>
