@@ -905,7 +905,7 @@ class WhiteNoiseAppState private constructor(
 
     internal val shortcutSwitchWarmCache = ShortcutAccountSwitchWarmCache()
     internal val wipeJournalIndex = AccountWipeJournalIndex()
-    internal val accountUnreadStore = AccountUnreadStore(shortcutSwitchWarmCache::invalidate)
+    internal val accountUnreadStore = AccountUnreadStore(::invalidateShortcutWarmCacheForAccountChange)
     internal val runtimeMirrors = RuntimeMirrors(currentRuntimeGeneration = { runtimeGeneration })
     internal val freshGroupCreations = FreshGroupCreationRegistry()
 
@@ -1329,7 +1329,7 @@ class WhiteNoiseAppState private constructor(
                 shortcutSwitchWarmCache.clear()
             },
             presentNotice = { present(it) },
-            resumeForegroundWork = { if (appInForeground) initializedConversationDictation()?.onAppForegrounded() },
+            resumeForegroundWork = { resumeForegroundWorkAfterAppLock() },
             resumeDeferredWork = ::resumePendingInviteNotificationIdentityRefreshes,
             onUnlockSucceeded = { dismissRetainedVisibleConversation ->
                 pushWakeRecovery.resumePushWakeEpisodeFromLifecycle()
@@ -4066,17 +4066,7 @@ class WhiteNoiseAppState private constructor(
             if (dismissRetainedVisibleConversation) {
                 dismissVisibleConversationNotifications()
             }
-            notificationOpenPriority.runOrDeferForegroundMaintenance(mutationsScope, { appInForeground }) {
-                refreshLocalNotificationPermission()
-                localNotificationPresenter.reconcileNotificationGroup()
-                notificationDelivery.refreshNotificationBatteryPolicyInBackground()
-                refillForegroundDisplayAvatars()
-                notificationScope.launch { catchUpAfterForegroundActivation() }
-                scheduleForegroundDisplayThumbnailReconciliation()
-                notificationScope.launch { notificationDelivery.reconcileNotificationDeliveryMode() }
-                notificationScope.launch { refreshAppUpdateIfStale(notifyIfNewer = false) }
-                refreshAppSelfUpdateInstallPermission()
-            }
+            scheduleForegroundMaintenance()
         } else {
             network.invalidateRelayHealth()
             notificationOpenPriority.onBackgrounded()
