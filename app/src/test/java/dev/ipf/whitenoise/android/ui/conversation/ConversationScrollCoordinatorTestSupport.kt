@@ -174,7 +174,11 @@ abstract class ConversationScrollCoordinatorTestSupport {
         val nextMeasureRequests = mutableListOf<Int>()
         override var firstVisibleItemIndex = 0
 
-        override fun requestTailOnNextMeasure(index: Int) {
+        /** Records the requested row. */
+        override fun requestItemOnNextMeasure(
+            index: Int,
+            scrollOffset: Int,
+        ) {
             nextMeasureRequests += index
         }
 

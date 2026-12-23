@@ -549,8 +549,7 @@ class WhiteNoiseAppState private constructor(
         requestedMaxEdgePx: Int,
     ): dev.ipf.whitenoise.android.media.MediaThumbnail? {
         assertMainThread { "cachedMediaThumbnailEntry" }
-        val account = attachmentCacheAccount(cacheKey)
-        if (AttachmentBodyFence.capture(account) == null) return null
+        if (AttachmentBodyFence.capture(attachmentCacheAccount(cacheKey)) == null) return null
         return mediaThumbnailCache.get(cacheKey)?.takeIf { it.satisfies(requestedMaxEdgePx) }
     }
 
@@ -561,12 +560,13 @@ class WhiteNoiseAppState private constructor(
         maxEdgePx: Int = dev.ipf.whitenoise.android.media.MediaPipeline.THUMBNAIL_MAX_EDGE_PX,
         bodyToken: AttachmentBodyFence.Token?,
         durationMs: Long = 0L,
+        animated: Boolean? = null,
     ): Boolean {
         assertMainThread { "cacheMediaThumbnail" }
         var retained = false
         AttachmentBodyFence.publishMemoryFor(bodyToken, attachmentCacheAccount(cacheKey)) {
             val entry =
-                mediaThumbnailCache.get(cacheKey).mergeThumbnailUpdate(thumbnail, maxEdgePx, durationMs)
+                mediaThumbnailCache.get(cacheKey).mergeThumbnailUpdate(thumbnail, maxEdgePx, durationMs, animated)
                     ?: return@publishMemoryFor
             val previous = mediaThumbnailCache.put(cacheKey, entry)
             retained = mediaThumbnailCache.get(cacheKey) === entry
@@ -2779,7 +2779,7 @@ class WhiteNoiseAppState private constructor(
     suspend fun ensureNotificationRuntimeStartedAndAwaitPushDrain(timeoutMs: Long = NOTIFICATION_PUSH_DRAIN_TIMEOUT_MILLIS): Boolean =
         ensureNotificationPushDrainImpl(timeoutMs)
 
-    private val profileSignUp =
+    internal val profileSignUp =
         AppProfileSignUp(
             this,
             ::activateCreatedIdentity,
@@ -3589,7 +3589,7 @@ class WhiteNoiseAppState private constructor(
 
     /** Retires only the signed-out account's transient drafts and controllers, preserving a replacement account. */
     private suspend fun clearSignedOutAccountMemory(account: String): Boolean {
-        accounts.firstOrNull { it.label == account }?.let { privateKeyReminders.forget(it.accountIdHex) }
+        accounts.firstOrNull { it.label == account }?.let { forgetAccountLeftovers(it.accountIdHex) }
         withContext(Dispatchers.IO) { EnforcedAttachmentPolicyAccounts.forgetAccount(account) }
         forgetAccountRuntimeMirrors(account)
         receivedVoiceTranscripts.forgetAccount(account)

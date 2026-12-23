@@ -6,19 +6,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.createComposeRule
 import dev.ipf.whitenoise.android.media.ImageUploadDraft
+import dev.ipf.whitenoise.android.state.ProfileSaveOwner
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupCreationSession
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupDraft
 import dev.ipf.whitenoise.android.ui.chats.newchat.rememberNewGroupDraft
 import dev.ipf.whitenoise.android.ui.group.GroupAvatarUploadAttempt
 import dev.ipf.whitenoise.android.ui.navigation.rememberProtectedShellSavedState
-import dev.ipf.whitenoise.android.ui.profile.ProfileImageDrafts
-import dev.ipf.whitenoise.android.ui.profile.ProfileImageDraftsSaver
 import dev.ipf.whitenoise.android.ui.profile.ProfileImageTarget
+import dev.ipf.whitenoise.android.ui.profile.rememberProfileImageDrafts
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -148,9 +147,11 @@ private class AvatarRecoveryFixture(
             if (!locked.value) {
                 protected.holder.SaveableStateProvider(protected.key) {
                     val capturedAccount = account.value
-                    var profileImages by rememberSaveable(stateSaver = ProfileImageDraftsSaver) {
-                        mutableStateOf(ProfileImageDrafts(picture = "previous"))
-                    }
+                    var profileImages by rememberProfileImageDrafts(
+                        ProfileSaveOwner(capturedAccount, capturedAccount, runtimeGeneration = 1, lifetime = 0),
+                        nativePicture = "previous",
+                        nativeBanner = "",
+                    )
                     val newGroupDraft = rememberNewGroupDraft()
                     val session = remember { GroupCreationSession { account.value == capturedAccount } }
                     DisposableEffect(session) { onDispose { session.dispose() } }

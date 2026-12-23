@@ -26,7 +26,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import java.text.Collator
 
 /**
- * Shows the active account's follows who are ready to chat. Back is ignored while a tapped person's chat is being
+ * Shows the active account's follows who are ready to chat. Back also works while a tapped person's chat is being
  * created, as on New message.
  */
 @Composable
@@ -38,7 +38,7 @@ internal fun FriendsOnMarmotRoute(
     actions: NewMessageActions,
 ) {
     val ready = appState.phase == AppPhase.Ready && appState.accountListLoaded
-    FriendsOnMarmotVisit(discovery, ready, creatingHex, actions.back)
+    FriendsOnMarmotVisit(discovery, ready, actions.back)
     val state by discovery.state.collectAsState()
     LaunchedEffect(state.readyIds) { if (state.readyIds.isNotEmpty()) appState.requestProfiles(state.readyIds) }
     FriendsOnMarmotContent(
@@ -61,20 +61,19 @@ internal fun FriendsOnMarmotRoute(
 
 /**
  * Opens or rejoins the account's check when the page starts and its runtime is [ready]. The account keeps ownership
- * when the page stops. Back goes to New message unless a tapped person's chat is being created.
+ * when the page stops. Back goes to New message, also while a tapped person's chat is being created.
  */
 @Composable
 internal fun FriendsOnMarmotVisit(
     discovery: FriendsOnMarmotDiscovery,
     ready: Boolean,
-    creatingHex: String?,
     back: () -> Unit,
 ) {
     LifecycleStartEffect(discovery, ready) {
         if (ready) discovery.enter()
         onStopOrDispose {}
     }
-    BackHandler { if (creatingHex == null) back() }
+    BackHandler(onBack = back)
 }
 
 /**
@@ -124,7 +123,7 @@ internal fun FriendsOnMarmotContent(
     val busy = creatingHex != null
     SettingsScaffold(
         title = stringResource(R.string.friends_on_marmot_title),
-        onBack = { if (!busy) actions.back() },
+        onBack = actions.back,
         modifier = Modifier.testTag("friends_on_marmot.screen"),
     ) {
         val quiet = state.error == null && error == null && people.isEmpty()

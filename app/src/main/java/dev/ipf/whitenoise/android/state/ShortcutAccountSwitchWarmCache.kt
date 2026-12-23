@@ -311,7 +311,10 @@ internal fun WhiteNoiseAppState.evictWipedAccountSwitchCaches(wipedRef: String) 
     evictAccountActionColors(wipedRef)
 }
 
-/** Runs post-publish avatar prewarm and mention name recheck, then idle warming for other shortcut accounts. */
+/**
+ * Runs post-publish avatar prewarm and mention name recheck, or the unread count an unseen start reads instead, then
+ * idle warming for other shortcut accounts.
+ */
 internal fun WhiteNoiseAppState.onAccountSwitchPublished(
     label: String,
     generation: Long,
@@ -322,6 +325,7 @@ internal fun WhiteNoiseAppState.onAccountSwitchPublished(
         launchPostPublishSwitchAvatarPrewarm(label, snapshot.presentedRows, generation)
     }
     snapshot?.let { refreshSwitchPreviewMentionNames(label, it.previewMentionAccountIds.values) }
+        ?: refreshUnreadWithoutRows()
     scheduleAttachmentRemovalDrain()
     if (switchingAccounts) scheduleShortcutAccountSwitchWarmup()
 }
@@ -334,17 +338,7 @@ internal fun WhiteNoiseAppState.clearBackgroundTransientCaches() {
 
 /** Invalidates synchronously and schedules an idle refill when a visible shortcut account changed. */
 internal fun WhiteNoiseAppState.invalidateShortcutWarmCacheForEvent(event: MarmotEventFfi) {
-    val accountRef =
-        when (event) {
-            is MarmotEventFfi.MessageReceived -> event.received.accountLabel
-            is MarmotEventFfi.ProjectionUpdated -> event.update.accountLabel
-            is MarmotEventFfi.GroupEvent -> event.accountLabel
-            is MarmotEventFfi.GroupStateUpdated -> event.accountLabel
-            is MarmotEventFfi.GroupJoined -> event.accountLabel
-            is MarmotEventFfi.ChatHistoryImportsChanged -> event.accountLabel
-            is MarmotEventFfi.DeviceUnlinked -> event.accountLabel
-            else -> return
-        }
+    val accountRef = accountWithChangedChats(event) ?: return
     if (event is MarmotEventFfi.DeviceUnlinked) {
         shortcutSwitchWarmCache.invalidate(accountRef)
     } else {

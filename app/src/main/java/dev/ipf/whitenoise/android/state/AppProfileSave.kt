@@ -10,6 +10,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.ui.profile.ProfileEditDraft
 import dev.ipf.whitenoise.android.ui.profile.profileEditDraft
+import java.util.Locale
 
 internal data class ProfileSaveOwner(
     val account: String,
@@ -39,6 +40,9 @@ internal class AppProfileSave(
     private var lifetime by mutableLongStateOf(0L)
     private var current by mutableStateOf<ProfileSavePresentation?>(null)
     private var failureNotice: ToastMessage? = null
+
+    /** One at a time per account: every profile change that reads the profile and publishes a new one. */
+    val publications = KeyedMutexPool()
 
     val owner: ProfileSaveOwner?
         get() {
@@ -130,13 +134,12 @@ internal class AppProfileSave(
             runCatchingCancellable(onCancellation = {
                 if (current === submission) current = submission.copy(pending = false)
             }) {
-                when {
-                    !canDispatch(intent) -> null
-                    publishOverride != null -> publishOverride(metadata)?.let { ProfilePublication(it, null) }
-                    else ->
-                        appState.publishOwnProfile(intent.owner.account, metadata) {
-                            this === intent.runtime?.marmot && canDispatch(intent)
-                        }
+                exclusively(intent.owner.accountId) {
+                    when {
+                        !canDispatch(intent) -> null
+                        publishOverride != null -> publishOverride(metadata)?.let { ProfilePublication(it, null) }
+                        else -> appState.publishProfileEdit(intent, submission, metadata) { canDispatch(intent) }
+                    }
                 }
             }
         if (current !== submission || owner != intent.owner || runtime() !== intent.runtime) return
@@ -171,6 +174,28 @@ internal data class ProfilePublication(
     val metadata: UserProfileMetadataFfi,
     val relayCount: Int?,
 )
+
+/**
+ * Runs [change], which reads the profile of [accountIdHex] and publishes a new one, while no other profile change of
+ * that account does. The whole profile is one record, so without this the later writer drops what the earlier one
+ * published (#5935).
+ */
+internal suspend fun <T> AppProfileSave.exclusively(
+    accountIdHex: String,
+    change: suspend () -> T,
+): T = publications.withLock(accountIdHex.lowercase(Locale.ROOT), change)
+
+/** Publishes the fields the user changed over the profile as it is now, which can be newer than the editor's. */
+private suspend fun WhiteNoiseAppState.publishProfileEdit(
+    intent: ProfileSaveIntent,
+    submission: ProfileSavePresentation,
+    metadata: UserProfileMetadataFfi,
+    canDispatch: () -> Boolean,
+): ProfilePublication? {
+    val latest = marmotIo { userProfile(intent.owner.accountId) }
+    val merged = latest?.let { submission.draft?.metadataOver(submission.confirmed, it) } ?: metadata
+    return publishOwnProfile(intent.owner.account, merged) { this === intent.runtime?.marmot && canDispatch() }
+}
 
 /** Reuses the SDK's profile relay selection and returns the metadata actually accepted by the native store. */
 internal suspend fun WhiteNoiseAppState.publishOwnProfile(

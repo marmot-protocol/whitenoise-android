@@ -10,7 +10,8 @@
         "test_ids": [
           "CON-064",
           "CON-072",
-          "CON-081"
+          "CON-081",
+          "CON-112"
         ]
       },
       {
@@ -19,7 +20,8 @@
         "anchor": "fun ConversationAgentSessions.See(",
         "test_ids": [
           "CON-064",
-          "CON-072"
+          "CON-072",
+          "CON-112"
         ]
       }
     ]

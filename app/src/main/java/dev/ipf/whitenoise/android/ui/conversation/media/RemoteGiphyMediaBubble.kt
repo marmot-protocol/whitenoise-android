@@ -81,12 +81,13 @@ private const val GIPHY_MEMORY_CACHE_MAX_BYTES = 20L * 1024 * 1024
 private const val GIPHY_CONNECT_TIMEOUT_MILLIS = 10_000
 private const val GIPHY_READ_TIMEOUT_MILLIS = 15_000
 
-private val giphyByteCache = RemoteGiphyByteCache(GIPHY_MEMORY_CACHE_MAX_BYTES)
+internal val giphyByteCache = RemoteGiphyByteCache(GIPHY_MEMORY_CACHE_MAX_BYTES)
 
-/** Trims encoded presentation bytes without creating or retiring the shared acquisition controller. */
+/** Trims encoded bytes and decoded pictures without creating or retiring the shared acquisition controller. */
 internal fun trimRemoteGiphyMemory(trim: dev.ipf.whitenoise.android.media.PresentationMemoryTrim) {
     giphyByteCache.trimToSize(trim.targetBytes(GIPHY_MEMORY_CACHE_MAX_BYTES))
     GiphyPreviewLoader.trimSharedCache(trim)
+    giphyStills.trim(trim)
 }
 
 /** Creates the supervised transport only for an actual row; pure policy/cache reads need no Android dispatcher. */
@@ -178,14 +179,14 @@ internal fun RemoteGiphyMediaBubble(
 ) {
     val appState = controller.appState
     val identity = remember(controller, messageIdHex, media.url) { Any() }
-    val presentationState = remember(identity) { mutableStateOf<DecodedAttachmentPresentation?>(null) }
-    var presentation by presentationState
-    OwnLatestAttachmentPresentation(identity, presentationState)
+    val imageRequest = remember(identity) { media.imageRequest() }
+    var presentation by remember(identity) {
+        mutableStateOf<DecodedAttachmentPresentation?>(recentGiphyStill(controller, imageRequest?.url))
+    }
     var failed by remember(identity) { mutableStateOf(false) }
     var manualRequest by remember(identity) { mutableStateOf(false) }
     var retryToken by remember(identity) { mutableIntStateOf(0) }
     val (viewerOpen, setViewerOpen) = rememberGiphyViewer(identity)
-    val imageRequest = remember(identity) { media.imageRequest() }
     val cachedBytes = remember(imageRequest?.url, retryToken) { imageRequest?.url?.let(giphyByteCache::get) }
     val automaticAllowed = rememberRemoteGiphyAutoLoadAllowed(appState, controller, media.url)
     val networkAllowed = remoteGiphyNetworkAllowed(controller, manualRequest, senderPubkeyHex, media.url)
@@ -202,8 +203,8 @@ internal fun RemoteGiphyMediaBubble(
             imageRequest?.url?.let(giphyByteCache::get)
         }
 
-    LaunchedEffect(identity, shouldLoad, networkAllowed, retryToken) {
-        if (!shouldLoad || presentation != null) return@LaunchedEffect
+    LaunchedEffect(identity, shouldLoad, networkAllowed, retryToken, animationSource.fileMissing) {
+        if (!shouldLoad || (presentation != null && !animationSource.fileMissing)) return@LaunchedEffect
         failed = false
         try {
             val request = imageRequest ?: return@LaunchedEffect
@@ -215,16 +216,11 @@ internal fun RemoteGiphyMediaBubble(
                 ) { bytes ->
                     decodeOwnedGiphyPresentation(controller, request, bytes)
                 }
-            try {
-                currentCoroutineContext().ensureActive()
-                when {
-                    !controller.ownsRetainedForegroundPresentation -> decoded?.releaseOwnedPresentation()
-                    decoded == null -> failed = true
-                    else -> presentation = decoded
-                }
-            } catch (cancelled: CancellationException) {
-                decoded?.releaseOwnedPresentation()
-                throw cancelled
+            currentCoroutineContext().ensureActive()
+            when {
+                !controller.ownsRetainedForegroundPresentation -> Unit
+                decoded == null -> failed = true
+                else -> presentation = decoded
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -444,20 +440,28 @@ private fun RowScope.GiphyMetadataRow(
     }
 }
 
-/** Decodes the row's card still; GIPHY bytes have no member-pinned digest, so they decode single-use. */
+/**
+ * Decodes the row's card still and keeps it for the row's return. GIPHY bytes have no member-pinned digest, so they
+ * decode single-use.
+ */
 private suspend fun decodeOwnedGiphyPresentation(
     controller: ConversationController,
     request: RemoteGiphyMedia.ImageRequest,
     bytes: ByteArray,
-): DecodedAttachmentPresentation? =
-    decodeOwnedByGiphyController(controller) {
-        decodeMessageAttachmentImage(
-            bytes,
-            request.mediaType,
-            MediaPipeline.THUMBNAIL_MAX_EDGE_PX,
-            domain = dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique,
-        )
-    }
+): DecodedAttachmentPresentation? {
+    val startedIn = giphyStills.generation
+    val decoded =
+        decodeOwnedByGiphyController(controller) {
+            decodeMessageAttachmentImage(
+                bytes,
+                request.mediaType,
+                MediaPipeline.THUMBNAIL_MAX_EDGE_PX,
+                domain = dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique,
+            )
+        }
+    (decoded as? DecodedAttachmentPresentation.Static)?.let { giphyStills.put(request.url, it, startedIn) }
+    return decoded
+}
 
 /** Rejects retired owners before decoding and releases any result that finishes after owner retirement. */
 internal suspend fun decodeOwnedByGiphyController(

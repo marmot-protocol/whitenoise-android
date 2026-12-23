@@ -266,6 +266,7 @@ private suspend fun WhiteNoiseAppState.publishRetainedWarmThumbnails(
                         warm.stored.thumbnail.bitmap,
                         warm.stored.thumbnail.maxEdgePx,
                         warm.stored.token.bodyToken,
+                        warm.stored.thumbnail.durationMs,
                     )
             if (existing == null) recordDisplayThumbnailReadOutcome(hit = cached)
             if (cached) {

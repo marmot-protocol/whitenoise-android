@@ -29,6 +29,7 @@ internal class ChatListArchiveActions(
     private val rowForGroup: (String) -> ChatListRowFfi?,
     private val isCurrent: (Long) -> Boolean,
     private val onChanged: () -> Unit,
+    private val onFinished: (String) -> Unit = {},
     private val updateGroup: suspend (String, String, Boolean, OptimisticArchiveIntent) -> Boolean,
     private val onFailure: (Throwable) -> Unit,
     private val onSuccess: (Boolean) -> Unit,
@@ -163,6 +164,7 @@ internal class ChatListArchiveActions(
         val rowKey = groupIdHex.lowercase()
         if (intentsByGroup[rowKey] === intent) {
             intentsByGroup.remove(rowKey)
+            onFinished(groupIdHex)
             onChanged()
         }
     }

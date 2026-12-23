@@ -166,7 +166,7 @@ class ChatsAndSearchHotPathPerfTest {
                                 model.controller,
                                 {},
                                 { _, _, _, _ -> },
-                                globalSearchState = search.value,
+                                currentSearch = { search.value },
                                 onGlobalSearchStateChange = { search.value = it(search.value) },
                             )
                         }
@@ -223,7 +223,7 @@ class ChatsAndSearchHotPathPerfTest {
                         {},
                         { _, _, _, _ -> },
                         selectedFolderId = selectedFolderId.value,
-                        globalSearchState = searchState.value,
+                        currentSearch = { searchState.value },
                         onGlobalSearchStateChange = { update -> searchState.value = update(searchState.value) },
                     )
                 }

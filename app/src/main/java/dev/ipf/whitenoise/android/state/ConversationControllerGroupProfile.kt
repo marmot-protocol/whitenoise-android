@@ -71,7 +71,10 @@ internal fun ConversationController.applyLocalGroupProfile(
     val newName = updatedName?.takeIf { it != before.name }
     val newDescription = updatedDescription?.takeIf { it != before.description }
     if (newName == null && newDescription == null) return
-    newName?.let { localGroupNames.record(group.groupIdHex, before.name, it) }
+    newName?.let {
+        localGroupNames.record(group.groupIdHex, before.name, it)
+        recordSavedGroupName(it, previous = before.name)
+    }
     newDescription?.let { localGroupDescriptions.record(group.groupIdHex, before.description, it) }
     val clearedName = before.name.takeIf { newName?.isBlank() == true && it.isNotBlank() }
     group =

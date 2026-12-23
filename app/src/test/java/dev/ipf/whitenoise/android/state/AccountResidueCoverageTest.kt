@@ -178,7 +178,7 @@ class AccountResidueCoverageTest {
             // The account digest each action record and tap token carries, removed with its record.
             "owner_" to Decision.Registry("NotificationActionRetryStore.create(appContext).removeAccounts("),
             "post_link." to Decision.OwnFile("whitenoise.linked_device_notices"),
-            "private_key_reminder." to Decision.Own("privateKeyReminders.forget(id)"),
+            "private_key_reminder." to Decision.Own("privateKeyReminders.forget(accountIdHex)"),
             "profile_messages_v1:" to Decision.Device("notification channel id prefix, not a preference key"),
             "ready_until." to Decision.OwnFile("whitenoise.linked_device_notices"),
             "recovery_message_id_" to Decision.OwnFile("whitenoise.notification_replies"),
@@ -187,6 +187,7 @@ class AccountResidueCoverageTest {
             "recovery_timeline_at_" to Decision.OwnFile("whitenoise.notification_replies"),
             "repair.rotation." to Decision.Registry("DeviceLinkOffers.shared(appContext).removeAccounts("),
             "review-demo:" to Decision.Device("Developer Tools demo run token"),
+            "sign_up_profile_pending." to Decision.Own("signUpProfileDelivery.forget(accountIdHex)"),
             // Scoped settings: every account and chat key carries its owner, removed by owner.
             "ss1:" to Decision.Registry("scopedSettings.removeOwners"),
             "stage." to Decision.OwnFile("whitenoise.device_link_offers"),
@@ -236,6 +237,8 @@ class AccountResidueCoverageTest {
                 Decision.Own("forwardRequestPersistence.removeForAccount(wipedAccountRef)"),
             "noBackupFilesDir/pending-share-requests" to Decision.Device("one inbound share awaiting a destination"),
             "noBackupFilesDir/photo-editor-sources" to Decision.Own("editorSourceStore::reconcile"),
+            "noBackupFilesDir/photo-editor-sources-v2" to Decision.Own("editorSourceStore::reconcile"),
+            "noBackupFilesDir/photo_editor_sources_dek_v1.bin" to Decision.Own("editorSourceStore.clearIfUnused()"),
             "noBackupFilesDir/voice-draft-evictions" to Decision.Own("voiceDraftEvictions.completeAccount(account)"),
             "noBackupFilesDir/voice-drafts" to Decision.Own("voiceNotes.purgeAccountDrafts(account)"),
         )

@@ -6,6 +6,7 @@ import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessageDirectChatResolution
 import dev.ipf.whitenoise.android.ui.chats.newchat.dmChatItem
+import dev.ipf.whitenoise.android.ui.chats.newchat.existingDirectChatFromProvenance
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -140,6 +141,52 @@ class DirectChatIndexedResolutionTest {
                     open(legacy)
                 }
             assertEquals(legacy, result.item)
+        }
+
+    /** A later authoritative read can confirm the indexed group has since been left. */
+    @Test fun indexedChatRequiresSameGroupConfirmationBeforeReplacement() =
+        runTest {
+            val roster = listOf(StateRecords.groupMember("local", local = true), StateRecords.groupMember("peer"))
+            val target = dmChatItem("indexed-chat", "local", roster)
+            val current = AppliedGroupDetails(target.group, roster)
+            val left = current.copy(group = target.group.copy(selfMembership = SelfMembershipFfi.LEFT))
+            val unavailable = NewMessageDirectChatResolution(item = null, createRequired = false)
+            val cases =
+                listOf(
+                    current to open(target),
+                    left to missing,
+                    left.copy(group = left.group.copy(groupIdHex = "other-chat")) to unavailable,
+                    null to unavailable,
+                )
+            for ((details, expected) in cases) {
+                var detailReads = 0
+                val result =
+                    resolveIndexedDirectChat(
+                        lookup = match(target),
+                        indexedItem = target,
+                        retained = { listOf(target) },
+                        compatibility = { emptyList() },
+                    ) { id ->
+                        existingDirectChatFromProvenance(
+                            provenanceGroupIdHex = id,
+                            targetReference = "peer",
+                            activeAccountIdHex = "local",
+                            equivalentTarget = { false },
+                            chatItemForGroup = { key -> target.takeIf { key == it.id } },
+                            authoritativeGroupDetails = { key ->
+                                assertEquals(target.id, key)
+                                detailReads++
+                                details
+                            },
+                        )
+                    }
+                assertEquals(1, detailReads)
+                assertEquals(
+                    "Authoritative group: ${details?.group?.groupIdHex}, membership: ${details?.group?.selfMembership}",
+                    expected,
+                    result,
+                )
+            }
         }
 
     /** A definitive miss without any legacy candidates can create without a group-details read. */

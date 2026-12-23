@@ -373,6 +373,7 @@ class FriendsOnMarmotScreenTest {
         state: FollowAvailabilityStateFfi,
     ) = FollowAvailabilityFfi(hex(index), state, 1uL, null, null, FollowAvailabilitySourceFfi.NETWORK)
 
+    /** Neither a background stay nor leaving the page starts the check again. */
     @Test fun backgroundingAndLeavingThePageKeepTheSameCheckOnReturn() {
         val owner = TestLifecycleOwner()
         val reader = RunningReader()
@@ -383,7 +384,7 @@ class FriendsOnMarmotScreenTest {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
                 val scope = rememberCoroutineScope()
                 discovery = remember { newDiscovery(reader, scope) }
-                if (shown) FriendsOnMarmotVisit(discovery, ready = true, creatingHex = null, back = {})
+                if (shown) FriendsOnMarmotVisit(discovery, ready = true, back = {})
             }
         }
         rule.waitForIdle()
@@ -419,22 +420,16 @@ class FriendsOnMarmotScreenTest {
         assertEquals(emptyList<ULong>(), reader.cancelled)
     }
 
-    /** Back is ignored while a tapped person's chat is being created, as on New message. */
-    @Test fun backReturnsToNewMessageUnlessAChatIsBeingCreated() {
+    /** Back returns to New message, also while a tapped person's chat is being created. */
+    @Test fun backReturnsToNewMessageAlsoWhileAChatIsBeingCreated() {
         var backs = 0
-        var creatingHex by mutableStateOf<String?>(hex(0))
         var dispatcher: OnBackPressedDispatcher? = null
         rule.setContent {
             dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
             val scope = rememberCoroutineScope()
             val discovery = remember { newDiscovery(RunningReader(), scope) }
-            FriendsOnMarmotVisit(discovery, ready = false, creatingHex = creatingHex, back = { backs++ })
+            FriendsOnMarmotVisit(discovery, ready = false, back = { backs++ })
         }
-        rule.waitForIdle()
-        rule.runOnUiThread { checkNotNull(dispatcher).onBackPressed() }
-        rule.waitForIdle()
-        assertEquals(0, backs)
-        creatingHex = null
         rule.waitForIdle()
         rule.runOnUiThread { checkNotNull(dispatcher).onBackPressed() }
         rule.waitForIdle()

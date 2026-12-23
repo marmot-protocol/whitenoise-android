@@ -54,6 +54,30 @@ class PersistentDisplayThumbnailsTest {
         assertNull(reader.read(source, 1024, reader.captureGeneration(source)))
     }
 
+    /**
+     * A video poster keeps its length across a restart, so a tile can skip copying the clip out (#5974), and it is
+     * removed with its message, so a deleted video leaves no picture in the store.
+     */
+    @Test
+    fun videoPosterKeepsItsLengthAcrossARestartAndGoesWithItsMessage() {
+        val writer = cache()
+        writer.write(source, MediaThumbnail(bitmap, 384, durationMs = 12_345L), writer.captureGeneration(source))
+
+        val restarted = cache()
+        val read = checkNotNull(restarted.read(source, 0, restarted.captureGeneration(source)))
+        assertEquals(12_345L, read.durationMs)
+        read.bitmap.recycle()
+        val stored = checkNotNull(restarted.readStoredByAttachmentKey(source.attachmentKey))
+        assertEquals(12_345L, stored.thumbnail.durationMs)
+        stored.thumbnail.bitmap.recycle()
+
+        restarted.queueMessageRemoval("account:chat:message:")
+        restarted.removeQueuedMessages()
+        assertNull(restarted.read(source, 0, restarted.captureGeneration(source)))
+        assertNull(cache().read(source, 0, cache().captureGeneration(source)))
+        assertEquals(0L, restarted.residentBytes())
+    }
+
     /** Account, attachment index, source epoch and ciphertext replacement cannot reuse old pixels. */
     @Test
     fun identitiesCannotAlias() {

@@ -246,7 +246,7 @@ internal class PersistentDisplayThumbnails(
             else -> {
                 val bitmap = parsed?.let { runCatching { decodePixels(bytes, it.offset, it.length) }.getOrNull() }
                 if (parsed != null && bitmap != null) {
-                    MediaThumbnail(bitmap, parsed.edge)
+                    MediaThumbnail(bitmap, parsed.edge, parsed.durationMs)
                 } else {
                     synchronized(publicationLock) { disk.discardIfMatches(key, bytes) }
                     null
@@ -297,7 +297,8 @@ internal class PersistentDisplayThumbnails(
             return StoredEdgeRead.Miss
         }
         if (isCurrent(token)) {
-            return StoredEdgeRead.Hit(StoredDisplayThumbnail(header.source, MediaThumbnail(bitmap, header.edge), token))
+            val thumbnail = MediaThumbnail(bitmap, header.edge, header.durationMs)
+            return StoredEdgeRead.Hit(StoredDisplayThumbnail(header.source, thumbnail, token))
         }
         bitmap.recycle()
         return StoredEdgeRead.Stale
@@ -429,7 +430,10 @@ internal class PersistentDisplayThumbnails(
         edge: Int,
     ): String = "$key:display-thumbnail-v1:$edge"
 
-    /** Encodes only already-verified pixels; alpha is lossless and opaque display pixels use JPEG quality 85. */
+    /**
+     * Encodes only already-verified pixels; alpha is lossless and opaque display pixels use JPEG quality 85. A video
+     * poster's length rides in the authenticated header, so a restarted tile can show it without copying the clip.
+     */
     private fun encode(
         source: DisplayThumbnailSource,
         entry: MediaThumbnail,
@@ -438,7 +442,7 @@ internal class PersistentDisplayThumbnails(
         DisplayBitmaps.withSoftwareCopy(entry.bitmap) { software ->
             val output = ByteArrayOutputStream()
             DataOutputStream(output).use { fields ->
-                fields.writeInt(MAGIC)
+                fields.writeInt(MAGIC_WITH_DURATION)
                 fields.writeUTF(source.attachmentKey)
                 fields.writeUTF(sourceMessageIdHex.orEmpty())
                 fields.writeLong(source.sourceEpoch.toLong())
@@ -446,6 +450,7 @@ internal class PersistentDisplayThumbnails(
                 fields.writeInt(entry.maxEdgePx)
                 fields.writeInt(software.width)
                 fields.writeInt(software.height)
+                fields.writeLong(entry.durationMs.coerceAtLeast(0L))
                 fields.flush()
                 val format = displayThumbnailEncodingFormat(software)
                 if (!software.compress(format, QUALITY, output)) return@withSoftwareCopy null
@@ -453,12 +458,13 @@ internal class PersistentDisplayThumbnails(
             output.toByteArray().takeIf { it.size <= MAX_ENTRY_BYTES }
         }
 
-    /** Authenticated provenance and verified codec dimensions of a stored derivative, plus its pixel payload span. */
+    /** Authenticated provenance, verified codec dimensions and video length of a derivative, plus its pixel span. */
     private data class Header(
         val source: DisplayThumbnailSource,
         val edge: Int,
         val offset: Int,
         val length: Int,
+        val durationMs: Long,
     )
 
     /** Returns the parsed [Header], or null for any malformed, legacy or truncated bytes. */
@@ -469,20 +475,24 @@ internal class PersistentDisplayThumbnails(
     private fun header(bytes: ByteArray): Header? {
         val input = ByteArrayInputStream(bytes)
         return DataInputStream(input).use { fields ->
-            if (fields.readInt() != MAGIC) return null
+            val magic = fields.readInt()
+            if (magic != MAGIC && magic != MAGIC_WITH_DURATION) return null
             val key = fields.readUTF()
             val sourceId = fields.readUTF().ifEmpty { null }
             val source = DisplayThumbnailSource(key, fields.readLong().toULong(), fields.readUTF(), sourceId)
             val edge = fields.readInt()
             val width = fields.readInt()
             val height = fields.readInt()
-            if (edge !in thumbnailDecodeBuckets || width !in 1..edge || height !in 1..edge) return null
+            // Entries written before video posters were kept carry no length, which reads as unknown.
+            val durationMs = if (magic == MAGIC_WITH_DURATION) fields.readLong() else 0L
+            val boundsValid = edge in thumbnailDecodeBuckets && width in 1..edge && height in 1..edge
+            if (!boundsValid || durationMs < 0L) return null
             val offset = bytes.size - input.available()
             val length = input.available()
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, offset, length, bounds)
             if (bounds.outWidth != width || bounds.outHeight != height) return null
-            Header(source, edge, offset, length)
+            Header(source, edge, offset, length, durationMs)
         }
     }
 
@@ -493,6 +503,7 @@ internal class PersistentDisplayThumbnails(
         /** Largest encoded derivative that may be stored. */
         const val MAX_ENTRY_BYTES = 8 * 1024 * 1024
         private const val MAGIC = 0x574e5402
+        private const val MAGIC_WITH_DURATION = 0x574e5403
         private const val QUALITY = 85
     }
 }

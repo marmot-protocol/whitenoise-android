@@ -81,6 +81,22 @@ class AccountSwitchLocalSnapshotHandoffTest {
         assertFalse(handoff.isCurrent(originalAccountGeneration))
     }
 
+    /** Rows read before their chats changed are neither kept nor stored when that read finishes afterwards. */
+    @Test
+    fun rowsOutdatedWhileTheyWereReadAreNotStored() {
+        val handoff = AccountSwitchLocalSnapshotHandoff()
+        val generation = handoff.beginRequest()
+        val read = snapshot("account-a").copy(rowsRevision = handoff.firstList.capture("account-a"))
+        handoff.discardOutdated("account-b")
+        handoff.publish(generation, read)
+        assertSame(read, handoff.consume("account-a"))
+        handoff.publish(generation, read)
+        handoff.discardOutdated("account-a")
+        assertNull("stored before the change", handoff.consume("account-a"))
+        handoff.publish(generation, read)
+        assertNull("still being read at the change", handoff.consume("account-a"))
+    }
+
     private fun snapshot(accountRef: String) =
         AccountSwitchLocalSnapshot(
             accountRef = accountRef,

@@ -340,7 +340,6 @@
     <string name="edit_group_info_title">Grubu düzenle</string>
     <string name="group_description">Açıklama (isteğe bağlı)</string>
     <string name="save_group">Grubu kaydet</string>
-    <string name="saving_group">Grup kaydediliyor...</string>
     <string name="info">Bilgi</string>
     <string name="group_identifiers">Grup tanımlayıcıları</string>
     <string name="mls_group_id">MLS grup kimliği</string>
@@ -971,6 +970,9 @@
     <string name="toast_no_audit_logs_to_delete">Temizlenecek tanılama günlüğü yok</string>
     <string name="toast_chat_created">Sohbet oluşturuldu</string>
     <string name="group_create_stage_creating">Grup oluşturuluyor…</string>
+    <string name="group_create_still_running">Bu grup hâlâ oluşturuluyor. Hazır olduğunda sohbetlerinde görünecek.</string>
+    <string name="chat_create_failed_after_leaving">“%1$s” oluşturulamadı</string>
+    <string name="chat_create_outcome_unknown">Yine de oluşturulmuş olabilir. Yeniden denemeden önce sohbetlerini kontrol et.</string>
     <string name="toast_notification_permission_denied">Bildirim izni reddedildi</string>
     <string name="toast_signed_out">Çıkış yap</string>
     <string name="group_title_invite_from">%1$s tarafından davet</string>
@@ -2357,14 +2359,11 @@
     <string name="signup_generated_name_hint">Kayıt rastgele bir adla başlar. Bu adı koruyabilir, başka bir ad için zar atabilir veya kendi adınızı yazabilirsiniz.</string>
     <string name="signup_about_prompt">Kendinizden bahsedin</string>
     <string name="signup_preparing_photo">Fotoğraf hazırlanıyor…</string>
-    <string name="signup_publishing_profile">Profil yayınlanıyor…</string>
     <string name="signup_create_failed">Kimlik oluşturma tamamlanmadı. Bağlantınızı kontrol edip yeniden deneyin.</string>
-    <string name="signup_photo_failed">Kimliğiniz oluşturuldu ancak fotoğraf yüklemesi tamamlanmadı. Yeniden deneme aynı kimliği kullanır.</string>
     <string name="signup_publish_failed">Kimliğiniz oluşturuldu ancak profil yayını tamamlanmadı. Yeniden deneme aynı kimliği kullanır.</string>
     <string name="signup_owner_changed">Kayıt olurken hesap değiştirdiniz. Devam etmek için bu formu kapatın ve bir profil seçin. Daha önce oluşturduğunuz profil hâlâ duruyor.</string>
     <string name="signup_profile_incomplete_title">Profil değişiklikleri tamamlanmadı</string>
     <string name="signup_leave_profile_detail">Kimliğiniz korunacak. Bu profil değişiklikleri eksik olabilir; profilinizi daha sonra düzenleyebilirsiniz.</string>
-    <string name="signup_continue_without_profile">Bu değişiklikler olmadan devam et</string>
     <string name="qr_camera_access_needed">Kamera erişimi gerekiyor</string>
     <string name="qr_private_key_permission_detail">Özel anahtar QR kodunu taramak için kamera erişimine izin verin.</string>
     <string name="qr_turn_flashlight_on">El fenerini aç</string>
@@ -2890,6 +2889,9 @@
     <string name="remote_signer_code_copied">Kopyalandı. White Noise kodu bir dakika sonra panodan siler.</string>
     <string name="remote_signer_code_description">İmzalama uygulamanızın bağlantı kodu</string>
     <string name="remote_signer_waiting">İmzalama uygulamanı bekliyorum...</string>
+    <string name="remote_signer_relays_detail">İmzalama uygulaman bu aktarıcılar üzerinden yanıt verir. Bağlandığında hangi hesap için olduğunu kontrol edersin.</string>
+    <string name="remote_signer_confirm_title">Bu senin hesabın mı?</string>
+    <string name="remote_signer_confirm_body">İmzalama uygulaman bu hesap için yanıt verdi. Yalnızca hesap seninse devam et.</string>
     <string name="remote_signer_approval_title">İmzalama uygulaman ek doğrulama istiyor</string>
     <string name="remote_signer_approval_body">Tarayıcında %1$s adresini aç, doğrulamayı tamamla ve White Noise’a dön.</string>
     <string name="remote_signer_approval_open">Açık onay sayfası</string>

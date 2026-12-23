@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.diagnostics.DmCreationPhase
 import dev.ipf.whitenoise.android.state.ChatCreateOpenTiming
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.MarmotTraceSection
+import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
@@ -83,7 +84,7 @@ private suspend fun createGroupViaBestPath(
             try {
                 val result =
                     appState.marmotIo(MarmotTraceSection.CREATE_GROUP) {
-                        owner.ensureCurrent()
+                        owner.ensureOwnsCreation()
                         createGroupWithPreparedInitialImage(account, name, members, description, uploadId)
                     }
                 owner.acceptCreatedGroup(result)
@@ -98,7 +99,7 @@ private suspend fun createGroupViaBestPath(
         createWithOptions = { name, members, options ->
             val result =
                 appState.marmotIo(MarmotTraceSection.CREATE_GROUP) {
-                    owner.ensureCurrent()
+                    owner.ensureOwnsCreation()
                     createGroupWithOptionsDetailed(account, name, members, options)
                 }
             owner.acceptCreatedGroup(result)
@@ -115,7 +116,7 @@ private suspend fun createGroupViaOptions(
     submission.createWith { name, members, options ->
         val result =
             appState.marmotIo(MarmotTraceSection.CREATE_GROUP) {
-                owner.ensureCurrent()
+                owner.ensureOwnsCreation()
                 createGroupWithOptionsDetailed(account, name, members, options)
             }
         owner.acceptCreatedGroup(result)
@@ -156,7 +157,10 @@ internal suspend fun runNewGroupCreateMutation(
                     onCreateError = onCreateError,
                     owner = owner,
                     diagnostic = diagnostic,
-                    onPreparedUploadRejected = { uploadId -> preparedImage.invalidateUnusableUpload(uploadId) },
+                    // Leaving drops the photo's upload state, so its bytes then go with the group itself.
+                    onPreparedUploadRejected = { uploadId ->
+                        !owner.isCurrent() || preparedImage.invalidateUnusableUpload(uploadId)
+                    },
                 )
             },
             openCurrentChat = { groupIdHex ->
@@ -181,5 +185,52 @@ internal suspend fun runNewGroupCreateMutation(
         diagnostic.failed(DmCreationPhase.OWNER, cancelled)
         if (owner.isCurrent()) appState.abandonChatCreateOpenTiming(ChatCreateOpenTiming.STAGE_CANCELLED)
         throw cancelled
+    }
+}
+
+/**
+ * Opens the created group once the canonical create confirms, or reports the recovery state. Without MDK's member
+ * report, the people missing from the created roster are shown as not added.
+ */
+@Suppress("LongParameterList") // Carries projection, toast, retry, and open callbacks for canonical recovery.
+internal suspend fun openCreatedGroupAfterCanonicalCreate(
+    appState: WhiteNoiseAppState,
+    accountRef: String,
+    groupIdHex: String,
+    submission: NewGroupSubmission,
+    showCreatedToast: Boolean,
+    createRequestToken: Long,
+    onCreateCompletedOpen: (ChatListItem, Long) -> Unit,
+    onRetryGroupIdCleared: () -> Unit,
+    onAuthoritativeReadFailed: (Throwable) -> Unit,
+    owner: GroupCreationSession,
+    diagnostic: DmCreationAttempt,
+) {
+    diagnostic.record(DmCreationPhase.PROJECTION, DmCreationOutcome.START)
+    runCatchingCancellable {
+        val (item, memberIds) =
+            owner.creationValue {
+                loadCreatedGroupForOwner(appState, accountRef, groupIdHex, owner)
+            }
+        diagnostic.record(DmCreationPhase.PROJECTION, DmCreationOutcome.SUCCESS)
+        val skipped = owner.takeSkippedMembers(appState, submission, memberIds)
+        onRetryGroupIdCleared()
+        val title = createdGroupNoticeTitle(showCreatedToast && owner.isCurrent(), skipped)
+        if (title != null) {
+            appState.presentConversationTransient(
+                accountRef,
+                groupIdHex,
+                title,
+                skipped,
+                kind = if (skipped == null) TransientNoticeKind.Confirmation else TransientNoticeKind.Partial,
+            )
+        }
+        onCreateCompletedOpen(item, createRequestToken)
+    }.onFailure {
+        diagnostic.failed(DmCreationPhase.PROJECTION, it)
+        if (owner.isCurrent()) {
+            appState.abandonChatCreateOpenTiming(ChatCreateOpenTiming.STAGE_AUTHORITATIVE_READ_FAILED)
+        }
+        onAuthoritativeReadFailed(it)
     }
 }

@@ -12,7 +12,9 @@ import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
+import dev.ipf.whitenoise.android.state.RuntimeEventStream
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.openRuntimeEventStream
 import dev.ipf.whitenoise.android.ui.conversation.conversationTestGroup
 import kotlinx.coroutines.runBlocking
 
@@ -57,15 +59,19 @@ internal class AgentTranscriptHarness {
 
     /**
      * A chat with the agent alone, or a group where another person is present too. A [direct] chat with the agent alone
-     * is unnamed, so it presents as a direct message.
+     * is unnamed, so it presents as a direct message. [moreAgents] are members as well, and runtime changes come from
+     * [events] when given.
      */
     fun controller(
         appState: WhiteNoiseAppState,
         group: Boolean,
         direct: Boolean = false,
+        moreAgents: List<String> = emptyList(),
+        events: (() -> RuntimeEventStream)? = null,
     ): ConversationController {
         val memberIds =
-            listOfNotNull(AgentRecordingFixtures.VIEWER_ID, AgentRecordingFixtures.AGENT_ID, OTHER_ID.takeIf { group })
+            listOf(AgentRecordingFixtures.VIEWER_ID, AgentRecordingFixtures.AGENT_ID) +
+                listOfNotNull(OTHER_ID.takeIf { group }) + moreAgents
         val controller =
             ConversationController(
                 appState = appState,
@@ -78,6 +84,7 @@ internal class AgentTranscriptHarness {
                         },
                     ),
                 groupRosterReader = { _, _ -> roster(memberIds.map(::member)) },
+                runtimeEventStreamOpener = { events?.invoke() ?: appState.openRuntimeEventStream() },
             )
         runBlocking { controller.retryMembers() }
         return controller

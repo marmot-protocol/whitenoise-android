@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.AgentItemFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentSessionReads
 
 /** A bounded view of the current timeline for agent controls. MDK still owns the timeline and agent state. */
 internal class AgentTimelinePresentation(
@@ -15,6 +16,9 @@ internal class AgentTimelinePresentation(
 ) {
     /** Defaults to scanning when the caller does not provide an O(1) agent-item guard. */
     constructor(timeline: () -> List<TimelineMessage>) : this(timeline, { true })
+
+    /** The chat's last agent session reads, shared by the reads made while it opens and by its screen. */
+    val sessionReads = AgentSessionReads()
 
     private val source =
         derivedStateOf(structuralEqualityPolicy()) {

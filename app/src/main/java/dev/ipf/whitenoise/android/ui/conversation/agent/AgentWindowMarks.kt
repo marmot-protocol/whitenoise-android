@@ -9,8 +9,8 @@ import dev.ipf.whitenoise.android.state.AgentTimelineRow
 import dev.ipf.whitenoise.android.state.ConversationController
 
 /**
- * The mark each of [agents] not yet in [seenMarks] gets from its latest session row in the chat's loaded rows, for the
- * agent button's frames before the session read lands. Only a window that reaches the chat's newest row counts: there
+ * The mark and model each of [agents] not yet in [seenMarks] gets from its latest session row in the chat's loaded
+ * rows, for the frames before the session read lands. Only a window that reaches the chat's newest row counts: there
  * the newest usable session row is the one the read returns, while an older window could name a session the agent has
  * since replaced. Recomputed only when the rows, deletions or unseen agents change, so a recomposition does not rescan.
  * A loading button that shows one of these marks records it in [seenMarks] once the composition applies, so it keeps
@@ -68,6 +68,5 @@ internal fun windowAgentMarks(
 private fun sessionMark(item: AgentItem): SeenAgentMark? {
     val body = item.body as? AgentItemBody.Session
     val session = item.session?.takeIf { it.isNotBlank() }
-    val lab = body?.let { agentLabFor(item.harness, it.settings) }
-    return if (body == null || session == null) null else SeenAgentMark(session, lab)
+    return if (body == null || session == null) null else agentMarkFor(session, item.harness, body.settings)
 }

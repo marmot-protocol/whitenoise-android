@@ -21,7 +21,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-/** Fences process-owned mutations from a dismissed or replaced group setup screen. */
+/**
+ * Fences process-owned mutations from a dismissed or replaced group setup screen. Showing results and opening the
+ * group need the screen ([isCurrent]); a running creation needs only its account and runtime ([ownsCreation]).
+ */
 internal class GroupCreationSession(
     private val currentOwner: () -> Boolean,
 ) {
@@ -44,7 +47,7 @@ internal class GroupCreationSession(
     /** Records MDK's committed group row and raw member report synchronously before saving the retry ID. */
     fun acceptCreatedGroup(result: DetailedGroupCreationResultFfi): String {
         val groupId = result.created?.groupIdHex ?: throw groupMemberSelectionFailure(result.memberOutcomes)
-        ensureCurrent()
+        ensureOwnsCreation()
         createdRow = result.created?.chatListRow?.takeIf { it.groupIdHex == groupId }
         memberOutcomes = result.memberOutcomes
         skippedMembers = null
@@ -55,7 +58,7 @@ internal class GroupCreationSession(
     /** Records MDK's prepared-image create result (without a projection row) and raw member report. */
     fun acceptCreatedGroup(result: GroupCreationResultFfi): String {
         val groupId = result.groupIdHex ?: throw groupMemberSelectionFailure(result.memberOutcomes)
-        ensureCurrent()
+        ensureOwnsCreation()
         createdRow = null
         memberOutcomes = result.memberOutcomes
         skippedMembers = null
@@ -72,7 +75,7 @@ internal class GroupCreationSession(
         displayName: (String) -> String,
     ): String {
         if (groupId == null) throw groupMemberSelectionFailure(memberOutcomes)
-        ensureCurrent()
+        ensureOwnsCreation()
         createdRow = row?.takeIf { it.groupIdHex == groupId }
         this.memberOutcomes = null
         skippedMembers = memberOutcomes.skippedGroupMembersDetail(shortKey = shortKey, displayName = displayName)
@@ -82,7 +85,7 @@ internal class GroupCreationSession(
 
     /**
      * Resolves and consumes the not-added notice after the committed retry ID is already saved.
-     * Checks [ensureCurrent] after any off-main display-key lookup before clearing the captured report.
+     * Checks [ensureOwnsCreation] after any off-main display-key lookup before clearing the captured report.
      */
     suspend fun takeSkippedMembers(
         appState: WhiteNoiseAppState,
@@ -91,7 +94,7 @@ internal class GroupCreationSession(
     ): AppText? {
         val outcomes = memberOutcomes
         if (outcomes != null) {
-            val skipped = currentValue { outcomes.skippedGroupMembersDetailFor(appState, submission.memberLabels) }
+            val skipped = creationValue { outcomes.skippedGroupMembersDetailFor(appState, submission.memberLabels) }
             memberOutcomes = null
             skippedMembers = null
             memberReportCaptured = false
@@ -126,7 +129,25 @@ internal class GroupCreationSession(
     /** Reads the live account, including changes before Compose disposes the old screen. */
     fun isCurrent(): Boolean = active && currentOwner()
 
-    /** Invalidates callbacks without cancelling an already accepted native mutation. */
+    /** True while the account and runtime that started a creation may still finish it, also after the user left. */
+    val ownsCreation: Boolean get() = currentOwner()
+
+    /** Stops a creation's next stage once another account or runtime took over. */
+    fun ensureOwnsCreation() {
+        if (!ownsCreation) throw CancellationException("Group creation owner was replaced")
+    }
+
+    /** Runs one stage of a creation, which leaving the screen does not stop but an account change does. */
+    suspend fun <T> creationValue(load: suspend () -> T): T {
+        currentCoroutineContext().ensureActive()
+        ensureOwnsCreation()
+        val value = load()
+        currentCoroutineContext().ensureActive()
+        ensureOwnsCreation()
+        return value
+    }
+
+    /** Ends the screen's right to act or open the group. A creation it started continues for its account. */
     fun dispose() {
         active = false
     }
@@ -154,7 +175,7 @@ internal suspend fun loadCreatedGroupForOwner(
     groupIdHex: String,
     owner: GroupCreationSession,
 ): Pair<ChatListItem, List<String>> {
-    owner.ensureCurrent()
+    owner.ensureOwnsCreation()
     val accountHex = appState.accounts.firstOrNull { it.label == accountRef }?.accountIdHex
     // The conversation loads its full roster after opening from this committed row.
     owner.createdRow?.takeIf { it.groupIdHex == groupIdHex }?.let { row ->
@@ -163,10 +184,10 @@ internal suspend fun loadCreatedGroupForOwner(
     appState.markChatCreateOpenStage(ChatCreateOpenTiming.STAGE_AUTHORITATIVE_READ_START)
     val details =
         appState.marmotIo(MarmotTraceSection.CREATED_GROUP_DETAILS) {
-            owner.ensureCurrent()
+            owner.ensureOwnsCreation()
             groupDetails(accountRef, groupIdHex)
         }
-    owner.ensureCurrent()
+    owner.ensureOwnsCreation()
     appState.markChatCreateOpenStage(ChatCreateOpenTiming.STAGE_AUTHORITATIVE_READ_RETURN)
     return chatListItemFromAuthoritativeGroupDetails(details, accountHex) to details.members.map { it.memberIdHex }
 }

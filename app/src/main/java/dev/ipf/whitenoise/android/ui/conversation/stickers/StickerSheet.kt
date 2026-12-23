@@ -66,7 +66,7 @@ private sealed interface StickerSheetPage {
 internal fun StickerSheet(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
-    onSend: (StickerFfi, (Boolean) -> Unit) -> Unit,
+    onSend: (StickerFfi) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var page by remember { mutableStateOf<StickerSheetPage>(StickerSheetPage.Picker) }
@@ -84,14 +84,11 @@ internal fun StickerSheet(
         rememberSheetTerminalMotion(sheet, Triple(controller, appState.activeAccountRef, appState.runtimeGeneration))
     val scope = rememberCoroutineScope()
     val close = { terminal.close(onDismiss) }
-    var sending by remember(controller) { mutableStateOf(false) }
+    // Closing refuses further input, so a second tap never sends a second sticker.
     val send: (StickerFfi) -> Unit = { sticker ->
-        if (!sending && terminal.acceptsInput) {
-            sending = true
-            onSend(sticker) { sent ->
-                sending = false
-                if (sent) terminal.close(onDismiss)
-            }
+        if (terminal.acceptsInput) {
+            onSend(sticker)
+            close()
         }
     }
     WhiteNoiseModalBottomSheet(

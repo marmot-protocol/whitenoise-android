@@ -631,6 +631,12 @@ private class FakeConversationWindow(
     }
 }
 
+/** The frame of an empty window whose prepared header has [title]. */
+internal fun windowFrameTitled(title: PresentationTextFfi): ConversationWindowFrame {
+    val frame = snapshot(sequence = 1uL, messageIds = emptyList()).toFrame()
+    return frame.copy(header = frame.header.copy(selected = frame.header.selected.copy(title = title)))
+}
+
 private fun snapshot(
     sequence: ULong,
     messageIds: List<String>,

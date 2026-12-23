@@ -162,7 +162,7 @@ private fun MountedSourceSearch(
             controller = controller,
             onOpenSettings = {},
             onOpenGroup = { item, target, _, _ -> onOpen(item.group.groupIdHex, target) },
-            globalSearchState = GlobalSearchState(isOpen = true, query = "report"),
+            currentSearch = { GlobalSearchState(isOpen = true, query = "report") },
             searchViewport = viewport,
         )
     }

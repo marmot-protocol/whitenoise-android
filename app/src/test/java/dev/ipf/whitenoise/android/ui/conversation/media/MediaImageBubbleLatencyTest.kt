@@ -341,7 +341,7 @@ class MediaImageBubbleLatencyTest {
             composeRule.runOnIdle {
                 assertTrue(transport.animations.single().isRunning)
                 assertEquals(0, fixture.calls.size)
-                assertEquals(null, controller.thumbnailFor(request(0).messageIdHex, 0))
+                assertEquals(true, controller.thumbnailEntryFor(request(0).messageIdHex, 0)?.animated)
                 shown = false
             }
             composeRule.runOnIdle {
