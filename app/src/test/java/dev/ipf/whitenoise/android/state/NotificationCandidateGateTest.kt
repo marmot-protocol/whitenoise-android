@@ -205,10 +205,31 @@ class NotificationCandidateGateTest {
         }
     }
 
+    /** A hide list unreadable on the first attempt is read again, and the candidate rings once it opens (#5909). */
+    @Test
+    fun unreadableHideListIsRetriedAndRingsOnceReadable() {
+        val answers = ArrayDeque(listOf(null, emptyList<String>()))
+        val host = FakeHost(hiddenRead = { answers.removeFirst() })
+
+        assertEquals(NotificationCandidateState.Unread, host.stateOf(message()))
+        assertEquals(2, host.hiddenReads.get())
+    }
+
+    /** A hide list that stays unreadable through every attempt withholds the first post as Unknown (#5909). */
+    @Test
+    fun hideListUnreadableOnEveryAttemptIsUnknown() {
+        val host = FakeHost(hiddenRead = { null })
+
+        assertEquals(NotificationCandidateState.Unknown, host.stateOf(message()))
+        assertEquals(2, host.hiddenReads.get())
+        assertEquals(0, host.rowReads.get())
+    }
+
     /** A host whose reads answer from fixed state and count every call. */
     private inner class FakeHost(
         private val removed: Set<String> = emptySet(),
         private val hidden: List<String> = emptyList(),
+        private val hiddenRead: (() -> List<String>?)? = null,
         private val row: ChatListRowFfi? = row(),
         private val rowRead: (() -> ChatListRowFfi?)? = null,
         private val groupPending: () -> Boolean = { false },
@@ -227,10 +248,14 @@ class NotificationCandidateGateTest {
             messageIdHex: String,
         ) = messageIdHex in removed
 
+        /** [hiddenRead]'s answer, null while the store is unreadable, or the fixed hidden ids, counting the read. */
         override fun hiddenMessageIds(
             accountRef: String,
             groupIdHex: String,
-        ): Collection<String> = hidden.also { hiddenReads.incrementAndGet() }
+        ): Collection<String>? {
+            hiddenReads.incrementAndGet()
+            return if (hiddenRead == null) hidden else hiddenRead.invoke()
+        }
 
         /** The fixed row, or [rowRead]'s answer, counting the read. */
         override suspend fun chatListRow(

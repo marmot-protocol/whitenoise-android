@@ -97,11 +97,12 @@ internal data class GlobalSearchResultsQuery(
      * The result row for one MDK record, or null when it must not show: outside the scoped chats, hidden on this
      * device, past its disappearing deadline, not user-authored text (reactions, deletions, system JSON), deleted,
      * invalidated on a losing branch the group never accepted, or failing a filter MDK could only approximate.
-     * The same predicate applies to records from either native page and from live projection updates.
+     * The same predicate applies to records from either native page and from live projection updates. A chat whose
+     * [hiddenIds] answer is null, because its "Delete for me" list cannot be read, admits nothing (#5909).
      */
     fun admit(
         record: TimelineMessageRecordFfi,
-        hiddenIds: (groupIdHex: String) -> Set<String>,
+        hiddenIds: (groupIdHex: String) -> Set<String>?,
         nowMillis: Long,
     ): GlobalSearchResult? {
         val inScope = coversGroup(record.groupIdHex)
@@ -111,7 +112,7 @@ internal data class GlobalSearchResultsQuery(
         val visible =
             eligible &&
                 !isRetentionExpiredForSearch(record, nowMillis) &&
-                hiddenIds(record.groupIdHex).none { it.equals(record.messageIdHex, ignoreCase = true) }
+                hiddenIds(record.groupIdHex)?.none { it.equals(record.messageIdHex, ignoreCase = true) } == true
         if (!visible) return null
         val mentionBech32s =
             record.contentTokens

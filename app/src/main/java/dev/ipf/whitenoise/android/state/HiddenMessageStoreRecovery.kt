@@ -1,0 +1,168 @@
+package dev.ipf.whitenoise.android.state
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.util.WeakHashMap
+
+/**
+ * Delays between rereads of an unreadable hidden-message store, doubling to a 30-second cap. Once the list runs out
+ * the retry keeps the last delay while a reader is mounted, and otherwise stops until the next read fails or opens.
+ */
+internal val HIDDEN_MESSAGE_STORE_RETRY_DELAYS_MILLIS = listOf(1_000L, 2_000L, 4_000L, 8_000L, 16_000L, 30_000L)
+
+/** Raised by a reader that cannot answer without the hide list, so its existing failure path withholds content. */
+internal class HiddenMessageStoreUnavailableException : IllegalStateException("hidden-message store is unreadable")
+
+/** The conversations whose hide list could not be read, the retry that rereads them, and who waits for it. */
+private class HiddenMessageStoreRecovery {
+    val pendingKeys = mutableSetOf<String>()
+    var job: Job? = null
+    var publishNow: Job? = null
+    var mountedReaders = 0
+    val revision = mutableIntStateOf(0)
+}
+
+private val hiddenMessageStoreRecoveries = WeakHashMap<WhiteNoiseAppState, HiddenMessageStoreRecovery>()
+
+/** This app state's recovery record, created on first use. */
+private fun WhiteNoiseAppState.hiddenMessageStoreRecovery(): HiddenMessageStoreRecovery =
+    synchronized(hiddenMessageStoreRecoveries) {
+        hiddenMessageStoreRecoveries.getOrPut(this) { HiddenMessageStoreRecovery() }
+    }
+
+/**
+ * Notes that the hide list for [key] could not be read and starts the retry when none is running (#5909).
+ *
+ * Readers fail closed meanwhile: they withhold the conversation's rows, results and alerts instead of reading the
+ * failure as "nothing hidden". A failed read never writes the store, so the person's hide list is kept, not lost.
+ * Once a reread succeeds, the retry fills the observable hide-list cache, which wakes every reader that saw the key
+ * missing, advances [hiddenMessageStoreRecoveryRevision] for readers that recheck on it, and republishes the mounted
+ * timelines of the recovered conversations. Nothing more is shown when the store never opens again, and the
+ * product outcome for that case is still open.
+ */
+internal fun WhiteNoiseAppState.scheduleHiddenMessageStoreRecovery(key: String) {
+    val recovery = hiddenMessageStoreRecovery()
+    synchronized(recovery) {
+        recovery.pendingKeys += key
+        if (recovery.job?.isActive != true) {
+            recovery.job = mutationsScope.launch { rereadHiddenMessageStore(recovery) }
+        }
+    }
+}
+
+/**
+ * Called when a read of [key] succeeded straight from the store. A key still waiting on the retry publishes at once,
+ * so a reader that opens the store after the retry stopped, or between its rereads, recovers every other reader too.
+ */
+internal fun WhiteNoiseAppState.noteHiddenMessageStoreReadable(key: String) {
+    val recovery = synchronized(hiddenMessageStoreRecoveries) { hiddenMessageStoreRecoveries[this] } ?: return
+    synchronized(recovery) {
+        if (key !in recovery.pendingKeys || recovery.publishNow?.isActive == true) return
+        recovery.publishNow = mutationsScope.launch { recoverPendingKeys(recovery) }
+    }
+}
+
+/** Advances each time a recovery publishes hide lists. Readers that drop content while unreadable recheck on it. */
+internal val WhiteNoiseAppState.hiddenMessageStoreRecoveryRevision: Int
+    get() = hiddenMessageStoreRecovery().revision.intValue
+
+/**
+ * Keeps the retry running for as long as the calling screen is composed, and returns the recovery revision so the
+ * screen can recheck what it dropped once the store opens. A conversation counts as mounted on its own.
+ */
+@Composable
+internal fun rememberHiddenMessageStoreRecoveryRevision(appState: WhiteNoiseAppState): Int {
+    DisposableEffect(appState) {
+        val recovery = appState.hiddenMessageStoreRecovery()
+        synchronized(recovery) { recovery.mountedReaders++ }
+        onDispose { synchronized(recovery) { recovery.mountedReaders-- } }
+    }
+    return appState.hiddenMessageStoreRecoveryRevision
+}
+
+/**
+ * Rereads the pending keys with a doubling, capped delay. After the first round of delays the retry continues only
+ * while a reader is mounted, so a store that stays unreadable costs nothing once nothing shows its content. Deciding
+ * to stop and clearing the running job are one locked step, so a key noted after that decision starts a new retry.
+ */
+private suspend fun WhiteNoiseAppState.rereadHiddenMessageStore(recovery: HiddenMessageStoreRecovery) {
+    val self = currentCoroutineContext()[Job]
+    var attempt = 0
+    while (true) {
+        delay(hiddenMessageStoreRetryDelayMillis(attempt))
+        attempt++
+        recoverPendingKeys(recovery)
+        val budgetSpent = attempt >= HIDDEN_MESSAGE_STORE_RETRY_DELAYS_MILLIS.size
+        synchronized(recovery) {
+            val keepGoing = recovery.pendingKeys.isNotEmpty() && (!budgetSpent || hasMountedHideListReader(recovery))
+            if (!keepGoing) {
+                if (recovery.job === self) recovery.job = null
+                return
+            }
+        }
+    }
+}
+
+/** The wait before reread number [attempt], counted from zero, holding at the last delay once the list runs out. */
+private fun hiddenMessageStoreRetryDelayMillis(attempt: Int): Long =
+    HIDDEN_MESSAGE_STORE_RETRY_DELAYS_MILLIS.getOrElse(attempt) { HIDDEN_MESSAGE_STORE_RETRY_DELAYS_MILLIS.last() }
+
+/** Publishes every pending key that opens now, then wakes the readers that wait on a recovery. */
+private suspend fun WhiteNoiseAppState.recoverPendingKeys(recovery: HiddenMessageStoreRecovery) {
+    val keys = synchronized(recovery) { recovery.pendingKeys.toSet() }
+    if (keys.isEmpty()) return
+    val recovered = publishRecoveredHideLists(keys)
+    if (recovered.isEmpty()) return
+    synchronized(recovery) { recovery.pendingKeys -= recovered }
+    withContext(Dispatchers.Main.immediate) { recovery.revision.intValue++ }
+    republishMountedTimelines(recovered)
+}
+
+/**
+ * True while a screen that rechecks on recovery is composed, or a conversation waiting on a pending key is open.
+ * The caller holds the lock on [recovery].
+ */
+private fun WhiteNoiseAppState.hasMountedHideListReader(recovery: HiddenMessageStoreRecovery): Boolean =
+    recovery.mountedReaders > 0 ||
+        conversationControllers.snapshot().any {
+            MessageHidePreferences.preferenceKey(it.conversationAccountRef, it.group.groupIdHex) in recovery.pendingKeys
+        }
+
+/**
+ * Reads [keys] once more, stores each list that opens in the observable cache unless a hide made meanwhile already
+ * did, and returns the keys it stored. Holding the mutation lock keeps a concurrent hide from being overwritten by
+ * an older read.
+ */
+private suspend fun WhiteNoiseAppState.publishRecoveredHideLists(keys: Set<String>): Set<String> =
+    hiddenMessageMutationMutex.withLock {
+        val read = withContext(Dispatchers.IO) { keys.associateWith(hiddenMessagesStore::readHiddenIdsOrNull) }
+        read.mapNotNullTo(mutableSetOf()) { (key, ids) ->
+            ids?.let { hiddenMessageIdsByAccountGroup.getOrPut(key) { mutableStateOf(it) } }
+            key.takeIf { ids != null }
+        }
+    }
+
+/** Republishes every mounted conversation whose hide list just became readable, so a quiet chat recovers too. */
+private suspend fun WhiteNoiseAppState.republishMountedTimelines(keys: Set<String>) {
+    withContext(Dispatchers.Main.immediate) {
+        conversationControllers
+            .snapshot()
+            .filter { MessageHidePreferences.preferenceKey(it.conversationAccountRef, it.group.groupIdHex) in keys }
+            .forEach { it.publishTimelineFromIndexes() }
+    }
+}
+
+/** The hide list for one conversation, or [HiddenMessageStoreUnavailableException] while the store is unreadable. */
+internal fun WhiteNoiseAppState.requireHiddenMessageIdsInGroup(
+    accountRef: String?,
+    groupIdHex: String,
+): Set<String> = hiddenMessageIdsInGroupOrNull(accountRef, groupIdHex) ?: throw HiddenMessageStoreUnavailableException()
