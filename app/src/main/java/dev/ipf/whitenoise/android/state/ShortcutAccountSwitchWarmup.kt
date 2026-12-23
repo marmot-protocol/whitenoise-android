@@ -3,12 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import java.util.Locale
-
-private const val SHORTCUT_WARM_IDLE_DELAY_MS = 1_500L
 
 /** Captured fences verified before storing a background-warmed shortcut account snapshot. */
 private data class ShortcutWarmFence(
@@ -98,29 +93,6 @@ internal fun WhiteNoiseAppState.captureDepartingShortcutAccountSnapshot(previous
 }
 
 /**
- * Schedules a low-priority idle warmup for up to [MAX_TOP_BAR_OTHER_ACCOUNTS] quick-switch accounts so their
- * first interactive tap hits the warm transient cache without stalling startup or active switch frames.
- */
-internal fun WhiteNoiseAppState.scheduleShortcutAccountSwitchWarmup(delayMs: Long = SHORTCUT_WARM_IDLE_DELAY_MS) {
-    val candidates =
-        if (canRunBackgroundWarmup()) quickSwitchAvatarAccounts().take(MAX_TOP_BAR_OTHER_ACCOUNTS) else emptyList()
-    if (candidates.isEmpty()) {
-        shortcutSwitchWarmCache.replaceWarmupJob(null)
-        return
-    }
-    val capturedRuntime = runtimeGeneration
-    val job =
-        mutationsScope.launch {
-            if (delayMs > 0L) delay(delayMs)
-            for (candidate in candidates) {
-                if (!isActive || !canRunBackgroundWarmup() || runtimeGeneration != capturedRuntime) return@launch
-                if (activeAccountRef != candidate.label) warmShortcutAccountSnapshot(candidate.label)
-            }
-        }
-    shortcutSwitchWarmCache.replaceWarmupJob(job)
-}
-
-/**
  * Reads one secondary shortcut account's local chat-list projection and top-bar profile seeds off Main and
  * caches the transient snapshot only if runtime, unread, lock, and account eligibility remain unchanged.
  */
@@ -152,7 +124,7 @@ private fun WhiteNoiseAppState.isShortcutWarmCacheBlocked(): Boolean =
         wipeInProgress
 
 /** Whether background idle warming is permitted in the current foreground and runtime state. */
-private fun WhiteNoiseAppState.canRunBackgroundWarmup(): Boolean =
+internal fun WhiteNoiseAppState.canRunBackgroundWarmup(): Boolean =
     appInForeground &&
         !isShortcutWarmCacheBlocked() &&
         marmotOrNull() != null
@@ -202,7 +174,14 @@ private suspend fun WhiteNoiseAppState.readAndStoreWarmShortcutSnapshot(
         } else {
             SwitchPreviewMentions.Empty
         }
-    val valid = presentedRows != null && profileSeeds != null && isWarmFenceStillCurrent(accountRef, fence)
+    val valid = presentedRows != null && profileSeeds != null && isWarmLifetimeStillCurrent(accountRef, fence)
+    if (valid && accountUnreadStore.revisionFor(accountRef) != fence.unreadRevision) {
+        // An identical unread publication advances the read fence without invoking invalidation.
+        if (shortcutSwitchWarmCache.invalidationVersion(accountRef) == fence.invalidationVersion) {
+            scheduleShortcutWarmupForChangedAccount(accountRef)
+        }
+        return false
+    }
     return if (valid) {
         val rows = checkNotNull(presentedRows)
         val snapshot =
@@ -235,8 +214,8 @@ private suspend fun WhiteNoiseAppState.readAndStoreWarmShortcutSnapshot(
     }
 }
 
-/** Verifies runtime, unread, lock, foreground, and account fences before admitting a warm snapshot. */
-private fun WhiteNoiseAppState.isWarmFenceStillCurrent(
+/** Verifies lifetime and account fences for both storing a warm snapshot and retrying an unread fence change. */
+private fun WhiteNoiseAppState.isWarmLifetimeStillCurrent(
     accountRef: String,
     fence: ShortcutWarmFence,
 ): Boolean {
@@ -251,7 +230,6 @@ private fun WhiteNoiseAppState.isWarmFenceStillCurrent(
             eligibleShortcutAccount(accountRef) != null
     return epochsCurrent &&
         accountCurrent &&
-        accountUnreadStore.revisionFor(accountRef) == fence.unreadRevision &&
         accountSwitchProfileSeedIds(emptyList(), accounts, accountRef, includeTargetSelf = true) == fence.topBarIds
 }
 
