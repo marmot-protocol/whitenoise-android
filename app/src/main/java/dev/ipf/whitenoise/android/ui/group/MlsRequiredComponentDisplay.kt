@@ -67,7 +67,7 @@ internal fun formatMlsRequiredComponent(
         hexId = String.format(Locale.US, "0x%04x", id.toInt()),
     )
 
-/** Renders MLS required components in Developer Tools as readable names paired with monospaced hex IDs. */
+/** Explains MLS required components, then lists them as readable names paired with monospaced hex IDs. */
 @Composable
 internal fun MlsRequiredComponentsSection(
     componentIds: List<UShort>,
@@ -86,6 +86,11 @@ internal fun MlsRequiredComponentsSection(
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = stringResource(R.string.required_components_detail),
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         componentIds.forEach { componentId ->

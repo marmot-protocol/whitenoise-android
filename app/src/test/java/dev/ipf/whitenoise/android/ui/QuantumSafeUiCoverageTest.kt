@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -26,17 +27,23 @@ import dev.ipf.marmotkit.DeviceSecurityStatusFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.KeyPackageSlotStatusFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.group.CHAT_ENCRYPTION_FACT_TAG
 import dev.ipf.whitenoise.android.ui.group.CHAT_ENCRYPTION_STATUS_TAG
 import dev.ipf.whitenoise.android.ui.group.ChatEncryptionStatus
 import dev.ipf.whitenoise.android.ui.group.ChatEncryptionStatusSection
 import dev.ipf.whitenoise.android.ui.group.GroupMlsDiagnosticsPanel
+import dev.ipf.whitenoise.android.ui.group.GroupMlsRead
 import dev.ipf.whitenoise.android.ui.group.MLS_REQUIRED_COMPONENTS_TAG
+import dev.ipf.whitenoise.android.ui.group.rememberGroupMlsRead
 import dev.ipf.whitenoise.android.ui.settings.DeviceSecurityReadOutcome
 import dev.ipf.whitenoise.android.ui.settings.KeyPackagesContent
 import dev.ipf.whitenoise.android.ui.settings.QuantumSafeReadyFooter
 import dev.ipf.whitenoise.android.ui.settings.SETTINGS_QUANTUM_READY_FOOTER_TAG
 import dev.ipf.whitenoise.android.ui.settings.keyPackagesState
+import kotlinx.coroutines.CompletableDeferred
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -227,25 +234,12 @@ class QuantumSafeUiCoverageTest {
         }
     }
 
+    /** Required features keep readable names and exact hex IDs, including an ID this build doesn't know. */
     @Test fun mlsDiagnosticsPanelShowsReadableNamesAndHexIdsInsteadOfRawDecimals() {
-        val mlsState =
-            AppGroupMlsStateFfi(
-                groupIdHex = "ab".repeat(32),
-                protocolProfile = AppProtocolProfileFfi.LEGACY,
-                lifecycleState = GroupLifecycleStateFfi.STABLE,
-                epoch = 5uL,
-                memberCount = 3u,
-                unrecoverable = false,
-                requiredAppComponents = listOf(0x8010u, 0x8011u, 0x9999u),
-                disbandingEnabled = false,
-                disbanding = false,
-                disbandingBlockers = emptyList(),
-                disbandRequest = null,
-                convergenceParked = false,
-            )
         composeRule.setUiOtherContent {
             Surface {
-                GroupMlsDiagnosticsPanel(mlsState = mlsState, mlsLoading = false)
+                val state = mlsState(components = listOf(0x8010u, 0x8011u, 0x9999u))
+                GroupMlsDiagnosticsPanel(GroupMlsRead(state, loading = false), encryptionStatus = null)
             }
         }
         composeRule.onNodeWithTag(MLS_REQUIRED_COMPONENTS_TAG).assertIsDisplayed()
@@ -257,6 +251,111 @@ class QuantumSafeUiCoverageTest {
         composeRule.onNodeWithText("0x9999").assertIsDisplayed()
         composeRule.onNodeWithText("32784").assertDoesNotExist()
     }
+
+    /** The encryption answer comes first and is read as one item. Listing required features never changes it. */
+    @Test fun mlsPanelAnswersHowTheChatIsEncryptedBeforeTechnicalDetails() {
+        var mls by mutableStateOf(GroupMlsRead())
+        var status by mutableStateOf<ChatEncryptionStatus?>(null)
+        composeRule.setUiOtherContent {
+            Surface {
+                GroupMlsDiagnosticsPanel(mls, status)
+            }
+        }
+        val details = composeRule.onNodeWithText(app.getString(R.string.setup_technical_details))
+        val failed = composeRule.onNodeWithText(app.getString(R.string.mls_state_unavailable))
+        assertEncryptionAnswer(R.string.chat_encryption_loading)
+        details.assertDoesNotExist()
+
+        mls = GroupMlsRead(mlsState(components = listOf(0x8011u)), loading = false)
+        assertEncryptionAnswer(R.string.chat_encryption_status_unavailable)
+        failed.assertDoesNotExist()
+        composeRule.onNodeWithText(app.getString(R.string.required_components_detail)).assertIsDisplayed()
+
+        status = ChatEncryptionStatus.QUANTUM_SAFE
+        assertEncryptionAnswer(R.string.chat_encryption_quantum_safe_title)
+        val answer = composeRule.onNodeWithTag(CHAT_ENCRYPTION_FACT_TAG).fetchSemanticsNode().boundsInRoot
+        assertTrue(answer.bottom <= details.fetchSemanticsNode().boundsInRoot.top)
+
+        status = null
+        mls = GroupMlsRead(state = null, loading = false)
+        assertEncryptionAnswer(R.string.chat_encryption_status_unavailable)
+        failed.assertIsDisplayed()
+    }
+
+    /** Asserts the label and [answer] that a screen reader hears together. */
+    private fun assertEncryptionAnswer(answer: Int) {
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithTag(CHAT_ENCRYPTION_FACT_TAG)
+            .assertTextEquals(app.getString(R.string.chat_encryption), app.getString(answer))
+    }
+
+    /** Another chat, account or runtime starts from loading. A late answer for the previous one is dropped. */
+    @Test fun mlsReadNeverCarriesAnAnswerToAnotherOwner() {
+        val answers = List(3) { CompletableDeferred<AppGroupMlsStateFfi?>() }
+        var owner by mutableStateOf(0)
+        var shown = GroupMlsRead()
+        composeRule.setUiOtherContent {
+            shown = rememberGroupMlsRead(owner, enabled = true, revision = Unit) { answers[owner].await() }
+        }
+
+        /** Finishes the read of owner [index] with a state that names it. */
+        fun answer(index: Int) {
+            composeRule.runOnIdle { answers[index].complete(mlsState(groupIdHex = "chat-$index")) }
+            composeRule.waitForIdle()
+        }
+        answer(0)
+        assertEquals("chat-0", shown.state?.groupIdHex)
+        composeRule.runOnIdle { owner = 1 }
+        composeRule.runOnIdle { assertEquals(GroupMlsRead(), shown) }
+        composeRule.runOnIdle { owner = 2 }
+        answer(1)
+        assertEquals(GroupMlsRead(), shown)
+        answer(2)
+        assertEquals("chat-2", shown.state?.groupIdHex)
+    }
+
+    /** Nothing is read until Developer mode is on, and a later revision keeps the current answer while it reads. */
+    @Test fun mlsReadWaitsForDeveloperModeAndRefreshesInPlace() {
+        val refreshed = CompletableDeferred<AppGroupMlsStateFfi?>()
+        var enabled by mutableStateOf(false)
+        var revision by mutableStateOf(0)
+        var reads = 0
+        var shown = GroupMlsRead()
+        composeRule.setUiOtherContent {
+            shown =
+                rememberGroupMlsRead("chat", enabled, revision) {
+                    reads++
+                    if (reads == 1) mlsState() else refreshed.await()
+                }
+        }
+        composeRule.runOnIdle { assertEquals(0, reads) }
+        composeRule.runOnIdle { enabled = true }
+        composeRule.runOnIdle { assertEquals(GroupMlsRead(mlsState(), loading = false), shown) }
+        composeRule.runOnIdle { revision++ }
+        composeRule.runOnIdle { assertEquals(2 to mlsState(), reads to shown.state) }
+        composeRule.runOnIdle { refreshed.complete(null) }
+        composeRule.runOnIdle { assertEquals(GroupMlsRead(state = null, loading = false), shown) }
+    }
+
+    /** An active two-member chat's MLS state with the given identity and required [components]. */
+    private fun mlsState(
+        groupIdHex: String = "ab".repeat(32),
+        components: List<UShort> = emptyList(),
+    ) = AppGroupMlsStateFfi(
+        groupIdHex = groupIdHex,
+        protocolProfile = AppProtocolProfileFfi.LEGACY,
+        lifecycleState = GroupLifecycleStateFfi.STABLE,
+        epoch = 5uL,
+        memberCount = 2u,
+        unrecoverable = false,
+        requiredAppComponents = components,
+        disbandingEnabled = false,
+        disbanding = false,
+        disbandingBlockers = emptyList(),
+        disbandRequest = null,
+        convergenceParked = false,
+    )
 
     @Test fun userFacingEnglishCopyUsesQuantumSafeNotPostQuantum() {
         val resRoot =

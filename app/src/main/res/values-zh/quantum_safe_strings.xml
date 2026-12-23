@@ -20,11 +20,15 @@
     <string name="key_package_previous_key">旧密钥</string>
     <string name="key_package_d_tag">d 标签</string>
     <string name="key_package_quantum_safe_key">抗量子安全密钥</string>
+    <string name="chat_encryption">聊天加密</string>
+    <string name="chat_encryption_loading">正在加载…</string>
+    <string name="chat_encryption_status_unavailable">状态不可用</string>
     <string name="chat_encryption_quantum_safe_title">抗量子安全加密</string>
     <string name="chat_encryption_upgrading_title">正在升级为抗量子安全…</string>
     <string name="chat_encryption_upgrading_subtitle">正在等待升级后的聊天到达。</string>
     <string name="chat_encryption_unavailable_title">抗量子安全升级不可用</string>
     <string name="chat_encryption_not_received_subtitle">未收到升级后的聊天。</string>
+    <string name="required_components_detail">此聊天要求每位成员的应用支持的功能。这不表示当前使用的加密方式。</string>
     <string name="mls_component_unknown">未知</string>
     <string name="explanation_settings_quantum_safe_badge">显示此设备是否已发布抗量子安全密钥包。</string>
     <string name="explanation_relays_key_package_quantum_safe_key">此密钥包携带的账号抗量子安全密钥指纹。</string>
