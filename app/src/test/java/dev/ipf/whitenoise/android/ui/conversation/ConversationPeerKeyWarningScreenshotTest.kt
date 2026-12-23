@@ -343,7 +343,6 @@ class ConversationPeerKeyWarningScreenshotTest : ShotsComposeTest() {
 
     private fun warning() = composeRule.onNodeWithTag("peer.key.header.warning")
 
-    /** The test group's details with no members and a stable MLS state. */
     private fun details() = composeRule.onNodeWithTag(PerformanceTestTags.OPEN_GROUP_DETAILS)
 
     private fun awaitTag(
@@ -498,6 +497,7 @@ private class WarningFixture(
             }
         } as MarmotInterface
 
+    /** The test group's details with no members and a stable MLS state. */
     private fun details() =
         GroupDetailsFfi(
             group = group,
