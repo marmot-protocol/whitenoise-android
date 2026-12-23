@@ -56,8 +56,12 @@ internal fun RemoteSignerScreen(
 ) {
     SecureSecretSurface()
     val step = pairing.step
-    val reviewing = step is RemoteSignerStep.Review
-    val title = if (reviewing) R.string.remote_signer_review_title else R.string.remote_signer_title
+    val title =
+        when (step) {
+            is RemoteSignerStep.Review -> R.string.remote_signer_review_title
+            is RemoteSignerStep.ConfirmAccount -> R.string.remote_signer_confirm_title
+            else -> R.string.remote_signer_title
+        }
     BackHandler { if (!pairing.back()) onClose() }
     WhiteNoiseScaffold(
         modifier = Modifier.fillMaxSize().testTag("remote_signer.screen"),
@@ -104,13 +108,20 @@ private fun ColumnScope.RemoteSignerBody(
                 onCode = { pairing.choose(RemoteSignerMethod.ConnectionCode) },
             )
         RemoteSignerStep.EnterLink -> RemoteSignerLinkField(pairing)
-        is RemoteSignerStep.Review -> RemoteSignerPermissionReview(step.permissions)
+        is RemoteSignerStep.Review -> {
+            if (step.method == RemoteSignerMethod.ConnectionCode) RemoteSignerRelays(pairing.offerRelayHosts)
+            RemoteSignerPermissionReview(step.permissions)
+        }
         RemoteSignerStep.Connecting ->
             RemoteSignerProgress(
                 stringResource(R.string.remote_signer_connecting),
                 stringResource(R.string.remote_signer_connecting_detail),
             )
-        is RemoteSignerStep.WaitingForSigner -> RemoteSignerConnectionCode(step.offer)
+        is RemoteSignerStep.WaitingForSigner -> {
+            RemoteSignerConnectionCode(step.offer)
+            RemoteSignerRelays(pairing.offerRelayHosts)
+        }
+        is RemoteSignerStep.ConfirmAccount -> RemoteSignerAccountConfirmation(step.publicKey)
         is RemoteSignerStep.Approval ->
             RemoteSignerApprovalPromptBody(RemoteSignerApprovalPrompt(step.authUrl, step.host, step.requestId))
         RemoteSignerStep.SigningIn, RemoteSignerStep.Done ->
@@ -154,6 +165,10 @@ private fun RemoteSignerActions(
                 is RemoteSignerStep.Review ->
                     RemoteSignerPrimary(R.string.remote_signer_review_approve, "remote_signer.review.approve") {
                         pairing.approve()
+                    }
+                is RemoteSignerStep.ConfirmAccount ->
+                    RemoteSignerPrimary(R.string.remote_signer_continue, "remote_signer.confirm.continue") {
+                        step.confirm()
                     }
                 is RemoteSignerStep.Approval ->
                     RemoteSignerApprovalActions(

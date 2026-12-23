@@ -2834,6 +2834,9 @@
     <string name="remote_signer_code_copied">已複製。White Noise 將在一分鐘後從剪貼簿清除該程式碼。</string>
     <string name="remote_signer_code_description">簽名應用程式的連線程式碼</string>
     <string name="remote_signer_waiting">等待你的簽名應用程式...</string>
+    <string name="remote_signer_relays_detail">你的簽名器透過這些中繼回應。連線後，你需要核對它對應的帳號。</string>
+    <string name="remote_signer_confirm_title">這是你的帳號嗎？</string>
+    <string name="remote_signer_confirm_body">簽名器以此帳號作出回應。只有在這是你的帳號時才繼續。</string>
     <string name="remote_signer_approval_title">你的簽名器需要額外驗證</string>
     <string name="remote_signer_approval_body">在瀏覽器中開啟 %1$s，完成驗證後返回 White Noise。</string>
     <string name="remote_signer_approval_open">開放批准頁面</string>

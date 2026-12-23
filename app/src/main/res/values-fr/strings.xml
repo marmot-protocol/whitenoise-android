@@ -2897,6 +2897,9 @@
     <string name="remote_signer_code_copied">Copié. White Noise efface le code du presse-papiers au bout d’une minute.</string>
     <string name="remote_signer_code_description">Code de connexion pour votre application de signature</string>
     <string name="remote_signer_waiting">J\'attends votre app de signature...</string>
+    <string name="remote_signer_relays_detail">Votre application de signature répond via ces relais. Une fois connectée, vous vérifierez de quel compte il s’agit.</string>
+    <string name="remote_signer_confirm_title">Est-ce votre compte ?</string>
+    <string name="remote_signer_confirm_body">Votre application de signature a répondu pour ce compte. Continuez uniquement s’il est à vous.</string>
     <string name="remote_signer_approval_title">Votre application de signature demande une vérification supplémentaire</string>
     <string name="remote_signer_approval_body">Ouvrez %1$s dans votre navigateur, terminez la vérification, puis revenez dans White Noise.</string>
     <string name="remote_signer_approval_open">Page d\'approbation ouverte</string>

@@ -82,6 +82,27 @@ class RemoteSignerScreenshotTest : ShotsComposeTest() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/remote_signer_review_details_light.png")
     }
 
+    /** A connection code's review names its relays above the permissions. */
+    @Test fun reviewCodeRelaysLight() {
+        captureFlow("remote_signer_review_code_light", dark = false) { choose(RemoteSignerMethod.ConnectionCode) }
+        composeRule.onNodeWithTag("remote_signer.relays").assertIsDisplayed()
+        composeRule.onNodeWithTag("remote_signer.review.approve").assertIsDisplayed()
+    }
+
+    /** The code screen names the relays the signer answers on. */
+    @Test fun connectionCodeAmoled() = captureFlow("remote_signer_code_amoled") { showsCode() }
+
+    /** The answered account is named in full before anything is saved. */
+    @Test fun confirmAccountAmoled() = captureFlow("remote_signer_confirm_amoled") { answered() }
+
+    /** At 200% text in RTL the whole key can be read, and Continue and Cancel stay in reach. */
+    @Test fun confirmAccountRtlLargeText() {
+        captureFlow("remote_signer_confirm_rtl_200", dark = false, rtl = true, scale = 2f) { answered() }
+        composeRule.onNodeWithTag("remote_signer.confirm.copy").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("remote_signer.confirm.continue").assertIsDisplayed()
+        composeRule.onNodeWithTag("remote_signer.cancel").assertIsDisplayed()
+    }
+
     /** Connecting after approval. */
     @Test fun connectingAmoled() = captureFlow("remote_signer_connecting_amoled") { connecting() }
 
@@ -202,6 +223,19 @@ class RemoteSignerScreenshotTest : ShotsComposeTest() {
         reviewed()
         approve()
         return session
+    }
+
+    /** Approves pairing by connection code, whose fixture carries no secret. */
+    private fun RemoteSignerPairing.showsCode() {
+        session.offerReply.complete("nostrconnect://client")
+        choose(RemoteSignerMethod.ConnectionCode)
+        approve()
+    }
+
+    /** Lets the signer answer for one account. */
+    private fun RemoteSignerPairing.answered() {
+        session.connectReply.complete("qy352eufp27daufrgzn4y4gfktg9l5q3yudkz3vnkf4u4rmq9d5se7r8ep")
+        showsCode()
     }
 
     /** Renders a deterministic fake pairing step using the shared screenshot host. */

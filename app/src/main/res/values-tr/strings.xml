@@ -2889,6 +2889,9 @@
     <string name="remote_signer_code_copied">Kopyalandı. White Noise kodu bir dakika sonra panodan siler.</string>
     <string name="remote_signer_code_description">İmzalama uygulamanızın bağlantı kodu</string>
     <string name="remote_signer_waiting">İmzalama uygulamanı bekliyorum...</string>
+    <string name="remote_signer_relays_detail">İmzalama uygulaman bu aktarıcılar üzerinden yanıt verir. Bağlandığında hangi hesap için olduğunu kontrol edersin.</string>
+    <string name="remote_signer_confirm_title">Bu senin hesabın mı?</string>
+    <string name="remote_signer_confirm_body">İmzalama uygulaman bu hesap için yanıt verdi. Yalnızca hesap seninse devam et.</string>
     <string name="remote_signer_approval_title">İmzalama uygulaman ek doğrulama istiyor</string>
     <string name="remote_signer_approval_body">Tarayıcında %1$s adresini aç, doğrulamayı tamamla ve White Noise’a dön.</string>
     <string name="remote_signer_approval_open">Açık onay sayfası</string>

@@ -2987,6 +2987,9 @@
     <string name="remote_signer_code_copied">Kopioitu. White Noise tyhjentää sen leikepöydältä minuutin kuluttua.</string>
     <string name="remote_signer_code_description">Allekirjoittajasi yhteyskoodi</string>
     <string name="remote_signer_waiting">Odotetaan allekirjoittajaasi…</string>
+    <string name="remote_signer_relays_detail">Allekirjoittajasi vastaa näiden releiden kautta. Kun se yhdistää, tarkistat, mitä tiliä se koskee.</string>
+    <string name="remote_signer_confirm_title">Onko tämä tilisi?</string>
+    <string name="remote_signer_confirm_body">Allekirjoittajasi vastasi tämän tilin puolesta. Jatka vain, jos se on sinun.</string>
     <string name="remote_signer_approval_title">Allekirjoittajasi tarvitsee lisätarkistuksen</string>
     <string name="remote_signer_approval_body">Avaa %1$s selaimessasi, viimeistele siellä ja palaa sitten takaisin.</string>
     <string name="remote_signer_approval_open">Avaa hyväksyntäsivu</string>
