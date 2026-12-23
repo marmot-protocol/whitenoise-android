@@ -46,10 +46,14 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
@@ -73,6 +77,8 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsBottomAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
+
+private const val ABOUT_EDIT_LINES = 3
 
 /** Profile form uses the prototype's read-first layout; application state owns publication, validation and images. */
 @Suppress("FunctionNaming", "LongMethod", "LongParameterList", "CyclomaticComplexMethod")
@@ -120,11 +126,7 @@ internal fun ProfileEditContent(
         title = stringResource(R.string.profile),
         onBack = onBack,
         topBarActions = {
-            if (!editing && hasAccount) {
-                TextButton(onClick = onEdit, enabled = ready && !busy, modifier = Modifier.testTag("profile.edit")) {
-                    Text(stringResource(R.string.edit))
-                }
-            }
+            if (!editing && hasAccount) ProfileEditAction(enabled = ready && !busy, onEdit = onEdit)
         },
         bottomBar = {
             if (editing && hasAccount) {
@@ -140,6 +142,8 @@ internal fun ProfileEditContent(
                         modifier = Modifier.testTag("profile.save"),
                     )
                 }
+            } else if (busy && hasAccount) {
+                SettingsBottomAction(elevated = false) { ProfileSavingStatus() }
             }
         },
     ) {
@@ -242,7 +246,7 @@ internal fun ProfileEditContent(
                 state = fields.name,
                 emojiAction = true,
                 modifier = Modifier.trackedField(form).testTag("profile.name_field"),
-                enabled = !busy,
+                enabled = !editing || !busy,
                 readOnly = !editing,
                 label = {
                     ProfileNameLabel(
@@ -273,7 +277,7 @@ internal fun ProfileEditContent(
             WhiteNoiseTextField(
                 state = fields.displayAddress(editing),
                 modifier = Modifier.trackedField(form).testTag("profile.address_field"),
-                enabled = !busy,
+                enabled = !editing || !busy,
                 readOnly = !editing,
                 label = { Text(stringResource(R.string.nip_05)) },
                 trailingIcon =
@@ -317,7 +321,7 @@ internal fun ProfileEditContent(
                         .trackedField(form)
                         .focusRequester(lightningFocusRequester)
                         .testTag("profile.lightning_field"),
-                enabled = !busy,
+                enabled = !editing || !busy,
                 readOnly = !editing,
                 label = { Text(stringResource(R.string.profile_lightning_address)) },
                 errorMessage =
@@ -339,14 +343,39 @@ internal fun ProfileEditContent(
                 state = fields.about,
                 emojiAction = true,
                 modifier = Modifier.trackedField(form).testTag("profile.about_field"),
-                enabled = !busy,
+                enabled = !editing || !busy,
                 readOnly = !editing,
                 label = { Text(stringResource(R.string.about)) },
-                lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 3, maxHeightInLines = 6),
+                lineLimits = TextFieldLineLimits.MultiLine(if (editing) ABOUT_EDIT_LINES else 1, maxHeightInLines = 6),
             )
             if (saveFailed) ProfileEditError(R.string.profile_publish_failed)
         }
     }
+}
+
+/** Keeps the standard Edit action available in the profile toolbar when the owner is ready. */
+@Composable
+@Suppress("FunctionNaming")
+private fun ProfileEditAction(
+    enabled: Boolean,
+    onEdit: () -> Unit,
+) {
+    TextButton(onClick = onEdit, enabled = enabled, modifier = Modifier.testTag("profile.edit")) {
+        Text(stringResource(R.string.edit))
+    }
+}
+
+/** Announces the pending publication without changing the toolbar width. */
+@Composable
+@Suppress("FunctionNaming")
+private fun ProfileSavingStatus() {
+    Text(
+        stringResource(R.string.profile_saving),
+        modifier = Modifier.fillMaxWidth().testTag("profile.saving").semantics { liveRegion = LiveRegionMode.Polite },
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodyMedium,
+        textAlign = TextAlign.Center,
+    )
 }
 
 /** Inline failures for the profile images and publication. */

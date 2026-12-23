@@ -29,7 +29,7 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
     /** A lost native reply after commit cannot let an older selection undo confirmed local deactivation. */
     @Test
     fun confirmedSignOutWithLostReplyRejectsAnOlderSuspendedActivation() =
-        runBlocking {
+        runMainLooperTest {
             signOutFailure = RuntimeException("native reply unavailable")
             persistSignedOutBeforePartialFailure = true
             val entered = CompletableDeferred<Unit>()
@@ -64,7 +64,7 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
     /** Selection retirement precedes suspended cleanup once local sign-out is admitted. */
     @Test
     fun confirmedSignOutWithLostReplyRejectsActivationDuringAccountRefresh() =
-        runBlocking {
+        runMainLooperTest {
             signOutFailure = RuntimeException("native reply unavailable")
             persistSignedOutBeforePartialFailure = true
             val profileEntered = CompletableDeferred<Unit>()
@@ -110,7 +110,7 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
     /** A failed account refresh after native completion must not revive the removed active session. */
     @Test
     fun successfulSignOutRefreshFailureStillClearsTheActiveSession() =
-        runBlocking {
+        runMainLooperTest {
             listAccountsFailure = RuntimeException("account refresh unavailable")
             val appState = appState()
             val completion = appState.signOutActiveAccount(deleteKeyPackages = true)
@@ -126,7 +126,7 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
     /** Completed destructive wipe removes the account-scoped composer geometry with the session. */
     @Test
     fun successfulExternalSignerWipeUsesTheNormalRemovalPath() =
-        runBlocking {
+        runMainLooperTest {
             val shortcutId = publishConversationShortcut()
             val appState = appState()
             retainContactPictures(appState)
@@ -150,7 +150,7 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
     /** A failed pre-native credential write returns a visible incomplete result and permits a later retry. */
     @Test
     fun credentialRevocationFailureRetainsSessionAndReturnsAnIncompleteResult() =
-        runBlocking {
+        runMainLooperTest {
             var failWrites = true
             val owner = CredentialFailureContext(context) { failWrites }
             val state = appState(owner)
@@ -172,7 +172,7 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
     /** Production identity publication queued before logout makes the captured A request stale before effects. */
     @Test
     fun queuedAccountPublicationCannotTurnSignOutAIntoSignOutB() =
-        runBlocking {
+        runMainLooperTest {
             val state = appState()
             retainComposerExpansion(state)
             val release = CompletableDeferred<Unit>()
@@ -197,7 +197,7 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
     /** Same-ref publication is a new selection lifetime even without replacing the native object. */
     @Test
     fun queuedSameAccountReactivationRejectsOlderLogoutWithoutPushEffects() =
-        runBlocking {
+        runMainLooperTest {
             val state = appState()
             val release = CompletableDeferred<Unit>()
             val hold = async(start = CoroutineStart.UNDISPATCHED) { state.withAccountLifetime { release.await() } }
@@ -220,7 +220,7 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
     /** A real queued publication cannot overtake native completion and old shared-data cleanup. */
     @Test
     fun publicationRequestedDuringNativeReplyWaitsForOwnedCleanup() =
-        runBlocking {
+        runMainLooperTest {
             val state = appState()
             retainComposerExpansion(state)
             var replacement: kotlinx.coroutines.Deferred<Unit>? = null
@@ -244,7 +244,7 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
     /** Push bookkeeping failing after native push is off keeps the completed native sign-out and local cleanup. */
     @Test
     fun postNativePushCleanupFailurePreservesSignOutCompletion() =
-        runBlocking {
+        runMainLooperTest {
             var failedPushReads = 0
             val original = context.getSharedPreferences("sign-out-push-corruption", Context.MODE_PRIVATE)
             val corruptAfterSignOut =
@@ -271,7 +271,7 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
     /** A completed native sign-out cannot be interrupted by a second credential write during platform cleanup. */
     @Test
     fun signOutPublishesCompletionWhenPostNativeCredentialWritesWouldFail() =
-        runBlocking {
+        runMainLooperTest {
             val owner = CredentialFailureContext(context) { engineSignedOut }
             val state = appState(owner)
             beforeListAccounts = {
@@ -289,7 +289,7 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
     /** Wipe removes Android ownership and launcher presentation without another fallible credential flush. */
     @Test
     fun wipePublishesCompletionWhenPostNativeCredentialWritesWouldFail() =
-        runBlocking {
+        runMainLooperTest {
             val owner = CredentialFailureContext(context) { engineWiped }
             val state = appState(owner)
             beforeListAccounts = {
@@ -307,7 +307,7 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
     /** Corrupt push values after a successful native wipe cannot restore the removed account's pin eligibility. */
     @Test
     fun completedWipePublishesRemovedOwnershipBeforePushCleanupCanThrow() =
-        runBlocking {
+        runMainLooperTest {
             var failedPushReads = 0
             val original = context.getSharedPreferences("wipe-push-corruption", Context.MODE_PRIVATE)
             val corruptAfterWipe =
@@ -333,7 +333,7 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
     /** An unfinished destructive wipe restores the active session without dropping its geometry. */
     @Test
     fun unfinishedExternalSignerWipeRestoresTheActiveSession() =
-        runBlocking {
+        runMainLooperTest {
             val shortcutId = publishConversationShortcut()
             wipeOutcome =
                 wipeOutcome.copy(

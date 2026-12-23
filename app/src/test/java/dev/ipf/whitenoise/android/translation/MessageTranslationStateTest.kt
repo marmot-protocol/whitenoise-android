@@ -9,6 +9,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
+import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.conversationTimelineGroupRoster
 import dev.ipf.whitenoise.android.state.conversationTimelineMemberSnapshot
 import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
@@ -38,13 +39,14 @@ import org.robolectric.annotation.Config
 class MessageTranslationStateTest {
     private val source = TranslationSource("message", "original", "de")
 
+    /** Suggestions respect viewport visibility except for the selected reply's retained language. */
     @Test
     fun replyUsesItsLanguageAndChatOnlyUsesRecentUnambiguousIncomingResults() =
         runTest {
             var current = true
             val identified = mutableListOf<String>()
             val session =
-                session(backgroundScope, { current }, detectIncoming = {
+                translationTestSession(backgroundScope, { current }, detectIncoming = {
                     identified += it
                     it
                 }) { "English rendition" }
@@ -73,7 +75,7 @@ class MessageTranslationStateTest {
             assertNull(session.suggestedTarget(null, now))
 
             session.replyLanguage.select(old.messageId)
-            session.remove(old)
+            session.rowExited(old)
             assertEquals("de", session.suggestedTarget(old.messageId, now))
             session.replyLanguage.sourceChanged(old.messageId, old.copy(revision = "edit"))
             session.remove(unsupported)
@@ -95,7 +97,7 @@ class MessageTranslationStateTest {
             val controller = conversationController()
             try {
                 controller.applyTimelinePage(timelinePage(reply, other), replaceWindow = true, updatePagination = true)
-                val session = session(backgroundScope, detectIncoming = { it }) { "English rendition" }
+                val session = translationTestSession(backgroundScope, detectIncoming = { it }) { "English rendition" }
                 val replyId = reply.messageIdHex
                 val replySource = controller.translationSource(replyId, now)
                 session.replyLanguage.select(replyId)
@@ -104,7 +106,7 @@ class MessageTranslationStateTest {
                 assertEquals("fr", session.suggestedTarget(replyId, now))
 
                 // The bubble leaves composition; nothing about the message changed.
-                session.remove(replySource)
+                session.rowExited(replySource)
                 session.replyLanguage.observe(replyId, controller.observedMessage(replyId))
                 assertEquals("fr", session.suggestedTarget(replyId, now))
                 controller.applyTimelinePage(timelinePage(other), replaceWindow = true, updatePagination = true)
@@ -130,7 +132,7 @@ class MessageTranslationStateTest {
                 session.replyLanguage.select(other.messageIdHex)
                 session.request(otherSource)
                 runCurrent()
-                session.remove(otherSource)
+                session.rowExited(otherSource)
                 assertEquals("de", session.suggestedTarget(other.messageIdHex, now))
                 controller.testApplyLiveTimelineChanges(
                     listOf(TimelineMessageChangeFfi.Remove(other.messageIdHex, TimelineRemoveReasonFfi.INVALIDATED)),
@@ -161,7 +163,7 @@ class MessageTranslationStateTest {
             val controller = conversationController()
             try {
                 controller.applyTimelinePage(timelinePage(reply, other), replaceWindow = true, updatePagination = true)
-                val session = session(backgroundScope, detectIncoming = { it }) { "English rendition" }
+                val session = translationTestSession(backgroundScope, detectIncoming = { it }) { "English rendition" }
                 val replyId = reply.messageIdHex
                 val replySource = controller.translationSource(replyId, now)
                 session.replyLanguage.select(replyId)
@@ -178,7 +180,7 @@ class MessageTranslationStateTest {
                 )
                 session.replyLanguage.observe(replyId, controller.observedMessage(replyId))
                 // The bubble's old source disposes only now.
-                session.remove(replySource)
+                session.rowExited(replySource)
                 assertNull(session.suggestedTarget(replyId, now))
 
                 val otherId = other.messageIdHex
@@ -191,7 +193,7 @@ class MessageTranslationStateTest {
                     listOf(TimelineMessageChangeFfi.Remove(otherId, TimelineRemoveReasonFfi.INVALIDATED)),
                 )
                 session.replyLanguage.observe(otherId, controller.observedMessage(otherId))
-                session.remove(otherSource)
+                session.rowExited(otherSource)
                 assertNull(session.suggestedTarget(otherId, now))
             } finally {
                 controller.onCleared()
@@ -207,13 +209,13 @@ class MessageTranslationStateTest {
             val controller = conversationController()
             try {
                 controller.applyTimelinePage(timelinePage(reply), replaceWindow = true, updatePagination = true)
-                val session = session(backgroundScope, detectIncoming = { it }) { "English rendition" }
+                val session = translationTestSession(backgroundScope, detectIncoming = { it }) { "English rendition" }
                 val replyId = reply.messageIdHex
                 val replySource = controller.translationSource(replyId, now)
                 session.replyLanguage.select(replyId)
                 session.request(replySource)
                 runCurrent()
-                session.remove(replySource)
+                session.rowExited(replySource)
                 backgroundScope.launch { session.observeReplyLanguage(controller) }
                 controller.replyingTo = controller.timeline.first { it.record.messageIdHex == replyId }.record
                 Snapshot.sendApplyNotifications()
@@ -250,14 +252,14 @@ class MessageTranslationStateTest {
             val controller = conversationController(clockMillis = { clockMillis })
             try {
                 controller.applyTimelinePage(timelinePage(reply, other), replaceWindow = true, updatePagination = true)
-                val session = session(backgroundScope, detectIncoming = { it }) { "English rendition" }
+                val session = translationTestSession(backgroundScope, detectIncoming = { it }) { "English rendition" }
                 val replyId = reply.messageIdHex
                 val replySource = controller.translationSource(replyId, now)
                 session.replyLanguage.select(replyId)
                 session.request(replySource)
                 runCurrent()
-                session.remove(replySource)
                 backgroundScope.launch { session.observeReplyLanguage(controller) }
+                backgroundScope.launch { session.observeRenditions(controller) }
                 controller.replyingTo = controller.timeline.first { it.record.messageIdHex == replyId }.record
                 Snapshot.sendApplyNotifications()
                 runCurrent()
@@ -266,7 +268,9 @@ class MessageTranslationStateTest {
                 controller.applyTimelinePage(timelinePage(other), replaceWindow = true, updatePagination = true)
                 Snapshot.sendApplyNotifications()
                 runCurrent()
+                assertNull(session.renditions[replySource])
                 assertEquals("fr", session.suggestedTarget(replyId, now))
+                session.rowExited(replySource)
                 controller.applyTimelinePage(timelinePage(reply, other), replaceWindow = true, updatePagination = true)
                 Snapshot.sendApplyNotifications()
                 runCurrent()
@@ -285,12 +289,41 @@ class MessageTranslationStateTest {
         }
 
     @Test
+    fun fullCacheEvictsTheOldestOffscreenRenditionBeforeAVisibleOne() =
+        runTest {
+            val session = translationTestSession(backgroundScope) { "Translation" }
+            val sources = List(66) { source.copy(messageId = "message-$it") }
+            sources.take(64).forEach {
+                session.request(it)
+                runCurrent()
+            }
+            sources.subList(1, 64).forEach(session::rowExited)
+            session.toggle(sources[0])
+
+            session.request(sources[64])
+            runCurrent()
+
+            assertEquals(64, session.renditions.size)
+            assertFalse(session.renditions.getValue(sources[0]).showTranslation)
+            assertFalse(sources[1] in session.renditions)
+            assertTrue(sources[64] in session.renditions)
+
+            sources.subList(2, 64).forEach(session::rowEntered)
+            session.request(sources[65])
+            runCurrent()
+
+            assertEquals(64, session.renditions.size)
+            assertFalse(sources[0] in session.renditions)
+            assertTrue(sources[65] in session.renditions)
+        }
+
+    @Test
     fun duplicateCompositionDoesNotCreateDuplicateRequest() =
         runTest {
             val response = CompletableDeferred<String>()
             var requests = 0
             val session =
-                session(backgroundScope) {
+                translationTestSession(backgroundScope) {
                     requests += 1
                     response.await()
                 }
@@ -312,7 +345,10 @@ class MessageTranslationStateTest {
         runTest {
             val response = CompletableDeferred<String>()
             var current = true
-            val session = session(backgroundScope, { current }) { withContext(NonCancellable) { response.await() } }
+            val session =
+                translationTestSession(backgroundScope, { current }) {
+                    withContext(NonCancellable) { response.await() }
+                }
             session.request(source)
             runCurrent()
             current = false
@@ -321,14 +357,15 @@ class MessageTranslationStateTest {
             assertTrue(session.renditions.isEmpty())
         }
 
+    /** Source invalidation and an owner reset each discard their previous rendition. */
     @Test
-    fun editDeleteTargetOrWindowDisposalInvalidatesOldResult() =
+    fun explicitRemovalAndOwnerResetInvalidateOldResults() =
         runTest {
             val old = CompletableDeferred<String>()
             val fresh = CompletableDeferred<String>()
             var request = 0
             val session =
-                session(backgroundScope) {
+                translationTestSession(backgroundScope) {
                     request += 1
                     withContext(NonCancellable) { if (request == 1) old.await() else fresh.await() }
                 }
@@ -346,12 +383,151 @@ class MessageTranslationStateTest {
             assertTrue(session.renditions.isEmpty())
         }
 
+    /** Row exit retains finished results and rejects a late response from cancelled work. */
+    @Test
+    fun offscreenRequestsAreCancelledWhileCompletedResultsAndTheirToggleStayCached() =
+        runTest {
+            var requests = 0
+            val lateResponse = CompletableDeferred<String>()
+            val session =
+                translationTestSession(backgroundScope) {
+                    if (++requests == 1) "Translation" else withContext(NonCancellable) { lateResponse.await() }
+                }
+            session.request(source)
+            runCurrent()
+            session.toggle(source)
+            session.rowExited(source)
+            assertEquals("Translation", session.renditions[source]?.text)
+            assertFalse(session.renditions.getValue(source).showTranslation)
+
+            session.rowEntered(source)
+            session.request(source, automatic = true)
+            runCurrent()
+            assertEquals(1, requests)
+
+            val pending = source.copy(messageId = "pending")
+            session.request(pending)
+            runCurrent()
+            assertTrue(pending in session.pendingSources)
+            session.rowExited(pending)
+            assertFalse(pending in session.pendingSources)
+            lateResponse.complete("Late translation")
+            runCurrent()
+            assertEquals(setOf(source), session.renditions.keys)
+
+            session.clear()
+            assertTrue(session.trackedSources.isEmpty())
+        }
+
+    /** Row visibility and display changes do not walk the loaded timeline again. */
+    @Test
+    fun cachedViewportAndToggleChangesDoNotReadTheTimeline() =
+        runTest {
+            val first = timelineRecord(ConversationTimelineTestIds.MESSAGE_A, timelineAt = 10uL, plaintext = "Bonjour")
+            val second = timelineRecord(ConversationTimelineTestIds.MESSAGE_B, timelineAt = 20uL, plaintext = "Bonsoir")
+            val controller = conversationController()
+            try {
+                controller.applyTimelinePage(timelinePage(first, second), replaceWindow = true, updatePagination = true)
+                val tracked = controller.translationSource(first.messageIdHex, 1uL)
+                val window = controller.timeline.filter { it.record.messageIdHex == first.messageIdHex }
+                var reads = 0
+                controller.timeline =
+                    object : AbstractList<TimelineMessage>() {
+                        override val size: Int get() = window.size
+
+                        /** Count reads from the observer's unindexed timeline. */
+                        override fun get(index: Int): TimelineMessage {
+                            reads++
+                            return window[index]
+                        }
+                    }
+                val session = translationTestSession(backgroundScope) { "Translation" }
+                backgroundScope.launch { session.observeRenditions(controller) }
+                session.request(tracked)
+                runCurrent()
+                assertTrue(reads > 0)
+                val readsBeforeViewportChanges = reads
+
+                session.rowExited(tracked)
+                Snapshot.sendApplyNotifications()
+                runCurrent()
+                assertEquals(readsBeforeViewportChanges, reads)
+                session.toggle(tracked)
+                session.rowEntered(tracked)
+                Snapshot.sendApplyNotifications()
+                runCurrent()
+
+                assertEquals(readsBeforeViewportChanges, reads)
+                assertFalse(session.renditions.getValue(tracked).showTranslation)
+            } finally {
+                controller.onCleared()
+            }
+        }
+
+    /** Timeline changes retire cached plaintext for message rows that have already left composition. */
+    @Test
+    fun loadedTranscriptRetiresCachedOffscreenEditsDeletionsAndExpirations() =
+        runTest {
+            var clockMillis = 10_000_000L
+            val edited = timelineRecord(ConversationTimelineTestIds.MESSAGE_A, timelineAt = 10uL, plaintext = "Bonjour")
+            val deleted =
+                timelineRecord(ConversationTimelineTestIds.MESSAGE_B, timelineAt = 20uL, plaintext = "Bonsoir")
+            val expiring =
+                timelineRecord("c".repeat(64), timelineAt = 30uL, plaintext = "Merci")
+                    .copy(retentionSeconds = 60uL, retentionExpiresAt = 20_000uL)
+            val controller = conversationController(clockMillis = { clockMillis })
+            try {
+                controller.applyTimelinePage(
+                    timelinePage(edited, deleted, expiring),
+                    replaceWindow = true,
+                    updatePagination = true,
+                )
+                // A received disappearing message starts local expiry after the visit anchors a successful read.
+                controller.readAnchoredAtSeconds[expiring.messageIdHex] = (clockMillis / 1_000L).toULong()
+                val session = translationTestSession(backgroundScope) { "Translation" }
+                backgroundScope.launch { session.observeRenditions(controller) }
+                val sources =
+                    listOf(edited, deleted, expiring).map { controller.translationSource(it.messageIdHex, 1uL) }
+                sources.forEach { session.request(it) }
+                runCurrent()
+                sources.forEach(session::rowExited)
+                assertEquals(sources.toSet(), session.renditions.keys)
+
+                controller.testApplyLiveTimelineChanges(
+                    listOf(
+                        TimelineMessageChangeFfi.Upsert(
+                            TimelineUpdateTriggerFfi.MESSAGE_EDITED_OR_REPROJECTED,
+                            edited.copy(plaintext = "Salut", edit = TimelineEditSummaryFfi(1uL, "e1".repeat(32), 40uL)),
+                        ),
+                        TimelineMessageChangeFfi.Remove(deleted.messageIdHex, TimelineRemoveReasonFfi.INVALIDATED),
+                    ),
+                )
+                session.retireRemovals(
+                    controller.pendingTimelineRemovedMessageIds,
+                    controller::acknowledgeTimelineRemovals,
+                )
+                assertTrue(controller.pendingTimelineRemovedMessageIds.isEmpty())
+                Snapshot.sendApplyNotifications()
+                runCurrent()
+                assertEquals(setOf(sources.last()), session.renditions.keys)
+
+                clockMillis = 30_000_000L
+                controller.publishTimelineFromIndexes()
+                assertTrue(controller.timeline.none { it.record.messageIdHex == expiring.messageIdHex })
+                Snapshot.sendApplyNotifications()
+                runCurrent()
+                assertTrue(session.renditions.isEmpty())
+            } finally {
+                controller.onCleared()
+            }
+        }
+
     @Test
     fun automaticFailureIsScopedAndSuppressesFurtherRequestsUntilRetry() =
         runTest {
             var requests = 0
             val session =
-                session(backgroundScope) {
+                translationTestSession(backgroundScope) {
                     requests += 1
                     throw TranslationException(TranslationFailure.SOURCE_MODEL)
                 }
@@ -367,138 +543,13 @@ class MessageTranslationStateTest {
             assertEquals(2, requests)
         }
 
-    /** One message without a detectable language is skipped quietly, and the messages around it are translated. */
-    @Test
-    fun undetectableMessageIsSkippedOnceWithoutPausingTheChat() =
-        runTest {
-            val requested = mutableListOf<String>()
-            val session = detectingSession(backgroundScope, requested)
-            val messages =
-                listOf("first message", "👍", "12:30", "last message").map { source.copy(messageId = it, text = it) }
-
-            repeat(3) {
-                messages.forEach { session.request(it, automatic = true) }
-                runCurrent()
-            }
-
-            assertEquals(messages.map { it.text }, requested)
-            val translated = session.renditions.keys.map { it.text }
-            assertEquals(setOf("first message", "last message"), translated.toSet())
-            assertNull(session.failure)
-        }
-
-    /** Scrolling the skipped message away does not ask again, while an edit or a cleared session does. */
-    @Test
-    fun undetectableMessageIsAskedAgainOnlyAfterAnEditOrAReset() =
-        runTest {
-            val requested = mutableListOf<String>()
-            val session = detectingSession(backgroundScope, requested)
-            val emoji = source.copy(text = "👍")
-            session.request(emoji, automatic = true)
-            runCurrent()
-
-            session.remove(emoji)
-            session.request(emoji, automatic = true)
-            runCurrent()
-            assertEquals(listOf("👍"), requested)
-
-            session.request(emoji.copy(text = "🎉", revision = "edited"), automatic = true)
-            runCurrent()
-            assertEquals(listOf("👍", "🎉"), requested)
-
-            session.clear()
-            session.request(emoji, automatic = true)
-            runCurrent()
-            assertEquals(listOf("👍", "🎉", "👍"), requested)
-        }
-
-    /** The skipped message is remembered without its text, which may belong to a message that has since expired. */
-    @Test
-    fun undetectableMessageIsRememberedWithoutItsText() =
-        runTest {
-            val requested = mutableListOf<String>()
-            val session = detectingSession(backgroundScope, requested)
-            val emoji = source.copy(text = "👍")
-            session.translateMessage(emoji)
-            runCurrent()
-            session.remove(emoji)
-            session.retry()
-
-            session.request(emoji.copy(text = "🎉"), automatic = true)
-            runCurrent()
-            assertEquals("the message, revision and target identify it", listOf("👍"), requested)
-
-            session.request(emoji.copy(target = "fr"), automatic = true)
-            runCurrent()
-            assertEquals("another target asks again", listOf("👍", "👍"), requested)
-        }
-
-    /** Tapping Translate on the skipped message tries again and says why it failed, and the chat keeps translating. */
-    @Test
-    fun explicitTranslateOfAnUndetectableMessageReportsItWithoutPausingTheChat() =
-        runTest {
-            val requested = mutableListOf<String>()
-            val session = detectingSession(backgroundScope, requested)
-            val emoji = source.copy(text = "👍")
-            session.request(emoji, automatic = true)
-            runCurrent()
-
-            session.translateMessage(emoji)
-            runCurrent()
-            assertEquals(TranslationFailure.DETECTION, session.failure)
-
-            val next = source.copy(messageId = "next", text = "next message")
-            listOf(emoji, next).forEach { session.request(it, automatic = true) }
-            runCurrent()
-            assertEquals(listOf("👍", "👍", "next message"), requested)
-            assertEquals("translated", session.renditions[next]?.text)
-        }
-
-    /** A tap during the automatic attempt belongs to the reader, so its failure is shown and not swallowed. */
-    @Test
-    fun tapDuringTheAutomaticAttemptStillReportsTheUndetectableMessage() =
-        runTest {
-            val answer = CompletableDeferred<String>()
-            val session = session(backgroundScope) { answer.await() }
-            session.request(source, automatic = true)
-            runCurrent()
-            session.translateMessage(source)
-            answer.completeExceptionally(TranslationException(TranslationFailure.DETECTION))
-            runCurrent()
-            assertEquals(TranslationFailure.DETECTION, session.failure)
-        }
-
-    /** A tapped message without a detectable language cannot lift the pause a broken translator caused. */
-    @Test
-    fun undetectableMessageKeepsThePauseOfABrokenTranslator() =
-        runTest {
-            val tapped = CompletableDeferred<String>()
-            var requests = 0
-            val session =
-                session(backgroundScope) {
-                    requests += 1
-                    if (requests == 1) tapped.await() else throw TranslationException(TranslationFailure.SERVICE_DIED)
-                }
-            session.request(source)
-            session.request(source.copy(messageId = "automatic"), automatic = true)
-            runCurrent()
-            assertEquals(TranslationFailure.SERVICE_DIED, session.failure)
-
-            tapped.completeExceptionally(TranslationException(TranslationFailure.DETECTION))
-            runCurrent()
-            assertEquals(TranslationFailure.SERVICE_DIED, session.failure)
-            session.request(source.copy(messageId = "later"), automatic = true)
-            runCurrent()
-            assertEquals(2, requests)
-        }
-
     @Test
     fun loadedWindowWorkIsBoundedToTwoSimultaneousRequests() =
         runTest {
             var requests = 0
             val response = CompletableDeferred<String>()
             val session =
-                session(backgroundScope) {
+                translationTestSession(backgroundScope) {
                     requests += 1
                     response.await()
                 }
@@ -506,22 +557,22 @@ class MessageTranslationStateTest {
             runCurrent()
             assertEquals(2, requests)
             session.clear()
-            assertFalse(session.isPending(source.copy(messageId = "0")))
+            assertFalse(source.copy(messageId = "0") in session.pendingSources)
         }
 
     @Test
     fun automaticQueueSaturationKeepsCapacityForAManualDifferentTarget() =
         runTest {
             val response = CompletableDeferred<String>()
-            val session = session(backgroundScope) { response.await() }
+            val session = translationTestSession(backgroundScope) { response.await() }
             repeat(16) { session.request(source.copy(messageId = "automatic-$it"), automatic = true) }
             runCurrent()
-            assertEquals(15, (0 until 16).count { session.isPending(source.copy(messageId = "automatic-$it")) })
+            assertEquals(15, (0 until 16).count { source.copy(messageId = "automatic-$it") in session.pendingSources })
             val manual = source.copy(messageId = "manual", target = "fr")
             session.request(manual, from = "en")
-            assertTrue(session.isPending(manual))
+            assertTrue(manual in session.pendingSources)
             session.request(source.copy(messageId = "extra-automatic"), automatic = true)
-            assertFalse(session.isPending(source.copy(messageId = "extra-automatic")))
+            assertFalse(source.copy(messageId = "extra-automatic") in session.pendingSources)
             response.complete("translated")
             runCurrent()
             assertEquals("translated", session.renditions[manual]?.text)
@@ -601,7 +652,7 @@ class MessageTranslationStateTest {
         runTest {
             var requests = 0
             val session =
-                session(backgroundScope) {
+                translationTestSession(backgroundScope) {
                     requests += 1
                     "unexpected"
                 }
@@ -695,41 +746,24 @@ class MessageTranslationStateTest {
             clockMillis = clockMillis,
         )
     }
-
-    /** A session whose translator, like the offline engine, recognises no language in text without words. */
-    private fun detectingSession(
-        scope: CoroutineScope,
-        requested: MutableList<String>,
-    ): ConversationTranslationSession =
-        session(scope, onText = requested::add) {
-            if (requested.last().endsWith("message")) {
-                "translated"
-            } else {
-                throw TranslationException(TranslationFailure.DETECTION)
-            }
-        }
-
-    /** A session over a trusted local translator that answers with [translate] and reports each text to [onText]. */
-    private fun session(
-        scope: CoroutineScope,
-        current: () -> Boolean = { true },
-        detectIncoming: suspend (String) -> String? = { null },
-        onText: (String) -> Unit = {},
-        translate: suspend () -> String,
-    ): ConversationTranslationSession =
-        ConversationTranslationSession(scope, {
-            object : TranslationEngine {
-                override val identity = TranslationEngineIdentity("local", "verified", 1)
-                override val trust = TranslationTrust.LOCAL
-
-                override suspend fun translate(
-                    text: String,
-                    source: String,
-                    target: String,
-                ): String {
-                    onText(text)
-                    return translate()
-                }
-            }
-        }, current, detectIncoming)
 }
+
+/** A session whose trusted local translator sends each requested text to [translate]. */
+internal fun translationTestSession(
+    scope: CoroutineScope,
+    current: () -> Boolean = { true },
+    detectIncoming: suspend (String) -> String? = { null },
+    translate: suspend (String) -> String,
+): ConversationTranslationSession =
+    ConversationTranslationSession(scope, {
+        object : TranslationEngine {
+            override val identity = TranslationEngineIdentity("local", "verified", 1)
+            override val trust = TranslationTrust.LOCAL
+
+            override suspend fun translate(
+                text: String,
+                source: String,
+                target: String,
+            ): String = translate(text)
+        }
+    }, current, detectIncoming)

@@ -6,7 +6,6 @@ import android.media.AudioFormat
 import android.os.Build
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
-import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -18,7 +17,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -41,10 +39,8 @@ internal class AttachmentSpeechException(
     val failure: AttachmentSpeechFailure,
 ) : Exception()
 
-private const val RECOGNITION_TIMEOUT_MS = 5L * 60L * 1_000L
-private const val PIPE_STALL_TIMEOUT_MS = 10_000L
-private const val PIPE_POLL_MS = 20L
-private const val PIPE_WRITE_BYTES = 16_384
+private const val PREPARATION_TIMEOUT_MS = 5L * 60L * 1_000L
+private const val PROVIDER_READY_TIMEOUT_MS = 10_000L
 
 // OSTT 0.21.0 documents caller-audio ingestion through EOF without microphone endpointing.
 internal const val MIN_FILE_AUDIO_VERSION = 58L
@@ -57,13 +53,13 @@ internal suspend fun transcribeAttachment(
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         throw AttachmentSpeechException(AttachmentSpeechFailure.ANDROID_VERSION)
     }
-    return withTimeoutOrNull(RECOGNITION_TIMEOUT_MS) {
-        val provider = withContext(Dispatchers.IO) { findAttachmentProvider(context) }
-        // The whole lifetime, including finally after cancellation, belongs to the main looper.
-        withContext(Dispatchers.Main.immediate) {
-            recognizeAttachment(context.applicationContext, provider, file)
-        }
-    } ?: throw AttachmentSpeechException(AttachmentSpeechFailure.TIMEOUT)
+    val provider =
+        withTimeoutOrNull(PREPARATION_TIMEOUT_MS) { withContext(Dispatchers.IO) { findAttachmentProvider(context) } }
+            ?: throw AttachmentSpeechException(AttachmentSpeechFailure.TIMEOUT)
+    // The whole lifetime, including finally after cancellation, belongs to the main looper.
+    return withContext(Dispatchers.Main.immediate) {
+        recognizeAttachment(context.applicationContext, provider, file)
+    }
 }
 
 @Suppress("ThrowsCount") // Distinguish missing, outdated and unusable providers before decoding.
@@ -109,26 +105,30 @@ private suspend fun recognizeAttachment(
             val writer =
                 launch(Dispatchers.IO) {
                     feedAttachment(file, feed, format, terminal) {
-                        withTimeoutOrNull(PIPE_STALL_TIMEOUT_MS) { listener.awaitReady() }
+                        withTimeoutOrNull(PROVIDER_READY_TIMEOUT_MS) { listener.awaitReady() }
                             ?: throw AttachmentSpeechException(AttachmentSpeechFailure.TIMEOUT)
                         // The framework queues the bind. Release PCM only after readiness from this session.
                         requireCurrentAttachmentProvider(context, provider)
                     }
                 }
             try {
-                val pcmFormat = format.await()
-                withContext(Dispatchers.IO) { requireCurrentAttachmentProvider(context, provider) }
-                try {
-                    val created = SpeechRecognizer.createSpeechRecognizer(context, offlineSpeechRecognitionService)
-                    recognizer = created
-                    created.setRecognitionListener(listener)
-                    created.startListening(attachmentSpeechIntent(pipe[0], pcmFormat))
-                } catch (_: SecurityException) {
-                    throw AttachmentSpeechException(AttachmentSpeechFailure.PERMISSION_DENIED)
-                } catch (_: RuntimeException) {
-                    throw AttachmentSpeechException(AttachmentSpeechFailure.PROVIDER_UNAVAILABLE)
-                }
-                terminal.await()
+                val pcmFormat =
+                    withTimeoutOrNull(PREPARATION_TIMEOUT_MS) { format.await() }
+                        ?: throw AttachmentSpeechException(AttachmentSpeechFailure.TIMEOUT)
+                withTimeoutOrNull(attachmentRecognitionTimeoutMs(pcmFormat.durationUs)) {
+                    withContext(Dispatchers.IO) { requireCurrentAttachmentProvider(context, provider) }
+                    try {
+                        val created = SpeechRecognizer.createSpeechRecognizer(context, offlineSpeechRecognitionService)
+                        recognizer = created
+                        created.setRecognitionListener(listener)
+                        created.startListening(attachmentSpeechIntent(pipe[0], pcmFormat))
+                    } catch (_: SecurityException) {
+                        throw AttachmentSpeechException(AttachmentSpeechFailure.PERMISSION_DENIED)
+                    } catch (_: RuntimeException) {
+                        throw AttachmentSpeechException(AttachmentSpeechFailure.PROVIDER_UNAVAILABLE)
+                    }
+                    terminal.await()
+                } ?: throw AttachmentSpeechException(AttachmentSpeechFailure.TIMEOUT)
             } finally {
                 writer.cancel()
             }
@@ -156,8 +156,10 @@ private fun requireCurrentAttachmentProvider(
 private data class AttachmentPcmFormat(
     val sampleRateHz: Int,
     val channelCount: Int,
+    val durationUs: Long,
 )
 
+/** Publishes the stream format, waits for the verified provider, then feeds PCM through decoder EOS. */
 @Suppress("ThrowsCount", "TooGenericExceptionCaught") // Wake both waiters on failure; never accept partial audio.
 private suspend fun feedAttachment(
     file: File,
@@ -179,7 +181,7 @@ private suspend fun feedAttachment(
             }
             val expected = firstFormat
             if (expected == null) {
-                val currentFormat = AttachmentPcmFormat(chunk.sampleRateHz, chunk.channelCount)
+                val currentFormat = AttachmentPcmFormat(chunk.sampleRateHz, chunk.channelCount, chunk.durationUs)
                 firstFormat = currentFormat
                 format.complete(currentFormat)
                 awaitTrustedProvider()
@@ -220,6 +222,7 @@ private class AttachmentPcmFeed(
     private val lock = Any()
     private var closed = false
     private var complete = false
+    private var started = false
 
     fun fullyFed(): Boolean = synchronized(lock) { complete }
 
@@ -233,34 +236,20 @@ private class AttachmentPcmFeed(
         }
     }
 
+    /** Writes a decoded chunk, carrying the first accepted write across chunks. */
     @Suppress("ThrowsCount") // Preserve cancellation and distinguish blocked writes from rejected audio.
     suspend fun write(bytes: ByteArray) {
         try {
             val descriptor = sink.fileDescriptor
-            var offset = 0
-            var stalledAt: Long? = null
-            while (offset < bytes.size) {
-                currentCoroutineContext().ensureActive()
-                val written =
-                    try {
-                        Os.write(descriptor, bytes, offset, minOf(PIPE_WRITE_BYTES, bytes.size - offset))
-                    } catch (failure: ErrnoException) {
-                        if (failure.errno == OsConstants.EINTR) continue
-                        if (failure.errno != OsConstants.EAGAIN) throw failure
-                        0
-                    }
-                if (written > 0) {
-                    offset += written
-                    stalledAt = null
-                } else {
-                    val now = SystemClock.elapsedRealtime()
-                    val since = stalledAt ?: now.also { stalledAt = it }
-                    if (now - since >= PIPE_STALL_TIMEOUT_MS) {
-                        throw AttachmentSpeechException(AttachmentSpeechFailure.TIMEOUT)
-                    }
-                    delay(PIPE_POLL_MS)
+            writeAttachmentPcm(bytes.size, started) { offset, count ->
+                try {
+                    Os.write(descriptor, bytes, offset, count)
+                } catch (failure: ErrnoException) {
+                    if (failure.errno != OsConstants.EAGAIN && failure.errno != OsConstants.EINTR) throw failure
+                    0
                 }
             }
+            started = true
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: ErrnoException) {

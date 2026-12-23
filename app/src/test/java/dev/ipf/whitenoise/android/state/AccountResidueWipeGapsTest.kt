@@ -133,7 +133,7 @@ class AccountResidueWipeGapsTest {
 
     @Test
     fun failedDeviceLinkHistoryCommitDoesNotAbortWipeCleanupOrAccountSwitch() =
-        runBlocking {
+        runMainLooperTest {
             var failHistoryCommit = false
             val durableHistory = ConcurrentHashMap.newKeySet<String>().apply { addAll(listOf(LEAVING, STAYING)) }
             val faultyContext =
@@ -173,7 +173,7 @@ class AccountResidueWipeGapsTest {
     /** Completing a wipe leaves a pending survivor available in onboarding without activating it. */
     @Test
     fun wipeKeepsAnUnfinishedSurvivorInTheProfileChooser() =
-        runBlocking {
+        runMainLooperTest {
             val state = appStateWithWipeRuntime(context, survivorSetup = setupSnapshot())
             assertTrue(checkNotNull(state.signOutAndWipeActiveAccount()).native.localCleanup.completed)
 

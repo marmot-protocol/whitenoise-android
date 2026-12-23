@@ -22,10 +22,13 @@ TEST_METADATA = {
     'docs/invariant-gates.md',
     'docs/manual-release-testing-surfaces.json',
 }
+INVARIANT_GATE_RECORD = re.compile(r'docs/invariant-gates/[A-Za-z0-9_]+\.md')
 
 
 def test_metadata_path(path):
+    """Recognize metadata that needs test validation in the PR precheck."""
     return (path in TEST_METADATA or
+            INVARIANT_GATE_RECORD.fullmatch(path) is not None or
             (path.startswith('docs/manual-release-testing/surfaces/') and path.endswith('.json')))
 
 
@@ -60,7 +63,8 @@ JVM_NON_CODE = re.compile(r'//[^\r\n]*|/\*[\s\S]*?\*/|"""[\s\S]*?"""|'
 
 
 def documentation_path(path):
-    if path in BUILD_INPUT_DOCS:
+    """Classify plain documentation separately from validated build inputs."""
+    if path in BUILD_INPUT_DOCS or path.startswith('docs/invariant-gates/'):
         return False
     parts = PurePosixPath(path).parts
     if not parts or path.startswith('/') or any(p in {'.', '..'} for p in parts):

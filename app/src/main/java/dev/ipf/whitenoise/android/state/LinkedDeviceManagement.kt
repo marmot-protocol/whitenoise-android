@@ -76,14 +76,15 @@ internal enum class LinkedDeviceAction {
 internal sealed interface LinkedDeviceActionFailure {
     val action: LinkedDeviceAction
 
-    /** The device group has an earlier change in flight; the same action can be tried again shortly. */
+    /** The device group has an earlier change in flight. */
     data class Busy(
         override val action: LinkedDeviceAction,
     ) : LinkedDeviceActionFailure
 
-    /** The device's own link may still fail, so it cannot be removed yet. */
+    /** The target's own link may still fail, so it cannot be removed yet. */
     data class LinkPending(
         override val action: LinkedDeviceAction,
+        val slotIdHex: String?,
     ) : LinkedDeviceActionFailure
 
     /** Any other refusal or failure. */
@@ -109,10 +110,11 @@ internal fun deviceGroupRefusal(error: Throwable): String? =
 internal fun linkedDeviceActionFailure(
     action: LinkedDeviceAction,
     error: Throwable,
+    slotIdHex: String? = null,
 ): LinkedDeviceActionFailure =
     when (deviceGroupRefusal(error)) {
         "device_group_busy" -> LinkedDeviceActionFailure.Busy(action)
-        "device_link_pending" -> LinkedDeviceActionFailure.LinkPending(action)
+        "device_link_pending" -> LinkedDeviceActionFailure.LinkPending(action, slotIdHex)
         else -> LinkedDeviceActionFailure.Other(action, error)
     }
 
@@ -195,7 +197,10 @@ internal class LinkedDeviceManagementController(
 
     /** Removes another device. MDK records the decision at once and lists the device as pending until it is done. */
     suspend fun remove(slotIdHex: String) {
-        act(LinkedDeviceAction.Remove) { native.removeLinkedDevice(accountRef, slotIdHex) }
+        val action = LinkedDeviceAction.Remove
+        act(action, failureFor = { linkedDeviceActionFailure(action, it, slotIdHex) }) {
+            native.removeLinkedDevice(accountRef, slotIdHex)
+        }
     }
 
     /** Returns true only once the original group has been discarded and a fresh KeyPackage published. */

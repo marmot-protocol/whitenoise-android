@@ -31,6 +31,7 @@ import dev.ipf.whitenoise.android.state.PendingForwardRequest
 import dev.ipf.whitenoise.android.state.PendingForwardRequestStore
 import dev.ipf.whitenoise.android.state.SerializedPendingForwardRequestStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.WhiteNoiseApp
 import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
 import dev.ipf.whitenoise.android.ui.onboarding.SignUpController
@@ -373,9 +374,9 @@ class AddProfileSignUpEntryTest {
                     "accountNip65Relays" -> listOf("wss://relay.example")
                     "publishUserProfile" -> {
                         publishedAccount = args!![0] as String
-                        published = args[1] as UserProfileMetadataFfi
+                        val metadata = UiOtherFixtures.publishedProfile(args).also { published = it }
                         if (publishes.incrementAndGet() == 1 && failPublishOnce) error("Controlled publish failure")
-                        Unit
+                        metadata
                     }
                     "listAccounts" ->
                         if (creates.get() > 0 && !failCreate) listOf(alice, carol, bob) else listOf(alice, carol)
