@@ -98,6 +98,10 @@ internal class PhotoDraftStager(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val alternateAttachmentId: (String, String, String, Uri) -> String? = { _, _, _, _ -> null },
 ) {
+    /**
+     * Stages the photo at [uri] into [attachmentSlotId]'s draft entry, recovering an entry the draft already holds.
+     * A new pick stores its source once and is prepared from the bytes just stored, never from a decrypted reread.
+     */
     suspend fun stage(
         uri: Uri,
         attachmentSlotId: String,
@@ -139,6 +143,7 @@ internal class PhotoDraftStager(
             handedOff = true
             return stageLease(
                 leaseId = staged.lease.id,
+                sourceBytes = staged.sourceBytes,
                 attachmentId = attachmentId,
                 accountRef = accountRef,
                 groupIdHex = groupIdHex,
@@ -175,6 +180,7 @@ internal class PhotoDraftStager(
             handedOff = true
             return stageLease(
                 leaseId = staged.lease.id,
+                sourceBytes = staged.sourceBytes,
                 attachmentId = attachmentId,
                 accountRef = accountRef,
                 groupIdHex = groupIdHex,
@@ -209,10 +215,14 @@ internal class PhotoDraftStager(
         }
     }
 
-    /** One transaction owns inspection, Original fallback, MDK commit and lease cleanup, decoding in [domain]. */
+    /**
+     * One transaction owns inspection, Original fallback, MDK commit and lease cleanup, decoding in [domain]. It
+     * prepares [sourceBytes], the plaintext [leaseId] just stored, so a pick never decrypts its own source again.
+     */
     @Suppress("LongMethod", "CyclomaticComplexMethod", "LongParameterList")
     private suspend fun stageLease(
         leaseId: String,
+        sourceBytes: ByteArray,
         attachmentId: String,
         accountRef: String,
         groupIdHex: String,
@@ -221,10 +231,6 @@ internal class PhotoDraftStager(
     ): PhotoDraftStageResult {
         var committed = false
         try {
-            val sourceBytes =
-                runCatchingException {
-                    withContext(ioDispatcher) { sources.bytes(leaseId) }
-                }.getOrNull() ?: return PhotoDraftStageResult.SourceUnavailable
             val inspected = renderer.inspect(sourceBytes, domain)
             if (inspected is PhotoEditorInspectResult.Failure) {
                 return PhotoDraftStageResult.NotEditable(inspected.reason)
