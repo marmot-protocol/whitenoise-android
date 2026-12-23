@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.group
 
 import android.content.Context
+import androidx.compose.runtime.remember
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -79,7 +80,7 @@ class GroupEditLateSaveTest {
         val screen = StateRestorationTester(composeRule)
         GroupEditorOpenState(controller).value = true
         screen.setContent {
-            val editor = GroupEditorOpenState(controller)
+            val editor = remember(controller) { GroupEditorOpenState(controller) }
             WhiteNoiseTheme {
                 if (editor.value) GroupEditScreen(appState, controller, onBack = { editor.value = false })
             }
