@@ -615,7 +615,7 @@ class WhiteNoiseAppState private constructor(
         publicJpegPreviewLoader.trimMemory(trim)
         stickers.trimMemory(trim)
         emojiSetLibrary.clearCache()
-        shortcutSwitchWarmCache.trimMemory(trim)
+        shortcutSwitchWarmCache.clear()
     }
 
     /** Every account's sticker packs and images; the images share one budget. Main-confined. */
@@ -1331,7 +1331,7 @@ class WhiteNoiseAppState private constructor(
                 shortcutSwitchWarmCache.clear()
             },
             presentNotice = { present(it) },
-            resumeForegroundWork = { if (appInForeground) initializedConversationDictation()?.onAppForegrounded() },
+            resumeForegroundWork = { resumeForegroundWorkAfterAppLock() },
             resumeDeferredWork = ::resumePendingInviteNotificationIdentityRefreshes,
             onUnlockSucceeded = { dismissRetainedVisibleConversation ->
                 pushWakeRecovery.resumePushWakeEpisodeFromLifecycle()
@@ -4069,17 +4069,7 @@ class WhiteNoiseAppState private constructor(
             if (dismissRetainedVisibleConversation) {
                 dismissVisibleConversationNotifications()
             }
-            notificationOpenPriority.runOrDeferForegroundMaintenance(mutationsScope, { appInForeground }) {
-                refreshLocalNotificationPermission()
-                localNotificationPresenter.reconcileNotificationGroup()
-                notificationDelivery.refreshNotificationBatteryPolicyInBackground()
-                refillForegroundDisplayAvatars()
-                notificationScope.launch { catchUpAfterForegroundActivation() }
-                scheduleForegroundDisplayThumbnailReconciliation()
-                notificationScope.launch { notificationDelivery.reconcileNotificationDeliveryMode() }
-                notificationScope.launch { refreshAppUpdateIfStale(notifyIfNewer = false) }
-                refreshAppSelfUpdateInstallPermission()
-            }
+            scheduleForegroundMaintenance()
         } else {
             network.invalidateRelayHealth()
             notificationOpenPriority.onBackgrounded()

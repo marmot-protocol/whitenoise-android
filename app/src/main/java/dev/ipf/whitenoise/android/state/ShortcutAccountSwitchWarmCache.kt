@@ -4,13 +4,15 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
-import dev.ipf.whitenoise.android.media.PresentationMemoryTrim
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 
 /**
@@ -52,6 +54,7 @@ internal class ShortcutAccountSwitchWarmCache(
     private var globalInvalidationVersion = 0L
     private val accountInvalidationVersions = HashMap<String, Long>()
     private var warmupJob: Job? = null
+    private var warmupRequested = false
 
     /** Returns the monotonic invalidation version for [accountRef], advancing on any per-account or global clear. */
     fun invalidationVersion(accountRef: String): Long = synchronized(lock) { versionLocked(accountRef) }
@@ -141,6 +144,7 @@ internal class ShortcutAccountSwitchWarmCache(
                 entries.clear()
                 globalInvalidationVersion = ++nextInvalidationVersion
                 accountInvalidationVersions.clear()
+                warmupRequested = false
                 warmupJob.also { warmupJob = null }
             }
         jobToCancel?.cancel()
@@ -153,22 +157,49 @@ internal class ShortcutAccountSwitchWarmCache(
             accountInvalidationVersions[accountRef] ?: 0L,
         )
 
-    /** Releases transient warm snapshots under Android memory trim without touching durable ownership. */
-    fun trimMemory(
-        @Suppress("UNUSED_PARAMETER") trim: PresentationMemoryTrim,
+    /** Batches requests on the first request's deadline and keeps one follow-up if a read is in flight. */
+    fun requestWarmup(
+        scope: CoroutineScope,
+        delayMs: Long,
+        warm: suspend () -> Unit,
     ) {
-        clear()
+        val job =
+            synchronized(lock) {
+                warmupRequested = true
+                if (warmupJob != null) return
+                scope
+                    .launch(start = CoroutineStart.LAZY) { runWarmup(coroutineContext.job, delayMs, warm) }
+                    .also { warmupJob = it }
+            }
+        job.invokeOnCompletion {
+            synchronized(lock) {
+                if (warmupJob === job) warmupJob = null
+            }
+        }
+        job.start()
     }
 
-    /** Replaces the tracked background warmup job, cancelling any prior pending warmup. */
-    fun replaceWarmupJob(job: Job?) {
-        val previous =
+    /** Claims pending requests before each pass and releases the worker atomically with the final check. */
+    private suspend fun runWarmup(
+        job: Job,
+        delayMs: Long,
+        warm: suspend () -> Unit,
+    ) {
+        while (true) {
+            delay(delayMs)
             synchronized(lock) {
-                val old = warmupJob
-                warmupJob = job
-                old
+                if (warmupJob !== job) return
+                warmupRequested = false
             }
-        previous?.cancel()
+            warm()
+            val continueWarming =
+                synchronized(lock) {
+                    val ownsWorker = warmupJob === job
+                    if (ownsWorker && !warmupRequested) warmupJob = null
+                    ownsWorker && warmupRequested
+                }
+            if (!continueWarming) return
+        }
     }
 
     /** Current number of warm snapshots held in memory, for focused unit tests. */
@@ -293,16 +324,19 @@ internal fun WhiteNoiseAppState.clearBackgroundTransientCaches() {
     shortcutSwitchWarmCache.clear()
 }
 
-/** Invalidates the affected account's warm switch snapshot whenever MDK emits a chat or group change event. */
+/** Invalidates synchronously and schedules an idle refill when a visible shortcut account changed. */
 internal fun WhiteNoiseAppState.invalidateShortcutWarmCacheForEvent(event: MarmotEventFfi) {
-    when (event) {
-        is MarmotEventFfi.MessageReceived -> shortcutSwitchWarmCache.invalidate(event.received.accountLabel)
-        is MarmotEventFfi.ProjectionUpdated -> shortcutSwitchWarmCache.invalidate(event.update.accountLabel)
-        is MarmotEventFfi.GroupEvent -> shortcutSwitchWarmCache.invalidate(event.accountLabel)
-        is MarmotEventFfi.GroupStateUpdated -> shortcutSwitchWarmCache.invalidate(event.accountLabel)
-        is MarmotEventFfi.GroupJoined -> shortcutSwitchWarmCache.invalidate(event.accountLabel)
-        is MarmotEventFfi.ChatHistoryImportsChanged -> shortcutSwitchWarmCache.invalidate(event.accountLabel)
-        is MarmotEventFfi.DeviceUnlinked -> shortcutSwitchWarmCache.invalidate(event.accountLabel)
-        else -> Unit
-    }
+    val accountRef =
+        when (event) {
+            is MarmotEventFfi.MessageReceived -> event.received.accountLabel
+            is MarmotEventFfi.ProjectionUpdated -> event.update.accountLabel
+            is MarmotEventFfi.GroupEvent -> event.accountLabel
+            is MarmotEventFfi.GroupStateUpdated -> event.accountLabel
+            is MarmotEventFfi.GroupJoined -> event.accountLabel
+            is MarmotEventFfi.ChatHistoryImportsChanged -> event.accountLabel
+            is MarmotEventFfi.DeviceUnlinked -> event.accountLabel
+            else -> return
+        }
+    shortcutSwitchWarmCache.invalidate(accountRef)
+    if (event !is MarmotEventFfi.DeviceUnlinked) scheduleShortcutWarmupForChangedAccount(accountRef)
 }
