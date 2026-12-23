@@ -61,6 +61,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The production Links tab lists only links the chat's link check accepts, and opens them only after the chat's
@@ -238,6 +239,8 @@ class MediaLibraryLinkOpenCoverageTest {
                 composeRule.onAllNodesWithText("Shared in chat").fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.onNodeWithText("Shared in chat").performClick()
+            // Polling the latch alone doesn't deliver the state change to composition.
+            composeRule.waitForIdle()
             composeRule.waitUntil(5_000) { pages.fullReadStarted.count == 0L }
             composeRule.onNodeWithText("new.example").assertIsDisplayed()
             val loading = "Loading shared content…"
@@ -293,6 +296,8 @@ class MediaLibraryLinkOpenCoverageTest {
             assertFalse("Attachment tabs started the full scan", startedOnAttachmentTab)
 
             composeRule.runOnIdle { attachmentCategories = emptySet() }
+            // Polling the latch alone doesn't deliver the state change to composition.
+            composeRule.waitForIdle()
             composeRule.waitUntil(5_000) { pages.fullReadStarted.count == 0L }
             composeRule.onNodeWithText("new.example").assertIsDisplayed()
             pages.releaseFullRead.countDown()
@@ -309,6 +314,34 @@ class MediaLibraryLinkOpenCoverageTest {
             assertEquals(2, pages.headReadCount)
         } finally {
             pages.close()
+            controller.onCleared()
+        }
+    }
+
+    /** Details must look again once its only known link expires, or a retained link would stay missing. */
+    @Test fun expiryOfTheOnlyDetailsLinkReadsTheNewestPageAgain() {
+        val group = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP)
+        val controller = ConversationController(fixture.state, group, startOnConstruction = false)
+        val newestPageReads = AtomicInteger()
+        fixture.onTimelineMessages = {
+            // Set the deadline during the read so a slow start can't deliver a link that has already expired.
+            val expiresAt =
+                (System.currentTimeMillis() / 1_000L + 2L).toULong().takeIf { newestPageReads.incrementAndGet() == 1 }
+            val link =
+                record(group.groupIdHex, "01", 10uL, expiresAt = expiresAt)
+                    .copy(contentTokens = mdParagraphDoc(mdAutolink("https://disappearing.example/page")))
+            TimelinePageFfi(listOf(link), hasMoreBefore = false, hasMoreAfter = false)
+        }
+        try {
+            composeRule.setUiOtherContent { SharedLinksTestRoute(controller, fixture.state) {} }
+            composeRule.waitUntil(10_000) {
+                composeRule.waitForIdle()
+                newestPageReads.get() == 2
+            }
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithText("Shared in chat").fetchSemanticsNodes().isNotEmpty()
+            }
+        } finally {
             controller.onCleared()
         }
     }
