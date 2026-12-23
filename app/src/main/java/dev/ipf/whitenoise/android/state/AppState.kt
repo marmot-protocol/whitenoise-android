@@ -95,6 +95,7 @@ import dev.ipf.whitenoise.android.notifications.readNotificationBatteryPolicy
 import dev.ipf.whitenoise.android.share.ShareInboundStager
 import dev.ipf.whitenoise.android.share.ShareStagingStore
 import dev.ipf.whitenoise.android.share.shareResolveMime
+import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotOwner
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessageDirectChatResolution
 import dev.ipf.whitenoise.android.ui.conversation.media.ReceivedVoiceTranscripts
 import dev.ipf.whitenoise.android.ui.conversation.media.StagedUploadSource
@@ -670,6 +671,7 @@ class WhiteNoiseAppState private constructor(
             network.invalidateRelayHealth()
         }
         publishMarmotRuntimeWithProfileAttach(coldAttach = marmotRuntime == null) { marmotRuntime = runtime }
+        mutationsScope.launch { friendsOnMarmot.reconcile() }
         StartupDiagnostics.bindNative(runtime.marmot)
         hostPerformance.publishEmitter(runtime, runtimeGeneration, runtimeHostPerformanceEmitter(runtime))
         attachmentPermissionRefresh.invalidateRuntime(runtime)
@@ -690,6 +692,7 @@ class WhiteNoiseAppState private constructor(
         AvatarImageLoader.clearStoredAvatars()
         hostPerformance.clearEmitter(runtime)
         publishExternalTreeInviteRuntime { marmotRuntime = null }
+        mutationsScope.launch { friendsOnMarmot.reconcile() }
         network.invalidateRelayHealth()
         attachmentPermissionRefresh.invalidateRuntime(null)
         maintenanceLifecycle.onRuntimeCleared(runtime.marmot)
@@ -1304,6 +1307,7 @@ class WhiteNoiseAppState private constructor(
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + scopeExceptionHandler)
     internal val mutationsScope =
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + scopeExceptionHandler)
+    internal val friendsOnMarmot by lazy { FriendsOnMarmotOwner(this) }
     private val hostPerformance =
         HostPerformanceRecorder(generation = { runtimeGeneration }).also { recorder ->
             initialMarmotRuntime?.let { runtime ->
@@ -2194,11 +2198,6 @@ class WhiteNoiseAppState private constructor(
         networkNotificationRecoverySuppressed = false
         if (restartNotifications) startNotificationListener()
         notificationNetworkRecovery.resumeIfPending()
-    }
-
-    /** Cancels reconnect producers before stopping the passive notification receiver. */
-    internal suspend fun stopNotificationListenerForAccountTeardown() {
-        accountSession.stopListenersForAccountTeardown()
     }
 
     /** Encrypted no-backup persistence for the single unresolved forward request. */
@@ -3461,6 +3460,7 @@ class WhiteNoiseAppState private constructor(
             notificationDelivery.notificationDeliveryModeIntent.advance()
             notificationDelivery.nativePushFallback.invalidateAll()
             return withContext(NonCancellable) {
+                withContext(Dispatchers.Main.immediate) { friendsOnMarmot.forget(account) }
                 val attempt =
                     try {
                         admittedNativeSignOutLocked(account, runtime, request.deleteKeyPackages)
@@ -3654,7 +3654,7 @@ class WhiteNoiseAppState private constructor(
         val wipedAccountId = accounts.firstOrNull { it.label == wipedRef }?.accountIdHex ?: wipedShareAccount
         val retireSession = inView == wipedRef || (inView == null && accounts.none { it.label != wipedRef })
         if (!prepareAccountWipeCleanup(wipedRef, wipedShareAccount, retireSession)) return null
-        receivedVoiceTranscripts.forgetAccount(wipedRef)
+        forgetWipedAccountDiscoveryAndVoice(wipedRef)
         stopCaptureOwners(wipedRef)
         if (retireSession) clearInMemoryMediaCaches(endedAccount = wipedRef) else endAccountMediaSends(wipedRef)
         try {
