@@ -201,6 +201,21 @@ class RelayHealthTest {
         assertNull(warning(actions = emptyList()).offeredRepair())
     }
 
+    /**
+     * Warnings about what a relay advertises stay informational: removing the only working inbox relay for its size
+     * limit could leave only one that refuses invitations, and emptying the list adds defaults the user never sees.
+     */
+    @Test fun capabilityWarningsOfferNoRepair() {
+        val removal = listOf(RelayRepairActionFfi.REMOVE_INBOX_RELAY, RelayRepairActionFfi.REMOVE_NIP65_RELAY)
+        listOf(
+            RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL,
+            RelayWarningKindFfi.RELAY_REQUIRES_HIGH_POW,
+            RelayWarningKindFfi.INBOX_RELAY_RESTRICTS_SENDERS,
+        ).forEach { kind -> assertNull("$kind", warning(kind, actions = removal).offeredRepair()) }
+        val offline = warning(RelayWarningKindFfi.INBOX_RELAY_UNREACHABLE, actions = removal.take(1))
+        assertEquals(RelayRepairActionFfi.REMOVE_INBOX_RELAY, offline.offeredRepair())
+    }
+
     /** The check's answer, as MDK then reads it, replaces the shown health, and checking ends with it. */
     @Test fun checkShowsItsAnswer() =
         runTest {

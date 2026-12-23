@@ -19,7 +19,6 @@ import androidx.compose.ui.res.stringResource
 import dev.ipf.marmotkit.AccountRelayHealthFfi
 import dev.ipf.marmotkit.AccountRelayWarningFfi
 import dev.ipf.marmotkit.RelayRepairActionFfi
-import dev.ipf.marmotkit.RelayRoleFfi
 import dev.ipf.marmotkit.RelayWarningKindFfi
 import dev.ipf.marmotkit.RelayWarningSeverityFfi
 import dev.ipf.whitenoise.android.R
@@ -127,10 +126,23 @@ internal fun SettingsGroupScope.accountRelaysRow(
 /**
  * The one repair a warning offers. MDK lists its repairs in order and, when it lists both, asks for one list edit,
  * because removing every entry first would empty the list. Adding first never empties it, and the warning MDK
- * raises after the addition offers the removal on its own.
+ * raises after the addition offers the removal on its own. Warnings about what relays advertise offer none: such a
+ * relay can be the only working inbox relay, so removing it waits for MDK's consent-gated repair proposal.
  */
 internal fun AccountRelayWarningFfi.offeredRepair(): RelayRepairActionFfi? =
-    RelayRepairActionFfi.ADD_INBOX_RELAY.takeIf { it in actions } ?: actions.firstOrNull()
+    if (kind in CAPABILITY_WARNING_KINDS) {
+        null
+    } else {
+        RelayRepairActionFfi.ADD_INBOX_RELAY.takeIf { it in actions } ?: actions.firstOrNull()
+    }
+
+/** Warning kinds MDK raises from what relays advertise or enforce, which stay informational here. */
+private val CAPABILITY_WARNING_KINDS =
+    setOf(
+        RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL,
+        RelayWarningKindFfi.RELAY_REQUIRES_HIGH_POW,
+        RelayWarningKindFfi.INBOX_RELAY_RESTRICTS_SENDERS,
+    )
 
 /**
  * Invitation delivery, leading Relays: MDK's inbox warnings, most severe first, then the actions that address them.
@@ -153,7 +165,7 @@ internal fun LazyListScope.relayHealthSection(
         repairs.any { (offered, repair) ->
             offered.kind == RelayWarningKindFfi.SINGLE_INBOX_RELAY && repair == RelayRepairActionFfi.ADD_INBOX_RELAY
         }
-    val removals = view.health.inboxRemovals(repairs)
+    val removals = repairs.filter { (_, repair) -> repair == RelayRepairActionFfi.REMOVE_INBOX_RELAY }.map { it.first }
     item(key = RELAY_HEALTH_SECTION_TAG) { SettingsSection(stringResource(R.string.relay_health_delivery)) }
     view.health.warnings.forEach { warning ->
         val key = warning.tag
@@ -192,9 +204,9 @@ internal fun LazyListScope.relayHealthSection(
                     SettingsAction(
                         context = context,
                         title = stringResource(R.string.relay_health_remove_inbox),
-                        onClick = { view.onRemoveInbox(warning.inboxRelays(view.health)) },
+                        onClick = { view.onRemoveInbox(warning.relays) },
                         modifier = Modifier.testTag("${warning.tag}.repair"),
-                        subtitle = relayNames(warning.inboxRelays(view.health), view.health),
+                        subtitle = relayNames(warning.relays, view.health),
                         explanation = stringResource(R.string.explanation_relays_health_repair),
                         enabled = !busy && listsLoaded,
                         leading = { SettingsLeadingIcon(R.drawable.ic_remove) },
@@ -220,26 +232,6 @@ private val AccountRelayWarningFfi.tag: String
 /** Warning kinds MDK can raise twice in one health snapshot, once for each severity tier. */
 private val TIERED_WARNING_KINDS =
     setOf(RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL, RelayWarningKindFfi.RELAY_REQUIRES_HIGH_POW)
-
-/** A warning and the one repair the screen offers for it. */
-private typealias OfferedRepair = Pair<AccountRelayWarningFfi, RelayRepairActionFfi>
-
-/**
- * The warnings whose offered repair removes inbox entries, kept only while at least one of their relays is in the
- * inbox list.
- */
-private fun AccountRelayHealthFfi.inboxRemovals(repairs: List<OfferedRepair>): List<AccountRelayWarningFfi> =
-    repairs
-        .filter { (warning, repair) ->
-            repair == RelayRepairActionFfi.REMOVE_INBOX_RELAY && warning.inboxRelays(this).isNotEmpty()
-        }.map { it.first }
-
-/**
- * The warning's relays that the inbox removal may take out. Size and proof-of-work warnings also name relays that are
- * only in Where I post, which an inbox edit cannot remove; a relay without a health row stays, as before.
- */
-private fun AccountRelayWarningFfi.inboxRelays(health: AccountRelayHealthFfi): List<String> =
-    relays.filter { url -> health.rowFor(url)?.let { RelayRoleFfi.INBOX in it.roles } ?: true }
 
 /**
  * Whether the warning rests on what an earlier inbox check found about its relays, so a running check may change it.

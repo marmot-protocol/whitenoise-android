@@ -49,13 +49,15 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
 
     /**
      * MarmotKit 0.25.0's warnings: an offline inbox relay with its removal, both size-limit tiers at once, and kinds
-     * whose list trims Android does not offer. The size-limit removal names only its inbox relay.
+     * whose list trims Android does not offer. Size-limit warnings stay informational, with no removal.
      */
     @Test fun newWarningKindsLight() {
         captureList(name = "relay_health_new_warning_kinds_light.png", view = NEW_KINDS_VIEW)
         composeRule.onNodeWithTag("relay-warning.RELAY_EVENT_LIMIT_TOO_SMALL.WARNING").assertExists()
         composeRule.onNodeWithTag("relay-warning.RELAY_EVENT_LIMIT_TOO_SMALL.NOTICE").assertExists()
-        composeRule.onNodeWithTag("relay-warning.RELAY_EVENT_LIMIT_TOO_SMALL.WARNING.repair").assertExists()
+        composeRule.onNodeWithTag("relay-warning.RELAY_EVENT_LIMIT_TOO_SMALL.WARNING.repair").assertDoesNotExist()
+        composeRule.onNodeWithTag("relay-warning.RELAY_EVENT_LIMIT_TOO_SMALL.NOTICE.repair").assertDoesNotExist()
+        composeRule.onNodeWithTag("relay-warning.INBOX_RELAY_UNREACHABLE.repair").assertExists()
     }
 
     /** No inbox relay works: the critical warning offers Add, and the check row shows its progress. */

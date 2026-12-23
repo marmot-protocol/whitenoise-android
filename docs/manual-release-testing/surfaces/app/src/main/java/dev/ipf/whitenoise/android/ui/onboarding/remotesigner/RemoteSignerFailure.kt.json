@@ -16,8 +16,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/remotesigner/RemoteSignerFailure.kt",
         "anchor": "R.string.remote_signer_error_account_bound",
         "test_ids": [
-          "ONB-027",
-          "ONB-028"
+          "ONB-033"
         ]
       },
       {
@@ -25,8 +24,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/remotesigner/RemoteSignerFailure.kt",
         "anchor": "R.string.remote_signer_error_client_key_in_use",
         "test_ids": [
-          "ONB-027",
-          "ONB-028"
+          "ONB-033"
         ]
       },
       {
