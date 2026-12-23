@@ -483,7 +483,10 @@ internal fun rememberVideoTileLoadState(binding: VideoTileBinding): VideoTileLoa
     val cacheProbeReady = localFile != null || sendingFromStagedFile || startDownload || (probesReady && policySettled)
     val cachedDeferredReady =
         state.canDeferCachedMaterialization(localFile, cachedPlaintextOnEntry, decodeRequest.maxEdgePx)
-    videoMaterializationEffect(binding, state, intentState, cachedPlaintextOnEntry, cachedDeferredReady)
+    // Hold the copy until a saved poster has been looked up, since a hit with a length skips it (#5974).
+    val posterLookupSettled = persistedVideoPosterSettled(binding, state, decodeRequest)
+    val holdCopy = cachedDeferredReady || !posterLookupSettled
+    videoMaterializationEffect(binding, state, intentState, cachedPlaintextOnEntry, holdCopy)
     videoPosterEffects(binding, state, decodeRequest, localFile, retainedPendingVideoBytes)
     return VideoTileLoadState(
         state = state,

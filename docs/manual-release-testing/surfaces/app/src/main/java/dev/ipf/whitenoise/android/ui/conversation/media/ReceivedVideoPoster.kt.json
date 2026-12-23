@@ -23,6 +23,14 @@
         "test_ids": [
           "MED-030"
         ]
+      },
+      {
+        "surface": "A poster decoded from a materialized clip is saved with its length for the next start",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ReceivedVideoPoster.kt",
+        "anchor": "persistVideoPoster(binding, thumbnailRequest",
+        "test_ids": [
+          "MED-037"
+        ]
       }
     ]
   },
