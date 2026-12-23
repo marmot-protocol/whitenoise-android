@@ -1,0 +1,75 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/SignUpProfileReminder.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "SignUpProfileReminder",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/SignUpProfileReminder.kt",
+        "anchor": "fun SignUpProfileReminder(",
+        "test_ids": [
+          "ONB-003"
+        ]
+      },
+      {
+        "surface": "SignUpProfileReminderBanner",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/SignUpProfileReminder.kt",
+        "anchor": "fun SignUpProfileReminderBanner(",
+        "test_ids": [
+          "ONB-003"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Title of the unfinished sign-up profile card",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/SignUpProfileReminder.kt",
+        "anchor": "R.string.signup_profile_incomplete_title",
+        "test_ids": [
+          "ONB-003"
+        ]
+      },
+      {
+        "surface": "Sign-up profile publication failed, with Retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/SignUpProfileReminder.kt",
+        "anchor": "R.string.signup_publish_failed",
+        "test_ids": [
+          "ONB-003"
+        ]
+      },
+      {
+        "surface": "Sign-up photo lost, choose it again",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/SignUpProfileReminder.kt",
+        "anchor": "R.string.signup_leave_profile_detail",
+        "test_ids": [
+          "ONB-003"
+        ]
+      },
+      {
+        "surface": "Dismiss the unfinished sign-up profile card",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/SignUpProfileReminder.kt",
+        "anchor": "R.string.private_key_reminder_not_now",
+        "test_ids": [
+          "ONB-003"
+        ]
+      },
+      {
+        "surface": "Retry the sign-up profile publication",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/SignUpProfileReminder.kt",
+        "anchor": "R.string.retry",
+        "test_ids": [
+          "ONB-003"
+        ]
+      },
+      {
+        "surface": "Edit the profile after the sign-up photo was lost",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/SignUpProfileReminder.kt",
+        "anchor": "R.string.first_run_edit_profile",
+        "test_ids": [
+          "ONB-003"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

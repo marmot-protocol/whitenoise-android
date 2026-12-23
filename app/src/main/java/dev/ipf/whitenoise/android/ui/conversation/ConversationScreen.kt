@@ -2480,16 +2480,9 @@ internal fun ConversationScreen(
             StickerSheet(
                 controller = controller,
                 appState = appState,
-                onSend = { sticker, onResult ->
+                onSend = { sticker ->
                     val reply = controller.snapshotReply()
-                    appState.launchMutation {
-                        var sent = false
-                        try {
-                            sent = controller.sendSticker(sticker, reply)
-                        } finally {
-                            onResult(sent)
-                        }
-                    }
+                    appState.launchMutation { controller.sendSticker(sticker, reply) }
                 },
                 onDismiss = { stickerSheetOpen = false },
             )

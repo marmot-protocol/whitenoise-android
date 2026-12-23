@@ -1459,7 +1459,7 @@ internal fun ChatsScreen(
                 },
                 notice = {
                     ChatListPersistentNotices(appState, history, showNotices, sourceList, chatNavigation, relayNotice)
-                    ChatListReminders(appState, controller, showNotices, onSavePrivateKey)
+                    ChatListReminders(appState, controller, showNotices, onSavePrivateKey, onWelcome)
                 },
             ) {
                 val unreadOwnerAvailable =

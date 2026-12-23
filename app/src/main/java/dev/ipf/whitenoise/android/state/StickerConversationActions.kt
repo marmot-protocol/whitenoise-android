@@ -5,13 +5,16 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.marmotkit.StickerFfi
+import dev.ipf.marmotkit.StickerRefFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.DisplayBitmaps
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.media.PresentationMemoryTrim
 import dev.ipf.whitenoise.android.ui.conversation.stickers.StickerMetrics
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -125,42 +128,93 @@ internal class AccountStickerRegistry(
 
 /**
  * Sends [sticker] into this conversation through MDK, as a reply to [reply]'s message when one is
- * selected. A reply to a message that hasn't been sent yet gets the same notice as a text reply.
- * MDK owns delivery after durable admission. Cancellation propagates and other failures are shown.
+ * selected. A reply to a message that hasn't been sent yet gets the same notice as a text reply. The sticker is in
+ * the chat as Pending at once, also while another action holds the group's commit lock, and MDK's own row replaces
+ * it by its client token. The reply leaves the composer with the sticker, and comes back if the send fails and no
+ * other reply was picked since. MDK owns delivery after durable admission, so a failure from then on, or one that
+ * leaves the delivery unknown, keeps the row Pending as for text. Cancellation propagates; any other failure removes
+ * the row and is shown.
  */
-@Suppress("TooGenericExceptionCaught")
+@Suppress(
+    "TooGenericExceptionCaught",
+    "SuspendFunSwallowedCancellation", // Settles the pending row before rethrowing cancellation.
+)
 internal suspend fun ConversationController.sendSticker(
     sticker: StickerFfi,
     reply: ReplySnapshot,
 ): Boolean {
     val account = boundAccountRef?.takeIf { canSendWithSeededMembership } ?: return false
-    val replyTags = replyTagsForSend(reply).getOrNull()
-    return if (replyTags == null) {
+    val replyTarget = replyTargetForSend(reply.targetMessageIdHex).getOrElse { return false }
+    val token = UUID.randomUUID().toString()
+    val ref = StickerKey.from(sticker).ref
+    val record = optimisticTextRecord(token, "", replyTarget, nowSeconds()).copy(sticker = ref)
+    val order = insertPendingRow(record)
+    optimisticSendPhases["msg:$token"] = OptimisticSendPhase.WAITING
+    val selected = replyingTo
+    clearSentReply(reply)
+    val clearedVersion = replySelectionVersion
+    val restoreReply = { if (replySelectionVersion == clearedVersion) replyingTo = selected }
+    publishTimelineFromIndexes()
+    return try {
+        val summary = admitSticker(account, token, ref, replyTarget?.let(::replyMessageTags).orEmpty())
+        val settled = settleAcceptedTextSend(summary, "msg:$token", token, record, order)
+        if (!settled.acceptedPending) optimisticSendPhases.remove("msg:$token")
+        true
+    } catch (cancelled: CancellationException) {
+        if (!stickerMayBeDelivered(token, cancelled)) {
+            discardOptimisticSend("msg:$token", token, OptimisticSendDiscard.ABANDONED)
+            restoreReply()
+        }
+        throw cancelled
+    } catch (_: OptimisticSendCancelledException) {
+        discardCancelledSendAttempt("msg:$token", token)
         false
-    } else {
-        val groupId = group.groupIdHex
-        val token = UUID.randomUUID().toString()
-        try {
-            appState.withGroupCommitLock(account, groupId) {
-                check(canSendWithSeededMembership)
-                appState.marmotIo {
-                    admitLocalSend(account, groupId, token, probeExistingAdmission = false) {
-                        submitTaggedSticker(account, groupId, StickerKey.from(sticker).ref, replyTags, token)
-                    }
+    } catch (throwable: Throwable) {
+        val mayBeDelivered = stickerMayBeDelivered(token, throwable)
+        if (!mayBeDelivered) {
+            discardOptimisticSend("msg:$token", token, OptimisticSendDiscard.ABANDONED)
+            restoreReply()
+            val detail = stickerFailureDetail(throwable)
+            appState.presentFailure(R.string.sticker_send_failed, "STICKER_SEND", throwable, detail)
+        }
+        mayBeDelivered
+    }
+}
+
+/**
+ * Whether the sticker behind [token] may reach the group despite [failure], because MDK holds it or a relay may have
+ * it. Its row then stays Pending until MDK's own row settles it; sending again could show the sticker twice.
+ */
+private fun ConversationController.stickerMayBeDelivered(
+    token: String,
+    failure: Throwable,
+): Boolean {
+    if (isAmbiguousRelayDeliveryError(failure)) markTextDeliveryUncertain("msg:$token", token, trace = null)
+    val kept = optimisticSendIsMdkOwnedOrUnknown("msg:$token")
+    if (kept) publishTimelineFromIndexes()
+    return kept
+}
+
+/** Hands the sticker to MDK once the group's commit lock is free, unless the user deleted it while it waited. */
+private suspend fun ConversationController.admitSticker(
+    account: String,
+    token: String,
+    ref: StickerRefFfi,
+    tags: List<List<String>>,
+): SendSummaryFfi {
+    val groupId = group.groupIdHex
+    return appState.withGroupCommitLock(account, groupId) {
+        requireOptimisticSendNotCancelled("msg:$token")
+        check(canSendWithSeededMembership)
+        optimisticSendPhases["msg:$token"] = OptimisticSendPhase.PRE_ACCEPTANCE
+        val summary =
+            appState.marmotIo {
+                admitLocalSend(account, groupId, token, probeExistingAdmission = false) {
+                    submitTaggedSticker(account, groupId, ref, tags, token)
                 }
             }
-            clearSentReply(reply)
-            true
-        } catch (throwable: Throwable) {
-            rethrowIfCancellation(throwable)
-            appState.presentFailure(
-                R.string.sticker_send_failed,
-                "STICKER_SEND",
-                throwable,
-                stickerFailureDetail(throwable),
-            )
-            false
-        }
+        recordOptimisticSendAcceptance("msg:$token", summary)
+        summary
     }
 }
 

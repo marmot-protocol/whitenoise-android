@@ -418,7 +418,6 @@
     <string name="edit_group_info_title">Edit group</string>
     <string name="group_description">Description (optional)</string>
     <string name="save_group">Save group</string>
-    <string name="saving_group">Saving group...</string>
     <string name="info">Info</string>
     <string name="group_identifiers">Group identifiers</string>
     <string name="mls_group_id">MLS group ID</string>
@@ -1307,6 +1306,12 @@
     <string name="toast_couldnt_save_audit_logs">Couldn\'t save diagnostic logs</string>
     <string name="toast_chat_created">Chat created</string>
     <string name="group_create_stage_creating">Creating group…</string>
+    <!-- Shown when the user taps Create for a group whose creation is already running. -->
+    <string name="group_create_still_running">This group is still being created. It will appear in your chats when it\'s ready.</string>
+    <!-- Title of a notice after the user left the screen. %1$s is a group name or a person's name, for example "Book club". -->
+    <string name="chat_create_failed_after_leaving">Couldn\'t create “%1$s”</string>
+    <!-- Detail when no relay confirmed a new group, so the app cannot tell whether it exists. -->
+    <string name="chat_create_outcome_unknown">It may still have been created. Check your chats before you try again.</string>
     <string name="toast_notification_permission_denied">Notification permission denied</string>
     <string name="toast_signed_out">Signed out</string>
     <string name="group_title_invite_from">Invite from %1$s</string>
@@ -2563,14 +2568,11 @@
     <string name="signup_generated_name_hint">Sign up starts with a random name. Keep it, roll the dice for another, or type your own.</string>
     <string name="signup_about_prompt">Tell people about yourself</string>
     <string name="signup_preparing_photo">Preparing photo…</string>
-    <string name="signup_publishing_profile">Publishing profile…</string>
     <string name="signup_create_failed">Identity creation did not finish. Check your connection and try again.</string>
-    <string name="signup_photo_failed">Your identity was created, but the photo upload did not finish. Retry uses the same identity.</string>
     <string name="signup_publish_failed">Your identity was created, but profile publication did not finish. Retry uses the same identity.</string>
     <string name="signup_owner_changed">You switched accounts while signing up. Close this form and pick a profile to continue. Any profile you already created is still there.</string>
     <string name="signup_profile_incomplete_title">Profile changes are incomplete</string>
     <string name="signup_leave_profile_detail">Your identity will be kept. These profile changes may be incomplete; you can edit your profile later.</string>
-    <string name="signup_continue_without_profile">Continue without these changes</string>
     <string name="qr_camera_access_needed">Camera access needed</string>
     <string name="qr_private_key_permission_detail">Allow camera access to scan a private key QR code.</string>
     <string name="qr_turn_flashlight_on">Turn flashlight on</string>

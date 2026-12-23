@@ -327,7 +327,6 @@
     <string name="edit_group_info_title">编辑群组</string>
     <string name="group_description">描述（可选）</string>
     <string name="save_group">保存组</string>
-    <string name="saving_group">正在保存群组...</string>
     <string name="info">信息</string>
     <string name="group_identifiers">群组标识符</string>
     <string name="mls_group_id">MLS 群组 ID</string>
@@ -953,6 +952,9 @@
     <string name="toast_no_audit_logs_to_delete">没有可清除的诊断日志</string>
     <string name="toast_chat_created">聊天已创建</string>
     <string name="group_create_stage_creating">正在创建群组…</string>
+    <string name="group_create_still_running">此群组仍在创建中，完成后会显示在你的聊天列表中。</string>
+    <string name="chat_create_failed_after_leaving">无法创建“%1$s”</string>
+    <string name="chat_create_outcome_unknown">它可能已经创建成功。请先查看聊天列表，再重试。</string>
     <string name="toast_notification_permission_denied">通知权限被拒绝</string>
     <string name="toast_signed_out">退出登录</string>
     <string name="group_title_invite_from">来自 %1$s 的邀请</string>
@@ -2310,14 +2312,11 @@
     <string name="signup_generated_name_hint">注册时会提供一个随机名字。你可以保留它、掷骰子换一个，或输入自己的名字。</string>
     <string name="signup_about_prompt">介绍一下自己</string>
     <string name="signup_preparing_photo">正在准备照片…</string>
-    <string name="signup_publishing_profile">正在发布个人资料…</string>
     <string name="signup_create_failed">身份创建未完成。请检查连接后重试。</string>
-    <string name="signup_photo_failed">身份已创建，但照片上传未完成。重试将使用同一身份。</string>
     <string name="signup_publish_failed">身份已创建，但个人资料发布未完成。重试将使用同一身份。</string>
     <string name="signup_owner_changed">你在注册过程中切换了账户。请关闭此表单并选择一个个人资料以继续。你已创建的个人资料仍然存在。</string>
     <string name="signup_profile_incomplete_title">个人资料更改未完成</string>
     <string name="signup_leave_profile_detail">您的身份将被保留。这些个人资料更改可能不完整，您可以稍后编辑。</string>
-    <string name="signup_continue_without_profile">不应用这些更改并继续</string>
     <string name="qr_camera_access_needed">需要相机权限</string>
     <string name="qr_private_key_permission_detail">允许访问相机以扫描私钥二维码。</string>
     <string name="qr_turn_flashlight_on">打开手电筒</string>

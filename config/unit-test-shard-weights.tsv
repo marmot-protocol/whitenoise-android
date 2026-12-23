@@ -2738,7 +2738,7 @@ dev/ipf/whitenoise/android/ui/onboarding/OnboardingSavedAccountRecoveryScreensho
 dev/ipf/whitenoise/android/ui/onboarding/OnboardingShortWindowImeTest	0.5
 dev/ipf/whitenoise/android/ui/onboarding/SignInRecoveryConsentTest	1.4
 dev/ipf/whitenoise/android/ui/onboarding/SignInStepMappingTest	0.1
-dev/ipf/whitenoise/android/ui/onboarding/SignUpPartialPublicationRecoveryTest	0.1
+dev/ipf/whitenoise/android/ui/onboarding/SignUpCreationTest	0.1
 dev/ipf/whitenoise/android/ui/onboarding/SignUpPhotoDeliveryTest	0.3
 dev/ipf/whitenoise/android/ui/onboarding/SignUpProfileDraftSubmissionTest	1.9
 dev/ipf/whitenoise/android/ui/onboarding/SignUpScreenshotTest	1.0

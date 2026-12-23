@@ -27,6 +27,7 @@ internal fun NewGroupCreationFlow(
     onCreateSubmitted: () -> Long,
     onCreateFlowSuperseded: () -> Unit,
     initialMembers: List<RecipientSearch.Candidate>,
+    onLeaveWhileCreating: () -> Unit,
 ) {
     if (appState.signOutInProgress || appState.wipeInProgress) return
     key(appState.activeAccountRef, appState.runtimeGeneration) {
@@ -37,6 +38,7 @@ internal fun NewGroupCreationFlow(
             onCreateSubmitted,
             onCreateFlowSuperseded,
             initialMembers,
+            onLeaveWhileCreating,
         )
     }
 }
@@ -52,6 +54,7 @@ private fun NewGroupAccountFlow(
     onCreateSubmitted: () -> Long,
     onCreateFlowSuperseded: () -> Unit,
     initialMembers: List<RecipientSearch.Candidate>,
+    onLeaveWhileCreating: () -> Unit,
 ) {
     val account = appState.activeAccountRef
     val runtime = remember { appState.runtimeGeneration }
@@ -77,10 +80,10 @@ private fun NewGroupAccountFlow(
     val preparedImage = rememberNewGroupPreparedImageController(appState, account, ::current)
     var setupOpen by rememberSaveable { mutableStateOf(false) }
 
-    /** Marks the flow inactive and notifies the caller to close it. */
-    fun closeFlow() {
+    /** Marks the flow inactive and hands over to the caller through [exit]. */
+    fun closeFlow(exit: () -> Unit = onClose) {
         active = false
-        onClose()
+        exit()
     }
     SettingsRouteMotion(
         target = setupOpen,
@@ -100,17 +103,15 @@ private fun NewGroupAccountFlow(
                         current = current(),
                         retryGroupIdHex = draft.retryGroupIdHex,
                         onCreateFlowSuperseded = onCreateFlowSuperseded,
-                        onCloseFlow = ::closeFlow,
+                        onCloseFlow = { closeFlow() },
                         onReturnToPicker = { setupOpen = false },
                     )
                 },
                 onCreateCompletedOpen = { item, token ->
-                    if (current()) {
-                        active = false
-                        onCreateCompletedOpen(item, token)
-                    }
+                    if (current()) closeFlow { onCreateCompletedOpen(item, token) }
                 },
                 onCreateSubmitted = onCreateSubmitted,
+                onLeaveWhileCreating = { if (current()) closeFlow(onLeaveWhileCreating) },
             )
         } else {
             NewGroupRecipientPickerScreen(

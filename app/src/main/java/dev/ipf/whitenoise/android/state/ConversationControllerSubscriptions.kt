@@ -224,6 +224,12 @@ internal fun ConversationController.reconcileReadySubscriptionReadState(
     }
 }
 
+/** Opens this conversation's live window. A group name saved before now is part of what it reads. */
+private suspend fun ConversationController.openLiveTimeline(account: String): ConversationTimelineSubscriptionHandle {
+    window.savedNameAtOpen = savedGroupName
+    return liveSubscriptions.openTimeline(account, group.groupIdHex, ConversationTimelinePageLimit)
+}
+
 /** Fills a sparse initial transcript before first publication. */
 private suspend fun ConversationController.selectInitialTimelineSnapshot(
     account: String,
@@ -277,9 +283,7 @@ private suspend fun ConversationController.runConversationSubscriptionIteration(
             val initialGroupDeferred =
                 async { runCatchingCancellable { openInitialGroupState(account, groupSubscriptionHolder) } }
             val openedTimeline =
-                timelineSession.openTimeline {
-                    liveSubscriptions.openTimeline(account, group.groupIdHex, ConversationTimelinePageLimit)
-                }
+                timelineSession.openTimeline { openLiveTimeline(account) }
             if (openedTimeline == null) {
                 initialGroupDeferred.cancel()
                 terminalReturn = true to false

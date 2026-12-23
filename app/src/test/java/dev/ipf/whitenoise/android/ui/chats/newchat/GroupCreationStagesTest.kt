@@ -123,7 +123,7 @@ class GroupCreationStagesTest {
                         owner,
                         createOrRetry = {
                             enterIo.await()
-                            owner.ensureCurrent()
+                            owner.ensureOwnsCreation()
                             creates++
                             "canonical"
                         },

@@ -115,7 +115,7 @@ internal fun NewGroupSetupContent(
     SettingsScaffold(
         topBarActions = { StartingAccountIndicator(startingAs) },
         title = stringResource(R.string.group_setup_title),
-        onBack = { if (!state.busy) actions.back() },
+        onBack = actions.back,
         modifier = Modifier.imePadding().testTag("group_setup.screen"),
         bottomBar = {
             GroupCreationBottomAction(

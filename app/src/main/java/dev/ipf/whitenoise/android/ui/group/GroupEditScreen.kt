@@ -57,6 +57,7 @@ import dev.ipf.whitenoise.android.state.StalenessGuard
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.openGroupEdit
 import dev.ipf.whitenoise.android.state.presentFailure
+import dev.ipf.whitenoise.android.state.saveGroupEdit
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.IMAGE_DOCUMENT_MIME_TYPES
 import dev.ipf.whitenoise.android.ui.common.IdentityHeader
@@ -92,12 +93,11 @@ internal fun safeAvatarUploadUrl(url: String): String =
     ProfileSanitizer.androidOwnedHttpsImageUrl(url)
         ?: error("unsafe upload URL")
 
-/** The name field accepts emoji only for an admin while no save or mutation runs. */
+/** The name field accepts emoji only for an admin while no group change runs. */
 internal fun groupNameEmojiEditable(
     canEdit: Boolean,
-    saving: Boolean,
     mutationInFlight: Boolean,
-): Boolean = canEdit && !saving && !mutationInFlight
+): Boolean = canEdit && !mutationInFlight
 
 /** Edit Group: photo with its sources, name and description, Save in the bottom bar. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -143,7 +143,6 @@ internal fun GroupEditScreen(
         var showImageSearch by remember { mutableStateOf(false) }
         var showGroupEmojiImagePicker by remember { mutableStateOf(false) }
         var avatarViewerOpen by remember { mutableStateOf(false) }
-        var saving by remember { mutableStateOf(false) }
         var imageSaving by remember(imageOwner) { mutableStateOf(false) }
         val sheetBusy by rememberUpdatedState(imageSaving || controller.mutationInFlight)
         val searchState =
@@ -186,7 +185,6 @@ internal fun GroupEditScreen(
         val nameEditable =
             groupNameEmojiEditable(
                 canEdit = canEdit,
-                saving = saving,
                 mutationInFlight = controller.mutationInFlight,
             )
         val groupAvatar = rememberConversationGroupAvatar(appState, controller)
@@ -201,8 +199,7 @@ internal fun GroupEditScreen(
                 description.text.toString() != controller.group.description
         // A photo being prepared or uploaded holds Save too, so a save cannot close the editor under it.
         val saveEnabled =
-            !saving &&
-                !imageSaving &&
+            !imageSaving &&
                 !controller.mutationInFlight &&
                 detailsChanged
 
@@ -210,25 +207,11 @@ internal fun GroupEditScreen(
             if (!nameEditable) showEmojiPicker = false
         }
 
+        /** Hands the text over and closes at once; the group shows it while MDK works. */
         fun saveGroupProfile() {
             if (!saveEnabled) return
-            saving = true
-            controller.clearLastMutationError()
-            appState.launchMutation {
-                try {
-                    val saved =
-                        controller.updateGroupProfile(
-                            name.text.toString(),
-                            description.text.toString(),
-                            draft.openedName,
-                            draft.openedDescription,
-                        )
-                    // The editor may have been closed and opened again since, and that edit is not the saved one.
-                    if (saved && controller.unsavedEdits.group === draft) onBack()
-                } finally {
-                    saving = false
-                }
-            }
+            controller.saveGroupEdit(draft)
+            onBack()
         }
 
         /** Runs one group image mutation with shared busy gating, failure capture, and sheet dismissal. */
@@ -506,7 +489,6 @@ internal fun GroupEditScreen(
             },
         )
 
-        val saveLabel = stringResource(if (saving) R.string.saving_group else R.string.save_group)
         GroupEditScaffold(
             onBack = {
                 cropRecovery.settled()
@@ -519,10 +501,8 @@ internal fun GroupEditScreen(
                             onClick = { saveGroupProfile() },
                             enabled = saveEnabled,
                             modifier = Modifier.fillMaxWidth(),
-                            loading = saving,
-                            loadingLabel = saveLabel,
                         ) {
-                            Text(saveLabel)
+                            Text(stringResource(R.string.save_group))
                         }
                     }
                 }

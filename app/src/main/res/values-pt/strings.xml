@@ -342,7 +342,6 @@
     <string name="edit_group_info_title">Editar grupo</string>
     <string name="group_description">Descrição (opcional)</string>
     <string name="save_group">Salvar grupo</string>
-    <string name="saving_group">Salvando grupo...</string>
     <string name="info">Informações</string>
     <string name="group_identifiers">Identificadores do grupo</string>
     <string name="mls_group_id">ID do grupo MLS</string>
@@ -973,6 +972,9 @@
     <string name="toast_no_audit_logs_to_delete">Não há logs de diagnóstico para limpar</string>
     <string name="toast_chat_created">Chat criado</string>
     <string name="group_create_stage_creating">A criar grupo…</string>
+    <string name="group_create_still_running">Este grupo ainda está a ser criado. Vai aparecer nas suas conversas quando estiver pronto.</string>
+    <string name="chat_create_failed_after_leaving">Não foi possível criar “%1$s”</string>
+    <string name="chat_create_outcome_unknown">Pode ter sido criado mesmo assim. Verifique as suas conversas antes de tentar novamente.</string>
     <string name="toast_notification_permission_denied">Permissão de notificação negada</string>
     <string name="toast_signed_out">Sair</string>
     <string name="group_title_invite_from">Convite de %1$s</string>
@@ -2365,14 +2367,11 @@
     <string name="signup_generated_name_hint">O cadastro começa com um nome aleatório. Mantenha-o, jogue os dados para gerar outro ou digite o seu.</string>
     <string name="signup_about_prompt">Conte um pouco sobre você</string>
     <string name="signup_preparing_photo">Preparando foto…</string>
-    <string name="signup_publishing_profile">Publicando perfil…</string>
     <string name="signup_create_failed">A criação da identidade não foi concluída. Verifique sua conexão e tente novamente.</string>
-    <string name="signup_photo_failed">Sua identidade foi criada, mas o envio da foto não foi concluído. A nova tentativa usa a mesma identidade.</string>
     <string name="signup_publish_failed">Sua identidade foi criada, mas a publicação do perfil não foi concluída. A nova tentativa usa a mesma identidade.</string>
     <string name="signup_owner_changed">Você trocou de conta durante o cadastro. Feche este formulário e escolha um perfil para continuar. Os perfis que você já criou continuam lá.</string>
     <string name="signup_profile_incomplete_title">As alterações do perfil estão incompletas</string>
     <string name="signup_leave_profile_detail">Sua identidade será mantida. Estas alterações podem estar incompletas; você poderá editar o perfil depois.</string>
-    <string name="signup_continue_without_profile">Continuar sem estas alterações</string>
     <string name="qr_camera_access_needed">Acesso à câmara necessário</string>
     <string name="qr_private_key_permission_detail">Permita o acesso à câmara para ler o código QR de uma chave privada.</string>
     <string name="qr_turn_flashlight_on">Ligar a lanterna</string>

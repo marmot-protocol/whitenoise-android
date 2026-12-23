@@ -52,6 +52,18 @@ internal data class ProfileEditDraft(
             nip05 = nip05.refreshIfUntouched(loadStartedWith.nip05, refreshed.nip05),
             lud16 = lud16.refreshIfUntouched(loadStartedWith.lud16, refreshed.lud16),
         )
+
+    /** The [latest] profile with only the fields this draft changed since [editedFrom]. */
+    fun metadataOver(
+        editedFrom: ProfileEditDraft,
+        latest: UserProfileMetadataFfi,
+    ): UserProfileMetadataFfi {
+        val shown = profileEditDraft(latest)
+        val merged = mergeUntouchedFields(editedFrom, shown).metadata(shown)
+        // The editor shows one name for both fields, so an untouched one must not overwrite either of them.
+        val renamed = displayName != editedFrom.displayName
+        return if (renamed) merged else merged.copy(name = latest.name, displayName = latest.displayName)
+    }
 }
 
 internal fun profileEditDraft(profile: UserProfileMetadataFfi?): ProfileEditDraft =

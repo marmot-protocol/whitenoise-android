@@ -138,9 +138,10 @@ class PrivateKeyRemindersTest {
         val create = stateSource("AppProfileSignUp.kt").functionBody("createOwnedIdentity")
         assertTrue(create.contains("privateKeyReminders.recordSignUp(it.accountIdHex)"))
         val signOut = stateSource("AppState.kt").functionBody("clearSignedOutAccountMemory")
-        assertTrue(signOut.contains("privateKeyReminders.forget("))
+        assertTrue(signOut.contains("forgetAccountLeftovers("))
+        assertTrue(stateSource("SignUpProfileDelivery.kt").contains("privateKeyReminders.forget(accountIdHex)"))
         val wipe = stateSource("AppStateMediaWipe.kt").functionBody("purgeWipedAccountSources")
-        assertTrue(wipe.contains("privateKeyReminders.forget(id)"))
+        assertTrue(wipe.contains("forgetAccountLeftovers(id)"))
     }
 
     private fun stateSource(name: String) = appModuleFile("$STATE_SOURCES/$name").readText()
