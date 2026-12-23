@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerRosterCommands.kt",
         "anchor": "R.string.toast_group_member_changes_busy",
         "test_ids": [
-          "GRP-055"
+          "GRP-069"
         ]
       }
     ]

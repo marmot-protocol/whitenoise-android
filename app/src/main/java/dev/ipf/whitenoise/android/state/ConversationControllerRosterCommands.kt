@@ -45,13 +45,15 @@ internal suspend fun <T> ConversationController.withRosterChangeAuthority(
     owner: GroupRosterQueueOwner,
     refresh: Boolean,
     unavailable: T,
+    retrySuperseded: Boolean = false,
     block: suspend ConversationController.() -> T,
 ): T {
     val stillWanted = { ownsRosterChange(owner) }
     return when {
         !stillWanted() -> unavailable
-        !controllerCleared && refreshRemovalAuthority(refresh, stillWanted) -> block()
-        controllerCleared && stillWanted() -> withReplacementRosterAuthority(owner, stillWanted, unavailable, block)
+        !controllerCleared && refreshRemovalAuthority(refresh, stillWanted, retrySuperseded) -> block()
+        controllerCleared && stillWanted() ->
+            withReplacementRosterAuthority(owner, stillWanted, unavailable, retrySuperseded, block)
         else -> unavailable
     }
 }
@@ -61,17 +63,18 @@ private suspend fun <T> ConversationController.withReplacementRosterAuthority(
     owner: GroupRosterQueueOwner,
     stillWanted: () -> Boolean,
     unavailable: T,
+    retrySuperseded: Boolean,
     block: suspend ConversationController.() -> T,
 ): T {
     val mounted =
         appState.conversationControllers.newestMatching(owner.accountRef, group.groupIdHex)?.takeIf {
             it !== this && !it.controllerCleared && it.ownsRosterChange(owner)
         }
-    if (mounted != null && mounted.refreshRemovalAuthority(true, stillWanted)) return mounted.block()
+    if (mounted != null && mounted.refreshRemovalAuthority(true, stillWanted, retrySuperseded)) return mounted.block()
     return if (mounted != null && !mounted.controllerCleared) {
         unavailable
     } else {
-        withDetachedRosterAuthority(owner, stillWanted, unavailable, block)
+        withDetachedRosterAuthority(owner, stillWanted, unavailable, retrySuperseded, block)
     }
 }
 
@@ -80,6 +83,7 @@ private suspend fun <T> ConversationController.withDetachedRosterAuthority(
     owner: GroupRosterQueueOwner,
     stillWanted: () -> Boolean,
     unavailable: T,
+    retrySuperseded: Boolean,
     block: suspend ConversationController.() -> T,
 ): T {
     val detached =
@@ -92,7 +96,7 @@ private suspend fun <T> ConversationController.withDetachedRosterAuthority(
             invitePlansReader = invitePlansReader,
         )
     return try {
-        if (detached.refreshRemovalAuthority(true, stillWanted)) detached.block() else unavailable
+        if (detached.refreshRemovalAuthority(true, stillWanted, retrySuperseded)) detached.block() else unavailable
     } finally {
         detached.onCleared()
     }

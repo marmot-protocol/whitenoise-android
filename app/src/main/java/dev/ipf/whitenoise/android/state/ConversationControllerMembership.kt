@@ -8,7 +8,6 @@ import dev.ipf.whitenoise.android.diagnostics.DmCreationFailure
 import dev.ipf.whitenoise.android.diagnostics.DmCreationInteraction
 import dev.ipf.whitenoise.android.diagnostics.DmCreationOutcome
 import dev.ipf.whitenoise.android.diagnostics.DmCreationPhase
-import dev.ipf.whitenoise.android.diagnostics.invitationFailed
 import dev.ipf.whitenoise.android.diagnostics.traceInvitation
 
 /**
@@ -113,10 +112,17 @@ private class InviteCommitProgress(
     var absentBefore = false
     var preExistingPlanIds: Set<String>? = emptySet()
     var acceptance = InviteAcceptance.UNCONFIRMED
+
+    val failurePhase: DmCreationPhase
+        get() =
+            when {
+                nativeAccepted -> DmCreationPhase.PROJECTION
+                nativeInvoked -> DmCreationPhase.CREATE
+                else -> DmCreationPhase.RECIPIENTS
+            }
 }
 
 /** Applies the accepted reply or reconciles an ambiguous outcome without spending the request twice. */
-@Suppress("TooGenericExceptionCaught")
 private suspend fun ConversationController.commitQueuedInvite(
     reviewed: ReviewedQueuedInvite,
     turn: GroupRosterChangeTurn,
@@ -128,37 +134,45 @@ private suspend fun ConversationController.commitQueuedInvite(
     val activityId = pendingMembershipActivity?.id
     val progress = InviteCommitProgress(turn.pendingInvite()?.memberRefs.orEmpty())
     val diagnostic = reviewed.diagnostic
-    return try {
-        check(reviewed.adminsFromSelection) { "Initial admin selection contains an unselected recipient" }
-        val reply =
-            appState.withGroupCommitLock(account, owner.groupIdHex) {
-                withRosterChangeAuthority(owner, refreshAuthority, null) {
-                    invokeQueuedInvite(this@commitQueuedInvite, reviewed, turn, progress)
+    return runCatchingCancellable(
+        onCancellation = {
+            diagnostic.record(progress.failurePhase, DmCreationOutcome.CANCELLED, DmCreationFailure.CANCELLED)
+        },
+    ) {
+        try {
+            check(reviewed.adminsFromSelection) { "Initial admin selection contains an unselected recipient" }
+            val reply =
+                appState.withGroupCommitLock(account, owner.groupIdHex) {
+                    withRosterChangeAuthority(owner, refreshAuthority, null, retrySuperseded = refreshAuthority) {
+                        invokeQueuedInvite(this@commitQueuedInvite, reviewed, turn, progress)
+                    }
                 }
+            if (reply == null) {
+                if (ownsRosterChange(owner) && turn.pendingInvite() != null) inviteRosterChanged(diagnostic)
+                GroupRosterChangeResult(listOf(false), authorityUncertain = refreshAuthority)
+            } else {
+                refreshPlanInvitePresentation(account, runtimeGeneration, reply, diagnostic)
+                optimisticGroupRosterMutation.settleMembershipActivity(activityId)
+                if (ownsRosterChange(owner)) {
+                    presentInviteResult(account, runtimeGeneration, reply, progress.memberLabels)
+                }
+                GroupRosterChangeResult(
+                    listOf(reply.succeeded),
+                    authorityUncertain = progress.acceptance == InviteAcceptance.UNCONFIRMED,
+                )
             }
-        if (reply == null) {
-            if (ownsRosterChange(owner) && turn.pendingInvite() != null) inviteRosterChanged(diagnostic)
-            GroupRosterChangeResult(listOf(false), authorityUncertain = refreshAuthority)
-        } else {
-            refreshPlanInvitePresentation(account, runtimeGeneration, reply, diagnostic)
-            optimisticGroupRosterMutation.settleMembershipActivity(activityId)
-            if (ownsRosterChange(owner)) presentInviteResult(account, runtimeGeneration, reply, progress.memberLabels)
-            GroupRosterChangeResult(
-                listOf(reply.succeeded),
-                authorityUncertain = progress.acceptance == InviteAcceptance.UNCONFIRMED,
-            )
+        } catch (declined: GroupChangeDeclinedException) {
+            diagnostic.failed(progress.failurePhase, declined)
+            GroupRosterChangeResult(listOf(false))
         }
-    } catch (failure: QueuedRosterChangedException) {
-        diagnostic.invitationFailed(failure, progress.nativeInvoked, progress.nativeAccepted)
-        if (ownsRosterChange(owner)) inviteRosterChanged(diagnostic)
-        GroupRosterChangeResult(listOf(false), authorityUncertain = true)
-    } catch (declined: GroupChangeDeclinedException) {
-        diagnostic.invitationFailed(declined, progress.nativeInvoked, progress.nativeAccepted)
-        GroupRosterChangeResult(listOf(false))
-    } catch (throwable: Throwable) {
-        diagnostic.invitationFailed(throwable, progress.nativeInvoked, progress.nativeAccepted)
-        throwable.rethrowIfCancellation()
-        reconcileQueuedInviteFailure(reviewed, progress, throwable)
+    }.getOrElse { failure ->
+        diagnostic.failed(progress.failurePhase, failure)
+        if (failure is QueuedRosterChangedException) {
+            if (ownsRosterChange(owner)) inviteRosterChanged(diagnostic)
+            GroupRosterChangeResult(listOf(false), authorityUncertain = true)
+        } else {
+            reconcileQueuedInviteFailure(reviewed, progress, failure)
+        }
     }
 }
 

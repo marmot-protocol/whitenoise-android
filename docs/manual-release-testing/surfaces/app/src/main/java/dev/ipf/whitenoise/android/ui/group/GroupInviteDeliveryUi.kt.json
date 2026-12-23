@@ -11,7 +11,8 @@
           "GRP-001",
           "GRP-005",
           "GRP-051",
-          "GRP-055"
+          "GRP-055",
+          "GRP-069"
         ]
       },
       {
@@ -183,7 +184,7 @@
         "anchor": "R.string.remove",
         "test_ids": [
           "GRP-051",
-          "GRP-055"
+          "GRP-069"
         ]
       }
     ]

@@ -11,7 +11,7 @@
           "CHL-026",
           "CHL-027",
           "CHL-028",
-          "GRP-055"
+          "GRP-069"
         ]
       },
       {
@@ -22,7 +22,7 @@
           "CHL-026",
           "CHL-027",
           "CHL-028",
-          "GRP-055"
+          "GRP-069"
         ]
       },
       {
@@ -31,7 +31,7 @@
         "anchor": "R.string.remove_member",
         "test_ids": [
           "GRP-034",
-          "GRP-055"
+          "GRP-069"
         ]
       }
     ],
@@ -41,7 +41,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerMemberRemoval.kt",
         "anchor": "R.string.error_try_again",
         "test_ids": [
-          "GRP-055"
+          "GRP-069"
         ]
       },
       {
@@ -49,7 +49,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerMemberRemoval.kt",
         "anchor": "R.string.toast_group_member_change_unconfirmed",
         "test_ids": [
-          "GRP-055"
+          "GRP-069"
         ]
       }
     ]

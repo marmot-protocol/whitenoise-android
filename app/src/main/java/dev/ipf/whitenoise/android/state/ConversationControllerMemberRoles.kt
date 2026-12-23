@@ -33,7 +33,7 @@ private suspend fun ConversationController.commitQueuedAdminChange(
     appState.withGroupCommitLock(owner.accountRef, owner.groupIdHex) {
         var invoked = false
         try {
-            withRosterChangeAuthority(owner, refresh, null) {
+            withRosterChangeAuthority(owner, refresh, null, retrySuperseded = refresh) {
                 val refusal = adminChangeRefusal(change)
                 if (refusal != null) {
                     return@withRosterChangeAuthority GroupRosterChangeResult(
@@ -41,34 +41,34 @@ private suspend fun ConversationController.commitQueuedAdminChange(
                     )
                 }
                 val result = invokeQueuedAdminChange(this@commitQueuedAdminChange, owner, change) { invoked = true }
-                val applied = ownsRosterChange(owner) && applyMutationDetails(owner.accountRef, result.details)
-                if (applied &&
-                    result.summary.acceptDisposition != SendAcceptDispositionFfi.COMPLETION_UNKNOWN &&
-                    authoritativeAdminRoleMatches(change)
-                ) {
+                if (applyConfirmedAdminChange(owner, change, result)) {
                     val confirmed = presentAdminCommitOutcome(GroupAdministrationCommitOutcome.COMMITTED, change.admin)
                     GroupRosterChangeResult(listOf(confirmed))
                 } else {
                     this@commitQueuedAdminChange.reconcileAdminChange(owner, change)
                 }
-            } ?: unconfirmedAdminChange(owner)
+            } ?: refusedAdminChange(owner)
         } catch (_: QueuedRosterChangedException) {
-            if (ownsRosterChange(owner)) presentRosterChanged(R.string.toast_couldnt_update_admin)
-            GroupRosterChangeResult(listOf(false), authorityUncertain = true)
+            refusedAdminChange(owner)
         } catch (_: GroupChangeDeclinedException) {
             GroupRosterChangeResult(listOf(false))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (failure: Throwable) {
-            failure.rethrowIfCancellation()
-            if (invoked && ownsRosterChange(owner)) {
-                reconcileAdminChange(owner, change)
-            } else {
-                if (ownsRosterChange(owner)) {
-                    recordMutationFailure(R.string.toast_couldnt_update_admin, "GROUP_MEMBER_ADMIN_UPDATE", failure)
-                }
-                GroupRosterChangeResult(listOf(false))
-            }
+            failedAdminChange(owner, change, invoked, failure)
         }
     }
+
+/** Applies the response for the current owner and checks that it establishes the reviewed role. */
+private fun ConversationController.applyConfirmedAdminChange(
+    owner: GroupRosterQueueOwner,
+    change: SetAdmin,
+    result: GroupMutationResultFfi,
+): Boolean =
+    ownsRosterChange(owner) &&
+        applyMutationDetails(owner.accountRef, result.details) &&
+        result.summary.acceptDisposition != SendAcceptDispositionFfi.COMPLETION_UNKNOWN &&
+        authoritativeAdminRoleMatches(change)
 
 /** Sends the exact reviewed member role change and rechecks it before acknowledging consent. */
 private suspend fun ConversationController.invokeQueuedAdminChange(
@@ -89,9 +89,7 @@ private suspend fun ConversationController.invokeQueuedAdminChange(
     ) {
         val trace = if (change.admin) MarmotTraceSection.PROMOTE_ADMIN else MarmotTraceSection.DEMOTE_ADMIN
         appState.marmotIo(trace) {
-            if (!isAdmittedGroupChange() && !origin.ownsRosterChange(owner)) {
-                throw CancellationException("Group roster owner changed")
-            }
+            origin.requireAdminChangeOwner(owner)
             onInvoked()
             if (change.admin) {
                 promoteAdminDetailed(owner.accountRef, owner.groupIdHex, change.memberIdHex)
@@ -100,6 +98,13 @@ private suspend fun ConversationController.invokeQueuedAdminChange(
             }
         }
     }
+
+/** Checks the originating owner at the first native call, before an acknowledged retry is admitted. */
+private suspend fun ConversationController.requireAdminChangeOwner(owner: GroupRosterQueueOwner) {
+    if (!isAdmittedGroupChange() && !ownsRosterChange(owner)) {
+        throw CancellationException("Group roster owner changed")
+    }
+}
 
 /** Rechecks the target and the last-admin constraint against the current roster. */
 private fun ConversationController.adminChangeRefusal(change: SetAdmin): GroupAdministrationCommitOutcome? {
@@ -114,31 +119,10 @@ private fun ConversationController.adminChangeRefusal(change: SetAdmin): GroupAd
     }
 }
 
-/** Verifies the requested role after a native reply cannot establish the settled state. */
-private suspend fun ConversationController.reconcileAdminChange(
-    owner: GroupRosterQueueOwner,
-    change: SetAdmin,
-): GroupRosterChangeResult =
-    withRosterChangeAuthority(owner, true, null) {
-        val confirmed = authoritativeAdminRoleMatches(change)
-        if (confirmed) {
-            presentAdminCommitOutcome(GroupAdministrationCommitOutcome.COMMITTED, change.admin)
-        } else {
-            presentRosterChanged(R.string.toast_couldnt_update_admin)
-        }
-        GroupRosterChangeResult(listOf(confirmed))
-    } ?: unconfirmedAdminChange(owner)
-
-/** Requires a verified member and the exact reviewed role. */
-private fun ConversationController.authoritativeAdminRoleMatches(change: SetAdmin): Boolean {
-    val member = members.singleOrNull { it.memberIdHex.equals(change.memberIdHex, ignoreCase = true) } ?: return false
-    return membersVerified && GroupProjector.isAdmin(group, member) == change.admin
-}
-
-/** Leaves the role unconfirmed and reports the reason only to the same owner. */
-private fun ConversationController.unconfirmedAdminChange(owner: GroupRosterQueueOwner): GroupRosterChangeResult {
+/** Reports a refusal before any role change was sent. */
+private fun ConversationController.refusedAdminChange(owner: GroupRosterQueueOwner): GroupRosterChangeResult {
     if (ownsRosterChange(owner)) {
-        appState.present(R.string.toast_couldnt_update_admin, R.string.toast_group_member_change_unconfirmed)
+        presentRosterChanged(R.string.toast_couldnt_update_admin)
     }
     return GroupRosterChangeResult(listOf(false), authorityUncertain = true)
 }

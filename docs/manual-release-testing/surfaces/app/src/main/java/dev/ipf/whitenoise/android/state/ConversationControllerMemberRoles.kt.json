@@ -95,16 +95,6 @@
           "GRP-034"
         ]
       }
-    ],
-    "source_coverage": [
-      {
-        "surface": "Unconfirmed role change checks the latest roster",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerMemberRoles.kt",
-        "anchor": "R.string.toast_group_member_change_unconfirmed",
-        "test_ids": [
-          "GRP-055"
-        ]
-      }
     ]
   }
 }

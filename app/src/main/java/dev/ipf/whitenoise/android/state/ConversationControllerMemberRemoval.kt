@@ -20,7 +20,8 @@ suspend fun ConversationController.removeMember(
                 removeQueuedMembers(
                     owner,
                     changes,
-                    refreshAuthorityBeforeCommit || refreshAuthority,
+                    refreshAuthorityBeforeCommit,
+                    refreshAuthority,
                 )
             }
         }
@@ -32,32 +33,43 @@ suspend fun ConversationController.removeMember(
 private suspend fun ConversationController.removeQueuedMembers(
     owner: GroupRosterQueueOwner,
     changes: List<OptimisticGroupRosterMutation.Remove>,
+    refreshAuthorityBeforeCommit: Boolean,
     refreshAuthority: Boolean,
 ): GroupRosterChangeResult =
     appState.withGroupCommitLock(owner.accountRef, owner.groupIdHex) {
         val targets = changes.map(OptimisticGroupRosterMutation.Remove::memberIdHex)
         if (!ownsRosterChange(owner)) return@withGroupCommitLock rejectedRemovals(targets)
         var attempted = emptyList<String>()
-        runCatchingCancellable {
-            withRosterChangeAuthority(owner, refreshAuthority, null) {
-                val selected =
-                    targets.distinctBy(String::lowercase).filter { authoritativeAdministrationTarget(it) != null }
-                if (selected.isEmpty()) return@withRosterChangeAuthority rejectedRemovals(targets)
-                val result = invokeQueuedRemovals(this@removeQueuedMembers, owner, selected) { attempted = selected }
-                if (!ownsRosterChange(owner)) return@withRosterChangeAuthority rejectedRemovals(targets)
-                if (applyConfirmedRemovals(owner, result)) {
-                    removalOutcomes(targets, attempted)
-                } else {
-                    this@removeQueuedMembers.reconcileRemovals(owner, targets, attempted)
+        try {
+            runCatchingCancellable {
+                withRosterChangeAuthority(
+                    owner,
+                    refreshAuthorityBeforeCommit || refreshAuthority,
+                    null,
+                    retrySuperseded = refreshAuthority,
+                ) {
+                    val selected =
+                        targets.distinctBy(String::lowercase).filter { authoritativeAdministrationTarget(it) != null }
+                    if (selected.isEmpty()) return@withRosterChangeAuthority rejectedRemovals(targets)
+                    val result =
+                        invokeQueuedRemovals(this@removeQueuedMembers, owner, selected) { attempted = selected }
+                    if (!ownsRosterChange(owner)) return@withRosterChangeAuthority rejectedRemovals(targets)
+                    if (applyConfirmedRemovals(owner, result)) {
+                        removalOutcomes(targets, attempted)
+                    } else {
+                        this@removeQueuedMembers.reconcileRemovals(owner, targets, attempted)
+                    }
+                }?.also { result ->
+                    if (!result.confirmed.all { it } && ownsRosterChange(owner)) {
+                        presentRemovalFailure(result.authorityUncertain)
+                    }
+                } ?: rejectedRemovals(targets, authorityUncertain = true).also {
+                    if (ownsRosterChange(owner)) presentRosterChanged(R.string.toast_couldnt_remove_member)
                 }
-            }?.also { result ->
-                if (!result.confirmed.all { it } && ownsRosterChange(owner)) {
-                    presentRemovalFailure(result.authorityUncertain)
-                }
-            } ?: rejectedRemovals(targets, authorityUncertain = true).also {
-                if (ownsRosterChange(owner)) presentRemovalFailure(authorityUncertain = true)
-            }
-        }.getOrElse { failure -> handleRemovalFailure(owner, targets, attempted, failure) }
+            }.getOrElse { failure -> handleRemovalFailure(owner, targets, attempted, failure) }
+        } catch (_: GroupChangeDeclinedException) {
+            rejectedRemovals(targets)
+        }
     }
 
 /** Applies the returned details before deciding whether a separate roster read is necessary. */
@@ -68,7 +80,7 @@ private fun ConversationController.applyConfirmedRemovals(
     applyMutationDetails(owner.accountRef, result.details) &&
         result.summary.acceptDisposition != SendAcceptDispositionFfi.COMPLETION_UNKNOWN
 
-/** Distinguishes explicit consent refusal, stale authority and ambiguous completion. */
+/** Distinguishes stale authority from an ambiguous native completion. */
 private suspend fun ConversationController.handleRemovalFailure(
     owner: GroupRosterQueueOwner,
     targets: List<String>,
@@ -80,7 +92,6 @@ private suspend fun ConversationController.handleRemovalFailure(
             if (ownsRosterChange(owner)) presentRemovalFailure(authorityUncertain = false)
             rejectedRemovals(targets, authorityUncertain = true)
         }
-        is GroupChangeDeclinedException -> rejectedRemovals(targets)
         else -> reconcileRemovalFailure(owner, targets, attempted, failure)
     }
 
@@ -136,7 +147,7 @@ private suspend fun ConversationController.reconcileRemovalFailure(
 /** Reports whether the current administrator must retry or wait for confirmed membership. */
 private fun ConversationController.presentRemovalFailure(authorityUncertain: Boolean) {
     if (authorityUncertain) {
-        appState.present(R.string.toast_couldnt_remove_member, R.string.toast_group_member_change_unconfirmed)
+        presentUnconfirmedRosterChange(R.string.toast_couldnt_remove_member, "GROUP_REMOVE_MEMBER")
     } else {
         presentRosterChanged(R.string.toast_couldnt_remove_member)
     }

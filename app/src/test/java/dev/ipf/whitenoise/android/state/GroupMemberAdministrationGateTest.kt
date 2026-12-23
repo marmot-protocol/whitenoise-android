@@ -6,7 +6,6 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.GroupConversationSnapshotFfi
-import dev.ipf.marmotkit.GroupMutationResultFfi
 import dev.ipf.marmotkit.InviteMembersWithPlanResultFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
@@ -27,7 +26,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -37,7 +35,7 @@ class GroupMemberAdministrationGateTest {
     @Test
     fun loadingRosterRejectsInviteAndClearsStaleMutationErrorBeforeCallingRuntime() =
         runBlocking {
-            val controller = ConversationController(appState(), group())
+            val controller = ConversationController(appState(), memberAdministrationTestGroup())
             assertEquals(GroupRosterLoadState.LOADING, controller.memberRosterState)
             replaceLastMutationError(controller, "Previous unrelated failure")
             assertFalse(controller.inviteMembers(listOf("bob")))
@@ -53,7 +51,7 @@ class GroupMemberAdministrationGateTest {
             val controller =
                 ConversationController(
                     appState = appState,
-                    initialGroup = group(),
+                    initialGroup = memberAdministrationTestGroup(),
                     initialMemberSnapshot =
                         GroupMemberSnapshot(listOf(member("alice", account = "alice", local = true), member("bob"))),
                 )
@@ -130,115 +128,6 @@ class GroupMemberAdministrationGateTest {
             assertEquals(0, runtimeAccess.callCount)
             assertRosterChangedFailure(appState, controller, R.string.toast_couldnt_remove_member)
         }
-
-    /** Holds the first removal and verifies the immediate roster, ordered batch and invite settlement. */
-    @Test
-    fun confirmedRemovalsAndInviteProjectWhileTheFirstRemovalIsHeldInNative() =
-        runBlocking {
-            val pendingRemovalId = "bb".repeat(32)
-            val nativeEntered = CompletableDeferred<List<String>>()
-            val releaseFirst = CompletableDeferred<Unit>()
-            val nativeCalls = CopyOnWriteArrayList<List<String>>()
-            val invited = CopyOnWriteArrayList<List<String>>()
-            val initialRoster = listOf("alice", pendingRemovalId, "carol", "dan")
-            val runtime =
-                heldRemovalRuntime(initialRoster, invited) { targets ->
-                    nativeCalls += targets
-                    if (nativeEntered.complete(targets)) releaseFirst.await()
-                }
-            val controller = readyController(appState(initialMarmotRuntime = runtime))
-            replaceMembers(
-                controller,
-                listOf(member("alice", account = "alice", local = true)) + initialRoster.drop(1).map { member(it) },
-            )
-            val first = async { controller.removeMember(member(pendingRemovalId)) }
-            try {
-                assertEquals(listOf(pendingRemovalId), withTimeout(5_000) { nativeEntered.await() })
-                assertEquals(listOf("alice", "carol", "dan"), controller.presentedMembers.map { it.memberIdHex })
-                assertFalse(
-                    withTimeout(5_000) {
-                        controller.inviteMembers(listOf(pendingRemovalId), onAdmitted = { error("Removal is pending") })
-                    },
-                )
-                val second = async(start = CoroutineStart.UNDISPATCHED) { controller.removeMember(member("carol")) }
-                val third = async(start = CoroutineStart.UNDISPATCHED) { controller.removeMember(member("dan")) }
-                val invite = async(start = CoroutineStart.UNDISPATCHED) { controller.inviteMembers(listOf(invitee)) }
-                assertEquals(listOf(listOf(pendingRemovalId)), nativeCalls.toList())
-                assertTrue(invited.isEmpty())
-                val rowsWhileHeld =
-                    controller.presentedMembers.map { it.memberIdHex } to controller.pendingInviteMemberRefs
-                releaseFirst.complete(Unit)
-                withTimeout(5_000) {
-                    assertTrue("the first confirmed removal reached and returned from native", first.await())
-                    assertTrue(second.await())
-                    assertTrue(third.await())
-                    assertTrue(invite.await())
-                }
-                assertEquals(
-                    "confirmed changes must be visible while the first native call is held",
-                    listOf("alice") to listOf(invitee),
-                    rowsWhileHeld,
-                )
-                assertEquals(listOf(listOf(pendingRemovalId), listOf("carol", "dan")), nativeCalls.toList())
-                assertEquals(listOf(listOf(invitee)), invited.toList())
-                assertEquals(listOf("alice", invitee), controller.members.map { it.memberIdHex })
-                assertTrue(controller.pendingInviteMemberRefs.isEmpty())
-            } finally {
-                releaseFirst.complete(Unit)
-                controller.onCleared()
-            }
-        }
-
-    /** Pauses the first removal and uses synthetic authoritative snapshots for later turns. */
-    private fun heldRemovalRuntime(
-        initialRoster: List<String>,
-        invited: MutableList<List<String>>,
-        beforeReply: suspend (List<String>) -> Unit,
-    ): AppMarmotRuntime {
-        val delegated = invitationFailureRuntime(IllegalStateException("synthetic"), mutableListOf()).marmot
-        var roster = initialRoster
-
-        fun result() =
-            testGroupMutationResult(roster, listOf("alice"), "alice", "alice").also {
-                it.details.group = group()
-                it.details.mlsState = it.details.mlsState.copy(groupIdHex = "group")
-            }
-        val native =
-            object : MarmotInterface by delegated {
-                override suspend fun removeMembersDetailed(
-                    accountRef: String,
-                    groupIdHex: String,
-                    memberRefs: List<String>,
-                ): GroupMutationResultFfi {
-                    check(accountRef == "alice" && groupIdHex == "group")
-                    beforeReply(memberRefs.toList())
-                    roster = roster.filterNot { it in memberRefs }
-                    return result()
-                }
-
-                override suspend fun groupConversationSnapshot(
-                    accountRef: String,
-                    groupIdHex: String,
-                ): GroupConversationSnapshotFfi {
-                    check(accountRef == "alice" && groupIdHex == "group")
-                    val state = result()
-                    return GroupConversationSnapshotFfi(state.details, state.managementState)
-                }
-
-                override suspend fun inviteMembersWithPlan(
-                    accountRef: String,
-                    groupIdHex: String,
-                    memberRefs: List<String>,
-                    initialAdminRefs: List<String>,
-                ): InviteMembersWithPlanResultFfi {
-                    check(accountRef == "alice" && groupIdHex == "group" && initialAdminRefs.isEmpty())
-                    invited += memberRefs
-                    roster += memberRefs
-                    return result().asTestPlanInviteResult(memberRefs)
-                }
-            }
-        return AppMarmotRuntime("held-remove-test", native)
-    }
 
     @Test
     fun targetDisappearingWhilePromotionWaitsForCommitLockSkipsRuntime() =
@@ -515,7 +404,8 @@ class GroupMemberAdministrationGateTest {
     @Test
     fun retiredConversationFailurePreservesCurrentAccountsNotice() {
         val state = appState()
-        val retired = ConversationController(state, group(), accountRefOverride = "previous-account")
+        val retired =
+            ConversationController(state, memberAdministrationTestGroup(), accountRefOverride = "previous-account")
         state.present(R.string.toast_group_roster_changed)
         val currentNotice = state.toast
         retired.recordMutationFailure(
@@ -586,12 +476,6 @@ class GroupMemberAdministrationGateTest {
             assertNull(appState.toast)
         }
 
-    private fun rosterTracker(controller: ConversationController): GroupRosterLoadTracker {
-        val field = ConversationController::class.java.getDeclaredField("memberRosterLoadTracker")
-        field.isAccessible = true
-        return field.get(controller) as GroupRosterLoadTracker
-    }
-
     private fun assertRosterChangedFailure(
         appState: WhiteNoiseAppState,
         controller: ConversationController,
@@ -610,21 +494,6 @@ class GroupMemberAdministrationGateTest {
         )
     }
 
-    private fun readyController(
-        appState: WhiteNoiseAppState,
-        admins: List<String> = listOf("alice"),
-    ): ConversationController {
-        val controller =
-            ConversationController(
-                appState = appState,
-                initialGroup = group(admins),
-                initialMemberSnapshot =
-                    GroupMemberSnapshot(listOf(member("alice", account = "alice", local = true), member("bob"))),
-            )
-        rosterTracker(controller).transition(GroupRosterRefreshEvent.SUCCEEDED)
-        return controller
-    }
-
     private fun kotlinx.coroutines.CoroutineScope.holdGroupCommitLock(
         appState: WhiteNoiseAppState,
         lockHeld: CompletableDeferred<Unit>,
@@ -634,16 +503,6 @@ class GroupMemberAdministrationGateTest {
             lockHeld.complete(Unit)
             releaseLock.await()
         }
-    }
-
-    @Suppress("UNCHECKED_CAST")
-    private fun replaceMembers(
-        controller: ConversationController,
-        members: List<AppGroupMemberRecordFfi>,
-    ) {
-        val field = ConversationController::class.java.getDeclaredField("members\$delegate")
-        field.isAccessible = true
-        (field.get(controller) as MutableState<List<AppGroupMemberRecordFfi>>).value = members
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -668,39 +527,80 @@ class GroupMemberAdministrationGateTest {
             detail = AppText.Plain(error),
         )
     }
-
-    /** Builds an app state for alice with optional runtime-access recording and native runtime. */
-    private fun appState(
-        runtimeAccess: RuntimeAccessRecorder? = null,
-        accountIdHexResolver: suspend (String) -> String? = { it },
-        marmotAccessObserver: (() -> Unit)? = runtimeAccess?.let { it::record },
-        initialMarmotRuntime: AppMarmotRuntime? = null,
-    ) = WhiteNoiseAppState(
-        context = ApplicationProvider.getApplicationContext(),
-        draftStore = DraftStore(StateBMemoryDrafts()),
-        accountIdHexResolver = accountIdHexResolver,
-        accounts =
-            listOf(stateBAccount("alice", "alice")),
-        activeAccountRef = "alice",
-        marmotAccessObserver = marmotAccessObserver,
-        initialMarmotRuntime = initialMarmotRuntime,
-    )
-
-    private fun group(admins: List<String> = listOf("alice")) =
-        stateBGroupRecord().copy(
-            groupIdHex = "group",
-            endpoint = "endpoint",
-            name = "Test Group",
-            admins = admins,
-            nostrGroupIdHex = "nostr",
-        )
-
-    private fun member(
-        memberIdHex: String,
-        account: String? = null,
-        local: Boolean = false,
-    ) = AppGroupMemberRecordFfi(memberIdHex = memberIdHex, account = account, local = local)
 }
+
+/** Shares this suite's warm-roster setup with the queued-removal tests. */
+internal fun readyQueuedRemovalController(
+    runtime: AppMarmotRuntime,
+    roster: List<String>,
+): ConversationController =
+    readyController(appState(initialMarmotRuntime = runtime)).also { controller ->
+        val self = member("alice", account = "alice", local = true)
+        replaceMembers(controller, listOf(self) + roster.filterNot { it == "alice" }.map { member(it) })
+    }
+
+private fun rosterTracker(controller: ConversationController): GroupRosterLoadTracker {
+    val field = ConversationController::class.java.getDeclaredField("memberRosterLoadTracker")
+    field.isAccessible = true
+    return field.get(controller) as GroupRosterLoadTracker
+}
+
+private fun readyController(
+    appState: WhiteNoiseAppState,
+    admins: List<String> = listOf("alice"),
+): ConversationController {
+    val controller =
+        ConversationController(
+            appState = appState,
+            initialGroup = memberAdministrationTestGroup(admins),
+            initialMemberSnapshot =
+                GroupMemberSnapshot(listOf(member("alice", account = "alice", local = true), member("bob"))),
+        )
+    rosterTracker(controller).transition(GroupRosterRefreshEvent.SUCCEEDED)
+    return controller
+}
+
+@Suppress("UNCHECKED_CAST")
+private fun replaceMembers(
+    controller: ConversationController,
+    members: List<AppGroupMemberRecordFfi>,
+) {
+    val field = ConversationController::class.java.getDeclaredField("members\$delegate")
+    field.isAccessible = true
+    (field.get(controller) as MutableState<List<AppGroupMemberRecordFfi>>).value = members
+}
+
+/** Builds an app state for alice with optional runtime-access recording and native runtime. */
+private fun appState(
+    runtimeAccess: RuntimeAccessRecorder? = null,
+    accountIdHexResolver: suspend (String) -> String? = { it },
+    marmotAccessObserver: (() -> Unit)? = runtimeAccess?.let { it::record },
+    initialMarmotRuntime: AppMarmotRuntime? = null,
+) = WhiteNoiseAppState(
+    context = ApplicationProvider.getApplicationContext(),
+    draftStore = DraftStore(StateBMemoryDrafts()),
+    accountIdHexResolver = accountIdHexResolver,
+    accounts =
+        listOf(stateBAccount("alice", "alice")),
+    activeAccountRef = "alice",
+    marmotAccessObserver = marmotAccessObserver,
+    initialMarmotRuntime = initialMarmotRuntime,
+)
+
+private fun member(
+    memberIdHex: String,
+    account: String? = null,
+    local: Boolean = false,
+) = AppGroupMemberRecordFfi(memberIdHex = memberIdHex, account = account, local = local)
+
+internal fun memberAdministrationTestGroup(admins: List<String> = listOf("alice")) =
+    stateBGroupRecord().copy(
+        groupIdHex = "group",
+        endpoint = "endpoint",
+        name = "Test Group",
+        admins = admins,
+        nostrGroupIdHex = "nostr",
+    )
 
 private class RuntimeAccessRecorder {
     var callCount = 0
@@ -712,7 +612,7 @@ private class RuntimeAccessRecorder {
 }
 
 /** Pure identity decoding stays separate from the mutation/read boundaries asserted above. */
-private fun invitationFailureRuntime(
+internal fun invitationFailureRuntime(
     failure: Throwable,
     calls: MutableList<String>,
 ): AppMarmotRuntime {
