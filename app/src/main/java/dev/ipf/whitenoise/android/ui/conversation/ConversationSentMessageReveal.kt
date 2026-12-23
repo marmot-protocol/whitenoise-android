@@ -67,7 +67,7 @@ internal suspend fun ConversationScrollCoordinator.revealSentAtLiveTail(
     revealSentAtLiveTail(
         prepareLatest = controller::prepareNewestEdgeForSend,
         resolveTailIndex = {
-            val renderedTimelineSize = controller.timeline.count(::conversationTimelineRowVisible)
+            val renderedTimelineSize = controller.visibleConversationTimeline().size
             val pendingAttachmentCount = controller.liveCollectionTimeline().pendingRows.size
             conversationTimelineTailListIndex(
                 timelineSize = renderedTimelineSize,

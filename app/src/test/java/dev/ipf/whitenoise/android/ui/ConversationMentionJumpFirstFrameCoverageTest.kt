@@ -31,6 +31,7 @@ import dev.ipf.whitenoise.android.state.ConversationWindowFrame
 import dev.ipf.whitenoise.android.state.ConversationWindowState
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.MarmotWindowTestFakes
+import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.installWindowFrame
 import dev.ipf.whitenoise.android.state.timelineRecord
@@ -102,17 +103,17 @@ class ConversationMentionJumpFirstFrameCoverageTest {
 
     /**
      * #4381: drives production `rememberConversationUnreadMentions` on a real `ConversationController` from entry
-     * seed through anchoring on a received plain-text tag-only mention (`mentionsViewer = true`), tapping to jump to
-     * that message, and retiring the button after reading.
+     * seed through anchoring on a received plain-text tag-only mention, past an earlier pending local hide.
      */
     @Test fun entrySeedHandsOffToATagOnlyMentionJumpsToItAndRetiresAfterReading() {
         val readBoundary = "r1"
+        val hiddenMentionId = "m_pending_hide"
         val tagMentionId = "m_tag_only"
         val appState = testAppState()
         val chat = ChatRowPortFixtures.item()
         val controller = ConversationController(appState, chat.group)
         val entryRow =
-            row(mentions = 1uL).copy(lastReadMessageIdHex = readBoundary, firstUnreadMessageIdHex = tagMentionId)
+            row(mentions = 2uL).copy(lastReadMessageIdHex = readBoundary, firstUnreadMessageIdHex = hiddenMentionId)
         val anchored = mutableStateOf(false)
         val readAnchor = mutableStateOf<String?>(readBoundary)
         val jumpedTargets = mutableListOf<String>()
@@ -140,21 +141,20 @@ class ConversationMentionJumpFirstFrameCoverageTest {
             )
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithContentDescription(mentionLabel(1), useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(mentionLabel(2), useUnmergedTree = true).assertIsDisplayed()
 
         composeRule.runOnIdle {
-            controller.window.install(windowFrame(1uL, mapOf(readBoundary to false, tagMentionId to true)))
-            controller.timeline =
-                listOf(
-                    ConversationCoreRecords.receivedRow(readBoundary, "Earlier plain message", sender = "peer"),
-                    ConversationCoreRecords.receivedRow(tagMentionId, "Plain text without markdown", sender = "peer"),
-                )
+            controller.loadRowsWithPendingHide(readBoundary, hiddenMentionId, tagMentionId)
             anchored.value = true
         }
         composeRule.waitForIdle()
 
         assertEquals(listOf(tagMentionId), projection.messageIds.value)
         assertEquals(1, projection.count.value)
+        assertEquals(
+            ConversationMentionSearch.Found(tagMentionId),
+            controller.searchLoadedMentions(hiddenMentionId, projection.mentionsSelf),
+        )
         val button = composeRule.onNodeWithContentDescription(mentionLabel(1), useUnmergedTree = true)
         button.assertIsDisplayed()
 
@@ -165,6 +165,39 @@ class ConversationMentionJumpFirstFrameCoverageTest {
         assertEquals(0, projection.count.value)
         mentionNodes().assertCountEquals(0)
     }
+
+    /** Loads a read row and two mentions, the first of which is waiting for its local hide to finish. */
+    private fun ConversationController.loadRowsWithPendingHide(
+        readId: String,
+        hiddenId: String,
+        visibleId: String,
+    ) {
+        window.install(windowFrame(1uL, mapOf(readId to false, hiddenId to true, visibleId to true)))
+        timeline =
+            listOf(
+                ConversationCoreRecords.receivedRow(readId, "Earlier plain message", sender = "peer"),
+                ConversationCoreRecords.receivedRow(hiddenId, "Pending device-only hide", sender = "peer"),
+                ConversationCoreRecords.receivedRow(visibleId, "Plain text without markdown", sender = "peer"),
+            )
+        batchDeletePresentation.pendingLocalHideIds.value = setOf(hiddenId)
+    }
+
+    /** Runs the seeded first-unread search over loaded rows only; asking for another page is a failure. */
+    private fun ConversationController.searchLoadedMentions(
+        firstUnreadId: String,
+        mentionsSelf: (TimelineMessage) -> Boolean,
+    ): ConversationMentionSearch =
+        runBlocking {
+            resolveFirstUnreadMention(
+                readAnchorMessageId = null,
+                firstUnreadMessageId = firstUnreadId,
+                timeline = { timeline },
+                mentionsActiveAccount = mentionsSelf,
+                loadMessage = { error("The hidden first unread row is a loaded chronology boundary") },
+                hasMoreAfter = { false },
+                loadNewer = { error("The second mention is already loaded") },
+            )
+        }
 
     /**
      * #4381: when a timeline row lands before its prepared window frame installs `mentionsViewer = true`, the

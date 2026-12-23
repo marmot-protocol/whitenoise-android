@@ -126,7 +126,7 @@ internal suspend fun collectOlderPagingRequests(
             recoveryGeneration = controller.olderPagingRecoveryGeneration,
         )
     }.collect { demand ->
-        val edgeMessageId = controller.timeline.firstOrNull(::conversationTimelineRowVisible)?.id
+        val edgeMessageId = controller.timeline.firstOrNull(controller::isVisibleConversationRow)?.id
         // MDK places a replacement relative to the window's anchor, so tell it which row the
         // reader is actually on before paging. Without this an upward page is placed against
         // whatever the read pointer last reported, which only ever moves towards newer
@@ -267,7 +267,7 @@ private fun olderPageLandingRunway(
     listState: LazyListState,
     edgeItemKey: String?,
 ): Int? {
-    val rendered = controller.timeline.filter(::conversationTimelineRowVisible)
+    val rendered = controller.visibleConversationTimeline()
     val edgeTimelineIndex = rendered.indexOfFirst { it.id == edgeItemKey }
     if (edgeItemKey == null || edgeTimelineIndex <= 0) return null
     val oldestVisibleKey =

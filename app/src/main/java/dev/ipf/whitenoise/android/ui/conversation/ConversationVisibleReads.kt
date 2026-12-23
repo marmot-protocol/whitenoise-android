@@ -87,8 +87,12 @@ private data class VisibleRead(
  * The newest row the transcript shows that MDK issued: rows it never shows, such as edits, and optimistic rows whose
  * local ids MDK never reports are skipped, matching the rows the read anchor is chosen from.
  */
-private fun ConversationController.newestRetainedMessageId(): String? =
-    timeline
-        .lastOrNull { conversationTimelineRowVisible(it) && retainsTimelineRecord(it.record.messageIdHex) }
-        ?.record
+private fun ConversationController.newestRetainedMessageId(): String? {
+    val hidden = unpublishedLocalHideIds()
+    return timeline
+        .lastOrNull {
+            val id = it.record.messageIdHex
+            id !in hidden && conversationTimelineRowVisible(it) && retainsTimelineRecord(id)
+        }?.record
         ?.messageIdHex
+}

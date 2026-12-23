@@ -22,6 +22,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationNoticeDestination
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentsFor
+import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
 import dev.ipf.whitenoise.android.ui.common.LoadFailurePlacement
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerDocumentSelection
 import dev.ipf.whitenoise.android.ui.conversation.media.LocalPickMediaDomains
@@ -70,14 +71,10 @@ internal fun ConversationBottomBarSlot(
             selectionMode = batch.selectionMode,
             selectionActionAvailability =
                 batch.ui.actionAvailability.let { availability ->
-                    if (batch.deleteInFlight) {
-                        BatchSelectionActionAvailability.None
-                    } else {
-                        availability.copy(
-                            canSave = availability.canSave && !batch.attachmentSaveInFlight,
-                            canDelete = availability.canDelete && batch.deleteRetryState == null,
-                        )
-                    }
+                    availability.copy(
+                        canSave = availability.canSave && !batch.attachmentSaveInFlight,
+                        canDelete = availability.canDelete && !batch.deleteInFlight && batch.deleteRetryState == null,
+                    )
                 },
             selectionForwardBlockedReason = batch.ui.forwardBlockedReason,
             onCopySelection = {
@@ -145,7 +142,7 @@ internal fun ConversationBottomBarSlot(
                 batch.infoSelection = batch.ui.selections.singleOrNull()
             },
             onDeleteSelection = { batch.showDeleteConfirm = true },
-            batchDeleteRetryState = batch.deleteRetryState,
+            batchDeleteRetryState = batch.deleteRetryState?.takeUnless { controller.restrictsLocalMessageActions },
             batchDeleteInFlight = batch.deleteInFlight,
             onRetryBatchDelete = {
                 batch.deleteRetryState?.let { retryState ->
@@ -155,7 +152,6 @@ internal fun ConversationBottomBarSlot(
             onDismissBatchDeleteFailure = {
                 if (!batch.deleteInFlight) {
                     batch.deleteRetryState = null
-                    batch.selectedMessages.clear()
                 }
             },
             onCopyBatchDeleteReport = {
