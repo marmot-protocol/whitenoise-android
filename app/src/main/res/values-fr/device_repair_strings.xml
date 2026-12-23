@@ -6,6 +6,5 @@
     <string name="device_repair_done">Association réinitialisée. Vous pouvez à nouveau associer cet appareil.</string>
     <string name="device_repair_not_needed">Cet appareil n’a aucune association à réinitialiser.</string>
     <string name="sign_in_other_key">Cette connexion utilise une autre clé de sécurité ou aucune. Vos contacts peuvent voir une alerte de sécurité.</string>
-    <string name="sign_in_link_instructions">Sur l’autre appareil, ouvrez Appareils dans les paramètres et lancez l’association. Ne confirmez ici que si les émojis sont identiques sur les deux écrans.</string>
     <string name="sign_in_reject_warning">Vos appareils refuseront d’associer cette connexion. Cette action est difficile à annuler et ne déconnectera pas l’appareil. Continuez seulement si cette connexion n’est pas la vôtre.</string>
 </resources>

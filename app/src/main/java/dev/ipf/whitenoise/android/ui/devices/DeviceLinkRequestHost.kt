@@ -272,7 +272,6 @@ private fun ActiveProfileLinkRequest(
             draft = draft,
             repeated = request.repeated,
             onReviewDevices = onReviewDevices,
-            onReport = reportCurrent,
             externalSigner = appState.signsExternally(request.accountRef),
         )
     }

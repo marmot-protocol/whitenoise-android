@@ -9,15 +9,13 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 
 /**
- * Remembers which linked-device notices the user put away: the chat list's "Missing older chats?" notice, once per
- * account and linked device slot, so linking this device again brings it back, and a chat's "Ready for linked
- * devices" banner, for [READY_BANNER_COOLDOWN_MS] per account and chat, so an admin who has not turned it on is
- * reminded later. It is presentation state only, and MDK's answers decide whether either notice applies at all.
+ * Remembers that the user put away the chat list's "Missing older chats?" notice, once per account and linked device
+ * slot, so linking this device again brings it back. It is presentation state only, and MDK's answers decide whether
+ * the notice applies at all.
  */
 @Stable
 internal class LinkedDeviceNotices(
     private val preferences: SharedPreferences,
-    private val nowMs: () -> Long = System::currentTimeMillis,
 ) {
     private val mutationLock = Any()
 
@@ -51,25 +49,6 @@ internal class LinkedDeviceNotices(
         slotIdHex: String,
     ) {
         preferences.edit { putBoolean(postLinkKey(account, slotIdHex), true) }
-        revision++
-    }
-
-    /** Whether the ready banner for [groupIdHex] was dismissed for [account] less than the cooldown ago. */
-    fun readyBannerCoolingDown(
-        account: String,
-        groupIdHex: String,
-    ): Boolean {
-        revision
-        val until = preferences.getLong(readyKey(account, groupIdHex), 0L)
-        return nowMs() < until
-    }
-
-    /** Hides the ready banner for [groupIdHex] for [READY_BANNER_COOLDOWN_MS]; Chat details keeps the action. */
-    fun dismissReadyBanner(
-        account: String,
-        groupIdHex: String,
-    ) {
-        preferences.edit { putLong(readyKey(account, groupIdHex), nowMs() + READY_BANNER_COOLDOWN_MS) }
         revision++
     }
 
@@ -118,18 +97,12 @@ internal class LinkedDeviceNotices(
         slotIdHex: String,
     ) = POST_LINK_PREFIX + account.lowercase() + SEPARATOR + slotIdHex.lowercase()
 
-    /** The preference holding the time the ready banner for [account] and [groupIdHex] may return. */
-    private fun readyKey(
-        account: String,
-        groupIdHex: String,
-    ) = READY_PREFIX + account.lowercase() + SEPARATOR + groupIdHex.lowercase()
-
     internal companion object {
         const val PREFERENCES_NAME = "whitenoise.linked_device_notices"
 
-        /** How long a dismissed "Ready for linked devices" banner stays away: three days, as on iOS. */
-        const val READY_BANNER_COOLDOWN_MS = 3L * 24 * 60 * 60 * 1000
         private const val POST_LINK_PREFIX = "post_link."
+
+        // Written by versions that had a "Ready for linked devices" banner. Kept so an account wipe still clears it.
         private const val READY_PREFIX = "ready_until."
         private const val SEPARATOR = ":"
 

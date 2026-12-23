@@ -14,10 +14,6 @@
     <string name="linked_chats_missing_title">Puuttuuko vanhempia keskusteluja?</string>
     <string name="linked_chats_missing_detail">Osa vanhemmista keskusteluista voi jäädä toiselle laitteellesi. Kun keskustelu on valmis, linkitetyt laitteet otetaan käyttöön automaattisesti. Myös ylläpitäjä voi ottaa ne käyttöön.</string>
     <string name="linked_chats_why">Miksi?</string>
-    <string name="account_devices_ready_title">Valmis linkitetyille laitteille</string>
-    <string name="account_devices_ready_direct">Olette molemmat päivittäneet. Salli linkitetyt laitteet, jotta tämä keskustelu synkronoituu laitteidesi välillä.</string>
-    <string name="account_devices_ready_group">Kaikki ovat päivittäneet. Salli linkitetyt laitteet, jotta jäsenet voivat lisätä muut laitteensa.</string>
-    <string name="account_devices_ready_turn_on">Salli</string>
     <plurals name="linked_chat_sync_closed_count">
         <item quantity="one">%1$d keskusteluun tällä laitteella ei voi vielä lisätä linkitettyjä laitteita.</item>
         <item quantity="other">%1$d keskusteluun tällä laitteella ei voi vielä lisätä linkitettyjä laitteita.</item>

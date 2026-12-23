@@ -378,7 +378,7 @@ internal class DeviceLinkRequestWatcher(
             watchedAccounts?.let { accounts -> attempts?.observe(next, accounts) }
         }
         snapshots = next
-        val repeated = repeatedLinkRequestAccounts(unanswered)
+        val repeated = repeatedLinkRequestAccounts(unanswered, next)
         val visible = deviceLinkRequests(next, repeated).filter { it.open || canPresentOutcome(it.accountRef) }
         queue = queue.offer(visible)
     }

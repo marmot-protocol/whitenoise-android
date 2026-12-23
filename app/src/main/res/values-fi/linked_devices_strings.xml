@@ -144,16 +144,10 @@
     <string name="sign_in_signed_out">Ei enää kirjautuneena</string>
     <string name="sign_in_question_new">Olitko se sinä?</string>
     <string name="sign_in_question_before">Onko tämä laite yhä sinulla?</string>
-    <string name="sign_in_detail_new">Joku kirjautui sisään toisella laitteella. Jos se olit sinä, avaa uudella laitteella Asetukset → Tili → Laitteet → Linkitä tämä laite. Jos se on oma sovelluksesi, jota et halua linkittää, napauta Oma, älä linkitä. Jos se et ollut sinä, napauta En ollut minä.</string>
-    <string name="sign_in_detail_before">Tällä laitteella oli kirjauduttu tiliin ennen tätä laitetta. Jos laite on yhä sinulla, avaa tässä laitteessa Asetukset → Tili → Laitteet → Linkitä tämä laite tai aloita alusta. Jos et tunnista sitä, napauta En tunnista tätä.</string>
-    <string name="sign_in_detail_before_unlinked">Tällä laitteella oli kirjauduttu tiliin ennen tätä laitetta. Jos laite on yhä sinulla, avaa linkittämättömässä laitteessa Asetukset → Tili → Laitteet → Linkitä tämä laite. Jos et tunnista sitä, napauta En tunnista tätä.</string>
     <string name="sign_in_previously_linked">Aiemmin tähän linkitetty laite puuttuu tämän laitteen nykyisestä luettelosta. Avaa molemmat laitteet tarkistaaksesi linkityksen.</string>
     <string name="sign_in_reject">En ollut minä</string>
-    <string name="sign_in_reject_confirm">Tämä merkitsee kirjautumisen vieraaksi kaikilla laitteillasi ja näyttää tietoturvavaroituksen. Laite pysyy kirjautuneena, eikä avaimesi muutu.</string>
     <string name="sign_in_linked_elsewhere">Toinen laitteesi linkitti tämän kirjautumisen.</string>
     <string name="sign_in_rejected_elsewhere">Toinen laitteesi merkitsi tämän kirjautumisen vieraaksi.</string>
-    <string name="sign_in_not_now_state">Jätetty myöhemmäksi</string>
-    <string name="sign_in_dismiss">Ohita</string>
     <string name="sign_in_answer_failed">Vastaustasi ei voitu tallentaa</string>
     <string name="start_fresh_title">Ei, aloita alusta</string>
     <string name="start_fresh_detail">Käytä tätä laitetta toistaiseksi erikseen. Voit silti linkittää sen jostakin laitteesta, jolla kirjauduit aiemmin.</string>
@@ -197,10 +191,7 @@
     <string name="invite_decline_wait_for_sync">Odota, että tämä keskustelu synkronoituu, ja napauta sitten Hylkää uudelleen.</string>
     <string name="invite_decline_check_delivery">Viimeisin ryhmämuutoksesi ei ole vielä tavoittanut kaikkia releitä. Tarkista, näkyykö tässä keskustelussa toimitusvaroitus, ennen kuin yrität uudelleen.</string>
     <string name="sign_in_claim">Ilmoittaa olevansa: %1$s</string>
-    <string name="sign_in_mine">Oma, älä linkitä</string>
     <string name="sign_in_mine_state">Oma, ei linkitetty</string>
-    <string name="sign_in_dont_recognize">En tunnista tätä</string>
-    <string name="compromise_warning_explainer">Avaimellasi voi kirjautua missä tahansa, eikä sitä voi vaihtaa tai mitätöidä. White Noise pitää tuntemattomat laitteet poissa linkitetyistä laitteistasi, mutta se ei voi lukita niitä ulos.</string>
     <string name="compromise_warning_steps_title">Mitä tehdä</string>
     <string name="compromise_warning_step_remove">1. Poista kaikki laitteet, joita et tunnista.</string>
     <string name="compromise_warning_step_signer">2. Jos käytät allekirjoitussovellusta, avaa sen yhdistetyt sovellukset ja poista ne, joita et tunnista.</string>

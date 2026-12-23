@@ -1,12 +1,14 @@
 package dev.ipf.whitenoise.android.ui.devices
 
 import android.content.Context
-import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.ChatClosedToLinkedDevicesFfi
 import dev.ipf.marmotkit.CompromiseWarningItemFfi
@@ -26,10 +28,10 @@ import dev.ipf.whitenoise.android.state.SignInReviewController
 import dev.ipf.whitenoise.android.state.SignInReviewNative
 import dev.ipf.whitenoise.android.state.signInAlertsApply
 import dev.ipf.whitenoise.android.state.stateBAccount
+import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -38,9 +40,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Every account type that receives sign-in review alerts, including external signers, can clear a recognized sign-in
- * non-destructively (Mine, don't link, Not now, or Dismiss) through the production review route without forcing
- * Reject (#5217). External signers see the same review as local keys, linking included (#4114).
+ * Every account type that receives sign-in alerts, including external signers, can clear a recognized sign-in without
+ * rejecting it (#5217), and rejecting one asks first. External signers see the same questions as local keys (#4114).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h2400dp-mdpi")
@@ -49,9 +50,9 @@ class SignInReviewExternalSignerCoverageTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    /** An external-signer account can answer Mine and Not now, which clears its sign-in alerts. */
+    /** Answering Yes to the only open question clears an external-signer account's alert. */
     @Test
-    fun externalSignerRouteAllowsMineAndNotNowAndClearsAlerts() {
+    fun externalSignerRecognizesASignInAndClearsTheAlert() {
         val externalAccount =
             stateBAccount(ACCOUNT_REF, ACCOUNT_ID).copy(
                 localSigning = false,
@@ -61,115 +62,107 @@ class SignInReviewExternalSignerCoverageTest {
             )
         assertTrue(signInAlertsApply(externalAccount))
 
-        val fixture = mountExternalSignerDialogs(listOf(signIn("slot-mine"), signIn("slot-not-now")), "slot-mine")
+        val fixture = mount(signIn("slot").copy(otherPqKey = true))
         assertEquals(SignInAlertTier.Review, fixture.alerts.snapshot(ACCOUNT_REF)?.tier)
 
-        compose.onNodeWithText(context.getString(R.string.sign_in_detail_new)).assertExists()
-        compose.onNodeWithTag(SIGN_IN_MINE_TAG).performClick()
+        compose.onNodeWithTag(SIGN_IN_MINE_TAG).performScrollTo().performClick()
         compose.waitForIdle()
         fixture.publish()
-        assertEquals(setOf("slot-mine"), fixture.alerts.mine(ACCOUNT_ID))
-        assertEquals(SignInAlertTier.Review, fixture.alerts.snapshot(ACCOUNT_REF)?.tier)
-
-        fixture.reviewingSlot.value = "slot-not-now"
-        compose.waitForIdle()
-        compose.onNodeWithTag(SIGN_IN_NOT_NOW_TAG).performClick()
-        compose.waitForIdle()
-        fixture.publish()
+        assertEquals(setOf("slot"), fixture.alerts.mine(ACCOUNT_ID))
         assertEquals(SignInAlertTier.Passive, fixture.alerts.snapshot(ACCOUNT_REF)?.tier)
         assertTrue(fixture.notifications.withdrawn)
-        assertEquals(
-            listOf("slot-mine" to SignInResponseFfi.NOT_NOW, "slot-not-now" to SignInResponseFfi.NOT_NOW),
-            fixture.native.sent,
-        )
+        assertEquals(listOf("slot" to SignInResponseFfi.NOT_NOW), fixture.native.sent)
     }
 
-    /** An external-signer account can dismiss a sign-in and put off one from an earlier device. */
+    /** An external-signer account can clear a sign-in that was settled on another device. */
     @Test
-    fun externalSignerRouteAllowsDismissAndEarlierDeviceNotNow() {
-        val fixture =
-            mountExternalSignerDialogs(
-                listOf(
-                    signIn("slot-dismiss").copy(state = UnrecognizedSignInStateFfi.REJECTED_ELSEWHERE),
-                    signIn("slot-before", beforeThisDevice = true),
-                ),
-                initialSlot = "slot-dismiss",
-            )
-
-        compose.onNodeWithTag(SIGN_IN_DISMISS_TAG).performClick()
+    fun externalSignerClearsASignInSettledElsewhere() {
+        val fixture = mount(signIn("slot").copy(state = UnrecognizedSignInStateFfi.REJECTED_ELSEWHERE))
+        compose.onNodeWithTag(SIGN_IN_DISMISS_TAG).performScrollTo().performClick()
         compose.waitForIdle()
-        assertFalse(fixture.native.current.any { it.slotIdHex == "slot-dismiss" })
-
-        fixture.reviewingSlot.value = "slot-before"
-        compose.waitForIdle()
-        compose.onNodeWithText(context.getString(R.string.sign_in_detail_before)).assertExists()
-        compose.onNodeWithTag(SIGN_IN_NOT_NOW_TAG).performClick()
-        compose.waitForIdle()
-        assertEquals(
-            listOf("slot-dismiss" to SignInResponseFfi.DISMISS, "slot-before" to SignInResponseFfi.NOT_NOW),
-            fixture.native.sent,
-        )
+        assertEquals(listOf("slot" to SignInResponseFfi.DISMISS), fixture.native.sent)
+        assertTrue(fixture.native.current.isEmpty())
     }
 
-    /** A changed key offers linking to external signers too, and recognizing it still works without linking. */
+    /** A rejection has lasting consequences, so No asks first and Cancel leaves the sign-in alone. */
     @Test
-    fun externalSignerIsOfferedLinkingAndCanRecognizeAnotherKey() {
-        val slot = "slot-changed"
-        val fixture = mountExternalSignerDialogs(listOf(signIn(slot).copy(otherPqKey = true)), slot)
-
-        compose.onNodeWithTag(SIGN_IN_LINK_TAG).assertExists()
-        compose.onNodeWithTag(SIGN_IN_NOT_NOW_TAG).assertExists()
-        compose.onNodeWithTag(SIGN_IN_REJECT_TAG).assertExists()
-        compose.onNodeWithTag(SIGN_IN_MINE_TAG).performClick()
+    fun rejectingNeedsConfirmation() {
+        val fixture = mount(signIn("slot"))
+        compose.onNodeWithTag(SIGN_IN_REJECT_TAG).performScrollTo().performClick()
+        compose.onNodeWithText(context.getString(R.string.sign_in_reject_warning)).assertExists()
+        compose.onNodeWithText(context.getString(R.string.cancel)).performClick()
+        compose.onNodeWithTag(SIGN_IN_REJECT_CONFIRM_TAG).assertDoesNotExist()
+        compose.runOnIdle { assertTrue(fixture.native.sent.isEmpty()) }
+        compose.onNodeWithTag(SIGN_IN_REJECT_TAG).performScrollTo().performClick()
+        compose.onNodeWithTag(SIGN_IN_REJECT_CONFIRM_TAG).performClick()
         compose.waitForIdle()
-        fixture.publish()
-        assertEquals(setOf(slot), fixture.alerts.mine(ACCOUNT_ID))
-        assertEquals(listOf(slot to SignInResponseFfi.NOT_NOW), fixture.native.sent)
+        assertEquals(listOf("slot" to SignInResponseFfi.REJECT), fixture.native.sent)
     }
 
-    /** Shows the Devices dialogs for an external-signer account with [initialSignIns] under review. */
-    private fun mountExternalSignerDialogs(
-        initialSignIns: List<UnrecognizedSignInFfi>,
-        initialSlot: String,
-    ): ExternalSignerFixture {
+    /** If another device links the sign-in while the confirmation is open, the question goes away unanswered. */
+    @Test
+    fun linkingElsewhereDuringTheConfirmationWithdrawsIt() {
+        val fixture = mount(signIn("slot"))
+        compose.onNodeWithTag(SIGN_IN_REJECT_TAG).performScrollTo().performClick()
+        compose.onNodeWithTag(SIGN_IN_REJECT_CONFIRM_TAG).assertExists()
+        compose.runOnIdle {
+            fixture.native.current = listOf(signIn("slot").copy(state = UnrecognizedSignInStateFfi.LINKED_ELSEWHERE))
+            runBlocking { fixture.signIns.refresh() }
+        }
+        compose.onNodeWithTag(SIGN_IN_REJECT_CONFIRM_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(SIGN_IN_DISMISS_TAG).assertExists()
+        compose.runOnIdle { assertTrue(fixture.native.sent.isEmpty()) }
+    }
+
+    /** Shows the Devices rows and dialogs for an external-signer account with [initial] waiting. */
+    private fun mount(initial: UnrecognizedSignInFfi): ExternalSignerFixture {
         val notifications = RecordingNotifications()
         val alerts = SignInAlerts(InMemoryAlertStore(), notifications)
-        val native = FakeSignInReviewNative(initialSignIns)
-        val signInController =
+        val native = FakeSignInReviewNative(listOf(initial))
+        val signIns =
             SignInReviewController(
                 accountRef = ACCOUNT_REF,
                 native = native,
                 keepMine = { slot -> alerts.markMine(ACCOUNT_REF, ACCOUNT_ID, slot) },
             )
-        runBlocking { signInController.refresh() }
+        runBlocking { signIns.refresh() }
         val management =
-            DeviceManagement(
-                LinkedDeviceManagementController(ACCOUNT_REF, NoOpManagementNative()),
-                signInController,
-            )
-        val reviewingSlot = mutableStateOf<String?>(initialSlot)
+            DeviceManagement(LinkedDeviceManagementController(ACCOUNT_REF, NoOpManagementNative()), signIns)
+        val rejectingSlot = mutableStateOf<String?>(null)
         compose.setContent {
-            WhiteNoiseTheme {
-                LinkedDevicesDialogs(
-                    management = management,
-                    auth = DeviceLinkActionAuth { _, _ -> },
-                    mine = alerts.mine(ACCOUNT_ID),
-                    linkHere = true,
-                    reviewingSlot = reviewingSlot.value,
-                    repairing = false,
-                    onRepaired = {},
-                    onClose = { reviewingSlot.value = null },
-                )
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                WhiteNoiseTheme {
+                    val scope = rememberCoroutineScope()
+                    val review = SignInReviewState(signIns.list, mine = alerts.mine(ACCOUNT_ID))
+                    LinkedDevicesContent(
+                        fixtureRosterState(),
+                        onBack = {},
+                        health = LinkedDevicesHealth(review = review),
+                        actions =
+                            LinkedDevicesActions(
+                                review =
+                                    signInReviewActions(management, scope) { rejectingSlot.value = it.rejectingSlot },
+                            ),
+                    )
+                    LinkedDevicesDialogs(
+                        management = management,
+                        auth = DeviceLinkActionAuth { _, _ -> },
+                        rejectingSlot = rejectingSlot.value,
+                        repairing = false,
+                        onRepaired = {},
+                        onClose = { rejectingSlot.value = null },
+                    )
+                }
             }
         }
-        return ExternalSignerFixture(alerts, notifications, native, reviewingSlot).also(ExternalSignerFixture::publish)
+        return ExternalSignerFixture(alerts, notifications, native, signIns).also(ExternalSignerFixture::publish)
     }
 
     private class ExternalSignerFixture(
         val alerts: SignInAlerts,
         val notifications: RecordingNotifications,
         val native: FakeSignInReviewNative,
-        val reviewingSlot: MutableState<String?>,
+        val signIns: SignInReviewController,
     ) {
         fun publish() {
             alerts.publish(ACCOUNT_REF, ACCOUNT_ID, native.current, emptyList())

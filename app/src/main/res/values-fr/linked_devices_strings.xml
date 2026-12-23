@@ -144,16 +144,10 @@
     <string name="sign_in_signed_out">N’est plus connecté</string>
     <string name="sign_in_question_new">Était-ce vous ?</string>
     <string name="sign_in_question_before">Avez-vous toujours cet appareil ?</string>
-    <string name="sign_in_detail_new">Quelqu’un s’est connecté sur un autre appareil. Si c’était vous, ouvrez Paramètres → Profil → Appareils → Associer cet appareil sur le nouvel appareil. Si c’est une de vos applications que vous ne voulez pas associer, appuyez sur « C’est à moi, ne pas associer ». Si ce n’était pas vous, appuyez sur « Ce n’était pas moi ».</string>
-    <string name="sign_in_detail_before">Cet appareil était connecté au compte avant celui-ci. Si vous l’avez toujours, ouvrez Paramètres → Profil → Appareils → Associer cet appareil ici ou repartez de zéro. Si vous ne le reconnaissez pas, appuyez sur « Je ne le reconnais pas ».</string>
-    <string name="sign_in_detail_before_unlinked">Cet appareil était connecté au compte avant celui-ci. Si vous l’avez toujours, ouvrez Paramètres → Profil → Appareils → Associer cet appareil sur l’appareil non associé. Si vous ne le reconnaissez pas, appuyez sur « Je ne le reconnais pas ».</string>
     <string name="sign_in_previously_linked">Un appareil précédemment associé ici est absent de la liste actuelle de cet appareil. Ouvrez les deux appareils pour vérifier l’association.</string>
     <string name="sign_in_reject">Ce n’était pas moi</string>
-    <string name="sign_in_reject_confirm">Cette connexion sera signalée sur tous vos appareils comme ne venant pas de vous, et un avertissement de sécurité s’affichera. L’appareil restera connecté et votre clé restera la même.</string>
     <string name="sign_in_linked_elsewhere">Un autre de vos appareils a associé cette connexion.</string>
     <string name="sign_in_rejected_elsewhere">Un autre de vos appareils a indiqué que cette connexion n’était pas la vôtre.</string>
-    <string name="sign_in_not_now_state">Mis de côté pour plus tard</string>
-    <string name="sign_in_dismiss">Ignorer</string>
     <string name="sign_in_answer_failed">Impossible d’enregistrer votre réponse</string>
     <string name="start_fresh_title">Non, repartir de zéro</string>
     <string name="start_fresh_detail">Utilisez cet appareil seul pour le moment. Vous pourrez toujours l’associer depuis un appareil sur lequel vous vous êtes déjà connecté.</string>
@@ -197,10 +191,7 @@
     <string name="invite_decline_wait_for_sync">Attendez que cette discussion soit synchronisée, puis appuyez de nouveau sur « Refuser ».</string>
     <string name="invite_decline_check_delivery">Votre dernière modification du groupe n’est pas parvenue à tous les relais. Avant de réessayer, vérifiez si un avertissement de livraison apparaît dans cette discussion.</string>
     <string name="sign_in_claim">Se présente comme : %1$s</string>
-    <string name="sign_in_mine">C’est à moi, ne pas associer</string>
     <string name="sign_in_mine_state">À vous, non associé</string>
-    <string name="sign_in_dont_recognize">Je ne le reconnais pas</string>
-    <string name="compromise_warning_explainer">Votre clé peut se connecter n’importe où et ne peut être ni changée ni annulée. White Noise tient les appareils inconnus à l’écart de vos appareils associés, mais ne peut pas leur couper l’accès.</string>
     <string name="compromise_warning_steps_title">Que faire</string>
     <string name="compromise_warning_step_remove">1. Retirez tout appareil que vous ne reconnaissez pas.</string>
     <string name="compromise_warning_step_signer">2. Si vous utilisez une application de signature, ouvrez ses applications connectées et retirez celles que vous ne reconnaissez pas.</string>

@@ -30,7 +30,6 @@ import dev.ipf.whitenoise.android.state.PeerKeyNotice
 import dev.ipf.whitenoise.android.state.PeerKeyOwner
 import dev.ipf.whitenoise.android.state.PeerKeyReadResult
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.blocksInvite
 import dev.ipf.whitenoise.android.state.peerKeyNoticeFromAlerts
 import dev.ipf.whitenoise.android.state.peerKeyOwner
 import dev.ipf.whitenoise.android.state.peerKeyRuntimeReady
@@ -148,10 +147,7 @@ private fun PeerKeyObserver(
 
 /** Keep an inline review on routes that cannot use the header, and offer Retry after a failed initial read. */
 @Composable
-internal fun PeerKeyWarningCard(
-    warning: PeerKeyWarningState?,
-    pendingInviteGroup: String? = null,
-) {
+internal fun PeerKeyWarningCard(warning: PeerKeyWarningState?) {
     if (warning == null) return
     val current = warning.presentation
     if (current == null) {
@@ -167,7 +163,6 @@ internal fun PeerKeyWarningCard(
             warning.busy,
             warning.readFailed || warning.decisionFailed,
             warning.contactName,
-            blocksJoin = pendingInviteGroup != null && current.first.alert.blocksInvite(pendingInviteGroup),
         ) {
             warning.decide(it) {}
         }
@@ -267,7 +262,11 @@ private fun String.warningName(): String? {
     return if (end == 0) null else take(end) + "…"
 }
 
-/** Keep hiding a notice separate from accepting a changed or absent proof. */
+/**
+ * The notice in place, on a contact's profile and on a pending invite. A device that has not upgraded reads as a next
+ * step; a changed key stays an alert. Dismissing hides it and accepts nothing. Above an invite in a short window it
+ * keeps only the title and the action that explains it.
+ */
 @Composable
 internal fun PeerKeyCard(
     notice: PeerKeyNotice,
@@ -275,77 +274,74 @@ internal fun PeerKeyCard(
     busy: Boolean,
     failed: Boolean,
     contactName: String? = null,
-    blocksJoin: Boolean = false,
     decide: (PeerKeyDecision) -> Unit,
 ) {
-    var choice by remember(notice) { mutableStateOf<PeerKeyDecision?>(null) }
+    var open by remember(notice) { mutableStateOf(false) }
     val missing = notice.alert.observedPqKeyHashHex == null
-    val title = peerKeyTitle(missing, contactName)
+    val enabled = !busy && npub.isNotEmpty()
+    val name = warningDisplayName(contactName)
     WhiteNoiseCallout(
         modifier = Modifier.padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin).testTag("peer.key.warning"),
-        title = title,
-        text = if (failed || npub.isEmpty()) stringResource(R.string.peer_key_failed) else null,
-        icon = R.drawable.ic_warning,
-        isError = true,
+        title = peerKeyTitle(missing, contactName),
+        text =
+            if (failed || npub.isEmpty()) {
+                stringResource(R.string.peer_key_failed)
+            } else {
+                peerKeyNoticeDetail(notice, name)
+            },
+        icon = if (missing) R.drawable.ic_info else R.drawable.ic_warning,
+        isError = !missing,
     ) {
         FlowRow {
-            TextButton(enabled = !busy && npub.isNotEmpty(), onClick = { choice = PeerKeyDecision.CONFIRM }) {
-                Text(stringResource(R.string.peer_key_review))
+            TextButton(enabled = enabled, onClick = { open = true }) {
+                Text(stringResource(if (missing) R.string.peer_key_details else R.string.peer_key_compare))
             }
             if (!notice.held) {
-                TextButton(enabled = !busy && npub.isNotEmpty(), onClick = { choice = PeerKeyDecision.DISMISS }) {
-                    Text(stringResource(R.string.dismiss))
+                TextButton(enabled = enabled, onClick = { decide(PeerKeyDecision.DISMISS) }) {
+                    Text(stringResource(R.string.peer_key_hide_notice))
                 }
             }
         }
     }
-    choice?.let { selected ->
-        val onDismiss = { choice = null }
-        val onConfirm = {
-            choice = null
-            decide(selected)
+    if (open) {
+        val onDismiss = { open = false }
+        val answer = { decision: PeerKeyDecision ->
+            open = false
+            decide(decision)
         }
-        if (missing && selected == PeerKeyDecision.CONFIRM) {
+        if (missing) {
             PeerKeyMissingReview(
                 notice = notice,
                 npub = npub,
                 contactName = contactName,
                 onDismiss = onDismiss,
-                onConfirm = onConfirm,
-                confirmEnabled = !busy && npub.isNotEmpty(),
-                blocksJoin = blocksJoin,
+                onContinue = { answer(PeerKeyDecision.CONFIRM) },
+                onHide = { answer(PeerKeyDecision.DISMISS) },
+                confirmEnabled = enabled,
             )
         } else {
-            PeerKeyDialog(notice, npub, selected, onDismiss = onDismiss, onConfirm = onConfirm)
+            PeerKeyCompareDialog(notice, name ?: npub, onDismiss) { answer(PeerKeyDecision.CONFIRM) }
         }
     }
 }
 
-/** Keep the changed-fingerprint comparison and the inline hide confirmation unchanged. */
+/** Shows the new key to compare with the one the contact reads out. Only a match accepts it. */
 @Composable
-private fun PeerKeyDialog(
+private fun PeerKeyCompareDialog(
     notice: PeerKeyNotice,
-    npub: String,
-    selected: PeerKeyDecision,
+    contact: String,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    val hash = notice.alert.observedPqKeyHashHex
-    val dismiss = selected == PeerKeyDecision.DISMISS
-    val message =
-        if (dismiss) {
-            stringResource(R.string.peer_key_hide, npub)
-        } else {
-            stringResource(R.string.peer_key_verify, npub, requireNotNull(hash))
-        }
-    // The dialog title does not scroll. Keep the exact identity and fingerprint in the scrollable body.
+    // The dialog title does not scroll. Keep the exact fingerprint in the scrollable body.
     ConfirmDialog(
-        title = stringResource(if (hash == null) R.string.peer_key_missing else R.string.peer_key_changed),
-        message = message,
-        confirmLabel = stringResource(if (dismiss) R.string.dismiss else R.string.peer_key_confirm),
+        title = stringResource(R.string.peer_key_compare),
+        message = stringResource(R.string.peer_key_verify, contact, requireNotNull(notice.alert.observedPqKeyHashHex)),
+        confirmLabel = stringResource(R.string.peer_key_confirm),
+        dismissLabel = stringResource(R.string.link_request_not_now),
         onConfirm = onConfirm,
         onDismiss = onDismiss,
-        destructive = !dismiss,
+        destructive = false,
         protectInput = true,
         emojiLabels = false,
     )

@@ -144,16 +144,10 @@
     <string name="sign_in_signed_out">已不再登录</string>
     <string name="sign_in_question_new">这是你本人吗？</string>
     <string name="sign_in_question_before">你还持有这台设备吗？</string>
-    <string name="sign_in_detail_new">有人在另一台设备上登录了此账号。如果是你本人，请在新设备上打开“设置 → 个人资料 → 设备 → 关联此设备”。如果是你不想关联的自己的应用，请点按“是我的，不关联”。如果不是你，请点按“不是我本人”。</string>
-    <string name="sign_in_detail_before">这台设备在当前设备之前就已登录此账户。如果你还持有它，请在此设备上打开“设置 → 个人资料 → 设备 → 关联此设备”，或者重新开始。如果你不认识它，请点按“我不认识这台设备”。</string>
-    <string name="sign_in_detail_before_unlinked">这台设备在当前设备之前就已登录此账户。如果你还持有它，请在尚未关联的设备上打开“设置 → 个人资料 → 设备 → 关联此设备”。如果你不认识它，请点按“我不认识这台设备”。</string>
     <string name="sign_in_previously_linked">之前在此关联的一台设备不在此设备当前的列表中。请打开两台设备以检查关联。</string>
     <string name="sign_in_reject">不是我本人</string>
-    <string name="sign_in_reject_confirm">你的所有设备都会标记此次登录并非你本人操作，并显示安全警告。那台设备仍会保持登录，你的密钥也不会改变。</string>
     <string name="sign_in_linked_elsewhere">你的另一台设备已关联此登录。</string>
     <string name="sign_in_rejected_elsewhere">你的另一台设备已表示此登录不是你本人。</string>
-    <string name="sign_in_not_now_state">已暂时搁置</string>
-    <string name="sign_in_dismiss">忽略</string>
     <string name="sign_in_answer_failed">无法记录你的回答</string>
     <string name="start_fresh_title">没有，重新开始</string>
     <string name="start_fresh_detail">暂时单独使用这台设备。以后仍可从之前登录过的设备上关联它。</string>
@@ -197,10 +191,7 @@
     <string name="invite_decline_wait_for_sync">等待此聊天同步后，再次点按“拒绝”。</string>
     <string name="invite_decline_check_delivery">你的上一次群组更改尚未送达所有中继。请先查看聊天中是否有投递警告，再重试。</string>
     <string name="sign_in_claim">自称：%1$s</string>
-    <string name="sign_in_mine">是我的，不关联</string>
     <string name="sign_in_mine_state">你的，未关联</string>
-    <string name="sign_in_dont_recognize">我不认识这台设备</string>
-    <string name="compromise_warning_explainer">你的密钥可以在任何地方登录，且无法更改或撤销。White Noise 会把未知设备挡在你的已关联设备之外，但无法将它们拒之门外。</string>
     <string name="compromise_warning_steps_title">该怎么做</string>
     <string name="compromise_warning_step_remove">1. 移除任何你不认识的设备。</string>
     <string name="compromise_warning_step_signer">2. 如果你使用签名应用，请打开该应用中的“已连接应用”，移除你不认识的应用。</string>

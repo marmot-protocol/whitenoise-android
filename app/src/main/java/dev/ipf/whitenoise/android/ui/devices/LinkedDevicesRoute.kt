@@ -14,6 +14,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.DeviceLinkPromptStateFfi
+import dev.ipf.marmotkit.SignInResponseFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.DeviceLinkActivityController
@@ -41,7 +42,7 @@ private const val FIRST_READ_GRACE_MS = 600L
 internal data class LinkedDevicesPage(
     val linking: Boolean = false,
     val deviceSlot: String? = null,
-    val reviewingSlot: String? = null,
+    val rejectingSlot: String? = null,
     val repairing: Boolean = false,
 )
 
@@ -83,7 +84,7 @@ private fun LinkedDevicesPages(
     val activity = rememberDeviceLinkActivity(appState, controller.accountRef)
     var linking by rememberSaveable(key) { mutableStateOf(false) }
     var deviceSlot by rememberSaveable(key) { mutableStateOf<String?>(null) }
-    var reviewingSlot by rememberSaveable(key) { mutableStateOf<String?>(null) }
+    var rejectingSlot by rememberSaveable(key) { mutableStateOf<String?>(null) }
     var repairing by rememberSaveable(key) { mutableStateOf(false) }
     var showClosed by rememberSaveable(key) { mutableStateOf(false) }
     // Read before the notice below clears the failure, so the step itself also says a link action failed.
@@ -95,7 +96,6 @@ private fun LinkedDevicesPages(
     val progress = controller.link?.chatProgress.orEmpty()
     val visibleRoster = remember(roster, progress) { roster.copy(roster = roster.roster?.withChatProgress(progress)) }
     val openDevice = deviceSlot?.let { visibleRoster.roster?.device(it) }
-    val mine = appState.signInsMarkedMine(controller.accountRef)
     when {
         linking ->
             LinkThisDeviceRoute(
@@ -117,7 +117,7 @@ private fun LinkedDevicesPages(
                     linkedDevicesActions(scope, controller, management, auth) { page ->
                         linking = page.linking
                         deviceSlot = page.deviceSlot
-                        reviewingSlot = page.reviewingSlot
+                        rejectingSlot = page.rejectingSlot
                         repairing = page.repairing
                     },
                 onShowChatSyncInfo = chatSyncInfoEntry(management.devices.closedChats?.size) { showClosed = true },
@@ -129,9 +129,8 @@ private fun LinkedDevicesPages(
         scope.launch { controller.refreshLink() }
         scope.launch { controller.refreshRoster() }
     }
-    val linkHere = visibleRoster.showsLinkThisDevice(controller.link?.newDevice)
-    LinkedDevicesDialogs(management, auth, mine, linkHere, reviewingSlot, repairing, onRepaired) {
-        reviewingSlot = null
+    LinkedDevicesDialogs(management, auth, rejectingSlot, repairing, onRepaired) {
+        rejectingSlot = null
         repairing = false
     }
 }
@@ -147,7 +146,9 @@ private fun linkedDevicesHealthWithMissed(
         appState.deviceLinkRequests.attempts
             ?.missed(controller.accountRef)
             .orEmpty()
-    return linkedDevicesHealth(controller, management, appState.signInsMarkedMine(controller.accountRef))
+    val mine = appState.signInsMarkedMine(controller.accountRef)
+    val linkHere = controller.roster.showsLinkThisDevice(controller.link?.newDevice)
+    return linkedDevicesHealth(controller, management, mine, linkHere)
         .copy(missedLinks = missed, linkActivity = deviceLinkActivityView(activity.attempts, missed))
 }
 
@@ -174,39 +175,26 @@ private fun linkedDevicesFirstRead(
 }
 
 /**
- * [linkHere] mirrors the local linking row in Devices. Close each dialog before sending its answer to
- * prevent double submissions. Repair confirmation requires fresh local auth.
+ * Confirms saying a sign-in was not the user, and the repair. Each dialog closes before sending its answer to prevent
+ * double submissions, and the first withdraws if the sign-in is settled meanwhile. Repair requires fresh local auth.
  */
-@Suppress("LongParameterList") // The two dialogs' state, auth gate and their three outcomes.
 @Composable
 internal fun LinkedDevicesDialogs(
     management: DeviceManagement,
     auth: DeviceLinkActionAuth,
-    mine: Set<String>,
-    linkHere: Boolean,
-    reviewingSlot: String?,
+    rejectingSlot: String?,
     repairing: Boolean,
     onRepaired: () -> Unit,
     onClose: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val reviewing =
-        management.signIns.list.signIns
-            .firstOrNull { it.slotIdHex == reviewingSlot }
-    if (reviewing != null) {
-        SignInReviewDialog(
-            signIn = reviewing,
-            linkHere = linkHere,
-            onAnswer = { response ->
+    if (rejectingSlot != null && management.awaitsAnswer(rejectingSlot)) {
+        RejectSignInDialog(
+            onReject = {
                 onClose()
-                scope.launch { management.signIns.answer(reviewing.slotIdHex, response) }
+                scope.launch { management.signIns.answer(rejectingSlot, SignInResponseFfi.REJECT) }
             },
-            onClose = onClose,
-            mine = reviewing.slotIdHex in mine,
-            onMine = {
-                onClose()
-                scope.launch { management.signIns.markMine(reviewing) }
-            },
+            onDismiss = onClose,
         )
     }
     if (repairing) {
@@ -243,6 +231,7 @@ private fun linkedDevicesHealth(
     controller: DeviceLinkController,
     management: DeviceManagement,
     mine: Set<String>,
+    linkHere: Boolean,
 ): LinkedDevicesHealth {
     val busy = controller.running != null || management.devices.running != null || management.signIns.running != null
     return LinkedDevicesHealth(
@@ -258,6 +247,7 @@ private fun linkedDevicesHealth(
                 startedFresh = management.signIns.startedFresh,
                 busy = busy,
                 mine = mine,
+                linkHere = linkHere,
             ),
     )
 }
@@ -281,13 +271,23 @@ internal fun linkedDevicesActions(
     onDismissMoveSibling = { moveId, slot -> scope.launch { controller.dismissMoveSibling(moveId, slot) } },
     onOpenDevice = { slot -> open(LinkedDevicesPage(deviceSlot = slot)) },
     onRepair = { open(LinkedDevicesPage(repairing = true)) },
-    review =
-        SignInReviewActions(
-            onCheck = { scope.launch { management.signIns.check() } },
-            onOpen = { signIn -> open(LinkedDevicesPage(reviewingSlot = signIn.slotIdHex)) },
-            onStartFresh = { scope.launch { management.signIns.startFresh() } },
-            onDismissWarning = { scope.launch { management.signIns.dismissWarning() } },
-        ),
+    review = signInReviewActions(management, scope, open),
+)
+
+/** What the sign-in rows ask for. Only a No opens anything, since it needs confirming. */
+internal fun signInReviewActions(
+    management: DeviceManagement,
+    scope: CoroutineScope,
+    open: (LinkedDevicesPage) -> Unit,
+) = SignInReviewActions(
+    onCheck = { scope.launch { management.signIns.check() } },
+    onMine = { signIn -> scope.launch { management.signIns.markMine(signIn) } },
+    onReject = { signIn -> open(LinkedDevicesPage(rejectingSlot = signIn.slotIdHex)) },
+    onDismiss = { signIn ->
+        scope.launch { management.signIns.answer(signIn.slotIdHex, SignInResponseFfi.DISMISS) }
+    },
+    onStartFresh = { scope.launch { management.signIns.startFresh() } },
+    onDismissWarning = { scope.launch { management.signIns.dismissWarning() } },
 )
 
 /** One device's page, sending each edit to MDK. The page closes by itself once the roster stops listing the device. */

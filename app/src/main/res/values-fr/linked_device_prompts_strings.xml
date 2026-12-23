@@ -14,10 +14,6 @@
     <string name="linked_chats_missing_title">Il manque d’anciennes discussions ?</string>
     <string name="linked_chats_missing_detail">Certaines anciennes discussions peuvent rester sur votre autre appareil. Lorsqu’une discussion est prête, les appareils associés sont autorisés automatiquement. Un administrateur peut aussi les autoriser.</string>
     <string name="linked_chats_why">Pourquoi ?</string>
-    <string name="account_devices_ready_title">Prêt pour les appareils associés</string>
-    <string name="account_devices_ready_direct">Vous avez tous les deux mis à jour. Autorisez les appareils associés pour synchroniser cette discussion sur vos appareils.</string>
-    <string name="account_devices_ready_group">Tout le monde a mis à jour. Autorisez les appareils associés pour que les membres puissent ajouter leurs autres appareils.</string>
-    <string name="account_devices_ready_turn_on">Autoriser</string>
     <plurals name="linked_chat_sync_closed_count">
         <item quantity="one">%1$d discussion sur cet appareil ne peut pas encore ajouter d’appareils associés.</item>
         <item quantity="other">%1$d discussions sur cet appareil ne peuvent pas encore ajouter d’appareils associés.</item>

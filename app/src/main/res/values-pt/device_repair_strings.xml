@@ -6,6 +6,5 @@
     <string name="device_repair_done">Vínculo redefinido. Agora você pode vincular este dispositivo novamente.</string>
     <string name="device_repair_not_needed">Este dispositivo não tem um vínculo para redefinir.</string>
     <string name="sign_in_other_key">Este acesso usa outra chave de segurança ou não tem uma. Seus contatos podem ver um alerta de segurança.</string>
-    <string name="sign_in_link_instructions">No outro dispositivo, abra Dispositivos nas configurações e inicie a vinculação. Só aprove aqui se os emojis forem iguais nas duas telas.</string>
     <string name="sign_in_reject_warning">Seus dispositivos recusarão a vinculação deste acesso. É difícil desfazer essa ação e o dispositivo continuará conectado. Só continue se não foi você que acessou a conta.</string>
 </resources>

@@ -144,16 +144,10 @@
     <string name="sign_in_signed_out">Não está mais conectado</string>
     <string name="sign_in_question_new">Foi você?</string>
     <string name="sign_in_question_before">Você ainda tem este dispositivo?</string>
-    <string name="sign_in_detail_new">Alguém entrou em outro dispositivo. Se foi você, abra no novo dispositivo Configurações → Perfil → Dispositivos → Vincular este dispositivo agora. Se for um app seu que você não quer vincular, toque em “É meu, não vincular”. Se não foi você, toque em “Não fui eu”.</string>
-    <string name="sign_in_detail_before">Este dispositivo já estava conectado à conta antes deste. Se você ainda o tem, abra neste dispositivo Configurações → Perfil → Dispositivos → Vincular este dispositivo agora ou comece do zero. Se não o reconhece, toque em “Não reconheço”.</string>
-    <string name="sign_in_detail_before_unlinked">Este dispositivo já estava conectado à conta antes deste. Se você ainda o tem, abra no dispositivo não vinculado Configurações → Perfil → Dispositivos → Vincular este dispositivo agora. Se não o reconhece, toque em “Não reconheço”.</string>
     <string name="sign_in_previously_linked">Um dispositivo vinculado aqui anteriormente não está na lista atual deste dispositivo. Abra os dois dispositivos para verificar o vínculo.</string>
     <string name="sign_in_reject">Não fui eu</string>
-    <string name="sign_in_reject_confirm">Todos os seus dispositivos vão registrar que esse acesso não foi seu e exibir um alerta de segurança. O dispositivo continuará conectado à conta e sua chave continuará a mesma.</string>
     <string name="sign_in_linked_elsewhere">Outro dos seus dispositivos vinculou este login.</string>
     <string name="sign_in_rejected_elsewhere">Outro dos seus dispositivos informou que este login não foi você.</string>
-    <string name="sign_in_not_now_state">Deixado para depois</string>
-    <string name="sign_in_dismiss">Dispensar</string>
     <string name="sign_in_answer_failed">Não foi possível registrar sua resposta</string>
     <string name="start_fresh_title">Não, começar do zero</string>
     <string name="start_fresh_detail">Use este dispositivo sozinho por enquanto. Você ainda pode vinculá-lo a partir de um dispositivo em que já tenha entrado.</string>
@@ -197,10 +191,7 @@
     <string name="invite_decline_wait_for_sync">Aguarde a sincronização da conversa e toque em “Recusar” novamente.</string>
     <string name="invite_decline_check_delivery">A última alteração no grupo não chegou a todos os relays. Antes de tentar de novo, verifique se há um aviso de entrega nesta conversa.</string>
     <string name="sign_in_claim">Diz ser: %1$s</string>
-    <string name="sign_in_mine">É meu, não vincular</string>
     <string name="sign_in_mine_state">Seu, não vinculado</string>
-    <string name="sign_in_dont_recognize">Não reconheço</string>
-    <string name="compromise_warning_explainer">Sua chave pode entrar em qualquer lugar e não pode ser alterada nem cancelada. O White Noise mantém dispositivos desconhecidos fora dos seus dispositivos vinculados, mas não consegue bloquear o acesso deles.</string>
     <string name="compromise_warning_steps_title">O que fazer</string>
     <string name="compromise_warning_step_remove">1. Remova qualquer dispositivo que você não reconheça.</string>
     <string name="compromise_warning_step_signer">2. Se você usa um app de assinatura, abra os apps conectados e remova os que não reconhece.</string>

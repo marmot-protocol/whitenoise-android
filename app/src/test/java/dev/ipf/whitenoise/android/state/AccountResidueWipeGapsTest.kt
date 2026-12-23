@@ -339,7 +339,6 @@ class AccountResidueWipeGapsTest {
         state.defaultDisappearingMessagesPreferences.setDuration(account, 3_600L)
         state.chatMutePreferences.setNotifyForMode(account, GROUP, ChatNotifyMode.MENTIONS_ONLY)
         LinkedDeviceNotices.shared(context).dismissPostLinkNotice(account, "slot1")
-        LinkedDeviceNotices.shared(context).dismissReadyBanner(account, GROUP)
         val seenAtMs = System.currentTimeMillis()
         missedLinksPrefs().edit().putStringSet(account, setOf("$seenAtMs:false:prompt-$account")).commit()
         requestHistoryPrefs().edit().putStringSet(account, setOf("$seenAtMs:prompt-$account")).commit()

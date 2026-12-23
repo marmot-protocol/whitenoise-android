@@ -6,6 +6,5 @@
     <string name="device_repair_done">Vínculo restablecido. Ya puedes volver a vincular este dispositivo.</string>
     <string name="device_repair_not_needed">Este dispositivo no tiene ningún vínculo que restablecer.</string>
     <string name="sign_in_other_key">Este inicio de sesión usa otra clave de seguridad o ninguna. Tus contactos podrían ver una alerta de seguridad.</string>
-    <string name="sign_in_link_instructions">En el otro dispositivo, abre Dispositivos en Ajustes e inicia la vinculación. Aprueba aquí solo si los emojis coinciden en ambas pantallas.</string>
     <string name="sign_in_reject_warning">Tus dispositivos rechazarán vincular este inicio de sesión. Es difícil de deshacer y no cierra la sesión del dispositivo. Continúa solo si no iniciaste sesión allí.</string>
 </resources>

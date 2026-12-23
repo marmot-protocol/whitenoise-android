@@ -144,16 +144,10 @@
     <string name="sign_in_signed_out">Artık oturum açık değil</string>
     <string name="sign_in_question_new">Bu siz miydiniz?</string>
     <string name="sign_in_question_before">Bu cihaz hâlâ sizde mi?</string>
-    <string name="sign_in_detail_new">Birisi başka bir cihazda oturum açtı. Sizseniz yeni cihazda Ayarlar → Profil → Cihazlar → Bu cihazı bağla yolunu izleyin. Bağlamak istemediğiniz kendi uygulamanızsa “Benim, bağlama” seçeneğine dokunun. Siz değilseniz “Bu ben değildim” seçeneğine dokunun.</string>
-    <string name="sign_in_detail_before">Bu cihaz, hesapta bundan önce oturum açmıştı. Hâlâ sizdeyse burada Ayarlar → Profil → Cihazlar → Bu cihazı bağla yolunu izleyin ya da sıfırdan başlayın. Tanımıyorsanız “Bunu tanımıyorum” seçeneğine dokunun.</string>
-    <string name="sign_in_detail_before_unlinked">Bu cihaz, hesapta bundan önce oturum açmıştı. Hâlâ sizdeyse bağlantısı olmayan cihazda Ayarlar → Profil → Cihazlar → Bu cihazı bağla yolunu izleyin. Tanımıyorsanız “Bunu tanımıyorum” seçeneğine dokunun.</string>
     <string name="sign_in_previously_linked">Daha önce burada bağlanan bir cihaz, bu cihazın geçerli listesinde yok. Bağlantıyı denetlemek için iki cihazı da açın.</string>
     <string name="sign_in_reject">Bu ben değildim</string>
-    <string name="sign_in_reject_confirm">Bu oturum açma işlemi tüm cihazlarınızda size ait değil olarak işaretlenir ve bir güvenlik uyarısı gösterilir. Cihazın oturumu açık kalır ve anahtarınız değişmez.</string>
     <string name="sign_in_linked_elsewhere">Bu oturum açmayı başka bir cihazınız bağladı.</string>
     <string name="sign_in_rejected_elsewhere">Başka bir cihazınız bu oturum açmanın size ait olmadığını bildirdi.</string>
-    <string name="sign_in_not_now_state">Sonraya bırakıldı</string>
-    <string name="sign_in_dismiss">Kapat</string>
     <string name="sign_in_answer_failed">Yanıtınız kaydedilemedi</string>
     <string name="start_fresh_title">Hayır, sıfırdan başla</string>
     <string name="start_fresh_detail">Şimdilik bu cihazı tek başına kullanın. Daha önce oturum açtığınız cihazlardan biriyle bu cihazı daha sonra bağlayabilirsiniz.</string>
@@ -197,10 +191,7 @@
     <string name="invite_decline_wait_for_sync">Sohbet eşitlendikten sonra Reddet seçeneğine yeniden dokunun.</string>
     <string name="invite_decline_check_delivery">Son grup değişikliği tüm aktarıcılara ulaşmadı. Yeniden denemeden önce bu sohbette teslimat uyarısı olup olmadığını kontrol edin.</string>
     <string name="sign_in_claim">Kendini şöyle tanıtıyor: %1$s</string>
-    <string name="sign_in_mine">Benim, bağlama</string>
     <string name="sign_in_mine_state">Sizin, bağlı değil</string>
-    <string name="sign_in_dont_recognize">Bunu tanımıyorum</string>
-    <string name="compromise_warning_explainer">Anahtarınız her yerde oturum açabilir ve değiştirilemez ya da iptal edilemez. White Noise bilinmeyen cihazları bağlı cihazlarınızın dışında tutar ama onları dışarıda bırakamaz.</string>
     <string name="compromise_warning_steps_title">Ne yapmalı</string>
     <string name="compromise_warning_step_remove">1. Tanımadığınız tüm cihazları kaldırın.</string>
     <string name="compromise_warning_step_signer">2. İmzalama uygulaması kullanıyorsanız bağlı uygulamaları açın ve tanımadığınız uygulamaları kaldırın.</string>

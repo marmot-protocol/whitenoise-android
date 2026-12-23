@@ -6,6 +6,5 @@
     <string name="device_repair_done">Collegamento reimpostato. Ora puoi collegare di nuovo questo dispositivo.</string>
     <string name="device_repair_not_needed">Questo dispositivo non ha collegamenti da reimpostare.</string>
     <string name="sign_in_other_key">Questo accesso usa una chiave di sicurezza diversa o non ne ha una. I tuoi contatti potrebbero vedere un avviso di sicurezza.</string>
-    <string name="sign_in_link_instructions">Sull’altro dispositivo apri Dispositivi nelle impostazioni e avvia il collegamento. Conferma qui solo se le emoji coincidono su entrambi gli schermi.</string>
     <string name="sign_in_reject_warning">I tuoi dispositivi rifiuteranno di collegare questo accesso. È difficile annullare questa azione e il dispositivo resterà connesso. Continua solo se non hai effettuato tu l’accesso.</string>
 </resources>

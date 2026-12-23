@@ -14,10 +14,6 @@
     <string name="linked_chats_missing_title">Не хватает старых чатов?</string>
     <string name="linked_chats_missing_detail">Некоторые старые чаты могут остаться на другом вашем устройстве. Когда чат будет готов, связанные устройства включатся автоматически. Администратор также может их включить.</string>
     <string name="linked_chats_why">Почему?</string>
-    <string name="account_devices_ready_title">Готов к связанным устройствам</string>
-    <string name="account_devices_ready_direct">Вы оба обновились. Разрешите связанные устройства, чтобы синхронизировать этот чат на ваших устройствах.</string>
-    <string name="account_devices_ready_group">Все обновились. Разрешите связанные устройства, чтобы участники могли добавить свои другие устройства.</string>
-    <string name="account_devices_ready_turn_on">Разрешить</string>
     <plurals name="linked_chat_sync_closed_count">
         <item quantity="one">%1$d чат на этом устройстве пока не может добавить связанные устройства.</item>
         <item quantity="few">%1$d чата на этом устройстве пока не могут добавить связанные устройства.</item>

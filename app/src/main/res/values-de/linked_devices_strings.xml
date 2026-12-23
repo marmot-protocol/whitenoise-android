@@ -144,16 +144,10 @@
     <string name="sign_in_signed_out">Nicht mehr angemeldet</string>
     <string name="sign_in_question_new">Warst du das?</string>
     <string name="sign_in_question_before">Hast du dieses Gerät noch?</string>
-    <string name="sign_in_detail_new">Jemand hat sich auf einem anderen Gerät angemeldet. Wenn du das warst, öffne auf dem neuen Gerät Einstellungen → Profil → Geräte → Dieses Gerät verknüpfen. Wenn es eine deiner Apps ist, die du nicht verknüpfen willst, tippe auf „Meins, nicht verknüpfen“. Wenn du es nicht warst, tippe auf „Das war ich nicht“.</string>
-    <string name="sign_in_detail_before">Dieses Gerät war vor diesem hier beim Konto angemeldet. Wenn du es noch hast, öffne hier Einstellungen → Profil → Geräte → Dieses Gerät verknüpfen oder beginne neu. Wenn du es nicht erkennst, tippe auf „Erkenne ich nicht“.</string>
-    <string name="sign_in_detail_before_unlinked">Dieses Gerät war vor diesem hier beim Konto angemeldet. Wenn du es noch hast, öffne auf dem nicht verknüpften Gerät Einstellungen → Profil → Geräte → Dieses Gerät verknüpfen. Wenn du es nicht erkennst, tippe auf „Erkenne ich nicht“.</string>
     <string name="sign_in_previously_linked">Ein zuvor hier verknüpftes Gerät fehlt in der aktuellen Liste dieses Geräts. Öffne beide Geräte, um die Verknüpfung zu prüfen.</string>
     <string name="sign_in_reject">Das war ich nicht</string>
-    <string name="sign_in_reject_confirm">Auf allen deinen Geräten wird vermerkt, dass diese Anmeldung nicht von dir stammt, und eine Sicherheitswarnung wird angezeigt. Das Gerät bleibt angemeldet und dein Schlüssel bleibt gleich.</string>
     <string name="sign_in_linked_elsewhere">Ein anderes deiner Geräte hat diese Anmeldung verknüpft.</string>
     <string name="sign_in_rejected_elsewhere">Ein anderes deiner Geräte hat angegeben, dass diese Anmeldung nicht von dir stammt.</string>
-    <string name="sign_in_not_now_state">Für später zurückgestellt</string>
-    <string name="sign_in_dismiss">Ausblenden</string>
     <string name="sign_in_answer_failed">Deine Antwort konnte nicht gespeichert werden</string>
     <string name="start_fresh_title">Nein, neu beginnen</string>
     <string name="start_fresh_detail">Nutze dieses Gerät vorerst allein. Du kannst es später von einem Gerät aus verknüpfen, auf dem du dich zuvor angemeldet hast.</string>
@@ -197,10 +191,7 @@
     <string name="invite_decline_wait_for_sync">Warte, bis dieser Chat synchronisiert ist, und tippe erneut auf „Ablehnen“.</string>
     <string name="invite_decline_check_delivery">Deine letzte Gruppenänderung hat noch nicht alle Relays erreicht. Prüfe vor dem nächsten Versuch, ob dieser Chat eine Zustellwarnung anzeigt.</string>
     <string name="sign_in_claim">Gibt an: %1$s</string>
-    <string name="sign_in_mine">Meins, nicht verknüpfen</string>
     <string name="sign_in_mine_state">Deins, nicht verknüpft</string>
-    <string name="sign_in_dont_recognize">Erkenne ich nicht</string>
-    <string name="compromise_warning_explainer">Mit deinem Schlüssel kann man sich überall anmelden, und er lässt sich weder ändern noch widerrufen. White Noise hält unbekannte Geräte aus deinen verknüpften Geräten heraus, kann sie aber nicht aussperren.</string>
     <string name="compromise_warning_steps_title">Was du tun kannst</string>
     <string name="compromise_warning_step_remove">1. Entferne jedes Gerät, das du nicht erkennst.</string>
     <string name="compromise_warning_step_signer">2. Wenn du eine Signer-App nutzt, öffne dort die verbundenen Apps und entferne unbekannte Apps.</string>

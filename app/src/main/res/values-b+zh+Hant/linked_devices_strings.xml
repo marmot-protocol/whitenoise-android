@@ -144,16 +144,10 @@
     <string name="sign_in_signed_out">已不再登入</string>
     <string name="sign_in_question_new">這是你本人嗎？</string>
     <string name="sign_in_question_before">你還持有這部裝置嗎？</string>
-    <string name="sign_in_detail_new">有人在另一部裝置登入了這個帳號。如果是你本人，請在新裝置上開啟「設定 → 個人檔案 → 裝置 → 連結此裝置」。如果是你不想連結的自己的應用程式，請點選「是我的，不連結」。如果不是你，請點選「不是我本人」。</string>
-    <string name="sign_in_detail_before">這部裝置在目前裝置之前就已登入此帳號。如果你還持有它，請在此裝置上開啟「設定 → 個人檔案 → 裝置 → 連結此裝置」，或者重新開始。如果你不認得它，請點選「我不認得這部裝置」。</string>
-    <string name="sign_in_detail_before_unlinked">這部裝置在目前裝置之前就已登入此帳號。如果你還持有它，請在尚未連結的裝置上開啟「設定 → 個人檔案 → 裝置 → 連結此裝置」。如果你不認得它，請點選「我不認得這部裝置」。</string>
     <string name="sign_in_previously_linked">先前在此連結的一部裝置不在此裝置目前的清單中。請開啟兩部裝置以檢查連結。</string>
     <string name="sign_in_reject">不是我本人</string>
-    <string name="sign_in_reject_confirm">你的所有裝置都會將這次登入標示為不是你本人所為，並顯示安全警告。那部裝置仍會保持登入，你的金鑰也不會改變。</string>
     <string name="sign_in_linked_elsewhere">你的另一部裝置已連結此登入。</string>
     <string name="sign_in_rejected_elsewhere">你的另一部裝置已表示此登入不是你本人。</string>
-    <string name="sign_in_not_now_state">已暫時擱置</string>
-    <string name="sign_in_dismiss">忽略</string>
     <string name="sign_in_answer_failed">無法記錄你的回答</string>
     <string name="start_fresh_title">沒有，重新開始</string>
     <string name="start_fresh_detail">暫時單獨使用這部裝置。稍後仍可從先前登入過的裝置連結它。</string>
@@ -197,10 +191,7 @@
     <string name="invite_decline_wait_for_sync">等候此聊天同步後，再次點選「拒絕」。</string>
     <string name="invite_decline_check_delivery">你上次對群組的變更尚未送達所有中繼站。請先查看聊天中是否有傳送警告，再重試。</string>
     <string name="sign_in_claim">自稱：%1$s</string>
-    <string name="sign_in_mine">是我的，不連結</string>
     <string name="sign_in_mine_state">你的，未連結</string>
-    <string name="sign_in_dont_recognize">我不認得這部裝置</string>
-    <string name="compromise_warning_explainer">你的金鑰可以在任何地方登入，且無法變更或撤銷。White Noise 會把未知裝置擋在你的已連結裝置之外，但無法將它們拒於門外。</string>
     <string name="compromise_warning_steps_title">該怎麼做</string>
     <string name="compromise_warning_step_remove">1. 移除任何你不認得的裝置。</string>
     <string name="compromise_warning_step_signer">2. 如果你使用簽署應用程式，請開啟其中的「已連線應用程式」，移除不認得的應用程式。</string>

@@ -449,7 +449,7 @@ internal fun ConversationTopBar(
                 }
             }
             ConversationHeaderImpersonationBanner(appState, controller, presentedAvatarAccount)
-            PeerKeyWarningCard(inlineWarning, controller.group.groupIdHex.takeIf { controller.inviteBlocksHistory })
+            PeerKeyWarningCard(inlineWarning)
         }
     }
 }

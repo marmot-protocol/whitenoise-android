@@ -144,16 +144,10 @@
     <string name="sign_in_signed_out">Больше не выполнен вход</string>
     <string name="sign_in_question_new">Это были вы?</string>
     <string name="sign_in_question_before">Это устройство ещё у вас?</string>
-    <string name="sign_in_detail_new">Кто-то вошёл на другом устройстве. Если это были вы, откройте Настройки → Профиль → Устройства → Связать это устройство на новом устройстве. Если это ваше приложение, которое вы не хотите привязывать, нажмите «Моё, не привязывать». Если это были не вы, нажмите «Это был не я».</string>
-    <string name="sign_in_detail_before">Это устройство вошло в учётную запись раньше текущего. Если оно ещё у вас, откройте здесь Настройки → Профиль → Устройства → Связать это устройство или начните заново. Если вы его не узнаёте, нажмите «Не узнаю это устройство».</string>
-    <string name="sign_in_detail_before_unlinked">Это устройство вошло в учётную запись раньше текущего. Если оно ещё у вас, откройте на непривязанном устройстве Настройки → Профиль → Устройства → Связать это устройство. Если вы его не узнаёте, нажмите «Не узнаю это устройство».</string>
     <string name="sign_in_previously_linked">Устройство, ранее связанное здесь, отсутствует в текущем списке этого устройства. Откройте оба устройства, чтобы проверить связь.</string>
     <string name="sign_in_reject">Это был не я</string>
-    <string name="sign_in_reject_confirm">На всех ваших устройствах будет отмечено, что вход выполнили не вы, и появится предупреждение безопасности. Устройство останется в аккаунте, а ваш ключ не изменится.</string>
     <string name="sign_in_linked_elsewhere">Этот вход связало другое ваше устройство.</string>
     <string name="sign_in_rejected_elsewhere">Другое ваше устройство сообщило, что этот вход выполнили не вы.</string>
-    <string name="sign_in_not_now_state">Отложено на потом</string>
-    <string name="sign_in_dismiss">Скрыть</string>
     <string name="sign_in_answer_failed">Не удалось сохранить ваш ответ</string>
     <string name="start_fresh_title">Нет, начать заново</string>
     <string name="start_fresh_detail">Пока пользуйтесь этим устройством отдельно. Позже вы сможете привязать его с устройства, на котором уже входили в аккаунт.</string>
@@ -197,10 +191,7 @@
     <string name="invite_decline_wait_for_sync">Дождитесь синхронизации чата и снова нажмите «Отклонить».</string>
     <string name="invite_decline_check_delivery">Последнее изменение группы поступило не на все ретрансляторы. Перед новой попыткой проверьте, есть ли в чате предупреждение о доставке.</string>
     <string name="sign_in_claim">Называет себя: %1$s</string>
-    <string name="sign_in_mine">Моё, не привязывать</string>
     <string name="sign_in_mine_state">Ваше, не привязано</string>
-    <string name="sign_in_dont_recognize">Не узнаю это устройство</string>
-    <string name="compromise_warning_explainer">С вашим ключом можно войти где угодно, и его нельзя изменить или отозвать. White Noise не пускает неизвестные устройства в список привязанных, но не может закрыть им доступ.</string>
     <string name="compromise_warning_steps_title">Что делать</string>
     <string name="compromise_warning_step_remove">1. Удалите все устройства, которые вы не узнаёте.</string>
     <string name="compromise_warning_step_signer">2. Если вы пользуетесь приложением для подписи, откройте в нём список подключённых приложений и удалите незнакомые.</string>

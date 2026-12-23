@@ -706,7 +706,7 @@
     <string name="settings">Settings</string>
     <string name="account">Account</string>
     <string name="key_packages">Key packages</string>
-    <string name="key_packages_settings_subtitle">Check if this device is ready for quantum-safe chats</string>
+    <string name="key_packages_settings_subtitle">Check this device’s quantum-safe upgrade</string>
     <string name="notifications">Notifications</string>
     <string name="require_app_unlock">App lock</string>
     <string name="app_lock_delay_immediately">Immediately</string>

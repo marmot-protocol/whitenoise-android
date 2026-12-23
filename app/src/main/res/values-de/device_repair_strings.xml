@@ -6,6 +6,5 @@
     <string name="device_repair_done">Verknüpfung zurückgesetzt. Du kannst dieses Gerät jetzt wieder verknüpfen.</string>
     <string name="device_repair_not_needed">Dieses Gerät hat keine Verknüpfung zum Zurücksetzen.</string>
     <string name="sign_in_other_key">Diese Anmeldung verwendet einen anderen oder keinen Sicherheitsschlüssel. Deine Kontakte sehen möglicherweise eine Sicherheitswarnung.</string>
-    <string name="sign_in_link_instructions">Öffne auf dem anderen Gerät in den Einstellungen die Geräte und starte die Verknüpfung. Bestätige hier nur, wenn die Emojis auf beiden Bildschirmen übereinstimmen.</string>
     <string name="sign_in_reject_warning">Deine Geräte werden diese Anmeldung nicht verknüpfen. Das ist schwer rückgängig zu machen und meldet das Gerät nicht ab. Fahre nur fort, wenn du dich dort nicht angemeldet hast.</string>
 </resources>

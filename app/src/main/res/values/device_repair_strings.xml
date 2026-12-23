@@ -5,7 +5,6 @@
     <string name="link_request_missing_capability">These devices don’t support the same linking method.</string>
     <string name="device_repair_done">Link reset. You can now link this device again.</string>
     <string name="device_repair_not_needed">This device has no link to reset.</string>
-    <string name="sign_in_other_key">This sign-in uses a different security key or has none. Your contacts may see a security warning.</string>
-    <string name="sign_in_link_instructions">On the other device, open Devices in Settings and start linking. Only approve here if the emoji match on both screens.</string>
-    <string name="sign_in_reject_warning">Your devices will refuse to link this sign-in. This is hard to undo and won’t sign the device out. Only continue if you didn’t sign in there.</string>
+    <string name="sign_in_other_key">It isn’t quantum-safe yet. Linking it fixes that.</string>
+    <string name="sign_in_reject_warning">Someone may have your secret key. Your devices will refuse to link this sign-in, and that’s hard to undo.</string>
 </resources>

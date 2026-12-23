@@ -2526,7 +2526,6 @@ dev/ipf/whitenoise/android/ui/devices/KeyRefreshBannerTest	0.1
 dev/ipf/whitenoise/android/ui/devices/LinkedDevicesContentTest	0.7
 dev/ipf/whitenoise/android/ui/devices/SignInClaimTest	0.1
 dev/ipf/whitenoise/android/ui/devices/SignInReviewExternalSignerCoverageTest	0.3
-dev/ipf/whitenoise/android/ui/devices/SignInReviewMotionTest	0.3
 dev/ipf/whitenoise/android/ui/devices/UnlinkedAccountTest	0.7
 dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatusTest	0.1
 dev/ipf/whitenoise/android/ui/group/ChatInfoOverviewTest	0.1

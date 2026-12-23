@@ -14,10 +14,6 @@
     <string name="linked_chats_missing_title">Mancano chat meno recenti?</string>
     <string name="linked_chats_missing_detail">Alcune chat meno recenti potrebbero restare sull’altro dispositivo. Quando una chat è pronta, i dispositivi collegati si attivano automaticamente. Anche un amministratore può attivarli.</string>
     <string name="linked_chats_why">Perché?</string>
-    <string name="account_devices_ready_title">Pronta per i dispositivi collegati</string>
-    <string name="account_devices_ready_direct">Avete aggiornato entrambi. Consenti i dispositivi collegati per sincronizzare questa chat sui tuoi dispositivi.</string>
-    <string name="account_devices_ready_group">Tutti hanno aggiornato. Consenti i dispositivi collegati così i membri possono aggiungere gli altri loro dispositivi.</string>
-    <string name="account_devices_ready_turn_on">Consenti</string>
     <plurals name="linked_chat_sync_closed_count">
         <item quantity="one">%1$d chat su questo dispositivo non può ancora aggiungere dispositivi collegati.</item>
         <item quantity="other">%1$d chat su questo dispositivo non possono ancora aggiungere dispositivi collegati.</item>
