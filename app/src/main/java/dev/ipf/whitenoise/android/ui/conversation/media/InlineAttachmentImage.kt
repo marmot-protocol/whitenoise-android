@@ -26,6 +26,7 @@ import dev.ipf.whitenoise.android.media.sandbox.InlineAnimationAdmission
 import dev.ipf.whitenoise.android.media.sandbox.processAnimationAdmission
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isConversationReadVisible
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.awaitCancellation
@@ -57,8 +58,20 @@ private const val INLINE_ANIMATION_VISIBLE_FRACTION = 0.01f
 internal class InlineAnimationSource(
     val identity: Any,
     val enabled: Boolean,
+    private val missing: MutableState<Boolean> = mutableStateOf(false),
     val readLocalBytes: suspend () -> ByteArray?,
-)
+) {
+    /**
+     * Whether playback found no local bytes. The row then loads its file once more, under its own consent rules. It
+     * stays set for the life of the row, so a file that keeps disappearing is not fetched in a loop.
+     */
+    val fileMissing: Boolean get() = missing.value
+
+    /** Tells the row that the file it believed to be on this device could not be read. */
+    fun reportMissingFile() {
+        missing.value = true
+    }
+}
 
 /** Captures the row's original account/runtime, so a retained row cannot restart in a replacement session. */
 @Composable
@@ -71,6 +84,7 @@ internal fun rememberInlineAnimationSource(
 ): InlineAnimationSource {
     val account = remember(identity) { accountRef }
     val runtime = remember(identity) { appState.runtimeGeneration }
+    val missing = remember(identity) { mutableStateOf(false) }
     val sameOwner = account != null && account == appState.activeAccountRef && runtime == appState.runtimeGeneration
     val visibleOwner =
         account?.let { appState.isConversationReadVisible(it, groupIdHex) } == true &&
@@ -78,6 +92,7 @@ internal fun rememberInlineAnimationSource(
     return InlineAnimationSource(
         identity = identity,
         enabled = sameOwner && visibleOwner && !appState.automaticAttachmentDownloadsPaused(),
+        missing = missing,
         readLocalBytes = readLocalBytes,
     )
 }
@@ -139,7 +154,7 @@ internal fun InlineAttachmentImage(
             motionEnabled = rememberSystemAnimationsEnabled(),
         )
     val drawableState = remember(source.identity, still, eligible) { mutableStateOf<Drawable?>(null) }
-    val latestRead by rememberUpdatedState(source.readLocalBytes)
+    val latestSource by rememberUpdatedState(source)
     LaunchedEffect(drawableState) {
         if (!eligible) return@LaunchedEffect
         var failures = 0
@@ -149,7 +164,7 @@ internal fun InlineAttachmentImage(
             val generation = admission.availabilityGeneration.value
             val outcome =
                 inlineAnimationSlot.withPermit {
-                    attemptInlineAnimation(admission, { latestRead() }, decode, drawableState)
+                    attemptInlineAnimation(admission, { latestSource.readOrReport() }, decode, drawableState)
                 }
             when (outcome) {
                 InlineAttempt.Stopped -> return@LaunchedEffect
@@ -172,6 +187,13 @@ internal fun InlineAttachmentImage(
             AnimatedDrawableAttachmentImage(drawable, contentDescription, contentScale, Modifier.fillMaxSize())
         }
     }
+}
+
+/** Reads the local bytes and reports a file that is gone or unreadable, so that the row can load it again. */
+private suspend fun InlineAnimationSource.readOrReport(): ByteArray? {
+    val bytes = runCatchingCancellable { readLocalBytes() }.getOrNull()
+    if (bytes == null) reportMissingFile()
+    return bytes
 }
 
 /** Renders a decoded still or animated attachment presentation with a shared crop and modifier chain. */
@@ -218,7 +240,7 @@ internal fun ThumbhashBackdrop(thumbhash: String?) {
 
 /**
  * One slot-held start. A played drawable stays published until cancellation; a null start is deferred when busier
- * admission refused or displaced it, and failed otherwise. Optional local-read failures stop and keep the still.
+ * admission refused or displaced it, and failed otherwise. Missing local bytes stop it and keep the still.
  */
 @Suppress("TooGenericExceptionCaught")
 private suspend fun attemptInlineAnimation(
@@ -241,7 +263,7 @@ private suspend fun attemptInlineAnimation(
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {
-        // Local bytes may have been evicted or the worker may fail; the admitted still remains usable.
+        // The worker may fail, and the admitted still remains usable.
         InlineAttempt.Stopped
     } finally {
         drawableState.value = null
