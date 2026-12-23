@@ -38,7 +38,12 @@ test('parses gate names and repository-relative paths from the registry table', 
 test('reads the checked-in gate records the JVM consistency test validates', () => {
   const root = path.join(__dirname, '..', '..')
   const directory = path.join(root, 'docs', 'invariant-gates')
-  const documents = fs.readdirSync(directory).map(name => [name, fs.readFileSync(path.join(directory, name), 'utf8')])
+  const documents = fs.readdirSync(directory).map(name => {
+    const record = path.join(directory, name)
+    const info = fs.lstatSync(record)
+    assert.ok(info.isFile() && (info.mode & 0o111) === 0, `${name}: gate record must be a non-executable regular file`)
+    return [name, fs.readFileSync(record, 'utf8')]
+  })
   const gates = parseRegistrations(fs.readFileSync(path.join(root, REGISTRY_PATH), 'utf8'), documents)
   assert.equal(gates.size, documents.length)
   assert.ok(gates.size > 0)
