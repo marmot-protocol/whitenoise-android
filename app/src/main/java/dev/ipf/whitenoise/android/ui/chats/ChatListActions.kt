@@ -19,6 +19,7 @@ import dev.ipf.whitenoise.android.state.ChatListPinMoveResult
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.refreshChatListActionProjection
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.setConversationMuted
 import java.util.Locale
@@ -144,7 +145,7 @@ internal class ChatListActions(
                     appState.setConversationMuted(
                         current.group.groupIdHex,
                         !muted,
-                        onCommitted = { controller.refreshChatListActionProjection(owner) },
+                        onCommitted = { controller.refreshChatListActionProjection(owner, current.group.groupIdHex) },
                         isCurrent = { controller.chatListActionIsCurrent(owner) },
                         completionIsCurrent = { controller.chatListActionSessionIsCurrent(owner) },
                     )

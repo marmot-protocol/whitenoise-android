@@ -8,6 +8,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -26,10 +27,13 @@ import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.FolderField
 import dev.ipf.whitenoise.android.state.SmartFolderCodec
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.offWindowChanges
 import dev.ipf.whitenoise.android.state.readAccountWideForwardTargets
 import dev.ipf.whitenoise.android.state.references
 import dev.ipf.whitenoise.android.state.smartFolderAccountFacts
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.launch
 
 /**
  * The unread-only filter as the chat list renders it: whether it is on, the complete snapshot that lets it show
@@ -69,6 +73,7 @@ internal class ChatListUnreadSnapshot(
     var loadedAccountFacts by mutableStateOf(SmartFolderAccountFacts.UNKNOWN)
         private set
     var unavailableWhileOpen by mutableStateOf(false)
+    private var offWindowRevision by mutableLongStateOf(0L)
 
     /** Forgets the prepared result once no account can own it. */
     fun clear() {
@@ -81,8 +86,9 @@ internal class ChatListUnreadSnapshot(
     }
 
     /**
-     * Reads a fresh snapshot whenever the list's membership, the folder store or, while [filterOpen], a row
-     * revision says the prepared one may be stale. Reuses a current snapshot across folder switches and search close.
+     * Reads a fresh snapshot whenever the list's membership, the folder store or, while [filterOpen], a chat outside
+     * the loaded rows says the prepared one may be stale. Reuses a current snapshot across folder switches and search
+     * close.
      */
     @Suppress("LongParameterList")
     suspend fun prepare(
@@ -91,7 +97,8 @@ internal class ChatListUnreadSnapshot(
         folderStore: State<Map<String, ChatFolderAccountState>>,
         filterOpen: State<Boolean>,
         selectedFolderId: State<String?>,
-    ) {
+    ) = coroutineScope {
+        launch { controller.offWindowChanges().collect { offWindowRevision += 1L } }
         var previousTrigger: UnreadSnapshotTrigger? = null
         snapshotFlow {
             val folderId = selectedFolderId.value
@@ -104,7 +111,7 @@ internal class ChatListUnreadSnapshot(
             UnreadSnapshotTrigger(
                 controller.materializedGroupsRevision,
                 folderStore.value,
-                controller.forwardTargetsRevision.takeIf { filterOpen.value },
+                offWindowRevision.takeIf { filterOpen.value },
                 folderId,
                 facts,
             )
@@ -136,7 +143,7 @@ internal class ChatListUnreadSnapshot(
         val existing = snapshot
         val closedReusable =
             existing != null &&
-                trigger.openRowRevision == null &&
+                trigger.openOffWindowRevision == null &&
                 loadedFolderState == trigger.folders &&
                 existing.preparesCurrentWindow
         return when {

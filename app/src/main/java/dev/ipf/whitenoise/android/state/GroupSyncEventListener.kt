@@ -91,6 +91,7 @@ internal suspend fun WhiteNoiseAppState.startGroupSyncEvents(runtime: MarmotInte
         onEventObserver = { event ->
             invalidateShortcutWarmCacheForEvent(event)
             refreshSmartFolderSummaryForEvent(event)
+            noteOffWindowChatEvent(event)
         },
     ) {
         runtime.subscribeEvents().asRuntimeEventStream()

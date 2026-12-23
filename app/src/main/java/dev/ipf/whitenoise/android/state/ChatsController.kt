@@ -485,6 +485,7 @@ class ChatsController private constructor(
             rowForGroup = { chatRowsByGroup[chatRowKey(it)] },
             isCurrent = ::isActiveBindEpoch,
             onChanged = { recompute() },
+            onFinished = ::noteOffWindowAction,
             updateGroup = ::applyArchiveMutation,
             onFailure = { error ->
                 appState.presentFailure(R.string.toast_couldnt_update_chat, "CHAT_ARCHIVE_UPDATE", error)
@@ -1354,11 +1355,6 @@ class ChatsController private constructor(
         }
     }
 
-    /** Reprojects a committed command for the same session even if its original view has retired. */
-    internal fun refreshChatListActionProjection(owner: ChatListActionOwner) {
-        if (chatListActionSessionIsCurrent(owner)) scheduleRecompute()
-    }
-
     /**
      * Mark the chat's unread count to zero by advancing the read pointer to
      * its latest projected message. Without a known message id, the explicit
@@ -1414,10 +1410,7 @@ class ChatsController private constructor(
             owner,
             "setPinned",
             command = { setChatPinned(owner.accountRef, item.group.groupIdHex, pinned) },
-        ) { state ->
-            applyPinState(state)
-            scheduleRecompute()
-        }
+        ) { applyPinAction(it, item.group.groupIdHex) }
     }
 
     /** Requests the row's last-message sender and pending-invite profiles while the host is started. */
