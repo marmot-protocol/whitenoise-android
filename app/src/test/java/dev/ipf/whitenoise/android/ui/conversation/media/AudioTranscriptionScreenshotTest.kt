@@ -317,7 +317,9 @@ class AudioTranscriptionScreenshotTest : ShotsRobolectricTest() {
         val toggle = AudioTranscriptionToggleState()
         composeRule.setContent { WhiteNoiseTheme { AudioTranscriptionToggle(toggle) } }
         composeRule.onNodeWithTag(AUDIO_TRANSCRIBE_TEST_TAG).assertDoesNotExist()
-        composeRule.runOnIdle { toggle.register(Any(), ready = true, working = false, failedAutomatically = false) }
+        composeRule.runOnIdle {
+            toggle.register(Any(), ATTACHMENT, ready = true, working = false, failedAutomatically = false)
+        }
         composeRule.onNodeWithTag(AUDIO_TRANSCRIBE_TEST_TAG).assertIsDisplayed().assertIsOff()
     }
 
