@@ -31,6 +31,7 @@ import dev.ipf.whitenoise.android.media.IdentityImageCropShape
 import dev.ipf.whitenoise.android.media.ImageUploadDraft
 import dev.ipf.whitenoise.android.media.ProfilePictureDraftProcessor
 import dev.ipf.whitenoise.android.media.renderIdentityImageDraft
+import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ChatCreateOpenTiming
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.MediaQuality
@@ -233,7 +234,7 @@ private fun NewGroupSetupAccountScreen(
         val baseSubmission = captureNewGroupSubmission(draft, submittedMembers, imageDraft, submittedRetention)
         val creation = RunningGroupCreations.begin(appState, account, baseSubmission, isRetryLoad)
         if (creation == null) {
-            error = context.getString(R.string.group_create_still_running)
+            error = AppText.Resource(R.string.group_create_still_running).resolve(context)
             return
         }
         val submittedAttempt = ++attempt
