@@ -55,7 +55,7 @@ private suspend fun stageInlineAttachment(
             is MessageDraftMutationResult.Success -> attachment
             MessageDraftMutationResult.DuplicateAttachment ->
                 drafts
-                    .draft(accountRef, groupIdHex)
+                    .draftWithBodiesOf(accountRef, groupIdHex, setOf(attachmentId))
                     .getOrNull()
                     ?.mediaAttachments
                     ?.firstOrNull { it.id == attachmentId }
@@ -127,7 +127,7 @@ internal suspend fun stageVisualDraft(
         if (!canStage()) return null
         val existing =
             drafts
-                .draft(accountRef, groupIdHex)
+                .draftWithBodiesOf(accountRef, groupIdHex, candidateIds)
                 .getOrNull()
                 ?.mediaAttachments
                 ?.firstOrNull { it.id in candidateIds }
