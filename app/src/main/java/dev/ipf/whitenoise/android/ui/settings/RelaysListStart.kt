@@ -14,13 +14,20 @@ import androidx.compose.runtime.remember
  * so the new items show. A list the reader has scrolled, or is scrolling, stays where it is.
  *
  * Whether the screen opened at its start is decided once, on first composition: a restored scroll position or a
- * pending settings search reveal means it did not. Lists and health load again on return, and that short first frame
- * clamps a restored position to the start, so checking the position alone would send that reader back to the top.
+ * pending settings search reveal of an item or row means it did not. Lists and health load again on return, and
+ * that short first frame clamps a restored position to the start, so checking the position alone would send that
+ * reader back to the top.
  */
 @Composable
 internal fun rememberRelaysListState(vararg leading: Any?): LazyListState {
     val state = rememberLazyListState()
-    val revealPending = LocalSettingsSearchTarget.current != null && !LocalSettingsSearchRevealConsumed.current
+    // Only a target naming an item or a row is revealed, and only such a reveal moves the list; one naming just the
+    // page, as the search result for Relays itself does, opens it at its start.
+    val target = LocalSettingsSearchTarget.current
+    val revealPending =
+        target != null &&
+            (target.itemKey != null || target.rowKey != null) &&
+            !LocalSettingsSearchRevealConsumed.current
     val openedAtStart =
         remember { !revealPending && state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0 }
     DisposableEffect(*leading) {

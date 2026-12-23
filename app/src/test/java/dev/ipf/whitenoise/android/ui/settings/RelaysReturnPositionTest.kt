@@ -79,6 +79,23 @@ class RelaysReturnPositionTest {
     }
 
     /**
+     * The search result for Relays itself names no item or row, so nothing is revealed and the screen opens at its
+     * start: the warning that loads late shows at the top, as on a plain open.
+     */
+    @Test fun searchForRelaysOpensAtItsWarning() {
+        val target = settingsSearchCatalog().single { it.id == "home.Relays" }
+        composeRule.setContent {
+            CompositionLocalProvider(LocalSettingsSearchTarget provides target) {
+                RelaysUnderTest(relayCount = 5)
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { loaded.value = true }
+
+        composeRule.onNodeWithTag(RELAY_WARNING_TAG).assertIsDisplayed()
+    }
+
+    /**
      * Relays with [relayCount] relays, whose lists and health appear once [loaded] is set. The flag starts as
      * [startLoaded] and is remembered, not saved, so a restored screen starts afresh with its scroll position.
      */
