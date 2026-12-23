@@ -11,6 +11,9 @@ import dev.ipf.whitenoise.android.media.sharedPlaintextSuffix
 import dev.ipf.whitenoise.android.media.withSharedPlaintextWrite
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
 import dev.ipf.whitenoise.android.state.CollectionDraftSourceFiles
+import dev.ipf.whitenoise.android.state.CollectionItem
+import dev.ipf.whitenoise.android.state.CollectionItemKind
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -19,6 +22,8 @@ import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.skipItems
 import dev.ipf.whitenoise.android.state.withFailedItems
 import dev.ipf.whitenoise.android.ui.conversation.media.FILE_BACKED_DISK_RESERVE_BYTES
+import dev.ipf.whitenoise.android.ui.conversation.media.FileBackedSendStaging
+import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.StagedUploadSource
 import dev.ipf.whitenoise.android.ui.conversation.media.prepareStagingDirectory
 import dev.ipf.whitenoise.android.ui.conversation.media.queryContentSize
@@ -85,6 +90,36 @@ internal suspend fun holdEarlyPhotos(
             }
         }
     return operation.copy(items = items, sentEarly = true)
+}
+
+/**
+ * Whether a photo of [bytes] waits for the next message, because the [heldBytes] prepared before it leave no room. A
+ * photo too large for any message gains nothing by waiting.
+ */
+internal fun AttachmentCollectionOperation.movesToNextMessage(
+    heldBytes: Long,
+    bytes: Long,
+): Boolean = sentEarly && heldBytes > 0L && heldBytes + bytes > ConversationController.MEDIA_RETAINED_MAX_BYTES
+
+/** Reads one item as an attachment of its own; every file it stages is added to [staged]. */
+internal suspend fun ConversationMediaSender.prepareItem(
+    run: CollectionRun,
+    item: CollectionItem,
+    staged: MutableCollection<StagedUploadSource>,
+): ConversationMediaSender.PreparedStagedAttachments {
+    val uri = Uri.parse(item.uri)
+    val media = item.kind == CollectionItemKind.MEDIA
+    return prepareStagedAttachments(
+        imageSlots = if (media) listOf(PendingMediaSlot(item.id, uri)) else emptyList(),
+        documentUris = if (media) emptyList() else listOf(uri),
+        preparedImageAttachments = listOfNotNull(run.preparedImage(item.id)?.let { item.id to it }).toMap(),
+        preparedDocumentAttachments = listOfNotNull(run.preparedDocument(uri)?.let { uri to it }).toMap(),
+        allowFileBacked = true,
+        staging = FileBackedSendStaging { staged += it },
+        keepPdfMetadata = run.keepPdfMetadata,
+        pickKey = run::pickKey,
+        ownedMime = item.ownedMediaType?.let { mapOf(uri to it) }.orEmpty(),
+    )
 }
 
 /**

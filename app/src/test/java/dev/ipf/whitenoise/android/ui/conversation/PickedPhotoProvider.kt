@@ -8,10 +8,12 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
+import androidx.exifinterface.media.ExifInterface
 import java.io.File
 import java.io.FileNotFoundException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Semaphore
+import kotlin.random.Random
 
 /** A photo picker's provider whose picks can stall while they are read, or refuse to be read at all. */
 internal class PickedPhotoProvider : ContentProvider() {
@@ -27,6 +29,25 @@ internal class PickedPhotoProvider : ContentProvider() {
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         bitmap.recycle()
         types[name] = mediaType
+        return Uri.parse("content://$AUTHORITY/$name")
+    }
+
+    /** Adds a detailed camera JPEG named [name], [width] pixels wide and taken upright, so its tag turns it. */
+    fun addRotated(
+        name: String,
+        width: Int,
+    ): Uri {
+        val file = File(requireNotNull(context).cacheDir, "picked-$name")
+        val random = Random(width)
+        val pixels = IntArray(width * ROTATED_HEIGHT) { random.nextInt() or OPAQUE }
+        val bitmap = Bitmap.createBitmap(pixels, width, ROTATED_HEIGHT, Bitmap.Config.ARGB_8888)
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, ROTATED_QUALITY, it) }
+        bitmap.recycle()
+        ExifInterface(file).apply {
+            setAttribute(ExifInterface.TAG_ORIENTATION, "${ExifInterface.ORIENTATION_ROTATE_90}")
+            saveAttributes()
+        }
+        types[name] = "image/jpeg"
         return Uri.parse("content://$AUTHORITY/$name")
     }
 
@@ -98,6 +119,11 @@ internal class PickedPhotoProvider : ContentProvider() {
         }
 
         private const val MANY_READS = 10_000
+
+        /** How high an [addRotated] photo is stored; turned upright, this is its width. */
+        const val ROTATED_HEIGHT = 2_400
+        private const val ROTATED_QUALITY = 60
+        private const val OPAQUE = 0xFF shl 24
 
         /** Returns the provider to a working one with no picks. */
         fun reset() {

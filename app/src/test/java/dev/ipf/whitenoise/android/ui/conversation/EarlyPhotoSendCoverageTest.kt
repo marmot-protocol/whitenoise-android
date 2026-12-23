@@ -7,9 +7,11 @@ import dev.ipf.whitenoise.android.state.CollectionItemState
 import dev.ipf.whitenoise.android.state.CollectionOperationPhase
 import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.state.PendingAttachment
+import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,6 +25,11 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [36], qualifiers = "en")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class EarlyPhotoSendCoverageTest {
+    private companion object {
+        /** Four such photos fit one message as they were taken, about 17 MB, but not once turned, about 44 MB. */
+        const val ROTATED_WIDTH = 4_000
+    }
+
     /** The dimensions one message uploads for the photos at [indices]. */
     private fun upload(vararg indices: Int) = "upload " + indices.joinToString { "${PICKED_WIDTH + it}x30" }
 
@@ -121,6 +128,39 @@ class EarlyPhotoSendCoverageTest {
             assertEquals(listOf(upload(0, 1), "publish null"), fixture.events)
             assertTrue(fixture.copies.isEmpty())
             assertNull(fixture.state.toast)
+        }
+
+    /** A photo its camera stored sideways is sent upright at Original quality, not refused. */
+    @Test
+    fun aTurnedPhotoIsSentUprightAtOriginalQuality() =
+        earlyPhotoConversation { fixture ->
+            fixture.state.updateMediaQuality(MediaQuality.Original)
+            fixture.send(listOf(PendingMediaSlot("slot-0", fixture.picker.addRotated("0", 40))))
+            awaitUntil("operation finished") { fixture.events.size == 3 && fixture.operation == null }
+            assertEquals("upload ${PickedPhotoProvider.ROTATED_HEIGHT}x40", fixture.events[1])
+        }
+
+    /** Photos that grow past one message while they are prepared move on to the next, and none is called failed. */
+    @Test
+    fun photosThatOutgrowTheirMessageAreSentInTheNextOne() =
+        earlyPhotoConversation { fixture ->
+            fixture.state.updateMediaQuality(MediaQuality.Original)
+            val widths = List(4) { ROTATED_WIDTH + it }
+            val slots = widths.map { PendingMediaSlot("slot-$it", fixture.picker.addRotated("$it", it)) }
+            fixture.send(slots, "holiday")
+            var failed = false
+            awaitUntil("operation finished") {
+                val now = fixture.operation
+                failed = failed || now?.phase == CollectionOperationPhase.BLOCKED
+                failed || (now == null && fixture.events.size > 1)
+            }
+            assertFalse("no photo is called failed", failed)
+            val uploads = fixture.events.filter { it.startsWith("upload ") }.map { it.removePrefix("upload ") }
+            assertTrue("one message could not hold them: $uploads", uploads.size > 1)
+            assertEquals(widths.map { "${PickedPhotoProvider.ROTATED_HEIGHT}x$it" }, uploads.flatMap { it.split(", ") })
+            val captions = fixture.events.filter { it.startsWith("publish ") }
+            assertEquals(listOf("publish holiday") + List(uploads.size - 1) { "publish null" }, captions)
+            assertTrue("the private copies are deleted", fixture.copies.isEmpty())
         }
 
     /** Large camera photos share an album at the size they will be sent in; other types count in full. */

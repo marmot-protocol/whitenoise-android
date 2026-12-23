@@ -304,6 +304,10 @@ internal data class AttachmentCollectionOperation(
     val canDiscard: Boolean
         get() = !paused || !hasUnresolvedDraftToken
 
+    /** Nothing else holds the photos Send took early, so they wait until the person resumes or discards them. */
+    val outlivesExpiry: Boolean
+        get() = sentEarly && phase != CollectionOperationPhase.FINISHED
+
     /** The operation's coarse state for presentation and the runner. */
     val phase: CollectionOperationPhase
         get() =

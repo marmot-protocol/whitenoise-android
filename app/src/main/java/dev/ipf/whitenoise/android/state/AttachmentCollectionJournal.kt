@@ -24,7 +24,8 @@ private const val JOURNAL_NAME_HEX_CHARS = 32
  * of the draft a sent caption was read from — never attachment bytes, captions or file names — and lives under
  * no-backup storage, one file per operation,
  * grouped by hashed account and conversation. Once no live operation holds them, sources expire after [ttlMs].
- * IDs needed to consume a native draft survive expiry until their acceptance can be reconciled.
+ * IDs needed to consume a native draft survive expiry until their acceptance can be reconciled. An unfinished send
+ * that took photos before they were prepared never expires, because only its own copies still hold them.
  */
 @Suppress("TooManyFunctions") // The synchronized metadata store owns lifetimes, expiry and record verification.
 internal class AttachmentCollectionJournal(
@@ -157,7 +158,7 @@ internal class AttachmentCollectionJournal(
                 -> return read
             }
         return when {
-            now - operation.updatedAtMs <= ttlMs -> RecordReadOutcome.Valid(operation)
+            operation.outlivesExpiry || now - operation.updatedAtMs <= ttlMs -> RecordReadOutcome.Valid(operation)
             !operation.mayNeedStoredDraftCleanup -> RecordReadOutcome.Removable
             else -> {
                 val metadata = operation.copy(items = operation.items.map { it.copy(uri = "") })

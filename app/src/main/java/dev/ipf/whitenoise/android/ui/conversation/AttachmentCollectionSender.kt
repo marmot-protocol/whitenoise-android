@@ -25,8 +25,7 @@ import dev.ipf.whitenoise.android.state.shouldAcceptMediaUploadForAccount
 import dev.ipf.whitenoise.android.state.skipItems
 import dev.ipf.whitenoise.android.state.withChunkState
 import dev.ipf.whitenoise.android.state.withChunkToken
-import dev.ipf.whitenoise.android.ui.conversation.media.FileBackedSendStaging
-import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
+import dev.ipf.whitenoise.android.state.withOverflowMoved
 import dev.ipf.whitenoise.android.ui.conversation.media.StagedUploadSource
 import dev.ipf.whitenoise.android.ui.conversation.media.releaseUnadoptedStagedSources
 import kotlinx.coroutines.Dispatchers
@@ -98,13 +97,15 @@ private fun markCollectionChunk(
     if (captionOwner != null) retained.draftSendClearToken = captionOwner
 }
 
-/** One chunk's attachments in send order, and the items that could not be prepared. */
+/** One chunk's attachments in send order, and the items that could not be prepared or did not fit. */
 private class PreparedChunk(
     val images: List<PendingAttachment>,
     val documents: List<PendingAttachment>,
     val skipped: Set<String>,
     val reason: Int?,
     val staged: Collection<StagedUploadSource>,
+    /** The first photo that was read but no longer fits, so it starts the next message; null when all fit. */
+    val overflow: String?,
 ) {
     val isEmpty: Boolean
         get() = images.isEmpty() && documents.isEmpty()
@@ -193,8 +194,8 @@ internal class AttachmentCollectionSender(
             releaseUnadoptedStagedSources(prepared.staged, emptySet())
             return
         }
-        val unread = prepared.skipped
-        if (!appState.settleUnreadPicks(operation, chunk.id, unread, prepared.reason, prepared.staged)) return
+        prepared.overflow?.let { first -> persist(run) { op, now -> op.withOverflowMoved(chunk.id, first, now) } }
+        if (!appState.settleUnreadPicks(operation, chunk.id, prepared.skipped, prepared.reason, prepared.staged)) return
         val current = sender
         var seeded: ConversationController.QueuedAttachmentSend? = null
         try {
@@ -239,7 +240,7 @@ internal class AttachmentCollectionSender(
             val storageFailed = recorded == null && registry.operations.value[run.operationId] != null
             return appState.withdrawUnrecorded(current.controller, queued, run.operationId, chunk.id, storageFailed)
         }
-        run.release(chunk.itemIds, operation.items.filter { it.id in chunk.itemIds }.map { Uri.parse(it.uri) })
+        run.release(owned.itemIds, operation.items.filter { it.id in owned.itemIds }.map { Uri.parse(it.uri) })
         current.controller.uploadQueued(queued) { onChunkAccepted(run, chunk) }
     }
 
@@ -267,7 +268,8 @@ internal class AttachmentCollectionSender(
 
     /**
      * Reads each item of [chunk] on its own, so an unreadable or oversized pick is named and skipped instead
-     * of failing the album, and keeps the chunk's in-memory bytes under the retained-upload ceiling.
+     * of failing the album, and keeps the chunk's in-memory bytes under the retained-upload ceiling. A send that took
+     * photos early stops at the first one that no longer fits, because its size was only an estimate until now.
      */
     private suspend fun prepareChunk(
         run: CollectionRun,
@@ -278,6 +280,7 @@ internal class AttachmentCollectionSender(
         val documents = mutableListOf<PendingAttachment>()
         val skipped = linkedSetOf<String>()
         var reason: Int? = null
+        var overflow: String? = null
         var inMemoryBytes = 0L
         val staged = ConcurrentLinkedQueue<StagedUploadSource>()
         // An item already skipped stays in its chunk's membership but is never read or sent again.
@@ -287,36 +290,25 @@ internal class AttachmentCollectionSender(
             }
         var completed = false
         try {
-            pending.forEach { item ->
-                val uri = Uri.parse(item.uri)
-                val media = item.kind == CollectionItemKind.MEDIA
-                val prepared =
-                    sender.prepareStagedAttachments(
-                        imageSlots = if (media) listOf(PendingMediaSlot(item.id, uri)) else emptyList(),
-                        documentUris = if (media) emptyList() else listOf(uri),
-                        preparedImageAttachments =
-                            listOfNotNull(run.preparedImage(item.id)?.let { item.id to it }).toMap(),
-                        preparedDocumentAttachments =
-                            listOfNotNull(run.preparedDocument(uri)?.let { uri to it }).toMap(),
-                        allowFileBacked = true,
-                        staging = FileBackedSendStaging { staged += it },
-                        keepPdfMetadata = run.keepPdfMetadata,
-                        pickKey = run::pickKey,
-                        ownedMime = item.ownedMediaType?.let { mapOf(uri to it) }.orEmpty(),
-                    )
+            for (item in pending) {
+                val prepared = sender.prepareItem(run, item, staged)
                 val attachment = (prepared.images + prepared.documents.attachments).singleOrNull()
                 val bytes = attachment?.inMemoryBytes?.size?.toLong() ?: 0L
+                if (attachment != null && operation.movesToNextMessage(inMemoryBytes, bytes)) {
+                    overflow = item.id
+                    break
+                }
                 if (attachment == null || inMemoryBytes + bytes > ConversationController.MEDIA_RETAINED_MAX_BYTES) {
                     skipped += item.id
                     reason = reason ?: prepared.refusalMessage(sender.context, item.uri, attachment != null)
                 } else {
                     inMemoryBytes += bytes
-                    if (media) images += attachment else documents += attachment
+                    if (item.kind == CollectionItemKind.MEDIA) images += attachment else documents += attachment
                 }
             }
             val withThumbhashes = addMissingThumbhashes(documents)
             completed = true
-            return PreparedChunk(images, withThumbhashes, skipped, reason, staged.toList())
+            return PreparedChunk(images, withThumbhashes, skipped, reason, staged.toList(), overflow)
         } finally {
             // Copies made before a failure or cancellation have no owner yet, so they are released here.
             if (!completed) withContext(NonCancellable) { releaseUnadoptedStagedSources(staged.toList(), emptySet()) }

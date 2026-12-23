@@ -163,6 +163,34 @@ internal fun AttachmentCollectionOperation.replanned(
         )
     }
 
+/**
+ * Gives [firstMovedId] and the items after it in [chunkId] a message of their own right behind it, for photos that
+ * outgrew one message while they were prepared. A chunk that was already queued, or would keep nothing, stays whole.
+ */
+internal fun AttachmentCollectionOperation.withOverflowMoved(
+    chunkId: String,
+    firstMovedId: String,
+    nowMs: Long,
+): AttachmentCollectionOperation {
+    val position = chunks.indexOfFirst { it.id == chunkId && it.clientToken == null && !it.state.isSettled }
+    val split = chunks.getOrNull(position)?.itemIds?.indexOf(firstMovedId) ?: -1
+    if (split <= 0) return this
+    val chunk = chunks[position]
+    val moved = chunk.itemIds.drop(split)
+    // The index only names the timeline row, so a new one leaves every other row where it is.
+    val next = CollectionChunk(collectionChunkId(id, 0, moved), chunks.maxOf { it.index } + 1, moved, false)
+    val kept = chunk.copy(itemIds = chunk.itemIds.take(split))
+    return copy(
+        chunks = chunks.take(position) + kept + next + chunks.drop(position + 1),
+        items =
+            items.map { item ->
+                val waits = item.id in moved && !item.state.isSettled
+                if (waits) item.copy(state = CollectionItemState.QUEUED) else item
+            },
+        updatedAtMs = nowMs,
+    )
+}
+
 /** Fails [chunkId] before anything of it was queued, naming only [failed]; its other items wait with it. */
 internal fun AttachmentCollectionOperation.withFailedItems(
     chunkId: String,
