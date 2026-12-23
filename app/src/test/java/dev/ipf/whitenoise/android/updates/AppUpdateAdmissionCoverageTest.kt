@@ -14,6 +14,8 @@ class AppUpdateAdmissionCoverageTest {
     @Test
     fun lifecycleAndStartupUseAutomaticAdmission() {
         val state = source("state/AppState.kt")
+        val visibility = state.functionBody("setAppInForeground")
+        val foreground = source("state/AppStateForegroundMaintenance.kt").functionBody("scheduleForegroundMaintenance")
         val updates = source("state/AppUpdates.kt")
         val refresh = updates.functionBody("refresh")
         assertTrue("if (force)" in refresh)
@@ -25,9 +27,14 @@ class AppUpdateAdmissionCoverageTest {
         )
         assertTrue("updates.refresh(force, notifyIfNewer)" in state)
         assertTrue("updates.refreshIfStale(notifyIfNewer)" in state)
+        assertTrue("scheduleForegroundMaintenance()" in visibility)
+        assertTrue(
+            "if (!foreground) notificationScope.launch { refreshAppUpdateIfStale(notifyIfNewer = true) }" in visibility,
+        )
+        assertTrue("notificationScope.launch { refreshAppUpdateIfStale(notifyIfNewer = false) }" in foreground)
         assertEquals(
             3,
-            Regex("notificationScope\\.launch \\{ refreshAppUpdateIfStale\\(").findAll(state).count(),
+            Regex("notificationScope\\.launch \\{ refreshAppUpdateIfStale\\(").findAll(state + foreground).count(),
         )
     }
 

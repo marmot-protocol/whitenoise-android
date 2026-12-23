@@ -615,7 +615,7 @@ class WhiteNoiseAppState private constructor(
         publicJpegPreviewLoader.trimMemory(trim)
         stickers.trimMemory(trim)
         emojiSetLibrary.clearCache()
-        shortcutSwitchWarmCache.clear()
+        shortcutSwitchWarmCache.trimMemory(trim)
     }
 
     /** Every account's sticker packs and images; the images share one budget. Main-confined. */
@@ -907,7 +907,7 @@ class WhiteNoiseAppState private constructor(
 
     internal val shortcutSwitchWarmCache = ShortcutAccountSwitchWarmCache()
     internal val wipeJournalIndex = AccountWipeJournalIndex()
-    internal val accountUnreadStore = AccountUnreadStore(shortcutSwitchWarmCache::invalidate)
+    internal val accountUnreadStore = AccountUnreadStore(::invalidateShortcutWarmCacheForAccountChange)
     internal val runtimeMirrors = RuntimeMirrors(currentRuntimeGeneration = { runtimeGeneration })
     internal val freshGroupCreations = FreshGroupCreationRegistry()
 

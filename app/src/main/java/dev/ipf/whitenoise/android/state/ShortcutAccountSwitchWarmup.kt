@@ -174,7 +174,14 @@ private suspend fun WhiteNoiseAppState.readAndStoreWarmShortcutSnapshot(
         } else {
             SwitchPreviewMentions.Empty
         }
-    val valid = presentedRows != null && profileSeeds != null && isWarmFenceStillCurrent(accountRef, fence)
+    val valid = presentedRows != null && profileSeeds != null && isWarmLifetimeStillCurrent(accountRef, fence)
+    if (valid && accountUnreadStore.revisionFor(accountRef) != fence.unreadRevision) {
+        // An identical unread publication advances the read fence without invoking invalidation.
+        if (shortcutSwitchWarmCache.invalidationVersion(accountRef) == fence.invalidationVersion) {
+            scheduleShortcutWarmupForChangedAccount(accountRef)
+        }
+        return false
+    }
     return if (valid) {
         val rows = checkNotNull(presentedRows)
         val snapshot =
@@ -207,8 +214,8 @@ private suspend fun WhiteNoiseAppState.readAndStoreWarmShortcutSnapshot(
     }
 }
 
-/** Verifies runtime, unread, lock, foreground, and account fences before admitting a warm snapshot. */
-private fun WhiteNoiseAppState.isWarmFenceStillCurrent(
+/** Verifies lifetime and account fences for both storing a warm snapshot and retrying an unread fence change. */
+private fun WhiteNoiseAppState.isWarmLifetimeStillCurrent(
     accountRef: String,
     fence: ShortcutWarmFence,
 ): Boolean {
@@ -223,7 +230,6 @@ private fun WhiteNoiseAppState.isWarmFenceStillCurrent(
             eligibleShortcutAccount(accountRef) != null
     return epochsCurrent &&
         accountCurrent &&
-        accountUnreadStore.revisionFor(accountRef) == fence.unreadRevision &&
         accountSwitchProfileSeedIds(emptyList(), accounts, accountRef, includeTargetSelf = true) == fence.topBarIds
 }
 

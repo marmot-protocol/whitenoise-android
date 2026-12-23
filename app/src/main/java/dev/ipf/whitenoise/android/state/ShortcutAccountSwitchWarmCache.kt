@@ -4,6 +4,7 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.media.PresentationMemoryTrim
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -206,6 +207,13 @@ internal class ShortcutAccountSwitchWarmCache(
     internal fun sizeForTest(): Int = synchronized(lock) { entries.size }
 }
 
+/** Releases transient warm snapshots under Android memory trim without touching durable ownership. */
+internal fun ShortcutAccountSwitchWarmCache.trimMemory(
+    @Suppress("UNUSED_PARAMETER") trim: PresentationMemoryTrim,
+) {
+    clear()
+}
+
 /**
  * Returns already-cached memory avatar hits immediately on interactive switches; cold disk/worker decodes
  * are deferred until [launchPostPublishSwitchAvatarPrewarm] runs after `clearPreviousAccountState()` so they
@@ -337,6 +345,15 @@ internal fun WhiteNoiseAppState.invalidateShortcutWarmCacheForEvent(event: Marmo
             is MarmotEventFfi.DeviceUnlinked -> event.accountLabel
             else -> return
         }
+    if (event is MarmotEventFfi.DeviceUnlinked) {
+        shortcutSwitchWarmCache.invalidate(accountRef)
+    } else {
+        invalidateShortcutWarmCacheForAccountChange(accountRef)
+    }
+}
+
+/** Refills a shortcut after a projection event or a changed unread total drops its snapshot. */
+internal fun WhiteNoiseAppState.invalidateShortcutWarmCacheForAccountChange(accountRef: String) {
     shortcutSwitchWarmCache.invalidate(accountRef)
-    if (event !is MarmotEventFfi.DeviceUnlinked) scheduleShortcutWarmupForChangedAccount(accountRef)
+    scheduleShortcutWarmupForChangedAccount(accountRef)
 }
