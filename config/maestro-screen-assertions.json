@@ -50,6 +50,23 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
+      "symbol": "AppSelfUpdateRunningDialog",
+      "bindings": [
+        {
+          "case": "presentation-update-download",
+          "selector": {
+            "text": "Downloading update"
+          },
+          "scope": "Download progress window rendered by the downloading phase, with Hide and Cancel download; no asset download or installation.",
+          "entry_assertion": {
+            "text": "Downloading update"
+          },
+          "visible_on_entry": true
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/account/AccountSelectorSheet.kt",
       "symbol": "AccountSelectorSheet",
       "bindings": [
@@ -2915,6 +2932,25 @@
             "id": "chat_info.members_screen"
           },
           "scope": "six-account native group opens expanded roster, sees sixth member and returns without membership mutation."
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
+      "symbol": "GroupPendingInviteRow",
+      "bindings": [
+        {
+          "case": "presentation-extra-native-pending-invite-menu",
+          "selector": {
+            "text": "Copy public key"
+          },
+          "scope": "Opening a locally pending invite over the fixture's verified roster shows the public key and removal actions before native handoff.",
+          "entry_assertion": {
+            "text": "Remove"
+          },
+          "opened_by": {
+            "text": "Maestro Carol"
+          }
         }
       ]
     },

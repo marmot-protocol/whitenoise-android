@@ -43,8 +43,8 @@ import java.util.Locale
 /** Lazy content type shared by every member card on the Members page. */
 internal const val GROUP_MEMBER_ROW_CONTENT_TYPE = "group-member"
 
-/** The Members page lists its roster header as lazy item 0, so the member cards start at item 1. */
-internal const val GROUP_MEMBER_FIRST_LAZY_INDEX = 1
+/** The roster header occupies one lazy item after local pending invitations and before the confirmed cards. */
+private const val GROUP_MEMBER_ROSTER_HEADER_ITEMS = 1
 
 /**
  * #612 order: you first, then other admins, then everyone else, each alphabetical by display name with the
@@ -150,11 +150,12 @@ internal fun rememberMembersPageRoster(
     membersExpanded: Boolean,
     listState: LazyListState,
     memberCount: Int,
+    localInviteCount: Int,
 ): GroupMemberRosterSurface {
     val (viewport, measureViewport) = rememberViewport()
     val roster =
         rememberGroupMemberRosterSurface(morphKey, membersExpanded, viewport) {
-            listState.placedMemberSpan(memberCount)
+            listState.placedMemberSpan(memberCount, GROUP_MEMBER_ROSTER_HEADER_ITEMS + localInviteCount)
         }
     val modifier = measureViewport.then(roster.modifier)
     return GroupMemberRosterSurface(roster.token, modifier, roster.suppressChrome, viewport)
@@ -166,8 +167,11 @@ internal fun rememberMembersPageRoster(
  * pitch. The outline keeps the full roster's geometry: its rounded ends sit at the real first and last card and
  * stay outside the viewport while the list is scrolled into the middle. Null when no member card is placed.
  */
-internal fun LazyListState.placedMemberSpan(memberCount: Int): Pair<Float, Float>? {
-    val members = GROUP_MEMBER_FIRST_LAZY_INDEX until GROUP_MEMBER_FIRST_LAZY_INDEX + memberCount
+private fun LazyListState.placedMemberSpan(
+    memberCount: Int,
+    firstMemberIndex: Int,
+): Pair<Float, Float>? {
+    val members = firstMemberIndex until firstMemberIndex + memberCount
     val info = layoutInfo
     val origin = info.viewportStartOffset
     // Only cards crossing the viewport: a pinned item can be laid out next to them away from its real position.

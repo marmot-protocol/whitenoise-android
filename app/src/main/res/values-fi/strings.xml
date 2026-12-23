@@ -455,11 +455,10 @@
     <string name="no_share_target_available">Jakokohdetta ei ole saatavilla</string>
     <string name="outbound_share_failed">Jakamista ei voitu avata</string>
     <string name="mls">MLS</string>
-    <string name="loading_mls_state">Ladataan MLS-tilaa...</string>
     <string name="mls_state_unavailable">MLS-tila ei ole saatavilla.</string>
     <string name="epoch">Epoch</string>
-    <string name="mls_members">MLS-jäsenet</string>
-    <string name="required_components">Vaaditut osat</string>
+    <string name="mls_members">Jäsentilit</string>
+    <string name="required_components">Vaaditut ominaisuudet</string>
     <string name="push_delivery">Push-toimitus</string>
     <string name="loading_push_debug_info">Ladataan push-toimituksen tietoja...</string>
     <string name="push_debug_info_unavailable">Push-toimituksen tiedot eivät ole saatavilla.</string>
@@ -1202,6 +1201,8 @@
     <string name="toast_member_removed">Jäsen poistettu</string>
     <string name="toast_couldnt_remove_member">Jäsentä ei voitu poistaa</string>
     <string name="toast_group_roster_changed">Ryhmän jäsenyys muuttui. Tarkista ryhmä ja yritä uudelleen.</string>
+    <string name="toast_group_member_changes_busy">Odota, että jäsenmuutos valmistuu.</string>
+    <string name="toast_group_member_change_unconfirmed">Muutosta ei ole vahvistettu. Päivitä jäsenluettelo ennen uutta yritystä.</string>
     <string name="toast_keep_one_admin">Säilytä yksi ylläpitäjä</string>
     <string name="toast_promote_before_removing_admin">Ylennä toinen jäsen ylläpitäjäksi ennen kuin poistat tältä ylläpitäjän oikeudet.</string>
     <string name="toast_admin_added">Ylläpitäjä lisätty</string>

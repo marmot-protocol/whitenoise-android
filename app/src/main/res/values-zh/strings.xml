@@ -372,11 +372,10 @@
     <string name="no_share_target_available">没有可用的分享目标</string>
     <string name="outbound_share_failed">无法打开分享</string>
     <string name="mls">MLS</string>
-    <string name="loading_mls_state">正在加载 MLS 状态...</string>
     <string name="mls_state_unavailable">MLS 状态不可用。</string>
     <string name="epoch">纪元</string>
-    <string name="mls_members">MLS 成员</string>
-    <string name="required_components">所需组件</string>
+    <string name="mls_members">成员账号</string>
+    <string name="required_components">所需功能</string>
     <string name="push_delivery">推送送达</string>
     <string name="loading_push_debug_info">正在加载推送送达信息...</string>
     <string name="push_debug_info_unavailable">推送送达信息不可用。</string>
@@ -925,6 +924,8 @@
     <string name="toast_member_removed">会员已删除</string>
     <string name="toast_couldnt_remove_member">移除成员失败。请重试。</string>
     <string name="toast_group_roster_changed">群组成员已更改。请检查群组并重试。</string>
+    <string name="toast_group_member_changes_busy">请等待一项成员更改完成。</string>
+    <string name="toast_group_member_change_unconfirmed">更改尚未确认。请刷新成员列表后再试。</string>
     <string name="toast_keep_one_admin">保留一名管理员</string>
     <string name="toast_promote_before_removing_admin">在删除该管理员之前晋升另一名成员。</string>
     <string name="toast_admin_added">管理员已添加</string>

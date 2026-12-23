@@ -207,7 +207,7 @@ internal fun MediaVideoBubble(
                     onLongPress = onLongPress,
                     onOpen = {
                         when {
-                            load.isLocalReady(localFile) -> scope.launch { dispatchReadyVideo() }
+                            load.tapOpensLocally(localFile) -> scope.launch { dispatchReadyVideo() }
                             load.retainedPlaintextOnEntry -> dispatchViewerOpen()
                             load.sendingFromStagedFile -> Unit
                             else -> requestDownload()
@@ -391,6 +391,7 @@ internal class VideoTileLoadState(
     val decodeRequest: ThumbnailDecodeRequest,
     private val intentState: MutableState<AttachmentMaterializationIntent>,
     val retainedPlaintextOnEntry: Boolean,
+    val cachedPlaintextOnEntry: Boolean,
     val cachedDeferredReady: Boolean,
     val sendingFromStagedFile: Boolean,
     val cacheProbeReady: Boolean,
@@ -401,6 +402,13 @@ internal class VideoTileLoadState(
 ) {
     /** True when the tile has a live local file or deferred locally cached bytes with ready poster/duration. */
     fun isLocalReady(localFile: File?): Boolean = localFile != null || cachedDeferredReady
+
+    /**
+     * True when a tap opens the clip rather than downloading it: it is ready to play, or its bytes are confirmed on
+     * the phone while the tile still prepares its poster. Opening then leaves the materialization intent alone, so
+     * the tile's running copy is not restarted (#5974) and the tap path rechecks local availability before opening.
+     */
+    fun tapOpensLocally(localFile: File?): Boolean = isLocalReady(localFile) || cachedPlaintextOnEntry
 
     /** True when downloading should retry a failed or deliberately retriable transfer. */
     fun shouldRetryDownload(localFile: File?): Boolean =
@@ -482,6 +490,7 @@ internal fun rememberVideoTileLoadState(binding: VideoTileBinding): VideoTileLoa
         decodeRequest = decodeRequest,
         intentState = intentState,
         retainedPlaintextOnEntry = retainedPlaintextOnEntry,
+        cachedPlaintextOnEntry = cachedPlaintextOnEntry,
         cachedDeferredReady = cachedDeferredReady,
         sendingFromStagedFile = sendingFromStagedFile,
         cacheProbeReady = cacheProbeReady,

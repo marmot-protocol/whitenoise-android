@@ -22,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import dev.ipf.marmotkit.AppGroupMlsStateFfi
 import dev.ipf.marmotkit.GroupPushDebugInfoFfi
 import dev.ipf.whitenoise.android.R
@@ -39,8 +41,6 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsPanel
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
 import dev.ipf.whitenoise.android.ui.settings.SettingsSection
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 /** Test tag of the developer row that copies the member list. */
@@ -54,20 +54,16 @@ internal fun GroupDetailsSheetInputs.GroupInfoRoute(
 ) {
     BackHandler { subScreens.close() }
     val diagnosticsOwner = Triple(controller, appState.activeAccountRef, appState.runtimeGeneration)
-    var mlsState by remember(diagnosticsOwner) { mutableStateOf<AppGroupMlsStateFfi?>(null) }
-    var mlsLoading by remember(diagnosticsOwner) { mutableStateOf(false) }
+    val memberIds = controller.members.map { it.memberIdHex }
+    val mls =
+        rememberGroupMlsRead(
+            owner = diagnosticsOwner to controller.group.groupIdHex,
+            enabled = appState.developerMode,
+            revision = controller.group.admins to memberIds,
+            load = controller::groupMlsState,
+        )
     var pushDebugInfo by remember(diagnosticsOwner) { mutableStateOf<GroupPushDebugInfoFfi?>(null) }
     var pushDebugLoading by remember(diagnosticsOwner) { mutableStateOf(false) }
-
-    suspend fun refreshMlsDetails() {
-        if (!appState.developerMode) return
-        mlsLoading = true
-        try {
-            mlsState = controller.groupMlsState()
-        } finally {
-            mlsLoading = false
-        }
-    }
 
     suspend fun refreshPushDebugInfo() {
         if (!appState.developerMode) return
@@ -84,9 +80,9 @@ internal fun GroupDetailsSheetInputs.GroupInfoRoute(
         appState.developerMode,
         controller.group.groupIdHex,
         controller.group.admins,
-        controller.members.map { it.memberIdHex },
+        memberIds,
     ) {
-        runDetailsRefreshesConcurrently(::refreshMlsDetails, ::refreshPushDebugInfo)
+        refreshPushDebugInfo()
     }
 
     detailsRoute {
@@ -109,8 +105,9 @@ internal fun GroupDetailsSheetInputs.GroupInfoRoute(
                             appState = appState,
                             developer = developer,
                             actions = actions,
-                            mlsState = mlsState,
-                            mlsLoading = mlsLoading,
+                            mls = mls,
+                            encryptionStatus =
+                                resolveChatEncryptionStatus(controller.group, controller.isSelfMember, mls.state),
                             pushDebugInfo = pushDebugInfo,
                             pushDebugLoading = pushDebugLoading,
                         )
@@ -159,8 +156,8 @@ private fun developerPanels(
     appState: WhiteNoiseAppState,
     developer: GroupDetailsDeveloperInputs,
     actions: GroupDetailsActions,
-    mlsState: AppGroupMlsStateFfi?,
-    mlsLoading: Boolean,
+    mls: GroupMlsRead,
+    encryptionStatus: ChatEncryptionStatus?,
     pushDebugInfo: GroupPushDebugInfoFfi?,
     pushDebugLoading: Boolean,
 ) {
@@ -178,7 +175,7 @@ private fun developerPanels(
             }
         },
     )
-    GroupMlsDiagnosticsPanel(mlsState, mlsLoading)
+    GroupMlsDiagnosticsPanel(mls, encryptionStatus)
     PushDeliveryDebugSection(
         info = pushDebugInfo,
         loading = pushDebugLoading,
@@ -186,35 +183,64 @@ private fun developerPanels(
     )
 }
 
+/** One MLS read for the chat on screen. It is loading until the first answer, which is null when the read failed. */
+internal data class GroupMlsRead(
+    val state: AppGroupMlsStateFfi? = null,
+    val loading: Boolean = true,
+)
+
+/**
+ * Reads MLS state while [enabled]. An answer belongs to its [owner], so another account, chat, group or runtime
+ * starts again from loading and never receives an earlier one's late answer. A new [revision] reads the same chat
+ * again behind the current answer.
+ */
+@Composable
+internal fun rememberGroupMlsRead(
+    owner: Any,
+    enabled: Boolean,
+    revision: Any,
+    load: suspend () -> AppGroupMlsStateFfi?,
+): GroupMlsRead {
+    var read by remember(owner) { mutableStateOf(GroupMlsRead()) }
+    LaunchedEffect(owner, enabled, revision) {
+        if (enabled) read = GroupMlsRead(load(), loading = false)
+    }
+    return read
+}
+
+/** Says how the chat is encrypted first, then lists the MLS facts that support asks for. */
 @Composable
 internal fun GroupMlsDiagnosticsPanel(
-    mlsState: AppGroupMlsStateFfi?,
-    mlsLoading: Boolean,
+    mls: GroupMlsRead,
+    encryptionStatus: ChatEncryptionStatus?,
 ) {
     DeveloperInfoPanel(title = stringResource(R.string.mls)) {
-        when {
-            mlsLoading ->
-                Text(
-                    stringResource(R.string.loading_mls_state),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            mlsState == null ->
-                Text(
-                    stringResource(R.string.mls_state_unavailable),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            else -> {
-                DiagnosticRow(
-                    stringResource(R.string.group_id),
-                    IdentityFormatter.short(mlsState.groupIdHex),
-                    copyValue = mlsState.groupIdHex,
-                )
-                DiagnosticRow(stringResource(R.string.epoch), mlsState.epoch.toString())
-                DiagnosticRow(stringResource(R.string.mls_members), mlsState.memberCount.toString())
-                MlsRequiredComponentsSection(mlsState.requiredAppComponents)
-            }
-        }
+        ChatEncryptionFact(chatEncryptionLabel(mls.loading, encryptionStatus))
+        if (!mls.loading) MlsTechnicalDetails(mls.state)
     }
+}
+
+/** Exact MLS identifiers and counts. A failed read says so, because then there is nothing to copy. */
+@Composable
+private fun MlsTechnicalDetails(mlsState: AppGroupMlsStateFfi?) {
+    Text(
+        stringResource(R.string.setup_technical_details),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = WhiteNoiseSpacing.Related).semantics { heading() },
+    )
+    if (mlsState == null) {
+        Text(stringResource(R.string.mls_state_unavailable), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    DiagnosticRow(
+        stringResource(R.string.group_id),
+        IdentityFormatter.short(mlsState.groupIdHex),
+        copyValue = mlsState.groupIdHex,
+    )
+    DiagnosticRow(stringResource(R.string.epoch), mlsState.epoch.toString())
+    DiagnosticRow(stringResource(R.string.mls_members), mlsState.memberCount.toString())
+    MlsRequiredComponentsSection(mlsState.requiredAppComponents)
 }
 
 /** Copies the member list CSV with every member's npub, kind 0 names and admin flag, one copy at a time. */
@@ -294,17 +320,4 @@ private suspend fun buildGroupMemberListCsv(
         isAdmin = { member -> GroupProjector.isAdmin(group, member) },
         cachedProfile = appState::userProfileCached,
     )
-}
-
-/** Runs two independent group-details refresh operations concurrently and awaits both. */
-internal suspend fun runDetailsRefreshesConcurrently(
-    first: suspend () -> Unit,
-    second: suspend () -> Unit,
-) {
-    coroutineScope {
-        val firstJob = async { first() }
-        val secondJob = async { second() }
-        firstJob.await()
-        secondJob.await()
-    }
 }

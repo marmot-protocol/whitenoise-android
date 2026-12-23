@@ -387,11 +387,10 @@
     <string name="no_share_target_available">Nessuna destinazione di condivisione disponibile</string>
     <string name="outbound_share_failed">Impossibile aprire la condivisione</string>
     <string name="mls">MLS</string>
-    <string name="loading_mls_state">Caricamento dello stato MLS...</string>
     <string name="mls_state_unavailable">Stato MLS non disponibile.</string>
     <string name="epoch">Epoca</string>
-    <string name="mls_members">MLS membri</string>
-    <string name="required_components">Componenti richiesti</string>
+    <string name="mls_members">Account dei membri</string>
+    <string name="required_components">Funzionalità richieste</string>
     <string name="push_delivery">Consegna push</string>
     <string name="loading_push_debug_info">Caricamento informazioni di consegna push...</string>
     <string name="push_debug_info_unavailable">Informazioni di consegna push non disponibili.</string>
@@ -945,6 +944,8 @@
     <string name="toast_member_removed">Membro rimosso</string>
     <string name="toast_couldnt_remove_member">Impossibile rimuovere il membro. Riprova.</string>
     <string name="toast_group_roster_changed">I membri del gruppo sono cambiati. Controlla il gruppo e riprova.</string>
+    <string name="toast_group_member_changes_busy">Attendi il completamento di una modifica ai membri.</string>
+    <string name="toast_group_member_change_unconfirmed">Modifica non confermata. Aggiorna la lista dei membri prima di riprovare.</string>
     <string name="toast_keep_one_admin">Mantieni un amministratore</string>
     <string name="toast_promote_before_removing_admin">Promuovi un altro membro prima di rimuovere questo amministratore.</string>
     <string name="toast_admin_added">Aggiunto l’amministratore</string>

@@ -20,11 +20,15 @@
     <string name="key_package_previous_key">Vorheriger Schlüssel</string>
     <string name="key_package_d_tag">d-Tag</string>
     <string name="key_package_quantum_safe_key">Quantensicherer Schlüssel</string>
+    <string name="chat_encryption">Chat-Verschlüsselung</string>
+    <string name="chat_encryption_loading">Wird geladen…</string>
+    <string name="chat_encryption_status_unavailable">Status nicht verfügbar</string>
     <string name="chat_encryption_quantum_safe_title">Quantensichere Verschlüsselung</string>
     <string name="chat_encryption_upgrading_title">Aktualisierung auf quantensicher…</string>
     <string name="chat_encryption_upgrading_subtitle">Wartet auf den aktualisierten Chat.</string>
     <string name="chat_encryption_unavailable_title">Quantensicheres Upgrade nicht verfügbar</string>
     <string name="chat_encryption_not_received_subtitle">Der aktualisierte Chat ist nicht angekommen.</string>
+    <string name="required_components_detail">Was die Apps aller Mitglieder für diesen Chat unterstützen sollen. Das zeigt nicht, welche Verschlüsselung verwendet wird.</string>
     <string name="mls_component_unknown">Unbekannt</string>
     <string name="explanation_settings_quantum_safe_badge">Zeigt an, ob dieses Gerät ein veröffentlichtes quantensicheres Schlüsselpaket besitzt.</string>
     <string name="explanation_relays_key_package_quantum_safe_key">Fingerabdruck des quantensicheren Kontoschlüssels in diesem Schlüsselpaket.</string>

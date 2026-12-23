@@ -372,11 +372,10 @@
     <string name="no_share_target_available">沒有可用的分享目標</string>
     <string name="outbound_share_failed">無法開啟分享</string>
     <string name="mls">MLS</string>
-    <string name="loading_mls_state">正在載入 MLS 狀態...</string>
     <string name="mls_state_unavailable">MLS 狀態不可用。</string>
     <string name="epoch">紀元</string>
-    <string name="mls_members">MLS 成員</string>
-    <string name="required_components">所需組件</string>
+    <string name="mls_members">成員帳號</string>
+    <string name="required_components">所需功能</string>
     <string name="push_delivery">推播送達</string>
     <string name="loading_push_debug_info">正在載入推播送達資訊...</string>
     <string name="push_debug_info_unavailable">推播送達資訊不可用。</string>
@@ -925,6 +924,8 @@
     <string name="toast_member_removed">會員已刪除</string>
     <string name="toast_couldnt_remove_member">移除成員失敗。請再試一次。</string>
     <string name="toast_group_roster_changed">群組成員已變更。請檢查群組並再試一次。</string>
+    <string name="toast_group_member_changes_busy">請等待一項成員變更完成。</string>
+    <string name="toast_group_member_change_unconfirmed">變更尚未確認。請重新整理成員清單後再試。</string>
     <string name="toast_keep_one_admin">保留一名管理員</string>
     <string name="toast_promote_before_removing_admin">在刪除該管理員之前晉升另一名成員。</string>
     <string name="toast_admin_added">管理員已新增</string>

@@ -1,11 +1,14 @@
 package dev.ipf.whitenoise.android.ui.group
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.otherGroupMutationInFlight
 
 /** The details screen's own operations that its sheets and dialogs call from their event handlers. */
 internal interface GroupDetailsActions {
@@ -27,6 +30,44 @@ internal interface GroupDetailsActions {
     /** Writes the conversation transcript to a file and opens the share sheet for it. */
     fun exportTranscript()
 }
+
+/** Settles an accepted action in the app scope even if the details screen leaves composition. */
+internal fun WhiteNoiseAppState.launchGroupDetailsMutation(
+    mutation: suspend () -> Boolean,
+    onSettled: (Boolean) -> Unit,
+    onDone: () -> Unit,
+) {
+    launchMutation {
+        try {
+            onSettled(mutation())
+        } finally {
+            onDone()
+        }
+    }
+}
+
+/** Records a normal mutation immediately. Roster work projects progress from its own queue. */
+internal fun ConversationController.admitGroupDetailsMutation(
+    appState: WhiteNoiseAppState,
+    reviewRuntime: Int,
+    activeMutation: MutableState<ActiveGroupMutation?>,
+    requested: ActiveGroupMutation,
+): Boolean {
+    val queues = requested.action.queuesRosterChange
+    val canRun =
+        activeMutation.value == null &&
+            !otherGroupMutationInFlight &&
+            (queues || !mutationInFlight) &&
+            isCurrentGroupMutationOwner(appState, reviewRuntime)
+    if (!canRun) return false
+    if (!queues) activeMutation.value = requested
+    clearLastMutationError()
+    return true
+}
+
+/** These confirmations are admitted to the roster queue instead of the general action slot. */
+internal val GroupMutationAction.queuesRosterChange: Boolean
+    get() = this == GroupMutationAction.InviteMember || this == GroupMutationAction.RemoveMember
 
 /**
  * Returns one instance per [controller] that forwards each call to [latest].

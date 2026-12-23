@@ -22,6 +22,7 @@ import dev.ipf.marmotkit.KeyPackageSlotStatusFfi
 import dev.ipf.whitenoise.android.ui.group.ChatEncryptionStatus
 import dev.ipf.whitenoise.android.ui.group.ChatEncryptionStatusSection
 import dev.ipf.whitenoise.android.ui.group.GroupMlsDiagnosticsPanel
+import dev.ipf.whitenoise.android.ui.group.GroupMlsRead
 import dev.ipf.whitenoise.android.ui.settings.DeviceSecurityReadOutcome
 import dev.ipf.whitenoise.android.ui.settings.KEY_PACKAGES_CONTENT_TAG
 import dev.ipf.whitenoise.android.ui.settings.KeyPackagesContent
@@ -69,10 +70,25 @@ class QuantumSafeUiScreenshotTest : ShotsComposeTest() {
         captureChatEncryption("quantum_safe_chat_encryption_status_light", ShotsLook.Light)
     }
 
+    /** Every status and an upgraded chat's whole panel, right to left at double text size. */
     @Test
-    @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h1600dp-mdpi")
+    @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h1800dp-mdpi")
     fun chatEncryptionAndMlsComponentsDarkLargeRtl() {
         captureChatEncryption("quantum_safe_chat_encryption_status_dark_rtl_large", ShotsLook.DarkLargeRtl)
+    }
+
+    /** The panel while reading, for a chat whose encryption isn't confirmed, and after a failed read. */
+    @Test
+    @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h800dp-mdpi")
+    fun mlsPanelUnconfirmedAmoled() {
+        captureUnconfirmedPanels("quantum_safe_mls_panel_unconfirmed_amoled", ShotsLook.Amoled)
+    }
+
+    /** The same states right to left at double text size, where each answer keeps whole words. */
+    @Test
+    @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h1400dp-mdpi")
+    fun mlsPanelUnconfirmedDarkLargeRtl() {
+        captureUnconfirmedPanels("quantum_safe_mls_panel_unconfirmed_dark_rtl_large", ShotsLook.DarkLargeRtl)
     }
 
     /** Captures the Settings profile header and its share controls. */
@@ -231,6 +247,40 @@ class QuantumSafeUiScreenshotTest : ShotsComposeTest() {
             ),
         )
 
+    /** Records the MLS panel's loading, unconfirmed and failed states in one sheet. */
+    private fun captureUnconfirmedPanels(
+        name: String,
+        look: ShotsLook,
+    ) {
+        val classical = mlsState(listOf(0x8001u, 0x8009u, 0x8011u, 0x9999u))
+        composeRule.setScaledSurface(look, modifier = Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxWidth().padding(bottom = 16.dp).testTag("mls_panel_unconfirmed")) {
+                GroupMlsDiagnosticsPanel(GroupMlsRead(), encryptionStatus = null)
+                GroupMlsDiagnosticsPanel(GroupMlsRead(classical, loading = false), encryptionStatus = null)
+                GroupMlsDiagnosticsPanel(GroupMlsRead(state = null, loading = false), encryptionStatus = null)
+            }
+        }
+        composeRule.onNodeWithTag("mls_panel_unconfirmed").captureRoboImage("src/test/snapshots/$name.png")
+    }
+
+    /** MLS state of an active four-member chat that requires [components]. */
+    private fun mlsState(components: List<UShort>) =
+        AppGroupMlsStateFfi(
+            groupIdHex = "ab".repeat(32),
+            protocolProfile = AppProtocolProfileFfi.LEGACY,
+            lifecycleState = GroupLifecycleStateFfi.STABLE,
+            epoch = 7uL,
+            memberCount = 4u,
+            unrecoverable = false,
+            requiredAppComponents = components,
+            disbandingEnabled = false,
+            disbanding = false,
+            disbandingBlockers = emptyList(),
+            disbandRequest = null,
+            convergenceParked = false,
+        )
+
+    /** Records every Chat Info status above the Developer tools panel of an upgraded chat. */
     private fun captureChatEncryption(
         name: String,
         look: ShotsLook,
@@ -243,24 +293,11 @@ class QuantumSafeUiScreenshotTest : ShotsComposeTest() {
             .captureRoboImage("src/test/snapshots/$name.png")
     }
 
+    /** Every Chat Info status, then the Developer tools panel of an upgraded chat. */
     @Composable
     @Suppress("FunctionNaming")
     private fun ChatEncryptionPreviewSheet() {
-        val mlsState =
-            AppGroupMlsStateFfi(
-                groupIdHex = "ab".repeat(32),
-                protocolProfile = AppProtocolProfileFfi.LEGACY,
-                lifecycleState = GroupLifecycleStateFfi.STABLE,
-                epoch = 7uL,
-                memberCount = 4u,
-                unrecoverable = false,
-                requiredAppComponents = listOf(0x8001u, 0x8010u, 0x8011u, 0x8014u),
-                disbandingEnabled = false,
-                disbanding = false,
-                disbandingBlockers = emptyList(),
-                disbandRequest = null,
-                convergenceParked = false,
-            )
+        val mlsState = mlsState(listOf(0x8001u, 0x8010u, 0x8011u, 0x8014u))
         Column(
             modifier =
                 Modifier
@@ -272,7 +309,7 @@ class QuantumSafeUiScreenshotTest : ShotsComposeTest() {
             ChatEncryptionStatusSection(ChatEncryptionStatus.UPGRADING)
             ChatEncryptionStatusSection(ChatEncryptionStatus.UPGRADED_NOT_RECEIVED)
             ChatEncryptionStatusSection(ChatEncryptionStatus.UPGRADED_DISMISSED)
-            GroupMlsDiagnosticsPanel(mlsState = mlsState, mlsLoading = false)
+            GroupMlsDiagnosticsPanel(GroupMlsRead(mlsState, loading = false), ChatEncryptionStatus.QUANTUM_SAFE)
         }
     }
 }

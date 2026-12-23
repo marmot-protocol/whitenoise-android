@@ -34,6 +34,7 @@ import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.state.ChatFolder
 import dev.ipf.whitenoise.android.state.ErrorPresentation
 import dev.ipf.whitenoise.android.state.folderMemberIds
+import dev.ipf.whitenoise.android.state.otherGroupMutationInFlight
 import dev.ipf.whitenoise.android.state.presentedDescription
 import dev.ipf.whitenoise.android.state.smartFolderAccountFacts
 import dev.ipf.whitenoise.android.ui.EmojiLabel
@@ -230,7 +231,11 @@ private fun GroupDetailsHeroSection(inputs: GroupDetailsOverviewInputs) {
                 { origin -> appState.presentProfile(npub, origin = origin) }
             },
         onAddMembers = inputs.openAddMembers.takeIf { !isDm && inputs.canEdit },
-        addMembersEnabled = inputs.sheets.addMember.canAdministerMembers && !mutationsBlocked,
+        addMembersEnabled =
+            inputs.sheets.addMember.canAdministerMembers &&
+                inputs.sheets.review.mutationOwnerCurrent &&
+                activeMutation == null &&
+                !controller.otherGroupMutationInFlight,
         muteControl = inputs.sheets.muteControl,
         // The shortcut cannot say that a new timer is still being saved, so it keeps the one that applies.
         disappearingState = disappearingMessagesLabel(controller.group.disappearingMessageSecs),

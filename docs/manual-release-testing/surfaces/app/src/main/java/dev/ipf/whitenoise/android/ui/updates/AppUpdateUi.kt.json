@@ -20,7 +20,8 @@
         "test_ids": [
           "SYS-008",
           "SYS-009",
-          "SYS-010"
+          "SYS-010",
+          "SYS-018"
         ]
       },
       {
@@ -29,6 +30,22 @@
         "anchor": "R.string.explanation_app_update_icon",
         "test_ids": [
           "CHL-037"
+        ]
+      },
+      {
+        "surface": "AppUpdateTopBarAction",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/updates/AppUpdateUi.kt",
+        "anchor": "fun AppUpdateTopBarAction(",
+        "test_ids": [
+          "SYS-018"
+        ]
+      },
+      {
+        "surface": "AppUpdateProgressRing",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/updates/AppUpdateUi.kt",
+        "anchor": "fun AppUpdateProgressRing(",
+        "test_ids": [
+          "SYS-018"
         ]
       }
     ],
@@ -61,6 +78,22 @@
           "SYS-008",
           "SYS-009",
           "SYS-010"
+        ]
+      },
+      {
+        "surface": "string:app_self_update_downloading",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/updates/AppUpdateUi.kt",
+        "anchor": "R.string.app_self_update_downloading",
+        "test_ids": [
+          "SYS-018"
+        ]
+      },
+      {
+        "surface": "string:app_self_update_verifying",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/updates/AppUpdateUi.kt",
+        "anchor": "R.string.app_self_update_verifying",
+        "test_ids": [
+          "SYS-018"
         ]
       }
     ]

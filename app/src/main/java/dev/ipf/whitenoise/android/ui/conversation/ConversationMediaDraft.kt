@@ -358,7 +358,7 @@ internal class ConversationMediaDraftState(
             preparationMutex.withLock {
                 val removed =
                     document ?: appState.messageDraftRepository
-                        .draft(accountRef, groupId)
+                        .draftWithBodiesOf(accountRef, groupId, setOf(attachmentId))
                         .getOrNull()
                         ?.mediaAttachments
                         ?.firstOrNull { it.id == attachmentId }

@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="peer_key_invite_blocked">Vérifiez le changement de clé avant de rejoindre la discussion.</string>
+    <string name="peer_key_checking">Vérification des clés…</string>
+    <string name="peer_key_check_failed">Impossible de vérifier les clés</string>
     <string name="peer_key_retry">Revérifier les clés</string>
     <string name="peer_key_missing">La clé à sécurité quantique d’un contact manque</string>
     <string name="peer_key_changed">La clé à sécurité quantique d’un contact a changé</string>

@@ -6,7 +6,9 @@ import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.GroupConversationSnapshotFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
+import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -21,6 +23,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -362,6 +365,48 @@ class GroupConversationSnapshotApplicationTest {
             }
         }
 
+    /** A native role failure stays visible when a successful readback confirms the role did not change. */
+    @Test
+    fun promotionFailureRetainsNativeDiagnosticWhenReadbackIsUnchanged() =
+        runTest {
+            val initial = snapshot("Before", admin = true)
+            val peer = peerOf(initial.details.members.single())
+            initial.details.members = initial.details.members + peer
+            initial.details.mlsState.memberCount = 2u
+            val promotions = AtomicInteger()
+            val marmot =
+                Proxy.newProxyInstance(
+                    MarmotInterface::class.java.classLoader,
+                    arrayOf(MarmotInterface::class.java),
+                ) { _, method, _ ->
+                    when (method.name.substringBefore('-')) {
+                        "promoteAdminDetailed" -> {
+                            promotions.incrementAndGet()
+                            error("synthetic native rejection")
+                        }
+                        "recordHostTiming", "recordHostPerformance" -> ProductRecordResultFfi.IGNORED_DISABLED
+                        else -> error("Unexpected native method ${method.name}")
+                    }
+                } as MarmotInterface
+            var reads = 0
+            val controller =
+                controller(runtime = AppMarmotRuntime("test", marmot)) {
+                    reads++
+                    initial
+                }
+            controller.clearedAfter {
+                assertTrue(controller.refreshManagementState())
+                val currentPeer = controller.members.single { it.memberIdHex == peer.memberIdHex }
+                assertFalse(controller.setMemberAdmin(currentPeer, admin = true))
+                assertEquals(1, promotions.get())
+                assertEquals(2, reads)
+                assertEquals(AppText.Resource(R.string.error_try_again), controller.lastMutationError?.message)
+                val report = checkNotNull(controller.lastMutationError).report
+                assertTrue(report.contains("operation=GROUP_MEMBER_ADMIN_UPDATE"))
+                assertFalse(controller.group.admins.contains(peer.memberIdHex))
+            }
+        }
+
     @Test
     fun retiredProfileRemovalCannotPresentAStaleRosterFailureToTheNewRuntime() =
         runTest {
@@ -438,6 +483,7 @@ class GroupConversationSnapshotApplicationTest {
     /** Builds a conversation controller whose group snapshot reads come from the given reader. */
     private fun controller(
         initialGroup: AppGroupRecordFfi = conversationTimelineTestGroup(),
+        runtime: AppMarmotRuntime? = null,
         read: suspend () -> GroupConversationSnapshotFfi,
     ): ConversationController {
         val state =
@@ -447,6 +493,7 @@ class GroupConversationSnapshotApplicationTest {
                 accountIdHexResolver = { SELF },
                 accounts = listOf(AccountSummaryFfi(ACCOUNT, SELF, true, false, false, true, false)),
                 activeAccountRef = ACCOUNT,
+                initialMarmotRuntime = runtime,
             )
         return ConversationController(
             appState = state,

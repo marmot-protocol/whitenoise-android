@@ -385,11 +385,10 @@
     <string name="no_share_target_available">Kein Freigabeziel verfügbar</string>
     <string name="outbound_share_failed">Teilen konnte nicht geöffnet werden</string>
     <string name="mls">MLS</string>
-    <string name="loading_mls_state">MLS-Status wird geladen...</string>
     <string name="mls_state_unavailable">MLS-Status nicht verfügbar.</string>
     <string name="epoch">Epoche</string>
-    <string name="mls_members">MLS Mitglieder</string>
-    <string name="required_components">Erforderliche Komponenten</string>
+    <string name="mls_members">Mitgliedskonten</string>
+    <string name="required_components">Erforderliche Funktionen</string>
     <string name="push_delivery">Push-Zustellung</string>
     <string name="loading_push_debug_info">Push-Zustellungsinformationen werden geladen...</string>
     <string name="push_debug_info_unavailable">Push-Zustellungsinformationen nicht verfügbar.</string>
@@ -943,6 +942,8 @@
     <string name="toast_member_removed">Mitglied entfernt</string>
     <string name="toast_couldnt_remove_member">Mitglied konnte nicht entfernt werden. Bitte erneut versuchen.</string>
     <string name="toast_group_roster_changed">Die Gruppenmitgliedschaft hat sich geändert. Prüfen Sie die Gruppe und versuchen Sie es erneut.</string>
+    <string name="toast_group_member_changes_busy">Warte, bis eine Mitgliedsänderung abgeschlossen ist.</string>
+    <string name="toast_group_member_change_unconfirmed">Änderung unbestätigt. Aktualisiere die Mitgliederliste vor einem neuen Versuch.</string>
     <string name="toast_keep_one_admin">Behalten Sie einen Administrator</string>
     <string name="toast_promote_before_removing_admin">Befördern Sie ein anderes Mitglied, bevor Sie diesen Administrator entfernen.</string>
     <string name="toast_admin_added">Administrator hinzugefügt</string>

@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** Keeps `docs/invariant-gates.md` consistent with every `*CoverageTest.kt` gate in the repository. */
+/** Keeps the invariant registry consistent with every `*CoverageTest.kt` gate in the repository. */
 class InvariantGateRegistryTest {
     private val alphaPath = "app/src/test/java/dev/ipf/whitenoise/android/AlphaCoverageTest.kt"
     private val betaPath = "app/src/test/java/dev/ipf/whitenoise/android/ui/BetaCoverageTest.kt"
@@ -15,12 +15,11 @@ class InvariantGateRegistryTest {
     @Test
     fun checkedInRegistryMatchesEveryCoverageTest() {
         val root = invariantGateRepositoryRoot()
-        val rows = parseInvariantGateRegistry(File(root, INVARIANT_GATE_REGISTRY_PATH).readText())
+        val rows = loadInvariantGateRegistry(root)
         val coverageTests = discoverCoverageTests(root)
 
         assertTrue("expected the coverage-test inventory to be discovered", coverageTests.isNotEmpty())
         assertEquals(emptyList<String>(), invariantGateRegistryErrors(rows, coverageTests) { File(root, it).isFile })
-        assertEquals("registry rows must stay sorted by gate name", rows.map { it.name }.sorted(), rows.map { it.name })
     }
 
     /** A consistent fixture registry produces no errors, proving the failure cases below are not vacuous. */
@@ -31,13 +30,45 @@ class InvariantGateRegistryTest {
         assertEquals(emptyList<String>(), invariantGateRegistryErrors(rows, setOf(alphaPath)) { true })
     }
 
+    /** A record carries the same rule and owning primitive as the legacy row. */
+    @Test
+    fun recordAndLegacyRowAgree() {
+        val legacy = parseInvariantGateRegistry(registry(row("AlphaCoverageTest", alphaPath))).single()
+        val registration = parseInvariantGateRecord("AlphaCoverageTest.md", record("AlphaCoverageTest", alphaPath))
+
+        assertEquals(legacy.copy(location = registration.location), registration)
+        assertEquals(
+            listOf(
+                "duplicate registry entry for gate AlphaCoverageTest",
+                "duplicate registry entry for path $alphaPath",
+            ),
+            invariantGateRegistryErrors(listOf(legacy, registration), setOf(alphaPath)) { true },
+        )
+    }
+
+    /** A record cannot silently name a different test, use a retired path or omit its owning primitive. */
+    @Test
+    fun invalidRecordFails() {
+        assertThrows(IllegalArgumentException::class.java) {
+            parseInvariantGateRecord("BetaCoverageTest.md", record("AlphaCoverageTest", alphaPath))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            parseInvariantGateRecord("AlphaCoverageTest.md", record("AlphaCoverageTest", alphaPath, owner = " "))
+        }
+        val missing = parseInvariantGateRecord("AlphaCoverageTest.md", record("AlphaCoverageTest", alphaPath))
+        assertEquals(
+            listOf("$INVARIANT_GATE_RECORD_DIRECTORY/AlphaCoverageTest.md: registered test $alphaPath does not exist"),
+            invariantGateRegistryErrors(listOf(missing), emptySet()) { false },
+        )
+    }
+
     /** A coverage test that exists on disk without a registry row fails the check. */
     @Test
     fun unregisteredCoverageTestFails() {
         val rows = parseInvariantGateRegistry(registry(row("AlphaCoverageTest", alphaPath)))
 
         assertEquals(
-            listOf("unregistered coverage test $betaPath, add it to $INVARIANT_GATE_REGISTRY_PATH"),
+            listOf("unregistered coverage test $betaPath, add a record under $INVARIANT_GATE_RECORD_DIRECTORY"),
             invariantGateRegistryErrors(rows, setOf(alphaPath, betaPath)) { true },
         )
     }
@@ -139,4 +170,24 @@ class InvariantGateRegistryTest {
         path: String,
         owner: String = "Owner",
     ): String = "| [`$name`](../$path) | Rule. | $owner |"
+
+    /** Creates the same readable document as a checked-in gate record. */
+    private fun record(
+        name: String,
+        path: String,
+        owner: String = "Owner",
+    ): String =
+        """
+        # $name
+
+        [Test](../../$path)
+
+        ## Invariant
+
+        Rule.
+
+        ## Owning primitive or boundary
+
+        $owner
+        """.trimIndent()
 }

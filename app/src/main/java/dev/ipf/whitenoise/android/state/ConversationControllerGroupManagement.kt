@@ -4,6 +4,7 @@ import android.util.Log
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
+import dev.ipf.whitenoise.android.state.ManagementSnapshotRead.APPLIED
 
 /**
  * Set the per-group disappearing-message retention. `0` disables it; any
@@ -85,37 +86,7 @@ internal suspend fun ConversationController.cancelBlockedLeave(): Boolean =
     }
 
 /** Details and capabilities share one native frontier; later group updates supersede this read. */
-suspend fun ConversationController.refreshManagementState(): Boolean {
-    val account = conversationAccountRef ?: return false
-    var applied = false
-    val requestToken = managementStateLifetime.advance()
-    val authorityEpoch = mutationPresentation.groupAuthorityEpoch
-    val rosterGeneration = memberRosterRefreshGeneration.capture()
-    val runtimeGeneration = appState.runtimeGeneration
-    val groupId = group.groupIdHex
-    val activeAccount = appState.activeAccountRef
-    val startingGroup = group
-    runCatchingCancellable {
-        groupSnapshotReader(account, groupId)
-    }.onSuccess { refreshed ->
-        managementStateLifetime.runIfCurrent(requestToken) {
-            val staleRead =
-                !ownsCurrentMemberRead(rosterGeneration, runtimeGeneration) ||
-                    mutationPresentation.groupAuthorityEpoch != authorityEpoch
-            val changedOwner = group != startingGroup || appState.activeAccountRef != activeAccount
-            val wrongTarget =
-                !refreshed.details.group.groupIdHex
-                    .equals(groupId, ignoreCase = true) ||
-                    !refreshed.managementState.myAccountIdHex.equals(conversationAccountIdHex, ignoreCase = true) ||
-                    !matchesConversation(account, groupId)
-            if (staleRead || changedOwner || wrongTarget) return@runIfCurrent
-            applied = applyManagementSnapshot(account, refreshed.details, refreshed.managementState)
-        }
-    }.onFailure {
-        if (BuildConfig.DEBUG) Log.w("DMConversation", "management state refresh failed", it)
-    }
-    return applied
-}
+suspend fun ConversationController.refreshManagementState(): Boolean = readManagementSnapshot() == APPLIED
 
 /** Install and require the lifecycle component in one admin commit. */
 suspend fun ConversationController.enableGroupDisbanding(): Boolean =
@@ -265,39 +236,43 @@ suspend fun ConversationController.leaveGroup(displayName: String? = null): Bool
  * duplicate commits or conflicting overlays can start.
  */
 suspend fun ConversationController.setArchived(archived: Boolean): Boolean =
-    mutationPresentation.runIfIdle(false) {
-        lastMutationError = null
-        val account = conversationAccountRef ?: return@runIfIdle false
-        val groupIdHex = group.groupIdHex
-        val intent = mutationPresentation.beginArchive(archived)
-        val chatListIntent = appState.attachedChatList.beginChatListArchiveIntent(account, groupIdHex, archived)
-        val authorityEpochBefore = mutationPresentation.groupAuthorityEpoch
-        try {
-            runCatchingCancellable {
-                appState.withGroupCommitLock(account, groupIdHex) {
-                    val updated = groupArchivedUpdater(account, groupIdHex, archived)
-                    // A newer authoritative application (subscription update
-                    // or details round-trip) that landed while this commit
-                    // was in flight wins over the late success; the engine's
-                    // own archive-change event reconverges the projection.
-                    if (mutationPresentation.groupAuthorityEpoch == authorityEpochBefore) {
-                        if (mutationPresentation.ownsCurrentPresentation()) group = updated
-                        appState.attachedChatList.applyLocalGroupUpdate(updated, account)
+    if (rosterMutationInFlight) {
+        false
+    } else {
+        mutationPresentation.runIfIdle(false) {
+            lastMutationError = null
+            val account = conversationAccountRef ?: return@runIfIdle false
+            val groupIdHex = group.groupIdHex
+            val intent = mutationPresentation.beginArchive(archived)
+            val chatListIntent = appState.attachedChatList.beginChatListArchiveIntent(account, groupIdHex, archived)
+            val authorityEpochBefore = mutationPresentation.groupAuthorityEpoch
+            try {
+                runCatchingCancellable {
+                    appState.withGroupCommitLock(account, groupIdHex) {
+                        val updated = groupArchivedUpdater(account, groupIdHex, archived)
+                        // A newer authoritative application (subscription update
+                        // or details round-trip) that landed while this commit
+                        // was in flight wins over the late success; the engine's
+                        // own archive-change event reconverges the projection.
+                        if (mutationPresentation.groupAuthorityEpoch == authorityEpochBefore) {
+                            if (mutationPresentation.ownsCurrentPresentation()) group = updated
+                            appState.attachedChatList.applyLocalGroupUpdate(updated, account)
+                        }
                     }
-                }
-                presentConversationTransient(
-                    if (archived) R.string.toast_chat_archived else R.string.toast_chat_restored,
-                )
-                true
-            }.onFailure {
-                recordMutationFailure(R.string.toast_couldnt_update_chat, "GROUP_ARCHIVE_UPDATE", it)
-            }.getOrDefault(false)
-        } finally {
-            // Identity-compared so a newer action's intent is never cleared
-            // by an older completion, and account/group switches (which
-            // rebind the chat list) cannot receive this stale settle.
-            mutationPresentation.finishArchive(intent)
-            appState.attachedChatList.finishChatListArchiveIntent(account, groupIdHex, chatListIntent)
+                    presentConversationTransient(
+                        if (archived) R.string.toast_chat_archived else R.string.toast_chat_restored,
+                    )
+                    true
+                }.onFailure {
+                    recordMutationFailure(R.string.toast_couldnt_update_chat, "GROUP_ARCHIVE_UPDATE", it)
+                }.getOrDefault(false)
+            } finally {
+                // Identity-compared so a newer action's intent is never cleared
+                // by an older completion, and account/group switches (which
+                // rebind the chat list) cannot receive this stale settle.
+                mutationPresentation.finishArchive(intent)
+                appState.attachedChatList.finishChatListArchiveIntent(account, groupIdHex, chatListIntent)
+            }
         }
     }
 

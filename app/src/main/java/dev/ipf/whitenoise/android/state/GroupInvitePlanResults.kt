@@ -10,11 +10,17 @@ import dev.ipf.marmotkit.MemberResolutionOutcomeFfi
 import dev.ipf.marmotkit.MemberResolutionStatusFfi
 import dev.ipf.marmotkit.OversizedArtifactFfi
 import dev.ipf.whitenoise.android.R
+import kotlinx.coroutines.CancellationException
 import java.util.Locale
 
 /** Invites members and initial admins through MDK's durable invite plan: `(account, group, members, admins)`. */
 internal typealias GroupPlanInviteWriter =
-    suspend (String, String, List<String>, List<String>) -> InviteMembersWithPlanResultFfi
+    suspend (String, String, List<String>, List<String>, GroupPlanInviteAdmission) -> InviteMembersWithPlanResultFfi
+
+class GroupPlanInviteAdmission internal constructor(
+    internal val stillWanted: () -> Boolean,
+    internal val recheckBeforeAcknowledgement: suspend () -> Boolean,
+)
 
 /** Reads MDK's durable invite plans for `(account, group)`, active ones first in MDK's order. */
 internal typealias GroupInvitePlansReader = suspend (String, String) -> List<AppInvitePlanFfi>
@@ -29,16 +35,22 @@ internal suspend fun WhiteNoiseAppState.inviteGroupMembersWithPlan(
     groupId: String,
     members: List<String>,
     admins: List<String>,
+    admission: GroupPlanInviteAdmission,
 ): InviteMembersWithPlanResultFfi =
     runGroupChange(
         account,
         groupId,
         invite = true,
+        stillWanted = admission.stillWanted,
         actionLabel = R.string.group_action_add_members,
         affectedMemberIds = members,
         initialAdminIds = admins.toSet(),
+        recheckBeforeAcknowledgement = admission.recheckBeforeAcknowledgement,
     ) {
         marmotIo(MarmotTraceSection.INVITE_MEMBERS) {
+            if (!isAdmittedGroupChange() && !admission.stillWanted()) {
+                throw CancellationException("Group roster owner changed")
+            }
             inviteMembersWithPlan(account, groupId, members, admins)
         }
     }

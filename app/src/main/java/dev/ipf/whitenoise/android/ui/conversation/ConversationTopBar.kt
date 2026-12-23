@@ -214,7 +214,7 @@ internal fun ConversationTopBar(
     val allowHeaderRemoteAvatarFetch =
         conversationHeaderAllowsRemoteAvatar(controller, presentedAvatarAccount, avatarSource?.peerId, peerSourced)
     val (headerWarning, inlineWarning) =
-        rememberConversationPeerKeyWarning(appState, controller, presentedAvatarAccount, freezeRoutePresentation)
+        rememberConversationPeerKeyWarning(appState, controller, freezeRoutePresentation)
     val searchCollapse = rememberSearchCollapse(searchOpen && !selectionMode)
     Column(Modifier.searchCollapseHost(searchCollapse)) {
         if (selectionMode) {
@@ -429,17 +429,10 @@ internal fun ConversationTopBar(
 private fun rememberConversationPeerKeyWarning(
     appState: WhiteNoiseAppState,
     controller: ConversationController,
-    peer: String?,
     frozen: Boolean,
 ): Pair<PeerKeyWarningState?, PeerKeyWarningState?> {
     if (frozen) return null to null
-    val warning =
-        rememberPeerKeyWarning(
-            appState,
-            controller.boundAccountRef,
-            controller.group.groupIdHex,
-            peer?.takeIf { controller.isDm },
-        )
+    val warning = rememberPeerKeyWarning(appState, controller.boundAccountRef, controller.group.groupIdHex)
     val joined = !controller.inviteBlocksHistory && controller.group.selfMembership == SelfMembershipFfi.MEMBER
     return if (warning?.missing == true && joined) warning to null else null to warning
 }

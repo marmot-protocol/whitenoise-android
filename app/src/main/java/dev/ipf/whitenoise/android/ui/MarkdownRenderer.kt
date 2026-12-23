@@ -174,10 +174,10 @@ internal fun MarkdownMessageBody(
         LocalMarkdownLinkTextLayoutReporter provides onLinkTextLayoutChanged,
         LocalMarkdownLinkCopyHandler provides onCopyLink,
         LocalTtsSentenceActions provides ttsSentenceActions,
-        LocalTtsLeafHighlightResolver provides ttsLeafHighlightResolver,
+        LocalTtsLeafHighlights provides rememberTtsLeafHighlights(ttsLeafHighlightResolver),
         LocalMessageSearchHighlight provides searchHighlight,
         LocalTtsReadAloudHighlightStyle provides ttsReadAloudHighlightStyle,
-        LocalTtsSentenceLayoutReporter provides ttsSentenceLayoutReporter,
+        LocalTtsSentenceLayoutReporter provides rememberTtsSentenceLayoutRelay(ttsSentenceLayoutReporter),
     ) {
         MarkdownBlockList(
             blocks = document.blocks,
@@ -266,9 +266,6 @@ internal val LocalSelectableTextLayoutReporter =
 internal val LocalTtsSentenceActions = staticCompositionLocalOf<TtsSentenceActions?> { null }
 
 internal val LocalMessageSearchHighlight = compositionLocalOf<MessageSearchHighlight?> { null }
-
-internal val LocalTtsLeafHighlightResolver =
-    compositionLocalOf<TtsLeafHighlightResolver?> { null }
 
 internal val LocalTtsReadAloudHighlightStyle =
     compositionLocalOf<TtsReadAloudHighlightStyle?> { null }

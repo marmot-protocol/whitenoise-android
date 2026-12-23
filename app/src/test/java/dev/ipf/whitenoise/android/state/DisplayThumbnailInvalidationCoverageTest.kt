@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.mainKotlinFiles
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -62,12 +63,10 @@ class DisplayThumbnailInvalidationCoverageTest {
                 .contains("scheduleDisplayThumbnailReconciliation().join()"),
         )
         assertTrue(appState.contains("bootstrapCompleted = true\n            scheduleDisplayThumbnailReconciliation()"))
-        assertTrue(
-            appState
-                .substringAfter("fun setAppInForeground(")
-                .substringBefore("fun ")
-                .contains("scheduleForegroundDisplayThumbnailReconciliation()"),
-        )
+        assertTrue("scheduleForegroundMaintenance()" in appState.functionBody("setAppInForeground"))
+        val foreground = appModuleSource(root + "AppStateForegroundMaintenance.kt")
+        val maintenance = foreground.functionBody("scheduleForegroundMaintenance")
+        assertTrue("scheduleForegroundDisplayThumbnailReconciliation()" in maintenance)
     }
 
     /** A decoder may still read an original until its removal finishes, so derivatives must be fenced last. */

@@ -411,11 +411,10 @@
     <string name="no_share_target_available">Нет доступной цели для отправки</string>
     <string name="outbound_share_failed">Не удалось открыть меню отправки</string>
     <string name="mls">MLS</string>
-    <string name="loading_mls_state">Загрузка состояния MLS...</string>
     <string name="mls_state_unavailable">Состояние MLS недоступно.</string>
     <string name="epoch">Эпоха</string>
-    <string name="mls_members">MLS членов</string>
-    <string name="required_components">Необходимые компоненты</string>
+    <string name="mls_members">Аккаунты участников</string>
+    <string name="required_components">Необходимые функции</string>
     <string name="push_delivery">Доставка push</string>
     <string name="loading_push_debug_info">Загрузка сведений о доставке push...</string>
     <string name="push_debug_info_unavailable">Сведения о доставке push недоступны.</string>
@@ -987,6 +986,8 @@
     <string name="toast_member_removed">Участник удален</string>
     <string name="toast_couldnt_remove_member">Не удалось удалить участника. Попробуйте снова.</string>
     <string name="toast_group_roster_changed">Состав группы изменился. Проверьте группу и попробуйте снова.</string>
+    <string name="toast_group_member_changes_busy">Дождитесь завершения изменения состава группы.</string>
+    <string name="toast_group_member_change_unconfirmed">Изменение не подтверждено. Обновите список участников перед повторной попыткой.</string>
     <string name="toast_keep_one_admin">Держите одного администратора</string>
     <string name="toast_promote_before_removing_admin">Повысьте уровень другого участника, прежде чем удалять этого администратора.</string>
     <string name="toast_admin_added">Администратор добавил</string>
