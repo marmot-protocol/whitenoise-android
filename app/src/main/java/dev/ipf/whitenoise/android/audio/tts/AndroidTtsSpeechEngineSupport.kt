@@ -54,6 +54,10 @@ internal fun stillListsOffline(
         TtsVoiceRead.Unreadable -> VoiceCheckResult(false)
     }
 
+/**
+ * Confirms the voice over the playback connection, loading its voice list once: Android answers a current-voice call by
+ * loading that list too, so the current voice is asked for only when no applied voice is known. Null once stopped.
+ */
 @Suppress("ReturnCount")
 private fun verifyUnverifiedPlaybackVoice(
     applied: Voice?,
@@ -61,17 +65,19 @@ private fun verifyUnverifiedPlaybackVoice(
     checks: OfflineVoiceChecks,
 ): Boolean? {
     if (!checks.current()) return null
-    val currentVoice = checks.playbackVoice() ?: return false
+    val expected = applied ?: currentOfflineVoice(appliedKey, checks) ?: return false
     if (!checks.current()) return null
-    val voices = checks.playbackVoices() ?: return false
-    val identityMatches =
-        when {
-            applied != null -> currentVoice.matchesVoiceIdentity(applied)
-            appliedKey != null -> currentVoice.matchesVoiceKey(appliedKey)
-            else -> true
-        }
-    return currentVoice.isInstalledOffline() && identityMatches && voices.confirmsUniqueOffline(currentVoice)
+    return checks.playbackVoices()?.confirmsUniqueOffline(expected) == true
 }
+
+/** The playback connection's current voice, when it is installed offline and matches any saved [appliedKey]. */
+private fun currentOfflineVoice(
+    appliedKey: TtsVoiceKey?,
+    checks: OfflineVoiceChecks,
+): Voice? =
+    checks.playbackVoice()?.takeIf { voice ->
+        voice.isInstalledOffline() && (appliedKey == null || voice.matchesVoiceKey(appliedKey))
+    }
 
 /**
  * A worker of one engine's own that hands its sentences to the speech service in order, off the main thread, so a voice

@@ -568,7 +568,7 @@ class AndroidTtsSpeechEngineTest {
         val catalogue = FakeCatalogue(listOf(offline))
         val engine = catalogueEngine(tts, catalogue, holdHandOffs)
         val refused = engine.recordRefusals()
-        val readsAfterSetup = tts.voiceReads
+        val readsAfterSetup = tts.listReads
         catalogue.engineVerified = false
         repeat(3) { engine.speak("Sentence $it.", "u$it") }
 
@@ -578,7 +578,7 @@ class AndroidTtsSpeechEngineTest {
 
         assertEquals(listOf("u0"), tts.spokenIds)
         assertEquals(listOf("u1:${TextToSpeech.ERROR}"), refused)
-        assertEquals("both checks read the playback connection", readsAfterSetup + 2, tts.voiceReads)
+        assertEquals("both checks read the playback connection", readsAfterSetup + 2, tts.listReads)
     }
 
     /**

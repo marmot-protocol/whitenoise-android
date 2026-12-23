@@ -300,6 +300,56 @@ class AndroidTtsPlaybackCheckTest {
         assertEquals(listOf("u0:${TextToSpeech.ERROR}"), refused)
     }
 
+    /** With an applied voice, each check loads the voice list once and never asks for the current voice as well. */
+    @Test
+    fun eachCheckOfAnAppliedVoiceLoadsTheVoiceListOnce() {
+        val tts = CountingVoiceTextToSpeech(voice("Offline", Locale.US, 300))
+        val engine = offlineEngine(tts)
+        engine.recordRefusals()
+        assertEquals(TextToSpeech.LANG_AVAILABLE, engine.setLanguage(Locale.US))
+        val currentReads = tts.voiceReads
+        val listReads = tts.listReads
+
+        engine.speak("First.", "u0")
+        engine.speak("Second.", "u1")
+
+        assertEquals(listOf("u0", "u1"), tts.spokenIds)
+        assertEquals("one voice-list read per sentence", listReads + 2, tts.listReads)
+        assertEquals("no current-voice read", currentReads, tts.voiceReads)
+    }
+
+    /** A single list read still refuses an applied voice that the list no longer holds. */
+    @Test
+    fun removedAppliedVoiceIsRefused() = assertListRefusesTheAppliedVoice(emptySet())
+
+    /** A single list read still refuses an applied voice that the list holds twice. */
+    @Test
+    fun appliedVoiceListedTwiceIsRefused() {
+        val twice = setOf(voice("Offline", Locale.US, 300), voice("Offline", Locale.US, 200))
+        assertListRefusesTheAppliedVoice(twice)
+    }
+
+    /** A single list read still refuses an applied voice that now needs the network. */
+    @Test
+    fun appliedVoiceNeedingTheNetworkIsRefused() {
+        val needsNetwork = Voice("Offline", Locale.US, 300, 100, true, emptySet())
+        assertListRefusesTheAppliedVoice(setOf(needsNetwork))
+    }
+
+    /** Applies an offline voice, changes what the playback connection lists, and expects the sentence refused. */
+    private fun assertListRefusesTheAppliedVoice(listed: Set<Voice>) {
+        val tts = CountingVoiceTextToSpeech(voice("Offline", Locale.US, 300))
+        val engine = offlineEngine(tts)
+        val refused = engine.recordRefusals()
+        assertEquals(TextToSpeech.LANG_AVAILABLE, engine.setLanguage(Locale.US))
+        tts.listedVoices = listed
+
+        engine.speak("Private.", "u0")
+
+        assertEquals(emptyList<String?>(), tts.spokenIds)
+        assertEquals(listOf("u0:${TextToSpeech.ERROR}"), refused)
+    }
+
     /** An engine that requires an installed offline voice and checks it over the playback connection. */
     private fun offlineEngine(
         tts: TextToSpeech,

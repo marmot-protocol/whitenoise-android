@@ -61,6 +61,15 @@ internal class CountingVoiceTextToSpeech(
     var voiceReads = 0
         private set
 
+    /** Voice-list reads on this connection, which Android also makes to answer a current-voice call. */
+    @Volatile
+    var listReads = 0
+        private set
+
+    /** When set, what the voice list holds instead of the active voice alone. */
+    @Volatile
+    var listedVoices: Set<Voice>? = null
+
     @Volatile
     var rateWrites = 0
         private set
@@ -123,12 +132,13 @@ internal class CountingVoiceTextToSpeech(
         return synchronized(instanceLock) { languageStatus }
     }
 
-    /** Offers only the active voice, holding the instance like Android and optionally the read on [voicesGate]. */
+    /** Offers [listedVoices] or the active voice, holding the instance like Android, optionally on [voicesGate]. */
     override fun getVoices(): MutableSet<Voice> =
         synchronized(instanceLock) {
+            listReads++
             voicesStarted.countDown()
             if (voicesGate?.opensWithinHangGuard() == false) voicesGateTimedOut = true
-            mutableSetOf(activeVoice)
+            listedVoices?.toMutableSet() ?: mutableSetOf(activeVoice)
         }
 
     /** Accepts the active voice. */
