@@ -200,6 +200,10 @@ internal suspend fun WhiteNoiseAppState.publishAccountRelays(
 internal suspend fun WhiteNoiseAppState.loadAccountRelayLists(account: String): AccountRelayListsFfi? =
     runCatchingCancellable { marmotIo { accountRelayLists(account) } }.getOrNull()
 
+/** Whether MDK is still publishing the relay lists of a new [account]. A state that cannot be read counts as no. */
+internal suspend fun WhiteNoiseAppState.isPublishingAccountSetup(account: String): Boolean =
+    runCatchingCancellable { marmotIo { accountSetupReadiness(account) } in RESUMABLE_SETUP }.getOrDefault(false)
+
 /** Applies MarmotKit's shared relay policy before publishing the replacement. */
 private suspend fun WhiteNoiseAppState.relayPublishValidation(plan: RelayListEditPlan): RelayPublishValidation =
     if (plan.relays.isEmpty() || plan.relays.any { !isAcceptableRelayUrl(it) }) {
