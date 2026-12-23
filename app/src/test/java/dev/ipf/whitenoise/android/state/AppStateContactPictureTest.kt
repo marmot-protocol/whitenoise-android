@@ -50,12 +50,43 @@ class AppStateContactPictureTest {
         runBlocking {
             val app = app()
             assertFalse(app.saveContactPrivateDetails("a", "self-a", "Private", "Note", picture(Color.RED)) { true })
-            assertFalse(app.saveContactPrivateDetails("a", "self-b", "Private", "Note", picture(Color.RED)) { true })
             assertFalse(app.saveContactPrivateDetails("b", "contact", "Private", "Note", picture(Color.RED)) { true })
             assertFalse(app.saveContactPrivateDetails("a", "contact", "Private", "Note", picture(Color.RED)) { false })
             assertNull(app.contactNickname("contact"))
             assertNull(app.contactNotes("contact"))
             assertNull(app.contactPictureStore.reference("a", "contact"))
+        }
+
+    /** Two local accounts can describe each other without exposing the private fields on their own profiles. */
+    @Test fun anotherLocalProfileCanHavePrivateDetailsOnlyForTheOwningAccount() =
+        runBlocking {
+            val app = app()
+            assertTrue(
+                app.saveContactPrivateDetails("a", "self-b", "Local name", "Local note", picture(Color.RED)) { true },
+            )
+            assertEquals("Local name", app.contactNickname("self-b"))
+            assertEquals("Local note", app.contactNotes("self-b"))
+            assertTrue(PrivateContactAvatarLoader.isPrivate(checkNotNull(app.contactAvatarSource("self-b"))))
+            assertNull(app.avatarUrl("self-b"))
+
+            WhiteNoiseAppState::class.java
+                .getDeclaredMethod("setActiveAccountRef", String::class.java)
+                .apply { isAccessible = true }
+                .invoke(app, "b")
+            assertNull(app.contactNickname("self-b"))
+            assertNull(app.contactNotes("self-b"))
+            assertNull(app.contactAvatarSource("self-b"))
+            assertTrue(
+                app.saveContactPrivateDetails(
+                    "b",
+                    "self-a",
+                    "Other name",
+                    "Other note",
+                    ContactPictureChange.Keep,
+                ) { true },
+            )
+            assertEquals("Other name", app.contactNickname("self-a"))
+            assertEquals("Other note", app.contactNotes("self-a"))
         }
 
     /** An account switch revokes old private pixels while public profile/export identity remains unchanged. */

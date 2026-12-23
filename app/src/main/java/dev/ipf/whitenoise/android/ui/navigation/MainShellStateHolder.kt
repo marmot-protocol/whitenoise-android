@@ -274,14 +274,12 @@ internal class MainShellStateHolder(
         chatId: String,
         accountRef: String,
         runtimeGeneration: Int,
-        presentationKey: Int,
         create: () -> ConversationController,
     ): ConversationController =
         processState.conversationController(
             chatId,
             accountRef,
             runtimeGeneration,
-            presentationKey,
             create,
         )
 

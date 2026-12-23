@@ -19,8 +19,8 @@ import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.state.AttachmentDownloadGate
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.AttachmentTransferRequest
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.cacheKey
 import dev.ipf.whitenoise.android.state.cacheMediaPlaintext
@@ -328,7 +328,7 @@ class MediaAttachmentLatencyProbe {
                 val state =
                     WhiteNoiseAppState(
                         context = context,
-                        draftStore = DraftStore(DiscardedDrafts),
+                        draftStore = DraftStore(NoOpDraftPersistence),
                         accountIdHexResolver = { null },
                         accounts = emptyList(),
                         activeAccountRef = "probe-account",
@@ -567,15 +567,5 @@ class MediaAttachmentLatencyProbe {
             "phase=$phase count=${sorted.size} p50=${sorted[ceil(sorted.size * 0.5).toInt() - 1]} " +
                 "p95=${sorted[ceil(sorted.size * 0.95).toInt() - 1]} max=${sorted.last()}"
         InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply { putString("media_probe", result) })
-    }
-
-    /** Does not persist synthetic fixture drafts or call the native runtime. */
-    private object DiscardedDrafts : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 }

@@ -99,7 +99,7 @@ class GlobalSearchResultRowTest {
         assertTrue(highlightedSnippet(SnippetHighlight("plain", 0, 0), Color.Red).spanStyles.all { it.start == it.end })
     }
 
-    /** Global search rows resolve mention labels for the bound account and update cleanly on account switch. */
+    /** A left-clipped mention resolves in the row and uses the selected account's label. */
     @Test fun searchRowResolvesMentionLabelsInSnippet() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val otherAccount = UiOtherFixtures.account("other-search-owner", "b".repeat(64))
@@ -107,9 +107,12 @@ class GlobalSearchResultRowTest {
         val contact = ChatRowPortFixtures.DRAFT_MENTION_ACCOUNT_HEX
         state.setContactNickname(contact, "Mo")
         state.profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(contact, null, "Morgan", null))
-        val raw = "Hi @${ChatRowPortFixtures.DRAFT_MENTION_NPUB} meet soon"
-        val matchStart = raw.indexOf("meet")
-        val row = presentation(snippet = SnippetHighlight(raw, matchStart, matchStart + 4))
+        val needle = "mention snippet verification ping"
+        val raw = "Hi @${ChatRowPortFixtures.DRAFT_MENTION_NPUB} $needle"
+        val record = GlobalSearchTestFixtures.record(group = "group-1", id = "mention", at = 1uL, text = raw)
+        val result =
+            checkNotNull(GlobalSearchResultsQuery(needle).admit(record, hiddenIds = { emptySet() }, nowMillis = 0L))
+        val row = presentation().copy(result = result)
         val account = mutableStateOf(ChatRowPortFixtures.ACCOUNT_REF)
         composeRule.mainClock.autoAdvance = false
         try {
@@ -118,19 +121,19 @@ class GlobalSearchResultRowTest {
                     GlobalSearchResultRow(row, onOpen = {}, appState = state, accountRef = account.value)
                 }
             }
-            composeRule.onNodeWithText("Hi @npub1yqs... meet soon", useUnmergedTree = true).assertIsDisplayed()
+            composeRule.onNodeWithText("\u2026@npub1yqs... $needle", useUnmergedTree = true).assertIsDisplayed()
         } finally {
             composeRule.mainClock.autoAdvance = true
         }
         composeRule.waitUntil(5_000) {
             composeRule
-                .onAllNodes(hasText("Hi @Mo meet soon"), useUnmergedTree = true)
+                .onAllNodes(hasText("\u2026@Mo $needle"), useUnmergedTree = true)
                 .fetchSemanticsNodes()
                 .isNotEmpty()
         }
         composeRule.runOnIdle { account.value = otherAccount.label }
-        composeRule.onNodeWithText("Hi @Morgan meet soon", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithText("Hi @Mo meet soon", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithText("\u2026@Morgan $needle", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("\u2026@Mo $needle", useUnmergedTree = true).assertDoesNotExist()
     }
 
     /** A search row renders the short-key fallback first and updates when a late profile arrives. */

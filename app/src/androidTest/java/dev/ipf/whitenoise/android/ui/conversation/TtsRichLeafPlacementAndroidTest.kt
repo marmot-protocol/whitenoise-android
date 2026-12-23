@@ -3,12 +3,24 @@ package dev.ipf.whitenoise.android.ui.conversation
 import android.content.Context
 import android.util.Log
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.ipf.marmotkit.MarkdownBlockFfi
+import dev.ipf.marmotkit.MarkdownCodeBlockKindFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
@@ -17,6 +29,7 @@ import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.MarkdownMessageBody
 import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.RICH_BODY
 import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.ReplayEngine
 import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.appState
@@ -29,8 +42,10 @@ import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.
 import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.text
 import dev.ipf.whitenoise.android.ui.conversation.messages.TtsReadAloudHighlightRangeKey
 import dev.ipf.whitenoise.android.ui.conversation.messages.TtsReadAloudSentenceHighlightRangeKey
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -115,6 +130,37 @@ class TtsRichLeafPlacementAndroidTest {
                 word,
                 highlightedWord(word, "word=\"$word\" chunk=$chunkIndex payload=\"$payload\" offset=$offset"),
             )
+        }
+    }
+
+    /** A partially scrolled code line reaches the left and right edges of its rounded block. */
+    @Test
+    fun midwayThroughCodeBothViewportEdgesReachTheBlock() {
+        val source = "directory/".repeat(16) + "ending.md"
+        val code = MarkdownBlockFfi.CodeBlock(MarkdownCodeBlockKindFfi.FENCED, "", source)
+        var textCoordinates: LayoutCoordinates? = null
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                MarkdownMessageBody(
+                    document = MarkdownDocumentFfi(listOf(code), false, byteArrayOf()),
+                    modifier = Modifier.width(240.dp).testTag("markdown-code-viewport"),
+                    ttsSentenceLayoutReporter = { _, _, _, coordinates -> textCoordinates = coordinates },
+                )
+            }
+        }
+
+        val block = composeRule.onNodeWithTag("markdown-code-viewport").fetchSemanticsNode().boundsInWindow
+        val text = composeRule.onNodeWithText(source)
+        val range = text.fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange]
+        assertTrue(range.maxValue() > 0f)
+        text.performSemanticsAction(SemanticsActions.ScrollBy) { scroll ->
+            assertTrue(scroll(range.maxValue() / 2f, 0f))
+        }
+        composeRule.runOnIdle {
+            assertTrue(range.value() > 0f && range.value() < range.maxValue())
+            val visibleText = checkNotNull(textCoordinates).boundsInWindow()
+            assertEquals(block.left, visibleText.left, 1f)
+            assertEquals(block.right, visibleText.right, 1f)
         }
     }
 

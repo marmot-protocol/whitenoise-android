@@ -304,9 +304,13 @@ class DeviceLinkControllerTest {
                 ),
             )
         assertNull(roster.thisDevice?.linkedByLabel)
+        assertNull(roster.thisDevice?.linkedBySlotIdHex)
         assertEquals("Phone", roster.device("named")?.linkedByLabel)
+        assertEquals("self", roster.device("named")?.linkedBySlotIdHex)
         assertEquals("", roster.device("unnamed")?.linkedByLabel)
+        assertEquals("named", roster.device("unnamed")?.linkedBySlotIdHex)
         assertNull(roster.device("gone")?.linkedByLabel)
+        assertEquals("missing", roster.device("gone")?.linkedBySlotIdHex)
     }
 
     /** MDK's fields reach the row unchanged, including an absent heartbeat. */

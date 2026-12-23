@@ -64,6 +64,9 @@ internal fun rememberShellChatDetailsSubScreens(
         }
     val detailsOpen = content.surfaceState?.showDetails?.value ?: true
     val hasScreen = subScreens.ownsRoot && holder.shellNavigator.stack.last() is ShellRoute.ChatDetailsScreen
+    LaunchedEffect(content.controller, detailsOpen) {
+        if (!detailsOpen) content.controller.unsavedEdits.group = null
+    }
     LaunchedEffect(subScreens, detailsOpen, hasScreen) {
         if (!detailsOpen && hasScreen && subScreens.ownsRoot) {
             holder.dispatchShellNav(ShellNavEvent.CloseChatDetailsScreens)

@@ -3,12 +3,18 @@ package dev.ipf.whitenoise.android.ui.medialibrary
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.repeatOnLifecycle
@@ -31,30 +37,36 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-/** Starts a fresh screen owner after resume; stopping releases pages, native handles and observers. */
+/** Starts fresh native reads after resume, keeping only the loaded extent for this chat and account. */
 @Composable
 internal fun rememberGroupAttachmentPager(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
 ): GroupAttachmentPager? {
-    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
-    val account = attachmentLibraryAccount(controller.boundAccountRef, appState.activeAccountRef)
-    if (account == null || !lifecycleState.isAtLeast(Lifecycle.State.STARTED)) return null
+    val owner = LocalLifecycleOwner.current
+    val lifecycleState by owner.lifecycle.currentStateAsState()
+    val account = attachmentLibraryAccount(controller.boundAccountRef, appState.activeAccountRef) ?: return null
     val group = controller.group.groupIdHex
     val generation = appState.runtimeGeneration
+    var extent by remember(controller, account, group, generation) { mutableStateOf(GroupAttachmentExtent()) }
+    var sessionGeneration by remember(owner) { mutableIntStateOf(0) }
+    if (!lifecycleState.isAtLeast(Lifecycle.State.STARTED)) return null
     val runtime = remember(generation) { appState.marmot() }
+
+    @Suppress("MissingUseCall") // The pager spans composition and is closed on stop and disposal below.
     val pager =
-        remember(controller, account, group, generation) {
+        remember(controller, account, group, generation, owner, sessionGeneration) {
             GroupAttachmentPager(
                 reader =
                     object : GroupAttachmentReader {
                         /** Native async discovery is already off the host thread. */
                         override suspend fun page(cursor: AttachmentHistoryCursor?): AttachmentPageReadFfi =
-                            runtime.attachmentHistoryPage(account, group, 100u, cursor)
+                            runtime.attachmentHistoryPage(account, group, GROUP_ATTACHMENT_PAGE_SIZE.toUInt(), cursor)
 
                         /** The retained runtime and account are identical to the page owner. */
                         override suspend fun version() = runtime.attachmentHistoryVersion(account, group)
                     },
+                resume = extent,
                 isCurrent = {
                     appState.runtimeGeneration == generation &&
                         appState.activeAccountRef == account &&
@@ -62,12 +74,55 @@ internal fun rememberGroupAttachmentPager(
                 },
             )
         }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP, owner) {
+        pager.close()
+        sessionGeneration++
+    }
     DisposableEffect(pager) { onDispose { pager.close() } }
+    val state = pager.state
+    SideEffect {
+        val settled = !state.resuming && !state.loading && !state.failed
+        if (state.initialized && settled) {
+            extent = GroupAttachmentExtent(state.entries.size, state.entries.lastOrNull()?.slotKey())
+        }
+    }
     val wakeups = attachmentWakeups(pager, controller, appState, runtime, account, group)
     LaunchedEffect(pager) {
         for (ignored in wakeups) pager.refresh()
     }
     return pager
+}
+
+/** Pairs drawn tiles with the pager snapshot they represent. */
+internal data class GroupAttachmentProjection(
+    val tiles: SharedMediaTiles,
+    private val sourceEntries: List<AttachmentEntryFfi>? = null,
+) {
+    /** Waits until the pager and tile projection both cover the current range. */
+    fun isRangeLoading(state: GroupAttachmentState): Boolean =
+        tiles.isLoading ||
+            state.loading ||
+            (state.initialized && sourceEntries != state.entries)
+}
+
+/** Keeps the existing projection during append and drops it when the pager invalidates its rows. */
+@Composable
+internal fun rememberGroupAttachmentTiles(
+    state: GroupAttachmentState,
+    accountId: String?,
+    project: suspend (List<AttachmentEntryFfi>, String?) -> SharedMediaTiles = { entries, id ->
+        withContext(Dispatchers.Default) { attachmentLibraryTiles(entries, id) }
+    },
+): State<GroupAttachmentProjection> {
+    if (!state.initialized && state.failed) {
+        return rememberUpdatedState(GroupAttachmentProjection(emptySharedMediaTiles()))
+    }
+    val entries = state.entries.takeIf { state.initialized && !state.resuming }
+    return key(state.projectionGeneration, state.initialized, accountId) {
+        produceState(GroupAttachmentProjection(emptySharedMediaTiles().copy(isLoading = true)), entries) {
+            if (entries != null) value = GroupAttachmentProjection(project(entries, accountId), entries)
+        }
+    }
 }
 
 /**

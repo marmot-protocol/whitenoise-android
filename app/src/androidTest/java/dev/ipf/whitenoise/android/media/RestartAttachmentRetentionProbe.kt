@@ -10,8 +10,8 @@ import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AttachmentTransferRequest
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.downloadAttachmentPlaintextSource
 import dev.ipf.whitenoise.android.state.openNativeAttachment
@@ -82,7 +82,7 @@ internal object RestartAttachmentRetentionProbe {
             withContext(Dispatchers.Main.immediate) {
                 WhiteNoiseAppState(
                     context = context,
-                    draftStore = DraftStore(RestartDrafts),
+                    draftStore = DraftStore(NoOpDraftPersistence),
                     accountIdHexResolver = { null },
                     accounts = emptyList(),
                     activeAccountRef = received.accountRef,
@@ -174,17 +174,5 @@ internal object RestartAttachmentRetentionProbe {
             0,
             Bundle().apply { putString("controlled_attachment_json", value.toString()) },
         )
-    }
-
-    /** The generated session has no persisted user draft. */
-    private object RestartDrafts : DraftPersistence {
-        /** Never reads installed draft storage. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Discards only generated-fixture draft writes. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 }

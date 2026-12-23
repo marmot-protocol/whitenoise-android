@@ -4,13 +4,12 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AppBlobEndpointFfi
 import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MissingKeyPackageReasonFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.audio.DictationDiagnosticRecorder
 import dev.ipf.whitenoise.android.audio.DictationDiagnosticStore
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.clearAuditAndDictationLogShares
 import dev.ipf.whitenoise.android.state.prepareAuditAndDictationLogArchive
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessageDirectChatResolution
@@ -283,51 +282,20 @@ class DmCreationDiagnosticsTest {
 
     /** An explicit synthetic group keeps private fixture values out of the diagnostic vocabulary. */
     private fun group(name: String) =
-        AppGroupRecordFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
+        StateRecords.groupRecord(
             groupIdHex = "group",
-            protocolProfile = dev.ipf.marmotkit.AppProtocolProfileFfi.LEGACY,
-            profilePresent = false,
             endpoint = "endpoint",
             name = name,
             description = "A group",
-            admins = emptyList(),
             relays = listOf("wss://relay.example"),
             nostrGroupIdHex = "nostr",
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
             encryptedMedia = encryptedMedia(),
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
-            disappearingMessageSecs = 0uL,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbanded = false,
-            reinitialized = false,
-            successorGroupIdHex = null,
-            successorStatus = null,
-            disbandRequest = null,
         )
 
     /** Builds required native group media metadata without issuing a network read or upload. */
     private fun encryptedMedia(): AppGroupEncryptedMediaComponentFfi {
         val endpoint = AppBlobEndpointFfi("blossom-v1", "https://blossom.primal.net")
-        return AppGroupEncryptedMediaComponentFfi(
-            componentId = 0x8008u,
-            component = "marmot.group.encrypted-media.v1",
-            required = true,
-            version = dev.ipf.marmotkit.EncryptedMediaVersionFfi.V1,
-            mediaFormat = "encrypted-media-v1",
-            allowedLocatorKinds = listOf("blossom-v1"),
-            defaultBlobEndpoints = listOf(endpoint),
-        )
+        return StateRecords.encryptedMedia(defaultBlobEndpoints = listOf(endpoint))
     }
 
     private companion object {

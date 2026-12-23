@@ -36,6 +36,7 @@ class ChatUpgradePreferenceCoverageTest {
             "conversation_widget_choices" to Decision.NotPerChat("legacy per-account widget config"),
             "conversation_widget_choices.keystore" to Decision.NotPerChat("per-account widget config"),
             "device_link_request_history" to Decision.NotPerChat("per-account device-link request history"),
+            "friends_on_marmot_requests" to Decision.NotPerChat("per-account follow availability request"),
             "missed_device_links" to Decision.NotPerChat("per-account missed device-link notices"),
             "notification_tap_tokens" to Decision.NotPerChat("transient notification tap tokens"),
             "pinned_conversation_token_verifiers" to

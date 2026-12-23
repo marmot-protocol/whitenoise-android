@@ -21,8 +21,6 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownBlockFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownNostrEntityFfi
 import dev.ipf.marmotkit.MarkdownNostrHrpFfi
@@ -38,6 +36,8 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.TtsReadAloudHighlight
 import dev.ipf.whitenoise.android.ui.conversation.messages.TtsReadAloudSentenceHighlightRangeKey
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleColumnTestTag
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestTag
+import dev.ipf.whitenoise.android.ui.mdDoc
+import dev.ipf.whitenoise.android.ui.mdParagraph
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -76,18 +76,13 @@ class TimelineRowTtsHighlightPaintTest {
     fun aQueuedMentionKeepsItsRenderedNameAndHighlightUntilTheSessionIsReplaced() {
         val key = "npub1" + "q".repeat(58)
         val doc =
-            MarkdownDocumentFfi(
-                truncated = false,
-                blocks =
+            mdDoc(
+                mdParagraph(
                     listOf(
-                        MarkdownBlockFfi.Paragraph(
-                            listOf(
-                                MarkdownInlineFfi.Text("Hello "),
-                                MarkdownInlineFfi.NostrMention(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, key)),
-                            ),
-                        ),
+                        MarkdownInlineFfi.Text("Hello "),
+                        MarkdownInlineFfi.NostrMention(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, key)),
                     ),
-                blankLinesBefore = byteArrayOf(),
+                ),
             )
         val record = untokenizedRecord().copy(plaintext = "Hello nostr:$key", contentTokens = doc)
 

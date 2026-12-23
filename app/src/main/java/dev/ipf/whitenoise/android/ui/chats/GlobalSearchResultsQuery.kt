@@ -113,19 +113,19 @@ internal data class GlobalSearchResultsQuery(
                 !isRetentionExpiredForSearch(record, nowMillis) &&
                 hiddenIds(record.groupIdHex).none { it.equals(record.messageIdHex, ignoreCase = true) }
         if (!visible) return null
+        val mentionBech32s =
+            record.contentTokens
+                .takeIf { tokens -> tokens.blocks.isNotEmpty() }
+                ?.let { tokens ->
+                    markdownDocumentProfileReferenceBech32s(tokens)
+                        .map { bech32 -> bech32.lowercase(Locale.ROOT) }
+                        .toSet()
+                }
         // A match past the snippet window still gets a leading snippet.
         val snippet =
-            messageSearchSnippet(searchable, needle)
+            messageSearchSnippet(searchable, needle, allowedMentionBech32s = mentionBech32s)
                 ?: ChatListMessageSearch.buildFilteredSnippet(searchable.plaintext, searchable.mediaLabels)
         return snippet?.let {
-            val mentionBech32s =
-                record.contentTokens
-                    .takeIf { tokens -> tokens.blocks.isNotEmpty() }
-                    ?.let { tokens ->
-                        markdownDocumentProfileReferenceBech32s(tokens)
-                            .map { bech32 -> bech32.lowercase(Locale.ROOT) }
-                            .toSet()
-                    }
             GlobalSearchResult(
                 groupIdHex = record.groupIdHex,
                 messageIdHex = record.messageIdHex,

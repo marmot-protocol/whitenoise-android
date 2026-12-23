@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.marmotkit.MediaFileTransferControlFfi
 import dev.ipf.marmotkit.MessageDraftRevisionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.media.AttachmentBodyFence
@@ -64,6 +65,19 @@ internal class RetainedMediaUpload(
 
     /** True once native MDK admission was dispatched for this send, independent of the optimistic phase map. */
     var admissionDispatched: Boolean = false
+
+    /** Whether this send still relies on native stored draft rows because it has not copied them locally yet. */
+    val needsStoredDraftFiles: Boolean
+        get() = isDraftStored && !ownsDraftCopies && !ended && localAcceptance == null && !acceptedPending
+
+    /** Whether this reply still depends on a native draft revision or uncopied stored draft files. */
+    val hasActiveReplyDraft: Boolean
+        get() =
+            replyTarget != null &&
+                (replyRevision != null || stagedReplyDraft?.revision != null || needsStoredDraftFiles)
+
+    /** Factory creating the native transfer control for file-backed uploads; overridable in JVM tests. */
+    var newTransferControl: () -> MediaFileTransferControlFfi = ::MediaFileTransferControlFfi
 
     /** A composer selection or collection chunk carries its own caption and uses exact native IDs for cleanup. */
     val admitsPreparedMedia: Boolean
@@ -282,6 +296,15 @@ internal class RetainedMediaUpload(
                 stagedReplyCanRollback = false
             }
         }
+
+    /** The staged reply a durable cleanup record is built from before admission, while this send still owns it. */
+    val stagedReplyForCleanupRecord: MediaReplyDraft?
+        get() = stagedReplyDraft
+
+    /** Binds the journal record that lets a restart finish this staged reply's cleanup after MDK accepts it. */
+    fun bindStagedReplyCleanupRecord(recordId: String) {
+        stagedReplyDraft = stagedReplyDraft?.copy(cleanupRecordId = recordId)
+    }
 
     /** Takes the staged reply draft once for post-acceptance cleanup after MDK confirms ownership. */
     fun takeStagedReplyForAcceptance(): MediaReplyDraft? =

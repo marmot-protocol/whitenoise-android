@@ -1,8 +1,5 @@
 package dev.ipf.whitenoise.android.ui
 
-import dev.ipf.marmotkit.MarkdownBlockFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.MarkdownInlineFfi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -75,10 +72,5 @@ class MentionDetectionCacheTest {
         assertEquals(2, cache.sizeForTests())
     }
 
-    private fun document(text: String) =
-        MarkdownDocumentFfi(
-            truncated = false,
-            blocks = listOf(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text(text)))),
-            blankLinesBefore = ByteArray(0),
-        )
+    private fun document(text: String) = mdParagraphDoc(text)
 }
