@@ -29,7 +29,7 @@
         "anchor": "fun InvitationActions(",
         "test_ids": [
           "CON-001",
-          "CON-109",
+          "CON-111",
           "GRP-040",
           "PRO-014",
           "PRO-015",
@@ -42,7 +42,7 @@
         "anchor": "fun InvitationActionButtons(",
         "test_ids": [
           "CON-001",
-          "CON-109",
+          "CON-111",
           "GRP-040"
         ]
       },
@@ -52,7 +52,7 @@
         "anchor": "fun InvitationHeaderColumn(",
         "test_ids": [
           "CON-001",
-          "CON-109"
+          "CON-111"
         ]
       },
       {
@@ -60,7 +60,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InvitePreview.kt",
         "anchor": "fun PinnedBottomActionLayout(",
         "test_ids": [
-          "CON-109"
+          "CON-111"
         ]
       },
       {

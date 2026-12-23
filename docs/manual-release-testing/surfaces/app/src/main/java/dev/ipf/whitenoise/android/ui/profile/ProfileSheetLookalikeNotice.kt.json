@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetLookalikeNotice.kt",
         "anchor": "fun ProfileSheetStatusBanners(",
         "test_ids": [
-          "CON-109",
+          "CON-111",
           "PRO-001",
           "SEC-024"
         ]

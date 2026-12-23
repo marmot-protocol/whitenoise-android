@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InviteKeyCheck.kt",
         "anchor": "fun InviteKeyExplanation(",
         "test_ids": [
-          "CON-109",
+          "CON-111",
           "SEC-025"
         ]
       }
@@ -19,7 +19,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InviteKeyCheck.kt",
         "anchor": "R.string.peer_key_checking",
         "test_ids": [
-          "CON-109"
+          "CON-111"
         ]
       },
       {
@@ -27,7 +27,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InviteKeyCheck.kt",
         "anchor": "R.string.peer_key_check_failed",
         "test_ids": [
-          "CON-109"
+          "CON-111"
         ]
       },
       {
@@ -43,7 +43,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InviteKeyCheck.kt",
         "anchor": "R.string.peer_key_retry",
         "test_ids": [
-          "CON-109",
+          "CON-111",
           "SEC-025"
         ]
       }
