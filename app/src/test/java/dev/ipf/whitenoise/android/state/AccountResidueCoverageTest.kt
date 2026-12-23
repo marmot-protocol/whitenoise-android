@@ -236,6 +236,8 @@ class AccountResidueCoverageTest {
                 Decision.Own("forwardRequestPersistence.removeForAccount(wipedAccountRef)"),
             "noBackupFilesDir/pending-share-requests" to Decision.Device("one inbound share awaiting a destination"),
             "noBackupFilesDir/photo-editor-sources" to Decision.Own("editorSourceStore::reconcile"),
+            "noBackupFilesDir/photo-editor-sources-v2" to Decision.Own("editorSourceStore::reconcile"),
+            "noBackupFilesDir/photo_editor_sources_dek_v1.bin" to Decision.Own("editorSourceStore.clearIfUnused()"),
             "noBackupFilesDir/voice-draft-evictions" to Decision.Own("voiceDraftEvictions.completeAccount(account)"),
             "noBackupFilesDir/voice-drafts" to Decision.Own("voiceNotes.purgeAccountDrafts(account)"),
         )

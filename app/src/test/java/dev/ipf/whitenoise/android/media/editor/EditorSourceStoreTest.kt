@@ -2,9 +2,15 @@ package dev.ipf.whitenoise.android.media.editor
 
 import android.app.Application
 import android.net.Uri
+import android.util.AtomicFile
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.media.DiskByteCache
+import dev.ipf.whitenoise.android.media.DiskByteCacheKeyProvider
+import dev.ipf.whitenoise.android.media.EnvelopeCacheKeyProvider
+import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -16,10 +22,25 @@ import org.robolectric.shadows.ShadowContentResolver
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import javax.crypto.spec.SecretKeySpec
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class EditorSourceStoreTest {
+    private val fixture = Files.createTempDirectory("editor-source-store-test").toFile()
+    private val wrappedKey = File(fixture, EDITOR_SOURCE_WRAPPED_KEY_FILE)
+    private val legacyKey = DiskByteCacheKeyProvider { SecretKeySpec(ByteArray(32) { 7 }, "AES") }
+    private val kek = SecretKeySpec(ByteArray(32) { 3 }, "AES")
+    private var legacyKeyRetired = false
+    private var nextId = 0
+
+    /** Deletes the on-disk stores each test built. */
+    @After
+    fun deleteFixture() {
+        fixture.deleteRecursively()
+    }
+
     @Test
     fun stagePersistsAndReturnsSource() {
         val payloads = InMemoryEditorPayloads()
@@ -192,18 +213,191 @@ class EditorSourceStoreTest {
         assertTrue(first.id != second.id)
     }
 
+    /** A draft photo picked before the upgrade is still read, and its legacy payload is deleted when released. */
+    @Test
+    fun sourcesPickedBeforeTheUpgradeAreStillReadAndReleased() {
+        val records = InMemoryEditorStrings()
+        val original = "picked before the upgrade".encodeToByteArray()
+        val old = (store(LegacyDiskPayloads(legacyCache()), records).stageBytes(original) as Success).lease
+
+        val upgraded = store(upgradedPayloads(), records)
+        val picked = "picked after the upgrade".encodeToByteArray()
+        val fresh = (upgraded.stageBytes(picked) as Success).lease
+
+        assertArrayEquals(original, upgraded.bytes(old.id))
+        assertArrayEquals(picked, upgraded.bytes(fresh.id))
+        assertEquals(1, entryFiles(LEGACY_EDITOR_SOURCE_DIRECTORY))
+        assertEquals(1, entryFiles(EDITOR_SOURCE_DIRECTORY))
+        assertTrue(upgraded.release(old.id))
+        assertEquals(0, entryFiles(LEGACY_EDITOR_SOURCE_DIRECTORY))
+        assertArrayEquals(picked, store(upgradedPayloads(), records).bytes(fresh.id))
+    }
+
+    /** Picking a photo again after the upgrade still shares the copy stored before it. */
+    @Test
+    fun aRepeatedPickSharesTheSourceStoredBeforeTheUpgrade() {
+        val records = InMemoryEditorStrings()
+        val original = byteArrayOf(4, 5, 6)
+        val old = (store(LegacyDiskPayloads(legacyCache()), records).stageBytes(original) as Success).lease
+
+        val again = (store(upgradedPayloads(), records).stageBytes(original) as Success).lease
+
+        assertEquals(old.id, again.id)
+        assertEquals(2, again.references)
+        assertEquals(0, entryFiles(EDITOR_SOURCE_DIRECTORY))
+    }
+
+    /** With no lease left, clearing deletes both stores' payloads and retires every payload key. */
+    @Test
+    fun clearIfUnusedWipesBothStoresAndRetiresTheirKeysOnlyOnceNoLeaseRemains() {
+        val records = InMemoryEditorStrings()
+        val old = (store(LegacyDiskPayloads(legacyCache()), records).stageBytes(byteArrayOf(1)) as Success).lease
+        val upgraded = store(upgradedPayloads(), records)
+        val fresh = (upgraded.stageBytes(byteArrayOf(2)) as Success).lease
+
+        assertTrue(upgraded.clearIfUnused())
+        assertArrayEquals(byteArrayOf(1), upgraded.bytes(old.id))
+        assertTrue(wrappedKey.exists())
+        assertFalse(legacyKeyRetired)
+
+        assertEquals(2, upgraded.reconcile(emptyMap()))
+        assertTrue(upgraded.clearIfUnused())
+
+        assertEquals(0, entryFiles(LEGACY_EDITOR_SOURCE_DIRECTORY))
+        assertEquals(0, entryFiles(EDITOR_SOURCE_DIRECTORY))
+        assertFalse(wrappedKey.exists())
+        assertTrue(legacyKeyRetired)
+        assertNull(upgraded.bytes(fresh.id))
+        val next = (upgraded.stageBytes(byteArrayOf(3)) as Success).lease
+        assertArrayEquals(byteArrayOf(3), store(upgradedPayloads(), records).bytes(next.id))
+    }
+
+    /** A lost software key drops only the sources it sealed: older sources stay readable and new picks still work. */
+    @Test
+    fun aLostSoftwareKeyDropsOnlyTheSourcesItSealedAndTheStoreKeepsWorking() {
+        val records = InMemoryEditorStrings()
+        val old = (store(LegacyDiskPayloads(legacyCache()), records).stageBytes(byteArrayOf(1)) as Success).lease
+        val sealed = (store(upgradedPayloads(), records).stageBytes(byteArrayOf(2)) as Success).lease
+        assertTrue(wrappedKey.delete())
+
+        val restarted = store(upgradedPayloads(), records)
+
+        assertNull(restarted.bytes(sealed.id))
+        assertArrayEquals(byteArrayOf(1), restarted.bytes(old.id))
+        val next = (restarted.stageBytes(byteArrayOf(3)) as Success).lease
+        assertArrayEquals(byteArrayOf(3), restarted.bytes(next.id))
+    }
+
+    /**
+     * Decision for #5965: lease records stay in their Keystore-sealed store. Reads open it once per process, and each
+     * lease change seals one small record map, the same for a 4 MB photo as for a 1-byte one.
+     */
+    @Test
+    fun leaseRecordsAreReadOncePerProcessAndWrittenOncePerLeaseChange() {
+        val records = CountingEditorStrings()
+        val store = store(upgradedPayloads(), records)
+        val large = ByteArray(4 * 1024 * 1024) { it.toByte() }
+
+        val lease = (store.stageBytes(large) as Success).lease
+        (store.stageBytes(byteArrayOf(1)) as Success).lease
+        repeat(3) { assertArrayEquals(large, store.bytes(lease.id)) }
+
+        assertEquals(1, records.reads)
+        assertEquals(2, records.writes)
+    }
+
+    /** A store over [fixture] that writes new sources under the wrapped software key and reads legacy ones. */
+    private fun upgradedPayloads(): EnvelopeEditorPayloadStore {
+        val envelope = EnvelopeCacheKeyProvider(AtomicFile(wrappedKey), { kek }, {}, { true })
+        return envelopeEditorPayloads(
+            editorSourceDir(fixture),
+            legacyEditorSourceDir(fixture),
+            envelope,
+            legacyKey,
+            { legacyKeyRetired = true },
+            BUDGET,
+            BUDGET,
+        )
+    }
+
+    /** The pre-upgrade store directory sealed with the per-entry legacy key. */
+    private fun legacyCache(): DiskByteCache {
+        val directory = File(fixture, LEGACY_EDITOR_SOURCE_DIRECTORY)
+        return DiskByteCache(directory, maxBytes = BUDGET, keyProvider = legacyKey)
+    }
+
+    /** Encrypted entry files in [directory] under [fixture]. */
+    private fun entryFiles(directory: String): Int {
+        val files = File(fixture, directory).listFiles().orEmpty()
+        return files.count { it.isFile && it.extension == "enc" }
+    }
+
+    /** A store over [payloads] and [records] with fixed time and lease ids unique within the test. */
     private fun store(
-        payloads: InMemoryEditorPayloads = InMemoryEditorPayloads(),
-        records: InMemoryEditorStrings = InMemoryEditorStrings(),
+        payloads: EditorEncryptedPayloadStore = InMemoryEditorPayloads(),
+        records: EditorStringStore = InMemoryEditorStrings(),
         maxSourceBytes: Int = 64 * 1024 * 1024,
-    ): EditorSourceStore {
-        var nextId = 0
-        return EditorSourceStore(
+    ): EditorSourceStore =
+        EditorSourceStore(
             payloads = payloads,
             records = records,
             nowMs = { 123L },
             newId = { "lease-${nextId++}" },
             maxSourceBytes = maxSourceBytes,
         )
+}
+
+private typealias Success = EditorSourceStageResult.Success
+
+private const val BUDGET = 64L * 1024L * 1024L
+
+/** The pre-#5965 payload store: one Keystore-keyed disk cache, as the app wrote it before the upgrade. */
+private class LegacyDiskPayloads(
+    private val cache: DiskByteCache,
+) : EditorEncryptedPayloadStore {
+    /** Loads the index. */
+    override fun prepare() = cache.prepare()
+
+    /** Whether the loaded index holds [key]. */
+    override fun contains(key: String): Boolean = cache.containsAfterHydration(key)
+
+    /** Decrypts [key]. */
+    override fun get(key: String): ByteArray? = cache.get(key)
+
+    /** Encrypts [bytes] under [key] and reports whether the index holds it. */
+    override fun put(
+        key: String,
+        bytes: ByteArray,
+    ): Boolean {
+        cache.put(key, bytes)
+        return cache.containsAfterHydration(key)
     }
+
+    /** Deletes [key]. */
+    override fun remove(key: String) = cache.remove(key)
+
+    /** Deletes every entry. */
+    override fun clear() = cache.clear()
+}
+
+/** [InMemoryEditorStrings] that counts the record-store opens and seals a Keystore-backed store pays for. */
+private class CountingEditorStrings : EditorStringStore {
+    private val delegate = InMemoryEditorStrings()
+    var reads = 0
+    var writes = 0
+
+    /** Counts one open of the sealed record map. */
+    override fun readAll(): Map<String, String>? {
+        reads += 1
+        return delegate.readAll()
+    }
+
+    /** Counts one seal of the whole record map. */
+    override fun replaceAll(values: Map<String, String>): Boolean {
+        writes += 1
+        return delegate.replaceAll(values)
+    }
+
+    /** Clears the records. */
+    override fun clear() = delegate.clear()
 }

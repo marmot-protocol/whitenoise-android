@@ -120,7 +120,10 @@ internal data class WipedAccountEditorCleanupResult(
     val complete: Boolean get() = sessionsRemoved && sourcesReconciled
 }
 
-/** Removes [wipedRef]'s photo-editor sessions and reconciles remaining source leases on the caller's thread. */
+/**
+ * Removes [wipedRef]'s photo-editor sessions and reconciles remaining source leases on the caller's thread. When no
+ * lease is left, it also deletes the source payloads and retires their keys.
+ */
 internal fun WhiteNoiseAppState.purgeWipedAccountEditorState(wipedRef: String): WipedAccountEditorCleanupResult {
     var sessionsRemoved = false
     var sourcesReconciled = false
@@ -128,7 +131,7 @@ internal fun WhiteNoiseAppState.purgeWipedAccountEditorState(wipedRef: String): 
         sessionsRemoved = editorSessionStore.removeAccount(wipedRef)
         if (sessionsRemoved) {
             val reconciled = editorSessionStore.sourceLeaseReferenceCounts()?.let(editorSourceStore::reconcile)
-            sourcesReconciled = reconciled != null
+            sourcesReconciled = reconciled != null && editorSourceStore.clearIfUnused()
         }
     }.onFailure {
         appStateDebug(it) { "editor purge failed after wipe: ${it.readableMessage()}" }

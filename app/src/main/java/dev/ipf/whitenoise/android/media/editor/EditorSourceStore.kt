@@ -5,11 +5,8 @@ package dev.ipf.whitenoise.android.media.editor
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
-import dev.ipf.whitenoise.android.media.AndroidKeystoreDiskByteCacheKeyProvider
-import dev.ipf.whitenoise.android.media.DiskByteCache
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import org.json.JSONObject
-import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.UUID
@@ -29,28 +26,6 @@ internal interface EditorEncryptedPayloadStore {
     fun remove(key: String)
 
     fun clear()
-}
-
-private class DiskEditorEncryptedPayloadStore(
-    private val cache: DiskByteCache,
-) : EditorEncryptedPayloadStore {
-    override fun prepare() = cache.prepare()
-
-    override fun contains(key: String): Boolean = cache.contains(key)
-
-    override fun get(key: String): ByteArray? = cache.get(key)
-
-    override fun put(
-        key: String,
-        bytes: ByteArray,
-    ): Boolean {
-        cache.put(key, bytes)
-        return cache.contains(key)
-    }
-
-    override fun remove(key: String) = cache.remove(key)
-
-    override fun clear() = cache.clear()
 }
 
 internal data class EditorSourceLease(
@@ -216,6 +191,15 @@ internal class EditorSourceStore(
         block: () -> T,
     ): T = synchronized(lock) { if (ensureLoadedLocked()) block() else fallback }
 
+    /**
+     * Once no lease is left, as after the last account with photo drafts is wiped, deletes every payload and retires
+     * the payload keys. Returns false when the records cannot be read or a payload could not be deleted.
+     */
+    fun clearIfUnused(): Boolean =
+        withLoaded(false) {
+            leases.isNotEmpty() || runCatching { payloads.clear() }.isSuccess
+        }
+
     fun clear() {
         synchronized(lock) {
             leases.clear()
@@ -273,20 +257,17 @@ internal class EditorSourceStore(
         const val MAX_TOTAL_SOURCE_BYTES: Long = 256L * 1024L * 1024L
         private const val SOURCE_CACHE_ENVELOPE_ALLOWANCE_BYTES = 32L * 1024L * 1024L
         private const val SHA256_HEX_LENGTH = 64
-        private const val SOURCE_KEY_ALIAS = "whitenoise.photo_editor_sources.aes_gcm.v1"
         private const val SOURCE_RECORD_KEY_ALIAS = "whitenoise.photo_editor_source_records.aes_gcm.v1"
         private const val SOURCE_RECORD_FILE = "whitenoise.photo_editor_source_records"
 
+        /** The app's store: payloads under a Keystore-wrapped software key (#5965), lease records in the Keystore. */
         fun create(context: Context): EditorSourceStore {
             val app = context.applicationContext
             val payloads =
-                DiskEditorEncryptedPayloadStore(
-                    DiskByteCache(
-                        cacheDir = File(app.noBackupFilesDir, "photo-editor-sources"),
-                        maxBytes = MAX_TOTAL_SOURCE_BYTES + SOURCE_CACHE_ENVELOPE_ALLOWANCE_BYTES,
-                        maxEntryBytes = MAX_SOURCE_BYTES.toLong(),
-                        keyProvider = AndroidKeystoreDiskByteCacheKeyProvider(SOURCE_KEY_ALIAS),
-                    ),
+                createEditorSourcePayloads(
+                    context = app,
+                    maxBytes = MAX_TOTAL_SOURCE_BYTES + SOURCE_CACHE_ENVELOPE_ALLOWANCE_BYTES,
+                    maxEntryBytes = MAX_SOURCE_BYTES.toLong(),
                 )
             val records =
                 KeystoreEditorStringStore(

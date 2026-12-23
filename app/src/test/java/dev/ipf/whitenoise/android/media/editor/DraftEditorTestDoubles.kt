@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.media.editor
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.marmotkit.MessageDraftFfi
 import dev.ipf.marmotkit.MessageDraftSummaryFfi
+import java.io.File
 
 /** No-op [EditorStringStore] for draft tests that do not persist media editor sessions. */
 internal object NoOpEditorStringStore : EditorStringStore {
@@ -110,3 +111,9 @@ internal class InMemoryMessageDraftGateway(
 
     override fun summaries(accountRef: String): List<MessageDraftSummaryFfi> = emptyList()
 }
+
+/** The directory new editor sources use under a test [root]. */
+internal fun editorSourceDir(root: File): File = File(root, EDITOR_SOURCE_DIRECTORY)
+
+/** The directory editor sources from before #5965 use under a test [root]. */
+internal fun legacyEditorSourceDir(root: File): File = File(root, LEGACY_EDITOR_SOURCE_DIRECTORY)
