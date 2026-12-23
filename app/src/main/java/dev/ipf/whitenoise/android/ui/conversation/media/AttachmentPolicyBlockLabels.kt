@@ -108,9 +108,9 @@ private val IDLE_FAILURE_PROBE_PHASES =
     setOf(AttachmentTransferStateFfi.FAILED, AttachmentTransferStateFfi.RETRY_EXHAUSTED)
 
 /**
- * Projects a bounded one-shot idle status read into [NativeAttachmentProgress] for locally removed, cancelled, failed
- * ([showFailure] only), or policy-held attachments so idle tiles never silently regress to a bare download arrow and non-actionable holds
- * supersede stale retained reasons without turning idle tiles into active transfers.
+ * Projects a bounded one-shot idle status read into [NativeAttachmentProgress] for locally removed, cancelled,
+ * failed ([showFailure] only), or policy-held attachments so idle tiles never silently regress to a bare download
+ * arrow and non-actionable holds supersede stale retained reasons without turning idle tiles into active transfers.
  */
 internal fun probedTileProgress(
     outcome: NativeTransferOutcome?,
