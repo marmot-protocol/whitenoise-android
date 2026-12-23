@@ -22,6 +22,7 @@
     <string name="peer_key_upgrade_ask_unnamed">請對方在每部裝置上更新 White Noise。</string>
     <string name="peer_key_upgrade_ask_or_continue_named">請 %1$s 在每部裝置上更新 White Noise，或在未更新的情況下繼續。</string>
     <string name="peer_key_upgrade_ask_or_continue_unnamed">請對方在每部裝置上更新 White Noise，或在未更新的情況下繼續。</string>
+    <string name="peer_key_upgrade_check">如果對方沒有新增裝置，請向對方確認。</string>
     <string name="peer_key_continue">仍要繼續</string>
     <string name="peer_key_changed_detail_named">%1$s 可能設定了新裝置，也可能有其他人正在使用該帳號。請向 %1$s 確認。</string>
     <string name="peer_key_changed_detail_unnamed">對方可能設定了新裝置，也可能有其他人正在使用該帳號。請向對方確認。</string>

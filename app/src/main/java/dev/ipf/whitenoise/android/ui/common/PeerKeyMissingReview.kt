@@ -32,7 +32,7 @@ internal fun PeerKeyMissingReview(
     val name = warningDisplayName(contactName)
     ConfirmDialog(
         title = peerKeyTitle(missing = true, contactName),
-        message = peerKeyUpgradeState(name) + "\n\n" + peerKeyUpgradeStep(name, notice.held),
+        message = peerKeyUpgradeText(notice, name),
         identity = {
             feedback?.invoke()
             PeerKeyIdentity(IdentityFormatter.short(npub))
@@ -49,6 +49,21 @@ internal fun PeerKeyMissingReview(
         scrollTitleWithBody = true,
     )
 }
+
+/**
+ * The whole explanation. MDK had a quantum-safe key for a contact with a pinned one, so a device without it may not
+ * be theirs, and the last line says to check with them.
+ */
+@Composable
+private fun peerKeyUpgradeText(
+    notice: PeerKeyNotice,
+    name: String?,
+): String =
+    listOfNotNull(
+        peerKeyUpgradeState(name),
+        peerKeyUpgradeStep(name, notice.held),
+        notice.alert.pinnedPqKeyHashHex?.let { stringResource(R.string.peer_key_upgrade_check) },
+    ).joinToString("\n\n")
 
 /** What is missing and what still protects the messages. [name] is already sanitized and isolated. */
 @Composable

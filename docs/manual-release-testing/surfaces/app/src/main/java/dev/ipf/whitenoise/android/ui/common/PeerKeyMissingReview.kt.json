@@ -86,6 +86,14 @@
         ]
       },
       {
+        "surface": "R.string.peer_key_upgrade_check",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
+        "anchor": "R.string.peer_key_upgrade_check",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
         "surface": "R.string.peer_key_changed_detail_named",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyMissingReview.kt",
         "anchor": "R.string.peer_key_changed_detail_named",

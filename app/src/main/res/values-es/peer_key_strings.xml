@@ -22,6 +22,7 @@
     <string name="peer_key_upgrade_ask_unnamed">Pide a este contacto que actualice White Noise en todos sus dispositivos.</string>
     <string name="peer_key_upgrade_ask_or_continue_named">Pide a %1$s que actualice White Noise en todos sus dispositivos o continúa sin la actualización.</string>
     <string name="peer_key_upgrade_ask_or_continue_unnamed">Pide a este contacto que actualice White Noise en todos sus dispositivos o continúa sin la actualización.</string>
+    <string name="peer_key_upgrade_check">Si no ha añadido ningún dispositivo, consúltalo con tu contacto.</string>
     <string name="peer_key_continue">Continuar de todos modos</string>
     <string name="peer_key_changed_detail_named">Puede que %1$s haya configurado un dispositivo nuevo o que otra persona esté usando la cuenta. Consúltalo con %1$s.</string>
     <string name="peer_key_changed_detail_unnamed">Puede que este contacto haya configurado un dispositivo nuevo o que otra persona esté usando la cuenta. Consúltalo con tu contacto.</string>

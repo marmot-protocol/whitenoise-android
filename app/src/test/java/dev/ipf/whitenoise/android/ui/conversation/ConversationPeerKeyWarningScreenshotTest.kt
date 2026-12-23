@@ -183,7 +183,12 @@ class ConversationPeerKeyWarningScreenshotTest : ShotsComposeTest() {
     /** The dialog says what is missing, that messages stay encrypted, and the [step] that fixes it. */
     private fun assertExplains(step: Int) {
         val name = "\u2068Ada\u2069"
-        val message = copy(R.string.peer_key_upgrade_state_named, name) + "\n\n" + copy(step, name)
+        val message =
+            listOf(
+                copy(R.string.peer_key_upgrade_state_named, name),
+                copy(step, name),
+                copy(R.string.peer_key_upgrade_check),
+            ).joinToString("\n\n")
         composeRule.onNodeWithText(message).assertExists()
     }
 

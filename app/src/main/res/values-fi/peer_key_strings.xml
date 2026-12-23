@@ -22,6 +22,7 @@
     <string name="peer_key_upgrade_ask_unnamed">Pyydä häntä päivittämään White Noise kaikilla laitteillaan.</string>
     <string name="peer_key_upgrade_ask_or_continue_named">Pyydä käyttäjää %1$s päivittämään White Noise kaikilla laitteillaan tai jatka ilman päivitystä.</string>
     <string name="peer_key_upgrade_ask_or_continue_unnamed">Pyydä häntä päivittämään White Noise kaikilla laitteillaan tai jatka ilman päivitystä.</string>
+    <string name="peer_key_upgrade_check">Jos hän ei ole lisännyt laitetta, varmista asia häneltä.</string>
     <string name="peer_key_continue">Jatka silti</string>
     <string name="peer_key_changed_detail_named">%1$s on ehkä ottanut käyttöön uuden laitteen, tai joku muu saattaa käyttää tiliä. Varmista asia käyttäjältä %1$s.</string>
     <string name="peer_key_changed_detail_unnamed">Hän on ehkä ottanut käyttöön uuden laitteen, tai joku muu saattaa käyttää tiliä. Varmista asia häneltä.</string>

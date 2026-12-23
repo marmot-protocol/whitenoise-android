@@ -22,6 +22,7 @@
     <string name="peer_key_upgrade_ask_unnamed">Bu kişiden White Noise’u her cihazında güncellemesini isteyin.</string>
     <string name="peer_key_upgrade_ask_or_continue_named">%1$s adlı kişiden White Noise’u her cihazında güncellemesini isteyin veya bu olmadan devam edin.</string>
     <string name="peer_key_upgrade_ask_or_continue_unnamed">Bu kişiden White Noise’u her cihazında güncellemesini isteyin veya bu olmadan devam edin.</string>
+    <string name="peer_key_upgrade_check">Bu kişi yeni bir cihaz eklemediyse durumu kendisiyle teyit edin.</string>
     <string name="peer_key_continue">Yine de devam et</string>
     <string name="peer_key_changed_detail_named">%1$s yeni bir cihaz kurmuş olabilir veya hesabı başka biri kullanıyor olabilir. Bunu %1$s ile teyit edin.</string>
     <string name="peer_key_changed_detail_unnamed">Bu kişi yeni bir cihaz kurmuş olabilir veya hesabı başka biri kullanıyor olabilir. Bunu kendisiyle teyit edin.</string>
