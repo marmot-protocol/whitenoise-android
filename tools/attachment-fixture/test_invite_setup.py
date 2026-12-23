@@ -82,6 +82,21 @@ class InviteSetupLedgerTest(unittest.TestCase):
             self.assertEqual(1, sum(e["kind"] == "get" for e in events))
             self.assertEqual(0, invite_setup_requests(ledger.full_snapshot()))
 
+    def test_reopened_root_reports_only_the_current_runs_setup(self):
+        """A reused run root keeps an earlier run's invite, but the report counts only this run's setup."""
+        with tempfile.TemporaryDirectory() as root:
+            with closing(Ledger(root)) as earlier:
+                invite_setup(earlier, "upload-earlier-invite")
+            with closing(Ledger(root)) as ledger:
+                start = len(ledger.full_snapshot())
+                invite_setup(ledger, "upload-current-invite")
+                attachment_upload(ledger, "upload-attachment")
+                evidence = device_runner.invite_setup_evidence(ledger, start)
+                self.assertEqual(2, evidence["invite_setup_requests"])
+                self.assertEqual({"control", "upload-current-invite"},
+                                 {e["fixture"] for e in evidence["invite_setup_ledger"]})
+                self.assertEqual(4, invite_setup_requests(ledger.full_snapshot()))
+
     def test_filter_never_changes_an_earlier_prefix(self):
         """Runners slice by a remembered length, so a longer ledger must extend, not rewrite, the filtered prefix."""
         with tempfile.TemporaryDirectory() as root, closing(Ledger(root)) as ledger:

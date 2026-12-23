@@ -247,6 +247,12 @@ def wait_for_phase_completion(ledger, start):
         time.sleep(min(0.01, remaining))
 
 
+def invite_setup_evidence(ledger, full_start):
+    """Report this run's invite setup traffic, ignoring events an earlier run left in a reopened root."""
+    events = ledger.full_snapshot()[full_start:]
+    return {"invite_setup_ledger": invite_setup_events(events), "invite_setup_requests": invite_setup_requests(events)}
+
+
 def run(adb, serial, root, output, private_debug=False, budget_profile="reference-api30-arm64", android_send_controller=False, held_cancellation=False, process_restart=False, physical_fixture_serial=None, transport_resume=None, unknown_length=False, platform_background=False, platform_lock=False, automatic_resume=False, native_phases=False, *, android_user=None):
     """Count genuine uploaded ciphertext and received bodies without resetting failed attempts."""
     physical = physical_fixture_serial is not None
@@ -307,6 +313,8 @@ def run(adb, serial, root, output, private_debug=False, budget_profile="referenc
               "android_send_controller_requested": android_send_controller,
               "device_kind": "physical" if physical else "emulator"}
     before = server.ledger.snapshot()
+    # A reopened run root keeps earlier runs' events; setup evidence starts where this run does.
+    full_before = len(server.ledger.full_snapshot())
     failure = None
     stage = "fixture-services"
     started_services = []
@@ -393,9 +401,7 @@ def run(adb, serial, root, output, private_debug=False, budget_profile="referenc
             events, report["ledger_finalized"] = wait_for_ledger_completion(server.ledger, len(before))
         report["ledger"] = events
         # Invite tree blobs are setup, not attachment traffic; keep them as separate evidence.
-        full_ledger = server.ledger.full_snapshot()
-        report["invite_setup_ledger"] = invite_setup_events(full_ledger)
-        report["invite_setup_requests"] = invite_setup_requests(full_ledger)
+        report.update(invite_setup_evidence(server.ledger, full_before))
         report["http_acquisition_requests"] = sum(e["kind"] in ("get", "head") for e in events)
         report["http_get_requests"] = sum(e["kind"] == "get" for e in events)
         report["http_head_requests"] = sum(e["kind"] == "head" for e in events)
