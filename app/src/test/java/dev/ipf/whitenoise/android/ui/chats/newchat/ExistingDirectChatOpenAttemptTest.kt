@@ -4,6 +4,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ChatCreateOpenTiming
 import dev.ipf.whitenoise.android.ui.profile.PreparedProfileDirectChat
+import dev.ipf.whitenoise.android.ui.profile.ProfileDirectChatRevisions
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runCurrent
@@ -19,7 +20,8 @@ class ExistingDirectChatOpenAttemptTest {
     @Test fun preparedExistingChatDoesNotWaitForAFreshRead() =
         runTest {
             val chat = dmChatItem(groupId = "existing-dm", activeHex = "me", members = emptyList())
-            val prepared = PreparedProfileDirectChat(chat, chatRevision = 4L, memberRevision = 7L)
+            val revisions = ProfileDirectChatRevisions(chats = 4L, members = 7L, memberCacheEpoch = 2L)
+            val prepared = PreparedProfileDirectChat(chat, revisions)
             val heldNativeRead = CompletableDeferred<NewMessageDirectChatResolution>()
             val opened =
                 async {
@@ -27,7 +29,7 @@ class ExistingDirectChatOpenAttemptTest {
                         npub = "npub1support",
                         progressHex = "support",
                         recipientName = "White Noise support",
-                        resolveDirectChat = { prepared.currentResolution(4L, 7L) ?: heldNativeRead.await() },
+                        resolveDirectChat = { prepared.currentResolution(revisions) ?: heldNativeRead.await() },
                         createGroup = { error("must not create a duplicate") },
                         loadCreatedChatListItem = { error("must not load a newly created chat") },
                         displayName = { it },
@@ -37,8 +39,9 @@ class ExistingDirectChatOpenAttemptTest {
             assertTrue(opened.isCompleted)
             assertEquals(StartChatAttemptResult.Open(chat, newlyCreated = false), opened.await())
             assertFalse(heldNativeRead.isCompleted)
-            assertNull(prepared.currentResolution(5L, 7L))
-            assertNull(prepared.currentResolution(4L, 8L))
+            assertNull(prepared.currentResolution(revisions.copy(chats = 5L)))
+            assertNull(prepared.currentResolution(revisions.copy(members = 8L)))
+            assertNull(prepared.currentResolution(revisions.copy(memberCacheEpoch = 3L)))
         }
 
     @Test fun resolvedDmOpensWithoutCreatingGroupAndRecordsLookupTiming() =

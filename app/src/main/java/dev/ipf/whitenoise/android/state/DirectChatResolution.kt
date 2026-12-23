@@ -119,7 +119,7 @@ internal suspend fun resolveIndexedDirectChat(
     if (lookup == DirectLookup.Absent) return resolve(compatibility(false))
     val preferred =
         if (indexed != null && indexedItem.usesIndexedDirectChatOrder(indexed, excludingGroupIdHex)) {
-            resolve(compatibility(true) + requireNotNull(indexedItem)).takeIf { it.item != null }
+            resolve(compatibility(true) + requireNotNull(indexedItem)).takeIf { it.item?.group?.archived == false }
         } else {
             null
         }
@@ -154,12 +154,20 @@ private suspend fun WhiteNoiseAppState.readExistingDirectConversation(
     peer: String,
     diagnosticAttempt: DmCreationAttempt?,
 ): DirectLookup =
+    readDirectChatLookup(diagnosticAttempt) {
+        marmotIoIfAvailable {
+            existingDirectConversation(account, peer)?.let { DirectLookup.Match(it) } ?: DirectLookup.Absent
+        }
+    }
+
+/** Keeps a failed native read distinct from successful absence, including when its runtime retires. */
+internal suspend fun readDirectChatLookup(
+    diagnosticAttempt: DmCreationAttempt? = null,
+    read: suspend () -> DirectLookup?,
+): DirectLookup =
     try {
-        withDirectChatLookupDeadline(diagnosticAttempt) {
-            marmotIoIfAvailable {
-                existingDirectConversation(account, peer)?.let { DirectLookup.Match(it) } ?: DirectLookup.Absent
-            } ?: DirectLookup.Unavailable
-        } ?: DirectLookup.Unavailable
+        withDirectChatLookupDeadline(diagnosticAttempt) { read() ?: DirectLookup.Unavailable }
+            ?: DirectLookup.Unavailable
     } catch (cancel: CancellationException) {
         diagnosticAttempt?.failed(DmCreationPhase.EXISTING_LOOKUP, cancel)
         throw cancel

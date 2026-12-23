@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.ExistingDirectConversationFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessageDirectChatResolution
 import dev.ipf.whitenoise.android.ui.chats.newchat.dmChatItem
@@ -51,6 +52,54 @@ class DirectChatIndexedResolutionTest {
                     open(active)
                 }
             assertEquals(active, result.item)
+        }
+
+    /** A cached archived fallback must wait for active rows missing from the compatibility candidates. */
+    @Test fun uncachedActiveMatchOutranksCachedArchivedFallback() =
+        runTest {
+            val indexed = chat("invalid-indexed", activity = 30uL)
+            val active = chat("uncached-active", activity = 20uL)
+            val archived = chat("cached-archived", activity = 40uL, archived = true)
+            val reads = mutableListOf<String>()
+            val result =
+                resolveIndexedDirectChat(
+                    lookup = match(indexed),
+                    indexedItem = indexed,
+                    retained = { listOf(indexed, active, archived) },
+                    compatibility = { listOf(archived) },
+                ) { id ->
+                    reads += id
+                    when (id) {
+                        active.id -> open(active)
+                        archived.id -> open(archived)
+                        else -> missing
+                    }
+                }
+            assertEquals(active, result.item)
+            assertTrue(reads.containsAll(listOf(indexed.id, active.id)))
+            assertEquals(reads.distinct(), reads)
+        }
+
+    /** The actual native failure boundary preserves fallback and never grants creation after a retained miss. */
+    @Test fun failedNativeReadsCannotCreateOnARetainedMiss() =
+        runTest {
+            val failures =
+                listOf(
+                    MarmotKitException.DirectConversationIndexNotReady(),
+                    MarmotKitException.UnknownAccount("account"),
+                )
+            for (failure in failures) {
+                val lookup = readDirectChatLookup { throw failure }
+                val result =
+                    resolveIndexedDirectChat(
+                        lookup = lookup,
+                        indexedItem = null,
+                        retained = { emptyList() },
+                        compatibility = { error("a native failure cannot be a canonical miss") },
+                    ) { error("no retained groups to read") }
+                assertEquals(DirectLookup.Unavailable, lookup)
+                assertFalse(result.createRequired)
+            }
         }
 
     /** The indexed pending invite is checked and still follows Android's existing creation decision. */

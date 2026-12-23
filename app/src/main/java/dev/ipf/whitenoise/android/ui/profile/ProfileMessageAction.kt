@@ -67,10 +67,11 @@ internal fun rememberProfileMessageAction(
                                 retryGroupIdHex = retryGroupIdHex,
                                 resolveDirectChat = {
                                     owner.requireCurrent()
-                                    preparedDirectChat?.currentResolution(
-                                        appState.forwardTargetsRevision,
-                                        appState.forwardTargetMembersRevision,
-                                    ) ?: appState.resolveExistingDirectChat(npub, diagnosticAttempt = diagnosticAttempt)
+                                    preparedDirectChat?.currentResolution(appState.profileDirectChatRevisions())
+                                        ?: appState.resolveExistingDirectChat(
+                                            npub,
+                                            diagnosticAttempt = diagnosticAttempt,
+                                        )
                                 },
                                 createGroup = { reference ->
                                     owner.requireCurrent()
@@ -121,18 +122,29 @@ private fun WhiteNoiseAppState.awaitProfileChatFrame(
     }
 }
 
+/** Captures the published cache revisions and the roster epoch that can change before publication. */
+internal data class ProfileDirectChatRevisions(
+    val chats: Long,
+    val members: Long,
+    val memberCacheEpoch: Long,
+)
+
+/** Revalidates synchronous invalidation as well as Compose-observable cache publication. */
+private fun WhiteNoiseAppState.profileDirectChatRevisions() =
+    ProfileDirectChatRevisions(
+        chats = forwardTargetsRevision,
+        members = forwardTargetMembersRevision,
+        memberCacheEpoch = chatsController?.memberCacheEpoch ?: 0L,
+    )
+
 /** A confirmed existing chat remains usable only while the profile and both chat caches are current. */
 internal data class PreparedProfileDirectChat(
     val item: ChatListItem,
-    val chatRevision: Long,
-    val memberRevision: Long,
+    val revisions: ProfileDirectChatRevisions,
 ) {
     /** Returns only an open result; a preparation never grants permission to create a conversation. */
-    fun currentResolution(
-        currentChatRevision: Long,
-        currentMemberRevision: Long,
-    ): NewMessageDirectChatResolution? =
-        if (chatRevision == currentChatRevision && memberRevision == currentMemberRevision) {
+    fun currentResolution(currentRevisions: ProfileDirectChatRevisions): NewMessageDirectChatResolution? =
+        if (revisions == currentRevisions) {
             NewMessageDirectChatResolution(item = item, createRequired = false)
         } else {
             null
@@ -146,18 +158,17 @@ private fun rememberPreparedProfileDirectChat(
     owner: PersonProfileOwner,
     target: String?,
 ): PreparedProfileDirectChat? {
-    val chatRevision = appState.forwardTargetsRevision
-    val memberRevision = appState.forwardTargetMembersRevision
+    val revisions = appState.profileDirectChatRevisions()
     val cachedId =
-        remember(owner, target, chatRevision, memberRevision) {
+        remember(owner, target, revisions) {
             target?.let(appState::existingDirectChat)?.id
         }
     var prepared by remember(owner, target, cachedId) { mutableStateOf<PreparedProfileDirectChat?>(null) }
-    LaunchedEffect(owner, target, cachedId) {
+    LaunchedEffect(owner, target, cachedId, revisions) {
         if (target == null || cachedId == null || !owner.canAct()) return@LaunchedEffect
         val item = appState.resolveExistingDirectChat(target).item ?: return@LaunchedEffect
-        if (owner.canAct() && item.id == cachedId) {
-            prepared = PreparedProfileDirectChat(item, chatRevision, memberRevision)
+        if (owner.canAct() && item.id == cachedId && revisions == appState.profileDirectChatRevisions()) {
+            prepared = PreparedProfileDirectChat(item, revisions)
         }
     }
     return prepared
