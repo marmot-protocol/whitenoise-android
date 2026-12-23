@@ -67,6 +67,14 @@
         "test_ids": [
           "MED-044"
         ]
+      },
+      {
+        "surface": "Video tile tap opens a clip confirmed on the phone while it is still being prepared",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVideo.kt",
+        "anchor": "fun tapOpensLocally(",
+        "test_ids": [
+          "MED-037"
+        ]
       }
     ]
   },
