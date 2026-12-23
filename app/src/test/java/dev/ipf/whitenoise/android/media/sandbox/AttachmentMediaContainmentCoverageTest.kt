@@ -25,6 +25,17 @@ class AttachmentMediaContainmentCoverageTest {
         assertTrue(feed.indexOf("awaitTrustedProvider()") in 0 until feed.indexOf("feed.write(chunk.bytes)"))
     }
 
+    /** The received-audio path uses both recognition timing guards. */
+    @Test
+    fun receivedAttachmentUsesTheDecodedDurationAndBackpressureAwarePcmWriter() {
+        val transcriber = source("audio/AttachmentTranscriber.kt").readText()
+        val recognition = transcriber.functionBody("recognizeAttachment")
+        assertTrue("withTimeoutOrNull(attachmentRecognitionTimeoutMs(pcmFormat.durationUs))" in recognition)
+        val feed = transcriber.functionBody("feedAttachment")
+        assertTrue("AttachmentPcmFormat(chunk.sampleRateHz, chunk.channelCount, chunk.durationUs)" in feed)
+        assertTrue("writeAttachmentPcm(bytes.size, started)" in transcriber.functionBody("write"))
+    }
+
     /** Shipping app dependencies keep Media3 UI and PCM helpers without adding compressed playback modules. */
     @Test
     fun appBuildDoesNotLinkUnusedMedia3Extractors() {

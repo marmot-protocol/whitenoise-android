@@ -23,12 +23,13 @@ internal data class AttachmentPcmChunk(
     val bytes: ByteArray,
     val sampleRateHz: Int,
     val channelCount: Int,
+    val durationUs: Long,
 )
 
 private const val PCM_CHUNK_SECONDS = 15
 private const val TARGET_SAMPLE_RATE_HZ = 16_000
 private const val MICROS_PER_SECOND = 1_000_000L
-private const val MAX_PCM_DURATION_SECONDS = 60L * 60
+internal const val MAX_PCM_DURATION_SECONDS = 60L * 60
 private const val MAX_PCM_BYTES = 512L * 1024 * 1024
 private const val MAX_CODEC_BUFFER_BYTES = 8 * 1024 * 1024
 private const val MAX_DECODE_ITERATIONS = 500_000
@@ -88,7 +89,7 @@ private class AttachmentAudioDecoder(
         if (!info.hasAudio || info.durationUs > MAX_PCM_DURATION_SECONDS * MICROS_PER_SECOND) {
             throw IOException("Attachment contains no supported audio within the duration limit")
         }
-        return AttachmentPcmBuffer(info.sampleRate, info.channels)
+        return AttachmentPcmBuffer(info.sampleRate, info.channels, info.durationUs)
     }
 
     /**
@@ -125,6 +126,7 @@ private class AttachmentAudioDecoder(
 private class AttachmentPcmBuffer(
     val sampleRateHz: Int,
     val channelCount: Int,
+    private val durationUs: Long,
 ) {
     private val frameBytes = channelCount * 2
     private val chunkBytes = TARGET_SAMPLE_RATE_HZ * 2 * PCM_CHUNK_SECONDS
@@ -211,9 +213,10 @@ private class AttachmentPcmBuffer(
         }
     }
 
+    /** Queues an output chunk with the original stream duration. */
     private fun addCompleted(bytes: ByteArray) {
         val ready = completed ?: ArrayList<AttachmentPcmChunk>().also { completed = it }
-        ready.add(AttachmentPcmChunk(bytes, TARGET_SAMPLE_RATE_HZ, 1))
+        ready.add(AttachmentPcmChunk(bytes, TARGET_SAMPLE_RATE_HZ, 1, durationUs))
     }
 
     /** Returns the completed chunks and clears them. */
