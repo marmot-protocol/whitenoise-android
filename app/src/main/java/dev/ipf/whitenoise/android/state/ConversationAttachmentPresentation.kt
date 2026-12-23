@@ -345,7 +345,7 @@ internal fun ConversationController.captureThumbnailBodyToken(request: DisplayTh
         boundAccountRef?.let(dev.ipf.whitenoise.android.media.AttachmentBodyFence::capture)
     }
 
-/** Caches a persisted display thumbnail using the pre-read body token captured with [request]. */
+/** Caches a persisted display thumbnail, with a video poster's length, using the body token captured with [request]. */
 internal fun ConversationController.cachePersistedThumbnail(
     messageIdHex: String,
     attachmentIndex: Int,
@@ -358,4 +358,5 @@ internal fun ConversationController.cachePersistedThumbnail(
         persisted.bitmap,
         persisted.maxEdgePx,
         request.generation.bodyToken,
+        persisted.durationMs,
     )
