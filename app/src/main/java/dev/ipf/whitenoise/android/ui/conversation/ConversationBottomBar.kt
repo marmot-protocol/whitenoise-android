@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.net.Uri
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -152,37 +151,35 @@ internal fun ConversationBottomBar(
     val normalComposer = !selectionMode && !searchOpen && !hasError && composerGate == ComposerGate.COMPOSER
     val renderedInviteGroupIdHex = controller.group.groupIdHex
     val renderedInviteWelcomeMessageIdHex = controller.group.viaWelcomeMessageIdHex
-    Box(
+    Column(
         Modifier
             .fillMaxWidth()
             .testTag(CONVERSATION_BOTTOM_BAR_TAG)
             .then(if (normalComposer) Modifier else Modifier.floatingDictationAnchor())
             .onSizeChanged { size -> onBottomChromeMeasured(size.height) },
     ) {
+        batchDeleteRetryState?.let { retryState ->
+            BatchDeleteFailureNotice(
+                state = retryState,
+                retryInFlight = batchDeleteInFlight,
+                onRetry = onRetryBatchDelete,
+                onDismiss = onDismissBatchDeleteFailure,
+                onCopyReport = onCopyBatchDeleteReport,
+            )
+        }
         when {
             selectionMode ->
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    batchDeleteRetryState?.let { retryState ->
-                        BatchDeleteFailureNotice(
-                            state = retryState,
-                            retryInFlight = batchDeleteInFlight,
-                            onRetry = onRetryBatchDelete,
-                            onDismiss = onDismissBatchDeleteFailure,
-                            onCopyReport = onCopyBatchDeleteReport,
-                        )
-                    }
-                    MessageSelectionBottomBar(
-                        onRouteOrigin = onSelectionRouteOrigin,
-                        availability = selectionActionAvailability,
-                        forwardBlockedReason = selectionForwardBlockedReason,
-                        onCopy = onCopySelection,
-                        onForward = onForwardSelection,
-                        onSave = onSaveSelection,
-                        onReply = onReplySelection,
-                        onInfo = onInfoSelection,
-                        onDelete = onDeleteSelection,
-                    )
-                }
+                MessageSelectionBottomBar(
+                    onRouteOrigin = onSelectionRouteOrigin,
+                    availability = selectionActionAvailability,
+                    forwardBlockedReason = selectionForwardBlockedReason,
+                    onCopy = onCopySelection,
+                    onForward = onForwardSelection,
+                    onSave = onSaveSelection,
+                    onReply = onReplySelection,
+                    onInfo = onInfoSelection,
+                    onDelete = onDeleteSelection,
+                )
             searchOpen ->
                 ConversationSearchNavBar(
                     matchCount = searchMatchCount,

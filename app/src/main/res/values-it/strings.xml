@@ -1730,7 +1730,7 @@
     <string name="app_self_update_ready_title">Pronto per l\'installazione</string>
     <string name="app_self_update_ready_message">Versione %1$s scaricata e verificata. Tocca Installa per aprire l\'installer di sistema.</string>
     <string name="app_self_update_hash_mismatch">Il file scaricato non ha superato la verifica. Potrebbe essere danneggiato o manomesso, l\'installazione è stata bloccata.</string>
-    <string name="app_self_update_download_failed">Il download dell\'aggiornamento non è riuscito. Il file parziale è stato eliminato.</string>
+    <string name="app_self_update_download_failed">Il download dell\'aggiornamento si è interrotto. Riprova per continuarlo.</string>
     <string name="app_self_update_resolve_failed">Impossibile trovare una versione firmata per questo dispositivo.</string>
     <string name="app_self_update_no_asset">Nessun APK attendibile corrisponde a questa versione dell\'app e all\'architettura del dispositivo.</string>
     <string name="app_self_update_install_failed">Impossibile aprire l\'installer di sistema.</string>
@@ -2549,6 +2549,7 @@
     <string name="delete_local_does_not_leave">Questa azione non abbandona la chat.</string>
     <string name="user_search_address_unverified">Impossibile verificare questo indirizzo.</string>
     <string name="user_search_address_result">Indirizzo non verificato</string>
+    <string name="user_search_address_action">Cerca su %1$s</string>
     <string name="onboarding_share_usage_title">Condividi dati di utilizzo</string>
     <string name="onboarding_share_usage_summary">Quali funzioni vengono usate e quanto rapidamente rispondono.</string>
     <string name="onboarding_share_logs_title">Condividi log diagnostici</string>

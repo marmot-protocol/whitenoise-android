@@ -22,7 +22,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 internal const val BATCH_DELETE_FAILURE_NOTICE_TAG = "batch-delete-failure-notice"
 
-/** Failed-delete recovery kept adjacent to the still-selected message actions. */
+/** Failed-delete recovery kept in the originating conversation. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 @Suppress("FunctionNaming")

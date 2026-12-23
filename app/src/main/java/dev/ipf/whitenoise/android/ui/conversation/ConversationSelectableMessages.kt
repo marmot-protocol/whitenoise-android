@@ -238,6 +238,7 @@ internal val BatchMessageActionItem.forwardingUsesMediaCache: Boolean
 /** Visible rows only need a yes or no. Resolve delete capabilities only for a placeholder. */
 internal fun TimelineMessage.canJoinMessageBatch(controller: ConversationController): Boolean {
     val messageId = record.messageIdHex
+    if (messageId in controller.batchDeletePresentation.pendingIds.value) return false
     val deletedIds = controller.deletedMessageIds
     val projectedDeleted = projected?.deleted == true
     val canRemove =

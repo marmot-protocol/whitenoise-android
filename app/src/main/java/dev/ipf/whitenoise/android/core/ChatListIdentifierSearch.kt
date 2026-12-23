@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.core
 
+import java.util.Locale
+
 /**
  * Classifies a chat-list search query as a Nostr identifier the user pasted
  * (an `npub` / `nostr:` / `whitenoise://profile/...` link, or a NIP-05
@@ -29,7 +31,10 @@ object ChatListIdentifierSearch {
          */
         data class Nip05(
             val identifier: String,
-        ) : Identifier
+        ) : Identifier {
+            /** The host a lookup contacts, for naming it before anything is sent. */
+            val domain: String get() = identifier.substringAfterLast('@').lowercase(Locale.ROOT)
+        }
     }
 
     /** Attachment searches keep explicit identities but never treat a filename as a host to contact. */

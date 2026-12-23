@@ -17,10 +17,10 @@ internal fun WhiteNoiseAppState.endMediaSessionSends(
     val incomingAccount = preserveRetainedAccountRef?.takeIf { it.isNotEmpty() }
     inFlightMediaUploads.cancelWhere(ends)
     val kept =
-        retainedConversationStates.conversationsWhere { key, hasMediaSend ->
+        retainedConversationStates.conversationsWhere { key, hasRetainedMutation ->
             val belongsToIncoming =
                 incomingAccount != null && RetainedConversationStates.isForAccount(key, incomingAccount)
-            !ends(key) && (hasMediaSend || inFlightMediaUploads.hasUploads(key) || belongsToIncoming)
+            !ends(key) && (hasRetainedMutation || inFlightMediaUploads.hasUploads(key) || belongsToIncoming)
         }
     retainedConversationStates.clearAllExcept(kept)
 }

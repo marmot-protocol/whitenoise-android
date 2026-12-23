@@ -67,6 +67,23 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateErrorDialog.kt",
+      "symbol": "AppSelfUpdateErrorDialog",
+      "bindings": [
+        {
+          "case": "presentation-update-retryable",
+          "selector": {
+            "text": "Update failed"
+          },
+          "scope": "Failure window rendered by a retryable error phase, with Retry, Cancel and dismissal that keeps a kept part; no asset download or installation.",
+          "entry_assertion": {
+            "text": "Update failed"
+          },
+          "visible_on_entry": true
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/account/AccountSelectorSheet.kt",
       "symbol": "AccountSelectorSheet",
       "bindings": [

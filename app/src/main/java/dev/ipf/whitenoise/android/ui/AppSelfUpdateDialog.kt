@@ -22,6 +22,7 @@ import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.appSelfUpdateWindowHidden
+import dev.ipf.whitenoise.android.state.dismissAppSelfUpdate
 import dev.ipf.whitenoise.android.state.hideAppSelfUpdateWindow
 import dev.ipf.whitenoise.android.state.runsWithoutWindow
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
@@ -52,6 +53,7 @@ fun AppSelfUpdateDialog(appState: WhiteNoiseAppState) {
         selfUpdateEnabled = BuildConfig.SELF_UPDATE_ENABLED,
         canRemindLater = canRemindLater,
         onCancel = appState::cancelAppSelfUpdate,
+        onDismiss = appState::dismissAppSelfUpdate,
         onDownload = appState::confirmAppSelfUpdateDownload,
         onInstall = { appState.launchVerifiedAppSelfUpdate(context) },
         onOpenSettings = { appState.openAppSelfUpdateInstallPermissionSettings(context) },
@@ -65,7 +67,7 @@ fun AppSelfUpdateDialog(appState: WhiteNoiseAppState) {
                 info = appState.appUpdateInfo,
                 selfUpdateEnabled = BuildConfig.SELF_UPDATE_ENABLED,
                 onDismissLatest = appState::dismissAppUpdateBanner,
-                onCancel = appState::cancelAppSelfUpdate,
+                onCancel = appState::dismissAppSelfUpdate,
             )
         },
     )
@@ -74,6 +76,10 @@ fun AppSelfUpdateDialog(appState: WhiteNoiseAppState) {
 /**
  * Presentation of authoritative flow phases, with no inferred verification or installation success.
  * A running download or verification can be hidden through [onHide] and keeps running while [windowHidden].
+ * Back or a tap outside the checking, confirmation or failure window calls [onDismiss], which keeps a kept
+ * download part, and only the explicit Cancel button calls [onCancel]. The ready and permission windows hold no
+ * part (it became the verified file), and their Cancel button shares the dialog's dismissal, so both stay on
+ * [onCancel].
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -86,6 +92,7 @@ internal fun AppSelfUpdateContent(
     onInstall: () -> Unit,
     onOpenSettings: () -> Unit,
     onRetry: () -> Unit,
+    onDismiss: () -> Unit = onCancel,
     canRemindLater: Boolean = false,
     onRemindLater: () -> Unit = {},
     windowHidden: Boolean = false,
@@ -102,13 +109,14 @@ internal fun AppSelfUpdateContent(
                 showProgress = true,
                 indeterminate = true,
                 onCancel = onCancel,
+                onDismiss = onDismiss,
                 canRemindLater = canRemindLater,
                 onRemindLater = onRemindLater,
             )
         is AppSelfUpdateState.Confirming ->
             WhiteNoiseAlertDialog(
                 modifier = Modifier.testTag(APP_UPDATE_DIALOG_TAG),
-                onDismissRequest = onCancel,
+                onDismissRequest = onDismiss,
                 title = { Text(stringResource(R.string.app_self_update_confirm_title)) },
                 text = {
                     Text(
@@ -173,27 +181,7 @@ internal fun AppSelfUpdateContent(
                 },
             )
         is AppSelfUpdateState.Error ->
-            WhiteNoiseAlertDialog(
-                modifier = Modifier.testTag(APP_UPDATE_DIALOG_TAG),
-                onDismissRequest = onCancel,
-                title = { Text(stringResource(R.string.app_self_update_error_title)) },
-                text = { Text(stringResource(state.messageRes)) },
-                confirmButton = {
-                    if (state.retryable) {
-                        TextButton(onClick = onRetry, modifier = Modifier.testTag("appUpdate.retry")) {
-                            Text(stringResource(R.string.app_self_update_retry))
-                        }
-                    }
-                },
-                dismissButton = {
-                    AppSelfUpdateCancelActions(
-                        onCancel,
-                        stringResource(if (state.retryable) R.string.cancel else R.string.close),
-                        canRemindLater,
-                        onRemindLater,
-                    )
-                },
-            )
+            AppSelfUpdateErrorDialog(state, onCancel, onDismiss, onRetry, canRemindLater, onRemindLater)
     }
 }
 
@@ -244,6 +232,8 @@ private fun AppSelfUpdateRunningDialog(
 /**
  * Names the real operation and exposes bounded or indeterminate progress with optional cancellation.
  * With [onHide], Back and a tap outside only hide the window, and Cancel stays the one action that stops it.
+ * Without it, Back and a tap outside call [onDismiss], which keeps a kept download part, while the Cancel
+ * button calls [onCancel], which deletes it.
  */
 @Composable
 @Suppress("FunctionNaming", "LongParameterList")
@@ -255,6 +245,7 @@ private fun AppSelfUpdateProgressDialog(
     progress: Float? = null,
     cancellable: Boolean = true,
     onCancel: () -> Unit,
+    onDismiss: () -> Unit = onCancel,
     canRemindLater: Boolean = false,
     onRemindLater: () -> Unit = {},
     onHide: (() -> Unit)? = null,
@@ -264,7 +255,7 @@ private fun AppSelfUpdateProgressDialog(
         onDismissRequest = {
             when {
                 onHide != null -> onHide()
-                cancellable -> onCancel()
+                cancellable -> onDismiss()
             }
         },
         title = { Text(title) },
@@ -340,7 +331,7 @@ internal fun remindLaterAppUpdate(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 @Suppress("FunctionNaming")
-private fun AppSelfUpdateCancelActions(
+internal fun AppSelfUpdateCancelActions(
     onCancel: () -> Unit,
     cancelLabel: String,
     canRemindLater: Boolean,

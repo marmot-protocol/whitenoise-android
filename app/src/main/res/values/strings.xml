@@ -1931,6 +1931,7 @@
     <string name="user_search_result">Search result</string>
     <string name="user_search_address_unverified">Couldn’t verify this address.</string>
     <string name="user_search_address_result">Address not verified</string>
+    <string name="user_search_address_action">Look up on %1$s</string>
     <string name="start_chat">Start chat</string>
     <string name="coming_soon">Coming soon</string>
     <string name="quick_action_audio">Audio</string>
@@ -2019,7 +2020,7 @@
     <string name="app_self_update_ready_title">Ready to install</string>
     <string name="app_self_update_ready_message">Version %1$s downloaded and verified. Tap Install to open the system installer.</string>
     <string name="app_self_update_hash_mismatch">The downloaded file failed verification. It may be corrupted or tampered with, so install was blocked.</string>
-    <string name="app_self_update_download_failed">The update download failed. The partial file was deleted.</string>
+    <string name="app_self_update_download_failed">The update download was interrupted. Try again to continue it.</string>
     <string name="app_self_update_resolve_failed">Couldn\'t resolve a signed release for this device.</string>
     <string name="app_self_update_no_asset">No trusted APK asset matches this app version and device architecture.</string>
     <string name="app_self_update_install_failed">Couldn\'t open the system installer.</string>

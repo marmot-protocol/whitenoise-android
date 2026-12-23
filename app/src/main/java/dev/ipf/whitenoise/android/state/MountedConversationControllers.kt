@@ -1,26 +1,33 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.compose.runtime.mutableStateOf
+
 /** Owns the insertion order and lock for controllers mounted by the current process. */
 internal class MountedConversationControllers {
     private val lock = Any()
-    private val controllers = linkedSetOf<ConversationController>()
+
+    // Roster waiters need to see the next route even if the previous roster never settles.
+    private val controllers = mutableStateOf(emptyList<ConversationController>())
 
     fun attach(controller: ConversationController) {
-        synchronized(lock) { controllers.add(controller) }
+        synchronized(lock) {
+            if (controller !in controllers.value) controllers.value += controller
+        }
     }
 
     fun detach(controller: ConversationController) {
-        synchronized(lock) { controllers.remove(controller) }
+        synchronized(lock) { controllers.value -= controller }
     }
 
-    fun snapshot(): List<ConversationController> = synchronized(lock) { controllers.toList() }
+    /** Returns the current mounts in insertion order, observable by roster waiters. */
+    fun snapshot(): List<ConversationController> = synchronized(lock) { controllers.value }
 
     fun newestMatching(
         accountRef: String?,
         groupIdHex: String,
     ): ConversationController? =
         synchronized(lock) {
-            newestMatchingController(controllers) { it.matchesConversation(accountRef, groupIdHex) }
+            newestMatchingController(controllers.value) { it.matchesConversation(accountRef, groupIdHex) }
         }
 
     fun dictationReplyTarget(
@@ -29,6 +36,6 @@ internal class MountedConversationControllers {
         replyToMessageIdHex: String?,
     ): ConversationDictationReplyTargetResolution =
         synchronized(lock) {
-            resolveConversationDictationReplyTarget(controllers, accountRef, groupIdHex, replyToMessageIdHex)
+            resolveConversationDictationReplyTarget(controllers.value, accountRef, groupIdHex, replyToMessageIdHex)
         }
 }

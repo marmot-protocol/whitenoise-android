@@ -1730,7 +1730,7 @@
     <string name="app_self_update_ready_title">Prêt à installer</string>
     <string name="app_self_update_ready_message">Version %1$s téléchargée et vérifiée. Touchez Installer pour ouvrir l\'installateur système.</string>
     <string name="app_self_update_hash_mismatch">Le fichier téléchargé n\'a pas passé la vérification. Il est peut-être corrompu ou altéré, l\'installation a été bloquée.</string>
-    <string name="app_self_update_download_failed">Le téléchargement de la mise à jour a échoué. Le fichier partiel a été supprimé.</string>
+    <string name="app_self_update_download_failed">Le téléchargement de la mise à jour a été interrompu. Réessayez pour le reprendre.</string>
     <string name="app_self_update_resolve_failed">Impossible de trouver une version signée pour cet appareil.</string>
     <string name="app_self_update_no_asset">Aucun APK de confiance ne correspond à cette version et à l\'architecture de l\'appareil.</string>
     <string name="app_self_update_install_failed">Impossible d\'ouvrir l\'installateur système.</string>
@@ -2549,6 +2549,7 @@
     <string name="delete_local_does_not_leave">Cela ne quitte pas la conversation.</string>
     <string name="user_search_address_unverified">Impossible de vérifier cette adresse.</string>
     <string name="user_search_address_result">Adresse non vérifiée</string>
+    <string name="user_search_address_action">Rechercher sur %1$s</string>
     <string name="onboarding_share_usage_title">Partager les données d’utilisation</string>
     <string name="onboarding_share_usage_summary">Les fonctions utilisées et leur rapidité de réponse.</string>
     <string name="onboarding_share_logs_title">Partager les journaux de diagnostic</string>

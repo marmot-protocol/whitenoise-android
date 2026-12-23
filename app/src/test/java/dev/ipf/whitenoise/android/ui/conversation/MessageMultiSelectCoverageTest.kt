@@ -83,7 +83,8 @@ class MessageMultiSelectCoverageTest {
         )
         assertTrue(
             source.contains(
-                "val batchDeleteStates = remember($controllerIdentity) { ConversationBatchDeleteStates() }",
+                "val batchDeleteStates = remember($controllerIdentity) { " +
+                    "ConversationBatchDeleteStates(controller.batchDeletePresentation) }",
             ),
         )
         assertTrue(source.contains("var showBatchDeleteConfirm by batchDeleteStates.showConfirm"))

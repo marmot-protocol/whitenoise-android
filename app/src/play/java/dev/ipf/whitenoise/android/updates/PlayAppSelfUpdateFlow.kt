@@ -29,6 +29,9 @@ internal class PlayAppSelfUpdateFlow : AppSelfUpdateFlow {
         onStateChanged: ((AppSelfUpdateState) -> Unit)?,
     ) = Unit
 
+    /** The Play build has no self-update operation, so there is nothing to dismiss. */
+    override fun dismiss(onStateChanged: (AppSelfUpdateState) -> Unit) = Unit
+
     override fun refreshInstallPermission(onStateChanged: (AppSelfUpdateState) -> Unit) = Unit
 
     override fun launchInstall(

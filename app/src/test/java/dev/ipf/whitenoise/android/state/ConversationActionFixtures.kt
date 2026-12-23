@@ -10,6 +10,7 @@ import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
+import kotlinx.coroutines.CoroutineDispatcher
 import org.junit.Assert.assertTrue
 import java.lang.reflect.Proxy
 
@@ -76,6 +77,7 @@ internal object ConversationActionFixtures {
     fun appState(
         native: MarmotInterface,
         activeAccountRef: String = PREVIOUS_REF,
+        marmotIoDispatcher: CoroutineDispatcher = MarmotDispatchers.marmotIo,
     ) = WhiteNoiseAppState(
         context = ApplicationProvider.getApplicationContext(),
         draftStore = DraftStore(NoOpDraftPersistence),
@@ -87,6 +89,7 @@ internal object ConversationActionFixtures {
             ),
         activeAccountRef = activeAccountRef,
         initialMarmotRuntime = AppMarmotRuntime("test", native),
+        marmotIoDispatcher = marmotIoDispatcher,
     )
 
     /** The bound account as the group's only local member. */

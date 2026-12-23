@@ -1725,7 +1725,7 @@
     <string name="app_self_update_ready_title">Bereit zur Installation</string>
     <string name="app_self_update_ready_message">Version %1$s wurde heruntergeladen und verifiziert. Tippe auf Installieren, um den Systeminstaller zu öffnen.</string>
     <string name="app_self_update_hash_mismatch">Die heruntergeladene Datei hat die Verifizierung nicht bestanden. Sie könnte beschädigt oder manipuliert sein, daher wurde die Installation blockiert.</string>
-    <string name="app_self_update_download_failed">Der Update-Download ist fehlgeschlagen. Die partielle Datei wurde gelöscht.</string>
+    <string name="app_self_update_download_failed">Der Update-Download wurde unterbrochen. Versuche es erneut, um ihn fortzusetzen.</string>
     <string name="app_self_update_resolve_failed">Es konnte keine signierte Version für dieses Gerät gefunden werden.</string>
     <string name="app_self_update_no_asset">Kein vertrauenswürdiges APK passt zu dieser App-Version und Gerätearchitektur.</string>
     <string name="app_self_update_install_failed">Der Systeminstaller konnte nicht geöffnet werden.</string>
@@ -2563,6 +2563,7 @@
     <string name="delete_local_does_not_leave">Dadurch verlässt du den Chat nicht.</string>
     <string name="user_search_address_unverified">Diese Adresse konnte nicht verifiziert werden.</string>
     <string name="user_search_address_result">Adresse nicht verifiziert</string>
+    <string name="user_search_address_action">Auf %1$s nachschlagen</string>
     <string name="onboarding_share_usage_title">Nutzung teilen</string>
     <string name="onboarding_share_usage_summary">Welche Funktionen genutzt werden und wie schnell sie reagieren.</string>
     <string name="onboarding_share_logs_title">Diagnoseprotokolle teilen</string>

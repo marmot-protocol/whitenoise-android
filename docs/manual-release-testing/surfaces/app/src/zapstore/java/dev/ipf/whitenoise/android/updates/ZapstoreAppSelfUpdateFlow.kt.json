@@ -1,0 +1,65 @@
+{
+  "source": "app/src/zapstore/java/dev/ipf/whitenoise/android/updates/ZapstoreAppSelfUpdateFlow.kt",
+  "legacy_sha256": "041c91e376d79adc2976de9174d244b4ae0c2fa9cae8ef69453d615513f7cebe",
+  "categories": {
+    "settings_controls": [
+      {
+        "surface": "R.string.app_self_update_download_failed",
+        "source": "app/src/zapstore/java/dev/ipf/whitenoise/android/updates/ZapstoreAppSelfUpdateFlow.kt",
+        "anchor": "R.string.app_self_update_download_failed",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009",
+          "SYS-019"
+        ]
+      },
+      {
+        "surface": "R.string.app_self_update_hash_mismatch",
+        "source": "app/src/zapstore/java/dev/ipf/whitenoise/android/updates/ZapstoreAppSelfUpdateFlow.kt",
+        "anchor": "R.string.app_self_update_hash_mismatch",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009"
+        ]
+      },
+      {
+        "surface": "R.string.app_self_update_install_failed",
+        "source": "app/src/zapstore/java/dev/ipf/whitenoise/android/updates/ZapstoreAppSelfUpdateFlow.kt",
+        "anchor": "R.string.app_self_update_install_failed",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009"
+        ]
+      },
+      {
+        "surface": "R.string.app_self_update_no_asset",
+        "source": "app/src/zapstore/java/dev/ipf/whitenoise/android/updates/ZapstoreAppSelfUpdateFlow.kt",
+        "anchor": "R.string.app_self_update_no_asset",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009"
+        ]
+      },
+      {
+        "surface": "R.string.app_self_update_resolve_failed",
+        "source": "app/src/zapstore/java/dev/ipf/whitenoise/android/updates/ZapstoreAppSelfUpdateFlow.kt",
+        "anchor": "R.string.app_self_update_resolve_failed",
+        "test_ids": [
+          "SYS-008",
+          "SYS-009"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Retry continues an interrupted, confirmed update download from its kept bytes",
+        "source": "app/src/zapstore/java/dev/ipf/whitenoise/android/updates/ZapstoreAppSelfUpdateFlow.kt",
+        "anchor": "reuseConfirmation: ZapstoreApkAsset?",
+        "test_ids": [
+          "SYS-019"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

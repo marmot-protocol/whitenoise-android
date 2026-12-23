@@ -60,6 +60,14 @@
         "test_ids": [
           "CON-001"
         ]
+      },
+      {
+        "surface": "Batch delete admission and retry ownership",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
+        "anchor": "fun startBatchDelete(",
+        "test_ids": [
+          "MSG-012"
+        ]
       }
     ],
     "settings_controls": [

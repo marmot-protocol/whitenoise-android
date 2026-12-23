@@ -121,6 +121,26 @@ class ConversationVisibleReadWindowTest {
         }
     }
 
+    @Test
+    fun readingTheNewestShownRowIgnoresAPendingLocalHide() {
+        val reads = AtomicInteger()
+        withWindow(
+            ConversationAnchorKindFfi.LATEST,
+            trailing = listOf(timelineRecord(MESSAGE_C, timelineAt = 3uL)),
+            onRead = { reads.incrementAndGet() },
+        ) { state, controller, subscription ->
+            check(controller.retainsTimelineRecord(MESSAGE_C)) { "the hidden row must be retained by MDK" }
+            controller.batchDeletePresentation.pendingLocalHideIds.value = setOf(MESSAGE_C)
+            observe(state, controller)
+            var settledPolls = 0
+            awaitCondition {
+                if (reads.get() > 0 && !controller.timelineSubscriptionActiveCallMutex.isLocked) settledPolls++
+                settledPolls >= SETTLED_POLLS
+            }
+            assertEquals(emptyList<String>(), subscription.anchorReports)
+        }
+    }
+
     /**
      * A read that failed is tried again once the conversation is visible again, even though the reader still sees
      * the same row: hiding and showing the conversation is what retries it.

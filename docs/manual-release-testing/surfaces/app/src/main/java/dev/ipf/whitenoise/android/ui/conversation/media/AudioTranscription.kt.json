@@ -205,9 +205,9 @@
         ]
       },
       {
-        "surface": "Automatic failure retained when a row scrolls away",
+        "surface": "Failure retained when a row scrolls away",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AudioTranscription.kt",
-        "anchor": "val previouslyFailed = scope.result(attachmentKey)",
+        "anchor": "val failed = cached?.phase == AudioTranscriptPhase.FAILED",
         "test_ids": [
           "MED-038"
         ]

@@ -34,7 +34,7 @@ internal fun conversationFirstFrameSeedPresentation(
     hasFocusedDestination: Boolean,
     notificationOpenRequestId: Long,
 ): ConversationFirstFrameSeedPresentation {
-    val rendered = controller.timeline.filter(::conversationTimelineRowVisible)
+    val rendered = controller.visibleConversationTimeline()
     val anchorTailImmediately =
         canSeedConversationTail(rendered.isNotEmpty(), controller.hasMoreBefore) &&
             shouldAnchorConversationTailOnFirstFrame(

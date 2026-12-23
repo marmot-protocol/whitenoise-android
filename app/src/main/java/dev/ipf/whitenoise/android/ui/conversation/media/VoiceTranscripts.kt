@@ -28,7 +28,7 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * Received voice-message transcripts for this process. Results are derived on this device, never enter the
- * message store. The foreground cache retains completed transcripts and automatic failures while rows scroll.
+ * message store. The foreground cache retains completed transcripts and failures while rows scroll.
  * Entries are scoped by account and chat and evicted oldest first past [capacity].
  */
 @Stable
@@ -95,6 +95,15 @@ internal class ReceivedVoiceTranscripts(
     ) = synchronized(recognitionLock) {
         putVoiceTranscriptEntry(results, resultOrder, key, value, capacity)
     }
+
+    /** Drops a failure so its recording may run again. A completed transcript stays. */
+    fun forgetFailure(key: String) =
+        synchronized(recognitionLock) {
+            if (results[key]?.phase == AudioTranscriptPhase.FAILED) {
+                results.remove(key)
+                resultOrder.remove(key)
+            }
+        }
 
     /** Atomically verifies [isActive], ensures provenance is registered, and stores [value] under [recognitionLock]. */
     fun storeResultIfActive(
@@ -365,6 +374,11 @@ internal class VoiceTranscriptionScope(
         return transcripts.result(attachmentKey(attachmentKey))
     }
 
+    /** Lets a failed recording run again, for a new request or a new audio copy. */
+    fun forgetFailure(attachmentKey: String) {
+        if (active) transcripts.forgetFailure(attachmentKey(attachmentKey))
+    }
+
     /** Drops late recognition results when this scope has been revoked, atomically with owner registration. */
     fun storeResult(
         attachmentKey: String,
@@ -446,23 +460,16 @@ internal class VoiceTranscriptionScope(
     private fun attachmentKey(key: String) = "${keyPrefix}a|$key"
 }
 
-/** An automatic failure stays quiet until an explicit request or a retry from this row. */
-internal fun AudioTranscriptUi?.isAutomaticFailure(
-    explicit: Boolean,
-    pending: AudioTranscriptUi?,
-): Boolean {
-    if (explicit || this?.phase == AudioTranscriptPhase.COMPLETE) return false
-    return (pending ?: this)?.phase == AudioTranscriptPhase.FAILED
-}
-
-/** Captures the body fence, tracks the active recognition job atomically, and publishes only if still current. */
+/**
+ * Captures the body fence, tracks the active recognition job atomically, and publishes only if still current.
+ * Returns the failure it cached, or null for a transcript, a fenced result or an attempt that never started.
+ */
 @Suppress("SuspendFunSwallowedCancellation") // Clears WORKING state before immediately rethrowing cancellation.
 internal suspend fun runRecognizedTranscriptEffect(
     file: java.io.File?,
     attachmentKey: String,
     scope: VoiceTranscriptionScope,
     onPending: (AudioTranscriptUi?) -> Unit,
-    rememberFailure: Boolean = false,
     load: suspend () -> AudioTranscriptUi?,
 ): AudioTranscriptUi? {
     val bodyToken = scope.captureBodyToken() ?: return null
@@ -480,16 +487,12 @@ internal suspend fun runRecognizedTranscriptEffect(
         } finally {
             if (recognitionJob != null) scope.endRecognition(recognitionJob)
         }
-    var pending: AudioTranscriptUi? = null
+    var failure: AudioTranscriptUi? = null
     scope.publishBody(bodyToken) {
-        val complete = result?.phase == AudioTranscriptPhase.COMPLETE
-        val automaticFailure = rememberFailure && result?.phase == AudioTranscriptPhase.FAILED
-        if (result != null && (complete || automaticFailure)) {
-            scope.storeResult(attachmentKey, result)
-        }
-        pending = result.takeUnless { complete }
+        if (result != null) scope.storeResult(attachmentKey, result)
+        failure = result?.takeIf { it.phase == AudioTranscriptPhase.FAILED }
     }
-    return pending
+    return failure
 }
 
 /** Null outside a conversation; transcription then falls back to the per-message toggle's own scope. */

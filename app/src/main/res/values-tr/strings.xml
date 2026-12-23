@@ -1714,7 +1714,7 @@
     <string name="app_self_update_ready_title">Yüklemeye hazır</string>
     <string name="app_self_update_ready_message">%1$s sürümü indirildi ve doğrulandı. Sistem yükleyicisini açmak için Yükle\'ye dokunun.</string>
     <string name="app_self_update_hash_mismatch">İndirilen dosya doğrulamadan geçemedi. Bozulmuş veya değiştirilmiş olabilir; yükleme engellendi.</string>
-    <string name="app_self_update_download_failed">Güncelleme indirmesi başarısız oldu. Kısmi dosya silindi.</string>
+    <string name="app_self_update_download_failed">Güncelleme indirmesi kesildi. Devam etmek için yeniden deneyin.</string>
     <string name="app_self_update_resolve_failed">Bu cihaz için imzalı bir sürüm bulunamadı.</string>
     <string name="app_self_update_no_asset">Bu uygulama sürümü ve cihaz mimarisiyle eşleşen güvenilir bir APK yok.</string>
     <string name="app_self_update_install_failed">Sistem yükleyicisi açılamadı.</string>
@@ -2541,6 +2541,7 @@
     <string name="delete_local_does_not_leave">Bu işlem sohbetten ayrılmanıza neden olmaz.</string>
     <string name="user_search_address_unverified">Bu adres doğrulanamadı.</string>
     <string name="user_search_address_result">Adres doğrulanmadı</string>
+    <string name="user_search_address_action">%1$s üzerinde ara</string>
     <string name="onboarding_share_usage_title">Kullanım verilerini paylaş</string>
     <string name="onboarding_share_usage_summary">Hangi özelliklerin kullanıldığı ve ne kadar hızlı yanıt verdikleri.</string>
     <string name="onboarding_share_logs_title">Tanılama günlüklerini paylaş</string>

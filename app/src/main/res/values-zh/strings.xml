@@ -1686,7 +1686,7 @@
     <string name="app_self_update_ready_title">可以安装</string>
     <string name="app_self_update_ready_message">版本 %1$s 已下载并验证。点按「安装」打开系统安装程序。</string>
     <string name="app_self_update_hash_mismatch">下载的文件未通过验证，可能已损坏或被篡改，已阻止安装。</string>
-    <string name="app_self_update_download_failed">更新下载失败，已删除部分文件。</string>
+    <string name="app_self_update_download_failed">更新下载已中断。请重试以继续下载。</string>
     <string name="app_self_update_resolve_failed">无法为此设备解析已签名的版本。</string>
     <string name="app_self_update_no_asset">没有与此应用版本和设备架构匹配的可信 APK。</string>
     <string name="app_self_update_install_failed">无法打开系统安装程序。</string>
@@ -2490,6 +2490,7 @@
     <string name="delete_local_does_not_leave">此操作不会退出对话。</string>
     <string name="user_search_address_unverified">无法验证此地址。</string>
     <string name="user_search_address_result">地址未验证</string>
+    <string name="user_search_address_action">在 %1$s 上查找</string>
     <string name="onboarding_share_usage_title">分享使用情况</string>
     <string name="onboarding_share_usage_summary">哪些功能被使用以及它们的响应速度。</string>
     <string name="onboarding_share_logs_title">分享诊断日志</string>

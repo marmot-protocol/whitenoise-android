@@ -1813,7 +1813,7 @@
     <string name="app_self_update_ready_title">Готово к установке</string>
     <string name="app_self_update_ready_message">Версия %1$s загружена и проверена. Нажмите «Установить», чтобы открыть системный установщик.</string>
     <string name="app_self_update_hash_mismatch">Загруженный файл не прошёл проверку. Возможно, он повреждён или изменён — установка заблокирована.</string>
-    <string name="app_self_update_download_failed">Не удалось загрузить обновление. Частичный файл удалён.</string>
+    <string name="app_self_update_download_failed">Загрузка обновления прервалась. Повторите попытку, чтобы продолжить её.</string>
     <string name="app_self_update_resolve_failed">Не удалось найти подписанный релиз для этого устройства.</string>
     <string name="app_self_update_no_asset">Нет доверенного APK для этой версии приложения и архитектуры устройства.</string>
     <string name="app_self_update_install_failed">Не удалось открыть системный установщик.</string>
@@ -2653,6 +2653,7 @@
     <string name="delete_local_does_not_leave">Это не приводит к выходу из чата.</string>
     <string name="user_search_address_unverified">Не удалось подтвердить этот адрес.</string>
     <string name="user_search_address_result">Адрес не подтверждён</string>
+    <string name="user_search_address_action">Искать на %1$s</string>
     <string name="onboarding_share_usage_title">Делиться данными об использовании</string>
     <string name="onboarding_share_usage_summary">Какие функции используются и как быстро они отвечают.</string>
     <string name="onboarding_share_logs_title">Делиться журналами диагностики</string>

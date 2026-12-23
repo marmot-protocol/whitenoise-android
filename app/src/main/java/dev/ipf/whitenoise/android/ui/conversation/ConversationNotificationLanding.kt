@@ -97,6 +97,9 @@ internal sealed interface NotificationLandingResolution {
  */
 @Suppress("ReturnCount") // Guard clauses keep the ordered availability, reaction and classification steps explicit.
 internal suspend fun ConversationController.resolveLandingTarget(sourceId: String): NotificationLandingResolution {
+    if (sourceId in unpublishedLocalHideIds()) {
+        return NotificationLandingResolution.Unavailable(MessageAvailability.MISSING)
+    }
     var availability = loadMessageAvailability(sourceId)
     var targetId = sourceId
     if (availability == MessageAvailability.MISSING) {
@@ -106,6 +109,9 @@ internal suspend fun ConversationController.resolveLandingTarget(sourceId: Strin
         }
     }
     if (availability != MessageAvailability.AVAILABLE) return NotificationLandingResolution.Unavailable(availability)
+    if (targetId in unpublishedLocalHideIds()) {
+        return NotificationLandingResolution.Unavailable(MessageAvailability.MISSING)
+    }
     val row =
         timeline.firstOrNull { it.record.messageIdHex == targetId && !MessageProjector.isEdit(it.record) }
             ?: return NotificationLandingResolution.Unavailable(MessageAvailability.MISSING)
@@ -342,7 +348,7 @@ internal class ConversationEntryPositioning(
         structure.copy(groupRecoveryCount = if (controller.conversationGroupRecoveryRowVisible()) 1 else 0)
 
     /** The rows the transcript actually renders, the same projection every scroll decision uses. */
-    private fun renderedTimeline() = controller.timeline.filter(::conversationTimelineRowVisible)
+    private fun renderedTimeline() = controller.visibleConversationTimeline()
 }
 
 /** A tail replacement at index zero can move the old keyed item even when the target index is unchanged. */
