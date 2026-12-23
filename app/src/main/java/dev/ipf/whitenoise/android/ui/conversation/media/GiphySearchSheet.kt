@@ -75,10 +75,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
 
 private const val PREVIEW_VISIBLE_FRACTION = 0.05f
 private const val SHEET_HEIGHT_SHARE = 0.82f
@@ -95,7 +92,7 @@ internal fun GiphySearchSheet(
     onSend: (String) -> Unit,
 ) {
     val client = remember(apiKey) { GiphySearchClient(apiKey) }
-    val loader = remember { GiphyPreviewLoader.withCache(GiphyPreviewLoader.sharedCache) }
+    val loader = remember { GiphyPreviewLoader.shared() }
     val configuration = LocalConfiguration.current
     val language = ConfigurationCompat.getLocales(configuration)[0]?.language.orEmpty()
     val searchField = remember { TextFieldState() }
@@ -333,7 +330,7 @@ private fun GiphyLoadMoreFooter(
     }
 }
 
-/** A result becomes actionable only after a playable loop is available for the exact sent GIF. */
+/** A result becomes actionable only after its preview has shown that the GIF moves. */
 @Composable
 private fun GiphySearchTile(
     result: GiphySearchResult,
@@ -413,7 +410,7 @@ private fun GiphyPreviewImage(
     Image(preview.frames[index].image, title, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
 }
 
-/** Retires the capture and its pixels as soon as the tile loses visibility, focus, or its result identity. */
+/** Shows the tile's recent preview at once and retires its recording when it loses visibility, focus or its result. */
 @Composable
 private fun rememberGiphySearchPreview(
     result: GiphySearchResult,
@@ -424,16 +421,15 @@ private fun rememberGiphySearchPreview(
         .collectAsState()
     val foreground = lifecycle.isAtLeast(Lifecycle.State.RESUMED)
     val active = visible && foreground && LocalWindowInfo.current.isWindowFocused
-    val state = remember(result.previewMedia, active) { mutableStateOf<GiphyPreviewState>(GiphyPreviewState.Loading) }
+    val state =
+        remember(result.previewMedia, active) {
+            val recent = loader.recent(result.previewMedia)
+            mutableStateOf(recent?.let { GiphyPreviewState.Playable(it) } ?: GiphyPreviewState.Loading)
+        }
     LaunchedEffect(state) {
         if (active) {
-            val preview = loader.load(result.previewMedia)
-            try {
-                currentCoroutineContext().ensureActive()
+            loader.load(result.previewMedia) { preview ->
                 state.value = preview?.let { GiphyPreviewState.Playable(it) } ?: GiphyPreviewState.Unavailable
-                if (preview != null) awaitCancellation()
-            } finally {
-                preview?.release()
             }
         }
     }
