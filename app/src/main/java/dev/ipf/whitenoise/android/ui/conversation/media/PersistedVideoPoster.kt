@@ -45,6 +45,7 @@ internal fun persistedVideoPosterSettled(
 }
 
 /** Reads the saved poster through any in-flight first-page warm or the store, publishing it to the memory cache. */
+@Suppress("ReturnCount") // Fail closed at each fence: account, native retention, removal and the store read.
 private suspend fun loadPersistedVideoPoster(binding: VideoTileBinding): MediaThumbnail? {
     val controller = binding.controller
     val messageIdHex = binding.messageIdHex

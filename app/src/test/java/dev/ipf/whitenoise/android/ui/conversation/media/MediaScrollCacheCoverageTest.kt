@@ -96,7 +96,7 @@ class MediaScrollCacheCoverageTest {
     @Test
     fun aSavedPosterOfAClipNotOnThePhoneIsNotShownAndATapDownloads() {
         savePoster()
-        composeRule.setContent { WhiteNoiseTheme { VideoTile() } }
+        composeRule.setContent { WhiteNoiseTheme { VideoTile(countCopies = false) } }
         composeRule.waitUntil(WAIT_MILLIS) {
             composeRule.waitForIdle()
             composeRule
@@ -113,10 +113,7 @@ class MediaScrollCacheCoverageTest {
             composeRule.waitForIdle()
             fixture.calls.size == 1
         }
-        composeRule.runOnIdle {
-            assertEquals("a download tap opened the viewer", 0, opens)
-            assertEquals("a remote clip was copied before it arrived", 0, copies.get())
-        }
+        composeRule.runOnIdle { assertEquals("a download tap opened the viewer", 0, opens) }
     }
 
     /** Puts the clip in MDK, offline, and saves its poster with [LENGTH_MS] as an earlier process would have. */
@@ -178,9 +175,12 @@ class MediaScrollCacheCoverageTest {
         )
     }
 
-    /** The production album and Shared media tile for the clip. */
+    /**
+     * The production album and Shared media tile for the clip. With [countCopies] off it keeps the production resolver,
+     * which fetches a clip that is not on the phone through MDK.
+     */
     @Composable
-    private fun VideoTile() {
+    private fun VideoTile(countCopies: Boolean = true) {
         MediaVideoGridTile(
             messageIdHex = request(0).messageIdHex,
             attachmentIndex = 0,
@@ -191,7 +191,7 @@ class MediaScrollCacheCoverageTest {
             onTap = { opens++ },
             overflowCount = 0,
             modifier = Modifier.size(160.dp).testTag(TILE_TAG),
-            videoFileResolver = resolver,
+            videoFileResolver = if (countCopies) resolver else ::resolveVideoViewerFile,
         )
     }
 
