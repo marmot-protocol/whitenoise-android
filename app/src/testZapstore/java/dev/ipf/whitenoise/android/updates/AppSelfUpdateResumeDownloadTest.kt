@@ -237,8 +237,7 @@ class AppSelfUpdateResumeDownloadTest {
         target: ZapstoreApkAsset = asset,
         downloader: AppSelfUpdateDownloader = AppSelfUpdateDownloader(httpClient),
         onProgress: (Long) -> Unit = {},
-    ): Result<Unit> =
-        downloader.downloadVerifiedApk(target, destination, onProgress = { bytes, _ -> onProgress(bytes) })
+    ): Result<Unit> = downloader.downloadVerifiedApk(target, destination, onProgress = { bytes, _ -> onProgress(bytes) })
 
     /** A downloader with a short progress window, so the minimum-progress rule runs in test time. */
     private fun windowedDownloader() =

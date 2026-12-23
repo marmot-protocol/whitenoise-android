@@ -111,7 +111,7 @@ class ZapstoreResumeFlowTest {
 
             assertFalse(partial.exists())
             flow.start(scope, verificationAsset().version, ::record)
-            awaitState { it is AppSelfUpdateState.Confirming }
+            assertTrue(awaitState { it is AppSelfUpdateState.Confirming } is AppSelfUpdateState.Confirming)
         }
 
     /** Confirms the download, loses the connection after [KEPT_BYTES], and checks the part survived the failure. */
@@ -143,7 +143,12 @@ class ZapstoreResumeFlowTest {
     /** Records [request] and answers it like a server that supports byte ranges over a dropping connection. */
     private fun answer(request: Request): Response {
         requests += request
-        val builder = Response.Builder().request(request).protocol(Protocol.HTTP_1_1).message("OK")
+        val builder =
+            Response
+                .Builder()
+                .request(request)
+                .protocol(Protocol.HTTP_1_1)
+                .message("OK")
         if (request.header("Range") == null) {
             return builder.code(java.net.HttpURLConnection.HTTP_OK).body(droppingBody()).build()
         }
@@ -160,6 +165,7 @@ class ZapstoreResumeFlowTest {
         object : ResponseBody() {
             private val source =
                 object : ForwardingSource(Buffer().write(VERIFICATION_BYTES.copyOf(KEPT_BYTES))) {
+                    /** Reads the kept bytes, then fails like a dropped connection instead of ending cleanly. */
                     override fun read(
                         sink: Buffer,
                         byteCount: Long,
@@ -170,10 +176,13 @@ class ZapstoreResumeFlowTest {
                     }
                 }.buffer()
 
+            /** No media type, like a bare file server. */
             override fun contentType(): MediaType? = null
 
+            /** Declares the whole file, as the server did before the connection dropped. */
             override fun contentLength(): Long = VERIFICATION_BYTES.size.toLong()
 
+            /** The kept bytes followed by the dropped connection. */
             override fun source(): BufferedSource = source
         }
 

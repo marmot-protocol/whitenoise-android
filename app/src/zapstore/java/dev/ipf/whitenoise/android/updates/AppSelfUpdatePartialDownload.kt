@@ -22,8 +22,7 @@ internal object AppSelfUpdatePartialDownload {
     fun partialFile(destination: File): File = File(destination.parentFile, destination.name + PART_SUFFIX)
 
     /** The sidecar that ties [partial] to one signed asset. */
-    private fun recordFile(partial: File): File =
-        File(partial.parentFile, partial.name.removeSuffix(PART_SUFFIX) + RECORD_SUFFIX)
+    private fun recordFile(partial: File): File = File(partial.parentFile, partial.name.removeSuffix(PART_SUFFIX) + RECORD_SUFFIX)
 
     /** The binding record for [asset], or null when the asset has no signed size and cannot be continued. */
     private fun recordFor(asset: ZapstoreApkAsset): String? {
