@@ -58,50 +58,54 @@ internal fun RelaysScreen(
     val account = appState.activeAccountRef
     val feedbackRuntime = appState.runtimeGeneration
 
+    val session = appState.relayListSession()
+    val lists = session.projected
+
     /** Shows publication feedback once the owning account is still active. */
     fun deliverFeedback(previous: dev.ipf.whitenoise.android.state.ToastMessage?) {
-        val sameOwner = appState.activeAccountRef == account && appState.runtimeGeneration == feedbackRuntime
         val fresh = appState.toast?.takeIf { it !== previous }
-        if (sameOwner && fresh != null) onFeedback(fresh)
+        if (appState.ownsRelayLists(session) && fresh != null) onFeedback(fresh)
     }
-    var lists by remember(account, feedbackRuntime) { mutableStateOf<AccountRelayListsFfi?>(null) }
-    var refresh by remember(account, feedbackRuntime) { mutableStateOf(RelayListRefresh.Idle) }
     val operations = remember(appState, account) { appState.relayOperationState(account) }
     val busy = operations.busy
     var addingInboxOnly by rememberSaveable(account) { mutableStateOf<Boolean?>(null) }
     var restoreDialog by rememberSaveable(account) { mutableStateOf(false) }
     var removeInbox by remember(account) { mutableStateOf<List<String>?>(null) }
-    val relayHealth = rememberAccountRelayHealth(appState, account, lists)
+    val relayHealth = rememberAccountRelayHealth(appState, account, session.confirmed)
     // One scope per health holder, so a check is cancelled when the account or runtime changes.
     val healthScope = key(relayHealth) { rememberCoroutineScope() }
 
     /** Reads relay lists without publishing and keeps the previous projection on failure. */
     fun runRefresh(block: suspend () -> AccountRelayListsFfi?) {
+        if (!appState.ownsRelayLists(session)) {
+            session.refresh = RelayListRefresh.Failed
+            return
+        }
         operations.launch(
             launcher = appState::launchMutation,
-            onStarted = { refresh = RelayListRefresh.Running },
+            onStarted = { session.refresh = RelayListRefresh.Running },
         ) {
             val updated = block()
-            if (appState.activeAccountRef != account || appState.runtimeGeneration != feedbackRuntime) return@launch
-            if (updated != null) lists = updated
-            refresh = if (updated == null) RelayListRefresh.Failed else RelayListRefresh.Idle
+            if (updated != null) session.confirmed = updated
+            session.refresh = if (updated == null) RelayListRefresh.Failed else RelayListRefresh.Idle
         }
     }
 
-    /** Runs a relay list edit under the shared mutation launcher. */
+    /** Runs a relay list edit under the shared mutation launcher, once the lists it changes have loaded. */
     fun runEdit(block: suspend () -> AccountRelayListsFfi?) {
+        if (session.confirmed == null || !appState.ownsRelayLists(session)) return
         operations.launch(launcher = appState::launchMutation) {
             val previousToast = appState.toast
             val result = block()
             deliverFeedback(previousToast)
             val updated = result ?: account?.let { appState.loadAccountRelayLists(it) }
-            if (updated != null && appState.activeAccountRef == account) lists = updated
+            if (updated != null) session.confirmed = updated
         }
     }
 
     val editor = AccountRelayEditor(appState, account, operations)
 
-    LaunchedEffect(account, operations, feedbackRuntime) {
+    LaunchedEffect(session, operations) {
         // Reopening this account during a mutation must load its result after the existing operation finishes.
         snapshotFlow { operations.busy }.first { !it }
         runRefresh { account?.let { appState.loadAccountRelayLists(it) } }
@@ -109,11 +113,15 @@ internal fun RelaysScreen(
 
     val relays = lists?.let(::accountRelays).orEmpty()
     selectedUrl?.let { url ->
-        val relay = relays.firstOrNull { it.url == url }
+        val pendingRoles = session.pendingRoles(url)
+        // Turning off every role keeps the page open until the relay is really gone or a switch comes back.
+        val relay =
+            relays.firstOrNull { it.url == url }
+                ?: AccountRelay(url, emptySet()).takeIf { pendingRoles.isNotEmpty() }
         if (relay == null) {
             RelayDetailsLoadingOrRetry(
                 listsLoaded = lists != null,
-                failed = refresh == RelayListRefresh.Failed,
+                failed = session.refresh == RelayListRefresh.Failed,
                 busy = busy,
                 onBack = onBack,
                 onRetry = {
@@ -127,29 +135,22 @@ internal fun RelaysScreen(
             RelayDetailsScreen(
                 relay = relay,
                 lists = lists,
-                busy = busy,
+                // Queued role changes accept more; any other operation still holds the page.
+                busy = busy && !session.editing,
                 onBack = onBack,
                 health = relayHealth?.health?.rowFor(url),
+                pendingRoles = pendingRoles,
                 onSetRole = { role, enabled ->
-                    runEdit { editor.set(role.kind, url, enabled) }
+                    editor.queue(listOf(RelayRoleEdit(role, url, enabled)), session, ::deliverFeedback)
                 },
-                onRemove = {
-                    runEdit {
-                        var updated: AccountRelayListsFfi? = lists
-                        relay.roles.forEach { role ->
-                            updated = editor.set(role.kind, url, present = false) ?: updated
-                        }
-                        updated
-                    }
-                    onBack()
-                },
+                onRemove = { if (editor.queue(relay.removal(), session, ::deliverFeedback)) onBack() },
             )
             return
         }
     }
 
     RelaysContent(
-        state = RelaysUiState(lists = lists, refresh = refresh, busy = busy),
+        state = RelaysUiState(lists = lists, refresh = session.refresh, busy = busy),
         destination = destination,
         review = review,
         onBack = onBack,
@@ -181,8 +182,8 @@ internal fun RelaysScreen(
             onConfirm = {
                 removeInbox = null
                 runEdit {
-                    var updated = lists
-                    lists?.let { inboxEntriesFor(it, urls) }.orEmpty().forEach { entry ->
+                    var updated = session.confirmed
+                    updated?.let { inboxEntriesFor(it, urls) }.orEmpty().forEach { entry ->
                         updated = editor.set(RelayListKind.Inbox, entry, present = false) ?: updated
                     }
                     updated
@@ -371,7 +372,6 @@ internal fun RelaysContent(
                                 context = context,
                                 title = relay.name,
                                 onClick = { onOpenRelay(relay.url) },
-                                enabled = !busy,
                                 modifier = Modifier.testTag("relays.row.${relay.url}"),
                                 subtitle =
                                     relaySummary(
@@ -402,7 +402,10 @@ internal fun RelaysContent(
     }
 }
 
-/** One relay: host, full address, [health] as connection and delivery, its lists, Use-for switches and Remove. */
+/**
+ * One relay: host, full address, [health] as connection and delivery, its lists, Use-for switches and Remove. A switch
+ * in [pendingRoles] shows the state it was set to and says it is still publishing.
+ */
 @Suppress("LongMethod")
 @Composable
 internal fun RelayDetailsScreen(
@@ -413,6 +416,7 @@ internal fun RelayDetailsScreen(
     onSetRole: (AccountRelayRole, Boolean) -> Unit,
     onRemove: () -> Unit,
     health: RelayHealthRowFfi? = null,
+    pendingRoles: Set<AccountRelayRole> = emptySet(),
 ) {
     var removeDialog by rememberSaveable(relay.url) { mutableStateOf(false) }
     val blockingRoles =
@@ -444,18 +448,16 @@ internal fun RelayDetailsScreen(
             item(key = "search.Relays.12") {
                 SettingsGroup(modifier = Modifier.testTag("relay.details.roles")) {
                     AccountRelayRole.entries.forEach { role ->
-                        row(role.name) { context ->
-                            SettingsSwitch(
-                                context = context,
-                                title = stringResource(role.labelRes),
-                                checked = role in relay.roles,
-                                onCheckedChange = { onSetRole(role, it) },
-                                subtitle = stringResource(role.helpRes),
-                                explanation = stringResource(role.explanationRes()),
-                                enabled = !busy && role !in blockingRoles,
-                                leading = { SettingsLeadingIcon(role.iconRes) },
-                            )
-                        }
+                        switchRow(
+                            role.name,
+                            titleRes = role.labelRes,
+                            checked = role in relay.roles,
+                            onCheckedChange = { onSetRole(role, it) },
+                            iconRes = role.iconRes,
+                            explanationRes = role.explanationRes(),
+                            subtitleRes = if (role in pendingRoles) R.string.relay_list_publishing else role.helpRes,
+                            enabled = !busy && role !in blockingRoles,
+                        )
                     }
                 }
             }
@@ -477,7 +479,7 @@ internal fun RelayDetailsScreen(
                         { removeDialog = true },
                         iconRes = R.drawable.ic_delete,
                         explanationRes = R.string.explanation_relays_remove,
-                        enabled = !busy && blockingRoles.isEmpty(),
+                        enabled = !busy && blockingRoles.isEmpty() && relay.roles.isNotEmpty(),
                         destructive = true,
                     )
                 }
