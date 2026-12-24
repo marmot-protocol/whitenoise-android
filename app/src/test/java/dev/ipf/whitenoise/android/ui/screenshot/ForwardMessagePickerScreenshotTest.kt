@@ -1,6 +1,10 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -27,6 +31,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.messages.FORWARD_CHAT_PICKER_SCREEN_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessagePickerContent
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessageSheet
+import dev.ipf.whitenoise.android.ui.conversation.messages.LocalForwardStartFailure
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_HEX
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
 import dev.ipf.whitenoise.android.ui.share.appStateWithDirectChats
@@ -68,10 +73,8 @@ class ForwardMessagePickerScreenshotTest : ShotsComposeV2Test() {
                 appState.appContext.getString(R.string.forward_private_key_blocked),
                 useUnmergedTree = true,
             )
-        val picker = composeRule.onNodeWithTag(FORWARD_CHAT_PICKER_SCREEN_TEST_TAG)
         val forward = composeRule.onNodeWithTag("forward.confirm")
         val recipient = composeRule.onNodeWithText("Person 1")
-        // Select through the accessible action so the captures show the settled selection.
         recipient.performSemanticsAction(SemanticsActions.OnClick) { click -> assertTrue(click()) }
         recipient.assertIsSelected()
         forward.assertIsEnabled()
@@ -80,8 +83,6 @@ class ForwardMessagePickerScreenshotTest : ShotsComposeV2Test() {
         failure.assertDoesNotExist()
         val titleLayout = composeRule.onNodeWithTag("forward.title", useUnmergedTree = true).textLayout()
         assertEquals(2f, titleLayout.layoutInput.density.fontScale, 0f)
-        composeRule.mainClock.advanceTimeBy(500L)
-        picker.captureRoboImage("src/test/snapshots/forward_message_picker_large_selected.png")
 
         forward.performClick()
 
@@ -93,10 +94,49 @@ class ForwardMessagePickerScreenshotTest : ShotsComposeV2Test() {
         assertFalse("The refusal must fit in the dialog at 200%", noticeLayout.hasVisualOverflow)
         recipient.assertIsSelected()
         forward.assertIsEnabled()
-        composeRule.mainClock.advanceTimeBy(500L)
-        picker.captureRoboImage("src/test/snapshots/forward_message_picker_private_key_blocked.png")
         assertNull(appState.forwarding.state.value)
         assertFalse(dismissed)
+    }
+
+    /**
+     * Pictures the selected and the refused picker at the largest text scale. The content renders without its dialog,
+     * because the dialog measures full-screen content one pixel too tall at first and, under Robolectric, sometimes
+     * never measures it again.
+     */
+    @Test
+    @Config(fontScale = 2f)
+    fun privateKeyRefusalPicturesAtLargeFont() {
+        val (appState, groupIds) = pickerFixture(FolderFixture.NONE, rtl = false)
+        var startFailure by mutableStateOf<Int?>(null)
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true) {
+                Surface {
+                    CompositionLocalProvider(LocalForwardStartFailure provides startFailure) {
+                        ForwardMessagePickerContent(
+                            appState = appState,
+                            messageCount = 1,
+                            attachmentCount = 0,
+                            originGroupIdHex = "ff".repeat(32),
+                            sourceAccountRef = ACCOUNT_REF,
+                            onDismiss = {},
+                            onForward = { _, _ -> false },
+                            initialSelectedGroupIds = listOf(groupIds.first()),
+                        )
+                    }
+                }
+            }
+        }
+        val picker = composeRule.onNodeWithTag(FORWARD_CHAT_PICKER_SCREEN_TEST_TAG)
+        val refusal = appState.appContext.getString(R.string.forward_private_key_blocked)
+        composeRule.onNodeWithText("Person 1").assertIsSelected()
+        composeRule.onNodeWithText(refusal).assertDoesNotExist()
+        picker.captureRoboImage("src/test/snapshots/forward_message_picker_large_selected.png")
+
+        composeRule.runOnIdle { startFailure = R.string.forward_private_key_blocked }
+
+        composeRule.onNodeWithText(refusal).assertIsDisplayed()
+        composeRule.onNodeWithText("Person 1").assertIsSelected()
+        picker.captureRoboImage("src/test/snapshots/forward_message_picker_private_key_blocked.png")
     }
 
     /** Reads the text actually laid out by the dialog window. */
