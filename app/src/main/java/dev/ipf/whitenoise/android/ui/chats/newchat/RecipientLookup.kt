@@ -137,11 +137,14 @@ internal fun rememberRecipientLookup(
             RecipientDirectorySearch(searchable, accountRef, it, runtimeGeneration, consent.directoryAttempt)
         }
     val directory = rememberRecipientDirectorySearchState(request, source)
+    // Taken at the first tap and kept through Retry, so nobody found by the lookup moves above a known person.
+    val listedBefore =
+        remember(consent, consent.directoryAttempt > 0) { device.candidates.mapTo(HashSet()) { it.accountIdHex } }
     val names = appState.profileRevisionForCompose
     val followsUnchanged = remember(request) { appState.relationshipRevision } == appState.relationshipRevision
     val candidates =
-        remember(device.candidates, directory.candidates, followsUnchanged, accountRef, names) {
-            val rows = withDirectoryResults(device.candidates, directory.candidates, followsUnchanged)
+        remember(device.candidates, directory.candidates, followsUnchanged, listedBefore, accountRef, names) {
+            val rows = withDirectoryResults(device.candidates, directory.candidates, followsUnchanged, listedBefore)
             withLocalRecipientDisplayNames(rows) { appState.contactNicknameFor(accountRef, it) }
         }
     return RecipientLookup(

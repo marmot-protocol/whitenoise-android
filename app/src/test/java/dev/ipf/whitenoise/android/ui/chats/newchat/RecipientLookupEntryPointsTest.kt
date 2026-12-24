@@ -32,6 +32,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** Runs the real recipient screens with a source that records every query leaving the text field. */
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -45,9 +46,16 @@ class RecipientLookupEntryPointsTest(
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val alice = "a1".repeat(32)
     private val bob = "b1".repeat(32)
+    private val natalie = "d1".repeat(32)
+    private val onDevice = CopyOnWriteArrayList(listOf(searchRow(alice, "Alice")))
     private val source =
         RecordingRecipientSearchSource { query ->
-            if ("Alice".startsWith(query, ignoreCase = true)) listOf(searchRow(alice, "Alice")) else emptyList()
+            onDevice.filter {
+                it.profile
+                    ?.displayName
+                    .orEmpty()
+                    .contains(query, ignoreCase = true)
+            }
         }
     private val visible = mutableStateOf(true)
     private lateinit var state: WhiteNoiseAppState
@@ -88,6 +96,27 @@ class RecipientLookupEntryPointsTest(
         composeRule.runOnIdle { state.bumpFollowRevision() }
         composeRule.waitForIdle()
         assertEquals(listOf("Al"), source.external)
+    }
+
+    /** A better name match from the directory never moves above a known person, even once MDK has stored it. */
+    @Test fun directoryPeopleStayBelowKnownPeople() {
+        onDevice.setAll(searchRow(natalie, "Natalie"))
+        open()
+        type("ali")
+        awaitText("Natalie")
+        tap(DIRECTORY)
+        awaitDirectory(1)
+        source.directoryStreams.single().complete(searchRow(bob, "Ali Baba", followed = true))
+        awaitText("Ali Baba")
+        assertListedInOrder("Natalie", "Ali Baba")
+
+        onDevice.setAll(searchRow(natalie, "Natalie"), searchRow(bob, "Ali Baba", followed = true))
+        val searches = source.deviceQueries.size
+        composeRule.runOnIdle { state.bumpFollowRevision() }
+        composeRule.waitUntil(TIMEOUT) { source.deviceQueries.size > searches }
+        composeRule.waitForIdle()
+        assertListedInOrder("Natalie", "Ali Baba")
+        assertEquals(listOf("ali"), source.external)
     }
 
     /** Any edit cancels the running lookup, drops its late results and needs a new tap. */
@@ -269,6 +298,19 @@ class RecipientLookupEntryPointsTest(
     /** Waits until [count] directory searches have been opened. */
     private fun awaitDirectory(count: Int) = composeRule.waitUntil(TIMEOUT) { source.directoryStreams.size == count }
 
+    /** Checks that [first] is shown above [second]. */
+    private fun assertListedInOrder(
+        first: String,
+        second: String,
+    ) {
+        val (upper, lower) =
+            listOf(first, second).map {
+                val row = composeRule.onNodeWithText(it).fetchSemanticsNode()
+                row.positionInRoot.y
+            }
+        assertTrue("$first at $upper should be above $second at $lower", upper < lower)
+    }
+
     /** Reads the app string for [id]. */
     private fun text(
         id: Int,
@@ -285,6 +327,12 @@ class RecipientLookupEntryPointsTest(
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
         fun entries() = Entry.entries.map { arrayOf(it) }
     }
+}
+
+/** Replaces the profiles this device holds. */
+private fun <T> MutableList<T>.setAll(vararg rows: T) {
+    clear()
+    addAll(rows)
 }
 
 /** Moves the revision a completed follow or unfollow moves. */

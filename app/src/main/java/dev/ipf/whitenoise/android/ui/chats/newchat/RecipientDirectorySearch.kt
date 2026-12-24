@@ -77,11 +77,15 @@ internal suspend fun runRecipientDirectorySearch(
  * Adds directory results to the on-device matches without duplicates. The directory has the newer profile,
  * while the on-device row keeps the follow state because it is read again after a follow change. Once follows
  * changed since the directory answered, [followsUnchanged] is false and its own follow flags no longer count.
+ *
+ * MDK stores the profiles a directory search finds, so a later on-device search returns them too. Only people in
+ * [listedBefore], the on-device matches when the person asked, count as known; the rest are marked directory-only.
  */
 internal fun withDirectoryResults(
     device: List<RecipientSearch.Candidate>,
     directory: List<RecipientSearch.Candidate>,
     followsUnchanged: Boolean = true,
+    listedBefore: Set<String> = device.mapTo(HashSet()) { it.accountIdHex },
 ): List<RecipientSearch.Candidate> {
     if (directory.isEmpty()) return device
     val rows = device.associateByTo(LinkedHashMap()) { it.accountIdHex }
@@ -89,5 +93,5 @@ internal fun withDirectoryResults(
         val following = rows[row.accountIdHex]?.isFollowing ?: (followsUnchanged && row.isFollowing)
         rows[row.accountIdHex] = row.copy(isFollowing = following)
     }
-    return rows.values.toList()
+    return rows.values.map { it.copy(isDirectoryOnly = it.accountIdHex !in listedBefore) }
 }

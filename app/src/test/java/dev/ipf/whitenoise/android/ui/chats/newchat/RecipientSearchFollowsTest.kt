@@ -46,8 +46,16 @@ class RecipientSearchFollowsTest {
         val carol = RecipientSearch.Candidate("c".repeat(64), "Carol", "npub1carol", isFollowing = true)
         val fresh = bob.copy(displayName = "Bob (new name)")
         val rows = withDirectoryResults(listOf(bob.copy(isFollowing = true)), listOf(fresh, carol))
-        assertEquals(listOf(fresh.copy(isFollowing = true), carol), rows)
+        assertEquals(listOf(fresh.copy(isFollowing = true), carol.copy(isDirectoryOnly = true)), rows)
         assertFalse(withDirectoryResults(listOf(bob), listOf(fresh.copy(isFollowing = true))).single().isFollowing)
         assertFalse(withDirectoryResults(emptyList(), listOf(carol), followsUnchanged = false).single().isFollowing)
+    }
+
+    /** A person MDK stored during the lookup is still a directory result when this device is searched again. */
+    @Test fun storedDirectoryPersonDoesNotBecomeKnown() {
+        val bob = RecipientSearch.Candidate("b".repeat(64), "Bob", "npub1bob")
+        val carol = RecipientSearch.Candidate("c".repeat(64), "Carol", "npub1carol")
+        val rows = withDirectoryResults(listOf(carol, bob), listOf(carol), listedBefore = setOf(bob.accountIdHex))
+        assertEquals(mapOf("Carol" to true, "Bob" to false), rows.associate { it.displayName to it.isDirectoryOnly })
     }
 }
