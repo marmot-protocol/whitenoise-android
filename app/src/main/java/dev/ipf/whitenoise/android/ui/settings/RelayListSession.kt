@@ -149,8 +149,9 @@ internal fun WhiteNoiseAppState.ownsRelayLists(session: RelayListSession): Boole
 
 /**
  * Whether changes accepted for [owner] may still publish. Switching to another account does not end them, and neither
- * does wiping that one; signing out or removing [owner]'s account and replacing the MarmotKit runtime do. A removed
- * account that is signed in again by now is a new copy, which must not get the old one's changes. A sign-out or wipe
+ * does wiping that one; wiping or removing [owner]'s account and replacing the MarmotKit runtime do. A removed account
+ * that is signed in again by now is a new copy, which must not get the old one's changes. Signing out keeps the copy,
+ * so changes may publish if the account is signed in again by now, and not while it is signed out. A sign-out or wipe
  * that is still running may be another account's or may fail, so this waits for it to end before looking.
  */
 internal suspend fun WhiteNoiseAppState.mayPublishRelayEdits(owner: RelayListOwner?): Boolean {

@@ -26,6 +26,7 @@ import dev.ipf.whitenoise.android.state.DestructiveAccountWipeRuntimeState
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.prepareDestructiveAccountWipeRuntimeState
+import dev.ipf.whitenoise.android.state.reconcileCachedAccountsAfterSignOut
 import dev.ipf.whitenoise.android.state.restoreFailedDestructiveAccountWipeRuntimeState
 import dev.ipf.whitenoise.android.state.retireDeviceUnlinkedNotice
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
@@ -202,6 +203,22 @@ class RelaysScreenAccountSwitchTest {
         setter.release(Result.success(bothLists))
         awaitCondition { !appState.relayOperationState(ACCOUNT_REF).busy || setter.writes.size == 2 }
         assertEquals(listOf("nip65" to listOf(POST)), setter.writes)
+    }
+
+    /** Signing out keeps the saved account's copy, so signing in to it again before the change's turn publishes it. */
+    @Test fun signingInAgainAfterASignOutKeepsWaitingChanges() {
+        val setter = HeldRelaySetter()
+        val appState = relayAppState(native({ bothLists }, setter))
+        val signedIn = appState.accounts
+        assertTrue(appState.queueEdits(*removal))
+        awaitCondition { setter.writes.size == 1 }
+        appState.signOutInProgress = true
+        appState.replaceAccounts(reconcileCachedAccountsAfterSignOut(signedIn, ACCOUNT_REF))
+        assertTrue(appState.accounts.single { it.label == ACCOUNT_REF }.signedOut)
+        appState.signOutInProgress = false
+        appState.replaceAccounts(signedIn)
+        appState.switchTo(ACCOUNT_REF)
+        setter.assertRemovalFinishes(appState)
     }
 
     /** Changes accepted for one runtime never publish through its replacement, which takes none while they end. */
