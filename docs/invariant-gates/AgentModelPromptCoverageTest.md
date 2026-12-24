@@ -6,6 +6,8 @@
 
 The composer checks the outgoing recipient preview before model admission. Typed, keyboard and plain dictation sends keep the draft until the addressed agent settles the exact model request in its current session. Only an explicit choice steers a matching active turn.
 
+Accepting the agent's current model sends a held draft only when Send was held for that exact choice and the draft, recipients, reply and attachments are unchanged. Its button then reads "Send with" and the model, and otherwise "Use" and the model.
+
 ## Owning primitive or boundary
 
-`ui/conversation/composer/ComposerBar.kt`, `state/AgentMessageTargetSend.kt`, `state/AgentRequestProgress.kt`, `state/AgentModelPromptSend.kt`, `state/MountedComposerTextSend.kt` and `state/DraftSend.kt`
+`ui/conversation/composer/ComposerBar.kt`, `state/AgentMessageTargetSend.kt`, `state/AgentRequestProgress.kt`, `state/AgentModelPromptSend.kt`, `state/MountedComposerTextSend.kt`, `state/DraftSend.kt`, and for held sends `state/AgentModelHeldSend.kt` and `ui/conversation/agent/AgentModelComposerNotice.kt`

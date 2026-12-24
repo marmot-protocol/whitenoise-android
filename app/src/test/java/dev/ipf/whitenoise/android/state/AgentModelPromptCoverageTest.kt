@@ -273,6 +273,42 @@ class AgentModelPromptCoverageTest {
         assertTrue(emoji.indexOf("checkModel?.let") in 0 until emoji.indexOf("publish()"))
     }
 
+    /**
+     * The recovery that accepts an agent's current model says it sends only while a Send is held for that exact choice
+     * and the draft still owns it. Accepting the model then releases that Send once.
+     */
+    @Test
+    fun onlyAHeldSendMakesTheModelRecoverySendAndItSaysSo() {
+        val progress = AgentRequestProgress()
+        val change = selection()
+        progress.beginModelChange(change)
+        progress.observeModelSession(change, null, now = 0L)
+        val unconfirmed = requireNotNull(progress.modelChange(AGENT))
+        val held = progress.heldSend
+        assertFalse("nothing was sent, so recovery only accepts the model", held.sends(unconfirmed))
+
+        var draftOwnsSend = true
+        val holdSend = held.captureRefusal("hello", Any()) { draftOwnsSend }
+        holdSend(AgentModelPromptChoices(setOf(AGENT), listOf(unconfirmed)))
+        assertTrue(held.sends(unconfirmed))
+        draftOwnsSend = false
+        assertFalse("an edited or retargeted draft is never sent by recovery", held.sends(unconfirmed))
+        draftOwnsSend = true
+
+        progress.useCurrentModel(unconfirmed, currentSession().copy(model = "current-model"))
+        assertEquals(1L, held.releases)
+        assertFalse(held.sends(unconfirmed))
+
+        val notice = appModuleSource("$MAIN/ui/conversation/agent/AgentModelComposerNotice.kt")
+        val status = notice.functionBody("ComposerAgentModelStatus")
+        assertTrue("sendsHeldDraft = progress.recoverySends(selected, recipients" in status)
+        assertTrue("progress.useCurrentModel(selected, session)" in status)
+        val recovery = appModuleSource("$MAIN/ui/conversation/agent/AgentModelRecoverySend.kt")
+        assertTrue("heldSend.sends(selected)" in recovery.functionBody("recoverySends"))
+        val actions = notice.functionBody("AgentModelNoticeActions")
+        assertTrue("R.string.agent_model_send_with_current" in actions)
+    }
+
     /** Creates a pending change with a fixed timeout relative to the test clock. */
     private fun selection(): AgentModelChange =
         AgentModelChange(

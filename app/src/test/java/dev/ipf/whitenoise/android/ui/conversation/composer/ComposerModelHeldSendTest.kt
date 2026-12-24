@@ -7,8 +7,10 @@ import dev.ipf.whitenoise.android.state.AgentModelHeldSend
 import dev.ipf.whitenoise.android.state.AgentModelPromptChoices
 import dev.ipf.whitenoise.android.state.AgentRequestTarget
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -201,6 +203,45 @@ class ComposerModelHeldSendTest {
         }
         composeRule.waitForIdle()
         assertEquals(listOf("hello"), sent)
+    }
+
+    /**
+     * The recovery may say it sends only while a Send is held for this exact choice and the draft still owns it, and a
+     * label reading it updates as soon as Send is held.
+     */
+    @Test
+    fun recoverySaysItSendsOnlyWhileTheUnchangedDraftIsHeld() {
+        var label = ""
+        composeRule.setContent { label = if (held.sends(firstChoice)) "send" else "use" }
+        composeRule.runOnIdle { assertEquals("use", label) }
+
+        composeRule.runOnIdle { assertNull(check().submission("hello")) }
+        composeRule.runOnIdle { assertEquals("send", label) }
+        assertFalse("another request owns no held Send", held.sends(firstChoice.copy(token = "newer-request")))
+
+        reply = "reply-b"
+        assertFalse("a changed reply needs a new Send", held.sends(firstChoice))
+        reply = "reply-a"
+        assertTrue(held.sends(firstChoice))
+
+        held.release(firstChoice, currentChoice)
+        assertFalse("a released Send is no longer waiting on this choice", held.sends(firstChoice))
+        held.hold(null)
+        composeRule.runOnIdle { assertEquals("use", label) }
+    }
+
+    /** After one recipient recovers, the same held Send still waits on the other choice, so its recovery sends. */
+    @Test
+    fun theSecondRecipientsRecoveryStillSendsAfterTheFirstRecovered() {
+        val second = firstChoice.copy(target = AgentRequestTarget("row-b", "agent-b", true), token = "b")
+        otherChoice.value = second
+        assertNull(check().submission("hello"))
+        assertTrue(held.sends(firstChoice))
+        assertTrue(held.sends(second))
+
+        held.release(firstChoice, currentChoice)
+        assertFalse(held.sends(firstChoice))
+        assertTrue(held.sends(second))
     }
 
     /** A slow model refusal cannot replace a newer Send that already holds another prompt. */

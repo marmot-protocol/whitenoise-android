@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 /** The exact recipients and model choices found for an outgoing composer prompt. */
@@ -27,7 +28,8 @@ internal data class HeldAgentModelPrompt(
 /** Lets a model recovery resume the exact send that choice held, once. */
 @Stable
 internal class AgentModelHeldSend {
-    private var held: HeldAgentModelPrompt? = null
+    // Snapshot state, so the model notice can say whether its recovery sends as soon as a Send is held or cleared.
+    private var held by mutableStateOf<HeldAgentModelPrompt?>(null)
     private var released = false
     private var attempt = 0L
 
@@ -54,6 +56,15 @@ internal class AgentModelHeldSend {
                 hold(HeldAgentModelPrompt(outgoing, choices, composer, ownsSend))
             }
         }
+    }
+
+    /**
+     * True when accepting a replacement for [change] would release a Send held for it while its composer, draft,
+     * recipients and attachments still own that Send, so the recovery can name sending as its action.
+     */
+    fun sends(change: AgentModelChange): Boolean {
+        val prompt = held?.takeIf { it.choices.models.any(change::samePromptChoice) } ?: return false
+        return prompt.isCurrent()
     }
 
     /** Releases a matching prompt after the person accepted this specific model replacement. */
