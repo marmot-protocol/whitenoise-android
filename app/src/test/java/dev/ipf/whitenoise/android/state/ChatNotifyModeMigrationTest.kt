@@ -44,16 +44,13 @@ class ChatNotifyModeMigrationTest {
             }
         }
 
-    /** A failed read or write keeps the choice and its local effect, and the next launch finishes the move. */
+    /** A failed write keeps the choice and its local effect, and the next launch finishes the move. */
     @Test
     fun failedMdkCallsKeepTheChoiceForTheNextLaunch() =
         runTest {
             val (state, gateway) = freshState()
             try {
                 state.chatMutePreferences.setNotifyForMode("alice", "group", ChatNotifyMode.MENTIONS_ONLY)
-                gateway.failReads = true
-                state.migrateLegacyMutePreferences()
-                gateway.failReads = false
                 gateway.failWrites = true
                 state.migrateLegacyMutePreferences()
                 assertEquals(ChatNotifyMode.MENTIONS_ONLY, state.chatMutePreferences.pendingMode("alice", "group"))
@@ -69,18 +66,14 @@ class ChatNotifyModeMigrationTest {
             }
         }
 
-    /** A stored All never replaces a mentions-only mode another device already gave MDK. */
+    /** A stored All moves to MDK as All and leaves the Android store. */
     @Test
-    fun storedAllKeepsAnExistingMdkMentionsOnlyMode() =
+    fun storedAllMovesToMdkAsAll() =
         runTest {
             val (state, gateway) = freshState()
             try {
-                gateway.settings["alice" to "group"] =
-                    gateway.read("alice", "group").copy(mode = ChatNotificationModeFfi.DIRECT_MENTIONS_ONLY)
-                state.chatMutePreferences.setNotifyForMode("alice", "group", ChatNotifyMode.ALL)
                 state.chatMutePreferences.setNotifyForMode("alice", "other", ChatNotifyMode.ALL)
                 state.migrateLegacyMutePreferences()
-                assertEquals(ChatNotificationModeFfi.DIRECT_MENTIONS_ONLY, gateway.mode("alice", "group"))
                 assertEquals(ChatNotificationModeFfi.ALL, gateway.mode("alice", "other"))
                 assertTrue(state.chatMutePreferences.pendingModes().isEmpty())
             } finally {
@@ -120,12 +113,70 @@ class ChatNotifyModeMigrationTest {
                 val alerts = state.conversationAlertPreferences
                 val group = NotificationChannelSpec.GROUP_MESSAGES
                 assertEquals(ChatNotifyMode.MENTIONS_ONLY, state.conversationNotifyModeOrNull("alice", "group"))
-                assertTrue(state.saveAlertChoice("alice", "group", group, true, ChatNotifyMode.MENTIONS_ONLY))
+                assertTrue(state.saveAlertChoice("alice", "group", group, true))
                 assertEquals(ChatNotificationModeFfi.ALL, gateway.mode("alice", "group"))
                 assertEquals(true, alerts.choice("alice", "group", group))
                 assertEquals(false, alerts.choice("alice", "group", NotificationChannelSpec.REACTIONS))
                 assertEquals(ChatNotifyMode.ALL, state.conversationNotifyModeOrNull("alice", "group"))
-                assertEquals(1L, state.chatMuteRepository.modeRevision.value)
+                assertEquals(1, state.chatMuteRepository.modeWrites.value.size)
+            } finally {
+                state.mutationsScope.cancel()
+            }
+        }
+
+    /** A failed MDK mode write leaves the category off, so the switch never claims what MDK still drops. */
+    @Test
+    fun failedModeWriteLeavesTheCategoryOff() =
+        runTest {
+            val (state, gateway) = freshState()
+            try {
+                gateway.settings["alice" to "group"] =
+                    gateway.read("alice", "group").copy(mode = ChatNotificationModeFfi.DIRECT_MENTIONS_ONLY)
+                gateway.failWrites = true
+                val group = NotificationChannelSpec.GROUP_MESSAGES
+                assertFalse(state.saveAlertChoice("alice", "group", group, true))
+                assertEquals(ChatNotificationModeFfi.DIRECT_MENTIONS_ONLY, gateway.mode("alice", "group"))
+                assertNull(state.conversationAlertPreferences.choice("alice", "group", group))
+                val writes = state.chatMuteRepository.modeWrites.value
+                assertTrue(writes.isEmpty())
+            } finally {
+                state.mutationsScope.cancel()
+            }
+        }
+
+    /** Turning a category on reads MDK's mode itself, so an unread or unreadable mode never skips the MDK write. */
+    @Test
+    fun categorySaveUsesMdksModeNotTheScreensGuess() =
+        runTest {
+            val (state, gateway) = freshState()
+            try {
+                gateway.settings["alice" to "group"] =
+                    gateway.read("alice", "group").copy(mode = ChatNotificationModeFfi.DIRECT_MENTIONS_ONLY)
+                val reactions = NotificationChannelSpec.REACTIONS
+                assertTrue(state.saveAlertChoice("alice", "group", reactions, true))
+                assertEquals(ChatNotificationModeFfi.ALL, gateway.mode("alice", "group"))
+                gateway.failReads = true
+                val group = NotificationChannelSpec.GROUP_MESSAGES
+                assertFalse(state.saveAlertChoice("alice", "group", group, true))
+                assertEquals(false, state.conversationAlertPreferences.choice("alice", "group", group))
+            } finally {
+                state.mutationsScope.cancel()
+            }
+        }
+
+    /** After a confirmed write the screen can show the written mode even when its follow-up read fails. */
+    @Test
+    fun confirmedWriteIsRememberedForTheScreen() =
+        runTest {
+            val (state, gateway) = freshState()
+            try {
+                gateway.settings["alice" to "group"] =
+                    gateway.read("alice", "group").copy(mode = ChatNotificationModeFfi.DIRECT_MENTIONS_ONLY)
+                assertTrue(state.saveAlertChoice("alice", "group", NotificationChannelSpec.GROUP_MESSAGES, true))
+                gateway.failReads = true
+                assertNull(state.conversationNotifyModeOrNull("alice", "group"))
+                assertEquals(ChatNotifyMode.ALL, state.lastWrittenNotifyMode("alice", "group"))
+                assertNull(state.lastWrittenNotifyMode("alice", "other"))
             } finally {
                 state.mutationsScope.cancel()
             }

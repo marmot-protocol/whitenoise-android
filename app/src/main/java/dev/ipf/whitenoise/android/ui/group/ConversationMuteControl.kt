@@ -21,6 +21,7 @@ import dev.ipf.whitenoise.android.state.authoritativeConversationMuteSettings
 import dev.ipf.whitenoise.android.state.conversationNotifyModeOrNull
 import dev.ipf.whitenoise.android.state.groupDetailsMuteDisplay
 import dev.ipf.whitenoise.android.state.isConversationMutePending
+import dev.ipf.whitenoise.android.state.lastWrittenNotifyMode
 import dev.ipf.whitenoise.android.state.muteConversationFor
 import dev.ipf.whitenoise.android.state.muteConversationUntil
 import dev.ipf.whitenoise.android.state.setConversationMuted
@@ -96,7 +97,7 @@ internal fun rememberConversationMuteControl(
 ): ConversationMuteControl {
     val groupIdHex = controller.group.groupIdHex
     val pendingModes by appState.chatMutePreferences.state.collectAsState()
-    val modeRevision by appState.chatMuteRepository.modeRevision.collectAsState()
+    val modeWrites by appState.chatMuteRepository.modeWrites.collectAsState()
     var targetedMuteSettings by remember(appState.activeAccountRef, groupIdHex) {
         mutableStateOf<ChatNotificationSettingsFfi?>(null)
     }
@@ -110,9 +111,10 @@ internal fun rememberConversationMuteControl(
     val pending = appState.isConversationMutePending(groupIdHex)
     // MDK owns the All/Only-mentions mode, a choice waiting to migrate still shows until MDK holds it.
     var notifyMode by remember(appState.activeAccountRef, groupIdHex) { mutableStateOf(ChatNotifyMode.ALL) }
-    LaunchedEffect(appState.activeAccountRef, groupIdHex, pendingModes, modeRevision) {
+    LaunchedEffect(appState.activeAccountRef, groupIdHex, pendingModes, modeWrites) {
         val accountRef = appState.activeAccountRef ?: return@LaunchedEffect
-        appState.conversationNotifyModeOrNull(accountRef, groupIdHex)?.let { notifyMode = it }
+        val read = appState.conversationNotifyModeOrNull(accountRef, groupIdHex)
+        (read ?: appState.lastWrittenNotifyMode(accountRef, groupIdHex))?.let { notifyMode = it }
     }
     val dialogOpen = remember(controller) { mutableStateOf(false) }
     // A callback captured before an account switch or runtime restart must not write to the new session.

@@ -363,8 +363,7 @@ private fun LoadedNotificationCategories(
                 pendingChannel = setting.channel
                 coroutineScope.launch {
                     try {
-                        val channel = setting.channel
-                        val saved = appState.saveAlertChoice(accountRef, groupIdHex, channel, enabled, legacyMode)
+                        val saved = appState.saveAlertChoice(accountRef, groupIdHex, setting.channel, enabled)
                         if (!saved && appState.activeAccountRef == accountRef) {
                             appState.present(R.string.toast_notification_scope_update_failed)
                         }

@@ -34,16 +34,14 @@ private fun ConversationAlertPreferences.pinMentionsOnlyDefaults(
  *
  * Only-mentions becomes MDK's direct-mentions-only, unless the user had turned on a non-mention category for that
  * chat: MDK would drop those messages, so the chat moves to All and its other non-mention categories are saved
- * off. A stored All never replaces a mentions-only mode MDK already holds, because another device set it.
- * An entry leaves the Android store only after MDK reports the migrated mode, so a failed read or write, a
+ * off. MDK keeps this mode per device and never syncs it, so nothing else can have set it.
+ * An entry leaves the Android store only after MDK reports the migrated mode, so a failed write, a
  * crash or an unknown account leaves it for the next launch, and a rerun writes the same value again.
  */
 internal suspend fun WhiteNoiseAppState.migrateLegacyNotifyModes() {
     chatMutePreferences.pendingModes().forEach { (accountRef, groupIdHex, legacy) ->
-        val native = chatMuteRepository.settings(accountRef, groupIdHex).getOrNull() ?: return@forEach
         val target =
             when {
-                legacy == ChatNotifyMode.ALL && native.mode != ChatNotificationModeFfi.ALL -> null
                 legacy != ChatNotifyMode.MENTIONS_ONLY -> ChatNotificationModeFfi.ALL
                 !hasEnabledNonMentionChoice(accountRef, groupIdHex) -> ChatNotificationModeFfi.DIRECT_MENTIONS_ONLY
                 else -> {
@@ -55,10 +53,7 @@ internal suspend fun WhiteNoiseAppState.migrateLegacyNotifyModes() {
                     ChatNotificationModeFfi.ALL
                 }
             }
-        val confirmed =
-            target == null ||
-                chatMuteRepository.setMode(accountRef, groupIdHex, target).getOrNull()?.mode == target
-        if (confirmed) {
+        if (chatMuteRepository.setMode(accountRef, groupIdHex, target).getOrNull()?.mode == target) {
             withContext(Dispatchers.IO) {
                 chatMutePreferences.confirmNotifyModeMigrated(accountRef, groupIdHex, legacy)
             }
@@ -87,10 +82,16 @@ internal suspend fun WhiteNoiseAppState.conversationNotifyModeOrNull(
             ?.mode
             ?.toChatNotifyMode()
 
+/** The mode MDK last confirmed for this chat in this process, or null when none was written. */
+internal fun WhiteNoiseAppState.lastWrittenNotifyMode(
+    accountRef: String,
+    groupIdHex: String,
+): ChatNotifyMode? = chatMuteRepository.modeWrites.value[accountRef to groupIdHex]?.toChatNotifyMode()
+
 /**
- * Saves one chat category choice. Turning on a non-mention category in a mentions-only chat also moves MDK to
- * All, after saving the chat's other non-mention categories off so only the chosen one starts notifying.
- * Returns whether every write was saved.
+ * Saves one chat category choice. Turning on a non-mention category reads MDK's mode first. In a mentions-only
+ * chat it saves the chat's other non-mention categories off, moves MDK to All, and only then saves the choice, so
+ * a failed MDK write leaves the switch off. Returns false when any step fails or the mode cannot be read.
  */
 @Suppress("ReturnCount") // Each write must succeed before the next one runs.
 internal suspend fun WhiteNoiseAppState.saveAlertChoice(
@@ -98,18 +99,27 @@ internal suspend fun WhiteNoiseAppState.saveAlertChoice(
     groupIdHex: String,
     channel: NotificationChannelSpec,
     enabled: Boolean,
-    mode: ChatNotifyMode,
 ): Boolean {
     val preferences = conversationAlertPreferences
-    val leavesMentionsOnly = enabled && channel in nonMentionChannels && mode == ChatNotifyMode.MENTIONS_ONLY
-    val saved =
+    if (enabled && channel in nonMentionChannels) {
+        val mode = conversationNotifyModeOrNull(accountRef, groupIdHex) ?: return false
+        if (mode == ChatNotifyMode.MENTIONS_ONLY && !leaveMentionsOnly(accountRef, groupIdHex, channel)) return false
+    }
+    return withContext(Dispatchers.IO) { preferences.setEnabled(accountRef, groupIdHex, channel, enabled) }
+}
+
+/** Saves the other non-mention categories off, then moves MDK to All. Returns whether both were confirmed. */
+private suspend fun WhiteNoiseAppState.leaveMentionsOnly(
+    accountRef: String,
+    groupIdHex: String,
+    channel: NotificationChannelSpec,
+): Boolean {
+    val pinned =
         withContext(Dispatchers.IO) {
-            (!leavesMentionsOnly || preferences.pinMentionsOnlyDefaults(accountRef, groupIdHex, except = channel)) &&
-                preferences.setEnabled(accountRef, groupIdHex, channel, enabled)
+            conversationAlertPreferences.pinMentionsOnlyDefaults(accountRef, groupIdHex, except = channel)
         }
-    if (!saved) return false
-    if (!leavesMentionsOnly) return true
     val all = ChatNotificationModeFfi.ALL
-    if (chatMuteRepository.setMode(accountRef, groupIdHex, all).getOrNull()?.mode != all) return false
-    return withContext(Dispatchers.IO) { chatMutePreferences.confirmNotifyModeMigrated(accountRef, groupIdHex, null) }
+    return pinned &&
+        chatMuteRepository.setMode(accountRef, groupIdHex, all).getOrNull()?.mode == all &&
+        withContext(Dispatchers.IO) { chatMutePreferences.confirmNotifyModeMigrated(accountRef, groupIdHex, null) }
 }

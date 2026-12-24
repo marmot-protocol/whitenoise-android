@@ -65,7 +65,7 @@ internal fun ConversationAlertControls(
             if (accountRef != null && !saving) {
                 saving = true
                 scope.launch {
-                    val saved = appState.saveAlertChoice(accountRef, groupIdHex, channel, enabled, legacyMode)
+                    val saved = appState.saveAlertChoice(accountRef, groupIdHex, channel, enabled)
                     saving = false
                     if (!saved && appState.activeAccountRef == accountRef) {
                         appState.present(R.string.toast_notification_scope_update_failed)

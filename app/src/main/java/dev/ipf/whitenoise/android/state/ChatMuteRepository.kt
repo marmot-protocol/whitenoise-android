@@ -76,10 +76,13 @@ internal class ChatMuteRepository(
     private val lockTable = mutableMapOf<Key, Entry>()
     private val commandQueueGuard = Any()
     private val commandTails = mutableMapOf<Key, CompletableDeferred<Unit>>()
-    private val _modeRevision = MutableStateFlow(0L)
+    private val _modeWrites = MutableStateFlow<Map<Pair<String, String>, ChatNotificationModeFfi>>(emptyMap())
 
-    /** Advances after every confirmed mode write, so screens showing the mode read MDK again. */
-    val modeRevision: StateFlow<Long> = _modeRevision.asStateFlow()
+    /**
+     * The last mode MDK confirmed for each chat written in this process, keyed by account and group. A change
+     * makes screens read MDK again, and the value stands in when that read fails.
+     */
+    val modeWrites: StateFlow<Map<Pair<String, String>, ChatNotificationModeFfi>> = _modeWrites.asStateFlow()
 
     suspend fun settings(
         accountRef: String,
@@ -127,7 +130,7 @@ internal class ChatMuteRepository(
                 groupIdHex = groupIdHex,
                 matches = { it.mode == mode },
             ) { gateway.setMode(accountRef, groupIdHex, mode) }
-        }.onSuccess { _modeRevision.update { it + 1 } }
+        }.onSuccess { confirmed -> _modeWrites.update { it + ((accountRef to groupIdHex) to confirmed.mode) } }
 
     private suspend fun command(
         accountRef: String,

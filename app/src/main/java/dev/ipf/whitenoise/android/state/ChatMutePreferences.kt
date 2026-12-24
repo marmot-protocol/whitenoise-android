@@ -293,8 +293,10 @@ class ChatMutePreferences(
 internal fun ChatMutePreferences.pendingMode(
     accountRef: String,
     groupIdHex: String,
-): ChatNotifyMode? =
-    ChatMutePreferences.compositeKeyOrNull(accountRef, groupIdHex)?.let(state.value.notificationModes::get)
+): ChatNotifyMode? {
+    val key = ChatMutePreferences.compositeKeyOrNull(accountRef, groupIdHex) ?: return null
+    return state.value.notificationModes[key]
+}
 
 /** Every choice still waiting to move to MDK, as account, group and mode. */
 internal fun ChatMutePreferences.pendingModes(): List<Triple<String, String, ChatNotifyMode>> =
