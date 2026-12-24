@@ -3091,6 +3091,7 @@
     <string name="trusted_people_add_cd">%1$s (%2$s) zu vertrauenswürdigen Personen hinzufügen</string>
     <string name="trusted_people_suggestions_section">Vorschläge aus Chats und Kontakten</string>
     <string name="trusted_people_suggestions_help">Chats und gefolgte Konten werden nie automatisch vertraut. Bestätige eine Person, um sie hinzuzufügen.</string>
+    <string name="trusted_people_suggestions_failed">Es konnten nicht alle Vorschläge geladen werden.</string>
     <string name="trusted_people_clear_all">Alle vertrauenswürdigen Personen löschen</string>
     <string name="trusted_people_clear_all_confirm">Alle vertrauenswürdigen Personen für %1$s entfernen? Wenn Nur vertrauenswürdige Personen ausgewählt ist, werden ausstehende automatische Downloads von ihnen gestoppt; bereits heruntergeladene Dateien bleiben auf deinem Gerät.</string>
     <string name="trusted_people_save_failed">Vertrauenswürdige Personen konnten nicht aktualisiert werden</string>

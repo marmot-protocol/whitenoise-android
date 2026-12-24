@@ -42,8 +42,6 @@ import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.OfficialAccounts
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.forwardTargetMembersRevision
-import dev.ipf.whitenoise.android.state.forwardTargets
 import dev.ipf.whitenoise.android.state.presentAccountProfileAsync
 import dev.ipf.whitenoise.android.state.privateContactAvatarSource
 import dev.ipf.whitenoise.android.state.userProfile
@@ -53,7 +51,6 @@ import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
 import dev.ipf.whitenoise.android.ui.common.OfficialAccountTrustStatus
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseListItemDefaults
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
-import dev.ipf.whitenoise.android.ui.profile.personSharedGroupsForProfile
 import dev.ipf.whitenoise.android.ui.theme.ConnectedRowShape
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
@@ -90,7 +87,7 @@ internal fun ConversationInvitePreview(
     )
 }
 
-/** Derives [InviteTrustContext] from already-held state; never triggers remote fetches before accept. */
+/** Derives [InviteTrustContext] from held state and local chat reads; never triggers remote fetches before accept. */
 @Composable
 internal fun rememberInviteTrustContext(
     appState: WhiteNoiseAppState,
@@ -116,8 +113,7 @@ internal fun rememberInviteTrustContext(
                 ?.takeIf(String::isNotBlank)
                 ?.let { IdentityFormatter.short(it, prefix = SHORT_NPUB_PREFIX, suffix = SHORT_NPUB_SUFFIX) }
         }
-    appState.forwardTargetMembersRevision
-    val sharedGroups = inviterHex?.takeIf { sameAccount }?.let { appState.personSharedGroupsForProfile(it) }
+    val accountChats = rememberInviteAccountChats(appState, inviterHex, enabled = sameAccount)
     return buildInviteTrustContext(
         InviteTrustInputs(
             inviterAccountIdHex = inviterHex,
@@ -126,13 +122,14 @@ internal fun rememberInviteTrustContext(
             inviterNip05 = cleanNip05,
             inviterNip05ResolvedHex = resolveInviteNip05FromCacheOnly(cleanNip05),
             isInviterFollowed = isInviterFollowed,
-            sharedGroupCount = resolvedSharedGroupCount(sharedGroups),
+            sharedGroupCount = accountChats.sharedGroupCount,
             isGroupInvite = !controller.isDm,
             selfAccountIdHex = controller.boundAccountIdHex ?: appState.activeAccount?.accountIdHex,
             currentGroupIdHex = controller.group.groupIdHex,
             memberAccountIdsHex = controller.members.map { it.memberIdHex },
             totalMemberCount = controller.memberCount,
-            activeChats = if (sameAccount) appState.forwardTargets() else emptyList(),
+            activeChats = accountChats.chats,
+            activeChatsSettled = accountChats.settled,
             isAccountFollowed = { hex ->
                 sameAccount && followedPeople.followingOrNull(activeAccountRef, relationshipRevision, hex) == true
             },
@@ -349,17 +346,17 @@ private fun buildTrustSignalRows(context: InviteTrustContext): List<TrustSignalR
 private fun buildRosterSignalRow(
     context: InviteTrustContext,
     official: Boolean,
-): TrustSignalRowModel? =
-    when {
-        !context.showsGroupRosterSignal -> null
-        context.knownMemberCount > 0 ->
+): TrustSignalRowModel? {
+    val knownMemberCount = context.knownMemberCount?.takeIf { context.showsGroupRosterSignal } ?: return null
+    return when {
+        knownMemberCount > 0 ->
             TrustSignalRowModel(
                 icon = R.drawable.ic_supervisor_account,
                 label =
                     pluralStringResource(
                         R.plurals.invite_context_known_members,
-                        context.knownMemberCount,
-                        context.knownMemberCount,
+                        knownMemberCount,
+                        knownMemberCount,
                         context.otherMemberCount,
                     ),
                 // Keep inviter-chosen roster rows neutral when the inviter is not followed or official.
@@ -377,6 +374,7 @@ private fun buildRosterSignalRow(
                 tone = if (official) TrustSignalTone.NEUTRAL else TrustSignalTone.CAUTION,
             )
     }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -165,6 +165,33 @@ class InviteContextCardTest {
         assertEquals(1, resolvedSharedGroupCount(PersonSharedGroups(listOf(sharedRow), setOf("unresolved"))))
     }
 
+    /** Until every chat is read, the group row stays off instead of claiming that nobody is known. */
+    @Test fun unsettledChatsHideTheKnownMemberSignal() {
+        val inputs =
+            InviteTrustInputs(
+                inviterAccountIdHex = aliceHex,
+                inviterName = "Alice",
+                inviterShortNpub = null,
+                inviterNip05 = null,
+                inviterNip05ResolvedHex = null,
+                isInviterFollowed = false,
+                sharedGroupCount = null,
+                isGroupInvite = true,
+                selfAccountIdHex = selfHex,
+                currentGroupIdHex = "grp-new",
+                memberAccountIdsHex = listOf(selfHex, aliceHex, bobHex),
+                totalMemberCount = 3,
+                activeChats = emptyList(),
+                isAccountFollowed = { false },
+            )
+        val pending = buildInviteTrustContext(inputs.copy(activeChatsSettled = false))
+        assertNull(pending.knownMemberCount)
+        assertFalse(pending.showsGroupRosterSignal)
+        val settled = buildInviteTrustContext(inputs)
+        assertEquals(0, settled.knownMemberCount)
+        assertTrue(settled.showsGroupRosterSignal)
+    }
+
     /** NIP-05 emphasis isolates only the registrable root domain and never bolds leading subdomains. */
     @Test fun splitNip05ForEmphasisIsolatesRegistrableRootDomain() {
         assertEquals("alice@" to "nostr.example", splitNip05ForEmphasis("alice@nostr.example"))

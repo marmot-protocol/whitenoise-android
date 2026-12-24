@@ -3199,6 +3199,7 @@
     <string name="trusted_people_add_cd">Добавить %1$s (%2$s) в доверенные люди</string>
     <string name="trusted_people_suggestions_section">Предложения из чатов и подписок</string>
     <string name="trusted_people_suggestions_help">Чаты и подписки никогда не добавляются автоматически. Подтвердите человека, чтобы добавить его.</string>
+    <string name="trusted_people_suggestions_failed">Не удалось загрузить все предложения.</string>
     <string name="trusted_people_clear_all">Очистить всех доверенных людей</string>
     <string name="trusted_people_clear_all_confirm">Удалить всех доверенных людей для %1$s? При выбранном режиме «Только доверенные люди» ожидающие автозагрузки остановятся; уже скачанные файлы останутся на устройстве.</string>
     <string name="trusted_people_save_failed">Не удалось обновить список доверенных людей</string>

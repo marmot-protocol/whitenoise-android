@@ -3012,6 +3012,7 @@
     <string name="trusted_people_add_cd">將 %1$s（%2$s）加入受信任的人</string>
     <string name="trusted_people_suggestions_section">來自聊天與追蹤的建議</string>
     <string name="trusted_people_suggestions_help">聊天對象與追蹤清單絕不會自動獲得信任。請確認後再加入。</string>
+    <string name="trusted_people_suggestions_failed">無法載入所有建議。</string>
     <string name="trusted_people_clear_all">清除所有受信任的人</string>
     <string name="trusted_people_clear_all_confirm">移除 %1$s 的所有受信任的人？在選擇「僅受信任的人」時，等待中的自動下載將停止；已下載的檔案會保留在裝置上。</string>
     <string name="trusted_people_save_failed">無法更新受信任的人</string>
