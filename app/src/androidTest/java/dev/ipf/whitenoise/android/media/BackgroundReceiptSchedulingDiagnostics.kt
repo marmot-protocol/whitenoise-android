@@ -7,10 +7,26 @@ import android.content.Context
 import android.os.Build
 import android.os.PowerManager
 import androidx.work.WorkInfo
+import dev.ipf.marmotkit.Marmot
+import dev.ipf.marmotkit.RuntimePerformanceSnapshotFfi
 import org.json.JSONArray
 import org.json.JSONObject
 
 private const val MAX_SCHEDULING_ROWS = 12
+
+/**
+ * The MDK account worker steps that show how far a stalled automatic download got. `worker_unit_startup_sync` counts
+ * startup sync slices. `worker_maintenance` ticks and media sweeps only run once a worker has finished that sync.
+ */
+private val STALL_OPERATIONS =
+    setOf(
+        "account_startup",
+        "worker_unit_startup_sync",
+        "worker_attachment_pass",
+        "worker_media_sweep",
+        "worker_maintenance",
+        "watchdog_missed_wake_attachment_pass",
+    )
 
 /** Observes stalled fixture work without enqueueing it, changing its deadline or exporting work identities. */
 internal fun backgroundReceiptSchedulingDiagnostics(
@@ -97,3 +113,24 @@ private fun pendingReason(
     } else {
         JSONObject.NULL
     }
+
+/**
+ * Reads MDK's aggregate counters since this process started, for every account in the fixture together. Only the
+ * operations named here are exported, and the read never wakes or demands native work.
+ */
+internal fun backgroundReceiptNativeDiagnostics(marmot: Marmot): JSONObject =
+    runCatching {
+        val rows = marmot.appPerformanceSnapshot().runtimeOperations.filter { it.operation in STALL_OPERATIONS }
+        JSONObject()
+            .put("snapshot_available", rows.isNotEmpty())
+            .put("operations", JSONObject(rows.associate { it.operation to operationCounts(it) }))
+    }.getOrElse { JSONObject().put("snapshot_available", false) }
+
+/** Counts and the oldest running step's age; no error text or identity exists in this snapshot. */
+private fun operationCounts(row: RuntimePerformanceSnapshotFfi): JSONObject =
+    JSONObject()
+        .put("started", row.started.toLong())
+        .put("successes", row.successes.toLong())
+        .put("failures", row.failures.toLong())
+        .put("in_flight", row.inFlight.toLong())
+        .put("oldest_in_flight_ms", row.oldestTrackedInFlightMs.toLong())
