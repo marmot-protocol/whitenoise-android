@@ -8,11 +8,16 @@ import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
+import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
+import dev.ipf.whitenoise.android.state.AttachmentSaveSettlement
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.RetainedMediaUpload
+import dev.ipf.whitenoise.android.state.SignOutCompletion
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.holdAttachmentSaves
+import dev.ipf.whitenoise.android.state.installSignOutRuntime
+import dev.ipf.whitenoise.android.state.runMainLooperTest
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.attachmentReference
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_HEX
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
@@ -23,19 +28,24 @@ import dev.ipf.whitenoise.android.ui.share.testAccount
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -52,6 +62,8 @@ import java.io.IOException
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class AttachmentExportOwnerCoverageTest {
+    @get:Rule
+    val pushTokenKey = PushTokenKeyRule()
     private lateinit var outputFile: File
     private lateinit var provider: RecordingMediaProvider
     private var references: List<MediaAttachmentReferenceFfi> = emptyList()
@@ -133,6 +145,97 @@ class AttachmentExportOwnerCoverageTest {
         val wipe = appState.substringAfter("fun signOutAndWipeActiveAccountLocked(")
         assertTrue(WIPE_HOLD in wipe.substringBefore("\n    }\n"))
     }
+
+    /** Sign out stops saves only once it owns its cleanup, so a refused or cancelled one leaves them running. */
+    @Test
+    fun signOutHoldsSavesFromItsAdmissionToItsEnd() {
+        val appState = appModuleSource("$MAIN_ROOT/state/AppState.kt")
+        val signOut = appState.substringAfter("fun finishRevokedAccountSignOut(").substringBefore("\n    }\n")
+        assertTrue(SIGN_OUT_ADMISSION in signOut.substringBefore(SIGN_OUT_HOLD, missingDelimiterValue = ""))
+    }
+
+    @Test
+    fun signOutWhileWritingDeletesThePendingEntryBeforeTheNativeSignOut() =
+        runMainLooperTest {
+            val controller = controllerWithOwnImage()
+            val appState = controller.appState
+            var deletedAtSignOut = -1
+            appState.installSignOutRuntime { deletedAtSignOut = provider.deleteCount }
+            val signOut = async(Dispatchers.Main, CoroutineStart.LAZY) { appState.signOutActiveAccount() }
+
+            val failure =
+                saveWhileWriting(controller) {
+                    signOut.start()
+                    while (!signOut.isCompleted && !AttachmentSaveSettlement.isSettling(ACCOUNT_REF)) delay(1)
+                }
+
+            assertEquals(SignOutCompletion.Complete, signOut.await())
+            assertTrue("Sign out must cancel the Save still writing", failure is CancellationException)
+            assertNull("the entry must never be published", provider.updatedValues)
+            assertEquals("the pending entry is gone before the native sign-out", 1, deletedAtSignOut)
+        }
+
+    /** The account stays listed after Sign out, so the list alone must retire a Save that nothing cancelled. */
+    @Test
+    fun anAccountListedAsSignedOutWhileWritingDeletesThePendingEntry() =
+        runTest {
+            val controller = controllerWithOwnImage()
+
+            val failure =
+                saveWhileWriting(controller) {
+                    val signedOut = testAccount(ACCOUNT_REF, ACCOUNT_HEX).copy(signedOut = true)
+                    controller.appState.publishRefreshedAccountList(Result.success(listOf(signedOut)))
+                }
+
+            assertTrue(failure is CancellationException)
+            assertNull("the entry must never be published", provider.updatedValues)
+            assertEquals(1, provider.deleteCount)
+        }
+
+    /** A Sign out cancelled while it still waits for its locks has changed nothing, so the Save finishes. */
+    @Test
+    fun signOutCancelledBeforeItIsAdmittedLeavesTheSaveRunning() =
+        runMainLooperTest {
+            val controller = controllerWithOwnImage()
+            val appState = controller.appState
+            val delivery = appState.notificationDelivery
+            var nativeSignOuts = 0
+            appState.installSignOutRuntime { nativeSignOuts++ }
+
+            val failure =
+                saveWhileWriting(controller) {
+                    delivery.nativePushSyncMutex.withLock {
+                        val signOut = async(Dispatchers.Main) { appState.signOutActiveAccount() }
+                        while (!delivery.notificationDeliveryModeMutex.isLocked) delay(1)
+                        signOut.cancelAndJoin()
+                    }
+                }
+
+            assertNull(failure)
+            assertEquals(0, nativeSignOuts)
+            assertEquals(0, provider.updatedValues?.getAsInteger(MediaStore.MediaColumns.IS_PENDING))
+        }
+
+    /** A Sign out that fails releases its hold, so the account that is still signed in can save again. */
+    @Test
+    fun aFailedSignOutAllowsSavingAgain() =
+        runMainLooperTest {
+            val controller = controllerWithOwnImage()
+            val appState = controller.appState
+            var heldDuringSignOut = false
+            appState.installSignOutRuntime {
+                heldDuringSignOut = AttachmentSaveSettlement.isSettling(ACCOUNT_REF)
+                error("native sign-out failed")
+            }
+
+            val completion = withContext(Dispatchers.Main) { appState.signOutActiveAccount() }
+            val failure = saveWhileWriting(controller) {}
+
+            assertEquals(SignOutCompletion.AccountCleanupIncomplete, completion)
+            assertTrue("no Save may start during Sign out", heldDuringSignOut)
+            assertNull(failure)
+            assertEquals(0, provider.updatedValues?.getAsInteger(MediaStore.MediaColumns.IS_PENDING))
+        }
 
     @Test
     fun accountTeardownWhileWritingDeletesThePendingEntry() =
@@ -377,6 +480,8 @@ class AttachmentExportOwnerCoverageTest {
             )
         const val SETTLE_HOLD_MS = 200L
         const val WIPE_HOLD = "holdAttachmentSaves(wipedRef) { finishRevokedAccountWipe("
+        const val SIGN_OUT_ADMISSION = "accountSession.retireSelectionsForSignOut()"
+        const val SIGN_OUT_HOLD = "return holdAttachmentSavesForSignOut(account) {"
         const val MESSAGE_ID = "msg-own-image"
         const val OTHER_ACCOUNT_REF = "bob"
         val OTHER_ACCOUNT_HEX = "b0".repeat(32)

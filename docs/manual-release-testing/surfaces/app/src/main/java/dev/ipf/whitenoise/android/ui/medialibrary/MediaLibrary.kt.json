@@ -176,7 +176,7 @@
         "anchor": "R.string.shared_media_save",
         "test_ids": [
           "INT-001",
-          "MED-105"
+          "MED-106"
         ]
       },
       {
@@ -238,7 +238,7 @@
         "anchor": "rememberDocumentSaveFallback(appState, controller.group.groupIdHex)",
         "test_ids": [
           "STB-001",
-          "MED-105"
+          "MED-106"
         ]
       },
       {

@@ -17,7 +17,7 @@
         "anchor": "R.string.shared_media_save_failed",
         "test_ids": [
           "INT-001",
-          "MED-105"
+          "MED-106"
         ]
       },
       {
@@ -26,7 +26,7 @@
         "anchor": "R.string.shared_media_saved",
         "test_ids": [
           "INT-001",
-          "MED-105"
+          "MED-106"
         ]
       }
     ],
@@ -44,7 +44,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibraryFileSave.kt",
         "anchor": "controller.launchAttachmentSave(",
         "test_ids": [
-          "MED-105"
+          "MED-106"
         ]
       }
     ]

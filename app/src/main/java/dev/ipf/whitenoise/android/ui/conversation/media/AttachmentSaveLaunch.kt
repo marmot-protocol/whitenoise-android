@@ -79,9 +79,9 @@ internal fun ConversationController.launchAttachmentSave(
 }
 
 /**
- * Turns a finished [save] into its result. It runs inside [trackAttachmentSave], so a save that a wipe cancelled stays
- * cancelled. Any other cancellation while the account is current came from the save's destination picker, because the
- * user dismissed it or its screen closed, so it is reported instead of ending silently.
+ * Turns a finished [save] into its result. It runs inside [trackAttachmentSave], so a save that a sign-out cancelled
+ * stays cancelled. Any other cancellation while the account is current came from the save's destination picker, because
+ * the user dismissed it or its screen closed, so it is reported instead of ending silently.
  */
 @Suppress("SuspendFunSwallowedCancellation") // Rethrows real cancellation; reports only the picker's.
 private suspend fun attachmentSaveOutcome(

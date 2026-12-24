@@ -40,7 +40,7 @@ private enum class ReceivedContactAction { View, Add, Save }
 
 /**
  * Saves the card according to the user's explicit document save destination setting, removing any unfinished entry if
- * its conversation owner changed while writing or Sign Out & Wipe of [account] cancelled the save.
+ * its conversation owner changed while writing, or if signing out or wiping [account] cancelled the save.
  */
 @Suppress("LongParameterList")
 private suspend fun saveReceivedContactDocument(

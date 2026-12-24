@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewerSave.kt",
         "anchor": "if (!showInViewer(visuals))",
         "test_ids": [
-          "MED-105"
+          "MED-106"
         ]
       }
     ],
@@ -20,7 +20,7 @@
         "test_ids": [
           "MED-001",
           "MED-044",
-          "MED-105"
+          "MED-106"
         ]
       },
       {
@@ -30,7 +30,7 @@
         "test_ids": [
           "MED-001",
           "MED-044",
-          "MED-105"
+          "MED-106"
         ]
       }
     ]

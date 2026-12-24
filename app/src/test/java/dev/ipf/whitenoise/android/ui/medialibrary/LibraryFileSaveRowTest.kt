@@ -17,22 +17,30 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
+import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.AttachmentSaveSettlement
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
+import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.ACCOUNT
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
+import dev.ipf.whitenoise.android.state.SignOutCompletion
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.holdAttachmentSaves
+import dev.ipf.whitenoise.android.state.installSignOutRuntime
+import dev.ipf.whitenoise.android.state.stateBAccount
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaStoreWriteBarrier
 import dev.ipf.whitenoise.android.ui.conversation.media.RecordingMediaProvider
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberDocumentSaveFallback
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.waitUntilIdleLooper
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -48,6 +56,7 @@ import org.robolectric.shadows.ShadowContentResolver
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * A Save tapped on the production Files row belongs to the app: it publishes one file and shows one message after its
@@ -56,6 +65,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h800dp-mdpi")
 class LibraryFileSaveRowTest {
+    @get:Rule
+    val pushTokenKey = PushTokenKeyRule()
+
     @get:Rule
     val composeRule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
@@ -81,7 +93,7 @@ class LibraryFileSaveRowTest {
         outputFile = File.createTempFile("library-save", ".bin")
         provider = RecordingMediaProvider(outputFile, context.contentResolver)
         ShadowContentResolver.registerProviderInternal(MediaStore.AUTHORITY, provider)
-        fixture = MediaDownloadIntegrationFixture()
+        fixture = MediaDownloadIntegrationFixture(accounts = listOf(stateBAccount(ACCOUNT, ACCOUNT_HEX)))
         controller =
             ConversationController(
                 appState = fixture.state,
@@ -181,13 +193,13 @@ class LibraryFileSaveRowTest {
         var deletedWhenSettled = 0
         val wipe =
             CoroutineScope(Dispatchers.Default).launch {
-                holdAttachmentSaves(MediaDownloadIntegrationFixture.ACCOUNT) {
+                holdAttachmentSaves(ACCOUNT) {
                     deletedWhenSettled = provider.deleteCount
                 }
             }
         // The copy stays held until the wipe has started settling it.
         composeRule.waitUntilIdleLooper {
-            AttachmentSaveSettlement.isSettling(MediaDownloadIntegrationFixture.ACCOUNT)
+            AttachmentSaveSettlement.isSettling(ACCOUNT)
         }
         barrier.release()
         composeRule.waitUntilIdleLooper { wipe.isCompleted }
@@ -196,22 +208,61 @@ class LibraryFileSaveRowTest {
         assertNothingPublishedOrReported()
     }
 
-    /** An account torn down during the download, as sign-out does, publishes nothing and stays silent. */
-    @Test fun signingOutDuringTheDownloadStopsTheSave() {
+    /** Sign Out & Wipe goes on without waiting for a slow download, whose save then writes nothing. */
+    @Test fun wipingTheAccountDuringTheDownloadDoesNotWaitForIt() {
         tapSaveAndAwaitDownload()
         closeLibrary()
-        var tornDown = false
-        CoroutineScope(Dispatchers.Main).launch {
-            controller.closeLiveSubscriptionsForAccountTeardown(MediaDownloadIntegrationFixture.ACCOUNT)
-            tornDown = true
-        }
-        composeRule.waitUntilIdleLooper { tornDown }
 
+        val wipe = CoroutineScope(Dispatchers.Default).launch { holdAttachmentSaves(ACCOUNT) {} }
+        composeRule.waitUntilIdleLooper { wipe.isCompleted }
         fixture.calls.single().succeed(PAYLOAD)
         composeRule.runOnIdle { libraryShown = true }
         composeRule.waitUntilIdleLooper { actionsShown() == 1 }
 
+        assertEquals("nothing was even started in the public folder", 0, provider.insertCount)
         assertNothingPublishedOrReported()
+    }
+
+    /** A plain Sign out during the download publishes nothing and shows no message, though the account stays listed. */
+    @Test fun signingOutDuringTheDownloadStopsTheSave() {
+        fixture.state.installSignOutRuntime()
+        tapSaveAndAwaitDownload()
+        closeLibrary()
+
+        val signOut = signOut()
+        composeRule.waitUntilIdleLooper { signOut.isCompleted }
+        fixture.calls.single().succeed(PAYLOAD)
+        composeRule.runOnIdle { libraryShown = true }
+        composeRule.waitUntilIdleLooper { actionsShown() == 1 }
+
+        assertSignedOut(signOut)
+        assertNothingPublishedOrReported()
+    }
+
+    /** A plain Sign out during the copy waits until the partial entry is gone, then signs out without a message. */
+    @Test fun signingOutDuringTheCopyStopsTheSave() {
+        val barrier = MediaStoreWriteBarrier()
+        val writing = AtomicBoolean()
+        val deletedAtSignOut = AtomicInteger(-1)
+        provider.onWrite = {
+            writing.set(true)
+            barrier.hold()
+        }
+        fixture.state.installSignOutRuntime { deletedAtSignOut.set(provider.deleteCount) }
+        tapSaveAndAwaitDownload()
+        fixture.calls.single().succeed(PAYLOAD)
+        composeRule.waitUntilIdleLooper { writing.get() }
+        closeLibrary()
+
+        val signOut = signOut()
+        composeRule.waitUntilIdleLooper { signOut.isCompleted || AttachmentSaveSettlement.isSettling(ACCOUNT) }
+        barrier.release()
+        composeRule.runOnIdle { libraryShown = true }
+        composeRule.waitUntilIdleLooper { signOut.isCompleted && actionsShown() == 1 }
+
+        assertSignedOut(signOut)
+        assertNothingPublishedOrReported()
+        assertEquals("the partial entry is gone before the native sign-out", 1, deletedAtSignOut.get())
     }
 
     /** A message deleted or expired during the download is not saved, and the user is told. */
@@ -232,6 +283,18 @@ class LibraryFileSaveRowTest {
         composeRule.onNodeWithText(text(R.string.shared_media_save)).performClick()
         composeRule.waitUntilIdleLooper { fixture.calls.isNotEmpty() }
         composeRule.waitForIdle()
+    }
+
+    /** Runs the app's real Sign out for the active account. */
+    private fun signOut(): Deferred<SignOutCompletion?> {
+        val main = CoroutineScope(Dispatchers.Main)
+        return main.async { fixture.state.signOutActiveAccount() }
+    }
+
+    /** Checks that Sign out succeeded and left the account listed as signed out, as it does in the app. */
+    private fun assertSignedOut(signOut: Deferred<SignOutCompletion?>) {
+        assertEquals(SignOutCompletion.Complete, runBlocking { signOut.await() })
+        assertEquals(listOf(true), fixture.state.accounts.map { it.signedOut })
     }
 
     /** Removes the whole library and clears its controller, as leaving Shared content does. */
@@ -296,6 +359,7 @@ class LibraryFileSaveRowTest {
     private fun text(id: Int): String = context.getString(id)
 
     private companion object {
+        val ACCOUNT_HEX = "a0".repeat(32)
         val PAYLOAD = "%PDF-1.4 report".encodeToByteArray()
     }
 }
