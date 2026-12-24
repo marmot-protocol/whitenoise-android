@@ -235,7 +235,10 @@ def supervise(command, deadline, directory, diagnostic_budget=30, cleanup_grace=
             invocation.processes()
             if time.monotonic() - started >= record_after:
                 record_after = math.inf
-                record_slow_build(invocation, directory)
+                try:
+                    record_slow_build(invocation, directory)
+                except OSError as error:
+                    metadata['recording_error'] = str(error)
             time.sleep(min(0.1, max(0, deadline - time.monotonic())))
         result = child.poll()
         if result is not None and not interrupted:

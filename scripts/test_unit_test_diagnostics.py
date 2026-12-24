@@ -294,6 +294,17 @@ class UnitTestDiagnosticsTest(unittest.TestCase):
             runner.record_slow_build(invocation, self.directory)
         self.assertIn('Recording unavailable', (self.directory / 'slow-build-recording.txt').read_text())
 
+    def test_unwritable_recording_log_keeps_the_build_result(self):
+        """Report a recording log that cannot be opened and keep supervising the build."""
+        (self.directory / 'slow-build-recording.txt').mkdir()
+        code = 'import os,time; os.setsid(); time.sleep(30)'
+        source = ('import subprocess,sys,time; subprocess.Popen([sys.executable,"-c",'
+                  f'{code!r},"org.gradle.launcher.daemon.bootstrap.GradleDaemon"]); time.sleep(2); sys.exit(7)')
+        self.assertEqual(self.run_fake(source, 6, record_after=1), 7)
+        metadata = json.loads((self.directory / 'invocation.json').read_text())
+        self.assertEqual(metadata['child_exit'], 7)
+        self.assertIn('slow-build-recording.txt', metadata['recording_error'])
+
     def test_unrelated_process_cannot_be_owned_by_name(self):
         child = mock.Mock(pid=123)
         child.poll.return_value = 0
