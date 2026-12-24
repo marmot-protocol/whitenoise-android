@@ -40,7 +40,6 @@ import dev.ipf.whitenoise.android.media.attachmentHandoffAuthority
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
@@ -800,13 +799,12 @@ internal class MediaDownloadIntegrationFixture(
             coordinatorScope = handoffScope,
         )
 
-    /** Closes and drains cancelled acquisitions on [main]; call before `Dispatchers.resetMain()`. */
+    /** Closes and drains every scope the state owns on [main]; call before `Dispatchers.resetMain()`. */
     fun closeAndDrain(main: TestDispatcher) {
-        val job = checkNotNull(state.mutationsScope.coroutineContext[Job])
         close()
         val deadline = System.nanoTime() + DRAIN_TIMEOUT_NANOS
-        while (!job.isCompleted) {
-            check(System.nanoTime() < deadline) { "cancelled attachment work never finished on Main" }
+        while (state.ownedScopeJobs().onEach { it.cancel() }.any { !it.isCompleted }) {
+            check(System.nanoTime() < deadline) { "cancelled app-state work never finished on Main" }
             main.scheduler.advanceUntilIdle()
             Thread.sleep(1)
         }
