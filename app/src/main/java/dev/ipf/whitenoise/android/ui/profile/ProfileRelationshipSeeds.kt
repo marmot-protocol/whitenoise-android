@@ -89,12 +89,15 @@ internal fun rememberProfileFollowAction(
             if (account != null && hex != null) follows.follow(account, hex, seed) else null
         }
     var loading by remember(follow) { mutableStateOf(false) }
+    // Whether a read has finished, so an unanswered follow list stays unknown rather than "not a contact" (#4803).
+    var read by remember(follow) { mutableStateOf(false) }
     val busy = follow?.wanted != null
     LaunchedEffect(follow, appState.relationshipRevision, busy) {
         if (follow == null || busy) return@LaunchedEffect
         loading = follow.confirmed == null
         try {
             follows.confirm(follow)
+            read = true
         } finally {
             loading = false
         }
@@ -106,7 +109,7 @@ internal fun rememberProfileFollowAction(
         if (owner.canAct()) currentFeedback(failure)
     }
     val row = profileFollowRowState(follow?.following, loading, busy, creatingChat)
-    return ProfileFollowAction(row, follow?.following ?: false.takeUnless { loading }) {
+    return ProfileFollowAction(row, follow?.following ?: false.takeIf { read }) {
         if (follow != null && row.enabled && owner.canAct()) follows.toggle(follow)
     }
 }
