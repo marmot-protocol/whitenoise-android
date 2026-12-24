@@ -13,17 +13,11 @@ import dev.ipf.whitenoise.android.ui.conversation.media.AudioTranscriptPhase
 import dev.ipf.whitenoise.android.ui.conversation.media.AudioTranscriptUi
 import dev.ipf.whitenoise.android.ui.conversation.media.VoiceTranscriptionScope
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,7 +31,6 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
-import kotlin.coroutines.ContinuationInterceptor
 
 /** Verifies retained composer geometry follows real leave and local-delete commit boundaries. */
 @RunWith(RobolectricTestRunner::class)
@@ -53,21 +46,6 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
             controller.onCleared()
         }
     }
-
-    /**
-     * Runs a removal test with Main dispatched on its own blocking loop. Voice draft file work resumes on Main, which
-     * the paused Robolectric looper would not run while the test thread blocks.
-     */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private fun runWithMainLoop(block: suspend CoroutineScope.() -> Unit) =
-        runBlocking {
-            Dispatchers.setMain(coroutineContext[ContinuationInterceptor] as CoroutineDispatcher)
-            try {
-                block()
-            } finally {
-                Dispatchers.resetMain()
-            }
-        }
 
     /** Runs due Main loop work, then idles the looper; a 16 ms chat-list publication queued earlier runs first. */
     private suspend fun settleMain(millis: Long = 20L) {

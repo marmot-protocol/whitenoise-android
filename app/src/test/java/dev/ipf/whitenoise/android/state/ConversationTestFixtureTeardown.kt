@@ -1,7 +1,13 @@
 package dev.ipf.whitenoise.android.state
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.job
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.withContext
 
 /** Keeps fixture-owned IO continuations from dispatching after a test replaces Main. */
 internal suspend fun clearAndAwaitConversationTestFixture(vararg controllers: ConversationController) {
@@ -22,6 +28,27 @@ internal suspend fun clearAndAwaitConversationTestFixture(vararg controllers: Co
     // any one of them, while runTest can still pump the installed dispatcher.
     jobs.forEach { it.cancel() }
     jobs.forEach { it.join() }
+}
+
+/**
+ * Cancels and joins every coroutine scope the state owns, so no I/O continuation resumes onto Main while the
+ * test resets it.
+ */
+internal suspend fun WhiteNoiseAppState.cancelAndJoinScopes() {
+    val scopes = ConversationMediaSendFixtures.fixtureScopes(this)
+    val jobs = (listOf(ttsAutoReadWatcher) + scopes.map { it.coroutineContext.job }).distinct()
+    jobs.forEach { it.cancel() }
+    jobs.forEach { it.join() }
+}
+
+/** Joins every scope of [states] and then resets Main, even when the test failed or its scope was cancelled. */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal suspend fun joinScopesAndResetMain(vararg states: WhiteNoiseAppState) {
+    try {
+        withContext(NonCancellable) { states.forEach { it.cancelAndJoinScopes() } }
+    } finally {
+        Dispatchers.resetMain()
+    }
 }
 
 /** Reflection stays inside the fixture rather than exposing production lifecycle internals. */
