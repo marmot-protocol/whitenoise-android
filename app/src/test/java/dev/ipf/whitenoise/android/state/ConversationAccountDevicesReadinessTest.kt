@@ -12,12 +12,14 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -38,17 +40,19 @@ class ConversationAccountDevicesReadinessTest {
     fun aReadinessResultFromTheReplacedRuntimeDoesNotPublish() =
         runTest {
             var beforeReply: () -> Unit = {}
-            val controller =
-                readinessController {
+            withReadinessController(
+                read = {
                     beforeReply()
                     blockedReadiness
-                }
-            val state = controller.appState
-            assertEquals(blockedReadiness, controller.readAccountDevicesReadiness())
-            val generation = state.runtimeGeneration
-            beforeReply = { replaceConversationTestRuntimeOwner(state) }
-            assertNull(controller.readAccountDevicesReadiness())
-            assertEquals(generation + 1, state.runtimeGeneration)
+                },
+            ) { controller ->
+                val state = controller.appState
+                assertEquals(blockedReadiness, controller.readAccountDevicesReadiness())
+                val generation = state.runtimeGeneration
+                beforeReply = { replaceConversationTestRuntimeOwner(state) }
+                assertNull(controller.readAccountDevicesReadiness())
+                assertEquals(generation + 1, state.runtimeGeneration)
+            }
         }
 
     /** Leaving and reopening while a read is held joins that read, and newer group states wait for it. */
@@ -202,24 +206,24 @@ class ConversationAccountDevicesReadinessTest {
         runCurrent()
     }
 
-    /** Runs the conversation owner on virtual time and retires it before resetting Main. */
+    /** Runs the conversation owner on virtual time and joins all its work, and its state's, before resetting Main. */
     private suspend fun TestScope.withReadinessController(
         read: suspend () -> AccountDevicesReadinessFfi,
         exercise: suspend (ConversationController) -> Unit,
     ) {
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val controller = readinessController(read)
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
         try {
-            exercise(controller)
+            val controller = accountDevicesReadinessTestController(dispatcher, read)
+            try {
+                exercise(controller)
+            } finally {
+                withContext(NonCancellable) { clearAndAwaitConversationTestFixture(controller) }
+            }
         } finally {
-            controller.onCleared()
-            runCurrent()
             Dispatchers.resetMain()
         }
     }
-
-    private fun TestScope.readinessController(read: suspend () -> AccountDevicesReadinessFfi): ConversationController =
-        accountDevicesReadinessTestController(StandardTestDispatcher(testScheduler), read)
 }
 
 /** Starts with an admin member snapshot and runs scripted readiness through the real suspend bridge. */
