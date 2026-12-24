@@ -180,7 +180,44 @@ internal fun invokeDetachedReviewClick(action: () -> Boolean) {
 }
 
 /** Reuses the same controller, group and account fixture for independently selected notification tests. */
-internal fun notificationControlsFixture(): GroupDetailsTestController = detailsController(detailsGroup())
+internal fun notificationControlsFixture(): GroupDetailsTestController =
+    detailsController(detailsGroup(), identity = GroupDetailsIdentityFixture(marmotRuntime = chatModeRuntime()))
+
+/** Answers MDK's per-chat notification settings and mode writes like an unmuted chat; every other native call fails. */
+private fun chatModeRuntime(): dev.ipf.whitenoise.android.state.AppMarmotRuntime {
+    var mode = dev.ipf.marmotkit.ChatNotificationModeFfi.ALL
+    val native =
+        java.lang.reflect.Proxy.newProxyInstance(
+            dev.ipf.marmotkit.MarmotInterface::class.java.classLoader,
+            arrayOf(dev.ipf.marmotkit.MarmotInterface::class.java),
+        ) { proxy, method, args ->
+            fun settings() =
+                dev.ipf.marmotkit.ChatNotificationSettingsFfi(
+                    args!![0] as String,
+                    args[0] as String,
+                    args[1] as String,
+                    false,
+                    null,
+                    0L,
+                    mode,
+                )
+            when (method.name.substringBefore('-')) {
+                "equals" -> proxy === args?.firstOrNull()
+                "hashCode" -> System.identityHashCode(proxy)
+                "toString" -> "ChatModeRuntime"
+                "npub" -> null
+                "recordHostTiming" -> dev.ipf.marmotkit.ProductRecordResultFfi.IGNORED_DISABLED
+                "chatNotificationSettings" -> settings()
+                "setChatNotificationMode" -> {
+                    mode = args!![2] as dev.ipf.marmotkit.ChatNotificationModeFfi
+                    settings()
+                }
+                else -> error("Read unavailable in notification controls fixture: ${method.name}")
+            }
+        } as dev.ipf.marmotkit.MarmotInterface
+    return dev.ipf.whitenoise.android.state
+        .AppMarmotRuntime("chat-mode-test", native)
+}
 
 /** Details with one shared document, so its Shared in chat section renders. */
 internal fun sharedDocumentIdentity() = GroupDetailsIdentityFixture(marmotRuntime = documentHistoryRuntime())
