@@ -111,7 +111,8 @@ internal fun resolveAgentOverviewSelection(
 /**
  * Builds an overview for each agent in [sessions], in their order, skipping items that are not sessions. [items] are
  * the agents' loaded items in timeline order; only those of the agent's current session count towards its status.
- * [latestTurns] hold each agent's newest turn, which can sit outside the loaded items; see [withLatestTurn].
+ * [latestTurns] hold each agent's running or newest turn, which can sit outside the loaded items; see
+ * [withLatestTurn].
  */
 internal fun agentOverviews(
     sessions: List<AgentItem>,

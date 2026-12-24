@@ -17,8 +17,8 @@ internal const val AGENT_SESSION_ITEM = "session"
 internal const val AGENT_TURN_ITEM = "turn"
 
 /**
- * How many pages of an agent's messages a control may read back for a session or turn row that is missing, and a look
- * for an open session that is older than a finished one.
+ * How many pages of an agent's messages a control may read back for a session or turn row that is missing, and the
+ * first look of an opening chat for an open session that is older than a finished one.
  */
 internal const val AGENT_CHECK_PAGES = 10
 
@@ -146,8 +146,8 @@ internal class AgentRowLookup(
     /** Session rows read as finished or unnamed, until the change stream names them or a page holds them again. */
     private val closedSessions = HashSet<String>()
 
-    /** How many pages were read back only to look for an open session. */
-    private var openSessionPages = 0
+    /** How many pages were read back by looks for an open session nearby. */
+    private var nearbyPages = 0
 
     /** When the first message known to belong to each session and turn landed, by type and name. */
     private val firstMessages = HashMap<Pair<String, String>, ULong>()
@@ -170,7 +170,7 @@ internal class AgentRowLookup(
         oldest = null
         reachedStart = false
         closedSessions.clear()
-        openSessionPages = 0
+        nearbyPages = 0
     }
 
     /** Notes since when [messages] show the agent at work on each session and turn. */
@@ -277,21 +277,24 @@ internal class AgentRowLookup(
 
         /**
          * The newest usable row of [itemType], in [session] when given, or null when the agent has none. [openOnly] is
-         * for session rows. It passes those that are closed or name no session, and gives null when neither the kept
-         * rows nor [AGENT_CHECK_PAGES] older pages hold an open one.
+         * for session rows. It passes those that are closed or name no session. A search that finds no row reads back
+         * to the agent's first message, once for as long as the lookup is kept. With [nearby] it stops after
+         * [AGENT_CHECK_PAGES] older pages.
          */
         fun newest(
             itemType: String,
             session: String? = null,
             openOnly: Boolean = false,
-        ): TimelineMessageRecordFfi? = resuming { search(itemType, session, openOnly = openOnly) }
+            nearby: Boolean = false,
+        ): TimelineMessageRecordFfi? = resuming { search(itemType, session, openOnly = openOnly, nearby = nearby) }
 
         /**
          * Checks that the newest kept rows of [itemTypes], in [session] when given, are still the newest, for a caller
          * about to act on them. MDK can hold a session or turn that replaced them before the change stream names it,
          * and then the look searches from the newest message again. The check reads a bounded number of pages and
          * fails when they do not settle it, which refuses the action until the agent's next row or message does.
-         * Without a [session], the session row it checks is the [currentSession].
+         * Without a [session], the session row it checks is the [currentSession], and a turn row checked with it is the
+         * newest of that session while it is open.
          */
         fun confirm(
             vararg itemTypes: String,
@@ -299,10 +302,14 @@ internal class AgentRowLookup(
         ) = resuming {
             // A look that has started over reads everything down to the rows it returns.
             if (resumed) {
+                // Read only when work without a row makes the check compare it with the kept rows.
+                val current by lazy(LazyThreadSafetyMode.NONE) {
+                    if (session == null && AGENT_SESSION_ITEM in itemTypes) currentSession() else null
+                }
                 val unmet =
                     unmetReplacements(itemTypes.asList(), session, read) { itemType ->
-                        val current = if (itemType == AGENT_SESSION_ITEM && session == null) currentSession() else null
-                        current?.place() ?: kept(itemType, session)
+                        current?.place()?.takeIf { itemType == AGENT_SESSION_ITEM }
+                            ?: kept(itemType, session ?: current?.openSessionName)
                     }
                 if (unmet.isNotEmpty()) startOver()
                 unmet.associateByTo(olderRows) { it.messageIdHex }
@@ -326,32 +333,36 @@ internal class AgentRowLookup(
         }
 
         /**
-         * The newest usable row of [itemType] among the messages read so far, without paging further back. After a
-         * session lookup this finds every turn that is newer than the session's row.
+         * The newest usable row of [itemType], in [session] when given, among the messages read so far, without paging
+         * further back. After a session lookup this finds every turn that is newer than the session's row.
          */
-        fun newestSoFar(itemType: String): TimelineMessageRecordFfi? = search(itemType, null, pageBack = false)
+        fun newestSoFar(
+            itemType: String,
+            session: String? = null,
+        ): TimelineMessageRecordFfi? = search(itemType, session, pageBack = false)
 
         /**
          * Returns the newest matching place's current row, reading older pages for it only when [pageBack] is set. With
-         * [openOnly] it passes closed session rows, which are not read again until the change stream names them, and
-         * reads back a bounded number of pages.
+         * [openOnly] it passes closed session rows, which are not read again until the change stream names them. With
+         * [nearby] it reads back a bounded number of pages.
          */
         private fun search(
             itemType: String,
             session: String?,
             pageBack: Boolean = true,
             openOnly: Boolean = false,
+            nearby: Boolean = false,
         ): TimelineMessageRecordFfi? {
             var found: TimelineMessageRecordFfi? = null
             while (found == null) {
                 val place = kept(itemType, session, openOnly)
                 val row = place?.let { rows[it.messageIdHex] ?: readAgain(it) }
                 when {
-                    place == null -> if (!pageBack || !readOlder(openOnly)) break
+                    place == null -> if (!pageBack || !readOlder(nearby)) break
                     row?.isUsableAgentItem(itemType) == false -> places -= place
                     // The row was removed, or MDK moved it, so nothing known about the order holds.
                     row?.place() != place -> startOver()
-                    openOnly && row?.isOpenAgentSession == false -> closedSessions += place.messageIdHex
+                    openOnly && row.openSessionName == null -> closedSessions += place.messageIdHex
                     else -> found = row
                 }
             }
@@ -392,10 +403,10 @@ internal class AgentRowLookup(
 
         /**
          * Reads the page before the oldest message seen, or the newest page. False once the start has been read, or
-         * once [AGENT_CHECK_PAGES] pages were read [forOpenSession].
+         * once looks [nearby] have read [AGENT_CHECK_PAGES] pages.
          */
-        private fun readOlder(forOpenSession: Boolean): Boolean {
-            if (reachedStart || (forOpenSession && openSessionPages >= AGENT_CHECK_PAGES)) return false
+        private fun readOlder(nearby: Boolean): Boolean {
+            if (reachedStart || (nearby && nearbyPages >= AGENT_CHECK_PAGES)) return false
             // Paging on from a row that has moved since an earlier look would skip the rows it moved over.
             if (!oldestChecked && oldest?.let { readAgain(it)?.place() } != oldest) startOver()
             oldestChecked = true
@@ -405,7 +416,7 @@ internal class AgentRowLookup(
             if (newest == null) newest = page.messages.lastOrNull()?.place()
             reachedStart = first == null || !page.hasMoreBefore || first.messageIdHex == oldest?.messageIdHex
             oldest = first ?: oldest
-            if (forOpenSession) openSessionPages++
+            if (nearby) nearbyPages++
             return true
         }
 
@@ -438,19 +449,23 @@ internal class AgentRowLookup(
 
 /**
  * The session the agent works in: its newest open session row that names a session. A finished row, or the unnamed one
- * an agent sends before any session starts, can be newer. It is returned only when no open session is among the rows
- * kept or within a bounded number of older pages (#6056).
+ * an agent sends before any session starts, can be newer. It is returned only when the agent has no open session in the
+ * chat (#6056). With [nearby], for a caller that cannot wait for the whole history, only [AGENT_CHECK_PAGES] pages are
+ * read back for an open session behind it.
  */
-internal fun AgentRowLookup.Look.currentSession(): TimelineMessageRecordFfi? {
+internal fun AgentRowLookup.Look.currentSession(nearby: Boolean = false): TimelineMessageRecordFfi? {
     val newest = newest(AGENT_SESSION_ITEM)
-    return newest?.takeIf { it.isOpenAgentSession }
-        ?: newest(AGENT_SESSION_ITEM, openOnly = true)
+    return newest?.takeIf { it.openSessionName != null }
+        ?: newest(AGENT_SESSION_ITEM, openOnly = true, nearby = nearby)
         ?: newest(AGENT_SESSION_ITEM)
 }
 
-/** Whether this session row is open and names its session, as an agent requires of a session it takes requests for. */
-private val TimelineMessageRecordFfi.isOpenAgentSession: Boolean
-    get() = agentItem?.let { it.isOpen && !it.session.isNullOrBlank() } == true
+/**
+ * The session this row names while it is open, as an agent requires of a session it takes requests for, or null when it
+ * is closed or names none.
+ */
+internal val TimelineMessageRecordFfi.openSessionName: String?
+    get() = agentItem?.takeIf { it.isOpen }?.session?.takeIf(String::isNotBlank)
 
 /**
  * Looks up [agent]'s rows in the open chat's history, on a thread that may block. A cancelled caller stops at the next

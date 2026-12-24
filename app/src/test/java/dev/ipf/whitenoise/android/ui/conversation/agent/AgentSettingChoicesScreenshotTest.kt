@@ -1,20 +1,31 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
+import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
 import dev.ipf.whitenoise.android.core.agent.parseAgentSetting
@@ -97,6 +108,30 @@ class AgentSettingChoicesScreenshotTest : ShotsComposeV2Test() {
         capture("details_permissions")
         composeRule.onNodeWithText("plan").performClick()
         assertEquals(listOf(AgentRequest.Set("permission_mode", "plan", "Permission mode · plan")), sent)
+    }
+
+    /** A folder the send step refuses is still there to correct when the row reopens, until the setting changes. */
+    @Test fun typedFolderSurvivesARefusedApply() {
+        var folder by mutableStateOf(AgentSessionSetting("cwd", "Folder", "/old", options = emptyList()))
+        val sent = mutableListOf<AgentRequest>()
+        render {
+            Column { AgentSessionSettingControl(folder, AgentItemActions("Atlas", true, onSend = { sent += it })) }
+        }
+        val apply = ApplicationProvider.getApplicationContext<Context>().getString(R.string.agent_session_apply)
+        val disclosure = SemanticsMatcher.keyIsDefined(SemanticsProperties.StateDescription)
+        val row = composeRule.onNode(hasText("Folder") and disclosure)
+        val field = composeRule.onNode(hasSetTextAction())
+        row.performClick()
+        field.performTextReplacement("/work/typed")
+        composeRule.onNodeWithText(apply).performClick()
+        assertEquals(listOf(AgentRequest.Set("cwd", "/work/typed", "Folder · /work/typed")), sent)
+        field.assertDoesNotExist()
+
+        row.performClick()
+        field.assert(hasText("/work/typed"))
+
+        composeRule.runOnIdle { folder = folder.copy(value = "/elsewhere") }
+        field.assert(hasText("/elsewhere"))
     }
 
     /** The sheet grows and shrinks over several frames and a closing option cannot send a second request. */

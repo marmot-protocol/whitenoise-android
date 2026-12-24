@@ -26,6 +26,14 @@
         "test_ids": [
           "MSG-021"
         ]
+      },
+      {
+        "surface": "string:send_private_key_blocked",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/PollConversationActions.kt",
+        "anchor": "R.string.send_private_key_blocked",
+        "test_ids": [
+          "SEC-023"
+        ]
       }
     ],
     "source_coverage": [

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppMessageRecordFfi
+import dev.ipf.marmotkit.AttachmentEntryFfi
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.EventsSubscription
 import dev.ipf.marmotkit.LocalSendAcceptanceFfi
@@ -70,6 +71,12 @@ open class PollMessageTestFixtures(
 
     /** Complete exact-message reactions returned by the native read, independently of chip previews. */
     protected var reactionDetailsResponder: (List<Any?>) -> List<TimelineUserReactionFfi> = { emptyList() }
+
+    /** Answers exact timeline reads, such as one message's own tags; the default reports no page. */
+    protected var timelineMessagesResponder: (List<Any?>) -> TimelinePageFfi? = { null }
+
+    /** Answers the read of one reaction's own artwork; the default reports none. */
+    protected var reactionAttachmentResponder: (List<Any?>) -> AttachmentEntryFfi? = { null }
 
     /** Supplies the complete own row for this message after a successful quick reaction. */
     protected fun stubPublishedReactionDetails(
@@ -172,6 +179,8 @@ open class PollMessageTestFixtures(
                         "subscribeEvents" -> queuedEventsSubscription()
                         "pollVotes" -> pollVotesResponder(args.orEmpty().toList())
                         "messageReactions" -> reactionDetailsResponder(args.orEmpty().toList())
+                        "timelineMessages" -> timelineMessagesResponder(args.orEmpty().toList())
+                        "reactionAttachment" -> reactionAttachmentResponder(args.orEmpty().toList())
                         "parseMarkdown" -> markdown(args.orEmpty().first() as String)
                         "messages" -> rawMessages
                         else -> null

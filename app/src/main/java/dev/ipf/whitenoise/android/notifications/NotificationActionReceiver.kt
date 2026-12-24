@@ -147,9 +147,10 @@ class NotificationActionReceiver : BroadcastReceiver() {
                             action,
                             R.string.notification_action_device_unlock_required,
                         )
-                    NotificationActionKind.REACT,
-                    NotificationActionKind.MARK_READ,
-                    -> showNotificationActionToast(appContext, R.string.notification_action_device_unlock_required)
+                    NotificationActionKind.REACT ->
+                        showNotificationActionToast(appContext, R.string.notification_action_device_unlock_required)
+                    NotificationActionKind.MARK_READ ->
+                        surfaceMarkReadNotice(appContext, action, NotificationMarkReadNotice.DEVICE_LOCK)
                 }
             action.kind == NotificationActionKind.REPLY -> enqueueReplyAction(appContext, action, intent)
             action.kind == NotificationActionKind.REACT -> enqueueReactionAction(appContext, action, intent)
@@ -289,7 +290,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
             }
         when (outcome) {
             NotificationMarkReadSubmissionOutcome.BlockedByAppLock ->
-                showNotificationActionToast(appContext, R.string.notification_mark_read_app_unlock_required)
+                surfaceMarkReadNotice(appContext, action, NotificationMarkReadNotice.APP_LOCK)
             NotificationMarkReadSubmissionOutcome.PersistenceFailed ->
                 notificationWarning("DMNotifyAction", "failed to persist notification mark-read") {
                     "group=${action.target.groupIdHex.take(LOGGED_GROUP_ID_PREFIX)}"

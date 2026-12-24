@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="relay_health_dismiss">Ocultar</string>
+    <string name="explanation_relays_health_dismiss">Oculta este aviso por enquanto. Ele volta sozinho se piorar ou se os relays dele mudarem.</string>
+    <string name="explanation_relays_health_show_dismissed">Mostra de novo os avisos de relays que você ocultou.</string>
+    <string name="relay_check_history">Verificações recentes</string>
+    <string name="relay_check_reachability">Alcance</string>
+    <string name="relay_check_reachable">Alcançável</string>
+    <string name="relay_check_reachability_unverified">Alcance não verificado</string>
+    <string name="relay_check_refused">Recusou a verificação</string>
+    <string name="relay_check_last_verified">Verificado pela última vez %1$s</string>
+    <string name="relay_check_last_reachable">Alcançável pela última vez %1$s</string>
+    <string name="relay_check_flag_inbox">As verificações da caixa de entrada continuam falhando</string>
+    <string name="relay_check_flag_reachability">Sem resposta às últimas verificações</string>
+    <string name="explanation_relays_health_history">Quando este relay passou pela última vez na verificação da caixa de entrada e quantas verificações seguidas falharam desde então.</string>
+    <string name="explanation_relays_health_reachability">Se este relay respondeu à última verificação deste dispositivo, e quando. Relays fora da sua lista de entrada só são verificados para ver se respondem.</string>
+    <plurals name="relay_health_many_count_detail">
+        <item quantity="one">Suas listas de relays têm %1$d relay. Menos relays conectam mais rápido e gastam menos bateria.</item>
+        <item quantity="other">Suas listas de relays têm %1$d relays. Menos relays conectam mais rápido e gastam menos bateria.</item>
+    </plurals>
+    <plurals name="relay_health_show_dismissed">
+        <item quantity="one">Mostrar %1$d aviso oculto</item>
+        <item quantity="other">Mostrar %1$d avisos ocultos</item>
+    </plurals>
+    <plurals name="relay_check_failed_in_a_row">
+        <item quantity="one">%1$d verificação com falha desde %2$s</item>
+        <item quantity="other">%1$d verificações seguidas com falha desde %2$s</item>
+    </plurals>
+</resources>

@@ -887,14 +887,14 @@ class LocalNotificationPresenter(
         plan.attachContentIntent()
         val messageActions = plan.messageActions
         messageActions?.refreshInLock?.invoke()
+        plan.keepMarkReadNotice(publisher.activeConversationCard(plan.tag, plan.id))
         val hasCleanRetry =
             !carried.isNullOrEmpty() || plan.emojiArtworkUri != null || messageActions?.fallbackToTextChoices != null
         val buildRetry: (() -> Notification)? =
             {
                 applyMessagingStyle(plan, messaging.sender, presentationTimestampMs)
                 messageActions?.fallbackToTextChoices?.invoke()
-                val cleanNotification = buildSettled(plan, afterOwnCancel = true)
-                cleanNotification
+                buildSettled(plan, afterOwnCancel = true)
             }.takeIf { hasCleanRetry }
         return postCardWithFallback(plan, notificationManager, buildSettled(plan), buildRetry)
     }

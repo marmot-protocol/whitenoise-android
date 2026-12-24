@@ -89,6 +89,7 @@ class AnimatedStillReuseTest {
     private var holdStills = false
     private val stillsAllowed = CountDownLatch(1)
     private var shown by mutableStateOf(true)
+    private var focused by mutableStateOf(true)
 
     /** Installs a decoder that counts stills and hands out test animations. */
     @Before
@@ -191,6 +192,8 @@ class AnimatedStillReuseTest {
     fun aRememberedGifWhoseFileLookupFailsLoadsItAgainToPlay() {
         val lookups = AtomicInteger()
         fixture.onLocalAssetProbe = { check(lookups.incrementAndGet() > FAILED_LOOKUPS) { "Not started yet" } }
+        // Playback looks for the file too. Without focus it waits, so every failure reaches the row's own lookups.
+        focused = false
         composeRule.runOnIdle(::rememberMovingStill)
         mount { Attachment("image/gif") }
         verifyFileIsFetchedToPlay()
@@ -283,8 +286,14 @@ class AnimatedStillReuseTest {
     private fun verifyFileIsFetchedToPlay() {
         awaitCondition { fixture.calls.size == 1 }
         composeRule.onNodeWithContentDescription(FILE).assertIsDisplayed()
-        composeRule.runOnIdle { fixture.calls.single().succeed(twoFrameGif()) }
-        awaitPlaying(1)
+        composeRule.runOnIdle {
+            focused = true
+            fixture.calls.single().succeed(twoFrameGif())
+        }
+        // Playback may start from the remembered picture and again from the fetched file's own, but only one runs.
+        awaitCondition {
+            animations.animations.lastOrNull()?.isRunning == true && animations.animations.count { it.isRunning } == 1
+        }
     }
 
     /** Another account starts without the pictures the previous one decoded. */
@@ -322,15 +331,15 @@ class AnimatedStillReuseTest {
         assertEquals(0, fixture.calls.size)
     }
 
-    /** Mounts [content] in a focused window, where playback is allowed, while [shown] is true. */
+    /** Mounts [content] while [shown] is true, in a window that allows playback while [focused] is true. */
     private fun mount(content: @Composable () -> Unit) {
-        val focused =
+        val window =
             object : WindowInfo {
-                override val isWindowFocused = true
+                override val isWindowFocused get() = focused
             }
         composeRule.setContent {
             WhiteNoiseTheme {
-                CompositionLocalProvider(LocalWindowInfo provides focused) {
+                CompositionLocalProvider(LocalWindowInfo provides window) {
                     if (shown) Box(Modifier.testTag(ROW)) { content() }
                 }
             }

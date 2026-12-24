@@ -245,7 +245,7 @@ private fun StorageChatRow(
                         appState = appState,
                         group = it.group,
                         title = title,
-                        seed = it.selectedAvatarSeed ?: it.group.groupIdHex,
+                        seed = it.avatarColorSeed,
                         size = StorageChatAvatarSize,
                         durableAvatar = it.selectedAvatarAsset,
                         durableAvatarIsPersonPicture = it.selectedPresentation?.avatarSource?.isPeerSourced() == true,

@@ -65,7 +65,6 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.collapseLongMessagesInGroup
 import dev.ipf.whitenoise.android.state.createPoll
-import dev.ipf.whitenoise.android.state.hasKnownTranscriptPresentation
 import dev.ipf.whitenoise.android.state.headerShortcutsForChat
 import dev.ipf.whitenoise.android.state.isLoadingOlder
 import dev.ipf.whitenoise.android.state.isLoadingPage
@@ -489,15 +488,12 @@ internal fun ConversationScreen(
     var acceptedSendRevealedTranscript by acceptedSendRevealedTranscriptState
     val authoritativeEmptyPresentationReady =
         initialEntry.authoritativeEmptyReady(controller, renderedTimeline.isNotEmpty())
-    val transcriptRevealReady = {
-        conversationTranscriptReadyToReveal(
-            initialPresentationCommitted =
-                transcriptVisibilityCommitted || acceptedSendRevealedTranscript || authoritativeEmptyPresentationReady,
+    val transcriptRevealReady =
+        rememberTranscriptRevealGate(
+            controller = controller,
             notificationOpenRequestId = notificationOpenRequestId,
-            transcriptPresentationKnown = controller.hasKnownTranscriptPresentation,
-            initialSearchRevealPending = navigationState.initialSearchRevealPending,
-        )
-    }
+            initialSearchRevealPending = { navigationState.initialSearchRevealPending },
+        ) { transcriptVisibilityCommitted || acceptedSendRevealedTranscript || authoritativeEmptyPresentationReady }
     val transcriptReadyToReveal = transcriptRevealReady()
     val transcriptPresentationNeedsRetry =
         notificationOpenRequestId != 0L && controller.transcriptPresentationNeedsRetry
@@ -1539,6 +1535,7 @@ internal fun ConversationScreen(
                     entryProjectionAvailable = entryProjectionAvailable,
                     notificationOpenRequestId = notificationOpenRequestId,
                     seedTailAwaitingAuthoritative = initialEntry.awaitsAuthoritativeTail,
+                    acceptedSendOwnsEntry = { acceptedSendRevealedTranscript },
                     savedBackfillRetryGeneration = initialEntry.backfillRetryGeneration,
                     notificationTargetMessageId =
                         notificationLandingTarget?.messageIdFor(
@@ -2290,7 +2287,7 @@ internal fun ConversationScreen(
         )
     ComposerSendMotionMediaGate(composerSendMotion, mediaViewerSessionState, sendMotionEnabled)
 
-    CompositionLocalProvider(LocalRecentEmojiRecentsOwner provides recentEmojiRecentsOwner) {
+    CompositionLocalProvider(LocalRecentEmojiRecentsOwner provides recentEmojiRecentsOwner, emojiArtFor(controller)) {
         ConversationMotionHost(composerSendMotion, controller, surfaceMotionEnabled, settingsMotion, chrome) {
             FocusedMessageScaffold(
                 modifier =
@@ -2400,9 +2397,7 @@ internal fun ConversationScreen(
                 // Confirm waits, visibly disabled, while another change runs or the invitation is still resolving.
                 busy = controller.mutationInFlight || controller.inviteAcceptanceResolutionPending,
                 onConfirm = {
-                    appState.launchMutation {
-                        if (controller.confirmInviteDeclineStepDown()) exitConversation()
-                    }
+                    appState.launchMutation { controller.confirmInviteDeclineStepDown(close = exitConversation) }
                 },
                 onDismiss = controller::cancelInviteDeclineStepDown,
             )

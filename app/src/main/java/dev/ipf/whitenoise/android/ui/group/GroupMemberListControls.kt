@@ -40,7 +40,9 @@ internal fun memberListViewChipTag(choice: Enum<*>): String = "chat_info.member_
 /**
  * The Members page's sort and role filter for one group and account. It survives recreation, starts at the default
  * for another group or account, and resets when the full page closes so the next visit opens in the default order.
- * The linked-device choice also resets once the viewer may no longer see other members' status.
+ * The linked-device choice also resets once the page stops offering it: the viewer may no longer see other members'
+ * status, or the group already has linked devices or can never have them. The returned state leaves that choice out at
+ * once, in the same composition.
  */
 @Composable
 internal fun rememberGroupMemberListViewState(
@@ -59,7 +61,27 @@ internal fun rememberGroupMemberListViewState(
     LaunchedEffect(state, canSeePeerStatus) {
         if (!canSeePeerStatus) state.value = state.value.copy(devices = GroupMemberDeviceFilter.AnyStatus)
     }
-    return state
+    return if (canSeePeerStatus) state else remember(state) { AnyDeviceStatusViewState(state) }
+}
+
+/**
+ * [saved] read without its linked-device choice, so the first composition that stops offering the choice no longer
+ * applies it, before the effect has cleared the saved value.
+ */
+private class AnyDeviceStatusViewState(
+    private val saved: MutableState<GroupMemberListView>,
+) : MutableState<GroupMemberListView> {
+    override var value: GroupMemberListView
+        get() = saved.value.copy(devices = GroupMemberDeviceFilter.AnyStatus)
+        set(view) {
+            saved.value = view
+        }
+
+    /** Reads the same view as [value]. */
+    override fun component1(): GroupMemberListView = value
+
+    /** Writes through [value]. */
+    override fun component2(): (GroupMemberListView) -> Unit = { value = it }
 }
 
 /**
@@ -157,7 +179,7 @@ internal fun GroupMemberListViewButton(
     }
 }
 
-/** The sort, role and, for admins, linked-device choices, then Clear all while any of them is active. */
+/** The sort, role and, where the page offers them, linked-device choices, then Clear all while any is active. */
 @Composable
 private fun memberListViewMenuItems(
     view: GroupMemberListView,

@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AppGroupMlsStateFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
+import dev.ipf.marmotkit.GroupEncryptionStatusFfi
 import dev.ipf.marmotkit.ReInitSuccessorStatusFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -38,15 +39,6 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsGroupPanel
 import dev.ipf.whitenoise.android.ui.settings.SettingsRichRow
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.statusColors
-
-/**
- * MLS `GroupReInitOriginV1` component ID. Only groups created through quantum-safe ReInit carry this
- * required component (unlike `0x8011`, which can appear on classical `0x0001` groups).
- *
- * Until MDK exposes ciphersuite or a `postQuantum` flag on [AppGroupMlsStateFfi], this identifies
- * active chats upgraded via ReInit rather than newly founded `0x0020` groups.
- */
-internal const val GROUP_REINIT_COMPONENT_ID: UShort = 0x8010u
 
 internal const val CHAT_ENCRYPTION_STATUS_TAG = "chat_info.encryption_status"
 
@@ -81,8 +73,8 @@ internal enum class ChatEncryptionStatus(
     ),
 }
 
-/** True only when an active chat could resolve to [ChatEncryptionStatus.QUANTUM_SAFE] via an MLS read. */
-internal fun isEligibleForActiveQuantumSafeStatus(
+/** True only when an MLS read can speak for the chat on screen: an active chat this account belongs to. */
+internal fun isEligibleForActiveEncryptionStatus(
     group: AppGroupRecordFfi,
     isSelfMember: Boolean,
 ): Boolean =
@@ -95,9 +87,25 @@ internal fun isEligibleForActiveQuantumSafeStatus(
         !group.unrecoverable
 
 /**
+ * The encryption MDK reports for the chat on screen, or [GroupEncryptionStatusFfi.UNAVAILABLE] when the read
+ * can't speak for it. MDK answers a retired group's MLS read for its successor, so state for any other group
+ * proves nothing about the chat on screen, and a pending, leaving or ended chat has no settled answer.
+ */
+internal fun activeChatEncryption(
+    group: AppGroupRecordFfi,
+    isSelfMember: Boolean,
+    mlsState: AppGroupMlsStateFfi?,
+): GroupEncryptionStatusFfi =
+    if (isEligibleForActiveEncryptionStatus(group, isSelfMember) && mlsState?.groupIdHex == group.groupIdHex) {
+        mlsState.encryptionStatus
+    } else {
+        GroupEncryptionStatusFfi.UNAVAILABLE
+    }
+
+/**
  * Resolves the encryption status card strictly from authoritative MDK group and MLS state, returning
- * `null` (hidden) whenever quantum-safe upgrade state is not proven. MDK answers a retired group's MLS read
- * for its successor, so state for any other group proves nothing about the chat on screen.
+ * `null` (hidden) unless MDK confirms post-quantum encryption or reports an upgrade notice. A chat created
+ * quantum-safe and one upgraded to it read the same, and a classical or unavailable chat stays hidden.
  */
 internal fun resolveChatEncryptionStatus(
     group: AppGroupRecordFfi,
@@ -112,9 +120,7 @@ internal fun resolveChatEncryptionStatus(
                 ReInitSuccessorStatusFfi.DISMISSED -> ChatEncryptionStatus.UPGRADED_DISMISSED
                 null -> null
             }
-        isEligibleForActiveQuantumSafeStatus(group, isSelfMember) &&
-            mlsState?.groupIdHex == group.groupIdHex &&
-            mlsState.requiredAppComponents.contains(GROUP_REINIT_COMPONENT_ID) ->
+        activeChatEncryption(group, isSelfMember, mlsState) == GroupEncryptionStatusFfi.POST_QUANTUM ->
             ChatEncryptionStatus.QUANTUM_SAFE
         else -> null
     }
@@ -132,7 +138,7 @@ internal suspend fun ConversationController.groupMlsStateSilently(): AppGroupMls
 
 /**
  * Loads MDK MLS state silently for eligible active chats even when Developer mode is off so Chat/Group Info
- * can show proven quantum-safe upgrade status, preserving cached state across transient read failures while
+ * can show proven quantum-safe status, preserving cached state across transient read failures while
  * clearing immediately on account, group, or runtime changes.
  */
 @Composable
@@ -143,7 +149,7 @@ internal fun rememberChatEncryptionStatus(
 ): ChatEncryptionStatus? {
     val group = controller.group
     val owner = Triple(controller, appState.activeAccountRef, appState.runtimeGeneration)
-    val eligible = isEligibleForActiveQuantumSafeStatus(group, controller.isSelfMember)
+    val eligible = isEligibleForActiveEncryptionStatus(group, controller.isSelfMember)
     var mlsState by remember(owner, group.groupIdHex) { mutableStateOf<AppGroupMlsStateFfi?>(null) }
     LaunchedEffect(owner, group.groupIdHex, eligible) {
         if (eligible) {
@@ -155,17 +161,18 @@ internal fun rememberChatEncryptionStatus(
 }
 
 /**
- * Names a confirmed status as Chat Info does. An upgrade notice doesn't say which encryption is in use, and this
- * MarmotKit doesn't report a classical suite, so those chats read as unavailable instead of being guessed.
+ * Names the encryption MDK reports in Developer tools. Quantum-safe uses Chat Info's words, a classical suite reads
+ * as standard end-to-end encryption, and anything MDK can't confirm reads as unavailable instead of being guessed.
  */
 @StringRes
 internal fun chatEncryptionLabel(
     loading: Boolean,
-    status: ChatEncryptionStatus?,
+    encryption: GroupEncryptionStatusFfi,
 ): Int =
     when {
         loading -> R.string.chat_encryption_loading
-        status == ChatEncryptionStatus.QUANTUM_SAFE -> status.titleRes
+        encryption == GroupEncryptionStatusFfi.POST_QUANTUM -> ChatEncryptionStatus.QUANTUM_SAFE.titleRes
+        encryption == GroupEncryptionStatusFfi.CLASSICAL -> R.string.chat_encryption_standard
         else -> R.string.chat_encryption_status_unavailable
     }
 

@@ -141,7 +141,7 @@ internal data class VoiceAttachmentMaterializationRequest(
     val attachmentIndex: Int,
     val reference: MediaAttachmentReferenceFfi,
     val mine: Boolean,
-    val priority: AttachmentDownloadPriority,
+    val priority: AttachmentDownloadPriority = AttachmentDownloadPriority.Interactive,
 )
 
 internal fun voicePlaybackKey(
@@ -225,7 +225,8 @@ internal fun MediaVoiceBubble(
             )
     val materializationIntentState =
         rememberAttachmentMaterializationIntent(
-            identity = "$messageIdHex#$attachmentIndex",
+            identity =
+                attachmentIntentIdentity(controller, appState.runtimeGeneration, pillKey, reference.ciphertextSha256),
             policyAllowsMaterialization = policyAllowsMaterialization,
         )
     var materializationIntent by materializationIntentState
@@ -239,19 +240,27 @@ internal fun MediaVoiceBubble(
     ) {
         materializationIntent = materializationIntent.afterParkedDownloadFound()
     }
-    val idleRemote = isIdleRemoteAttachment(startDownload, probesReady, hasLocal)
-    val transfer =
-        rememberVoiceTileTransfer(
-            controller,
-            messageIdHex,
-            attachmentIndex,
-            reference,
-            mine,
-            cancelledByReader,
-            startDownload,
-            idleRemote,
+    val materializationRequest =
+        VoiceAttachmentMaterializationRequest(
+            context = context,
+            controller = controller,
+            presentationOwner = presentationOwner,
+            messageIdHex = messageIdHex,
+            attachmentIndex = attachmentIndex,
+            reference = reference,
+            mine = mine,
         )
     var reloadToken by remember(pillKey, epoch) { mutableIntStateOf(0) }
+    val voiceTransfer =
+        rememberVoiceTileTransferState(
+            materializationRequest,
+            cancelledByReader,
+            materializationIntentState,
+            policyAllowsMaterialization,
+            failed,
+            probesReady,
+            hasLocal,
+        ) { reloadToken++ }
     storageReadmissionEffect(controller, messageIdHex, attachmentIndex, parked = failed && storageFailed) {
         failed = false
         storageFailed = false
@@ -290,18 +299,6 @@ internal fun MediaVoiceBubble(
                 ),
             )
     }
-
-    val materializationRequest =
-        VoiceAttachmentMaterializationRequest(
-            context = context,
-            controller = controller,
-            presentationOwner = presentationOwner,
-            messageIdHex = messageIdHex,
-            attachmentIndex = attachmentIndex,
-            reference = reference,
-            mine = mine,
-            priority = AttachmentDownloadPriority.Interactive,
-        )
 
     /** Plays a voice clip, re-materializing retained local clips when its ephemeral copy was retired or deferred. */
     suspend fun playReadyVoice(target: java.io.File?) {
@@ -352,6 +349,7 @@ internal fun MediaVoiceBubble(
             Log.w("MediaVoiceBubble", "voice_auto_materialize_failed")
             markFailed(cause)
         },
+        onPolicyBlocked = voiceTransfer.recordPolicyBlock,
     )
 
     // A tapped download completes in place and never starts playback; the play button plays it afterwards.
@@ -363,6 +361,7 @@ internal fun MediaVoiceBubble(
         appState = appState,
         isReady = { voiceReadyForPlay },
         ensureMaterialization = {
+            voiceTransfer.promoteInteractiveDownload()
             if (failed) {
                 failed = false
                 reloadToken++
@@ -408,7 +407,7 @@ internal fun MediaVoiceBubble(
             onSeek = voiceSeekHandler(isPlayingThis || isPausedThis, activeDurationMs, pillKey, presentationRuntime),
             onCycleSpeed = presentationRuntime::cycleSpeed,
             onLongPress = onLongPress,
-            transfer = transfer.takeUnless { voiceReadyForPlay },
+            transfer = voiceTransfer.transfer.takeUnless { voiceReadyForPlay },
             sending = sending,
             onRetryTransfer = retryTransfer,
             onActionClick = {

@@ -6,6 +6,8 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationUnreadBadge
 import dev.ipf.whitenoise.android.state.TimelineMessage
@@ -59,6 +61,10 @@ internal fun ConversationUnreadTracking(
  * A row only counts once it clears the composer outright. The transcript rests with the next message showing a
  * sliver above the composer, and taking that sliver as read deducted a message from the unread badge that nobody
  * had seen. Scrolling recomposes only this effect, never the screen that owns the anchor.
+ *
+ * In a chat that overflows, a new message starts below the edge for a frame before the list follows it. The position
+ * is therefore collected rather than read once per key change, so the row the list settles on is always the last one
+ * applied.
  */
 @Composable
 @Suppress("FunctionNaming", "LongParameterList") // The anchor and the rows it is measured over.
@@ -71,7 +77,8 @@ private fun ConversationReadAnchorEffect(
     initialTimelineAnchored: Boolean,
 ) {
     val renderedSize = renderedTimeline.size
-    val currentHighestVisibleTimelineIndex by
+    val currentRenderedTimeline by rememberUpdatedState(renderedTimeline)
+    val highestVisibleTimelineIndex =
         remember(timelineViewport, renderedSize, trailingRowCount) {
             derivedStateOf {
                 // The reading viewport rather than the raw layout, and within it only a row that
@@ -96,31 +103,34 @@ private fun ConversationReadAnchorEffect(
         }
     val currentHighestVisibleMessageId =
         renderedTimeline
-            .getOrNull(currentHighestVisibleTimelineIndex)
+            .getOrNull(highestVisibleTimelineIndex.value)
             ?.record
             ?.messageIdHex
     LaunchedEffect(
         controller,
         initialTimelineAnchored,
-        currentHighestVisibleTimelineIndex,
+        highestVisibleTimelineIndex,
         currentHighestVisibleMessageId,
         controller.lastReadMessageId,
     ) {
-        val idx =
-            conversationReadAnchorCandidateIndex(
-                initialTimelineAnchored = initialTimelineAnchored,
-                highestVisibleTimelineIndex = currentHighestVisibleTimelineIndex,
-            )
-        if (idx < 0) return@LaunchedEffect
-        readAnchor.value =
-            advanceConversationReadAnchor(
-                timeline = renderedTimeline,
-                currentUiAnchorId = readAnchor.value,
-                durableAnchorId = controller.lastReadMessageId,
-                candidateIndex = idx,
-                canRebaseMissingAnchor =
-                    idx == renderedTimeline.lastIndex &&
-                        !controller.hasMoreAfterTimeline,
-            )
+        snapshotFlow { highestVisibleTimelineIndex.value }.collect { visibleIndex ->
+            val timeline = currentRenderedTimeline
+            val idx =
+                conversationReadAnchorCandidateIndex(
+                    initialTimelineAnchored = initialTimelineAnchored,
+                    highestVisibleTimelineIndex = visibleIndex,
+                )
+            if (idx < 0) return@collect
+            readAnchor.value =
+                advanceConversationReadAnchor(
+                    timeline = timeline,
+                    currentUiAnchorId = readAnchor.value,
+                    durableAnchorId = controller.lastReadMessageId,
+                    candidateIndex = idx,
+                    canRebaseMissingAnchor =
+                        idx == timeline.lastIndex &&
+                            !controller.hasMoreAfterTimeline,
+                )
+        }
     }
 }

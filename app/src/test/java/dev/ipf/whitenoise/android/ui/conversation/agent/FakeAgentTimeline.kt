@@ -54,6 +54,10 @@ internal class FakeAgentTimeline(
     var failures = 0
         private set
 
+    /** Runs after each answered read, before its caller goes on. */
+    @Volatile
+    var afterRead: () -> Unit = {}
+
     /** Every query, in the order they arrived. */
     val queries = CopyOnWriteArrayList<TimelineMessageQueryFfi>()
 
@@ -144,7 +148,7 @@ internal class FakeAgentTimeline(
             page,
             hasMoreBefore = first > 0,
             hasMoreAfter = first + page.size < rows.size,
-        )
+        ).also { afterRead() }
     }
 
     /** Whether one of the failures above refuses [query]. */

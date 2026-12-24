@@ -47,17 +47,19 @@ internal fun probeVideoPoster(
 /** Seeds the epoch-scoped [ThumbnailDecodeRequest] and [VideoTileState] from any cached thumbnail. */
 @Composable
 internal fun rememberVideoPosterState(binding: VideoTileBinding): Pair<ThumbnailDecodeRequest, VideoTileState> {
+    val runtimeGeneration = binding.appState.runtimeGeneration
+    val ciphertext = binding.reference.ciphertextSha256
     val cached =
-        remember(binding.pillKey, binding.epoch) {
+        remember(binding.controller, runtimeGeneration, binding.pillKey, binding.epoch, ciphertext) {
             binding.controller.thumbnailEntryFor(binding.messageIdHex, binding.attachmentIndex)
         }
     val decodeRequest =
-        remember(binding.pillKey, binding.epoch) {
+        remember(binding.controller, runtimeGeneration, binding.pillKey, binding.epoch, ciphertext) {
             val cachedRatio = cached?.bitmap?.let { it.width.toFloat() / it.height }
             ThumbnailDecodeRequest(cachedRatio ?: aspectRatioFromDim(binding.reference.dim))
         }
     val state =
-        remember(binding.pillKey, binding.epoch) {
+        remember(binding.controller, runtimeGeneration, binding.pillKey, binding.epoch, ciphertext) {
             VideoTileState(
                 initialPoster = cached?.bitmap?.asImageBitmap(),
                 initialPosterMaxEdgePx = cached?.maxEdgePx ?: 0,

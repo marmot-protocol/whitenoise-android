@@ -24,6 +24,7 @@
     <string name="chat_encryption_loading">Yükleniyor…</string>
     <string name="chat_encryption_status_unavailable">Durum kullanılamıyor</string>
     <string name="chat_encryption_quantum_safe_title">Kuantum güvenli şifreleme</string>
+    <string name="chat_encryption_standard">Standart uçtan uca şifreleme</string>
     <string name="chat_encryption_upgrading_title">Kuantum güvenli düzeye yükseltiliyor…</string>
     <string name="chat_encryption_upgrading_subtitle">Bu sohbetin yeni sürümünün gelmesi bekleniyor.</string>
     <string name="chat_encryption_unavailable_title">Yükseltme tamamlanmadı</string>

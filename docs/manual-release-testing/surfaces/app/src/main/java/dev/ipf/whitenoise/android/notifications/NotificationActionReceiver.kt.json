@@ -39,7 +39,7 @@
       {
         "surface": "Mark read feedback when White Noise App Lock blocks the action",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationActionReceiver.kt",
-        "anchor": "R.string.notification_mark_read_app_unlock_required",
+        "anchor": "surfaceMarkReadNotice(appContext, action, NotificationMarkReadNotice.APP_LOCK)",
         "test_ids": [
           "SEC-002"
         ]

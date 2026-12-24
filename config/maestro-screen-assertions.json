@@ -2552,6 +2552,26 @@
       "remaining": "ncryptsec wording, attachment captions, Send anyway delivery, AMOLED, and 200% RTL layouts remain covered by ComposerSecretWarningScreenshotTest, ComposerSecretGuardTest, and manual SEC-023."
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerSecretWarning.kt",
+      "symbol": "SecretSendConfirmationDialog",
+      "bindings": [
+        {
+          "case": "composer-secret-warning",
+          "selector": {
+            "text": "Send anyway"
+          },
+          "scope": "Shared host that shows ComposerSecretSendDialog while a send is held back, reached here from the composer; the dialog is opened from Send and closed again with Cancel.",
+          "entry_assertion": {
+            "text": "Send private key?"
+          },
+          "opened_by": {
+            "text": "Send"
+          }
+        }
+      ],
+      "remaining": "The same host behind an answer to a secret agent question has no flow. AgentSecretKeyConfirmationTest covers Cancel, Remove key, Send anyway and the dialog closing unsent there; manual SEC-023 covers it on a device."
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/CompromiseAlert.kt",
       "symbol": "CompromiseAlert",
       "bindings": [],

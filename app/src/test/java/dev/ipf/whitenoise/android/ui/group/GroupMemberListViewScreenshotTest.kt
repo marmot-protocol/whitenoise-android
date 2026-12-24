@@ -10,16 +10,22 @@ import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -49,11 +55,8 @@ import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.GroupRosterFfi
-import dev.ipf.marmotkit.MarmotInterface
-import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
-import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
@@ -77,9 +80,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.lang.reflect.Proxy
-import kotlin.coroutines.Continuation
-import kotlin.coroutines.intrinsics.startCoroutineUninterceptedOrReturn
 
 /** The full Members page's filters and warning on the real Group Details screen. */
 @RunWith(RobolectricTestRunner::class)
@@ -103,7 +103,7 @@ class GroupMemberListViewScreenshotTest {
         composeRule.onNodeWithTag(memberListViewMenuItemTag(GroupMemberDeviceFilter.AnyStatus)).assertIsEnabled()
         composeRule.onNodeWithTag(memberListViewMenuItemTag(GroupMemberDeviceFilter.Ready)).assertIsNotEnabled()
         composeRule.onNodeWithTag(memberListViewMenuItemTag(GroupMemberDeviceFilter.NeedsUpdate)).assertIsNotEnabled()
-        composeRule.onNodeWithText("Linked-device status unavailable").assertExists()
+        composeRule.onNodeWithText("Linked-device status unavailable").assert(isHeading())
         captureScreenRoboImage("src/test/snapshots/group_member_list_view_menu_amoled.png")
         composeRule.onNodeWithTag(memberListViewMenuItemTag(GroupMemberRoleFilter.Admins)).performClick()
         // The menu stays open for a second choice; Back closes it.
@@ -250,6 +250,138 @@ class GroupMemberListViewScreenshotTest {
         composeRule.onNodeWithContentDescription("Ada: $UPDATE_REASON").assertDoesNotExist()
     }
 
+    /** The chat's Members shortcut shows and filters by the last status until the held refresh brings a new answer. */
+    @Test
+    fun membersShortcutKeepsTheLastStatusUntilAHeldRefreshAnswers() {
+        val refreshed = CompletableDeferred<AccountDevicesReadinessFfi>()
+        var reads = 0
+        val current = fixture { if (reads++ == 0) DEVICE_READINESS else refreshed.await() }
+        val open = mutableStateOf(true)
+        render(current, open = open, fromChat = true)
+        waitForDeviceWarning("Ada", UPDATE_REASON)
+
+        composeRule.runOnIdle { current.controller.accountDevicesGroupRevision++ }
+        composeRule.waitUntil(5_000) { reads == 2 }
+        composeRule.runOnIdle { open.value = false }
+        composeRule.onNodeWithTag("chat_info.members_screen").assertDoesNotExist()
+        composeRule.runOnIdle { open.value = true }
+        composeRule.onNodeWithTag("chat_info.members_screen").assertExists()
+        composeRule.onNodeWithContentDescription("Ada: $UPDATE_REASON").assertExists()
+        chooseFromMenu(memberListViewMenuItemTag(GroupMemberDeviceFilter.NeedsUpdate))
+        assertRows(listOf(ADA))
+        composeRule.runOnIdle { assertEquals(2, reads) }
+
+        val zed = AccountDevicesBlockerFfi(ZED, AccountDevicesBlockFfi.NEEDS_UPDATE)
+        composeRule.runOnIdle { refreshed.complete(DEVICE_READINESS.copy(blockingAccounts = listOf(zed))) }
+        waitForDeviceWarning("Zed", UPDATE_REASON)
+        assertRows(listOf(ZED))
+        composeRule.onNodeWithTag(memberListViewChipTag(GroupMemberDeviceFilter.NeedsUpdate)).performClick()
+        assertRows(DEFAULT_ORDER)
+        composeRule.onNodeWithContentDescription("Ada: $UPDATE_REASON").assertDoesNotExist()
+    }
+
+    /** Another admin turns linked devices on while this admin filters by device status. */
+    @Test
+    fun turningLinkedDevicesOnRemovesTheDeviceFilterAndSection() {
+        settlingClearsTheDeviceFilter(AccountDevicesActivationFfi.ALREADY_ENABLED)
+    }
+
+    /** The same for a group that can never have linked devices. */
+    @Test
+    fun aGroupThatCanNeverHaveLinkedDevicesRemovesTheDeviceFilterAndSection() {
+        settlingClearsTheDeviceFilter(AccountDevicesActivationFfi.LEGACY_GROUP)
+    }
+
+    /**
+     * With Members open and a device filter hiding people, MDK reports [settled]. The filter stays through the held
+     * read, then goes with its chip and menu section, everyone is listed again and the role filter still applies.
+     */
+    private fun settlingClearsTheDeviceFilter(settled: AccountDevicesActivationFfi) {
+        val refreshed = CompletableDeferred<AccountDevicesReadinessFfi>()
+        var reads = 0
+        val current = fixture { if (reads++ == 0) DEVICE_READINESS else refreshed.await() }
+        render(current)
+        openMembersPage()
+        waitForDeviceWarning("Ada", UPDATE_REASON)
+        chooseFromMenu(memberListViewMenuItemTag(GroupMemberDeviceFilter.NeedsUpdate))
+        chooseFromMenu(memberListViewMenuItemTag(GroupMemberRoleFilter.Admins))
+        assertRows(listOf(ADA))
+
+        composeRule.runOnIdle { current.controller.accountDevicesGroupRevision++ }
+        composeRule.waitUntil(5_000) { reads == 2 }
+        assertRows(listOf(ADA))
+        composeRule.runOnIdle { refreshed.complete(AccountDevicesReadinessFfi(settled, null, emptyList())) }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithContentDescription("Ada: $UPDATE_REASON").fetchSemanticsNodes().isEmpty()
+        }
+        assertRows(listOf(SELF, ADA, ZED))
+        composeRule.onNodeWithTag(memberListViewChipTag(GroupMemberDeviceFilter.NeedsUpdate)).assertDoesNotExist()
+        composeRule.onNodeWithTag(memberListViewChipTag(GroupMemberRoleFilter.Admins)).assertExists()
+
+        composeRule.onNodeWithTag(MEMBER_LIST_VIEW_BUTTON_TAG).performClick()
+        composeRule.onNodeWithTag(memberListViewMenuItemTag(GroupMemberRoleFilter.All)).performClick()
+        for (choice in GroupMemberDeviceFilter.entries) {
+            composeRule.onNodeWithTag(memberListViewMenuItemTag(choice)).assertDoesNotExist()
+        }
+        composeRule.onNodeWithText("Linked-device status unavailable").assertDoesNotExist()
+        if (settled == AccountDevicesActivationFfi.ALREADY_ENABLED) {
+            captureScreenRoboImage("src/test/snapshots/group_member_settled_menu_light.png")
+        }
+        Espresso.pressBack()
+        assertRows(DEFAULT_ORDER)
+    }
+
+    /**
+     * What TalkBack reads: a member and its warning as two stops, the device section as a heading over radio choices
+     * that say which one is current, and the button and chip that report an active filter.
+     */
+    @Test
+    fun talkBackReadsDeviceStatusSectionAndSelection() {
+        render(fixture { DEVICE_READINESS })
+        openMembersPage()
+        waitForDeviceWarning("Ada", UPDATE_REASON)
+        composeRule
+            .onNodeWithContentDescription("Ada: $UPDATE_REASON")
+            .assertHasClickAction()
+            .assert(role(Role.Button))
+        // The row's own stop names the member and role, and leaves the warning to its own stop.
+        composeRule
+            .onNode(hasText("Ada") and hasText("Admin") and hasClickAction())
+            .assert(role(Role.Button))
+            .assert(hasContentDescription(UPDATE_REASON, substring = true).not())
+        composeRule.onNodeWithContentDescription("Sort and filter").assert(role(Role.Button)).performClick()
+
+        composeRule.onNode(hasText("Linked devices") and isHeading()).assertExists()
+        assertDeviceChoice(GroupMemberDeviceFilter.AnyStatus, "All members", current = true)
+        assertDeviceChoice(GroupMemberDeviceFilter.Ready, "Ready for linked devices", current = false)
+        assertDeviceChoice(GroupMemberDeviceFilter.NeedsUpdate, "Needs sync or update", current = false)
+        composeRule.onNodeWithTag(memberListViewMenuItemTag(GroupMemberDeviceFilter.NeedsUpdate)).performClick()
+        assertDeviceChoice(GroupMemberDeviceFilter.AnyStatus, "All members", current = false)
+        assertDeviceChoice(GroupMemberDeviceFilter.NeedsUpdate, "Needs sync or update", current = true)
+        Espresso.pressBack()
+        composeRule.onNodeWithContentDescription("Sort and filter, 1 active").assert(selected(true))
+        composeRule
+            .onNodeWithContentDescription("Remove filter: Needs sync or update")
+            .assertHasClickAction()
+            .assert(selected(true))
+    }
+
+    /** One device choice reads its [label] as a radio option and says whether it is the [current] one. */
+    private fun assertDeviceChoice(
+        choice: GroupMemberDeviceFilter,
+        label: String,
+        current: Boolean,
+    ) {
+        composeRule
+            .onNodeWithTag(memberListViewMenuItemTag(choice))
+            .assert(hasText(label))
+            .assert(role(Role.RadioButton))
+            .assert(selected(current))
+            .assertIsEnabled()
+    }
+
+    private fun role(value: Role) = SemanticsMatcher.expectValue(SemanticsProperties.Role, value)
+
     /** Waits for the scripted answer to reach the member row. */
     private fun waitForDeviceWarning(
         member: String,
@@ -295,6 +427,7 @@ class GroupMemberListViewScreenshotTest {
 
     private fun selected(value: Boolean) = SemanticsMatcher.expectValue(SemanticsProperties.Selected, value)
 
+    /** Shows Group Details while [open]. With [fromChat] it starts on Members, as the chat's Members shortcut does. */
     @OptIn(ExperimentalMaterial3Api::class)
     private fun render(
         fixture: Fixture,
@@ -303,6 +436,7 @@ class GroupMemberListViewScreenshotTest {
         rtl: Boolean = false,
         fontScale: Float = 1f,
         open: State<Boolean> = mutableStateOf(true),
+        fromChat: Boolean = false,
     ) {
         composeRule.setContent {
             CompositionLocalProvider(
@@ -314,7 +448,7 @@ class GroupMemberListViewScreenshotTest {
                     // Native press ripples use Android time independently of the Compose clock.
                     CompositionLocalProvider(LocalRippleConfiguration provides null) {
                         if (open.value) {
-                            GroupDetailsScreen(fixture.state, fixture.controller, onBack = {}, onLeft = {})
+                            GroupDetailsScreen(fixture.state, fixture.controller, {}, {}, autoOpenMembers = fromChat)
                         }
                     }
                 }
@@ -361,28 +495,6 @@ class GroupMemberListViewScreenshotTest {
             state.warmProfilePresentationsBlocking(members)
         }
         return Fixture(state, controller)
-    }
-
-    /** Answers only the linked-device question, through the suspend call the app makes. */
-    private fun deviceReadinessRuntime(readiness: suspend () -> AccountDevicesReadinessFfi): AppMarmotRuntime {
-        val api = MarmotInterface::class.java
-        val native =
-            Proxy.newProxyInstance(api.classLoader, arrayOf(api)) { proxy, method, args ->
-                when (method.name.substringBefore('-')) {
-                    "toString" -> "member-readiness-native"
-                    "hashCode" -> System.identityHashCode(proxy)
-                    "equals" -> proxy === args?.firstOrNull()
-                    "accountDevicesActivation" -> {
-                        @Suppress("UNCHECKED_CAST")
-                        val continuation = checkNotNull(args).last() as Continuation<AccountDevicesReadinessFfi>
-                        readiness.startCoroutineUninterceptedOrReturn(continuation)
-                    }
-                    "npub" -> "npub1" + (args?.firstOrNull() as String)
-                    "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
-                    else -> error("Unexpected native call: ${method.name}")
-                }
-            } as MarmotInterface
-        return AppMarmotRuntime("member-readiness", native)
     }
 
     private fun <T> awaitFixture(block: suspend CoroutineScope.() -> T): T {
