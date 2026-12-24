@@ -1,0 +1,150 @@
+package dev.ipf.whitenoise.android.media.sandbox
+
+import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.audio.VoiceDurationCache
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
+
+/** A preview on screen waits in line until its turn. These tests use the voice length, one of those previews. */
+@RunWith(RobolectricTestRunner::class)
+@Config(application = android.app.Application::class, shadows = [BorrowedDescriptorStatShadow::class])
+internal class AutomaticAvLineWaitTest : AutomaticMediaBindingTestBase() {
+    private val context = BindingFixture(ApplicationProvider.getApplicationContext(), reply = false)
+    private val transport =
+        IsolatedAutomaticAvTransport(context, "automatic_av", processWitnessFactory = context::processWitness)
+    private val scope = CoroutineScope(Dispatchers.IO)
+    private val file = java.io.File.createTempFile("av-line-wait-", ".bin")
+    private val ahead = mutableListOf<AutomaticCall>()
+
+    /** Sends every probe of the app through the scripted worker. */
+    @Before
+    fun installTransport() {
+        file.writeBytes(byteArrayOf(1))
+        IsolatedMediaDecoder.installTestTransport(transport)
+    }
+
+    /** Ends every caller a failed assertion left behind. */
+    @After
+    fun removeTransport() {
+        scope.cancel()
+        ahead.forEach { it.interruptAndJoin() }
+        context.dieAll()
+        transport.close()
+        IsolatedMediaDecoder.installTestTransport(null)
+        file.delete()
+    }
+
+    /**
+     * Two operations ahead each stay within their own time limit, but together they outlast the limit a request
+     * with a deadline has for waiting in line. The preview behind them is still on screen, so it is decoded.
+     */
+    @Test
+    fun aPreviewIsStillDecodedAfterALongWaitInLine() {
+        repeat(2) {
+            ahead += startAutomatic { transport.serialized { Thread.sleep(AHEAD_MS) } }
+            Thread.sleep(ARRIVAL_GAP_MS)
+        }
+        val length = voiceLength()
+
+        val worker = context.poll(3 * AHEAD_MS)
+        assertNotNull("The preview left the line and was never decoded", worker)
+        deliverAutomaticReply(checkNotNull(worker), success = true)
+
+        assertEquals(LENGTH_MS, runBlocking { withTimeout(JOIN_MS) { length.await() } })
+    }
+
+    /** A preview that leaves the screen while it waits gives up its place, so no worker starts for it. */
+    @Test
+    fun aPreviewThatLeftTheScreenIsNotDecoded() {
+        val ends = CountDownLatch(1)
+        ahead += startAutomatic { transport.serialized { ends.await() } }
+        awaitInLine(0)
+        val length = voiceLength()
+        awaitInLine(1)
+
+        length.cancel()
+        ends.countDown()
+
+        assertNull("Nobody is waiting for this preview", context.poll(NO_WORKER_MS))
+        runBlocking { withTimeout(JOIN_MS) { length.join() } }
+    }
+
+    /** A worker that never answers loses its turn at its own limit, and the next preview gets a new worker. */
+    @Test
+    fun aStuckWorkerDoesNotHoldTheLine() {
+        val stuck = voiceLength()
+        val first = checkNotNull(context.poll(JOIN_MS)) { "The first preview was never decoded" }
+        val next = voiceLength()
+        awaitInLine(1)
+
+        assertEquals(0, runBlocking { withTimeout(2 * MediaDecodePolicy.DEADLINE_MS) { stuck.await() } })
+        first.remote.die()
+        deliverAutomaticReply(awaitNextBinding(context, transport), success = true)
+
+        assertEquals(LENGTH_MS, runBlocking { withTimeout(JOIN_MS) { next.await() } })
+    }
+
+    /** Every place that decodes for a tile on screen says how long the result is wanted. */
+    @Test
+    fun everyTileOnScreenKeepsItsPlace() {
+        val media = "ui/conversation/media"
+        val calls =
+            listOf(
+                "$media/ReceivedVideoPoster.kt" to "probeVideoPoster(file, needsPoster, domain, requestedMaxEdgePx) {",
+                "$media/ReceivedVideoPoster.kt" to "pendingVideoPosterFrame(bytes, needsPoster, requestedMaxEdgePx) {",
+                "$media/PendingVideoPosterFrame.kt" to "wanted = {",
+                "$media/MediaPreview.kt" to ".probeUri(context.contentResolver, uri, maxEdgePx) {",
+                "audio/VoiceDurationCache.kt" to ".probe(file, 1, false, domain) {",
+            )
+        calls.forEach { (path, call) ->
+            val source = appModuleSource("src/main/java/dev/ipf/whitenoise/android/$path")
+            assertTrue("$path must keep its place in line with `$call`", call in source)
+        }
+    }
+
+    /** Asks for the length of a voice message on screen, as its bubble does. */
+    private fun voiceLength() = scope.async { VoiceDurationCache().probeOrGet(file, "voice", null) }
+
+    /** Returns once the lane is held and [count] requests wait behind its holder. */
+    private fun awaitInLine(count: Int) {
+        val lane = transport.field("lane")
+        val deadline =
+            System.nanoTime() +
+                java.util.concurrent.TimeUnit.MILLISECONDS
+                    .toNanos(JOIN_MS)
+        while (lane.field("held") != true || (lane.field("line") as Collection<*>).size != count) {
+            check(System.nanoTime() < deadline) { "The line never had $count waiting" }
+            Thread.sleep(1)
+        }
+    }
+
+    /** Reads one private field of this fixture owner. */
+    private fun Any.field(name: String): Any {
+        val field = javaClass.getDeclaredField(name).apply { isAccessible = true }
+        return checkNotNull(field.get(this))
+    }
+
+    private companion object {
+        const val AHEAD_MS = MediaDecodePolicy.DEADLINE_MS * 5 / 8
+        const val ARRIVAL_GAP_MS = 100L
+        const val NO_WORKER_MS = 1_000L
+        const val JOIN_MS = 5_000L
+        const val LENGTH_MS = 1_000
+    }
+}

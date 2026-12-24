@@ -9,6 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** The one arrival order that automatic admission and pairing both follow. */
 class AutomaticAvLaneTest {
@@ -151,6 +152,69 @@ class AutomaticAvLaneTest {
         assertEquals(Turn.CLAIMED, match.await())
     }
 
+    /** A tile on screen keeps its place however long the wait is, and gets its turn when the lane is freed. */
+    @Test
+    fun aWantedWaiterHasNoTimeLimit() {
+        assertEquals(Turn.GRANTED, lane.enter(0))
+        val tile = queueTile("tile") { true }
+        Thread.sleep(SHORT_WAIT_MS)
+
+        assertFalse("The tile stays in line", tile.isDone)
+        lane.leave()
+        assertEquals(Turn.GRANTED, tile.await())
+    }
+
+    /** Playback can run out of time and a tile cannot, so playback is admitted and offered first. */
+    @Test
+    fun aRequestWithATimeLimitGoesBeforeWaitingTiles() {
+        assertEquals(Turn.GRANTED, lane.enter(0))
+        val firstTile = queueTile("first tile") { true }
+        val secondTile = queueTile("second tile") { true }
+        val playback = queue("playback")
+        val offered = mutableListOf<Any>()
+
+        assertNull(
+            lane.claimNext(0) {
+                offered.add(it)
+                false
+            },
+        )
+        lane.leave()
+
+        assertEquals(listOf<Any>("playback"), offered)
+        assertEquals(Turn.GRANTED, playback.await())
+        assertFalse(firstTile.isDone)
+        lane.leave()
+        assertEquals("Tiles keep their own order", Turn.GRANTED, firstTile.await())
+        assertFalse(secondTile.isDone)
+        lane.leave()
+        assertEquals(Turn.GRANTED, secondTile.await())
+    }
+
+    /** A tile that left the screen is never offered, gets no turn, and lets the one behind it move up. */
+    @Test
+    fun aTileNobodyWantsAnymoreLeavesTheLine() {
+        assertEquals(Turn.GRANTED, lane.enter(0))
+        val visible = AtomicBoolean(true)
+        val gone = queueTile("gone") { visible.get() }
+        val tile = queueTile("tile") { true }
+        val offered = mutableListOf<Any>()
+
+        visible.set(false)
+        // The gone tile may leave the line by itself first, and then the one behind it is rightly offered.
+        assertNull(
+            lane.claimNext(0) {
+                offered.add(it)
+                false
+            },
+        )
+        lane.leave()
+
+        assertFalse("A tile that is gone must not be offered", "gone" in offered)
+        assertEquals(Turn.EXPIRED, gone.await())
+        assertEquals(Turn.GRANTED, tile.await())
+    }
+
     /** With nobody in line the holder waits for the collection window, and takes a match that arrives within it. */
     @Test
     fun anArrivalWithinTheCollectionWindowIsOffered() {
@@ -178,6 +242,22 @@ class AutomaticAvLaneTest {
         val thread = Thread(task).also(threads::add)
         thread.start()
         if (awaitInLine) awaitTimedWait(thread)
+        return task
+    }
+
+    /** Starts a tile that waits while [wanted], and returns once it is in line. */
+    private fun queueTile(
+        request: Any?,
+        wanted: () -> Boolean,
+    ): FutureTask<Turn> {
+        val task = FutureTask { lane.enter(0, request, wanted) }
+        val thread = Thread(task).also(threads::add)
+        thread.start()
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(WAIT_MS)
+        while (thread.state != Thread.State.WAITING) {
+            check(System.nanoTime() < deadline) { "The tile never waited in line" }
+            Thread.yield()
+        }
         return task
     }
 

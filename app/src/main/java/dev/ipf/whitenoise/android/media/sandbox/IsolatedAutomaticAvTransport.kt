@@ -32,7 +32,7 @@ internal class IsolatedAutomaticAvTransport(
     private val bindingLock = Any()
     private val automaticIds = AtomicInteger()
     private val parentResources = MediaParentResources()
-    private val requests = AutomaticAvRequests(this, parentResources, lane)
+    internal val requests = AutomaticAvRequests(this, parentResources, lane)
     private var epoch = 0L
 
     @Volatile private var session: Session? = Session(epoch, sourceAccess(), refusalClock)
@@ -366,12 +366,7 @@ internal class IsolatedAutomaticAvTransport(
         edge: Int,
         poster: Boolean,
         domain: AutomaticAvDomain?,
-    ): MediaProbe? =
-        if (domain != null) {
-            requests.trustedFile(file, domain, MediaDecodeRequest(edge, poster, MediaDecodePolicy.PROBE))?.probe
-        } else {
-            probe(file, edge, poster)
-        }
+    ): MediaProbe? = requests.probe(file, edge, poster, domain)
 
     override fun probeBytes(
         bytes: ByteArray,
@@ -416,12 +411,14 @@ internal class IsolatedAutomaticAvTransport(
         selected: Session? = session,
         deadlineMs: Long = MediaDecodePolicy.DEADLINE_MS,
         request: Any? = null,
-        afterRetirement: Boolean = false,
+        wanted: (() -> Boolean)? = null,
+        afterRetirement: Boolean = wanted != null,
         block: (Operation) -> T?,
     ): T? {
         if (selected == null || closed) return null
-        // Queue admission has its own bound; it never spends the admitted exchange's budget.
-        return if (lane.enter(MediaDecodePolicy.DEADLINE_MS, request) != AutomaticAvLane.Turn.GRANTED) {
+        // Queue admission has its own bound; it never spends the admitted exchange's budget. A tile whose result is
+        // [wanted] has no such bound. It asks only once, so it also waits for the worker ahead like a retry does.
+        return if (lane.enter(MediaDecodePolicy.DEADLINE_MS, request, wanted) != AutomaticAvLane.Turn.GRANTED) {
             null
         } else {
             val ticket = Operation(selected, android.os.SystemClock.elapsedRealtime() + deadlineMs)

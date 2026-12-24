@@ -5,9 +5,12 @@ import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
 /**
- * Admits one automatic operation at a time, strictly in arrival order. Every automatic request waits in this one
- * line, whatever it decodes and whether or not it may share a worker, so the request a holder may claim as its
- * partner is the same request admission would serve next.
+ * Admits one automatic operation at a time. Every automatic request waits in this one line, whatever it decodes and
+ * whether or not it may share a worker, so the request a holder may claim as its partner is the same request
+ * admission would serve next.
+ *
+ * Requests with a time limit are served before those that wait for as long as they are wanted, because only they can
+ * run out of time. Within each group the order is strictly by arrival.
  */
 internal class AutomaticAvLane {
     private val lock = ReentrantLock()
@@ -16,22 +19,25 @@ internal class AutomaticAvLane {
     private var held = false
 
     /**
-     * Joins the back of the line and waits up to [timeoutMs] for a turn. A waiter that names its [request] can
-     * instead be claimed by the holder, and then leaves the line without ever holding the lane.
+     * Joins the line and waits up to [timeoutMs] for a turn. With [wanted], the wait has no time limit and lasts
+     * until that check says no. It is asked again whenever the line moves, under the lane's lock, so it must be
+     * quick. A waiter that names its [request] can instead be claimed by the holder, and then leaves the line
+     * without ever holding the lane.
      */
     fun enter(
         timeoutMs: Long,
         request: Any? = null,
+        wanted: (() -> Boolean)? = null,
     ): Turn =
         lock.withLock {
-            val waiter = Waiter(request, System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs))
+            val waiter = Waiter(request, System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs), wanted)
             line.addLast(waiter)
             changed.signalAll()
             try {
                 var waited = false
                 while (!waiter.claimed && blocked(waiter) && !waiter.expired()) {
                     waited = true
-                    changed.awaitNanos(waiter.deadline - System.nanoTime())
+                    if (wanted != null) changed.await() else changed.awaitNanos(waiter.deadline - System.nanoTime())
                 }
                 when {
                     waiter.claimed -> Turn.CLAIMED
@@ -46,10 +52,13 @@ internal class AutomaticAvLane {
             }
         }
 
-    /** A waiter that is still in line moves only when the lane is free and nobody arrived before it. */
-    private fun blocked(waiter: Waiter): Boolean = held || line.first() !== waiter
+    /** A waiter that is still in line moves only when the lane is free and nobody goes before it. */
+    private fun blocked(waiter: Waiter): Boolean = held || next() !== waiter
 
-    /** Ends the holder's turn and admits whoever is first in line. */
+    /** The waiter admission serves next: the first one with a time limit, or else the first one of all. */
+    private fun next(): Waiter? = line.firstOrNull { it.wanted == null } ?: line.firstOrNull()
+
+    /** Ends the holder's turn and admits whoever is next. */
     fun leave() =
         lock.withLock {
             held = false
@@ -60,8 +69,8 @@ internal class AutomaticAvLane {
      * Offers the holder the request that would be admitted next, waiting up to [collectMs] for one to arrive when
      * the line is empty. [claim] runs under the lane's lock and returns whether it took the request, which then
      * leaves the line. A request further back is never offered, because taking it would serve it ahead of
-     * everything that arrived before it. Nor is a waiter whose time in line has run out, even if its thread has
-     * not yet woken to leave: it has given up, and a claim would start work nobody is waiting for.
+     * everything that goes before it. Nor is a waiter whose wait is over, even if its thread has not yet woken to
+     * leave: it has given up, and a claim would start work nobody is waiting for.
      */
     fun claimNext(
         collectMs: Long,
@@ -70,12 +79,12 @@ internal class AutomaticAvLane {
         lock.withLock {
             var nanos = TimeUnit.MILLISECONDS.toNanos(collectMs)
             while (line.isEmpty() && nanos > 0L) nanos = changed.awaitNanos(nanos)
-            val next = line.firstOrNull()?.takeUnless { it.expired() }
+            val next = next()?.takeUnless { it.expired() }
             val request = next?.request
             if (next == null || request == null || !claim(request)) {
                 null
             } else {
-                line.removeFirst()
+                line.remove(next)
                 next.claimed = true
                 changed.signalAll()
                 request
@@ -88,10 +97,11 @@ internal class AutomaticAvLane {
     private class Waiter(
         val request: Any?,
         val deadline: Long,
+        val wanted: (() -> Boolean)?,
     ) {
         var claimed = false
 
-        /** Whether the wait this caller allowed itself has run out, on the monotonic clock. */
-        fun expired(): Boolean = System.nanoTime() - deadline >= 0L
+        /** Whether this caller's wait is over: nobody wants the result, or its time on the monotonic clock ran out. */
+        fun expired(): Boolean = if (wanted != null) !wanted.invoke() else System.nanoTime() - deadline >= 0L
     }
 }
