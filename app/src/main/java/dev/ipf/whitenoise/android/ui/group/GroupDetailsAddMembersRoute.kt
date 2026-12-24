@@ -15,6 +15,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupInvitePlans
+import dev.ipf.whitenoise.android.state.avatarColorSeed
 import dev.ipf.whitenoise.android.state.inviteMembers
 import dev.ipf.whitenoise.android.state.otherGroupMutationInFlight
 import dev.ipf.whitenoise.android.state.submittedMemberLabels
@@ -203,6 +204,7 @@ private fun rememberAddMembersReviewGroup(inputs: GroupDetailsSheetInputs): Memb
         reviewAvatar.pictureUrl,
         reviewAvatar.image,
         groupAnimation = reviewAvatar.groupAnimation,
+        colorSeed = inputs.controller.avatarColorSeed,
     )
 }
 

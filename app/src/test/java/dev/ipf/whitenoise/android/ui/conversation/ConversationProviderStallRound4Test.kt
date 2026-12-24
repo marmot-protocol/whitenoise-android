@@ -197,7 +197,7 @@ class ConversationProviderStallRound4Test {
             val abandoned =
                 List(4) {
                     async {
-                        runBoundedProviderRead(timeoutMs = 100L, authority = wedgedAuth) {
+                        runBoundedProviderRead(timeoutMs = PATIENT_TIMEOUT_MS, authority = wedgedAuth) {
                             release.awaitUninterruptibly(WAIT_SECONDS)
                             Unit
                         }

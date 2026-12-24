@@ -10,6 +10,14 @@
         "test_ids": [
           "MED-022"
         ]
+      },
+      {
+        "surface": "Picture Save checks its owner before it publishes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaStoreSave.kt",
+        "anchor": "bytes: ByteArray,\n    fileName: String,\n    mediaType: String,\n    beforePublish",
+        "test_ids": [
+          "MED-108"
+        ]
       }
     ]
   },

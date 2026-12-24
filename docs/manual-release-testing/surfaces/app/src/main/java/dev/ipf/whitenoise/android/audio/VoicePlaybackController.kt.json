@@ -26,6 +26,14 @@
         "test_ids": [
           "MED-008"
         ]
+      },
+      {
+        "surface": "Voice playback position updates only while the app is visible",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/VoicePlaybackController.kt",
+        "anchor": "private fun startTicker(",
+        "test_ids": [
+          "MED-008"
+        ]
       }
     ]
   },

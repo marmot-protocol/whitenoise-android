@@ -1,0 +1,81 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationLanguage.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "Notification category names follow the app language",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationLanguage.kt",
+        "anchor": "internal fun renameNotificationChannels(",
+        "test_ids": [
+          "SET-129"
+        ]
+      },
+      {
+        "surface": "string:media_downloading",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationLanguage.kt",
+        "anchor": "R.string.media_downloading",
+        "test_ids": [
+          "SET-129"
+        ]
+      },
+      {
+        "surface": "string:notification_channel_background_connection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationLanguage.kt",
+        "anchor": "R.string.notification_channel_background_connection",
+        "test_ids": [
+          "SET-129"
+        ]
+      },
+      {
+        "surface": "string:notification_channel_background_connection_description",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationLanguage.kt",
+        "anchor": "R.string.notification_channel_background_connection_description",
+        "test_ids": [
+          "SET-129"
+        ]
+      },
+      {
+        "surface": "string:notification_channel_dictation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationLanguage.kt",
+        "anchor": "R.string.notification_channel_dictation",
+        "test_ids": [
+          "SET-129"
+        ]
+      },
+      {
+        "surface": "string:notification_channel_dictation_description",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationLanguage.kt",
+        "anchor": "R.string.notification_channel_dictation_description",
+        "test_ids": [
+          "SET-129"
+        ]
+      },
+      {
+        "surface": "string:notification_channel_read_aloud",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationLanguage.kt",
+        "anchor": "R.string.notification_channel_read_aloud",
+        "test_ids": [
+          "SET-129"
+        ]
+      },
+      {
+        "surface": "string:notification_channel_read_aloud_description",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationLanguage.kt",
+        "anchor": "R.string.notification_channel_read_aloud_description",
+        "test_ids": [
+          "SET-129"
+        ]
+      },
+      {
+        "surface": "string:voice_row_recording",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationLanguage.kt",
+        "anchor": "R.string.voice_row_recording",
+        "test_ids": [
+          "SET-129"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

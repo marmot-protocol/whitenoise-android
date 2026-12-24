@@ -4,6 +4,8 @@ import android.provider.MediaStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -22,8 +24,8 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Runs the text reader's Save through the real Downloads publisher while its copy is held part-way, so a change of
- * owner or a cancellation lands after the pending entry exists and before it is published.
+ * Runs a document Save through the real Downloads publisher while its copy is held part-way, so a change of owner or a
+ * cancellation lands after the pending entry exists and before it is published.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -48,7 +50,7 @@ class TextAttachmentDownloadsSaveTest {
         source.delete()
     }
 
-    /** A reader closed while its file is being written removes the pending entry and never opens the picker. */
+    /** An owner check that fails once the file is written removes the pending entry and never opens the picker. */
     @Test
     fun ownerLostDuringTheCopyDeletesThePendingEntryWithoutPicker() {
         var current = true
@@ -71,7 +73,7 @@ class TextAttachmentDownloadsSaveTest {
         assertEquals(0, pickerCalls.get())
     }
 
-    /** A save whose reader stays open publishes the whole file. */
+    /** A save whose owner check passes publishes the whole file. */
     @Test
     fun currentOwnerPublishesTheWrittenEntry() {
         val failure = saveWhileWriting(isCurrent = { true }) {}
@@ -94,22 +96,20 @@ class TextAttachmentDownloadsSaveTest {
                 launch(Dispatchers.Default) {
                     failure =
                         runCatching {
-                            saveOwnedTextAttachment(
-                                isCurrent = isCurrent,
-                                materialize = { source },
-                                publish = { file, beforePublish ->
-                                    val saved =
-                                        saveDocumentWithFallback(
-                                            context = context(),
-                                            source = file,
-                                            fileName = "notes.txt",
-                                            mediaType = "text/plain",
-                                            fallback = { _, _, _, _ -> pickerCalls.incrementAndGet() },
-                                            beforePublish = beforePublish,
-                                        )
-                                    check(saved) { "MediaStore save returned false" }
-                                },
-                            )
+                            val saveContext = currentCoroutineContext()
+                            val saved =
+                                saveDocumentWithFallback(
+                                    context = context(),
+                                    source = source,
+                                    fileName = "notes.txt",
+                                    mediaType = "text/plain",
+                                    fallback = { _, _, _, _ -> pickerCalls.incrementAndGet() },
+                                    beforePublish = {
+                                        saveContext.ensureActive()
+                                        if (!isCurrent()) throw CancellationException("owner changed")
+                                    },
+                                )
+                            check(saved) { "MediaStore save returned false" }
                         }.exceptionOrNull()
                 }
             barrier.awaitWriting()

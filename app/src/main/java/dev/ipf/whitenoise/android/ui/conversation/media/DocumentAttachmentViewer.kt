@@ -122,7 +122,7 @@ internal fun DocumentAttachmentViewer(
             actions.sharing,
             onDismiss,
             onShare = if (actions.canShare) ({ scope.launch { actions.share() } }) else null,
-            onSave = if (actions.canSave) ({ scope.launch { actions.save() } }) else null,
+            onSave = if (actions.canSave) actions::save else null,
             onOpenExternal = onOpenExternal,
             onSourceTab = { sourceTab = it },
         ) {

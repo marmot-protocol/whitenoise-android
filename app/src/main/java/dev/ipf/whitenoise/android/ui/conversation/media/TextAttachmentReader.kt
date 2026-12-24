@@ -189,7 +189,7 @@ internal fun TextAttachmentReaderDialog(
                 clipboard.copy(value, "text attachment")
             },
             onReadAloud = if (speechContext != null) ({ preview -> start(preview) }) else null,
-            onSave = if (actions.canSave) ({ scope.launch { actions.save() } }) else null,
+            onSave = if (actions.canSave) actions::save else null,
             onShare = if (actions.canShare) ({ scope.launch { actions.share() } }) else null,
             shareBusy = actions.sharing,
             readAloudBusy = speechRequested,
