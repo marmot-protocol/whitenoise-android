@@ -134,6 +134,14 @@
           "INT-003",
           "ACC-013"
         ]
+      },
+      {
+        "surface": "Every route reads the account's own relay warning",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/WhiteNoiseApp.kt",
+        "anchor": "*mainShellStateHolder.accountUiLocals()",
+        "test_ids": [
+          "ONB-003"
+        ]
       }
     ]
   },

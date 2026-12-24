@@ -99,7 +99,7 @@ internal fun ChatsNewMessageFabSlot(
     loadRelays: suspend (String) -> AccountRelayListsFfi? = appState::loadAccountRelayLists,
     isPublishingSetup: suspend (String) -> Boolean = appState::isPublishingAccountSetup,
 ) {
-    val relaysOverdue = rememberRelaysOverdue(appState.activeAccountRef)
+    val relaysOverdue = rememberRelaysOverdue(appState)
     FloatingControlVisibility(visible = visible, motionEnabled = rememberSystemAnimationsEnabled()) {
         ChatsNewMessageFab(
             appState,
@@ -126,7 +126,7 @@ internal fun ChatsNewMessageFab(
     onNewMessageOrigin: (MeasuredPenDialogMotion?) -> Unit = {},
     hidePen: () -> Boolean = { false },
     isPublishingSetup: suspend (String) -> Boolean = appState::isPublishingAccountSetup,
-    relaysOverdue: MutableState<Boolean> = rememberRelaysOverdue(appState.activeAccountRef),
+    relaysOverdue: MutableState<Boolean> = rememberRelaysOverdue(appState),
 ) {
     val account = appState.activeAccountRef
     val runtime = appState.runtimeGeneration
