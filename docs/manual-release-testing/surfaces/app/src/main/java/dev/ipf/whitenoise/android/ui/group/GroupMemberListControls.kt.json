@@ -141,6 +141,15 @@
         "test_ids": [
           "GRP-044"
         ]
+      },
+      {
+        "surface": "The linked-device filter resets once Members stops offering it",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListControls.kt",
+        "anchor": "if (!canSeePeerStatus) state.value = state.value.copy(devices = GroupMemberDeviceFilter.AnyStatus)",
+        "test_ids": [
+          "GRP-044",
+          "GRP-054"
+        ]
       }
     ]
   },

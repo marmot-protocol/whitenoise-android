@@ -50,6 +50,15 @@
         "test_ids": [
           "GRP-044"
         ]
+      },
+      {
+        "surface": "Members offers no linked-device choice in a group that already has linked devices or can never have them",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberDeviceStatus.kt",
+        "anchor": "AccountDevicesActivationFfi.ALREADY_ENABLED, AccountDevicesActivationFfi.LEGACY_GROUP -> null",
+        "test_ids": [
+          "GRP-044",
+          "GRP-054"
+        ]
       }
     ],
     "composable_surfaces": [
