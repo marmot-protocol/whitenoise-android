@@ -9,6 +9,7 @@ import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ConversationNoticeDestination
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.ACCOUNT
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
@@ -20,6 +21,7 @@ import dev.ipf.whitenoise.android.state.endAccountMediaSends
 import dev.ipf.whitenoise.android.state.holdAttachmentSaves
 import dev.ipf.whitenoise.android.state.runMainLooperTest
 import dev.ipf.whitenoise.android.state.stateBAccount
+import dev.ipf.whitenoise.android.ui.common.topNoticeFor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -79,15 +81,57 @@ class AttachmentSaveAccountSwitchTest {
     @Test
     fun aMessageSaveFinishesAfterAnAccountSwitch() =
         runMainLooperTest {
+            openChat()
             val save = saveMessageAsync()
             val download = fixture.entered.receive()
             switchAccount()
 
             download.succeed(PAYLOAD)
 
-            assertEquals(1, save.await().savedCount)
+            report(save.await())
+            assertEquals(AppText.Resource(R.string.shared_media_saved), noticeOutsideTheChat()?.title)
             assertOneCopyAndNothingInMemory()
         }
+
+    /** Leaving the chat for the chat list removes its notices too, so the result shows there instead. */
+    @Test
+    fun aMessageSaveReportsAfterItsChatCloses() =
+        runMainLooperTest {
+            openChat()
+            val save = saveMessageAsync()
+            val download = fixture.entered.receive()
+            fixture.state.clearActiveConversation()
+
+            download.succeed(PAYLOAD)
+
+            report(save.await())
+            assertEquals(AppText.Resource(R.string.shared_media_saved), noticeOutsideTheChat()?.title)
+        }
+
+    /** A folder choice cancelled after the switch is reported on the current screen as well. */
+    @Test
+    fun aCancelledSaveReportsAfterAnAccountSwitch() {
+        openChat()
+        switchAccount()
+
+        report(MessageAttachmentSaveSummary(0, 1, firstFailure = DocumentDestinationCancelledException()))
+
+        assertEquals(AppText.Resource(R.string.document_save_cancelled), noticeOutsideTheChat()?.title)
+    }
+
+    /** While its chat stays open, the result still belongs to that chat alone. */
+    @Test
+    fun aMessageSaveReportsOnlyInItsOpenChat() {
+        openChat()
+
+        report(MessageAttachmentSaveSummary(savedCount = 1, totalCount = 1))
+
+        assertNull(noticeOutsideTheChat())
+        assertEquals(
+            AppText.Resource(R.string.shared_media_saved),
+            topNoticeFor(fixture.state.transientNotice, owner = true, scope = CHAT)?.title,
+        )
+    }
 
     @Test
     fun aViewerSaveFinishesAfterAnAccountSwitch() =
@@ -190,6 +234,19 @@ class AttachmentSaveAccountSwitchTest {
             )
         }
 
+    /** Opens the chat on screen, as the app shell does. */
+    private fun openChat() {
+        fixture.state.setActiveConversationFromUi(CHAT.accountRef, CHAT.groupIdHex, dismissOpened = false)
+    }
+
+    /** Reports a message save for its chat, as the message menu and the selection bar do. */
+    private fun report(summary: MessageAttachmentSaveSummary) {
+        fixture.state.presentAttachmentSaveOutcome(context, summary, CHAT)
+    }
+
+    /** The notice that a screen outside the chat, such as another account's chat list, draws. */
+    private fun noticeOutsideTheChat() = topNoticeFor(fixture.state.transientNotice, owner = true, scope = null)
+
     /** Starts Save in a full-screen viewer that has closed by the time the result is known. */
     private fun saveViewerPage() {
         val page = MediaViewerPage(request(0).messageIdHex, 0, reference(0), false, "sender", 1uL)
@@ -236,6 +293,7 @@ class AttachmentSaveAccountSwitchTest {
 
     private companion object {
         const val SETTLE_MS = 200L
+        val CHAT = ConversationNoticeDestination(ACCOUNT, MediaDownloadIntegrationFixture.GROUP)
         val PAYLOAD = "photo bytes of the first account".encodeToByteArray()
     }
 }
