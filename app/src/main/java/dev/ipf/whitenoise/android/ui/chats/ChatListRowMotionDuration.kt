@@ -321,13 +321,14 @@ internal fun rememberChatListRowPlacementGate(
  * two pointer events, so releasing an old press after placement settles cannot
  * activate a row at its new location.
  *
- * Scrolling is never blocked. Only the press and its release are consumed, and
- * the release stays available once the list below has consumed a movement of
- * that pointer: the row press is already cancelled then, and the list needs the
- * release to start its fling. Row long presses close with the row's own flag.
+ * Movements are never blocked. Only the press and its release are consumed, and
+ * the release stays available once the list or a row swipe below has consumed a
+ * movement of that pointer: the row press is already cancelled then, and the
+ * list needs the release to start its fling. ChatSwipeActions itself refuses a
+ * swipe that was canceled meanwhile. Row long presses close with the row's own flag.
  *
  * This is one detector on the list container (not one per row). In the steady
- * state it only compares a generation and notes which pointers scroll.
+ * state it only compares a generation and notes which pointers scroll or swipe.
  */
 @Composable
 internal fun Modifier.cancelPointersAcrossChatListMotion(interactionsEnabled: Boolean): Modifier {
@@ -358,7 +359,7 @@ internal fun Modifier.cancelPointersAcrossChatListMotion(interactionsEnabled: Bo
     }
 }
 
-/** Consumes a press and, unless its pointer already scrolls the list, the release that would click. */
+/** Consumes a press and, unless its pointer already scrolls the list or swipes a row, the release that would click. */
 private fun PointerInputChange.consumePress(scrolling: Boolean) {
     if (changedToDownIgnoreConsumed() || (changedToUpIgnoreConsumed() && !scrolling)) consume()
 }

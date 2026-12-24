@@ -2,18 +2,23 @@ package dev.ipf.whitenoise.android.ui.chats
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.state.SwipeAction
+import dev.ipf.whitenoise.android.state.SwipePreferenceState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -22,6 +27,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The chat list keeps following a finger while its rows change, and a press during the change
@@ -37,6 +43,8 @@ class ChatListScrollInputCoverageTest {
     private lateinit var listState: LazyListState
     private var rowInputOpen = true
     private val openedIds = mutableListOf<String>()
+    private val swipeActions = mutableListOf<SwipeAction>()
+    private val swipeScope = AtomicBoolean(true)
 
     /** Two chats on screen change places under a dragging finger. */
     @Test fun aVisibleReorderDoesNotStopTheDrag() = assertDragSurvives { ids -> ids.swapped(24, 27) }
@@ -104,6 +112,31 @@ class ChatListScrollInputCoverageTest {
         assertFollowsFinger()
         touch { up(0) }
         assertNothingOpened()
+    }
+
+    /** The change springs a held swipe back. The same finger may not move the row or act on it afterwards. */
+    @Test fun aSwipeCanceledByTheChangeStaysCanceled() {
+        mountList(swipes = true)
+        touch { down(center) }
+        touch { moveBy(Offset(SWIPE_PX, 0f)) }
+        composeRule.mainClock.advanceTimeBy(DRAW_MILLIS)
+        composeRule.onNodeWithTag(SWIPE_CUE).assertExists()
+        changeRows { ids -> ids.swapped(24, 27) }
+        composeRule.mainClock.advanceTimeBy(SETTLE_MILLIS)
+        composeRule.runOnIdle { assertTrue("the rows must have settled", rowInputOpen) }
+        composeRule.onNodeWithTag(SWIPE_CUE).assertDoesNotExist()
+        touch { moveBy(Offset(2f, 0f)) }
+        composeRule.mainClock.advanceTimeBy(DRAW_MILLIS)
+        composeRule.onNodeWithTag(SWIPE_CUE).assertDoesNotExist()
+        touch { up() }
+        assertNothingOpened()
+        assertEquals(emptyList<SwipeAction>(), swipeActions)
+
+        touch { down(center) }
+        touch { moveBy(Offset(SWIPE_PX, 0f)) }
+        touch { up() }
+        assertNothingOpened()
+        assertEquals("the next swipe must act", listOf(SwipeAction.PinUnpin), swipeActions)
     }
 
     /** Starts a drag, applies [change] between two move events and checks the drag and its fling. */
@@ -175,8 +208,8 @@ class ChatListScrollInputCoverageTest {
             listState.firstVisibleItemIndex * ROW_HEIGHT + listState.firstVisibleItemScrollOffset
         }
 
-    /** Shows the list scrolled well below its first row, with the clock held. */
-    private fun mountList() {
+    /** Shows the list scrolled well below its first row, with the clock held. Rows can be swiped if [swipes] is set. */
+    private fun mountList(swipes: Boolean = false) {
         composeRule.setContent {
             listState = rememberLazyListState(initialFirstVisibleItemIndex = FIRST_VISIBLE)
             ChatListHeadReorderMotionHarness(
@@ -185,13 +218,39 @@ class ChatListScrollInputCoverageTest {
                 rowHeight = ROW_HEIGHT.dp,
                 onRowsComposed = { _, enabled -> rowInputOpen = enabled },
                 // Always clickable, like the production row: only the list container guards the tap.
-                rowContent = { id, modifier, _ ->
-                    Box(modifier.height(ROW_HEIGHT.dp).clickable { openedIds += id })
+                rowContent = { id, modifier, enabled ->
+                    Box(modifier) {
+                        SwipeRow(id, enabled = enabled && swipes) {
+                            Box(Modifier.fillMaxWidth().height(ROW_HEIGHT.dp).clickable { openedIds += id })
+                        }
+                    }
                 },
             )
         }
         composeRule.waitForIdle()
         composeRule.mainClock.autoAdvance = false
+    }
+
+    /** The production swipe around a row, which closes together with the row input. */
+    @Composable
+    private fun SwipeRow(
+        id: String,
+        enabled: Boolean,
+        row: @Composable () -> Unit,
+    ) {
+        ChatSwipeActions(
+            owner = id,
+            settings = SwipePreferenceState(chatRight = SwipeAction.PinUnpin),
+            enabled = enabled,
+            leftAllowed = false,
+            rightAllowed = true,
+            hasUnread = false,
+            isMuted = false,
+            isPinned = false,
+            gestureScope = { swipeScope },
+            onCommit = { swipeActions += it },
+            content = row,
+        )
     }
 
     /** The same rows with two of them exchanged. */
@@ -212,5 +271,8 @@ class ChatListScrollInputCoverageTest {
         const val STEPS = 3
         const val STEP_PX = 30
         const val SETTLE_MILLIS = 1_000L
+        const val DRAW_MILLIS = 48L
+        const val SWIPE_PX = 110f
+        const val SWIPE_CUE = "chat.swipe.cue"
     }
 }

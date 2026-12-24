@@ -61,6 +61,37 @@ internal fun chatSwipeAllowed(
 @Composable
 internal fun rememberOwner(vararg parts: Any?): List<Any?> = remember(*parts) { parts.toList() }
 
+/**
+ * Holds the list guard that was current when a swipe began, or null between swipes. A search or filter change since
+ * then refuses the swipe's action.
+ */
+private class ChatSwipeGuard {
+    private val started = AtomicReference<AtomicBoolean?>()
+
+    /** Takes the list guard's place after a cancel, so the same finger can neither move the row nor act on it again. */
+    private val canceled = AtomicBoolean(false)
+
+    /** Starts the swipe under [scope] unless it is already running, and tells whether the row may follow the finger. */
+    fun follow(scope: AtomicBoolean): Boolean {
+        started.compareAndSet(null, scope)
+        return started.get() !== canceled
+    }
+
+    fun allowsAction(): Boolean = started.get()?.get() == true
+
+    /** Refuses a running swipe until its finger lifts. */
+    fun cancel() {
+        started.updateAndGet { running -> running?.let { canceled } }
+    }
+
+    fun end() {
+        started.set(null)
+    }
+}
+
+/** The action a chat row swipe toward [side] runs: negative is left, positive is right. */
+private fun SwipePreferenceState.chatActionOn(side: Int): SwipeAction = if (side < 0) chatLeft else chatRight
+
 /** Entire row participates only when opted in; the normal tap, hold and selection content remains intact. */
 @Composable
 internal fun ChatSwipeActions(
@@ -89,20 +120,21 @@ internal fun ChatSwipeActions(
     val state = rememberMessageReplySwipeState("chat", listOf(owner, settings, left, right))
     var direction by remember(state) { mutableIntStateOf(1) }
     val commit by rememberUpdatedState(onCommit)
-    // The list guard current when this swipe began, or null between swipes. A search or filter change since then
-    // refuses the swipe.
-    val startedScope = remember(state) { AtomicReference<AtomicBoolean?>() }
+    val guard = remember(state) { ChatSwipeGuard() }
     val currentScope by rememberUpdatedState(gestureScope)
     DisposableEffect(state) {
         onDispose {
-            startedScope.set(null)
+            guard.end()
             state.cancel()
         }
     }
     LaunchedEffect(enabled, leftAllowed, rightAllowed) {
-        if (!canRecognize(direction)) state.cancel()
+        if (!canRecognize(direction)) {
+            guard.cancel()
+            state.cancel()
+        }
     }
-    val action = if (direction < 0) settings.chatLeft else settings.chatRight
+    val action = settings.chatActionOn(direction)
     Box(
         Modifier.fillMaxWidth().directionalSwipe(
             owner = owner,
@@ -110,20 +142,19 @@ internal fun ChatSwipeActions(
             left = left,
             right = right,
             onDistance = { distance, side ->
-                startedScope.compareAndSet(null, currentScope())
-                direction = side
-                state.dragTo(distance, side)
+                if (guard.follow(currentScope())) {
+                    direction = side
+                    state.dragTo(distance, side)
+                }
             },
             onRelease = { side ->
                 state.release {
-                    if (startedScope.get()?.get() == true && canRecognize(side)) {
-                        commit(if (side < 0) settings.chatLeft else settings.chatRight)
-                    }
+                    if (guard.allowsAction() && canRecognize(side)) commit(settings.chatActionOn(side))
                 }
-                startedScope.set(null)
+                guard.end()
             },
             onCancel = {
-                startedScope.set(null)
+                guard.end()
                 state.cancel()
             },
             canRecognize = { canRecognize(it) },
