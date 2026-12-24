@@ -23,7 +23,10 @@ internal fun MarmotInterface.answeringTimelineReads(read: TimelineReads): Marmot
     }
 
 /** The one page of a chat whose whole stored history is [rows], oldest first. */
-internal fun wholeHistory(vararg rows: TimelineMessageRecordFfi) = TimelinePageFfi(messages = rows.toList(), hasMoreBefore = false, hasMoreAfter = false)
+internal fun wholeHistory(vararg rows: TimelineMessageRecordFfi): TimelinePageFfi {
+    val stored = rows.toList()
+    return TimelinePageFfi(messages = stored, hasMoreBefore = false, hasMoreAfter = false)
+}
 
 /** Answers [query] with [page], or an exhausted empty page, so recovery probes conclude NotCommitted. */
 internal fun storedPage(

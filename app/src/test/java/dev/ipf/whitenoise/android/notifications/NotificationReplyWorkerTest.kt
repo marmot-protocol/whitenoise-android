@@ -14,6 +14,7 @@ import dev.ipf.marmotkit.LocalSendAcceptanceFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
+import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.audio.awaitSignal
 import dev.ipf.whitenoise.android.state.FORWARD_PUBLISH_ADMISSION_MILLIS
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
@@ -546,7 +547,10 @@ class NotificationReplyWorkerTest {
 private val REPLIED_MESSAGE_ID = "a".repeat(64)
 
 /** A stored history of [group] with only the message replied to, which recovery pages from. */
-private fun repliedMessageHistory(group: String) = wholeHistory(stateBTimelineRecord().copy(messageIdHex = REPLIED_MESSAGE_ID, groupIdHex = group))
+private fun repliedMessageHistory(group: String): TimelinePageFfi {
+    val replied = stateBTimelineRecord().copy(messageIdHex = REPLIED_MESSAGE_ID, groupIdHex = group)
+    return wholeHistory(replied)
+}
 
 private fun sentSummary(
     messageIds: List<String> = listOf("ab".repeat(32)),
