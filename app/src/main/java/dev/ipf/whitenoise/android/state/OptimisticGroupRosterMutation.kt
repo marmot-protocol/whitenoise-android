@@ -6,11 +6,6 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.async
-import kotlinx.coroutines.supervisorScope
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import java.util.UUID
 
 /**
@@ -34,30 +29,22 @@ internal sealed interface OptimisticGroupRosterMutation {
     ) : OptimisticGroupRosterMutation
 }
 
-/** How many invitees are looked up at once, leaving most of the shared native read lane to other screens. */
-internal const val INVITE_LOOKUP_PARALLELISM = 4
-
-/**
- * Resolves [memberRefs] to account ids in their given order, each person once. Up to [INVITE_LOOKUP_PARALLELISM]
- * lookups overlap in the caller's own context, and lookups that need no wait finish without giving up the turn, so
- * the invite shows as pending at once. The earliest failing ref decides the error, whichever lookup answers first,
- * and a failure or cancellation stops the lookups that are left.
- */
 internal suspend fun canonicalGroupInviteRefs(
     memberRefs: List<String>,
     resolveAccountIdHex: suspend (String) -> String?,
 ): List<String> {
-    val inputs = memberRefs.map(String::trim).filter(String::isNotEmpty).distinct()
-    val permits = Semaphore(INVITE_LOOKUP_PARALLELISM)
-    // Supervised, so a later ref that fails first cannot end the lookups before an earlier one has answered.
-    val accountIds =
-        supervisorScope {
-            inputs
-                .map { ref ->
-                    async(start = CoroutineStart.UNDISPATCHED) { permits.withPermit { resolveAccountIdHex(ref) } }
-                }.map { lookup -> lookup.await() ?: throw IllegalArgumentException("Invalid member reference") }
-        }
-    return accountIds.distinctBy(String::lowercase)
+    val canonicalRefs = mutableListOf<String>()
+    val seenInputs = mutableSetOf<String>()
+    val seenAccountIds = mutableSetOf<String>()
+    memberRefs.forEach { rawRef ->
+        val memberRef = rawRef.trim()
+        if (memberRef.isEmpty() || !seenInputs.add(memberRef)) return@forEach
+        val accountIdHex =
+            resolveAccountIdHex(memberRef)
+                ?: throw IllegalArgumentException("Invalid member reference")
+        if (seenAccountIds.add(accountIdHex.lowercase())) canonicalRefs += accountIdHex
+    }
+    return canonicalRefs
 }
 
 /** Hides locally confirmed removals while every other row uses the current roster. */
