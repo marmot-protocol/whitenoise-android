@@ -904,6 +904,7 @@
     <string name="notification_action_unlock_required">Entsperre White Noise und versuche es erneut.</string>
     <string name="notification_reply_saved_as_draft">Nicht gesendet. Deine Antwort ist als Entwurf im Chat gespeichert.</string>
     <string name="notification_action_device_unlock_required">Entsperre dein Gerät und versuche es erneut.</string>
+    <string name="notification_mark_read_device_unlock_short">Entsperre dein Gerät</string>
     <string name="notification_mark_read_app_unlock_required">Öffne und entsperre White Noise, um diesen Chat als gelesen zu markieren.</string>
     <string name="toast_reaction_failed">Reaktion fehlgeschlagen</string>
     <string name="toast_couldnt_delete_message">Nachricht konnte nicht gelöscht werden. Bitte erneut versuchen.</string>

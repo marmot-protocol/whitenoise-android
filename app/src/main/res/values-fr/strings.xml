@@ -906,6 +906,7 @@
     <string name="notification_action_unlock_required">Déverrouillez White Noise et réessayez.</string>
     <string name="notification_reply_saved_as_draft">Non envoyée. Votre réponse est enregistrée comme brouillon dans la discussion.</string>
     <string name="notification_action_device_unlock_required">Déverrouillez votre appareil et réessayez.</string>
+    <string name="notification_mark_read_device_unlock_short">Déverrouillez votre appareil</string>
     <string name="notification_mark_read_app_unlock_required">Ouvrez et déverrouillez White Noise pour marquer cette conversation comme lue.</string>
     <string name="toast_reaction_failed">La réaction a échoué</string>
     <string name="toast_couldnt_delete_message">Échec de la suppression du message. Veuillez réessayer.</string>

@@ -886,6 +886,7 @@
     <string name="notification_action_unlock_required">請解鎖 White Noise 後再試一次。</string>
     <string name="notification_reply_saved_as_draft">未傳送。您的回覆已在聊天中儲存為草稿。</string>
     <string name="notification_action_device_unlock_required">請解鎖裝置後再試一次。</string>
+    <string name="notification_mark_read_device_unlock_short">請解鎖裝置</string>
     <string name="notification_mark_read_app_unlock_required">請開啟並解鎖 White Noise，將這則聊天標為已讀。</string>
     <string name="toast_reaction_failed">反應失敗</string>
     <string name="toast_couldnt_delete_message">刪除訊息失敗。請再試一次。</string>
