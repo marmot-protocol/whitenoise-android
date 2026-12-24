@@ -32,7 +32,6 @@ import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
-import dev.ipf.whitenoise.android.core.Nip05Resolver
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.share.activeAccountInvite
 import dev.ipf.whitenoise.android.share.shareAppInviteText
@@ -58,7 +57,6 @@ import dev.ipf.whitenoise.android.state.startProfileGroupInvites
 import dev.ipf.whitenoise.android.state.teamReportingAvailable
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.account.startingAccount
-import dev.ipf.whitenoise.android.ui.chats.newchat.recipientNip05Verified
 import dev.ipf.whitenoise.android.ui.common.LocalTopNoticeScope
 import dev.ipf.whitenoise.android.ui.common.LocalWhiteNoiseTextFieldContainerColor
 import dev.ipf.whitenoise.android.ui.common.PreparedGroupAvatarContent
@@ -196,11 +194,6 @@ internal fun ProfileSheet(
     val avatarImageAvailable = rememberOpenedProfileAvatar(appState, owner, hex, pictureUrl)
     val about = profile.about
     val nip05 = profile.nip05
-    var nip05ResolvedHex by remember(nip05) { mutableStateOf<String?>(null) }
-    LaunchedEffect(nip05) {
-        nip05ResolvedHex = nip05?.let { Nip05Resolver.resolve(it) }
-    }
-    val nip05Verified = recipientNip05Verified(nip05, nip05ResolvedHex, hex)
     val lightningAddress = profile.lightningAddress
     val activeAccountHex = appState.activeAccount?.accountIdHex
     var page by remember(npub) {
@@ -230,6 +223,8 @@ internal fun ProfileSheet(
     val creatingChat = messageAction.creatingChat
     val followAction =
         rememberProfileFollowAction(appState, owner, hex?.takeUnless { targetIsSelf }, creatingChat) { feedback = it }
+    // #4803: the account itself and followed people are checked on open, anyone else waits for a tap.
+    val nip05Check = rememberProfileNip05Check(nip05, hex, contact = if (targetIsSelf) true else followAction.contact)
     val invite = activeAccountInvite(appState)
     val groupPickerRevision = appState.profileGroupPickerRevision
     val liveGroupsRevision = appState.forwardTargetsRevision
@@ -346,12 +341,13 @@ internal fun ProfileSheet(
                     about,
                     presentationNpub,
                     nip05,
-                    nip05Verified,
+                    nip05Check.status == ProfileNip05Status.Verified,
                     lightningAddress,
                     hasTarget = hex != null,
                     self = targetIsSelf,
                     titleIsPublicKey = contactNickname == null && titleIsPublicKey,
                     publishedNameIsFallback = personName == null,
+                    nip05Check = nip05Check,
                 ),
             scroll = contentScrollState,
             follow = followAction.row,
