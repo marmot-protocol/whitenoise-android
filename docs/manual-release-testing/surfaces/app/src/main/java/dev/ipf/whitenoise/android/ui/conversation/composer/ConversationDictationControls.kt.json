@@ -9,7 +9,8 @@
         "anchor": "fun ConversationDictationActiveActions(",
         "test_ids": [
           "DIC-001",
-          "DIC-002"
+          "DIC-002",
+          "DIC-030"
         ]
       },
       {

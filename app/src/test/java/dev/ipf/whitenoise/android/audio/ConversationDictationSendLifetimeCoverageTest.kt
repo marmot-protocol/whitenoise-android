@@ -136,8 +136,8 @@ class ConversationDictationSendLifetimeCoverageTest {
             val target = ConversationDictationTarget("account", "group", draft, 1L, ConversationDictationMode.InApp)
             val recovery =
                 ConversationDictationDraftRecovery(
-                    { _, _ -> ConversationDictationDraftSnapshot(draft, 1L) },
-                    { _, _, _, _ -> 2L },
+                    { _ -> ConversationDictationDraftSnapshot(draft, 1L) },
+                    { _, _, _ -> 2L },
                 )
             val owner = ConversationDictationCompletionDispatchOwner { recovery }
             val retained = mutableListOf<Boolean?>()
@@ -184,8 +184,8 @@ class ConversationDictationSendLifetimeCoverageTest {
             val target = ConversationDictationTarget("account", "group", draft, 1L, ConversationDictationMode.InApp)
             val recovery =
                 ConversationDictationDraftRecovery(
-                    { _, _ -> ConversationDictationDraftSnapshot(draft, 1L) },
-                    { _, _, _, _ -> 2L },
+                    { _ -> ConversationDictationDraftSnapshot(draft, 1L) },
+                    { _, _, _ -> 2L },
                 )
             val owner = ConversationDictationCompletionDispatchOwner { recovery }
             var session: Long? = 1L

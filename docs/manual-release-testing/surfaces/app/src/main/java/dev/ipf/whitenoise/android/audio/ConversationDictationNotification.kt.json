@@ -109,7 +109,8 @@
         "anchor": "R.string.cancel",
         "test_ids": [
           "DIC-001",
-          "DIC-002"
+          "DIC-002",
+          "DIC-030"
         ]
       },
       {
@@ -118,7 +119,8 @@
         "anchor": "R.string.paste",
         "test_ids": [
           "DIC-001",
-          "DIC-002"
+          "DIC-002",
+          "DIC-030"
         ]
       },
       {
@@ -127,7 +129,16 @@
         "anchor": "R.string.send",
         "test_ids": [
           "DIC-001",
-          "DIC-002"
+          "DIC-002",
+          "DIC-030"
+        ]
+      },
+      {
+        "surface": "string:dictation_listening",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationNotification.kt",
+        "anchor": "R.string.dictation_listening",
+        "test_ids": [
+          "DIC-030"
         ]
       }
     ],

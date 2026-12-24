@@ -446,7 +446,8 @@ class AtomicAdminInviteTest {
                     try {
                         assertFalse(fixture.controller.inviteMembers(listOf(PEER), initialAdminRefs = listOf(OTHER)))
                     } catch (caught: CancellationException) {
-                        assertTrue(caught === failure)
+                        // Lookups run in child coroutines, where debug builds may copy the exception to keep its trace.
+                        assertEquals(failure.message, caught.message)
                         cancelled = true
                     }
                     assertEquals(failure is CancellationException, cancelled)

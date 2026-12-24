@@ -104,6 +104,8 @@ class GroupInviteRetrySelectionTest {
                 releaseLock.complete(Unit)
             }
             awaitController { fixture.calls.size == 1 }
+            // MDK now holds the call itself, and the next member change can still start.
+            composeRule.onNodeWithTag("chat_info.add_people").performScrollTo().assertIsEnabled()
             composeRule.runOnIdle { fixture.reply.complete(Unit) }
             awaitController { !fixture.controller.mutationInFlight }
             retryStagedAdminFromDetails(fixture, peerName)

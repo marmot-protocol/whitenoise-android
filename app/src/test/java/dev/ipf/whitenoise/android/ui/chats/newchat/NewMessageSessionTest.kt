@@ -390,12 +390,12 @@ class NewMessageSessionTest {
     /** Reuses the existing native-projection fixture used by recipient-resolution regression tests. */
     private fun item() = dmChatItem("canonical", "a".repeat(64), null)
 
+    /** A preparation key whose query and recipient are both [target]. */
     private fun preparationKey(target: String) =
         NewMessageRecipientPreparationKey(
             accountRef = "account",
             runtimeGeneration = 1,
             query = target,
             targetReference = target,
-            retryKey = 0,
         )
 }

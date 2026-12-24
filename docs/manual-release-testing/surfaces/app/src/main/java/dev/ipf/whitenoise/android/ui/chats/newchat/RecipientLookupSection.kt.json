@@ -1,0 +1,200 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientLookupSection.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "RecipientLookupSection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientLookupSection.kt",
+        "anchor": "fun RecipientLookupSection(",
+        "test_ids": [
+          "NCH-016",
+          "NCH-001",
+          "NCH-002",
+          "NCH-003",
+          "ACC-003",
+          "ACC-017"
+        ]
+      },
+      {
+        "surface": "RecipientLookupOffers",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientLookupSection.kt",
+        "anchor": "fun RecipientLookupOffers(",
+        "test_ids": [
+          "NCH-016",
+          "NCH-003"
+        ]
+      },
+      {
+        "surface": "RecipientLookupStatus",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientLookupSection.kt",
+        "anchor": "fun RecipientLookupStatus(",
+        "test_ids": [
+          "NCH-016",
+          "NCH-001",
+          "NCH-003"
+        ]
+      },
+      {
+        "surface": "RecipientLookupStatusRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientLookupSection.kt",
+        "anchor": "fun RecipientLookupStatusRow(",
+        "test_ids": [
+          "NCH-016",
+          "NCH-001",
+          "NCH-003"
+        ]
+      },
+      {
+        "surface": "RecipientNobodyFound",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientLookupSection.kt",
+        "anchor": "fun RecipientNobodyFound(",
+        "test_ids": [
+          "NCH-016",
+          "NCH-001",
+          "NCH-002",
+          "ACC-017"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "setting:user_search_directory_name",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientLookupSection.kt",
+        "anchor": "R.string.user_search_directory_name",
+        "test_ids": [
+          "NCH-016"
+        ]
+      },
+      {
+        "surface": "setting:user_search_directory_action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientLookupSection.kt",
+        "anchor": "R.string.user_search_directory_action",
+        "test_ids": [
+          "NCH-016"
+        ]
+      },
+      {
+        "surface": "setting:user_search_address_action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientLookupSection.kt",
+        "anchor": "R.string.user_search_address_action",
+        "test_ids": [
+          "NCH-016",
+          "NCH-003"
+        ]
+      },
+      {
+        "surface": "setting:user_search_directory_searching",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientLookupSection.kt",
+        "anchor": "R.string.user_search_directory_searching",
+        "test_ids": [
+          "NCH-016",
+          "NCH-001"
+        ]
+      },
+      {
+        "surface": "setting:user_search_address_searching",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientLookupSection.kt",
+        "anchor": "R.string.user_search_address_searching",
+        "test_ids": [
+          "NCH-016",
+          "NCH-003"
+        ]
+      },
+      {
+        "surface": "setting:user_search_directory_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientLookupSection.kt",
+        "anchor": "R.string.user_search_directory_failed",
+        "test_ids": [
+          "NCH-016",
+          "NCH-001"
+        ]
+      },
+      {
+        "surface": "setting:user_search_address_unverified",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientLookupSection.kt",
+        "anchor": "R.string.user_search_address_unverified",
+        "test_ids": [
+          "NCH-016",
+          "NCH-003"
+        ]
+      },
+      {
+        "surface": "setting:user_search_incomplete",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientLookupSection.kt",
+        "anchor": "R.string.user_search_incomplete",
+        "test_ids": [
+          "NCH-016",
+          "NCH-001",
+          "NCH-002",
+          "ACC-017"
+        ]
+      },
+      {
+        "surface": "setting:user_search_device_empty",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientLookupSection.kt",
+        "anchor": "R.string.user_search_device_empty",
+        "test_ids": [
+          "NCH-016"
+        ]
+      },
+      {
+        "surface": "setting:user_search_device_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientLookupSection.kt",
+        "anchor": "R.string.user_search_device_failed",
+        "test_ids": [
+          "NCH-016"
+        ]
+      },
+      {
+        "surface": "setting:no_matches",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientLookupSection.kt",
+        "anchor": "R.string.no_matches",
+        "test_ids": [
+          "NCH-016",
+          "NCH-001",
+          "NCH-002",
+          "ACC-017"
+        ]
+      },
+      {
+        "surface": "setting:new_message_no_results_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientLookupSection.kt",
+        "anchor": "R.string.new_message_no_results_detail",
+        "test_ids": [
+          "NCH-016",
+          "NCH-001"
+        ]
+      },
+      {
+        "surface": "setting:new_message_invite_friend",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientLookupSection.kt",
+        "anchor": "R.string.new_message_invite_friend",
+        "test_ids": [
+          "NCH-016",
+          "NCH-001"
+        ]
+      },
+      {
+        "surface": "setting:retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientLookupSection.kt",
+        "anchor": "R.string.retry",
+        "test_ids": [
+          "NCH-016",
+          "NCH-001",
+          "NCH-002",
+          "NCH-003"
+        ]
+      },
+      {
+        "surface": "setting:cancel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientLookupSection.kt",
+        "anchor": "R.string.cancel",
+        "test_ids": [
+          "NCH-016"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

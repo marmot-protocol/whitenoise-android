@@ -118,6 +118,8 @@ internal data class ImageAttachmentReadOutcome(
     val overflowed: Boolean = false,
     val storageUnavailable: Boolean = false,
     val videoMetadataRefused: Boolean = false,
+    val providerTimedOut: Boolean = false,
+    val providerSaturated: Boolean = false,
 )
 
 // Start the next 50-row history page halfway through the current page. Four rows was too little

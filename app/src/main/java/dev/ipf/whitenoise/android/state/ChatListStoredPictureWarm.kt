@@ -22,11 +22,13 @@ internal class ChatListStoredPictureWarm {
         private set
 
     private var active: Set<String> = emptySet()
+    private var activeLifetime: Long? = null
     private val failedReads = mutableMapOf<String, Int>()
 
     /**
      * Decodes those of [pictures], keyed by cache key with the top row first, that are not in memory yet, one at a time
-     * on [scope]. A list update naming the same pictures leaves the running pass alone and one naming others ends it.
+     * on [scope]. Naming the same pictures again leaves the running pass alone, unless the cache was cleared since it
+     * started, and naming others ends it.
      * A copy that failed [MAX_FAILED_READS] times is not read again until [clear], so repeated list updates cost no
      * endless store reads. Nothing is decoded while [AvatarPreWarmPolicy] defers speculative work.
      */
@@ -34,9 +36,12 @@ internal class ChatListStoredPictureWarm {
         scope: CoroutineScope,
         pictures: Map<String, suspend () -> Boolean>,
     ) {
-        if (job?.isActive == true && pictures.keys == active) return
+        // Captured before the launch, so a clear while the pass waits for its first read retires it too.
+        val lifetime = AvatarImageLoader.currentCacheLifetime()
+        if (job?.isActive == true && pictures.keys == active && lifetime == activeLifetime) return
         job?.cancel()
         active = pictures.keys
+        activeLifetime = lifetime
         val missing =
             pictures.filterKeys { key ->
                 (failedReads[key] ?: 0) < MAX_FAILED_READS && AvatarImageLoader.cachedImage(key) == null
@@ -46,7 +51,7 @@ internal class ChatListStoredPictureWarm {
         job =
             scope.launch {
                 if (withContext(Dispatchers.IO) { AvatarPreWarmPolicy.allowed() }) {
-                    decodeAll(missing)
+                    decodeAll(missing, lifetime)
                     keepTopRowsNewest(pictures.keys)
                 }
             }
@@ -54,13 +59,16 @@ internal class ChatListStoredPictureWarm {
 
     /**
      * Runs each of [missing] in turn. A read that a network recovery retired says nothing about the copy, so it runs
-     * again at once. A cleared cache ends the pass, since its pictures may belong to an account that has left; the
-     * next list update starts a new one.
+     * again at once. A cache cleared since [lifetime] ends the pass before its next read, since its pictures may belong
+     * to an account that has left; the next launch starts a new one.
      */
-    private suspend fun decodeAll(missing: Map<String, suspend () -> Boolean>) {
-        val lifetime = AvatarImageLoader.currentCacheLifetime()
+    private suspend fun decodeAll(
+        missing: Map<String, suspend () -> Boolean>,
+        lifetime: Long,
+    ) {
         for ((key, decode) in missing) {
             do {
+                if (AvatarImageLoader.currentCacheLifetime() != lifetime) return
                 val revision = AvatarLoadRecovery.currentRevision()
                 val decoded = decode()
                 if (AvatarImageLoader.currentCacheLifetime() != lifetime) return
@@ -78,6 +86,7 @@ internal class ChatListStoredPictureWarm {
         job?.cancel()
         job = null
         active = emptySet()
+        activeLifetime = null
         failedReads.clear()
     }
 }
@@ -98,6 +107,17 @@ internal fun ChatsController.warmStoredNotificationPictures(items: List<ChatList
             .take(STORED_PICTURE_WARM_LIMIT)
             .toMap()
     photoThumbnailWarm.storedPictures.launch(recomputeScope, pictures)
+}
+
+/**
+ * #6081: repeats [warmStoredNotificationPictures] for [accountRef]'s current chat list when App Lock opens or the block
+ * list loads. A list update skips the step while either is missing, and the next update can be hours away. Names the
+ * same rows as a list update, so triggers that fire together share one pass.
+ */
+internal fun WhiteNoiseAppState.warmStoredPicturesOfCurrentChats(accountRef: String?) {
+    val controller = boundChats(accountRef) ?: return
+    if (controller.items.isEmpty() || !notificationRemoteAvatarFetchAllowed()) return
+    controller.warmStoredNotificationPictures(controller.items.take(CHAT_LIST_AVATAR_WARM_ROWS))
 }
 
 /**

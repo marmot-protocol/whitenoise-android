@@ -13,7 +13,17 @@ internal data class ConversationDictationTarget(
     val silenceDeliveryMode: ConversationDictationDeliveryMode = ConversationDictationDeliveryMode.PasteIntoDraft,
     val pauseOtherAudio: Boolean = true,
     val outgoingTranslation: ConversationDictationTranslationChoice? = null,
+    /** The sent message whose open edit receives the text; the unsent draft is not involved. */
+    val editingMessageId: String? = null,
 ) {
+    /** Saving an edit stays a separate step, so its dictation only ever fills the field. */
+    fun deliveryMode(requested: ConversationDictationDeliveryMode?): ConversationDictationDeliveryMode? =
+        if (editingMessageId != null && requested != null) {
+            ConversationDictationDeliveryMode.PasteIntoDraft
+        } else {
+            requested
+        }
+
     /** Compares the stable account and group identifiers without changing the captured target. */
     fun matchesConversation(
         accountRef: String,
@@ -24,7 +34,8 @@ internal data class ConversationDictationTarget(
 
     /** A fresh in-app retry uses the current origin choice, including an explicit toggle off. */
     fun retryTranslation(binding: ConversationDictationTranslationBinding?): ConversationDictationTranslationChoice? {
-        val origin = binding?.takeIf { mode == ConversationDictationMode.InApp && it.matches(this) }
+        val followsOrigin = mode == ConversationDictationMode.InApp && editingMessageId == null
+        val origin = binding?.takeIf { followsOrigin && it.matches(this) }
         return if (origin == null) outgoingTranslation else origin.resolve()?.choice
     }
 }

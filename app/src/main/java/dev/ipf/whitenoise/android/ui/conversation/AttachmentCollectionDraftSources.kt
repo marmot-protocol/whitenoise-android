@@ -26,6 +26,7 @@ import dev.ipf.whitenoise.android.state.reconcilePendingAcceptedReplyCleanups
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.sendOwnedDraftIds
 import dev.ipf.whitenoise.android.state.shouldAcceptMediaUploadForAccount
+import dev.ipf.whitenoise.android.ui.conversation.media.DEFAULT_PROVIDER_READ_TIMEOUT_MS
 import dev.ipf.whitenoise.android.ui.conversation.media.FILE_BACKED_DISK_RESERVE_BYTES
 import dev.ipf.whitenoise.android.ui.conversation.media.prepareStagingDirectory
 import dev.ipf.whitenoise.android.ui.conversation.media.usableSpaceFor
@@ -116,11 +117,17 @@ internal suspend fun WhiteNoiseAppState.admitCollectionOperation(
 internal suspend fun WhiteNoiseAppState.reconcileDraftSends(
     account: String,
     controller: ConversationController,
+    providerReadTimeoutMs: Long = DEFAULT_PROVIDER_READ_TIMEOUT_MS,
 ) {
     val group = controller.group
     if (!group.isRetired && !group.unrecoverable) {
         reconcilePendingAcceptedReplyCleanups(account, group.groupIdHex)
-        restoreCollectionOperations(account, group.groupIdHex, readable = { canReadCollectionUri(appContext, it) })
+        restoreCollectionOperations(
+            account,
+            group.groupIdHex,
+            readable = { canReadCollectionUri(appContext, it) },
+            providerReadTimeoutMs = providerReadTimeoutMs,
+        )
         dropEarlySendRows(account, group.groupIdHex)
     }
 }

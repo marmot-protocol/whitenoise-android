@@ -91,6 +91,8 @@
 *.ComposerCompactResizeTargetsTest.doubleFontCompactRowKeepsCoreToolsAtBottomRtl
 *.ComposerCompactResizeTargetsTest.doubleFontCompactRowKeepsCoreToolsAtTopLtr
 *.ComposerCompactResizeTargetsTest.doubleFontCompactRowKeepsCoreToolsAtTopRtl
+*.ComposerEditDictationTest.editWhileDictating
+*.ComposerEditDictationTest.editWithDictate
 *.ComposerEmojiLibraryActionsTest.paneActionsLight
 *.ComposerEmojiLibraryActionsTest.paneActionsLargeRtlDark
 *.ComposerEmojiPaneEditingLayoutCoverageTest
@@ -266,6 +268,13 @@
 *.VoiceTransportBarTest.paused
 
 *.GroupInviteRetrySelectionTest.detailsPickerShowsPendingMembersBeforeNativeAndKeepsFailedAdminSelection
+
+*.GroupPendingInviteSurfacesTest.groupManagementPendingLight
+*.GroupPendingInviteSurfacesTest.groupManagementPendingAmoled
+*.GroupPendingInviteSurfacesTest.groupManagementPendingDarkLargeRtl
+*.GroupPendingInviteSurfacesTest.profilePendingLight
+*.GroupPendingInviteSurfacesTest.profilePendingAmoled
+*.GroupPendingInviteSurfacesTest.profilePendingDarkLargeRtl
 
 # Persistent playback across actual Chats folder destinations.
 *.ChatContextMenuFlowTest.folderManagerRetainsPlaybackControls

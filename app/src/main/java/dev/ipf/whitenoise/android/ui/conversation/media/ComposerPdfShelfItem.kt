@@ -29,7 +29,6 @@ import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaTransport
 import dev.ipf.whitenoise.android.media.sandbox.PdfPagePolicy
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.InputStream
@@ -50,6 +49,7 @@ internal class ComposerPdfFirstPage(
  */
 internal class ComposerPdfPageRenderer(
     private val context: Context,
+    private val providerReadTimeoutMs: Long = DEFAULT_PROVIDER_READ_TIMEOUT_MS,
 ) : AutoCloseable {
     private val transport by lazy {
         IsolatedMediaTransport(context, "composer_documents", spares = 0, liveLimit = 1)
@@ -73,7 +73,8 @@ internal class ComposerPdfPageRenderer(
                     result = page?.let { ComposerPdfFirstPage(it.pages, it.bitmap?.asImageBitmap()) }
                 }
                 when {
-                    document == null -> withProviderPdfSnapshot(context, source) { file -> render(file) }
+                    document == null ->
+                        withProviderPdfSnapshot(context, source, providerReadTimeoutMs) { file -> render(file) }
                     document.attachment.hasInlineBody() -> withComposerPdfFile(context, document, render)
                     document.storedBytes in 1..PdfPagePolicy.MAX_INPUT -> storedPdf.withFile(document, render)
                     else -> Unit
@@ -107,15 +108,17 @@ internal fun rememberComposerPdfPageRenderer(): ComposerPdfPageRenderer {
  * send that keeps metadata, and cancels a send still waiting when the shelf leaves, which keeps its attachments.
  */
 @Composable
+@Suppress("LongParameterList")
 internal fun ComposerPdfShelfEffects(
     choices: ComposerPdfMetadataChoices,
     documentUris: List<Uri>,
     preparedDocuments: Map<Uri, DraftPreparedPhoto>,
     metadata: Map<Uri, LocalPreviewMetadata>,
     preparing: Boolean,
+    failedDocumentUris: Set<Uri> = emptySet(),
 ) {
     LaunchedEffect(choices, documentUris) { choices.retainOnly(documentUris) }
-    ReadComposerPdfMetadata(choices, documentUris, preparedDocuments, preparing) { uri ->
+    ReadComposerPdfMetadata(choices, documentUris, preparedDocuments, preparing, failedDocumentUris) { uri ->
         preparedDocuments[uri]?.attachment?.fileName ?: metadata[uri]?.displayName ?: uri.lastPathSegment
     }
     ComposerPdfMetadataDialog(choices)
@@ -124,17 +127,19 @@ internal fun ComposerPdfShelfEffects(
 
 /** Marks every new document as pending before starting background reads, including drafts still preparing. */
 @Composable
+@Suppress("LongParameterList")
 private fun ReadComposerPdfMetadata(
     choices: ComposerPdfMetadataChoices,
     documentUris: List<Uri>,
     preparedDocuments: Map<Uri, DraftPreparedPhoto>,
     preparing: Boolean,
+    failedDocumentUris: Set<Uri>,
     names: (Uri) -> String?,
 ) {
     val context = LocalContext.current
     val currentNames by rememberUpdatedState(names)
     val read = remember(choices) { mutableMapOf<Uri, Pair<String, Long>?>() }
-    LaunchedEffect(choices, documentUris, preparedDocuments, preparing, choices.inspectionRetry) {
+    LaunchedEffect(choices, documentUris, preparedDocuments, preparing, failedDocumentUris, choices.inspectionRetry) {
         read.keys.retainAll(documentUris.toSet())
         val pending =
             documentUris.distinct().mapNotNull { uri ->
@@ -146,20 +151,35 @@ private fun ReadComposerPdfMetadata(
             val document = preparedDocuments[uri]
             if (document == null && preparing) return@forEach
             val name = currentNames(uri)
-            val metadata = inspectComposerPdf(context, uri, name, document, choices.storedPdf)
+            val metadata =
+                if (document == null && uri in failedDocumentUris) {
+                    failedPreparationPdfMetadata(name)
+                } else {
+                    inspectComposerPdf(context, uri, name, document, choices.storedPdf)
+                }
             if (metadata == null) read.remove(uri) else read[uri] = key
             choices.record(uri, ComposerPdfState(safeDocumentDisplayName(name), metadata, document))
         }
     }
 }
 
+/** Avoids re-opening a document whose background preparation already timed out, failing closed for `.pdf` names. */
+private fun failedPreparationPdfMetadata(name: String?): PdfMetadataResult =
+    if (documentAttachmentKind("", name.orEmpty()) == DocumentAttachmentKind.Pdf) {
+        PdfMetadataResult.Refused(PdfMetadataRefusal.Unsupported)
+    } else {
+        PdfMetadataResult.NotPdf
+    }
+
 /** Inspects the prepared draft bytes or snapshots the picker for a document that still has no draft body. */
+@Suppress("LongParameterList") // Context, URI, display name, prepared body, stored reader, and read timeout.
 internal suspend fun inspectComposerPdf(
     context: Context,
     uri: Uri,
     name: String?,
     document: DraftPreparedPhoto? = null,
     storedPdf: StoredComposerPdf = StoredComposerPdf { _, _ -> StoredPdfRead.Unavailable },
+    providerReadTimeoutMs: Long = DEFAULT_PROVIDER_READ_TIMEOUT_MS,
 ): PdfMetadataResult? =
     withContext(Dispatchers.IO) {
         val attachment = document?.attachment
@@ -178,40 +198,105 @@ internal suspend fun inspectComposerPdf(
                 StoredPdfRead.Unavailable, null -> null
             }
         }
-        val mediaType = safeGetType(context.contentResolver, uri)
-        val named = documentAttachmentKind(mediaType, name.orEmpty()) == DocumentAttachmentKind.Pdf
-        runCatchingCancellable {
-            withProviderPdfSnapshot(context, uri) { PdfMetadataScrubber.inspect(it) }
-        }.getOrElse {
-            if (named || it is PdfSnapshotUnavailable) {
-                PdfMetadataResult.Refused(PdfMetadataRefusal.Unsupported)
-            } else {
-                PdfMetadataResult.NotPdf
+        val mimeRead =
+            runBoundedProviderRead(providerReadTimeoutMs, authority = uri.authority) {
+                safeGetType(context.contentResolver, uri)
             }
-        } ?: PdfMetadataResult.NotPdf
+        when (mimeRead) {
+            ProviderReadResult.TimedOut,
+            ProviderReadResult.Saturated,
+            -> failedPreparationPdfMetadata(name)
+            is ProviderReadResult.Completed -> {
+                val named = documentAttachmentKind(mimeRead.value, name.orEmpty()) == DocumentAttachmentKind.Pdf
+                runCatchingCancellable {
+                    withProviderPdfSnapshot(context, uri, providerReadTimeoutMs) { PdfMetadataScrubber.inspect(it) }
+                }.getOrElse {
+                    if (named || it is PdfSnapshotUnavailable) {
+                        PdfMetadataResult.Refused(PdfMetadataRefusal.Unsupported)
+                    } else {
+                        PdfMetadataResult.NotPdf
+                    }
+                } ?: PdfMetadataResult.NotPdf
+            }
+        }
     }
 
 private class PdfSnapshotUnavailable : java.io.IOException()
 
-/** Sniffs the exact stream copied, and removes the temporary input after inspection or rendering. */
+private class PdfSnapshotTimedOut : java.io.IOException()
+
+private sealed interface ProviderPdfSnapshot {
+    data object NotPdf : ProviderPdfSnapshot
+
+    data object Unavailable : ProviderPdfSnapshot
+
+    class Ready(
+        source: StagedUploadSource,
+    ) : ProviderPdfSnapshot {
+        val source: StagedUploadSource = source
+    }
+}
+
+/** Sniffs the exact stream copied under a stall watchdog, and removes the temporary input after [use]. */
 private suspend fun <T> withProviderPdfSnapshot(
     context: Context,
     uri: Uri,
+    providerReadTimeoutMs: Long,
     use: suspend (File) -> T,
-): T? =
-    withContext(Dispatchers.IO) {
-        val input = context.contentResolver.openInputStream(uri)?.buffered() ?: throw java.io.IOException()
-        input.use {
-            it.mark(PDF_SNIFF_BYTES)
-            val header = it.readPdfHeader()
-            if (!looksLikePdf(ArrayPdfBytes(header))) return@withContext null
+): T? {
+    val snapshot =
+        runBoundedProviderRead(
+            timeoutMs = providerReadTimeoutMs,
+            authority = uri.authority,
+            onAbandoned = { late -> (late as? ProviderPdfSnapshot.Ready)?.source?.closeQuietly() },
+        ) { handle -> readProviderPdfSnapshot(context, uri, handle) }
+    val ready =
+        when (snapshot) {
+            ProviderReadResult.TimedOut,
+            ProviderReadResult.Saturated,
+            -> throw PdfSnapshotTimedOut()
+            is ProviderReadResult.Completed ->
+                when (val value = snapshot.value) {
+                    ProviderPdfSnapshot.NotPdf -> return null
+                    ProviderPdfSnapshot.Unavailable -> throw PdfSnapshotUnavailable()
+                    is ProviderPdfSnapshot.Ready -> value.source
+                }
+        }
+    return try {
+        use(ready.file)
+    } finally {
+        dispatchProviderCleanup { ready.closeQuietly() }
+    }
+}
+
+/** Copies a provider-backed PDF into a private temp file while tracking stall progress and cancellation. */
+private fun readProviderPdfSnapshot(
+    context: Context,
+    uri: Uri,
+    handle: ProviderReadHandle,
+): ProviderPdfSnapshot {
+    val input =
+        context.contentResolver.openBoundedInputStream(uri, handle)?.buffered()
+            ?: throw java.io.IOException()
+    return input.use {
+        it.mark(PDF_SNIFF_BYTES)
+        val header = it.readPdfHeader()
+        if (!looksLikePdf(ArrayPdfBytes(header))) {
+            ProviderPdfSnapshot.NotPdf
+        } else {
             it.reset()
             val directory = documentReaderDirectory(context.cacheDir)
-            val copy = readStagedDocument(directory, PdfPagePolicy.MAX_INPUT, { ensureActive() }) { it }
-            val source = (copy as? StagedDocumentRead.Success)?.source ?: throw PdfSnapshotUnavailable()
-            source.use { use(it.file) }
+            val check: () -> Unit = {
+                handle.touchProgress()
+                handle.checkActive()
+            }
+            when (val copy = readStagedDocument(directory, PdfPagePolicy.MAX_INPUT, check) { it }) {
+                is StagedDocumentRead.Success -> ProviderPdfSnapshot.Ready(copy.source)
+                else -> ProviderPdfSnapshot.Unavailable
+            }
         }
     }
+}
 
 private const val PDF_SNIFF_BYTES = 1024
 
@@ -242,6 +327,7 @@ internal fun ComposerPdfShelfItem(
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    skipProviderRead: Boolean = false,
 ) {
     val state = choices.state(uri)
     var metadataOptions by remember(uri, document) { mutableStateOf(false) }
@@ -257,10 +343,14 @@ internal fun ComposerPdfShelfItem(
             onDismiss = { metadataOptions = false },
         )
     }
-    val firstPage by produceState<ComposerPdfFirstPage?>(null, uri, document, state) {
+    val firstPage by produceState<ComposerPdfFirstPage?>(null, uri, document, state, skipProviderRead) {
         value =
-            state?.metadata?.takeUnless { it == PdfMetadataResult.NotPdf }?.let {
-                renderer.firstPage(uri, document, choices.storedPdf)
+            if (document == null && skipProviderRead) {
+                null
+            } else {
+                state?.metadata?.takeUnless { it == PdfMetadataResult.NotPdf }?.let {
+                    renderer.firstPage(uri, document, choices.storedPdf)
+                }
             }
     }
     ComposerPdfAttachmentCard(

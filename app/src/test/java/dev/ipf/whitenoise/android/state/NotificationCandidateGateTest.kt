@@ -279,6 +279,13 @@ class NotificationCandidateGateTest {
             limit: UInt,
         ): List<TimelineMessageRecordFfi> = pages(limit).also { pageLimits += limit }
 
+        /** No row beyond [pages]. */
+        override suspend fun timelineRow(
+            accountRef: String,
+            groupIdHex: String,
+            messageIdHex: String,
+        ): TimelineMessageRecordFfi? = null
+
         /** Runs the gate once for [update] against this host. */
         fun stateOf(update: NotificationUpdateFfi): NotificationCandidateState =
             runBlocking {

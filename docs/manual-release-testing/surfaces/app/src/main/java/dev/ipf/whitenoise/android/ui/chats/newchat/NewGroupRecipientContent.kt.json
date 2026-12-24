@@ -28,6 +28,16 @@
         "test_ids": [
           "NCH-002"
         ]
+      },
+      {
+        "surface": "On-device search with explicit lookups",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupRecipientContent.kt",
+        "anchor": "RecipientLookupSection(",
+        "test_ids": [
+          "NCH-016",
+          "NCH-001",
+          "NCH-003"
+        ]
       }
     ],
     "settings_controls": [
@@ -88,45 +98,9 @@
         ]
       },
       {
-        "surface": "setting:retry",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupRecipientContent.kt",
-        "anchor": "R.string.retry",
-        "test_ids": [
-          "NCH-002",
-          "ACC-017"
-        ]
-      },
-      {
         "surface": "setting:search_people_hint",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupRecipientContent.kt",
         "anchor": "R.string.search_people_hint",
-        "test_ids": [
-          "NCH-002",
-          "ACC-017"
-        ]
-      },
-      {
-        "surface": "setting:user_search_failed",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupRecipientContent.kt",
-        "anchor": "R.string.user_search_failed",
-        "test_ids": [
-          "NCH-002",
-          "ACC-017"
-        ]
-      },
-      {
-        "surface": "setting:user_search_incomplete",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupRecipientContent.kt",
-        "anchor": "R.string.user_search_incomplete",
-        "test_ids": [
-          "NCH-002",
-          "ACC-017"
-        ]
-      },
-      {
-        "surface": "setting:user_search_searching",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupRecipientContent.kt",
-        "anchor": "R.string.user_search_searching",
         "test_ids": [
           "NCH-002",
           "ACC-017"

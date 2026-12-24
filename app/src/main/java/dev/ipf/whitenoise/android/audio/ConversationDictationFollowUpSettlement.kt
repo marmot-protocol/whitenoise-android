@@ -82,7 +82,7 @@ internal fun ConversationDictationController.promoteFollowUp(previousDelivered: 
     if (finished != null && !previousDelivered) followUp.undelivered += finished
     followUp.drainingKey = pending.key
     val queuedTarget = pending.target
-    val draft = runCatching { readDraft(queuedTarget.accountRef, queuedTarget.groupIdHex) }.getOrNull()
+    val draft = runCatching { readTargetDraft(queuedTarget) }.getOrNull()
     val sendBlocked = pending.key in followUp.undelivered
     if (pending.phase == Phase.Arming) {
         dequeueFollowUpHead()
@@ -93,6 +93,7 @@ internal fun ConversationDictationController.promoteFollowUp(previousDelivered: 
                 draft.value,
                 queuedTarget.replyToMessageIdHex,
                 queuedTarget.outgoingTranslation,
+                queuedTarget.editingMessageId,
             )
         }
         return

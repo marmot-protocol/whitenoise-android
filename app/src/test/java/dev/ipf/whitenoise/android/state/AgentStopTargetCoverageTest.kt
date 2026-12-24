@@ -242,6 +242,19 @@ class AgentStopTargetCoverageTest {
             assertEquals("s" to other.messageIdHex, next.session?.session to next.turn?.rowId)
         }
 
+    /** The settings show a session that has no turn yet with the turn before it, without reading the older history. */
+    @Test
+    fun aNewSessionWithoutATurnReadsNoOlderPages() =
+        withOpenChat {
+            val ended = agent.turn("t0", "s0", 20_001).finished()
+            timeline.records +=
+                listOf(agent.session("s0", 20_000).finished(), ended, agent.session("new", 20_002))
+            val first = requireNotNull(controller.readAgentSession(agent.sender))
+            val read = requireNotNull(controller.readAgentSessionAndTurn(agent.sender, first, serial = 1L))
+            assertEquals("new" to ended.messageIdHex, read.session?.session to read.turn?.rowId)
+            assertEquals(0, timeline.olderPages())
+        }
+
     /**
      * A Stop that met a turn without a row before looks for it afresh, so the replacement refuses the old Stop as soon
      * as MDK stores it, more than a page back and unannounced (#6076).

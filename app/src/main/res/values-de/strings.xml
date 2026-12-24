@@ -1639,9 +1639,13 @@
     <string name="no_matches">Keine Treffer</string>
     <string name="new_message">Neue Nachricht</string>
     <string name="search_people_hint">Name, Nostr-Adresse oder npub</string>
-    <string name="user_search_searching">Netzwerk wird durchsucht…</string>
+    <string name="user_search_device_empty">Keine Treffer auf diesem Gerät</string>
+    <string name="user_search_directory_action">Öffentliches Verzeichnis durchsuchen (%1$s)</string>
+    <string name="user_search_directory_searching">%1$s wird durchsucht…</string>
+    <string name="user_search_address_searching">%1$s wird abgefragt…</string>
+    <string name="user_search_directory_failed">%1$s konnte nicht durchsucht werden. Prüfe deine Verbindung.</string>
+    <string name="user_search_device_failed">Dieses Gerät konnte nicht durchsucht werden.</string>
     <string name="user_search_incomplete">Einige Netzwerkergebnisse fehlen möglicherweise.</string>
-    <string name="user_search_failed">Das Netzwerk konnte nicht durchsucht werden. Prüfe deine Verbindung und versuche es erneut.</string>
     <string name="user_search_you_follow">Du folgst</string>
     <string name="user_search_result">Suchergebnis</string>
     <string name="start_chat">Chat starten</string>

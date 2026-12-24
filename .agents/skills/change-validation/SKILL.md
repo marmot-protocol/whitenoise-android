@@ -20,6 +20,7 @@ Load the policy for the part of the change that needs it.
 - Check the workflow path filter and `@PullRequestDeviceSmoke` selection for changed `androidTest` cases.
   For cases the PR run omits, dispatch `android-instrumented.yml` on the branch or use the case's dedicated
   fixture if the connected suite excludes it. Cite each result at the head before marking the PR ready.
+- When a shared test fixture changes, run every test class that uses it, found by searching for its name.
 - Bug fixes use a [registered invariant or supported exemption](../../../docs/invariant-gates.md).
 - Update the [permanent manual scenario and source fragments](../../../docs/manual-release-testing/README.md) for user-visible behavior.
   Rendering changes also use [screenshot coverage](../../../README.md#screenshot-tests). Commit intentional

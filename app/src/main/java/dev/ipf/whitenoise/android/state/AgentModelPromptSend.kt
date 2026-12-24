@@ -28,8 +28,9 @@ internal fun AgentRequestProgress.modelChangesForPrompt(
  */
 internal fun AgentRowLookup.Look.modelSession(): AgentModelSession? {
     confirm(AGENT_SESSION_ITEM, AGENT_TURN_ITEM)
-    val session = currentSession() ?: return null
-    return session.currentAgentModelSession(newest(AGENT_TURN_ITEM, session.agentItem?.session))
+    // Without an open session the turn does not matter, so none is looked for.
+    val session = currentSession()?.takeIf { it.openSessionName != null } ?: return null
+    return session.currentAgentModelSession(ownTurn(session))
 }
 
 /** Selects prompt holds using verified chat membership and the current reply selection. */

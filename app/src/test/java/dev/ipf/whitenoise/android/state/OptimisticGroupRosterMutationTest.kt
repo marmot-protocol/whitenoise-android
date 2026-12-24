@@ -4,7 +4,11 @@ import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -89,6 +93,88 @@ class OptimisticGroupRosterMutationTest {
             releaseCommit.complete(Unit)
             assertTrue(result.await().isFailure)
             assertEquals(emptyList<String>(), pendingGroupInviteRefs(emptyList(), tracker.pending))
+        }
+
+    /** Lookups overlap up to their bound, start in the given order, and answer in it whichever finishes first. */
+    @Test
+    fun inviteLookupsOverlapUpToTheirBoundAndKeepTheGivenOrder() =
+        runTest {
+            val refs = List(INVITE_LOOKUP_PARALLELISM + 2) { "ref-$it" }
+            val answers = refs.associateWith { CompletableDeferred<String>() }
+            val started = mutableListOf<String>()
+            val resolved =
+                backgroundScope.async {
+                    canonicalGroupInviteRefs(refs) { ref ->
+                        started += ref
+                        answers.getValue(ref).await()
+                    }
+                }
+            runCurrent()
+            assertEquals(refs.take(INVITE_LOOKUP_PARALLELISM), started)
+
+            refs.reversed().forEach { ref ->
+                answers.getValue(ref).complete("id-of-$ref")
+                runCurrent()
+            }
+            assertEquals(refs, started)
+            assertEquals(refs.map { "id-of-$it" }, resolved.await())
+        }
+
+    /** The earliest failing invitee decides the error even when a later one fails first, and the rest are stopped. */
+    @Test
+    fun earliestFailingInviteeDecidesTheErrorAndStopsTheOtherLookups() =
+        runTest {
+            val firstAnswer = CompletableDeferred<String?>()
+            var stopped = false
+            val resolved =
+                backgroundScope.async {
+                    runCatching {
+                        canonicalGroupInviteRefs(listOf("unknown", "offline", "slow")) { ref ->
+                            when (ref) {
+                                "unknown" -> firstAnswer.await()
+                                "offline" -> error("offline")
+                                else ->
+                                    try {
+                                        awaitCancellation()
+                                    } finally {
+                                        stopped = true
+                                    }
+                            }
+                        }
+                    }
+                }
+            runCurrent()
+            assertFalse(resolved.isCompleted)
+
+            firstAnswer.complete(null)
+            runCurrent()
+            val error = resolved.await().exceptionOrNull()
+            assertEquals("Invalid member reference", (error as IllegalArgumentException).message)
+            assertTrue(stopped)
+        }
+
+    /** Leaving the screen stops every lookup that is still open. */
+    @Test
+    fun cancelledInviteLookupsAllStop() =
+        runTest {
+            var open = 0
+            val resolved =
+                backgroundScope.launch {
+                    canonicalGroupInviteRefs(listOf("ada", "ben", "cleo")) {
+                        open++
+                        try {
+                            awaitCancellation()
+                        } finally {
+                            open--
+                        }
+                    }
+                }
+            runCurrent()
+            assertEquals(3, open)
+            resolved.cancel()
+            runCurrent()
+            assertEquals(0, open)
+            assertTrue(resolved.isCancelled)
         }
 
     @Test
