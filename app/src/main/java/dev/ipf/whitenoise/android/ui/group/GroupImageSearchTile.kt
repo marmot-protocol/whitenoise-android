@@ -89,6 +89,9 @@ private val FooterText = 11.dp
 /** Above this text size the source and the size no longer fit beside each other. */
 private val LargeFooterText = 12.dp
 
+/** Vertical place of the icon or spinner above a two-line footer; 0 is the centre and -1 the top. */
+private const val RAISED_ICON_BIAS = -0.6f
+
 /**
  * Footer strip with the source [host] and the pixel dimensions [dims]: beside each other, where the source gets all
  * the width the dimensions leave, or one above the other with [largeText].
@@ -196,7 +199,7 @@ internal fun GroupImageSearchTile(
             }
         // The two lines of a large footer need the lower half, so the icon or spinner moves above them.
         val raised = largeText && host != null && dims != null
-        Box(contentAlignment = if (raised) BiasAlignment(0f, -0.6f) else Alignment.Center) {
+        Box(contentAlignment = if (raised) BiasAlignment(0f, RAISED_ICON_BIAS) else Alignment.Center) {
             TileThumbnail(hit.thumbnailUrl ?: hit.imageUrl, imageLoader, imageCacheLookup)
             if (host != null || dims != null) TileFooter(host, dims, largeText, Modifier.align(Alignment.BottomCenter))
         }
