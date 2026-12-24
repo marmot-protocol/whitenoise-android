@@ -188,8 +188,11 @@ class AgentOpeningReadsTest {
         val native = timeline()
         val (state, chat) = open(native)
         failLoadWhileReading(native, chat)
+        val held = CountDownLatch(1)
+        agents.forEach { native.heldSenders[it] = held }
         start(chat)
         assertFalse("the composer shows without its agents' models", chat.showsComposer())
+        held.countDown()
         await { chat.showsComposer() }
         val models = frames(state, chat).first().models()
         assertEquals(mapOf(codex.sender to "gpt-5.2-codex", claude.sender to "claude-opus-5-5"), models)
