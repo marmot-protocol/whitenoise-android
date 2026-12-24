@@ -274,7 +274,8 @@ private fun ConversationController.applySuccessfulVisibleRead(
     readWasAlreadyConfirmed: Boolean,
     consumeManualReminder: Boolean,
 ): Job? {
-    // Reads commit in order but may be delivered out of order. An older row would bring back what a newer read cleared.
+    // Request order normally matches commit order, but results may be delivered out of order, and an older row would
+    // bring back what a newer read cleared. If a later request did commit first, the next Chats window settles the row.
     val newest = requestId > lastSuccessfulReadRequestId
     if (newest) lastSuccessfulReadRequestId = requestId
     val bound = if (newest) appState.attachedChatList.foldChatListRowFromMarkRead(accountRef, row) else null

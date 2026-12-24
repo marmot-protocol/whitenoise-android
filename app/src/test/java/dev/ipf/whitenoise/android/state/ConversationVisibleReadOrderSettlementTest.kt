@@ -299,53 +299,87 @@ internal class ConversationVisibleReadOrderSettlementTest : ConversationVisibleR
 
     /** An older read delivered last cannot bring back the badges in Chats, even after the conversation closed. */
     @Test
-    fun olderReadDeliveredLastKeepsTheChatsBadgesCleared() = deliverOlderReadLast(chatsBound = true)
+    fun olderReadDeliveredLastKeepsTheChatsBadgesCleared() =
+        settleTwoReads(requested = listOf(MESSAGE_ID, NEWER_ID), delivered = listOf(1, 0)) { chats, _ ->
+            assertNewestRead(chats!!.items.single().projection!!)
+        }
 
     /** The same late delivery cannot bring them back in a conversation without a bound Chats list. */
     @Test
-    fun olderReadDeliveredLastKeepsTheUnboundConversationRead() = deliverOlderReadLast(chatsBound = false)
+    fun olderReadDeliveredLastKeepsTheUnboundConversationRead() =
+        settleTwoReads(
+            requested = listOf(MESSAGE_ID, NEWER_ID),
+            delivered = listOf(1, 0),
+            chatsBound = false,
+        ) { _, controller -> assertNewestRead(controller.latestChatListRow!!) }
 
-    /** Commits two reads in order and delivers the older one last. Its message has the later wall time. */
-    private fun deliverOlderReadLast(chatsBound: Boolean) =
-        runBlocking {
-            val started = List(2) { CompletableDeferred<Unit>() }
-            val release = List(2) { CountDownLatch(1) }
-            val calls = AtomicInteger()
-            val base = unreadRow(messageId = NEWER_ID, timelineAt = 150uL, unreadCount = 2uL)
-            val older = crossEpochRow(base, messageId = NEWER_ID, timelineAt = 150uL, unread = 1uL, mentions = 1uL)
-            val newer =
-                crossEpochRow(base, messageId = NEWER_ID, timelineAt = 150uL, unread = 0uL, mentions = 0uL)
-                    .copy(lastReadMessageIdHex = NEWER_ID, lastReadTimelineAt = 150uL)
-            val fixture =
-                fixture(base) {
-                    val index = calls.getAndIncrement()
-                    started[index].complete(Unit)
-                    check(release[index].await(15, TimeUnit.SECONDS))
-                    listOf(older, newer)[index]
-                }
-            try {
-                fixture.bootstrap()
-                val chats = if (chatsBound) attachChats(fixture.appState, base) else null
-                chats?.setChatListVisible(false)
-                val controller = controller(fixture.appState, base)
-                val reads =
-                    listOf(MESSAGE_ID, NEWER_ID).mapIndexed { index, id ->
-                        launch { controller.markReadUpTo(id) }.also { started[index].await() }
-                    }
-                if (chatsBound) controller.onCleared()
-                for (index in listOf(1, 0)) {
-                    release[index].countDown()
-                    reads[index].join()
-                }
-                chats?.setChatListVisible(true)
-                val settled = if (chats != null) chats.items.single().projection!! else controller.latestChatListRow!!
-                assertEquals(0uL to 0uL, settled.unreadCount to settled.unreadMentionCount)
-                assertEquals(NEWER_ID, settled.lastReadMessageIdHex)
-            } finally {
-                release.forEach(CountDownLatch::countDown)
-                closeFixture(fixture)
-            }
+    /**
+     * An older message requested last can commit first, as a reaction's read may. Its row still carries the unread
+     * marks and the newest read's row is dropped after it, so the next Chats window clears them.
+     */
+    @Test
+    fun olderReadRequestedLastButSettledFirstClearsWithTheNextWindow() =
+        settleTwoReads(requested = listOf(NEWER_ID, MESSAGE_ID), delivered = listOf(1, 0)) { chats, _ ->
+            val beforeWindow = chats!!.items.single().projection!!
+            assertEquals(1uL to 1uL, beforeWindow.unreadCount to beforeWindow.unreadMentionCount)
+            chats.replacePresentedChatRows(listOf(presentedRow(newestReadRow(unreadPair()))))
+            chats.recompute()
+            assertNewestRead(chats.items.single().projection!!)
         }
+
+    /** Two unread messages, where the older one has the later wall time. */
+    private fun unreadPair() = unreadRow(messageId = NEWER_ID, timelineAt = 150uL, unreadCount = 2uL)
+
+    /** The row MarmotKit returns once the newest message of [base] is read. */
+    private fun newestReadRow(base: ChatListRowFfi) =
+        crossEpochRow(base, messageId = NEWER_ID, timelineAt = 150uL, unread = 0uL, mentions = 0uL)
+            .copy(lastReadMessageIdHex = NEWER_ID, lastReadTimelineAt = 150uL)
+
+    private fun assertNewestRead(row: ChatListRowFfi) {
+        assertEquals(0uL to 0uL, row.unreadCount to row.unreadMentionCount)
+        assertEquals(NEWER_ID, row.lastReadMessageIdHex)
+    }
+
+    /** Requests both reads in [requested] order and settles them in [delivered] order. */
+    private fun settleTwoReads(
+        requested: List<String>,
+        delivered: List<Int>,
+        chatsBound: Boolean = true,
+        check: (ChatsController?, ConversationController) -> Unit,
+    ) = runBlocking {
+        val started = List(2) { CompletableDeferred<Unit>() }
+        val release = List(2) { CountDownLatch(1) }
+        val calls = AtomicInteger()
+        val base = unreadPair()
+        val older = crossEpochRow(base, messageId = NEWER_ID, timelineAt = 150uL, unread = 1uL, mentions = 1uL)
+        val fixture =
+            fixture(base) {
+                val index = calls.getAndIncrement()
+                started[index].complete(Unit)
+                check(release[index].await(15, TimeUnit.SECONDS))
+                if (requested[index] == NEWER_ID) newestReadRow(base) else older
+            }
+        try {
+            fixture.bootstrap()
+            val chats = if (chatsBound) attachChats(fixture.appState, base) else null
+            chats?.setChatListVisible(false)
+            val controller = controller(fixture.appState, base)
+            val reads =
+                requested.mapIndexed { index, id ->
+                    launch { controller.markReadUpTo(id) }.also { started[index].await() }
+                }
+            if (chatsBound) controller.onCleared()
+            for (index in delivered) {
+                release[index].countDown()
+                reads[index].join()
+            }
+            chats?.setChatListVisible(true)
+            check(chats, controller)
+        } finally {
+            release.forEach(CountDownLatch::countDown)
+            closeFixture(fixture)
+        }
+    }
 
     /** Models MarmotKit returning the refreshed row after a visible mention has been read. */
     private fun lowerWallTimeCommittedTail(row: ChatListRowFfi): PresentedChatRowFfi =
