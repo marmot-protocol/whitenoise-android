@@ -8,7 +8,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.isLoadingPage
-import dev.ipf.whitenoise.android.state.loadUntilMessageAvailable
 import dev.ipf.whitenoise.android.state.returnToLatestWindow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -118,29 +117,6 @@ private fun ConversationSavedViewportEffect(
     }
 }
 
-/** Loads the saved message and enough history around it, then places it, stopping once [isCurrent] turns false. */
-private suspend fun ConversationController.restoreSavedViewport(
-    restore: ConversationScrollSnapshot,
-    viewport: ConversationTimelineViewport,
-    owner: ConversationViewportRestorationOwner,
-    callbacks: ConversationViewportRestorationCallbacks,
-    isCurrent: () -> Boolean,
-) {
-    restore.anchorMessageIdHex?.takeIf { it.isNotBlank() }?.let { loadUntilMessageAvailable(it, isCurrent = isCurrent) }
-    val result = backfillSavedViewport(this, isCurrent)
-    if (!isCurrent()) return
-    val exhausted = result == ConversationInitialTimelineBackfillResult.Exhausted
-    when {
-        exhausted && timeline.none(::isVisibleConversationRow) -> {
-            if (owner.completeEmptyPosition(conversationTimelineStructure(), viewport.height())) {
-                callbacks.onAnchored(null)
-            }
-        }
-        result == ConversationInitialTimelineBackfillResult.Superseded -> Unit
-        else -> commitSavedViewport(restore, viewport, owner, callbacks, isCurrent)
-    }
-}
-
 internal val ConversationController.inviteBlocksHistory: Boolean
     get() = group.pendingConfirmation || inviteAcceptanceResolutionPending
 
@@ -155,7 +131,7 @@ private suspend fun ConversationController.awaitSavedViewportTimeline() {
 }
 
 /** A saved target can load a centered, background-only window. Fall back to visible history, then to Latest. */
-private suspend fun backfillSavedViewport(
+internal suspend fun backfillSavedViewport(
     controller: ConversationController,
     isCurrent: () -> Boolean,
 ): ConversationInitialTimelineBackfillResult {
@@ -190,7 +166,7 @@ private suspend fun backfillSavedViewport(
  * Waits for the saved position to resolve against visible rows, commits it and reports the anchor, retrying each frame
  * until the commit lands or the owner stops being current.
  */
-private suspend fun ConversationController.commitSavedViewport(
+internal suspend fun ConversationController.commitSavedViewport(
     restore: ConversationScrollSnapshot,
     viewport: ConversationTimelineViewport,
     owner: ConversationViewportRestorationOwner,

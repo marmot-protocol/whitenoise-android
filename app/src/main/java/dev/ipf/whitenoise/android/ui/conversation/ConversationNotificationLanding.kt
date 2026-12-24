@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.isDerivedStateKind
 import dev.ipf.whitenoise.android.state.loadConversationEntryUnreadMessageAvailable
 import dev.ipf.whitenoise.android.state.loadMessageAvailability
+import dev.ipf.whitenoise.android.state.loadUntilMessageAvailable
 
 /** Frames a hidden landing may spend retrying an unmeasurable row before the ordinary entry takes over. */
 private const val MAX_LANDING_COMMIT_ATTEMPTS = 24
@@ -402,4 +403,27 @@ private suspend fun ConversationViewportRestorationOwner.commitOrdinaryEntry(
         if (!committed && current != null && isActive) withFrameNanos { }
     }
     return placed?.takeIf { isActive }
+}
+
+/** Loads the saved message and enough history around it, then places it, stopping once [isCurrent] turns false. */
+internal suspend fun ConversationController.restoreSavedViewport(
+    restore: ConversationScrollSnapshot,
+    viewport: ConversationTimelineViewport,
+    owner: ConversationViewportRestorationOwner,
+    callbacks: ConversationViewportRestorationCallbacks,
+    isCurrent: () -> Boolean,
+) {
+    restore.anchorMessageIdHex?.takeIf { it.isNotBlank() }?.let { loadUntilMessageAvailable(it, isCurrent = isCurrent) }
+    val result = backfillSavedViewport(this, isCurrent)
+    if (!isCurrent()) return
+    val exhausted = result == ConversationInitialTimelineBackfillResult.Exhausted
+    when {
+        exhausted && timeline.none(::isVisibleConversationRow) -> {
+            if (owner.completeEmptyPosition(conversationTimelineStructure(), viewport.height())) {
+                callbacks.onAnchored(null)
+            }
+        }
+        result == ConversationInitialTimelineBackfillResult.Superseded -> Unit
+        else -> commitSavedViewport(restore, viewport, owner, callbacks, isCurrent)
+    }
 }
