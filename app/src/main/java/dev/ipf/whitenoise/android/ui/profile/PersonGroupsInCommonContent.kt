@@ -245,7 +245,7 @@ internal fun PersonSharedGroupAvatars(
             ) {
                 Avatar(
                     row.title,
-                    row.id,
+                    row.chat?.avatarColorSeed ?: row.id,
                     WhiteNoiseSizes.AvatarSmall,
                     picture = avatar(row.id),
                     groupAnimation = groupAnimation(row.id),

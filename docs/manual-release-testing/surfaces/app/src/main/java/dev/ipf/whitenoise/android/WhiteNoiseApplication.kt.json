@@ -68,6 +68,16 @@
           "SYS-017"
         ]
       }
+    ],
+    "composable_surfaces": [
+      {
+        "surface": "Language change renames existing notification categories",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/WhiteNoiseApplication.kt",
+        "anchor": "NotificationLanguage(this, applicationScope)",
+        "test_ids": [
+          "SET-129"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

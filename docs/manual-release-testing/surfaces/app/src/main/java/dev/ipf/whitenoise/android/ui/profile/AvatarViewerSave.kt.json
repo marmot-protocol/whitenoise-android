@@ -1,0 +1,46 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/AvatarViewerSave.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "private_contact_viewer_media_saved",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/AvatarViewerSave.kt",
+        "anchor": "R.string.media_saved",
+        "test_ids": [
+          "PRO-008",
+          "MED-108"
+        ]
+      },
+      {
+        "surface": "private_contact_viewer_media_save_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/AvatarViewerSave.kt",
+        "anchor": "R.string.media_save_failed",
+        "test_ids": [
+          "PRO-008",
+          "MED-108"
+        ]
+      },
+      {
+        "surface": "Stored avatar export failure",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/AvatarViewerSave.kt",
+        "anchor": "Stored avatar is no longer available",
+        "test_ids": [
+          "CHL-017",
+          "MED-108"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Picture Save finishes after the viewer closes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/AvatarViewerSave.kt",
+        "anchor": "if (!showInViewer(visuals))",
+        "test_ids": [
+          "MED-108"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

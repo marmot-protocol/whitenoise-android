@@ -114,6 +114,24 @@
           "NTF-071"
         ]
       }
+    ],
+    "composable_surfaces": [
+      {
+        "surface": "Global notification categories take a new language in place",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationChannels.kt",
+        "anchor": "internal fun renameExisting(",
+        "test_ids": [
+          "SET-129"
+        ]
+      },
+      {
+        "surface": "string:notification_channel_group_global_defaults",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationChannels.kt",
+        "anchor": "R.string.notification_channel_group_global_defaults",
+        "test_ids": [
+          "SET-129"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

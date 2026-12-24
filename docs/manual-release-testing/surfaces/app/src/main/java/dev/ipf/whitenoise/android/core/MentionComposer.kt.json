@@ -10,6 +10,14 @@
         "test_ids": [
           "PRO-019"
         ]
+      },
+      {
+        "surface": "Mention search ignores accents in names",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/core/MentionComposer.kt",
+        "anchor": "val nameNeedle = nameSearchNeedle(query)",
+        "test_ids": [
+          "GRP-008"
+        ]
       }
     ]
   },
