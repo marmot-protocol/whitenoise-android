@@ -114,6 +114,11 @@ class MediaWorkerStartupRetirementTest {
                 }
                 advancePastGrace(pool)
                 assertFalse("An unresolved bind cannot be unbound yet", binding.isUnbound(bound))
+            } else {
+                // The grace runs on real nano time, so a slow host must not spend it before the bind returns.
+                synchronized(lock) {
+                    worker.retiredAtNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(WAIT_MS)
+                }
             }
             current.set(false)
             context.release.countDown()

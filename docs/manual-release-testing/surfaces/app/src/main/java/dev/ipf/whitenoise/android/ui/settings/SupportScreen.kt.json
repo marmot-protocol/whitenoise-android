@@ -151,6 +151,14 @@
         "test_ids": [
           "SET-057"
         ]
+      },
+      {
+        "surface": "Support keeps the account's relay warning",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SupportScreen.kt",
+        "anchor": "rememberRelaysOverdue(appState)",
+        "test_ids": [
+          "ONB-003"
+        ]
       }
     ]
   },

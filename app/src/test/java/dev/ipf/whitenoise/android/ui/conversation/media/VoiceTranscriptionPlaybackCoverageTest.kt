@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 
 import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -26,11 +27,14 @@ import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.groupController
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -69,6 +73,9 @@ class VoiceTranscriptionPlaybackCoverageTest {
     /** The copy the voice row holds for playback, or none while it has not been played. */
     private var rowFile by mutableStateOf<File?>(null)
     private var rowMounted by mutableStateOf(true)
+
+    /** Runs when a changed [rowFile] is applied, before the row's own effects. */
+    private var onNewRowFile: () -> Unit = {}
 
     /** Starts from an empty playback store whose deletions the test runs itself. */
     @Before
@@ -142,6 +149,28 @@ class VoiceTranscriptionPlaybackCoverageTest {
         assertEquals(1, runtime.copies.size)
     }
 
+    /** A copy that arrives in the same frame as the failure still starts one attempt (#6092). */
+    @Test
+    fun aCopyArrivingAsTheRecognitionFailsRetriesOnce() {
+        val failure = CompletableDeferred<File>()
+        runtime.pending = failure
+        showTranscription()
+        composeRule.waitUntil(WAIT_MS) { runtime.materializationAttempts.get() == 1 && toggle.working }
+
+        holdRecognition()
+        // The failure is stored once the row holds the new copy, just before the row reacts to that copy.
+        onNewRowFile = { failure.completeExceptionally(IOException("Unreadable recording")) }
+        composeRule.runOnIdle { rowFile = playbackCopy("played") }
+        settle()
+        assertTrue("the new copy is being read", toggle.working)
+        finishRecognition()
+
+        holdRecognition()
+        settle()
+        assertFalse("the new copy is read once", toggle.working)
+        assertEquals(1, runtime.materializationAttempts.get())
+    }
+
     /** The copy a failed recognition read earns no new attempt when the row offers it again. */
     @Test
     fun failedRecognitionIgnoresTheCopyItAlreadyRead() {
@@ -203,6 +232,28 @@ class VoiceTranscriptionPlaybackCoverageTest {
             finishRecognition()
         }
         assertTrue("both attempts read their offered playback copies", runtime.copies.isEmpty())
+    }
+
+    /** A cancelled attempt that ends after its replacement has started leaves the replacement shown as working. */
+    @Test
+    fun aRestartedRecognitionKeepsShowingProgressWhenTheCancelledOneEndsLate() {
+        val cancelledCleanup = CompletableDeferred<Unit>()
+        runtime.uncancellableWork = cancelledCleanup
+        holdRecognition()
+        showTranscription()
+        composeRule.waitUntil(WAIT_MS) { runtime.materializationAttempts.get() == 1 && toggle.working }
+
+        composeRule.runOnIdle {
+            assertTrue(AttachmentBodyFence.beginReconciliation("alice"))
+            AttachmentBodyFence.endReconciliation("alice")
+        }
+        composeRule.waitUntil(WAIT_MS) { runtime.copies.size == 1 }
+        cancelledCleanup.complete(Unit)
+        settle()
+
+        assertTrue("the replacement recognition is still running", toggle.working)
+        assertEquals(2, runtime.materializationAttempts.get())
+        finishRecognition()
     }
 
     /** A remounted row suppresses another automatic attempt while the same recording still supports manual retry. */
@@ -423,6 +474,10 @@ class VoiceTranscriptionPlaybackCoverageTest {
         composeRule.setContent {
             WhiteNoiseTheme {
                 CompositionLocalProvider(LocalVoiceTranscription provides scope) {
+                    DisposableEffect(rowFile) {
+                        onNewRowFile()
+                        onDispose {}
+                    }
                     if (rowMounted) {
                         ReceivedVoiceBubbleTranscription(
                             localFile = rowFile,
@@ -478,6 +533,12 @@ class VoiceTranscriptionPlaybackCoverageTest {
 
         /** Rejects every copy the transcription prepares for itself, a failure the row lets the person retry. */
         @Volatile var failing = false
+
+        /** When set, the next preparation first waits for this and ignores cancellation, like a blocking file read. */
+        @Volatile var uncancellableWork: CompletableDeferred<Unit>? = null
+
+        /** When set, holds a preparation open until the test ends it. */
+        @Volatile var pending: CompletableDeferred<File>? = null
         override val playbackState = MutableStateFlow(VoicePlaybackController.PlaybackState())
         override val playbackFailures = MutableSharedFlow<VoicePlaybackController.PlaybackFailure>()
 
@@ -486,6 +547,11 @@ class VoiceTranscriptionPlaybackCoverageTest {
             materializationAttempts.incrementAndGet()
             return runCatching {
                 if (failing) throw IOException("Unreadable recording")
+                uncancellableWork?.let { work ->
+                    uncancellableWork = null
+                    withContext(NonCancellable) { work.await() }
+                }
+                pending?.let { return@runCatching it.await() }
                 materializeVoiceAttachmentSource(request.context, request.messageIdHex, 0, request.reference) {
                     AttachmentPlaintext.Bytes(AUDIO)
                 }
