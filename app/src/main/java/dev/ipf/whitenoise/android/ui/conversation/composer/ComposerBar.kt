@@ -439,25 +439,22 @@ internal fun ComposerBar(
     val groupForDictation = dictationGroupIdHex
     val startAppOwnedDictation: (() -> Unit)? =
         if (controllerForDictation != null && accountForDictation != null && groupForDictation != null) {
-            if (editingMessageId != null) {
-                null
-            } else {
-                rememberComposerDictationAction(
-                    controller = controllerForDictation,
-                    accountRef = accountForDictation,
-                    groupIdHex = groupForDictation,
-                    draft = { textState.valueState.value },
-                    replyToMessageIdHex = replyingTo?.messageIdHex,
-                    translation = {
-                        composerTranslation?.dictationTranslation {
-                            appState?.isConversationDictationOriginVisible(
-                                accountForDictation,
-                                groupForDictation,
-                            ) != false
-                        }
-                    },
-                )
-            }
+            rememberComposerDictationAction(
+                controller = controllerForDictation,
+                accountRef = accountForDictation,
+                groupIdHex = groupForDictation,
+                draft = { textState.valueState.value },
+                replyToMessageIdHex = replyingTo?.messageIdHex,
+                editingMessageId = editingMessageId,
+                translation = {
+                    composerTranslation?.dictationTranslation {
+                        appState?.isConversationDictationOriginVisible(
+                            accountForDictation,
+                            groupForDictation,
+                        ) != false
+                    }
+                },
+            )
         } else {
             null
         }
@@ -1498,9 +1495,7 @@ internal fun ComposerBar(
                                     }
                                 },
                             dictationControlsWidth =
-                                dictationState.compactActionsWidth(
-                                    activeDictationController?.reservesLeadingSlot == true,
-                                ),
+                                dictationState.compactActionsWidth(activeDictationController?.controlFacts),
                             highlightMentionChips = mentionPickerEnabled,
                             mentionCandidates = mentionCandidates,
                             enterKeyBehavior = enterKeyBehavior,

@@ -4,9 +4,11 @@ import androidx.compose.ui.text.input.TextFieldValue
 
 /** Owns the completed text and conditional draft writes for its captured origin. */
 internal class ConversationDictationCompletionOwner(
-    private val readDraft: (String, String) -> ConversationDictationDraftSnapshot,
-    private val writeDraft: (String, String, Long, TextFieldValue) -> Long?,
-    private val completionWrite: ((String, String, Long, TextFieldValue) -> ConversationDictationDraftWrite)? = null,
+    private val readDraft: (ConversationDictationTarget) -> ConversationDictationDraftSnapshot?,
+    private val writeDraft: (ConversationDictationTarget, Long, TextFieldValue) -> Long?,
+    private val completionWrite: (
+        (ConversationDictationTarget, Long, TextFieldValue) -> ConversationDictationDraftWrite
+    )? = null,
 ) {
     internal enum class PasteResult { Accepted, Retained, DeferredByHost, Superseded, Abandoned }
 
@@ -46,13 +48,13 @@ internal class ConversationDictationCompletionOwner(
             PasteResult.Retained
         }
 
+    /** Repeats a deferred write only while its target exists and the text it was built on is unchanged. */
     private fun retryCapturedDraft(pending: DeferredWrite): PasteResult =
         when (pending.operation.validate()) {
             ConversationDictationTargetValidation.Indeterminate -> PasteResult.DeferredByHost
             ConversationDictationTargetValidation.DefinitelyRemoved -> PasteResult.Retained
             ConversationDictationTargetValidation.Available -> {
-                val target = pending.operation.target
-                if (readDraft(target.accountRef, target.groupIdHex).revision != pending.revision) {
+                if (readDraft(pending.operation.target)?.revision != pending.revision) {
                     PasteResult.Superseded
                 } else {
                     when (writeCompletionDraft(pending.operation, pending.revision, pending.value)) {
@@ -110,6 +112,7 @@ internal class ConversationDictationCompletionOwner(
             }
         }
 
+    /** Prefers the host's completing write, which may be deferred, over a plain one. */
     private fun writeCompletionDraft(
         operation: DraftOperation,
         revision: Long,
@@ -117,8 +120,8 @@ internal class ConversationDictationCompletionOwner(
     ): ConversationDictationDraftWrite {
         val target = operation.target
         val result =
-            completionWrite?.invoke(target.accountRef, target.groupIdHex, revision, value)
-                ?: writeDraft(target.accountRef, target.groupIdHex, revision, value)
+            completionWrite?.invoke(target, revision, value)
+                ?: writeDraft(target, revision, value)
                     ?.let(ConversationDictationDraftWrite::Written)
                 ?: ConversationDictationDraftWrite.Refused
         if (result == ConversationDictationDraftWrite.DeferredByHost) {
@@ -152,13 +155,13 @@ internal class ConversationDictationCompletionOwner(
             } else if (operation.validate() != ConversationDictationTargetValidation.Available) {
                 result = PasteResult.Retained
             } else {
-                val current = readDraft(operation.target.accountRef, operation.target.groupIdHex)
-                val merged = mergedValue(current)
+                val current = readDraft(operation.target)
+                val merged = current?.let(mergedValue)
                 result =
-                    if (merged == null) {
-                        fallback()
-                    } else {
-                        attemptWrite(operation, current.revision, merged)
+                    when {
+                        current == null -> PasteResult.Retained
+                        merged == null -> fallback()
+                        else -> attemptWrite(operation, current.revision, merged)
                     }
             }
         }

@@ -556,7 +556,7 @@ class ConversationController(
 
     internal fun pendingEditKey(token: String): String = "${conversationAccountRef.orEmpty()}|${group.groupIdHex}|$token"
 
-    internal val unsavedEdits = ConversationUnsavedEdits()
+    internal val unsavedEdits = dictationAwareUnsavedEdits()
     internal var editSessionRevision = 0L
 
     /** Set when the user has tapped Edit on a kind-9 they sent. The composer banner reflects
