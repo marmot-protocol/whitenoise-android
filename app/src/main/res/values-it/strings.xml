@@ -3080,6 +3080,7 @@
     <string name="trusted_people_add_cd">Aggiungi %1$s (%2$s) alle persone fidate</string>
     <string name="trusted_people_suggestions_section">Suggerimenti da chat e seguiti</string>
     <string name="trusted_people_suggestions_help">Chat e profili seguiti non sono mai considerati fidati automaticamente. Conferma una persona per aggiungerla.</string>
+    <string name="trusted_people_suggestions_failed">Impossibile caricare tutti i suggerimenti.</string>
     <string name="trusted_people_clear_all">Cancella tutte le persone fidate</string>
     <string name="trusted_people_clear_all_confirm">Rimuovere tutte le persone fidate per %1$s? Quando Solo persone fidate è selezionato, i download automatici in sospeso si interromperanno; i file già scaricati restano sul dispositivo.</string>
     <string name="trusted_people_save_failed">Impossibile aggiornare le persone fidate</string>

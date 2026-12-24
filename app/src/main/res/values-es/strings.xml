@@ -3080,6 +3080,7 @@
     <string name="trusted_people_add_cd">Añadir a %1$s (%2$s) a personas de confianza</string>
     <string name="trusted_people_suggestions_section">Sugerencias de chats y seguidos</string>
     <string name="trusted_people_suggestions_help">Los chats y cuentas seguidas nunca son de confianza automáticamente. Confirma a una persona para añadirla.</string>
+    <string name="trusted_people_suggestions_failed">No se pudieron cargar todas las sugerencias.</string>
     <string name="trusted_people_clear_all">Borrar todas las personas de confianza</string>
     <string name="trusted_people_clear_all_confirm">¿Quitar todas las personas de confianza de %1$s? Con Solo personas de confianza seleccionado, las descargas automáticas pendientes se detendrán; los archivos ya descargados permanecerán en tu dispositivo.</string>
     <string name="trusted_people_save_failed">No se pudieron actualizar las personas de confianza</string>

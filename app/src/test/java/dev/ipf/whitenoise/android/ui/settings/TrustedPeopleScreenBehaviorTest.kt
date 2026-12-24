@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -63,6 +64,8 @@ class TrustedPeopleScreenBehaviorTest {
     @Volatile private var failRead = false
 
     @Volatile private var failWrite = false
+
+    @Volatile private var failFollows = false
     private lateinit var appState: WhiteNoiseAppState
 
     private fun awaitCondition(condition: () -> Boolean) {
@@ -250,6 +253,7 @@ class TrustedPeopleScreenBehaviorTest {
             trustedSuggestionHexes(
                 appState = appState,
                 followIds = listOf(BOB_HEX, CHARLIE_HEX, SELF_A_HEX),
+                chats = emptyList(),
                 selfHex = SELF_A_HEX,
                 alreadyTrusted = setOf(ALICE_1_HEX),
             )
@@ -280,6 +284,22 @@ class TrustedPeopleScreenBehaviorTest {
             appState.runtimeMirrors.trustedFetch.snapshot.status == TrustedFetchLoadStatus.Ready
         }
         composeRule.onNodeWithText(context.getString(R.string.trusted_people_empty)).assertExists()
+    }
+
+    /** Failed follows read says suggestions are missing, and Retry brings them in without leaving the screen. */
+    @Test
+    fun failedFollowsReadOffersRetryAndRecovers() {
+        failFollows = true
+        composeRule.setContent {
+            WhiteNoiseTheme(darkTheme = false) { TrustedPeopleScreen(appState = appState, onBack = {}) }
+        }
+        awaitCondition { hasTag("trusted_people.suggestions_retry") }
+        assertFalse(hasTag("trusted_people.suggestion.$BOB_HEX"))
+
+        failFollows = false
+        composeRule.onNodeWithTag("trusted_people.suggestions_retry").performClick()
+        awaitCondition { hasTag("trusted_people.suggestion.$BOB_HEX") }
+        assertFalse(hasTag("trusted_people.suggestions_error"))
     }
 
     /** Profile Contact settings toggle shares MDK state, hides for self, and disables while loading or failed. */
@@ -323,6 +343,8 @@ class TrustedPeopleScreenBehaviorTest {
         toggle.assertIsNotEnabled()
         composeRule.onNodeWithText(context.getString(R.string.profile_trusted_auto_download_unavailable)).assertExists()
     }
+
+    private fun hasTag(tag: String) = composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
     private fun buildAppState(): WhiteNoiseAppState {
         val prefs = context.getSharedPreferences("trusted-people-ui-test", Context.MODE_PRIVATE)
@@ -390,7 +412,10 @@ class TrustedPeopleScreenBehaviorTest {
                     trusted.getValue(args!![0] as String).clear()
                     Unit
                 }
-                "accountFollows" -> follows[args!![0] as String].orEmpty()
+                "accountFollows" -> {
+                    if (failFollows) error("follows read failed")
+                    follows[args!![0] as String].orEmpty()
+                }
                 "toString" -> "TrustedPeopleUiProxy"
                 "hashCode" -> System.identityHashCode(proxy)
                 "equals" -> proxy === args?.firstOrNull()
