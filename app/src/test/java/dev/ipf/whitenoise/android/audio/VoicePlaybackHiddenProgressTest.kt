@@ -175,25 +175,31 @@ private class ClockedVoicePlayer : VoicePlaybackPlayer {
         onCompletion(this)
     }
 
+    /** Counts the start and marks the clip as playing. */
     override fun start() {
         starts++
         playing = true
     }
 
+    /** Marks the clip as not playing and keeps its position. */
     override fun pause() {
         playing = false
     }
 
+    /** Marks the clip as not playing. */
     override fun stop() {
         playing = false
     }
 
+    /** Has nothing to free. */
     override fun release() = Unit
 
+    /** Moves the clip straight to [positionMs]. */
     override fun seekTo(positionMs: Int) {
         this.positionMs = positionMs
     }
 
+    /** Ignores the speed, which these tests never read. */
     override fun setSpeed(speed: Float) = Unit
 
     override fun setVolume(
@@ -201,6 +207,7 @@ private class ClockedVoicePlayer : VoicePlaybackPlayer {
         right: Float,
     ) = Unit
 
+    /** Keeps [listener] so that [end] can call it. */
     override fun setOnCompletionListener(listener: (VoicePlaybackPlayer) -> Unit) {
         onCompletion = listener
     }
