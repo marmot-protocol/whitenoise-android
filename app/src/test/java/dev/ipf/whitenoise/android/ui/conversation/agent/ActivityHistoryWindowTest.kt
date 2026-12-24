@@ -10,6 +10,7 @@ import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.state.AgentTimelinePresentation
+import dev.ipf.whitenoise.android.state.ConversationJumpOutcome
 import dev.ipf.whitenoise.android.state.ConversationTimelineSubscriptionHandle
 import dev.ipf.whitenoise.android.state.ConversationWindowUnchangedReason
 import dev.ipf.whitenoise.android.state.TimelinePageOutcome
@@ -118,6 +119,47 @@ class ActivityHistoryWindowTest {
             assertEquals(second.latest, history.page)
             assertTrue(second.teardown.isEmpty())
             assertFalse(history.disconnected)
+            collect.cancelAndJoin()
+        }
+
+    /**
+     * Returning after a stop on an older page recenters the new stream on that page's middle row instead of jumping to
+     * the newest page, and falls back to the newest page when that row is gone.
+     */
+    @Test
+    fun restartOnAnOlderPageRecentersOnItsMiddleRow() =
+        runTest {
+            val records =
+                AgentRecordingFixtures
+                    .load("codex_approval_allowed", events = 6, prompt = "Run greet.py")
+                    .mapNotNull { it.projected }
+            val olderPage = TimelinePageFfi(records.take(3), true, true)
+            val middle = records[1].messageIdHex
+            val recentered = olderPage.copy(hasMoreBefore = false)
+            val owner = StartedLifecycleOwner()
+            val history = ActivityHistoryWindow()
+            val first = TestActivitySubscription(older = olderPage)
+            val second = TestActivitySubscription(jumpPages = mapOf(middle to recentered))
+            val third = TestActivitySubscription(TimelinePageFfi(records.takeLast(1), true, false))
+            val handles = ArrayDeque(listOf(first, second, third))
+            val collect = launch { history.collectWhileStarted(owner.lifecycle) { handles.removeFirst() } }
+            runCurrent()
+            assertTrue(history.move(older = true))
+            assertEquals(olderPage, history.page)
+
+            owner.lifecycle.currentState = Lifecycle.State.CREATED
+            runUntil { first.teardown.size == 2 }
+            owner.lifecycle.currentState = Lifecycle.State.STARTED
+            runCurrent()
+            assertEquals(listOf(middle), second.jumps)
+            assertEquals(recentered, history.page)
+
+            owner.lifecycle.currentState = Lifecycle.State.CREATED
+            runUntil { second.teardown.size == 2 }
+            owner.lifecycle.currentState = Lifecycle.State.STARTED
+            runCurrent()
+            assertEquals(listOf(middle), third.jumps)
+            assertEquals(third.latest, history.page)
             collect.cancelAndJoin()
         }
 
@@ -405,8 +447,18 @@ class ActivityHistoryWindowTest {
 
     private class TestActivitySubscription(
         val latest: TimelinePageFfi = TimelinePageFfi(emptyList(), true, false),
+        val older: TimelinePageFfi = TimelinePageFfi(emptyList(), false, true),
+        private val jumpPages: Map<String, TimelinePageFfi> = emptyMap(),
     ) : ConversationTimelineSubscriptionHandle {
-        val older = TimelinePageFfi(emptyList(), false, true)
+        val jumps = mutableListOf<String>()
+
+        /** Recenters on a row in [jumpPages], or reports the row missing like MDK does for one it no longer keeps. */
+        override suspend fun jumpToMessage(messageIdHex: String): ConversationJumpOutcome {
+            jumps += messageIdHex
+            val page = jumpPages[messageIdHex] ?: return ConversationJumpOutcome.Missing
+            return ConversationJumpOutcome.Window(TimelinePageOutcome.Advanced(page))
+        }
+
         val updates = Channel<TimelinePageFfi>(Channel.UNLIMITED)
 
         /** When set, an Older request waits for this outcome instead of advancing at once. */

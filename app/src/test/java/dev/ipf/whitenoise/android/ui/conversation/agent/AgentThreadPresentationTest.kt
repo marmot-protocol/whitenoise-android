@@ -113,7 +113,7 @@ class AgentThreadPresentationTest {
 
     /**
      * A new page keeps the parents already found while its own missing parent is read, reads each found parent once,
-     * and reads a parent again once it is deleted.
+     * and keeps a reply in place after its parent is deleted, since the parent only places the reply.
      */
     @Test
     fun newPageKeepsFoundParentsAndReadsOnlyTheMissingOnes() =
@@ -131,7 +131,7 @@ class AgentThreadPresentationTest {
             val reply = note.copy(messageIdHex = "67".repeat(32)).inThread(note.messageIdHex)
             val laterNote = note.copy(messageIdHex = "72".repeat(32))
             val laterReply = note.copy(messageIdHex = "73".repeat(32)).inThread(laterNote.messageIdHex)
-            val retained = listOf(nested, waiting, note, laterNote).associateBy { it.messageIdHex }
+            val retained = listOf(nested, waiting, note, laterNote).associateByTo(mutableMapOf()) { it.messageIdHex }
             val reads = mutableListOf<String>()
             val heldRead = CompletableDeferred<Unit>()
             val find: suspend (String) -> TimelineMessageRecordFfi? = { id ->
@@ -150,13 +150,13 @@ class AgentThreadPresentationTest {
                     threadParents = parents.found,
                 ).map { it.id }
 
-            parents.refresh(listOf(reply), child, emptySet(), find)
+            parents.refresh(listOf(reply), child, find)
             assertEquals(listOf(reply.messageIdHex), shown(listOf(reply)))
             val firstReads = listOf(child, note.messageIdHex, waiting.messageIdHex)
             assertEquals(firstReads, reads)
 
             val update = listOf(reply, laterReply)
-            val refresh = launch { parents.refresh(update, child, emptySet(), find) }
+            val refresh = launch { parents.refresh(update, child, find) }
             runCurrent()
             assertEquals(firstReads + laterNote.messageIdHex, reads)
             assertEquals(listOf(reply.messageIdHex), shown(update))
@@ -166,8 +166,10 @@ class AgentThreadPresentationTest {
             assertEquals(firstReads + laterNote.messageIdHex, reads)
 
             reads.clear()
-            parents.refresh(update, child, setOf(note.messageIdHex), find)
-            assertEquals(listOf(note.messageIdHex), reads)
+            retained[note.messageIdHex] = note.copy(deleted = true)
+            parents.refresh(update, child, find)
+            assertTrue(reads.isEmpty())
+            assertEquals(listOf(reply.messageIdHex, laterReply.messageIdHex), shown(update))
         }
 
     /** A waiting threaded request stays in the main chat, while a settled one and agent thread words do not. */

@@ -36,10 +36,9 @@ internal fun rememberAgentThreadParents(
     val account = controller.conversationAccountRef
     val group = controller.group.groupIdHex
     val parents = remember(controller, account, group, selectedTask) { AgentThreadParents() }
-    val deleted = controller.deletedMessageIds
-    LaunchedEffect(parents, page, deleted) {
+    LaunchedEffect(parents, page) {
         if (account == null || page == null || selectedTask == null) return@LaunchedEffect
-        parents.refresh(page.messages, selectedTask, deleted) { id ->
+        parents.refresh(page.messages, selectedTask) { id ->
             controller.appState.marmotIo { retainedThreadParent(account, group, id) }
         }
     }
@@ -51,7 +50,7 @@ internal fun rememberAgentThreadParents(
  * the thread and is never drawn, so a copy that a later remote delete leaves stale places them as a fresh read would.
  */
 internal class AgentThreadParents {
-    /** Parents read so far that are not deleted, including reads from a refresh a newer page cancelled. */
+    /** Parents read so far, including reads from a refresh a newer page cancelled. */
     private val reads = mutableMapOf<String, TimelineMessageRecordFfi>()
 
     /** Found parents by message id, each one read once while it stays in the thread. */
@@ -59,21 +58,16 @@ internal class AgentThreadParents {
         private set
 
     /**
-     * Resolves the parents of [rows] for [selectedTask], reusing each earlier read that is not deleted in its record or
-     * in [deleted] and reading the others through [find]. A deleted parent leaves [found] at once and is read again.
-     * Each read is kept as it finishes, so a refresh cancelled by a newer page loses no finished read. [found] changes
-     * only once the whole walk succeeds, dropping parents the thread no longer reaches. A failed walk keeps the earlier
-     * parents.
+     * Resolves the parents of [rows] for [selectedTask], reusing each earlier read and reading the others through
+     * [find]. A deleted parent stays, since MDK keeps a deleted message's place in its thread. Each read is kept as it
+     * finishes, so a refresh cancelled by a newer page loses no finished read. [found] changes only once the whole walk
+     * succeeds, dropping parents the thread no longer reaches. A failed walk keeps the earlier parents.
      */
     suspend fun refresh(
         rows: List<TimelineMessageRecordFfi>,
         selectedTask: String,
-        deleted: Set<String>,
         find: suspend (String) -> TimelineMessageRecordFfi?,
     ) {
-        reads.entries.removeAll { (id, record) -> record.deleted || id in deleted }
-        val kept = found.filterKeys { it in reads }
-        if (kept.size != found.size) found = kept
         val resolved =
             runCatchingCancellable {
                 agentThreadParentRecords(rows, selectedTask) { id ->

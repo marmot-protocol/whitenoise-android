@@ -35,6 +35,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.agent.isAgentThreadRow
 import dev.ipf.whitenoise.android.state.CONVERSATION_WINDOW_MAX_ROWS
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ConversationJumpOutcome
 import dev.ipf.whitenoise.android.state.ConversationTimelineSubscriptionHandle
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
@@ -340,8 +341,9 @@ internal class ActivityHistoryWindow(
 
     /**
      * Opens the subscription and installs each window it emits until the stream ends or the caller is cancelled, then
-     * releases the handle. A cancelled collection, such as a lifecycle stop, keeps the last page for the next one. A
-     * stream that fails or ends clears the page and marks the window disconnected.
+     * releases the handle. A cancelled collection, such as a lifecycle stop, keeps the last page for the next one,
+     * which reopens on that page when it was an older one. A stream that fails or ends clears the page and marks the
+     * window disconnected.
      */
     suspend fun collect(open: suspend () -> ConversationTimelineSubscriptionHandle) {
         runCatchingCancellable {
@@ -350,7 +352,10 @@ internal class ActivityHistoryWindow(
             subscription = active
             try {
                 currentCoroutineContext().ensureActive()
-                active.snapshot()?.let { install(active, it) }
+                val kept = page
+                val snapshot = active.snapshot()
+                val first = kept?.let { recenter(active, it) } ?: snapshot
+                first?.let { install(active, it) }
                 while (true) {
                     val replacement = active.nextWindow() ?: break
                     install(active, replacement)
@@ -362,6 +367,21 @@ internal class ActivityHistoryWindow(
         }
         page = null
         disconnected = true
+    }
+
+    /**
+     * Recenters a reopened subscription on the middle row of [kept] when a stop left the sheet on an older page, so
+     * the return does not jump to the newest rows. Returns null for a newest page, or when that row is gone or the
+     * jump does not advance, and the caller then shows the newest page.
+     */
+    private suspend fun recenter(
+        active: ConversationTimelineSubscriptionHandle,
+        kept: TimelinePageFfi,
+    ): TimelinePageFfi? {
+        if (!kept.hasMoreAfter) return null
+        val middle = kept.messages.getOrNull(kept.messages.size / 2)?.messageIdHex ?: return null
+        val jump = runCatchingCancellable { active.jumpToMessage(middle) }.getOrNull()
+        return ((jump as? ConversationJumpOutcome.Window)?.outcome as? TimelinePageOutcome.Advanced)?.page
     }
 
     /** Cancels and closes the native handle even when the calling coroutine is already cancelled. */
