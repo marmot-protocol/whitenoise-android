@@ -22,12 +22,14 @@ import dev.ipf.marmotkit.RelayEndpointPolicyFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AppText
+import dev.ipf.whitenoise.android.state.DestructiveAccountWipeRuntimeState
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.prepareDestructiveAccountWipeRuntimeState
+import dev.ipf.whitenoise.android.state.restoreFailedDestructiveAccountWipeRuntimeState
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -150,14 +152,49 @@ class RelaysScreenAccountSwitchTest {
         awaitCondition { !appState.relayOperationState(ACCOUNT_REF).busy }
     }
 
-    /** Changes accepted for one runtime never publish through its replacement. */
-    @Test fun aReplacedRuntimeEndsWaitingChanges() =
-        runBlocking {
-            val appState = relayAppState(native({ bothLists }, HeldRelaySetter()))
-            val owner = checkNotNull(appState.relayListSession().owner)
-            assertTrue(appState.mayPublishRelayEdits(owner))
-            assertFalse(appState.mayPublishRelayEdits(owner.copy(runtime = owner.runtime - 1)))
-        }
+    /** Wiping the account switched to advances the runtime generation and still leaves the first account's change. */
+    @Test fun wipeOfAnotherAccountKeepsWaitingChanges() {
+        val setter = HeldRelaySetter()
+        val appState = relayAppState(native({ bothLists }, setter))
+        assertTrue(appState.queueEdits(*removal))
+        awaitCondition { setter.writes.size == 1 }
+        appState.switchTo(OTHER_REF)
+        appState.wipeInProgress = true
+        appState.wipeAccountInView()
+        appState.replaceAccounts(listOf(UiOtherFixtures.account(ACCOUNT_REF, ACCOUNT_ID)))
+        appState.wipeInProgress = false
+        assertEquals(1, appState.runtimeGeneration)
+        setter.assertRemovalFinishes(appState)
+    }
+
+    /** A wipe of the changes' own account that fails leaves it signed in, so its waiting change still publishes. */
+    @Test fun failedWipeOfTheAccountKeepsWaitingChanges() {
+        val setter = HeldRelaySetter()
+        val appState = relayAppState(native({ bothLists }, setter))
+        assertTrue(appState.queueEdits(*removal))
+        awaitCondition { setter.writes.size == 1 }
+        appState.wipeInProgress = true
+        appState.wipeAccountInView(restored = ACCOUNT_REF)
+        appState.wipeInProgress = false
+        assertEquals(2, appState.runtimeGeneration)
+        setter.assertRemovalFinishes(appState)
+    }
+
+    /** Changes accepted for one runtime never publish through its replacement, which takes none while they end. */
+    @Test fun aReplacedRuntimeEndsWaitingChanges() {
+        val setter = HeldRelaySetter()
+        val replacement = HeldRelaySetter()
+        val appState = relayAppState(native({ bothLists }, setter))
+        assertTrue(appState.queueEdits(*removal))
+        awaitCondition { setter.writes.size == 1 }
+        appState.replaceRuntime(native({ bothLists }, replacement))
+        val accepted = appState.queueEdits(*removal)
+        setter.release(Result.success(bothLists))
+        awaitCondition { !appState.relayOperationState(ACCOUNT_REF).busy || replacement.writes.isNotEmpty() }
+        assertEquals(1, setter.writes.size)
+        assertEquals(0, replacement.writes.size)
+        assertFalse(accepted)
+    }
 
     /**
      * Returning to the account while its changes still publish shows no outdated lists and starts nothing beside them.
@@ -273,6 +310,36 @@ class RelaysScreenAccountSwitchTest {
             .getDeclaredMethod("setAccounts", List::class.java)
             .apply { isAccessible = true }
             .invoke(this, accounts)
+    }
+
+    /** Runs the runtime steps of a wipe of the account in view. One that fails brings [restored] back. */
+    private fun WhiteNoiseAppState.wipeAccountInView(restored: String? = null) {
+        val step =
+            WhiteNoiseAppState::class.java
+                .getDeclaredMethod("applyDestructiveWipeRuntimeState", DestructiveAccountWipeRuntimeState::class.java)
+                .apply { isAccessible = true }
+        val before = DestructiveAccountWipeRuntimeState(activeAccountRef, null, null, runtimeGeneration)
+        val wiped = prepareDestructiveAccountWipeRuntimeState(before)
+        step.invoke(this, wiped)
+        if (restored != null) step.invoke(this, restoreFailedDestructiveAccountWipeRuntimeState(wiped, restored))
+    }
+
+    /** Puts a new MarmotKit runtime backed by [native] in place of the current one. */
+    private fun WhiteNoiseAppState.replaceRuntime(native: MarmotInterface) {
+        WhiteNoiseAppState::class.java
+            .getDeclaredField("marmotRuntime")
+            .apply { isAccessible = true }
+            .set(this, AppMarmotRuntime("relays-switch-test", native))
+    }
+
+    /** Releases the held Profile write and expects the Inbox write to follow for the account that queued both. */
+    private fun HeldRelaySetter.assertRemovalFinishes(appState: WhiteNoiseAppState) {
+        release(Result.success(bothLists))
+        awaitCondition { writes.size == 2 || !appState.relayOperationState(ACCOUNT_REF).busy }
+        assertEquals(listOf("nip65" to listOf(POST), "inbox" to listOf(POST)), writes)
+        release(Result.success(bothLists))
+        awaitCondition { !appState.relayOperationState(ACCOUNT_REF).busy }
+        assertEquals(setOf(ACCOUNT_REF), accounts)
     }
 
     /** Two signed-in accounts, the first attached, whose MarmotKit calls go to [native]. */

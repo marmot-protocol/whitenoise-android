@@ -135,7 +135,7 @@ class NotificationConversationAvatarAndroidTest {
             )
         assertTrue(postMarkReadNotice(context, action, NotificationMarkReadNotice.APP_LOCK))
 
-        val instruction = context.getString(R.string.app_lock_prompt_title)
+        val instruction = context.getString(R.string.notification_mark_read_app_unlock_short)
         val notice = By.textContains(instruction)
         openExpandedBundle(GROUP_NAME)
         val collapsed = checkNotNull(row(GROUP_NAME))

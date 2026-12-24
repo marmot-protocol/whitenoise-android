@@ -950,6 +950,7 @@
     <string name="notification_action_device_unlock_required">Разблокируйте устройство и попробуйте снова.</string>
     <string name="notification_mark_read_device_unlock_short">Разблокируйте устройство</string>
     <string name="notification_mark_read_app_unlock_required">Откройте и разблокируйте White Noise, чтобы отметить этот чат как прочитанный.</string>
+    <string name="notification_mark_read_app_unlock_short">Разблокируйте White Noise</string>
     <string name="toast_reaction_failed">Реакция не удалась</string>
     <string name="toast_couldnt_delete_message">Не удалось удалить сообщение. Попробуйте снова.</string>
     <string name="toast_couldnt_edit_message">Не удалось изменить сообщение</string>
@@ -3154,6 +3155,10 @@
     <!-- Trusted people for automatic attachment downloads (#3375) -->
     <string name="media_download_once">Скачать один раз</string>
     <string name="media_download_untrusted_sender">Отправитель не в списке доверенных. Скачать один раз.</string>
+    <string name="media_download_external_server">Внешний сервер</string>
+    <string name="media_download_untrusted_host">Размещено на внешнем сервере. Нажмите, чтобы скачать.</string>
+    <string name="media_download_large_file">Большой файл</string>
+    <string name="media_download_size_limit">Файл превышает лимит автоматической загрузки. Нажмите, чтобы скачать.</string>
     <string name="download_sender_audience">Автозагрузка от</string>
     <string name="download_sender_audience_all">Всех отправителей</string>
     <string name="download_sender_audience_all_subtitle">Применять правила сети и медиа для всех незаблокированных отправителей</string>

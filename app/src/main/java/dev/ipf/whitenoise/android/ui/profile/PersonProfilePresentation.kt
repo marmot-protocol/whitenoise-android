@@ -78,7 +78,8 @@ internal fun personSharedGroups(
 /**
  * Public fields and local display name are separate; private notes never enter this share/copy presentation.
  * [titleIsPublicKey] selects the key heading; [publishedNameIsFallback] keeps generated names and keys out of
- * published-name presentation even when a private nickname replaces the heading.
+ * published-name presentation even when a private nickname replaces the heading. [nip05Check] offers the tap
+ * that looks up a non-contact's address (#4803); null where no live sheet owns one.
  */
 internal data class PersonProfilePresentation(
     val title: String,
@@ -96,6 +97,7 @@ internal data class PersonProfilePresentation(
     val self: Boolean,
     val titleIsPublicKey: Boolean = false,
     val publishedNameIsFallback: Boolean = false,
+    val nip05Check: ProfileNip05Check? = null,
 )
 
 /**

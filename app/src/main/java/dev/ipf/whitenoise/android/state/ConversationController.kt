@@ -2727,12 +2727,7 @@ class ConversationController(
      * A stored watermark alone does not dedupe the first visible read of a new visit.
      */
     suspend fun markReadUpTo(messageId: String) {
-        // Optimistic UUIDs and missing anchors cannot reach native read commands.
-        val trimmed = messageId.takeIf { it.isNotBlank() && HEX_MESSAGE_ID.matches(it) } ?: return
-        val account = conversationAccountRef ?: return
-        if (appState.isConversationReadVisible(account, group.groupIdHex)) {
-            submitVisibleReadUpTo(account, trimmed)
-        }
+        enqueueVisibleReadUpTo(messageId)?.await()
     }
 
     /**

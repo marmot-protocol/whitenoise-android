@@ -23,6 +23,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.marmotkit.PolicyBlockReasonFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.FileUploadProgress
@@ -30,6 +31,7 @@ import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticAttachmentDownloadSuppressed
+import dev.ipf.whitenoise.android.state.promoteActiveAttachmentDownload
 import dev.ipf.whitenoise.android.state.readerDownloadParkedForStorage
 import dev.ipf.whitenoise.android.state.recordReaderParkedDownload
 import dev.ipf.whitenoise.android.state.retryAttachmentTransfer
@@ -331,7 +333,7 @@ internal data class VideoTileBinding(
 }
 
 /** Snapshot of local disk, MDK-retained, and pending-upload availability for one video tile. */
-private data class VideoTileAvailability(
+internal data class VideoTileAvailability(
     val hasLocalFile: Boolean,
     val cachedPlaintextOnEntry: Boolean,
     val retainedPlaintextOnEntry: Boolean,
@@ -359,6 +361,8 @@ internal class VideoTileState(
     var loading by mutableStateOf(false)
     var failed by mutableStateOf(false)
     var storageFailed by mutableStateOf(false)
+    var policyBlockReason by mutableStateOf<PolicyBlockReasonFfi?>(null)
+    var lastPolicyRefusal by mutableStateOf<AutomaticRefusalMarker?>(null)
     var posterBitmap by mutableStateOf(initialPoster)
     var posterMaxEdgePx by mutableIntStateOf(initialPosterMaxEdgePx)
     var durationMs by mutableLongStateOf(initialDurationMs)
@@ -366,8 +370,21 @@ internal class VideoTileState(
 
     /** Fails this attachment, saying "Not enough storage" only when [cause] is a storage park. */
     fun markFailed(cause: Throwable? = null) {
+        policyBlockReason = null
+        lastPolicyRefusal = null
         storageFailed = cause.parksForStorage()
         failed = true
+    }
+
+    /** Retains an actionable automatic policy-block reason and clears non-actionable or absent reasons. */
+    fun recordPolicyBlock(reason: PolicyBlockReasonFfi?) {
+        policyBlockReason = reason.takeIf { it.isActionablePolicyBlock() }
+    }
+
+    /** Clears any retained automatic policy-block reason once user action, recovery, or local bytes supersede it. */
+    fun clearPolicyBlock() {
+        policyBlockReason = null
+        lastPolicyRefusal = null
     }
 
     /** Clears the displayed poster and cached duration so a subsequent reload probes cleanly. */
@@ -399,6 +416,7 @@ internal class VideoTileLoadState(
     val transfer: TileTransfer,
     val transferShown: Boolean,
     val thumbhashImage: ImageBitmap?,
+    private val onPromoteActiveDownload: () -> Unit = {},
 ) {
     /** True when the tile has a live local file or deferred locally cached bytes with ready poster/duration. */
     fun isLocalReady(localFile: File?): Boolean = localFile != null || cachedDeferredReady
@@ -422,6 +440,8 @@ internal class VideoTileLoadState(
 
     /** Promotes this tile to an interactive download, clearing prior failure and restarting when retrying. */
     fun promoteInteractiveDownload(retry: Boolean) {
+        state.clearPolicyBlock()
+        onPromoteActiveDownload()
         if (retry) {
             state.failed = false
             state.reloadToken++
@@ -501,6 +521,7 @@ internal fun rememberVideoTileLoadState(binding: VideoTileBinding): VideoTileLoa
         transfer = transfer,
         transferShown = transfer.visible && localFile == null && !cachedDeferredReady,
         thumbhashImage = rememberThumbhashImage(binding.reference.thumbhash),
+        onPromoteActiveDownload = { controller.promoteActiveAttachmentDownload(messageIdHex, attachmentIndex) },
     )
 }
 
@@ -527,13 +548,12 @@ private fun rememberVideoIntentAndTransfer(
                 hasRetainedPlaintext = availability.retainedPlaintextOnEntry,
                 sendingFromStagedFile = availability.sendingFromStagedFile,
             )
-    var appliedPolicy by remember(binding.pillKey) { mutableStateOf<Boolean?>(null) }
+    val gen = binding.appState.runtimeGeneration
+    val intentIdentity =
+        attachmentIntentIdentity(controller, gen, binding.pillKey, binding.reference.ciphertextSha256)
+    var appliedPolicy by remember(intentIdentity) { mutableStateOf<Boolean?>(null) }
     val intentState =
-        rememberAttachmentMaterializationIntent(
-            identity = binding.pillKey,
-            policyAllowsMaterialization = policyAllowsMaterialization,
-            onPolicyApplied = { appliedPolicy = it },
-        )
+        rememberAttachmentMaterializationIntent(intentIdentity, policyAllowsMaterialization) { appliedPolicy = it }
     val materializationIntent = intentState.value
     val startDownload = materializationIntent.shouldMaterialize
     val failed = state.failed
@@ -546,19 +566,16 @@ private fun rememberVideoIntentAndTransfer(
         readerParkHeld = { controller.readerDownloadParkedForStorage(messageIdHex, attachmentIndex) },
     ) { intentState.value = intentState.value.afterParkedDownloadFound() }
     val transfer =
-        rememberTileTransfer(
-            controller = controller,
-            messageIdHex = messageIdHex,
-            attachmentIndex = attachmentIndex,
-            reference = binding.reference,
-            mine = binding.mine,
-            suppressed = cancelledByReader,
-            observeNative = startDownload,
-            failedLocally = failed && !availability.hasLocalFile && !state.loading,
-            storageBlockedLocally = storageFailed && failed && !availability.hasLocalFile && !state.loading,
-            idleRemoteReady = availability.isIdleRemoteReady(startDownload),
+        rememberVideoTileTransfer(
+            binding,
+            state,
+            availability,
+            cancelledByReader,
+            intentState,
+            policyAllowsMaterialization,
         )
     storageReadmissionEffect(controller, messageIdHex, attachmentIndex, parked = failed && storageFailed) {
+        state.clearPolicyBlock()
         state.failed = false
         state.storageFailed = false
         state.reloadToken++

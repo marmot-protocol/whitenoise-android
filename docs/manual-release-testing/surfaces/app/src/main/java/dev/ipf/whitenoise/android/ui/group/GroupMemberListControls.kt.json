@@ -22,6 +22,14 @@
     ],
     "source_coverage": [
       {
+        "surface": "Members drops a hidden linked-device filter in the same composition",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListControls.kt",
+        "anchor": "remember(state) { AnyDeviceStatusViewState(state) }",
+        "test_ids": [
+          "GRP-054"
+        ]
+      },
+      {
         "surface": "Members page view resets when the full page closes",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListControls.kt",
         "anchor": "if (!membersExpanded) state.value = GroupMemberListView.DEFAULT",

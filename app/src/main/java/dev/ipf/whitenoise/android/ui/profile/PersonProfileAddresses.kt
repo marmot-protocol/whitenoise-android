@@ -23,7 +23,10 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.Nip05Address
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
-/** Published Nostr and Lightning addresses keep their original order and copy behavior. */
+/**
+ * Published Nostr and Lightning addresses keep their original order and copy behavior. A non-contact's Nostr address
+ * carries the tap that looks it up (#4803).
+ */
 @Suppress("FunctionNaming")
 @Composable
 internal fun PersonProfileAddresses(
@@ -50,6 +53,7 @@ internal fun PersonProfileAddresses(
                 )
             }
         }
+        person.nip05Check?.let { ProfileNip05LookupAction(it) }
     }
     person.lightningAddress?.let { address ->
         PersonProfileLightningRow(address = address, onCopy = onCopyLightning)
