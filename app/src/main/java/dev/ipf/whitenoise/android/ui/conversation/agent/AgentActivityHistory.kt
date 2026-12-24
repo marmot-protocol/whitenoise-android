@@ -386,7 +386,7 @@ internal class ActivityHistoryWindow(
 
     /**
      * Paginates the active subscription and installs the advanced page, returning false when the request fails or does
-     * not advance.
+     * not advance while its subscription is still current. A request interrupted by a stop returns true.
      */
     private suspend fun page(
         active: ConversationTimelineSubscriptionHandle,
@@ -402,11 +402,13 @@ internal class ActivityHistoryWindow(
                         active.paginateForwards(CONVERSATION_WINDOW_MAX_ROWS / 2u)
                     }
                 }.getOrNull()
-            return when (result) {
-                is TimelinePageOutcome.Advanced -> {
+            return when {
+                result is TimelinePageOutcome.Advanced -> {
                     install(active, result.page)
                     true
                 }
+                // A stop or a new subscription interrupted the request, which is not a failed page.
+                subscription !== active -> true
                 else -> false
             }
         } finally {

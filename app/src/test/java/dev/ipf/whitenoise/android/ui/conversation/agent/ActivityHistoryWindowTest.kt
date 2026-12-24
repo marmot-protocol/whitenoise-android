@@ -11,10 +11,12 @@ import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.state.AgentTimelinePresentation
 import dev.ipf.whitenoise.android.state.ConversationTimelineSubscriptionHandle
+import dev.ipf.whitenoise.android.state.ConversationWindowUnchangedReason
 import dev.ipf.whitenoise.android.state.TimelinePageOutcome
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -116,6 +118,29 @@ class ActivityHistoryWindowTest {
             assertEquals(second.latest, history.page)
             assertTrue(second.teardown.isEmpty())
             assertFalse(history.disconnected)
+            collect.cancelAndJoin()
+        }
+
+    /** An Older request that a lifecycle stop interrupts is not reported as a failed page. */
+    @Test
+    fun stopDuringAPageRequestIsNotAPageFailure() =
+        runTest {
+            val owner = StartedLifecycleOwner()
+            val history = ActivityHistoryWindow()
+            val subscription = TestActivitySubscription()
+            val interrupted = CompletableDeferred<TimelinePageOutcome>()
+            subscription.olderOutcome = interrupted
+            val collect = launch { history.collectWhileStarted(owner.lifecycle) { subscription } }
+            runCurrent()
+            val move = async { history.move(older = true) }
+            runCurrent()
+
+            owner.lifecycle.currentState = Lifecycle.State.CREATED
+            runUntil { subscription.teardown.size == 2 }
+            interrupted.complete(TimelinePageOutcome.Unchanged(ConversationWindowUnchangedReason.TERMINAL, null))
+            runCurrent()
+            assertTrue(move.await())
+            assertEquals(subscription.latest, history.page)
             collect.cancelAndJoin()
         }
 
@@ -383,6 +408,9 @@ class ActivityHistoryWindowTest {
     ) : ConversationTimelineSubscriptionHandle {
         val older = TimelinePageFfi(emptyList(), false, true)
         val updates = Channel<TimelinePageFfi>(Channel.UNLIMITED)
+
+        /** When set, an Older request waits for this outcome instead of advancing at once. */
+        var olderOutcome: CompletableDeferred<TimelinePageOutcome>? = null
         val teardown = CopyOnWriteArrayList<String>()
         var snapshotReads = 0
             private set
@@ -396,8 +424,11 @@ class ActivityHistoryWindowTest {
         /** Delivers the pages a test sends on [updates], ending when the channel closes. */
         override suspend fun nextWindow(): TimelinePageFfi? = updates.receiveCatching().getOrNull()
 
-        /** Pages back to the fixed older page. */
-        override suspend fun paginateBackwards(count: UInt): TimelinePageOutcome = TimelinePageOutcome.Advanced(older)
+        /** Pages back to the fixed older page, or waits for [olderOutcome] when a test sets one. */
+        override suspend fun paginateBackwards(count: UInt): TimelinePageOutcome {
+            val held = olderOutcome ?: return TimelinePageOutcome.Advanced(older)
+            return held.await()
+        }
 
         /** Pages forward to the latest page. */
         override suspend fun paginateForwards(count: UInt): TimelinePageOutcome = TimelinePageOutcome.Advanced(latest)

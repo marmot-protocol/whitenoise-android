@@ -46,7 +46,10 @@ internal fun rememberAgentThreadParents(
     return parents.found
 }
 
-/** The thread parents found for one chat, account and task, reused across page updates until they are deleted. */
+/**
+ * The thread parents found for one chat, account and task, reused across page updates. A parent only places replies in
+ * the thread and is never drawn, so a copy that a later remote delete leaves stale places them as a fresh read would.
+ */
 internal class AgentThreadParents {
     /** Parents read so far that are not deleted, including reads from a refresh a newer page cancelled. */
     private val reads = mutableMapOf<String, TimelineMessageRecordFfi>()
