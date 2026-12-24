@@ -387,6 +387,7 @@ class ChatListStoredPictureWarmTest {
         assertNotSame(endedPass, controller.photoThumbnailWarm.storedPictures.job)
         release.countDown()
         awaitPass()
+        awaitMain { endedPass.isCompleted }
 
         assertNotNull(row.readyStoredAvatarBitmap(account()))
         assertEquals(listOf("again"), storeReads.toList())
