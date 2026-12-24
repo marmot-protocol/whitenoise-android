@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.group
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -52,6 +53,7 @@ internal fun GroupMemberListHeader(
     viewState: MutableState<GroupMemberListView>,
     membersExpanded: Boolean,
     visibleMembers: List<AppGroupMemberRecordFfi>,
+    deviceStatus: GroupMemberDeviceStatus,
 ) {
     var memberSearchOpen by inputs.searchOpenState
     var memberQuery by inputs.queryState
@@ -65,7 +67,7 @@ internal fun GroupMemberListHeader(
         Box(Modifier.weight(1f)) {
             SettingsSection(stringResource(R.string.members))
         }
-        if (membersExpanded) GroupMemberListViewButton(viewState)
+        if (membersExpanded) GroupMemberListViewButton(viewState, deviceStatus)
         IconButton(
             onClick = {
                 memberSearchOpen = !memberSearchOpen
@@ -84,9 +86,14 @@ internal fun GroupMemberListHeader(
     }
     GroupMemberSearchFieldSlot(inputs)
     if (membersExpanded) GroupMemberListViewChips(viewState)
-    // A sort never empties the list; only a role filter can.
-    val roleFiltered = membersExpanded && viewState.value.role != GroupMemberRoleFilter.All
-    GroupMemberSearchStatus(inputs, roleFiltered, visibleMembers)
+    // A sort never empties the list; only a filter can.
+    val view = if (membersExpanded) viewState.value else GroupMemberListView.DEFAULT
+    val deviceFiltered = view.devices != GroupMemberDeviceFilter.AnyStatus
+    if (deviceFiltered && !deviceStatus.hasAnswer) {
+        GroupMemberEmptyResult(R.string.group_member_device_filter_unavailable)
+    } else {
+        GroupMemberSearchStatus(inputs, deviceFiltered || view.role != GroupMemberRoleFilter.All, visibleMembers)
+    }
 }
 
 /** Move the roster with the search reveal. Clip the closing picture to the space still above the first row. */
@@ -141,18 +148,27 @@ private fun GroupMemberSearchStatus(
                 },
         )
     } else if ((memberNeedle.isNotEmpty() || filtered) && visibleMembers.isEmpty()) {
-        Text(
-            stringResource(R.string.no_matches),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier =
-                Modifier
-                    .padding(horizontal = Dimens.spaceLg)
-                    .testTag("chat_info.member_no_matches")
-                    .semantics { liveRegion = LiveRegionMode.Polite },
-        )
+        GroupMemberEmptyResult(R.string.no_matches)
         if (memberResolution.canRetry) {
             TextButton(onClick = { memberSearchRetry++ }) { Text(stringResource(R.string.retry)) }
         }
     }
+}
+
+/** Why the roster below lists nobody, announced politely when it changes. */
+@Suppress("FunctionNaming")
+@Composable
+private fun GroupMemberEmptyResult(
+    @StringRes messageRes: Int,
+) {
+    Text(
+        stringResource(messageRes),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier =
+            Modifier
+                .padding(horizontal = Dimens.spaceLg)
+                .testTag("chat_info.member_no_matches")
+                .semantics { liveRegion = LiveRegionMode.Polite },
+    )
 }

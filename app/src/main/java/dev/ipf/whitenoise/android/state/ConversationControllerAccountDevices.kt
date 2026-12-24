@@ -8,12 +8,6 @@ import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CancellationException
 
-/** The aggregate eligibility used by the in-chat prompt. */
-internal suspend fun ConversationController.readAccountDevicesActivation(): AccountDevicesActivationFfi? {
-    val readiness = readAccountDevicesReadiness()
-    return readiness?.activation
-}
-
 /** Whether this conversation can read and display readiness for the active account and runtime. */
 internal fun ConversationController.ownsAccountDevicesRead(): Boolean =
     conversationAccountRef != null &&
@@ -40,12 +34,6 @@ internal fun MarmotEventFfi.isAccountDevicesEpochChange(
         accountLabel == account &&
         groupIdHex.equals(groupId, ignoreCase = true) &&
         event is GroupEventKindFfi.EpochChanged
-
-/** What MDK's advisory answer depends on here: it is read again whenever any part of this changes. */
-internal fun ConversationController.accountDevicesRevision(): Any {
-    val mutation = Triple(mutationInFlight, mutationPresentation.settledActions, lastMutationError)
-    return Triple(accountDevicesGroupRevision, managementState, mutation)
-}
 
 /**
  * Turns on linked-device membership for this group in one admin commit that no member can undo. MDK checks
