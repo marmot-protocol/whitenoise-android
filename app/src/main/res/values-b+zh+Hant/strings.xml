@@ -886,7 +886,9 @@
     <string name="notification_action_unlock_required">請解鎖 White Noise 後再試一次。</string>
     <string name="notification_reply_saved_as_draft">未傳送。您的回覆已在聊天中儲存為草稿。</string>
     <string name="notification_action_device_unlock_required">請解鎖裝置後再試一次。</string>
+    <string name="notification_mark_read_device_unlock_short">請解鎖裝置</string>
     <string name="notification_mark_read_app_unlock_required">請開啟並解鎖 White Noise，將這則聊天標為已讀。</string>
+    <string name="notification_mark_read_app_unlock_short">請解鎖 White Noise</string>
     <string name="toast_reaction_failed">反應失敗</string>
     <string name="toast_couldnt_delete_message">刪除訊息失敗。請再試一次。</string>
     <string name="toast_couldnt_edit_message">無法編輯訊息</string>
@@ -2966,6 +2968,10 @@
     <!-- Trusted people for automatic attachment downloads (#3375) -->
     <string name="media_download_once">僅下載一次</string>
     <string name="media_download_untrusted_sender">傳送者不在受信任對象中。僅下載一次。</string>
+    <string name="media_download_external_server">外部伺服器</string>
+    <string name="media_download_untrusted_host">代管於外部伺服器。輕觸以下載。</string>
+    <string name="media_download_large_file">大型檔案</string>
+    <string name="media_download_size_limit">檔案超過自動下載大小上限。輕觸以下載。</string>
     <string name="download_sender_audience">自動下載來源</string>
     <string name="download_sender_audience_all">所有傳送者</string>
     <string name="download_sender_audience_all_subtitle">對所有未被封鎖的傳送者套用你的網路與媒體規則</string>

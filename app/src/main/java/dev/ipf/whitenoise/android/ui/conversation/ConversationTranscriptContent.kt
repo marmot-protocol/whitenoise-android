@@ -47,8 +47,8 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.LocalKeptMessages
 import dev.ipf.whitenoise.android.ui.conversation.reactions.LocalReactionArtworkSource
 import dev.ipf.whitenoise.android.ui.conversation.reactions.LocalReactionDetailsBottomEdge
 import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionDetailsBottomEdge
-import dev.ipf.whitenoise.android.ui.conversation.reactions.conversationReactionArtwork
 import dev.ipf.whitenoise.android.ui.conversation.reactions.reactionDetailsBottomEdge
+import dev.ipf.whitenoise.android.ui.conversation.reactions.rememberConversationReactionArtwork
 import dev.ipf.whitenoise.android.ui.navigation.conversationRouteBodyMotion
 import kotlinx.coroutines.launch
 
@@ -81,7 +81,7 @@ internal fun ConversationTranscriptContent(
     val timelineUnderlayEnabled = transcript.timelineUnderlayEnabled
     val conversationAccountRef = transcript.accountRef
     val messageNavigator = transcript.list.rows.messageNavigator
-    val reactionArtwork = remember(appState, controller) { conversationReactionArtwork(appState, controller) }
+    val reactionArtwork = rememberConversationReactionArtwork(appState, controller)
     ProvideUnsupportedEventDetailsHost(controller, appState, conversationAccountRef) {
         CompositionLocalProvider(
             LocalConversationTranslation provides transcript.chrome.translator,

@@ -2290,7 +2290,7 @@ internal fun ConversationScreen(
         )
     ComposerSendMotionMediaGate(composerSendMotion, mediaViewerSessionState, sendMotionEnabled)
 
-    CompositionLocalProvider(LocalRecentEmojiRecentsOwner provides recentEmojiRecentsOwner) {
+    CompositionLocalProvider(LocalRecentEmojiRecentsOwner provides recentEmojiRecentsOwner, emojiArtFor(controller)) {
         ConversationMotionHost(composerSendMotion, controller, surfaceMotionEnabled, settingsMotion, chrome) {
             FocusedMessageScaffold(
                 modifier =
@@ -2400,9 +2400,7 @@ internal fun ConversationScreen(
                 // Confirm waits, visibly disabled, while another change runs or the invitation is still resolving.
                 busy = controller.mutationInFlight || controller.inviteAcceptanceResolutionPending,
                 onConfirm = {
-                    appState.launchMutation {
-                        if (controller.confirmInviteDeclineStepDown()) exitConversation()
-                    }
+                    appState.launchMutation { controller.confirmInviteDeclineStepDown(close = exitConversation) }
                 },
                 onDismiss = controller::cancelInviteDeclineStepDown,
             )

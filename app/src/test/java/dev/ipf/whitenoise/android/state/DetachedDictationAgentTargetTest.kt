@@ -133,8 +133,9 @@ class DetachedDictationAgentTargetTest {
             app.runtimeMirrors.blocks.install(BlockListSnapshotFfi(1uL, emptyList()), ACCOUNT_REF)
             app.knownAgentAccountsStore.rememberAll(ACCOUNT_REF, listOf(savedAgent, otherAgent))
             app.agentMessageTargetPreferences.updateTarget(ACCOUNT_REF, GROUP_ID, savedAgent)
-            for (text in documents.keys) assertTrue(app.sendDetachedDictationText(dictation(text)))
 
+            // The refused send goes first: an accepted send clears its draft in the background, and that read of the
+            // draft would unblock the agent before the refused send resolves its recipient.
             var refused = 0
             app.runtimeMirrors.blocks.install(
                 BlockListSnapshotFfi(2uL, listOf(BlockedUserFfi(otherAgent, isPrivate = false, createdAtMs = 1L))),
@@ -145,6 +146,10 @@ class DetachedDictationAgentTargetTest {
             }
             assertFalse(app.sendDetachedDictationText(dictation(toOther) { refused += 1 }))
             assertEquals(1, refused)
+            assertTrue(sent.isEmpty())
+
+            onSelectedDraftRead = {}
+            for (text in documents.keys) assertTrue(app.sendDetachedDictationText(dictation(text)))
             assertEquals(listOf(toOther, toBoth, "@$savedNpub $toPerson", "@$savedNpub $withCode"), sent)
         }
 

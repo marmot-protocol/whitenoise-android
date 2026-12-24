@@ -1226,7 +1226,9 @@
     <string name="notification_action_unlock_required">Unlock White Noise and try again.</string>
     <string name="notification_reply_saved_as_draft">Not sent. Your reply is saved as a draft in the chat.</string>
     <string name="notification_action_device_unlock_required">Unlock your device and try again.</string>
+    <string name="notification_mark_read_device_unlock_short">Unlock your device</string>
     <string name="notification_mark_read_app_unlock_required">Open and unlock White Noise to mark this chat as read.</string>
+    <string name="notification_mark_read_app_unlock_short">Unlock White Noise</string>
     <string name="toast_send_failed">Send failed</string>
     <string name="toast_message_too_long">Message too long. Shorten your message, then send again.</string>
     <string name="toast_send_storage_full">Not enough storage to send. Free up space and try again.</string>
@@ -3242,6 +3244,15 @@
     <!-- Trusted people for automatic attachment downloads (#3375) -->
     <string name="media_download_once">Download once</string>
     <string name="media_download_untrusted_sender">Sender not in trusted people. Download once.</string>
+    <!-- Automatic attachment download blocked by host or size policy (#5642) -->
+    <!-- Compact visible caption on an attachment tile or file card when automatic download is blocked because the file is hosted outside trusted media servers. -->
+    <string name="media_download_external_server">External server</string>
+    <!-- Spoken TalkBack description for an attachment blocked from automatic download because it is hosted on an external server; tapping downloads it explicitly. -->
+    <string name="media_download_untrusted_host">Hosted on an external server. Tap to download.</string>
+    <!-- Compact visible caption on an attachment tile or file card when automatic download is blocked because the file exceeds the automatic download size limit. -->
+    <string name="media_download_large_file">Large file</string>
+    <!-- Spoken TalkBack description for an attachment blocked from automatic download because it exceeds the automatic download size limit; tapping downloads it explicitly. -->
+    <string name="media_download_size_limit">File exceeds automatic download limit. Tap to download.</string>
     <string name="download_sender_audience">Automatic downloads from</string>
     <string name="download_sender_audience_all">All senders</string>
     <string name="download_sender_audience_all_subtitle">Follow your network and media rules for everyone who is not blocked</string>

@@ -1,11 +1,9 @@
 package dev.ipf.whitenoise.android.ui.group
 
 import android.content.Context
-import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -46,6 +44,7 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.accountDevicesActivationReason
+import dev.ipf.whitenoise.android.state.accountDevicesReadinessTestController
 import dev.ipf.whitenoise.android.state.accountDevicesRefusalDetail
 import dev.ipf.whitenoise.android.state.deviceUnlinkedAccount
 import dev.ipf.whitenoise.android.state.failureDetail
@@ -146,27 +145,59 @@ class GroupAccountDevicesControlsTest {
 
     /** A newer group revision immediately retires the old action while its new eligibility read is suspended. */
     @Test fun aRemoteChangeRetiresEligibilityBeforeTheNewAnswerReturns() {
-        val revision = mutableStateOf(0)
-        val current = CompletableDeferred<AccountDevicesActivationFfi>()
-        compose.setContent {
-            val observed = revision.value
-            val eligibility =
-                rememberAccountDevicesRead(owner = this, enabled = true, revision = observed) {
-                    if (observed == 0) AccountDevicesActivationFfi.ELIGIBLE else current.await()
-                }
-            WhiteNoiseTheme {
-                SettingsGroup {
-                    val readiness = eligibility?.let { AccountDevicesReadinessFfi(it, null, emptyList()) }
-                    groupAccountDevicesRows(readiness, enabled = true, onEnableRequested = {})
+        val refreshed = CompletableDeferred<AccountDevicesReadinessFfi>()
+        val replies = mutableListOf(CompletableDeferred(readiness(AccountDevicesActivationFfi.ELIGIBLE)), refreshed)
+        withReadinessController({ replies.removeAt(0).await() }) { controller ->
+            compose.setUiOtherContent {
+                val readiness = observeGroupAccountDevicesReadiness(controller) {}
+                SettingsGroup { groupAccountDevicesRows(readiness, enabled = true, onEnableRequested = {}) }
+            }
+            compose.onNodeWithTag(GROUP_ACCOUNT_DEVICES_ENABLE_TAG).assertExists()
+            compose.runOnIdle { controller.accountDevicesGroupRevision++ }
+            compose.onNodeWithTag(GROUP_ACCOUNT_DEVICES_ENABLE_TAG).assertDoesNotExist()
+            compose.runOnIdle { refreshed.complete(readiness(AccountDevicesActivationFfi.ALREADY_ENABLED)) }
+            compose.onNodeWithTag(GROUP_ACCOUNT_DEVICES_STATUS_TAG).assertExists()
+            compose.onNodeWithTag(GROUP_ACCOUNT_DEVICES_ENABLE_TAG).assertDoesNotExist()
+        }
+    }
+
+    /**
+     * An admin's warning stays through a refresh of the same group, through closing and reopening the screen while that
+     * refresh is held, and changes when it answers. Losing the role removes it, and the admin answer still on its way
+     * never brings it back.
+     */
+    @Test fun aMemberWarningOutlivesARefreshButNotTheAdminRole() {
+        val replies = List(3) { CompletableDeferred<AccountDevicesReadinessFfi>() }
+        var calls = 0
+        val open = mutableStateOf(true)
+        withReadinessController({ replies.getOrNull(calls++)?.await() ?: blocked(null) }) { controller ->
+            compose.setUiOtherContent {
+                if (open.value) {
+                    observeGroupAccountDevicesReadiness(controller) {}
+                    val block = rememberGroupMemberDeviceStatus(controller, isDm = false).blockerFor(PEER)
+                    block?.let { GroupMemberDeviceWarning("Bob", it) }
                 }
             }
+            compose.runOnIdle { replies[0].complete(blocked(AccountDevicesBlockFfi.NEEDS_UPDATE)) }
+            warning(R.string.group_linked_devices_block_update).assertExists()
+
+            compose.runOnIdle { controller.accountDevicesGroupRevision++ }
+            compose.runOnIdle { assertNull(controller.accountDevices.currentReadiness) }
+            warning(R.string.group_linked_devices_block_update).assertExists()
+            compose.runOnIdle { open.value = false }
+            warning(R.string.group_linked_devices_block_update).assertDoesNotExist()
+            compose.runOnIdle { open.value = true }
+            warning(R.string.group_linked_devices_block_update).assertExists()
+            compose.runOnIdle { assertEquals(2, calls) }
+            compose.runOnIdle { replies[1].complete(blocked(AccountDevicesBlockFfi.NEEDS_REPLACEMENT)) }
+            warning(R.string.group_linked_devices_block_rejoin).assertExists()
+
+            compose.runOnIdle { controller.accountDevicesGroupRevision++ }
+            compose.runOnIdle { controller.group = controller.group.copy(admins = emptyList()) }
+            warning(R.string.group_linked_devices_block_rejoin).assertDoesNotExist()
+            compose.runOnIdle { replies[2].complete(blocked(AccountDevicesBlockFfi.NEEDS_UPDATE)) }
+            warning(R.string.group_linked_devices_block_update).assertDoesNotExist()
         }
-        compose.onNodeWithTag(GROUP_ACCOUNT_DEVICES_ENABLE_TAG).assertExists()
-        compose.runOnIdle { revision.value++ }
-        compose.onNodeWithTag(GROUP_ACCOUNT_DEVICES_ENABLE_TAG).assertDoesNotExist()
-        compose.runOnIdle { current.complete(AccountDevicesActivationFfi.ALREADY_ENABLED) }
-        compose.onNodeWithTag(GROUP_ACCOUNT_DEVICES_STATUS_TAG).assertExists()
-        compose.onNodeWithTag(GROUP_ACCOUNT_DEVICES_ENABLE_TAG).assertDoesNotExist()
     }
 
     /** A member who is not an admin, and a group whose answer is unread, show no row. */
@@ -226,20 +257,17 @@ class GroupAccountDevicesControlsTest {
     }
 
     /**
-     * A device can be up to date while its chat still waits, so the chat's status and both account rows say to update
+     * A device can be up to date while its chat still waits, so the chat's status and the account row say to update
      * only if needed and to open the chat (#5733).
      */
     @Test fun anUpdateBlockerSaysToOpenTheChat() {
         val block = AccountDevicesBlockFfi.NEEDS_UPDATE
         val readiness = AccountDevicesReadinessFfi(AccountDevicesActivationFfi.MEMBERS_NEED_UPDATE, block, emptyList())
         compose.setUiOtherContent {
-            Column {
-                SettingsGroup { groupAccountDevicesRows(readiness, enabled = true, onEnableRequested = {}) }
-                AccountDeviceBlockerLine(block)
-            }
+            SettingsGroup { groupAccountDevicesRows(readiness, enabled = true, onEnableRequested = {}) }
         }
         compose.onNodeWithText("Someone in this chat may need to update White Noise and open this chat.").assertExists()
-        compose.onAllNodesWithText(context.getString(R.string.group_linked_devices_block_update)).assertCountEquals(2)
+        compose.onNodeWithText(context.getString(R.string.group_linked_devices_block_update)).assertExists()
         assertTrue(context.getString(R.string.group_linked_devices_block_update).contains("open this chat"))
     }
 
@@ -374,6 +402,33 @@ class GroupAccountDevicesControlsTest {
         compose.onNodeWithText("Waiting for", substring = true).assertDoesNotExist()
     }
 
+    private fun readiness(
+        activation: AccountDevicesActivationFfi,
+        blockers: List<AccountDevicesBlockerFfi> = emptyList(),
+    ) = AccountDevicesReadinessFfi(activation, null, blockers)
+
+    /** An answer that names [PEER] with [block], or nobody. */
+    private fun blocked(block: AccountDevicesBlockFfi?) =
+        readiness(
+            AccountDevicesActivationFfi.MEMBERS_NEED_UPDATE,
+            listOfNotNull(block?.let { AccountDevicesBlockerFfi(PEER, it) }),
+        )
+
+    private fun warning(reasonRes: Int) = compose.onNodeWithContentDescription("Bob: ${context.getString(reasonRes)}")
+
+    /** Runs [exercise] on a real controller whose native reads are scripted by [read], then retires it. */
+    private fun withReadinessController(
+        read: suspend () -> AccountDevicesReadinessFfi,
+        exercise: (ConversationController) -> Unit,
+    ) {
+        val controller = accountDevicesReadinessTestController(Dispatchers.Unconfined, read)
+        try {
+            exercise(controller)
+        } finally {
+            compose.runOnIdle { controller.onCleared() }
+        }
+    }
+
     /** Group Info rows for a group whose members need an update, with MDK's [blockers], named through [waiting]. */
     private fun namedRows(
         blockers: List<Pair<String, AccountDevicesBlockFfi>>,
@@ -420,6 +475,10 @@ class GroupAccountDevicesControlsTest {
         groupsLeftToSiblings = groupsLeftToSiblings,
         siblingsNotReached = siblingsNotReached,
     )
+
+    private companion object {
+        val PEER = "b".repeat(64)
+    }
 }
 
 /** Supplies the local reads and event streams that stay mounted around the linked-device status. */

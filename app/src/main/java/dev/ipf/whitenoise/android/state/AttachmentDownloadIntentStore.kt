@@ -240,7 +240,10 @@ internal class AttachmentDownloadIntentStore(
      * dispatcher can ever claim it and launch what the download fetched.
      */
     fun markDownloadIntent(request: AttachmentOpenRequest) {
-        updateSet(DOWNLOAD_IDENTITIES) { it + openRequestToken(request) }
+        synchronized(LOCK) {
+            stampArmLocked(request.transferRequest)
+            updateSet(DOWNLOAD_IDENTITIES) { it + openRequestToken(request) }
+        }
     }
 
     /** Whether an in-place download of this attachment is still armed for its destination. */

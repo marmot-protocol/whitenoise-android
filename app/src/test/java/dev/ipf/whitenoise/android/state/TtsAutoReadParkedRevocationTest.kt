@@ -282,6 +282,10 @@ class TtsAutoReadParkedRevocationTest {
             runCurrent()
         }
 
+    /**
+     * An IO worker installing a deletion while the final validation/append holds the window lock is observed
+     * blocked on that lock, and the deletion it installs afterwards revokes the appended speech.
+     */
     @Test
     fun concurrentWindowInstallIsSerializedWithFinalValidationAndAppend() =
         runTest {
@@ -296,12 +300,13 @@ class TtsAutoReadParkedRevocationTest {
             fixture.onEnterWindowLock = {
                 enteredLock.countDown()
                 // Prove an IO worker installing a deletion cannot slip inside the validation/append critical section.
-                Thread {
-                    installerBlocked.set(true)
-                    fixture.publishWindowBlocking(timelinePage(m1, m2.copy(deleted = true)))
-                    installerDone.countDown()
-                }.start()
-                Thread.sleep(30)
+                val installer =
+                    Thread {
+                        fixture.publishWindowBlocking(timelinePage(m1, m2.copy(deleted = true)))
+                        installerDone.countDown()
+                    }
+                installer.start()
+                if (awaitBlocked(installer)) installerBlocked.set(true)
             }
 
             fixture.publishWindow(timelinePage(m1, m2))
@@ -402,6 +407,23 @@ class TtsAutoReadParkedRevocationTest {
     }
 
     private companion object {
+        private const val BLOCKED_DEADLINE_MILLIS = 5_000L
+
+        /**
+         * Waits, up to a bounded deadline, until [thread] is blocked on a monitor. The hook that calls this
+         * holds the window lock, and the installer's first monitor is that lock, so a blocked installer is
+         * contending for it. Returns false when it never blocked, so the caller fails instead of passing
+         * without proving contention.
+         */
+        fun awaitBlocked(thread: Thread): Boolean {
+            val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(BLOCKED_DEADLINE_MILLIS)
+            while (System.nanoTime() < deadline && thread.isAlive) {
+                if (thread.state == Thread.State.BLOCKED) return true
+                Thread.yield()
+            }
+            return false
+        }
+
         fun entry(
             id: String,
             text: String,
@@ -458,11 +480,14 @@ private class ParkedRevocationHandle(
 
     override val installedWindowLock: Any get() = windowLock
 
-    override fun latestInstalledWindow(): InstalledConversationWindow? =
-        synchronized(windowLock) {
-            onEnterLock()
-            installed
-        }
+    /**
+     * Runs the hook before taking the fake's own lock, so an installer the hook starts can only be blocked by
+     * a lock production already holds around this read, not by this fake.
+     */
+    override fun latestInstalledWindow(): InstalledConversationWindow? {
+        onEnterLock()
+        return synchronized(windowLock) { installed }
+    }
 
     override suspend fun paginateBackwards(count: UInt): TimelinePageOutcome = unchanged()
 

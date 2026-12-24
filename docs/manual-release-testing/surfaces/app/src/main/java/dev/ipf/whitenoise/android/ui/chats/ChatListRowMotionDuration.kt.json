@@ -20,6 +20,16 @@
           "CHL-005"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListRowMotionDuration.kt",
+        "surface": "First chats on an empty list accept taps",
+        "anchor": "fun isFirstPopulation(",
+        "test_ids": [
+          "CHL-005"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

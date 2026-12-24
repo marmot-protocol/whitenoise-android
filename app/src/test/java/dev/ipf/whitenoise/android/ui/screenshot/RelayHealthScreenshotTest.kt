@@ -184,6 +184,17 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
                 ),
         )
 
+    /** A healthy relay only in Where I post shows just its connection, never an inbox verdict, in light. */
+    @Test fun postingOnlyRelayLight() = capturePostingOnly("relay_health_posting_only_light.png", ShotsLook.Light)
+
+    /** The same posting-only row in dark. */
+    @Test fun postingOnlyRelayDark() = capturePostingOnly("relay_health_posting_only_dark.png", ShotsLook.Dark)
+
+    /** The same posting-only row right to left at twice the font size. */
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h2000dp-mdpi")
+    fun postingOnlyLargeRtl() = capturePostingOnly("relay_health_posting_only_rtl_large_font.png", ShotsLook.LargeRtl)
+
     /** A relay's page: connected, yet refusing invitations, with why and when it was checked. */
     @Test fun relayStatus() = captureDetails(FAILING_ROW, "relay_health_details_light.png")
 
@@ -197,6 +208,24 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
     @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h1300dp-mdpi")
     fun relayStatusRtlLargeFont() {
         captureDetails(FAILING_ROW, "relay_health_details_rtl_large_font.png", ShotsLook.LargeRtl)
+    }
+
+    /** A switch still publishing shows the state it was set to, says so, and leaves the other switch usable. */
+    @Test fun profileRolePublishing() {
+        val lists = relayLists(nip65 = listOf(WORKING, FAILING), inbox = listOf(WORKING, FAILING))
+        composeRule.setScaledContent(ShotsLook.Light) {
+            RelayDetailsScreen(
+                relay = AccountRelay(FAILING, AccountRelayRole.entries.toSet()),
+                lists = lists,
+                busy = false,
+                onBack = {},
+                onSetRole = { _, _ -> },
+                onRemove = {},
+                health = FAILING_ROW,
+                pendingRoles = setOf(AccountRelayRole.Profile),
+            )
+        }
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/relay_health_details_profile_publishing_light.png")
     }
 
     private fun captureDetails(
@@ -236,6 +265,33 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
                 review = review,
             )
         }
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/$name")
+    }
+
+    /** Relays with a healthy inbox relay beside a relay MDK reports healthy that is only in Where I post. */
+    private fun capturePostingOnly(
+        name: String,
+        look: ShotsLook,
+    ) {
+        val postingOnly =
+            healthRow(
+                url = POSTING,
+                state = RelayHealthStateFfi.HEALTHY,
+                checkedAtUnix = CHECKED_AT,
+                roles = listOf(RelayRoleFfi.WRITE),
+            )
+        composeRule.setScaledContent(look) {
+            RelaysContent(
+                state = RelaysUiState(lists = relayLists(nip65 = listOf(WORKING, POSTING), inbox = listOf(WORKING))),
+                onBack = {},
+                onOpenRelay = {},
+                onAdd = {},
+                onRefresh = {},
+                onRestore = {},
+                health = RelayHealthView(health(rows = listOf(WORKING_ROW, postingOnly))),
+            )
+        }
+        composeRule.onNodeWithTag("relays.row.$POSTING").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name")
     }
 

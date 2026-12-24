@@ -63,7 +63,7 @@
         "anchor": "fun releasePreparedPhoto(",
         "test_ids": [
           "MED-067",
-          "MED-105"
+          "MED-107"
         ]
       },
       {
@@ -71,7 +71,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaDraft.kt",
         "anchor": "fun releasePreparedDocument(",
         "test_ids": [
-          "MED-105"
+          "MED-107"
         ]
       },
       {

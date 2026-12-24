@@ -814,6 +814,7 @@ class ConversationController(
 
     // staleness-exempt: raw group-state edges invalidate the details screen’s advisory capability read.
     internal var accountDevicesGroupRevision by mutableLongStateOf(0L)
+    internal val accountDevices = ConversationAccountDevices(this)
 
     /** Whether the latest recovery-status read failed while prior evidence stays inspectable. */
     val groupRecoveryReadFailed: Boolean get() = groupRecovery.groupRecoveryReadFailed
@@ -1290,11 +1291,6 @@ class ConversationController(
         if (!shouldTeardownLiveSubscriptionsForAccount(accountRef, conversationAccountRef, conversationAccountRef)) return
         timelineSession.closeForAccountTeardown { memberRosterRefreshGeneration.advance() }
     }
-
-    // Apply a fresh group-state snapshot/update, republishing the timeline when
-    // the current policy changes so optimistic-send state is immediately
-    // reconciled. Each row's pinned deadline remains independent of the current
-    // policy, so historical rows are never reinterpreted by this republish.
 
     /** Test entry that installs [item] under its item id and in the membership index, as a projection apply does. */
     @VisibleForTesting
@@ -2238,9 +2234,6 @@ class ConversationController(
         appState.dismissConversationNotifications(account, group.groupIdHex)
     }
 
-    // The invitation whose decline waits for the user to agree to step down as admin first.
-    internal var inviteDeclineStepDownRequest by mutableStateOf<InviteAcceptanceGeneration?>(null)
-
     /** Whether Decline is waiting for the user to agree to step down as admin, for the invitation still shown. */
     val inviteDeclineStepDownRequested: Boolean
         get() {
@@ -2257,9 +2250,9 @@ class ConversationController(
      * Steps down and declines the invitation the user agreed to, but only while it is still the one shown. The
      * question stays open until the decline takes the mutation lock, so a busy conversation never drops the answer.
      */
-    suspend fun confirmInviteDeclineStepDown(): Boolean {
+    suspend fun confirmInviteDeclineStepDown(close: () -> Unit = {}): Boolean {
         val consent = inviteDeclineStepDownRequest ?: return false
-        return declineInviteWithConsent(stepDownConsent = consent)
+        return declineInviteWithConsent(stepDownConsent = consent, close = close)
     }
 
     /**
@@ -2734,12 +2727,7 @@ class ConversationController(
      * A stored watermark alone does not dedupe the first visible read of a new visit.
      */
     suspend fun markReadUpTo(messageId: String) {
-        // Optimistic UUIDs and missing anchors cannot reach native read commands.
-        val trimmed = messageId.takeIf { it.isNotBlank() && HEX_MESSAGE_ID.matches(it) } ?: return
-        val account = conversationAccountRef ?: return
-        if (appState.isConversationReadVisible(account, group.groupIdHex)) {
-            submitVisibleReadUpTo(account, trimmed)
-        }
+        enqueueVisibleReadUpTo(messageId)?.await()
     }
 
     /**

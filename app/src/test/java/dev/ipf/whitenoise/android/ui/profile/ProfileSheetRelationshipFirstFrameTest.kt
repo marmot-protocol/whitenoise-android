@@ -3,8 +3,10 @@ package dev.ipf.whitenoise.android.ui.profile
 import android.content.Context
 import android.os.Looper
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -273,6 +275,21 @@ class ProfileSheetRelationshipFirstFrameTest {
         assertFollowIsSavedOnce(current)
     }
 
+    /** An unread follow list leaves the contact unknown, so no NIP-05 lookup is offered before it answers (#4803). */
+    @Test fun unreadFollowListLeavesTheContactUnknownUntilTheReadAnswers() {
+        val runtime = FollowReadRuntime(cachedFollowing = false)
+        val contacts = mutableListOf<Boolean?>()
+        val followed = FollowedPeople.of(listOf(TARGET_HEX), SELF_HEX, "bob", CURRENT_REVISION)
+        show(followed = followed, native = runtime) { state ->
+            val owner = remember { PersonProfileOwner { true } }
+            contacts += rememberProfileFollowAction(state, owner, TARGET_HEX, creatingChat = false) {}.contact
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        assertEquals(listOf<Boolean?>(null), contacts.distinct())
+        settle()
+        assertEquals(false, contacts.last())
+    }
+
     /** A blocked person's sheet offers Unblock, enabled, on its first frame. */
     @Test fun blockedPersonOpensOnUnblock() {
         show(followed = FollowedPeople.None, blocked = true)
@@ -375,13 +392,14 @@ class ProfileSheetRelationshipFirstFrameTest {
     /**
      * Composes the sheet with frames held, so assertions read the first composed frame before any effect's result can
      * recompose it. [blocked] binds the active account's block-list mirror first; null leaves it unbound. [native]
-     * installs a runtime whose follow read can be held open.
+     * installs a runtime whose follow read can be held open. [probe] replaces the sheet with a smaller composable.
      */
     private fun show(
         followed: FollowedPeople,
         blocked: Boolean? = null,
         native: FollowReadRuntime? = null,
         seedIdentity: Boolean = true,
+        probe: (@Composable (WhiteNoiseAppState) -> Unit)? = null,
     ) {
         val state =
             WhiteNoiseAppState(
@@ -409,7 +427,9 @@ class ProfileSheetRelationshipFirstFrameTest {
         composeRule.setContent {
             CompositionLocalProvider(LocalFollowedPeople provides followed) {
                 WhiteNoiseTheme {
-                    if (profileOpen.value) {
+                    if (probe != null) {
+                        probe(state)
+                    } else if (profileOpen.value) {
                         ProfileSheet(
                             appState = state,
                             npub = PUBLIC_KEY,

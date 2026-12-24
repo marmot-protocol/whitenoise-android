@@ -82,6 +82,21 @@ class RelayHealthTest {
         )
     }
 
+    /**
+     * A relay outside the inbox list never reads as an inbox verdict or check in the list, whatever state MDK gives
+     * it, so the row agrees with its page, which says the relay is not in the inbox list.
+     */
+    @Test fun nonInboxRowShowsNoInboxVerdict() {
+        val profileOnly = healthRow(state = RelayHealthStateFfi.HEALTHY, roles = listOf(RelayRoleFfi.WRITE))
+        assertEquals(listOf(R.string.relay_health_connected), profileOnly.statusLines())
+        assertEquals(listOf(R.string.relay_health_connected), profileOnly.copy(checking = true).statusLines())
+        assertEquals(
+            listOf(R.string.relay_health_connected),
+            profileOnly.copy(state = RelayHealthStateFfi.FAILING).statusLines(),
+        )
+        assertEquals(listOf(RelayStatusText(R.string.relay_health_delivery_not_inbox)), profileOnly.deliveryLines())
+    }
+
     /** A relay this device refuses says so once: retired always, otherwise only when the address is not flagged. */
     @Test fun refusedRowIsNotDescribedTwice() {
         val retired = healthRow(state = RelayHealthStateFfi.NOT_ALLOWED, fault = RelayHealthFaultFfi.RETIRED)

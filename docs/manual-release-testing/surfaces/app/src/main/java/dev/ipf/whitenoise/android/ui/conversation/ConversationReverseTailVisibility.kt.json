@@ -24,6 +24,15 @@
     ],
     "source_coverage": [
       {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationReverseTailVisibility.kt",
+        "surface": "Keep the first page at the measured end of a read chat",
+        "anchor": "controller.hasPublishedAuthoritativeTimeline &&",
+        "test_ids": [
+          "CON-002",
+          "MED-090"
+        ]
+      },
+      {
         "surface": "Keep a chat opened at its newest message pinned while newer rows arrive",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationReverseTailVisibility.kt",
         "anchor": "newestTail.arrivedAfter(observedTail.value, renderedTimeline)",

@@ -114,13 +114,17 @@ private fun AgentSessionControls(
 internal val AgentSessionSetting.needsPath: Boolean
     get() = options.isEmpty() && (id == "folder" || id == "cwd")
 
-/** The choice list follows the current session, even when choices arrive while it is open. */
+/**
+ * The choice list follows the current session, even when choices arrive while it is open. A typed path outlives the
+ * closed row, so a request the send step refuses can be corrected by opening the setting again.
+ */
 @Composable
 internal fun AgentSessionSettingControl(
     setting: AgentSessionSetting,
     actions: AgentItemActions,
 ) {
     var expanded by rememberSaveable(setting.id) { mutableStateOf(false) }
+    val input = remember(setting.id, setting.value) { TextFieldState(initialText = setting.value.orEmpty()) }
     AgentSessionSettingRow(setting, expanded, actions.canSend) { expanded = !expanded }
     val apply: (String) -> Unit = { value ->
         if (expanded && actions.canSend) {
@@ -131,7 +135,7 @@ internal fun AgentSessionSettingControl(
     AgentActivityDetailsReveal(expanded, rememberAgentDisclosure(setting.id, expanded)) { modifier ->
         Column(modifier) {
             if (setting.needsPath) {
-                AgentSessionSettingInput(setting, expanded && actions.canSend, apply)
+                AgentSessionSettingInput(setting, input, expanded && actions.canSend, apply)
             } else {
                 setting.choiceNotice?.let { AgentSessionHelp(stringResource(it)) }
                 Column(Modifier.selectableGroup()) {
@@ -194,14 +198,14 @@ private fun AgentSessionSettingRow(
 /** Material's two-line list row height for a setting and its value. */
 private val AgentSettingRowMinHeight = 56.dp
 
-/** Free-text editor for a setting, enabling Apply only for a non-blank value that differs from the current one. */
+/** Edits [input] as free text, enabling Apply only for a non-blank value that differs from the current one. */
 @Composable
 private fun AgentSessionSettingInput(
     setting: AgentSessionSetting,
+    input: TextFieldState,
     enabled: Boolean,
     onApply: (String) -> Unit,
 ) {
-    val input = remember(setting.id, setting.value) { TextFieldState(initialText = setting.value.orEmpty()) }
     val value = input.text.toString().trim()
     WhiteNoiseTextField(
         state = input,

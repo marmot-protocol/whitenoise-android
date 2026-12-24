@@ -24,6 +24,7 @@
     <string name="chat_encryption_loading">Ladataan…</string>
     <string name="chat_encryption_status_unavailable">Tila ei ole saatavilla</string>
     <string name="chat_encryption_quantum_safe_title">Kvanttiturvallinen salaus</string>
+    <string name="chat_encryption_standard">Tavallinen päästä päähän -salaus</string>
     <string name="chat_encryption_upgrading_title">Päivitetään kvanttiturvalliseksi…</string>
     <string name="chat_encryption_upgrading_subtitle">Odotetaan tämän keskustelun uuden version saapumista.</string>
     <string name="chat_encryption_unavailable_title">Päivitys on kesken</string>

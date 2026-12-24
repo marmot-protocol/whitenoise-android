@@ -32,12 +32,14 @@ internal object ConversationActionFixtures {
      */
     suspend fun controller(
         state: WhiteNoiseAppState,
+        clockMillis: () -> Long = System::currentTimeMillis,
         customEmojiReader: (suspend (String) -> List<LocalEmojiArtwork>)? = null,
     ) = ConversationController(
         state,
         group(),
         initialMemberSnapshot = memberSnapshot(),
         accountRefOverride = TARGET_REF,
+        clockMillis = clockMillis,
         customEmojiReader = customEmojiReader,
         groupRosterReader = { _, _ ->
             GroupRosterFfi(

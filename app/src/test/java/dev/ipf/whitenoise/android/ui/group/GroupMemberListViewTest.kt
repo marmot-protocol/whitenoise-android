@@ -1,8 +1,16 @@
 package dev.ipf.whitenoise.android.ui.group
 
 import androidx.compose.runtime.saveable.SaverScope
+import dev.ipf.marmotkit.AccountDevicesActivationFfi
+import dev.ipf.marmotkit.AccountDevicesBlockFfi
+import dev.ipf.marmotkit.AccountDevicesBlockerFfi
+import dev.ipf.marmotkit.AccountDevicesReadinessFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.whitenoise.android.state.AccountDevicesAnswer
+import dev.ipf.whitenoise.android.state.AccountDevicesReadOwner
+import dev.ipf.whitenoise.android.state.AccountDevicesReadRevision
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -45,7 +53,8 @@ class GroupMemberListViewTest {
         query: String = "",
         resolvedHex: String? = null,
         source: List<AppGroupMemberRecordFfi> = ordered,
-    ) = arrangeGroupMembers(source, names, roles, view, GroupMemberQuery(query, resolvedHex))
+        deviceStatus: GroupMemberDeviceStatus = GroupMemberDeviceStatus.Hidden,
+    ) = arrangeGroupMembers(source, names, roles, view, GroupMemberQuery(query, resolvedHex), deviceStatus)
 
     @Test
     fun defaultViewWithoutQueryKeepsTheRosterUnchanged() {
@@ -80,6 +89,106 @@ class GroupMemberListViewTest {
             listOf(bobby, bob, bobAgain, alice, keyOnly, unnamed),
             arrange(GroupMemberListView(GroupMemberSort.NameDescending, GroupMemberRoleFilter.Members)),
         )
+    }
+
+    /** Applies device readiness alongside the existing name query, role filter and sort. */
+    @Test
+    fun deviceFiltersUseTheNamedReasonsAndComposeWithSearchRoleAndSort() {
+        val answer =
+            AccountDevicesReadinessFfi(
+                AccountDevicesActivationFfi.MEMBERS_NEED_UPDATE,
+                null,
+                listOf(
+                    AccountDevicesBlockerFfi(adminAda.memberIdHex, AccountDevicesBlockFfi.NEEDS_UPDATE),
+                    AccountDevicesBlockerFfi(bob.memberIdHex, AccountDevicesBlockFfi.NEEDS_UPDATE),
+                    AccountDevicesBlockerFfi(bobby.memberIdHex, AccountDevicesBlockFfi.NEEDS_REPLACEMENT),
+                    AccountDevicesBlockerFfi(alice.memberIdHex, AccountDevicesBlockFfi.DEVICE_LIMIT_EXCEEDED),
+                ),
+            )
+        val devices = deviceStatus(answer)
+        val ready = GroupMemberListView(devices = GroupMemberDeviceFilter.Ready)
+        val update = GroupMemberListView(devices = GroupMemberDeviceFilter.NeedsUpdate)
+        assertEquals(listOf(adminZed, unnamed, bobAgain, keyOnly), arrange(ready, deviceStatus = devices))
+        assertEquals(listOf(adminAda, bob), arrange(update, deviceStatus = devices))
+        assertEquals(
+            listOf(bob),
+            arrange(
+                update.copy(sort = GroupMemberSort.NameDescending, role = GroupMemberRoleFilter.Members),
+                query = "bob",
+                deviceStatus = devices,
+            ),
+        )
+    }
+
+    /** Someone the answer did not cover, you, and everyone while MDK has no usable answer stay out of both choices. */
+    @Test
+    fun deviceFiltersListOnlyMembersTheAnswerCovers() {
+        val eligible = AccountDevicesReadinessFfi(AccountDevicesActivationFfi.ELIGIBLE, null, emptyList())
+        val specific = GroupMemberDeviceFilter.entries - GroupMemberDeviceFilter.AnyStatus
+        val covered = deviceStatus(eligible, members = listOf(self, bob))
+        val ready = GroupMemberListView(devices = GroupMemberDeviceFilter.Ready)
+        assertEquals(listOf(bob), arrange(ready, deviceStatus = covered))
+        assertEquals(ordered, arrange(deviceStatus = covered))
+
+        // Each of these reasons names the members it is about, so MDK naming nobody is an incomplete answer.
+        val unnamedReason = eligible.copy(activation = AccountDevicesActivationFfi.MEMBERS_NEED_UPDATE)
+        val noAnswer =
+            listOf(deviceStatus(null), deviceStatus(eligible, verified = false), deviceStatus(unnamedReason))
+        for (status in noAnswer + deviceStatus(eligible, isAdmin = false)) {
+            assertFalse(status.hasAnswer)
+            specific.forEach { assertEquals(none, arrange(GroupMemberListView(devices = it), deviceStatus = status)) }
+        }
+        noAnswer.forEach { assertTrue(it.canSeePeerStatus) }
+        assertFalse(deviceStatus(eligible, isAdmin = false).canSeePeerStatus)
+    }
+
+    /**
+     * What an admin's Members menu shows for every activation MDK can report. Showing a settled group as unavailable
+     * tells the admin to wait for an answer that never comes. A value MDK adds fails here until someone decides.
+     */
+    @Test
+    fun everyActivationIsPresentedAsWhatItMeans() {
+        val expected =
+            mapOf(
+                AccountDevicesActivationFfi.ELIGIBLE to DeviceSection.Choices,
+                AccountDevicesActivationFfi.MEMBERS_NEED_UPDATE to DeviceSection.Choices,
+                AccountDevicesActivationFfi.DEVICES_NEED_REPLACEMENT to DeviceSection.Choices,
+                AccountDevicesActivationFfi.DEVICE_LIMIT_EXCEEDED to DeviceSection.Choices,
+                // Contradicts the viewer's admin role, so it is out of date and a newer answer is on its way.
+                AccountDevicesActivationFfi.NOT_ADMIN to DeviceSection.Unavailable,
+                // Settled for good: nobody waits on a device.
+                AccountDevicesActivationFfi.ALREADY_ENABLED to DeviceSection.Hidden,
+                AccountDevicesActivationFfi.LEGACY_GROUP to DeviceSection.Hidden,
+            )
+        assertEquals(
+            "Decide how Members presents each value",
+            AccountDevicesActivationFfi.entries.toSet(),
+            expected.keys,
+        )
+        val shown =
+            expected.mapValues { (activation, _) ->
+                val status = deviceStatus(AccountDevicesReadinessFfi(activation, null, blockersFor(activation)))
+                when {
+                    !status.canSeePeerStatus -> DeviceSection.Hidden
+                    status.hasAnswer -> DeviceSection.Choices
+                    else -> DeviceSection.Unavailable
+                }
+            }
+        assertEquals(expected, shown)
+    }
+
+    private enum class DeviceSection { Choices, Unavailable, Hidden }
+
+    /** The blockers MDK sends an admin with [activation]: one account for a reason about members, otherwise none. */
+    private fun blockersFor(activation: AccountDevicesActivationFfi): List<AccountDevicesBlockerFfi> {
+        val block =
+            when (activation) {
+                AccountDevicesActivationFfi.MEMBERS_NEED_UPDATE -> AccountDevicesBlockFfi.NEEDS_UPDATE
+                AccountDevicesActivationFfi.DEVICES_NEED_REPLACEMENT -> AccountDevicesBlockFfi.NEEDS_REPLACEMENT
+                AccountDevicesActivationFfi.DEVICE_LIMIT_EXCEEDED -> AccountDevicesBlockFfi.DEVICE_LIMIT_EXCEEDED
+                else -> null
+            }
+        return listOfNotNull(block?.let { AccountDevicesBlockerFfi(bob.memberIdHex, it) })
     }
 
     @Test
@@ -181,11 +290,32 @@ class GroupMemberListViewTest {
     @Test
     fun savedViewRestoresAndUnknownNamesFallBackToDefault() {
         val scope = SaverScope { true }
-        val view = GroupMemberListView(GroupMemberSort.NameDescending, GroupMemberRoleFilter.Admins)
+        val view =
+            GroupMemberListView(
+                GroupMemberSort.NameDescending,
+                GroupMemberRoleFilter.Admins,
+                GroupMemberDeviceFilter.Ready,
+            )
         val saved = with(GroupMemberListView.Saver) { scope.save(view) }!!
         assertEquals(view, GroupMemberListView.Saver.restore(saved))
+        assertEquals(
+            view.copy(devices = GroupMemberDeviceFilter.AnyStatus),
+            GroupMemberListView.Saver.restore("NameDescending|Admins"),
+        )
         assertEquals(GroupMemberListView.DEFAULT, GroupMemberListView.Saver.restore("Newest|Guests"))
-        assertEquals(2, view.activeCount)
+        assertEquals(3, view.activeCount)
+    }
+
+    /** The status after MDK gave [readiness] for a group with these [members]. */
+    private fun deviceStatus(
+        readiness: AccountDevicesReadinessFfi?,
+        members: List<AppGroupMemberRecordFfi> = ordered,
+        verified: Boolean = true,
+        isAdmin: Boolean = true,
+    ): GroupMemberDeviceStatus {
+        val owner = AccountDevicesReadOwner("account", "group", 0, isAdmin)
+        val revision = AccountDevicesReadRevision(owner, 0, null, members, verified, mutation = Unit)
+        return GroupMemberDeviceStatus.of(readiness?.let { AccountDevicesAnswer(it, revision) }, isAdmin)
     }
 
     private fun memberNames(

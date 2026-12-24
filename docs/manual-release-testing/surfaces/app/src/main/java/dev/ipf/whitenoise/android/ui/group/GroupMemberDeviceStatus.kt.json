@@ -1,0 +1,76 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberDeviceStatus.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "R.string.member_list_role_all",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberDeviceStatus.kt",
+        "anchor": "R.string.member_list_role_all",
+        "test_ids": [
+          "GRP-044"
+        ]
+      },
+      {
+        "surface": "R.string.group_member_device_filter_ready",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberDeviceStatus.kt",
+        "anchor": "R.string.group_member_device_filter_ready",
+        "test_ids": [
+          "GRP-044"
+        ]
+      },
+      {
+        "surface": "R.string.group_member_device_filter_update",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberDeviceStatus.kt",
+        "anchor": "R.string.group_member_device_filter_update",
+        "test_ids": [
+          "GRP-044"
+        ]
+      },
+      {
+        "surface": "R.string.group_member_device_warning_description",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberDeviceStatus.kt",
+        "anchor": "R.string.group_member_device_warning_description",
+        "test_ids": [
+          "GRP-044"
+        ]
+      },
+      {
+        "surface": "R.string.group_account_devices_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberDeviceStatus.kt",
+        "anchor": "R.string.group_account_devices_title",
+        "test_ids": [
+          "GRP-044"
+        ]
+      },
+      {
+        "surface": "R.string.ok",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberDeviceStatus.kt",
+        "anchor": "R.string.ok",
+        "test_ids": [
+          "GRP-044"
+        ]
+      },
+      {
+        "surface": "Members offers no linked-device choice in a group that already has linked devices or can never have them",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberDeviceStatus.kt",
+        "anchor": "AccountDevicesActivationFfi.ALREADY_ENABLED, AccountDevicesActivationFfi.LEGACY_GROUP -> null",
+        "test_ids": [
+          "GRP-044",
+          "GRP-054"
+        ]
+      }
+    ],
+    "composable_surfaces": [
+      {
+        "surface": "GroupMemberDeviceWarning",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberDeviceStatus.kt",
+        "anchor": "fun GroupMemberDeviceWarning(",
+        "test_ids": [
+          "GRP-044"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

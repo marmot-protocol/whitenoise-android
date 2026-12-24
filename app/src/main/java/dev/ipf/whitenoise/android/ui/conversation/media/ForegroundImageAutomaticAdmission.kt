@@ -5,21 +5,21 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
+import dev.ipf.marmotkit.PolicyBlockReasonFfi
 import dev.ipf.whitenoise.android.media.AttachmentTooLargeToPresentException
-import dev.ipf.whitenoise.android.state.AppliedAccountPermission
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.AttachmentTransferCancelledByUserException
 import dev.ipf.whitenoise.android.state.ForegroundAutomaticAdmissionGuards
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.appliedState
-import dev.ipf.whitenoise.android.state.appliedStateFlow
 import dev.ipf.whitenoise.android.state.automaticAttachmentDownloadSuppressed
 import dev.ipf.whitenoise.android.state.automaticAttachmentHoldForMessage
 import dev.ipf.whitenoise.android.state.isAutomaticPolicyDeferral
@@ -27,16 +27,29 @@ import dev.ipf.whitenoise.android.state.isNativeNotAdmitted
 import dev.ipf.whitenoise.android.state.mediaCacheKey
 import dev.ipf.whitenoise.android.state.nativeRefusalDemandRevision
 import dev.ipf.whitenoise.android.state.nativeTerminalState
+import dev.ipf.whitenoise.android.state.promoteActiveAttachmentDownload
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.runForegroundAutomaticAttachmentDownload
 import dev.ipf.whitenoise.android.state.terminalStateLogSuffix
-import kotlinx.coroutines.flow.flowOf
 
-/** Per-attachment revision tracking so re-admission never misses a replacement approval or loops on the same one. */
+/** Per-attachment revision and policy-block tracking so re-admission never loops or leaks stale block reasons. */
 internal class ForegroundImageAdmissionTracker {
     @Volatile var lastAdmittedRevision: Long? = null
 
     @Volatile var lastRefusedRevision: Long? = null
+
+    /** Actionable policy-block reason retained from the latest refused automatic demand on this slot. */
+    var policyBlockReason by mutableStateOf<PolicyBlockReasonFfi?>(null)
+
+    /** Retains an actionable automatic policy-block reason and clears non-actionable or absent reasons. */
+    fun recordPolicyBlock(reason: PolicyBlockReasonFfi?) {
+        policyBlockReason = reason.takeIf { it.isActionablePolicyBlock() }
+    }
+
+    /** Clears any retained automatic policy-block reason once user action, recovery, or local bytes supersede it. */
+    fun clearPolicyBlock() {
+        policyBlockReason = null
+    }
 }
 
 /** Policy result paired with the latest allowing native permission revision and per-attachment refusal tracker. */
@@ -45,7 +58,32 @@ internal data class ForegroundImageAdmissionPolicy(
     val appliedAllowingRevision: Long?,
     val hasLocalBytes: Boolean,
     val tracker: ForegroundImageAdmissionTracker,
-)
+) {
+    /** Reconciles [intent] with a fresh local-availability transition or reader cancellation without looping. */
+    fun reconcileLocalOrCancelIntent(
+        intent: AttachmentMaterializationIntent,
+        failed: Boolean,
+        becameLocal: Boolean,
+    ): Pair<AttachmentMaterializationIntent, Boolean>? =
+        when {
+            becameLocal && intent == AttachmentMaterializationIntent.Idle && !failed ->
+                intent.withPolicyAllowed(true) to true
+            policy.cancelledByReader && !hasLocalBytes && intent == AttachmentMaterializationIntent.Automatic ->
+                AttachmentMaterializationIntent.Idle to false
+            else -> null
+        }
+
+    /** True when an idle, non-failed surface saw an allowing native permission revision newer than its last refusal. */
+    fun shouldReAdmitForPermission(
+        intent: AttachmentMaterializationIntent,
+        failed: Boolean,
+    ): Boolean =
+        intent == AttachmentMaterializationIntent.Idle &&
+            policy.policyAllowsMaterialization &&
+            !failed &&
+            appliedAllowingRevision != null &&
+            appliedAllowingRevision != tracker.lastRefusedRevision
+}
 
 /**
  * Observes the reactive network, system-saver, and applied native permission streams for an open image bubble or
@@ -61,17 +99,21 @@ internal fun rememberForegroundImageAdmissionPolicy(
     cachedPlaintextOnEntry: Boolean,
     retainedPlaintextOnEntry: Boolean,
 ): ForegroundImageAdmissionPolicy {
-    val tracker = remember(identity) { ForegroundImageAdmissionTracker() }
     val accountRef = target.controller.boundAccountRef ?: target.appState.activeAccountRef
-    val permissions = target.appState.attachmentPermissionRefresh.permissions
-    val appliedPermission by remember(target.appState, accountRef) {
-        accountRef?.let(permissions::appliedStateFlow)
-            ?: flowOf(AppliedAccountPermission(revision = 0L, permission = null))
-    }.collectAsStateWithLifecycle(
-        initialValue =
-            accountRef?.let(permissions::appliedState)
-                ?: AppliedAccountPermission(revision = 0L, permission = null),
-    )
+    val tracker =
+        remember(
+            target.controller,
+            identity,
+            target.reference.sourceEpoch,
+            target.reference.ciphertextSha256,
+            target.isSeededPreview,
+            accountRef,
+            target.appState.runtimeGeneration,
+        ) {
+            ForegroundImageAdmissionTracker()
+        }
+    val appliedAllowingRevision =
+        rememberAppliedAllowingRevision(target.appState, accountRef, MediaAutoDownloadType.Image)
     val network = target.appState.network
     val connectivity by network.connectivitySignals.collectAsStateWithLifecycle()
     val networkTypes by network.publicJpegPreviewNetworkTypes.collectAsStateWithLifecycle()
@@ -87,8 +129,7 @@ internal fun rememberForegroundImageAdmissionPolicy(
         )
     return ForegroundImageAdmissionPolicy(
         policy = policy,
-        appliedAllowingRevision =
-            appliedPermission.takeIf { it.allows(MediaAutoDownloadType.Image) }?.revision,
+        appliedAllowingRevision = appliedAllowingRevision,
         hasLocalBytes = cachedPlaintextOnEntry || retainedPlaintextOnEntry,
         tracker = tracker,
     )
@@ -121,15 +162,23 @@ internal fun ReAdmitOnNativePermissionChangeEffect(
     val cancelledByReader = admission.policy.cancelledByReader
     val policyAllows = admission.policy.policyAllowsMaterialization
     val allowingRevision = admission.appliedAllowingRevision
-    LaunchedEffect(identity, cancelledByReader, admission.hasLocalBytes) {
-        if (cancelledByReader && !admission.hasLocalBytes && intent == AttachmentMaterializationIntent.Automatic) {
-            currentOnIntentChange(AttachmentMaterializationIntent.Idle, false)
+    var wasLocal by remember(identity, admission.tracker) { mutableStateOf(admission.hasLocalBytes) }
+    LaunchedEffect(identity, cancelledByReader, admission.hasLocalBytes, intent, failed) {
+        val becameLocal = admission.hasLocalBytes && !wasLocal
+        wasLocal = admission.hasLocalBytes
+        if (cancelledByReader || admission.hasLocalBytes) {
+            admission.tracker.clearPolicyBlock()
+        }
+        admission.reconcileLocalOrCancelIntent(intent, failed, becameLocal)?.let { (next, reload) ->
+            currentOnIntentChange(next, reload)
         }
     }
     LaunchedEffect(identity, intent, allowingRevision, policyAllows, failed) {
-        val canReAdmit = intent == AttachmentMaterializationIntent.Idle && policyAllows && !failed
-        val newerApproval = allowingRevision != null && allowingRevision != admission.tracker.lastRefusedRevision
-        if (canReAdmit && newerApproval) {
+        if (intent == AttachmentMaterializationIntent.Interactive || failed) {
+            admission.tracker.clearPolicyBlock()
+        }
+        if (admission.shouldReAdmitForPermission(intent, failed)) {
+            admission.tracker.clearPolicyBlock()
             currentOnIntentChange(intent.withPolicyAllowed(true), true)
         }
     }
@@ -154,7 +203,8 @@ internal suspend fun foregroundImageAttachmentBytes(
 ): ByteArray? =
     when {
         !allowNetwork -> localAttachmentBytes(target.controller, target.messageIdHex, target.attachmentIndex, mine)
-        priority == AttachmentDownloadPriority.Interactive ->
+        priority == AttachmentDownloadPriority.Interactive -> {
+            tracker.clearPolicyBlock()
             attachmentBytes(
                 target.controller,
                 target.messageIdHex,
@@ -163,6 +213,7 @@ internal suspend fun foregroundImageAttachmentBytes(
                 mine,
                 priority,
             )
+        }
         else -> downloadForegroundAutomaticImageBytes(target, mine, sender, priority, tracker)
     }
 
@@ -185,7 +236,10 @@ private suspend fun downloadForegroundAutomaticImageBytes(
             (cacheKey != null && !target.appState.attachmentUserActions.admissible(cacheKey, ticket))
     }
     val local = localAttachmentBytes(target.controller, target.messageIdHex, target.attachmentIndex, mine)
-    if (local != null) return local
+    if (local != null) {
+        tracker.clearPolicyBlock()
+        return local
+    }
     if (cancelled()) throw AttachmentTransferCancelledByUserException()
     val fetch: suspend () -> ByteArray = {
         attachmentBytes(
@@ -215,6 +269,7 @@ private suspend fun downloadForegroundAutomaticImageBytes(
                 download = fetch,
             )
         }.onSuccess {
+            tracker.clearPolicyBlock()
             tracker.lastRefusedRevision = null
         }.onFailure { error ->
             val isAutomaticDeferral =
@@ -304,6 +359,18 @@ internal fun recordDecodedStaticThumbnail(
         bodyToken,
     )
     decodeRequest.onDecodedSize(decoded.bitmap.width, decoded.bitmap.height)
+}
+
+/** Clears any retained policy block and promotes any active automatic acquisition on an interactive image tap. */
+internal fun promoteImageInteractiveMaterialization(
+    target: ImageLoadTarget,
+    tracker: ForegroundImageAdmissionTracker,
+    alreadyInteractive: Boolean = false,
+) {
+    tracker.clearPolicyBlock()
+    if (!alreadyInteractive) {
+        target.controller.promoteActiveAttachmentDownload(target.messageIdHex, target.attachmentIndex)
+    }
 }
 
 /** Logs a preview decode failure with its own stage marker and marks the image surface failed. */
