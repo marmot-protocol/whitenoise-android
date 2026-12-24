@@ -175,9 +175,14 @@ internal class ConversationEntryPositioning(
         enterAtUnreadBoundary()
     }
 
-    /** Leaves the transcript at the message sent while the first page loaded, which already placed the newest edge. */
-    fun keepAcceptedSend() {
-        yieldLanding(controller.conversationTimelineStructure(), renderedTimeline())
+    /**
+     * Leaves the transcript at a message sent while this entry loaded, whose reveal places the newest edge, and
+     * returns true. Without such a message it changes nothing and returns false.
+     */
+    fun keepAcceptedSend(): Boolean {
+        val owned = inputs.acceptedSendOwnsEntry()
+        if (owned) yieldLanding(controller.conversationTimelineStructure(), renderedTimeline())
+        return owned
     }
 
     /**
@@ -301,10 +306,13 @@ internal class ConversationEntryPositioning(
                 snapshot = inputs.entryUnread,
                 timeline = { controller.timeline },
                 loadUntilMessageAvailable = { id ->
-                    controller.loadConversationEntryUnreadMessageAvailable(id, inputs.entryUnread.readAnchorMessageId)
+                    controller.loadConversationEntryUnreadMessageAvailable(
+                        id,
+                        inputs.entryUnread.readAnchorMessageId,
+                    ) { !inputs.acceptedSendOwnsEntry() }
                 },
             )
-        if (!owner.isActive) return
+        if (!owner.isActive || keepAcceptedSend()) return
         var rendered = renderedTimeline()
         var structure = controller.conversationTimelineStructure()
 

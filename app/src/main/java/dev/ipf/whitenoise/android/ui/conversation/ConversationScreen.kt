@@ -982,7 +982,11 @@ internal fun ConversationScreen(
     val eventCardResolver =
         rememberConversationEventCardResolver(controller, appState, conversationAccountRef, scope)
 
-    fun revealSentMessage() = launchSendReveal(controller, navigationState, scope, scrollCoordinator, timelineViewport)
+    /** Reveals an accepted send at the newest edge, which then owns the entry of a chat that is still opening. */
+    fun revealSentMessage() {
+        acceptedSendRevealedTranscript = true
+        launchSendReveal(controller, navigationState, scope, scrollCoordinator, timelineViewport)
+    }
 
     val context = LocalContext.current
     val documentSaveFallback = rememberDocumentSaveFallback(appState, controller.group.groupIdHex)
@@ -1039,10 +1043,7 @@ internal fun ConversationScreen(
     // Selected-but-not-yet-sent attachments live in `staged`: an image album or documents that ship as one
     // message via `mediaSender.sendStagedAttachments`, persisted across process death (issue #531).
     val staged =
-        rememberConversationStagedAttachments(appState, controller, chat, mediaSender) {
-            acceptedSendRevealedTranscript = true
-            revealSentMessage()
-        }
+        rememberConversationStagedAttachments(appState, controller, chat, mediaSender) { revealSentMessage() }
     val exits =
         rememberExits(chat.id, { imeIsOpen }, onBack, onReturnToChats, presentationState, scrollCoordinator, staged) {
             composerDismissInProgressState.value = true
@@ -2008,7 +2009,6 @@ internal fun ConversationScreen(
                 return@LaunchedEffect
             }
             observedDictatedPendingSendRevision = dictatedPendingSendRevision
-            acceptedSendRevealedTranscript = true
             revealSentMessage()
         }
     }
