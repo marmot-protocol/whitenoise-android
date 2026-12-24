@@ -166,9 +166,9 @@
         ]
       },
       {
-        "surface": "string:toast_app_lock_screen_lock_required",
+        "surface": "Erase all app data says why an unlock did not go through",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
-        "anchor": "R.string.toast_app_lock_screen_lock_required",
+        "anchor": "rememberDeviceCredentialChallenge(R.string.erase_all_app_data_auth_title) { appState.present(it) }",
         "test_ids": [
           "SET-096"
         ]

@@ -116,9 +116,7 @@ internal val WhiteNoiseAppState.eraseNeedsAuthentication: Boolean
 @Composable
 internal fun rememberEraseAllAppDataStart(appState: WhiteNoiseAppState): () -> Unit {
     val challenge =
-        rememberDeviceCredentialChallenge(R.string.erase_all_app_data_auth_title) {
-            appState.present(R.string.toast_app_lock_screen_lock_required)
-        }
+        rememberDeviceCredentialChallenge(R.string.erase_all_app_data_auth_title) { appState.present(it) }
     return {
         requestEraseAllAppData(appState.eraseNeedsAuthentication, challenge) { launchEraseAllAppData(appState) }
     }

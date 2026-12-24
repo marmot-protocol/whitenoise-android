@@ -32,6 +32,9 @@ internal interface HistoryBackupsActionAuth {
 
     /** Retires consent and cancels any pending challenge so a late callback cannot run. */
     fun cancel() = Unit
+
+    /** Retires consent like [cancel], and tells the user a pending challenge was interrupted by a stop. */
+    fun interrupt() = cancel()
 }
 
 /**
@@ -67,11 +70,19 @@ internal class HistoryBackupsActionGate(
         activeAction = null
         allChallenges().forEach(RawKeyExportAuthentication::cancel)
     }
+
+    /** Retires consent and interrupts the pending challenge, which reports the interruption. */
+    override fun interrupt() {
+        consent = Any()
+        activeAction = null
+        allChallenges().forEach(RawKeyExportAuthentication::interrupt)
+    }
 }
 
 /**
- * Remembers the CryptoObject-bound device-credential gate scoped to [ownerKey] and [setup]. Pending challenges are
- * cancelled on `ON_STOP`, disposal, setup transitions, and account teardown or App Lock.
+ * Remembers the CryptoObject-bound device-credential gate scoped to [ownerKey] and [setup]. A pending challenge is
+ * interrupted on `ON_STOP`, which tells the user why, and cancelled on disposal, setup transitions, and account
+ * teardown or App Lock.
  */
 @Composable
 internal fun rememberHistoryBackupsActionAuth(
@@ -81,13 +92,13 @@ internal fun rememberHistoryBackupsActionAuth(
     challengesOverride: Map<HistoryBackupAuthAction, RawKeyExportAuthentication>? = null,
 ): HistoryBackupsActionAuth {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val onUnavailable = { appState.present(R.string.toast_app_lock_screen_lock_required) }
-    val setupChallenge = rememberDeviceCredentialChallenge(R.string.history_backups_setup_auth_title, onUnavailable)
+    val onFailed = { message: Int -> appState.present(message) }
+    val setupChallenge = rememberDeviceCredentialChallenge(R.string.history_backups_setup_auth_title, onFailed)
     val rotateChallenge =
-        rememberDeviceCredentialChallenge(R.string.history_backups_new_words_auth_title, onUnavailable)
-    val revealChallenge = rememberDeviceCredentialChallenge(R.string.history_backups_reveal_auth_title, onUnavailable)
+        rememberDeviceCredentialChallenge(R.string.history_backups_new_words_auth_title, onFailed)
+    val revealChallenge = rememberDeviceCredentialChallenge(R.string.history_backups_reveal_auth_title, onFailed)
     val turnOffChallenge =
-        rememberDeviceCredentialChallenge(R.string.history_backups_turn_off_auth_title, onUnavailable)
+        rememberDeviceCredentialChallenge(R.string.history_backups_turn_off_auth_title, onFailed)
     val defaultChallenges =
         remember(setupChallenge, rotateChallenge, revealChallenge, turnOffChallenge) {
             mapOf(
@@ -114,7 +125,7 @@ internal fun rememberHistoryBackupsActionAuth(
             )
         }
     DisposableEffect(auth) { onDispose(auth::cancel) }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { auth.cancel() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { auth.interrupt() }
     LaunchedEffect(setup) { auth.cancel() }
     LaunchedEffect(appState.signOutInProgress, appState.wipeInProgress, appState.appLock.screenVisible) {
         if (appState.signOutInProgress || appState.wipeInProgress || appState.appLock.screenVisible) {

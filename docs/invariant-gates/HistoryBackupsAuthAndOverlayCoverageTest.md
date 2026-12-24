@@ -4,7 +4,7 @@
 
 ## Invariant
 
-History backups setup, phrase reveal/rotation, and turn-off require CryptoObject-bound `rememberDeviceCredentialChallenge` authentication that cancels on stop, disposal, and ownership loss, and `AccountKeysScreen`, `AccountKeysDialogs`, `HistoryBackupsScreen`, and `SignInScreen` enforce `ProtectDialogInput` overlay/obscured-touch guards and `SecureFlagPolicy.SecureOn` on their secret dialogs.
+History backups setup, phrase reveal/rotation, and turn-off require CryptoObject-bound `rememberDeviceCredentialChallenge` authentication that interrupts a pending challenge on stop (reporting why) and cancels it on disposal and ownership loss, and `AccountKeysScreen`, `AccountKeysDialogs`, `HistoryBackupsScreen`, and `SignInScreen` enforce `ProtectDialogInput` overlay/obscured-touch guards and `SecureFlagPolicy.SecureOn` on their secret dialogs.
 
 ## Owning primitive or boundary
 

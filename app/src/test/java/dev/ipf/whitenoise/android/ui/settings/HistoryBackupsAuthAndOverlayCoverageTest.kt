@@ -168,7 +168,7 @@ class HistoryBackupsAuthAndOverlayCoverageTest {
             ScriptedChallengeHarness(
                 activity = composeRule.activity,
                 canAuthorize = { canAuthorize },
-                onUnavailable = { unavailableCount++ },
+                onFailed = { if (it == R.string.toast_app_lock_screen_lock_required) unavailableCount++ },
             )
         var setupRuns = 0
         var revealRuns = 0
@@ -579,7 +579,7 @@ class HistoryBackupsAuthAndOverlayCoverageTest {
     private class ScriptedChallengeHarness(
         activity: Activity,
         canAuthorize: () -> Boolean = { true },
-        onUnavailable: () -> Unit = {},
+        onFailed: (Int) -> Unit = {},
     ) {
         var available: Boolean = true
         private val cryptos = mutableMapOf<HistoryBackupAuthAction, BiometricPrompt.CryptoObject>()
@@ -599,7 +599,7 @@ class HistoryBackupsAuthAndOverlayCoverageTest {
                             cancels[action] = (cancels[action] ?: 0) + 1
                         }
                     },
-                    onUnavailable = onUnavailable,
+                    onFailed = onFailed,
                 )
             }
 

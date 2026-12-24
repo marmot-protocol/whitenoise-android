@@ -36,9 +36,9 @@
         ]
       },
       {
-        "surface": "History backups requires an enrolled device credential",
+        "surface": "History backups says why an unlock did not go through",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HistoryBackupsActionAuth.kt",
-        "anchor": "R.string.toast_app_lock_screen_lock_required",
+        "anchor": "LifecycleEventEffect(Lifecycle.Event.ON_STOP) { auth.interrupt() }",
         "test_ids": [
           "SET-074"
         ]
