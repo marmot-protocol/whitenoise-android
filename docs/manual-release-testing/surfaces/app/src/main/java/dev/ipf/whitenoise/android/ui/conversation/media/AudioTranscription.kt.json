@@ -205,6 +205,14 @@
         ]
       },
       {
+        "surface": "New audio copy arriving as an attempt fails",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AudioTranscription.kt",
+        "anchor": "copyRetries++",
+        "test_ids": [
+          "MED-038"
+        ]
+      },
+      {
         "surface": "Failure retained when a row scrolls away",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AudioTranscription.kt",
         "anchor": "val failed = cached?.phase == AudioTranscriptPhase.FAILED",
