@@ -24,16 +24,35 @@ object NotificationChannels {
 
     fun ensureChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        manager.createNotificationChannelGroup(
-            NotificationChannelGroup(
-                GLOBAL_DEFAULTS_GROUP_ID,
-                context.getString(R.string.notification_channel_group_global_defaults),
-            ),
-        )
+        manager.createNotificationChannelGroup(buildGroup(context))
         NotificationChannelSpec.entries.forEach { spec ->
             manager.createNotificationChannel(buildChannel(context, spec))
         }
     }
+
+    /** Renames the global categories and their group after a language change, without creating a missing one. */
+    internal fun renameExisting(
+        context: Context,
+        manager: NotificationManager,
+    ) {
+        val group = buildGroup(context)
+        val groupName = manager.getNotificationChannelGroup(GLOBAL_DEFAULTS_GROUP_ID)?.name?.toString()
+        if (groupName != null && groupName != group.name.toString()) manager.createNotificationChannelGroup(group)
+        NotificationChannelSpec.entries.forEach { spec ->
+            manager.renameChannel(
+                spec.id,
+                context.getString(spec.globalNameRes()),
+                context.getString(spec.globalDescriptionRes()),
+            )
+        }
+    }
+
+    /** Builds the group that holds the global categories, named in the language of [context]. */
+    private fun buildGroup(context: Context) =
+        NotificationChannelGroup(
+            GLOBAL_DEFAULTS_GROUP_ID,
+            context.getString(R.string.notification_channel_group_global_defaults),
+        )
 
     private fun buildChannel(
         context: Context,

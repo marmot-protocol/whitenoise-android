@@ -75,7 +75,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.OpenAttachmentResult
 import dev.ipf.whitenoise.android.ui.conversation.media.attachmentTypeDescription
 import dev.ipf.whitenoise.android.ui.conversation.media.attachmentTypeLabel
 import dev.ipf.whitenoise.android.ui.conversation.media.fileIconFor
-import dev.ipf.whitenoise.android.ui.conversation.media.materializeDocumentFile
+import dev.ipf.whitenoise.android.ui.conversation.media.isSavingAttachment
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberDocumentSaveFallback
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberInstallWarningAttachmentOpener
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerChromeIconProvider
@@ -623,7 +623,7 @@ internal fun WhiteNoiseAppState.presentLibraryFileOpenOutcome(outcome: OpenAttac
     }
 }
 
-/** One file row with open, save and share actions; its share runs in [shares], which outlives the row. */
+/** One file row with open, save and share actions; shares run in [shares] and saves in the app, so both outlive it. */
 @Composable
 internal fun FileLibraryRow(
     row: SharedMediaRow,
@@ -636,6 +636,8 @@ internal fun FileLibraryRow(
     val scope = rememberCoroutineScope()
     var inFlight by remember(row.messageIdHex, row.attachmentIndex) { mutableStateOf(false) }
     var menuOpen by remember(row.messageIdHex, row.attachmentIndex) { mutableStateOf(false) }
+    val saving = controller.isSavingAttachment(row.messageIdHex, row.attachmentIndex)
+    val busy = inFlight || saving || shares.isSharing(row)
     val recordedAtLabel = rememberRelativeTimestamp(row.recordedAt)
     val presentation =
         remember(row.reference.mediaType, row.reference.fileName) {
@@ -643,18 +645,6 @@ internal fun FileLibraryRow(
         }
 
     val openAttachment = rememberInstallWarningAttachmentOpener(appState.displayName(row.sender))
-
-    /** Materializes the row's document for opening or saving by streaming it, whatever its size. */
-    suspend fun fetchFile(requireVerification: Boolean) =
-        materializeDocumentFile(
-            context = context,
-            controller = controller,
-            messageIdHex = row.messageIdHex,
-            attachmentIndex = row.attachmentIndex,
-            reference = row.reference,
-            retained = row.retainedLibraryFileBytes(controller),
-            requireVerification = requireVerification,
-        )
 
     Row(
         modifier =
@@ -673,7 +663,7 @@ internal fun FileLibraryRow(
                 .clip(MaterialTheme.shapes.large)
                 .background(MaterialTheme.colorScheme.surfaceContainer)
                 .amoledSurfaceBorder(MaterialTheme.shapes.large)
-                .clickable(enabled = !inFlight && !shares.isSharing(row)) {
+                .clickable(enabled = !busy) {
                     inFlight = true
                     scope.launch {
                         try {
@@ -718,7 +708,7 @@ internal fun FileLibraryRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (inFlight || shares.isSharing(row)) {
+        if (busy) {
             CircularProgressIndicator(
                 modifier = Modifier.size(20.dp),
                 strokeWidth = 2.dp,
@@ -739,12 +729,11 @@ internal fun FileLibraryRow(
                         listOf(
                             WhiteNoiseMenuItem(
                                 label = stringResource(R.string.shared_media_save),
+                                // Starts on the tap and closes the menu itself, like Share below.
+                                closesMenu = false,
                                 onClick = {
-                                    scope.launch {
-                                        saveLibraryFile(context, controller, appState, row, documentSaveFallback) {
-                                            fetchFile(requireVerification = false)
-                                        }
-                                    }
+                                    saveLibraryFile(context, controller, row, documentSaveFallback)
+                                    menuOpen = false
                                 },
                             ),
                             WhiteNoiseMenuItem(

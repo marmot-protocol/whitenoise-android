@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.notifications
 import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.app.PendingIntent
+import android.content.res.Resources
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -10,6 +11,7 @@ import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import android.view.WindowManager
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.AppLanguageResources
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -25,6 +27,7 @@ private const val TILE_REFRESH_MAX_MS = 60_000L
  * that turns one on until turned off, or turns profiles off. Users opt in by adding it from the tile editor.
  * Writes go through the shared store off the main thread.
  */
+@Suppress("TooManyFunctions") // Tile lifecycle callbacks share one listener, chooser and refresh timer.
 class NotificationProfileTileService : TileService() {
     private val handler = Handler(Looper.getMainLooper())
     private val refresh = Runnable { updateTile() }
@@ -32,6 +35,10 @@ class NotificationProfileTileService : TileService() {
     private var listening: Job? = null
     private var chooser: Job? = null
     private val store get() = NotificationProfilePreferences.forContext(this)
+    private val languageResources = AppLanguageResources()
+
+    /** Labels the tile in the app's language on every supported Android version. */
+    override fun getResources(): Resources = languageResources.of(baseContext)
 
     override fun onStartListening() {
         super.onStartListening()

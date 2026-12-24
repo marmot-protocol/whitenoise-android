@@ -149,9 +149,11 @@ private suspend fun runReleasing(
  */
 internal suspend fun ConversationController.readAgentSession(agent: String): AgentSelectorRead? =
     lookUpAgentRead(agent) {
-        val session = currentSession(nearby = true)
-        val own = session?.openSessionName?.let { newestSoFar(AGENT_TURN_ITEM, it) }
-        selectorRead(session, shownTurn(own) { newestSoFar(AGENT_TURN_ITEM) })
+        resuming {
+            val session = currentSession(nearby = true)
+            val own = session?.openSessionName?.let { newestSoFar(AGENT_TURN_ITEM, it) }
+            selectorRead(session, shownTurn(own) { newestSoFar(AGENT_TURN_ITEM) })
+        }
     }
 
 /**

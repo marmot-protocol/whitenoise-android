@@ -21,14 +21,19 @@ internal val WhiteNoiseAppState.groupPresentationChatsController: ChatsControlle
 internal fun WhiteNoiseAppState.chatTitle(
     accountRef: String,
     groupIdHex: String,
-): String? {
-    val controller = chatsController?.takeIf { it.accountRef == accountRef }
-    val item =
-        controller
-            ?.let { (it.items + it.archivedItems) }
-            ?.firstOrNull { it.group.groupIdHex.equals(groupIdHex, ignoreCase = true) }
-    return item?.let { chatListItemDisplayTitle(it, this, notificationGroupTitleCopy(appContext)) }
-}
+): String? =
+    chatItem(accountRef, groupIdHex)
+        ?.let { chatListItemDisplayTitle(it, this, notificationGroupTitleCopy(appContext)) }
+
+/** The chat list's row for [groupIdHex] while the chat list shows [accountRef], or null when it is not listed. */
+internal fun WhiteNoiseAppState.chatItem(
+    accountRef: String,
+    groupIdHex: String,
+): ChatListItem? =
+    chatsController
+        ?.takeIf { it.accountRef == accountRef }
+        ?.let { it.items + it.archivedItems }
+        ?.firstOrNull { it.group.groupIdHex.equals(groupIdHex, ignoreCase = true) }
 
 /**
  * Lowercase ids of the groups where the active account is still inviting [accountIdHex], from a group's member queue or

@@ -6,11 +6,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.SignInResponseFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.DeviceLinkController
 import dev.ipf.whitenoise.android.state.DeviceLinkOffers
 import dev.ipf.whitenoise.android.state.DeviceRepairConfirmationRequired
 import dev.ipf.whitenoise.android.state.DeviceRepairPublicationFailed
@@ -22,12 +24,14 @@ import dev.ipf.whitenoise.android.state.LinkedDeviceManagementNative
 import dev.ipf.whitenoise.android.state.LinkedDeviceRoster
 import dev.ipf.whitenoise.android.state.LinkedDeviceSettingsPatch
 import dev.ipf.whitenoise.android.state.SignInReviewController
+import dev.ipf.whitenoise.android.state.SignInReviewFailure
 import dev.ipf.whitenoise.android.state.SignInReviewNative
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.deviceGroupRefusal
 import dev.ipf.whitenoise.android.state.markSignInMine
 import dev.ipf.whitenoise.android.state.presentFailure
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.time.Instant
 
@@ -137,10 +141,20 @@ internal class DeviceManagement(
     val devices: LinkedDeviceManagementController,
     val signIns: SignInReviewController,
 ) {
-    /** Stops both from publishing. */
+    /** True while either still runs an action for the live account and runtime. */
+    val unfinished: Boolean
+        get() = devices.unfinished || signIns.unfinished
+
+    /** Stops both from publishing; an action already running still finishes. */
     fun retire() {
         devices.retire()
         signIns.retire()
+    }
+
+    /** Lets both publish again for a reopened page. */
+    fun resume() {
+        devices.resume()
+        signIns.resume()
     }
 
     /** Re-reads everything both mirror. */
@@ -157,8 +171,37 @@ internal class DeviceManagement(
 }
 
 /**
+ * Makes the controllers for [account] on the current runtime. Their actions run beyond the page, so closing it does
+ * not cancel them, and a failure that arrives after it closed is shown in the app's notice.
+ */
+private fun newDeviceManagement(
+    appState: WhiteNoiseAppState,
+    account: String,
+): DeviceManagement {
+    val runtimeGeneration = appState.runtimeGeneration
+    val owns = { appState.activeAccountRef == account && appState.runtimeGeneration == runtimeGeneration }
+    return DeviceManagement(
+        LinkedDeviceManagementController(
+            account,
+            RuntimeLinkedDeviceManagement(appState),
+            owns,
+            appState.mutationsScope,
+            onUnseenFailure = { presentDeviceFailure(appState, it) },
+        ),
+        SignInReviewController(
+            account,
+            RuntimeSignInReview(appState),
+            owns,
+            appState.mutationsScope,
+            onUnseenFailure = { presentReviewFailure(appState, it) },
+        ) { slot -> appState.markSignInMine(account, slot) },
+    )
+}
+
+/**
  * Binds the active account's device management and sign-in review to this composition. New controllers are made
- * for every account or runtime change and the old ones retired. While the screen is started they read once and
+ * for every account or runtime change and the old ones retired. A page reopened while an action still runs gets the
+ * controllers running it, so it shows the action and its result. While the screen is started they read once and
  * then follow MDK's change events; returning to the foreground reads again.
  */
 @Composable
@@ -169,16 +212,18 @@ internal fun rememberDeviceManagement(appState: WhiteNoiseAppState): DeviceManag
     val management =
         remember(accountRef, runtimeGeneration) {
             accountRef?.let { account ->
-                val owns = { appState.activeAccountRef == account && appState.runtimeGeneration == runtimeGeneration }
-                DeviceManagement(
-                    LinkedDeviceManagementController(account, RuntimeLinkedDeviceManagement(appState), owns),
-                    SignInReviewController(account, RuntimeSignInReview(appState), owns) { slot ->
-                        appState.markSignInMine(account, slot)
-                    },
-                )
+                appState.deviceLinkRequests.unfinishedManagement?.takeIf { it.unfinished }
+                    ?: newDeviceManagement(appState, account)
             }
         }
-    DisposableEffect(management) { onDispose { management?.retire() } }
+    DisposableEffect(management) {
+        management?.resume()
+        appState.deviceLinkRequests.unfinishedManagement = null
+        onDispose {
+            management?.retire()
+            appState.deviceLinkRequests.unfinishedManagement = management?.takeIf { it.unfinished }
+        }
+    }
     LaunchedEffect(management, lifecycle) {
         val owner = management ?: return@LaunchedEffect
         appState.followEventsWhileStarted(lifecycle) { nextEvent ->
@@ -189,9 +234,56 @@ internal fun rememberDeviceManagement(appState: WhiteNoiseAppState): DeviceManag
     return management
 }
 
+/**
+ * Re-reads the link once a repair that was already running when this page opened ends. The page that started it is
+ * gone, and MDK announces only the changed roster.
+ */
+@Composable
+internal fun ReopenedRepairEffect(
+    controller: DeviceLinkController,
+    management: DeviceManagement,
+) {
+    LaunchedEffect(controller, management) {
+        if (management.devices.running != LinkedDeviceAction.Repair) return@LaunchedEffect
+        snapshotFlow { management.devices.running }.first { it == null }
+        controller.refreshLink()
+    }
+}
+
 /** Repair can stay busy until MDK finishes the earlier change. */
 internal fun deviceBusyMessage(action: LinkedDeviceAction): Int =
     if (action == LinkedDeviceAction.Repair) R.string.device_repair_busy else R.string.device_action_busy
+
+/** Shows [failure] in the app's notice. A refused removal gets its general advice, since no roster is on screen. */
+private fun presentDeviceFailure(
+    appState: WhiteNoiseAppState,
+    failure: LinkedDeviceActionFailure,
+) {
+    when (failure) {
+        is LinkedDeviceActionFailure.LinkPending ->
+            appState.present(R.string.device_action_link_pending, R.string.device_link_pending_next_step)
+        is LinkedDeviceActionFailure.Busy -> appState.present(deviceBusyMessage(failure.action))
+        is LinkedDeviceActionFailure.Other -> {
+            val title =
+                when (failure.cause) {
+                    is DeviceRepairPublicationFailed -> R.string.device_repair_try_link_again
+                    is DeviceRepairConfirmationRequired -> R.string.device_repair_confirm_again
+                    else -> R.string.device_action_failed
+                }
+            if (failure.action == LinkedDeviceAction.Repair && deviceGroupRefusal(failure.cause) == "no_device_group") {
+                appState.present(R.string.device_repair_not_needed)
+            } else {
+                appState.presentFailure(title, "LINKED_DEVICE_ACTION", failure.cause)
+            }
+        }
+    }
+}
+
+/** Shows a failed sign-in review action in the app's notice. */
+private fun presentReviewFailure(
+    appState: WhiteNoiseAppState,
+    failure: SignInReviewFailure,
+) = appState.presentFailure(R.string.sign_in_answer_failed, "SIGN_IN_REVIEW", failure.cause)
 
 /**
  * Shows a failed management or review action once. A refused removal gets instructions that stay visible until
@@ -213,30 +305,18 @@ internal fun DeviceManagementFailureEffect(
     }
     LaunchedEffect(management, deviceFailure) {
         when (deviceFailure) {
-            null, is LinkedDeviceActionFailure.LinkPending -> return@LaunchedEffect
-            is LinkedDeviceActionFailure.Busy -> appState.present(deviceBusyMessage(deviceFailure.action))
-            is LinkedDeviceActionFailure.Other -> {
-                val title =
-                    when (deviceFailure.cause) {
-                        is DeviceRepairPublicationFailed -> R.string.device_repair_try_link_again
-                        is DeviceRepairConfirmationRequired -> R.string.device_repair_confirm_again
-                        else -> R.string.device_action_failed
-                    }
-                if (deviceFailure.action == LinkedDeviceAction.Repair &&
-                    deviceGroupRefusal(deviceFailure.cause) == "no_device_group"
-                ) {
-                    appState.present(R.string.device_repair_not_needed)
-                } else {
-                    appState.presentFailure(title, "LINKED_DEVICE_ACTION", deviceFailure.cause)
-                }
+            null -> Unit
+            is LinkedDeviceActionFailure.LinkPending -> management.devices.failureOnScreen = true
+            else -> {
+                presentDeviceFailure(appState, deviceFailure)
+                management.devices.failureShown()
             }
         }
-        management.devices.failureShown()
     }
     val reviewFailure = management.signIns.failure
     LaunchedEffect(reviewFailure) {
         if (reviewFailure != null) {
-            appState.presentFailure(R.string.sign_in_answer_failed, "SIGN_IN_REVIEW", reviewFailure.cause)
+            presentReviewFailure(appState, reviewFailure)
             management.signIns.failureShown()
         }
     }

@@ -203,6 +203,26 @@ class GroupMemberListViewTest {
         assertEquals(none, arrange(adminsOnly, query = "bob"))
     }
 
+    /** Accents matter neither in the query nor in the name, and an exact name still leads (#6200). */
+    @Test
+    fun nameQueryIgnoresAccents() {
+        val jose = member(20)
+        val josefa = member(21)
+        val accented = memberNames(mapOf(jose.memberIdHex to "José", josefa.memberIdHex to "Josefa"), Locale.ENGLISH)
+        for (text in listOf("jose", "JOSÉ")) {
+            val found =
+                arrangeGroupMembers(
+                    listOf(josefa, jose, bob),
+                    accented,
+                    roles,
+                    GroupMemberListView.DEFAULT,
+                    GroupMemberQuery(text, null),
+                    GroupMemberDeviceStatus.Hidden,
+                )
+            assertEquals(listOf(jose, josefa), found)
+        }
+    }
+
     @Test
     fun nameSortOrdersEachRankByName() {
         val rankedDescending = arrange(GroupMemberListView(sort = GroupMemberSort.NameDescending), query = "b")

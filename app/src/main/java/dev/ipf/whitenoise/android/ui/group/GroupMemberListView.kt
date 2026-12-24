@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.ui.group
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.saveable.Saver
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.whitenoise.android.core.nameSearchNeedle
+import dev.ipf.whitenoise.android.core.withoutAccents
 import java.text.CollationKey
 import java.text.Collator
 import java.util.Locale
@@ -68,7 +70,12 @@ internal data class GroupMemberNames(
     val shownByHex: Map<String, String?>,
     val namedHexes: Set<String>,
     val locale: Locale,
-)
+) {
+    /** The shown names as search compares them, worked out once for all key presses. */
+    val plainByHex: Map<String, String> by lazy {
+        shownByHex.mapValues { (_, shown) -> withoutAccents(shown?.trim().orEmpty()) }
+    }
+}
 
 /** The trimmed search text and, for an identity query, the member key MDK resolved it to. */
 internal data class GroupMemberQuery(
@@ -99,6 +106,7 @@ internal fun arrangeGroupMembers(
     deviceStatus: GroupMemberDeviceStatus = GroupMemberDeviceStatus.Hidden,
 ): List<AppGroupMemberRecordFfi> {
     val needle = query.text.trim()
+    val nameNeedle = nameSearchNeedle(needle)
     val resolvedHex = query.resolvedHex
     if (view.isDefault && needle.isEmpty()) return ordered
     val identityQuery = needle.isNotEmpty() && GroupMemberIdentitySearch.isIdentityQuery(needle)
@@ -123,7 +131,7 @@ internal fun arrangeGroupMembers(
                     } else {
                         NO_MATCH
                     }
-                else -> nameRank(shown, needle)
+                else -> nameRank(names.plainByHex[member.memberIdHex].orEmpty(), nameNeedle)
             }
         if (rank != NO_MATCH) {
             val named = shown.isNotEmpty() && member.memberIdHex in names.namedHexes
@@ -142,7 +150,10 @@ private fun GroupMemberRoleFilter.admits(admin: Boolean): Boolean =
         GroupMemberRoleFilter.Members -> !admin
     }
 
-/** Char-wise case-insensitive like the roster search always was, so a Turkish İ still matches i in any locale. */
+/**
+ * How well [title] matches [needle], both without accents. Char-wise case-insensitive like the roster search always
+ * was, so a Turkish İ still matches i in any locale.
+ */
 private fun nameRank(
     title: String,
     needle: String,

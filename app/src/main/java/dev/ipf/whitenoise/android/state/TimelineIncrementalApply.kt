@@ -204,6 +204,7 @@ internal fun ConversationController.publishTimelineSnapshot(
     publishMode: TimelinePublishMode = TimelinePublishMode.FULL,
     appliedLocalHideIds: Set<String>? = emptySet(),
 ) {
+    appState.noteTimelineWithheld(conversationAccountRef, group.groupIdHex, withheld = appliedLocalHideIds == null)
     val published = UniqueTimelineList.from(nextTimeline)
     publishedTimelineScanFlags =
         PublishedTimelineScanFlags(

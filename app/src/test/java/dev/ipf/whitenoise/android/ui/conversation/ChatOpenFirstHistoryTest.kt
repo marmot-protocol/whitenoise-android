@@ -75,6 +75,7 @@ class ChatOpenFirstHistoryTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val opens = mutableListOf<HeldOpen>()
     private val shown = mutableStateOf<HeldOpen?>(null)
+    private val slidingIn = mutableStateOf(false)
     private val draws = mutableListOf<ConversationTranscriptDraw>()
     private val originalTimeZone = TimeZone.getDefault()
     private var firstDrawBitmap: Bitmap? = null
@@ -263,6 +264,44 @@ class ChatOpenFirstHistoryTest {
         composeRule.onAllNodesWithText(body(2), useUnmergedTree = true).assertCountEquals(0)
     }
 
+    /**
+     * A message sent while the chat still slides in shows in its slot, since motion waits for the chat to settle.
+     * Motion turning on must neither take the message away nor push the history back down.
+     */
+    @Test
+    fun messageSentWhileTheChatSlidesInStaysOnceTheChatHasSettled() {
+        val open = heldOpen(history(60))
+        slidingIn.value = true
+        mount(open)
+        open.release()
+        firstDraw(open)
+        composeRule.onNode(hasSetTextAction()).performTextInput(SENT_TEXT)
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithContentDescription(context.getString(R.string.send)).performClick()
+        awaitConversationCondition { open.controller.timeline.any { it.record.plaintext == SENT_TEXT } }
+        repeat(SLIDE_FRAMES) { composeRule.mainClock.advanceTimeByFrame() }
+        val shown = paintedTop(SENT_TEXT) to paintedTop(body(59))
+        assertTrue("the sent message is below the history: $shown", shown.first > shown.second)
+
+        composeRule.runOnUiThread { slidingIn.value = false }
+        val tops =
+            List(SETTLE_FRAMES) {
+                composeRule.mainClock.advanceTimeByFrame()
+                paintedTop(SENT_TEXT) to paintedTop(body(59))
+            }
+        composeRule.mainClock.autoAdvance = true
+        val moved = tops.filter { it.first > shown.first + 1f || it.second > shown.second + 1f }
+        assertTrue("shown at $shown, then moved back down to $moved", moved.isEmpty())
+    }
+
+    /** Where the row that shows [text] is painted, including any motion layer. */
+    private fun paintedTop(text: String): Float =
+        composeRule
+            .onNodeWithText(text, useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .positionInRoot.y
+
     /** Sends into the held [open], then checks that its page first draws, and stays, at the sent message. */
     private fun assertSendOpensAtTheNewestEdge(open: HeldOpen) {
         val sent = sendWhileHeld(open)
@@ -318,6 +357,7 @@ class ChatOpenFirstHistoryTest {
                                 controller = current.controller,
                                 onBack = { backCount++ },
                                 chatListOpen = true,
+                                routeTransitionInProgress = slidingIn.value,
                             )
                         }
                     }
@@ -476,6 +516,8 @@ class ChatOpenFirstHistoryTest {
         const val MESSAGE_KEY_PREFIX = "msg:"
         const val SENT_TEXT = "Sent while waiting"
         const val HELD_STEPS = 5
+        const val SLIDE_FRAMES = 6
+        const val SETTLE_FRAMES = 30
         const val HELD_STEP_MILLIS = 100L
         const val SETTLE_TIMEOUT_MILLIS = 10_000L
     }

@@ -326,9 +326,10 @@ internal class AgentRowLookup(
 
         /**
          * Runs [block] once the messages after the newest one seen are read. MDK reports a cursor row that has left the
-         * history as a plain runtime error, so a look that resumed from kept places then starts over once.
+         * history as a plain runtime error, so a look that resumed from kept places then starts over once. A search in
+         * several steps wraps all of them, because a restart also forgets what the earlier steps read.
          */
-        private fun <T> resuming(block: () -> T): T {
+        fun <T> resuming(block: () -> T): T {
             while (true) {
                 try {
                     if (!caughtUp) catchUp()
@@ -476,9 +477,11 @@ internal fun AgentRowLookup.Look.currentSession(nearby: Boolean = false): Timeli
 internal fun AgentRowLookup.Look.ownTurn(session: TimelineMessageRecordFfi): TimelineMessageRecordFfi? {
     val name = session.openSessionName ?: return null
     if (session.agentItemFirstEventMissing) return newest(AGENT_TURN_ITEM, name)
-    // A turn that has moved makes the look start over, so it then reads back to the session's row once more.
-    return newestSoFar(AGENT_TURN_ITEM, name)
-        ?: newest(AGENT_SESSION_ITEM, name)?.let { newestSoFar(AGENT_TURN_ITEM, name) }
+    // A turn that has moved or a lost cursor makes the look start over, so it reads back to the session's row again.
+    return resuming {
+        newestSoFar(AGENT_TURN_ITEM, name)
+            ?: newest(AGENT_SESSION_ITEM, name)?.let { newestSoFar(AGENT_TURN_ITEM, name) }
+    }
 }
 
 /**

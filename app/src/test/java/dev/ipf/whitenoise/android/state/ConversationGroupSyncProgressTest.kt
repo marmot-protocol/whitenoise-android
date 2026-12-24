@@ -7,6 +7,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -125,6 +126,54 @@ class ConversationGroupSyncProgressTest {
                     assertNull(sync.factsFor(account).activity(groupId, sync.now))
                 }
             } finally {
+                controller.onCleared()
+            }
+        }
+
+    /**
+     * The chat can read its new copy before the queued join event retires that read. Recording the stall it has
+     * already passed starts one more read, and a stall it has not passed keeps its warning without further reads.
+     */
+    @Test
+    fun recordedStallsAreRecheckedAfterARejoin() =
+        runBlocking {
+            val account = ConversationTimelineTestIds.ACCOUNT_REF
+            val accountId = ConversationTimelineTestIds.ACCOUNT_ID
+            val group = conversationTimelineTestGroup()
+            val groupId = group.groupIdHex
+            val subscriptions = ScriptedConversationLiveSubscriptions(emptyList(), group).subscriptions
+            val app = conversationTimelineTestAppState(subscriptions)
+            val sync = app.runtimeMirrors.groupSync
+            val reads = Channel<Unit>(Channel.UNLIMITED)
+            val controller =
+                ConversationController(
+                    app,
+                    group,
+                    groupConvergenceReader = { _, _ ->
+                        reads.send(Unit)
+                        GroupConvergenceState(parked = false, epoch = 4uL)
+                    },
+                )
+            controller.groupCommitRefusal.deliveryReader = { _, _ -> null }
+            val recheck = launch { controller.groupRecovery.recheckRecordedStalls(account, awaitOpen = {}) }
+            try {
+                withTimeout(5_000) {
+                    controller.groupRecovery.requestGroupConvergenceRead()
+                    reads.receive()
+                    sync.onRuntimeEvent(MarmotEventFfi.GroupJoined(accountId, account, groupId))
+                    sync.onRuntimeEvent(MarmotEventFfi.EpochStallEscalated(accountId, account, groupId, 3uL, 3u))
+                    assertEquals(GroupSyncIndicator.Stalled, sync.factsFor(account).activity(groupId, sync.now))
+                    reads.receive()
+                    while (sync.factsFor(account).activity(groupId, sync.now) != null) yield()
+
+                    sync.onRuntimeEvent(MarmotEventFfi.EpochStallEscalated(accountId, account, groupId, 4uL, 3u))
+                    reads.receive()
+                    repeat(20) { yield() }
+                    assertNull(reads.tryReceive().getOrNull())
+                    assertEquals(GroupSyncIndicator.Stalled, sync.factsFor(account).activity(groupId, sync.now))
+                }
+            } finally {
+                recheck.cancelAndJoin()
                 controller.onCleared()
             }
         }

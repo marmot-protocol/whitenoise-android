@@ -93,6 +93,7 @@ private fun LinkedDevicesPages(
     DeviceLinkOfferSettled(appState, controller)
     val roster = controller.roster
     DeviceManagementFailureEffect(appState, management, roster.roster)
+    ReopenedRepairEffect(controller, management)
     val progress = controller.link?.chatProgress.orEmpty()
     val visibleRoster = remember(roster, progress) { roster.copy(roster = roster.roster?.withChatProgress(progress)) }
     val openDevice = deviceSlot?.let { visibleRoster.roster?.device(it) }

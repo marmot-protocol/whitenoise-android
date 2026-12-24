@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
 import androidx.annotation.VisibleForTesting
+import dev.ipf.whitenoise.android.state.AttachmentSaveSettlement
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
@@ -81,7 +82,10 @@ internal class SingleFlight<K, V> {
             settle(false)
         }
 
-    /** Executes [block] non-cancellably for [flight], publishing or failing all waiters. */
+    /**
+     * Executes [block] non-cancellably for [flight], publishing or failing all waiters. The flight only fetches a file
+     * into the app, so retiring an account does not wait for a Save that is held here.
+     */
     @Suppress("SuspendFunSwallowedCancellation") // Notifies waiting callers of failure before rethrowing cancellation.
     private suspend fun executeFlight(
         key: K,
@@ -91,15 +95,17 @@ internal class SingleFlight<K, V> {
     ): V =
         try {
             val value =
-                withContext(NonCancellable) {
-                    val produced = block()
-                    synchronized(lock) {
-                        flight.result = produced
-                        flight.completed = true
-                        if (inFlight[key] === flight) inFlight.remove(key)
+                AttachmentSaveSettlement.fetching {
+                    withContext(NonCancellable) {
+                        val produced = block()
+                        synchronized(lock) {
+                            flight.result = produced
+                            flight.completed = true
+                            if (inFlight[key] === flight) inFlight.remove(key)
+                        }
+                        flight.deferred.complete(produced)
+                        produced
                     }
-                    flight.deferred.complete(produced)
-                    produced
                 }
             currentCoroutineContext().ensureActive()
             settle(true)

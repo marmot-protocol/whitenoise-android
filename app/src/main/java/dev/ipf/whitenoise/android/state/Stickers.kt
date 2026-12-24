@@ -47,6 +47,29 @@ data class LoadedSticker<I>(
     val sticker: StickerFfi,
 )
 
+/** The sticker packs one account is adding or removing now, at most one change per pack. Main-confined. */
+class StickerPackChanges {
+    /** The coordinates of the packs being added or removed. */
+    private var changing: Set<String> by mutableStateOf(emptySet())
+
+    /** Whether the pack at [coordinate] is being added or removed. */
+    fun isChanging(coordinate: String): Boolean = coordinate in changing
+
+    /** Runs [change], an add or remove of the pack at [coordinate], unless one is already under way for that pack. */
+    suspend fun changeOnce(
+        coordinate: String,
+        change: suspend () -> Unit,
+    ) {
+        if (isChanging(coordinate)) return
+        changing += coordinate
+        try {
+            change()
+        } finally {
+            changing -= coordinate
+        }
+    }
+}
+
 /**
  * One account's sticker packs as the picker and timeline need them, shared by all
  * of its conversations. Main-confined; MDK owns the packs, this only holds the last
@@ -79,6 +102,9 @@ class StickerLibrary(
     /** Whether the latest installed read failed and settled; a successful read clears it. */
     var installedReadFailed: Boolean by mutableStateOf(false)
         private set
+
+    /** The adds and removes under way, kept here so a pack page opened meanwhile shows them. */
+    val changes = StickerPackChanges()
 
     private val loadMutex = Mutex()
     private val syncMutex = Mutex()

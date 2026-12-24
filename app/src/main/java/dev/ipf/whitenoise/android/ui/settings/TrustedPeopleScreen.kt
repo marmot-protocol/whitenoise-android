@@ -33,6 +33,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.nameSearchNeedle
+import dev.ipf.whitenoise.android.core.withoutAccents
 import dev.ipf.whitenoise.android.state.TrustedFetchLoadStatus
 import dev.ipf.whitenoise.android.state.TrustedFetchPolicySnapshot
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -65,11 +67,13 @@ internal data class TrustedPersonEntry(
     val shortNpub: String,
     val fullNpub: String,
 ) {
-    /** Matches [query] against display name, short npub, full npub, or hex public key. */
+    private val plainName by lazy { withoutAccents(displayName) }
+
+    /** Matches [query] against display name, ignoring accents, or short npub, full npub, or hex public key. */
     fun matches(query: String): Boolean {
         val needle = query.trim()
         if (needle.isEmpty()) return true
-        return displayName.contains(needle, ignoreCase = true) ||
+        return plainName.contains(nameSearchNeedle(needle), ignoreCase = true) ||
             shortNpub.contains(needle, ignoreCase = true) ||
             fullNpub.contains(needle, ignoreCase = true) ||
             pubkeyHex.contains(needle, ignoreCase = true)

@@ -77,6 +77,16 @@ class MentionComposerRankingTest {
         assertEquals(listOf(ipek), MentionComposer.filter("ipek", listOf(dotless, ipek)))
     }
 
+    /** Accents matter neither in the query nor in the name, and the order by match quality stays (#6200). */
+    @Test
+    fun accentsDoNotHideOrDemoteAName() {
+        val jose = person("a3", "José", body = "w")
+        val josefa = person("a4", "Josefa", body = "x")
+
+        assertEquals(listOf(jose, josefa), MentionComposer.filter("jose", listOf(josefa, jose, bob)))
+        assertEquals(listOf(jose, josefa), MentionComposer.filter("JOSÉ", listOf(josefa, jose, bob)))
+    }
+
     /** Ties keep the caller's recency order, and a blank query keeps every row in order. */
     @Test
     fun tiesAndBlankQueriesKeepInputOrder() {
