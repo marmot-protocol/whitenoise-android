@@ -156,6 +156,17 @@ internal fun ComposerTranslationState?.outgoingForSubmission(
 ): String? = (if (this == null) draft else outgoingFor(draft))?.takeIf { heldOutgoing == null || heldOutgoing == it }
 
 /**
+ * True when Send would dispatch the draft now: a new message with attachments needs [attachmentSendEnabled], and
+ * anything else needs [text]. Send checks this before the model check can hold it, so a held Send is always one its
+ * release can send, and the recovery never says "Send with" for a draft that would stay in the composer.
+ */
+internal fun composerSendGoesOut(
+    text: String,
+    sendsAttachments: Boolean,
+    attachmentSendEnabled: Boolean,
+): Boolean = if (sendsAttachments) attachmentSendEnabled else text.isNotBlank()
+
+/**
  * Sends the held draft through [submit] once it is released, if it is still this composition's draft. [submit] checks
  * the model again, so a choice that still blocks holds the draft again.
  */
