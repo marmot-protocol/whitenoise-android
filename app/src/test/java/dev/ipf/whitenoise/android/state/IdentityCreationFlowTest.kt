@@ -69,7 +69,10 @@ class IdentityCreationFlowTest {
             val setupArgs =
                 listOf(whiteNoiseNip65Relays, MarmotClient.bootstrapRelays, whiteNoiseInboxRelays, false)
             assertEquals(
-                listOf("createIdentity" to setupArgs, "createIdentityWithInitialProfile" to listOf(profile) + setupArgs),
+                listOf(
+                    "createIdentity" to setupArgs,
+                    "createIdentityWithInitialProfile" to listOf(profile) + setupArgs,
+                ),
                 calls,
             )
         }
