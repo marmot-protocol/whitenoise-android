@@ -168,7 +168,7 @@ class ConversationProviderStallRound3Test {
                 List(4) {
                     async {
                         runBoundedProviderRead(timeoutMs = PATIENT_TIMEOUT_MS, authority = wedgedAuth) {
-                            release.awaitUninterruptibly(WAIT_SECONDS)
+                            release.awaitUninterruptibly(HARNESS_TIMEOUT_SECONDS)
                             Unit
                         }
                     }

@@ -193,13 +193,44 @@ class ViewerSaveAfterCloseCoverageTest {
             appModuleFile("src/main/java/dev/ipf/whitenoise/android")
                 .walkTopDown()
                 .filter { it.isFile && it.extension == "kt" }
-                .flatMap { file -> VIEWER_CALL.findAll(file.readText()).map { file.name to it.value } }
+                .flatMap { file -> viewerCalls(file.readText()).map { file.name to it } }
                 .toList()
         assertEquals(PICTURE_VIEWER_CALLERS, calls.map { it.first }.toSet())
-        calls.forEach { (name, call) -> assertTrue("$name must pass appState", "appState = appState," in call) }
+        calls.forEach { (name, call) -> assertTrue("$name must pass appState", PASSES_APP_STATE in call) }
         val details = appModuleFile("src/main/java/dev/ipf/whitenoise/android/$GROUP_DETAILS").readText()
         assertTrue("the group details header must pass appState", DETAILS_HEADER_CALL in details)
     }
+
+    /** The caller check reads a call on one line as well as one over several lines, and skips the declaration. */
+    @Test fun theCallerCheckSeesEveryCallLayout() {
+        val source =
+            """
+            internal fun AvatarFullScreenViewer(name: String) = Unit
+            AvatarFullScreenViewer(name = title(), onClose = {})
+            AvatarFullScreenViewer(
+                name = title(),
+                appState = appState,
+            )
+            """.trimIndent()
+
+        assertEquals(listOf(false, true), viewerCalls(source).map { PASSES_APP_STATE in it })
+    }
+
+    /** Every picture viewer call in [source], from its name to its own closing parenthesis. */
+    private fun viewerCalls(source: String): List<String> =
+        VIEWER_CALL
+            .findAll(source)
+            .map { call ->
+                var open = 0
+                source.substring(call.range.first).let { rest ->
+                    val end =
+                        rest.indices.first { at ->
+                            if (rest[at] == '(') open++
+                            rest[at] == ')' && --open == 0
+                        }
+                    rest.substring(0, end + 1)
+                }
+            }.toList()
 
     /** Opens the production document viewer on an own HTML file. */
     private fun showDocumentViewer() {
@@ -374,8 +405,10 @@ class ViewerSaveAfterCloseCoverageTest {
         const val DETAILS_HEADER_CALL = "GroupDetailsHeader(\n            appState = appState,"
         const val GROUP_DETAILS = "ui/group/GroupDetailsOverview.kt"
 
-        /** One whole call, up to the closing parenthesis at the call's own indent. */
-        val VIEWER_CALL = Regex("""(?m)^( *)AvatarFullScreenViewer\(\n[\s\S]*?^\1\)""")
+        const val PASSES_APP_STATE = "appState = appState"
+
+        /** The start of a call in any layout, but not the declaration. */
+        val VIEWER_CALL = Regex("""(?<!fun )\bAvatarFullScreenViewer\(""")
         val PAYLOAD = "own attachment bytes".toByteArray()
         val PICTURE_VIEWER_CALLERS =
             setOf(
