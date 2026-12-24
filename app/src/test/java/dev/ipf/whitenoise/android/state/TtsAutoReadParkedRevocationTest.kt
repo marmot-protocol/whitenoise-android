@@ -480,11 +480,14 @@ private class ParkedRevocationHandle(
 
     override val installedWindowLock: Any get() = windowLock
 
-    override fun latestInstalledWindow(): InstalledConversationWindow? =
-        synchronized(windowLock) {
-            onEnterLock()
-            installed
-        }
+    /**
+     * Runs the hook before taking the fake's own lock, so an installer the hook starts can only be blocked by
+     * a lock production already holds around this read, not by this fake.
+     */
+    override fun latestInstalledWindow(): InstalledConversationWindow? {
+        onEnterLock()
+        return synchronized(windowLock) { installed }
+    }
 
     override suspend fun paginateBackwards(count: UInt): TimelinePageOutcome = unchanged()
 
