@@ -175,6 +175,11 @@ internal class ConversationEntryPositioning(
         enterAtUnreadBoundary()
     }
 
+    /** Leaves the transcript at the message sent while the first page loaded, which already placed the newest edge. */
+    fun keepAcceptedSend() {
+        yieldLanding(controller.conversationTimelineStructure(), renderedTimeline())
+    }
+
     /**
      * Resolves the card's message under a latest-wins navigation request and lands on it if still current. A
      * request that a newer navigation replaced while the target loaded yields without a write, because the unread

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -13,6 +14,7 @@ import dev.ipf.whitenoise.android.state.ensureWindowFollowsLatest
 import dev.ipf.whitenoise.android.ui.navigation.LocalFloatingDictationClearance
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** The previous newest key must still immediately precede the newly appended sends. */
@@ -176,6 +178,8 @@ internal fun launchSendReveal(
                         },
                     )
                 if (revealed) {
+                    // A send accepted before the first page stays hidden until that page draws with it.
+                    snapshotFlow { controller.hasPublishedAuthoritativeTimeline }.first { it }
                     // The reveal can mutate the list during its frame callback; the next full
                     // frame is the first boundary that proves the optimistic row was drawn.
                     repeat(2) { withFrameNanos { } }

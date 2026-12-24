@@ -65,7 +65,6 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.collapseLongMessagesInGroup
 import dev.ipf.whitenoise.android.state.createPoll
-import dev.ipf.whitenoise.android.state.hasKnownTranscriptPresentation
 import dev.ipf.whitenoise.android.state.headerShortcutsForChat
 import dev.ipf.whitenoise.android.state.isLoadingOlder
 import dev.ipf.whitenoise.android.state.isLoadingPage
@@ -489,15 +488,12 @@ internal fun ConversationScreen(
     var acceptedSendRevealedTranscript by acceptedSendRevealedTranscriptState
     val authoritativeEmptyPresentationReady =
         initialEntry.authoritativeEmptyReady(controller, renderedTimeline.isNotEmpty())
-    val transcriptRevealReady = {
-        conversationTranscriptReadyToReveal(
-            initialPresentationCommitted =
-                transcriptVisibilityCommitted || acceptedSendRevealedTranscript || authoritativeEmptyPresentationReady,
+    val transcriptRevealReady =
+        rememberTranscriptRevealGate(
+            controller = controller,
             notificationOpenRequestId = notificationOpenRequestId,
-            transcriptPresentationKnown = controller.hasKnownTranscriptPresentation,
-            initialSearchRevealPending = navigationState.initialSearchRevealPending,
-        )
-    }
+            initialSearchRevealPending = { navigationState.initialSearchRevealPending },
+        ) { transcriptVisibilityCommitted || acceptedSendRevealedTranscript || authoritativeEmptyPresentationReady }
     val transcriptReadyToReveal = transcriptRevealReady()
     val transcriptPresentationNeedsRetry =
         notificationOpenRequestId != 0L && controller.transcriptPresentationNeedsRetry
@@ -1539,6 +1535,7 @@ internal fun ConversationScreen(
                     entryProjectionAvailable = entryProjectionAvailable,
                     notificationOpenRequestId = notificationOpenRequestId,
                     seedTailAwaitingAuthoritative = initialEntry.awaitsAuthoritativeTail,
+                    acceptedSendOwnsEntry = { acceptedSendRevealedTranscript },
                     savedBackfillRetryGeneration = initialEntry.backfillRetryGeneration,
                     notificationTargetMessageId =
                         notificationLandingTarget?.messageIdFor(
