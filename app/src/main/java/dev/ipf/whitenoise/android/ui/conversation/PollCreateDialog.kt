@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 import android.icu.text.MeasureFormat
 import android.icu.util.Measure
 import android.icu.util.MeasureUnit
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -172,6 +173,27 @@ internal fun PollCreateDialog(
     )
 }
 
+/** The error to show beneath the question, or null when the question is not what stopped the draft. */
+@StringRes
+private fun PollDraftIssue.questionMessage(): Int? =
+    when (this) {
+        PollDraftIssue.QUESTION_HAS_PRIVATE_KEY -> R.string.send_private_key_blocked
+        PollDraftIssue.MISSING_QUESTION -> R.string.poll_enter_question
+        PollDraftIssue.QUESTION_TOO_LONG -> R.string.poll_question_too_long
+        else -> null
+    }
+
+/** The error to show beneath the options, or null when the options are not what stopped the draft. */
+@StringRes
+private fun PollDraftIssue.optionMessage(): Int? =
+    when (this) {
+        PollDraftIssue.OPTION_HAS_PRIVATE_KEY -> R.string.send_private_key_blocked
+        PollDraftIssue.TOO_FEW_OPTIONS -> R.string.poll_add_two_options
+        PollDraftIssue.OPTION_TOO_LONG -> R.string.poll_option_too_long
+        PollDraftIssue.DUPLICATE_OPTION -> R.string.poll_duplicate_option
+        else -> null
+    }
+
 /** Keeps the poll draft controls scrollable inside the dialog and in compact windows. */
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -194,12 +216,7 @@ internal fun PollCreateForm(
         Modifier.testTag("poll.create.form").fadingVerticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        val questionIssue =
-            when (issue) {
-                PollDraftIssue.MISSING_QUESTION -> stringResource(R.string.poll_enter_question)
-                PollDraftIssue.QUESTION_TOO_LONG -> stringResource(R.string.poll_question_too_long)
-                else -> null
-            }
+        val questionIssue = issue?.questionMessage()?.let { stringResource(it) }
         ProseTextField(
             state = question,
             label = { Text(stringResource(R.string.poll_question)) },
@@ -236,13 +253,7 @@ internal fun PollCreateForm(
                 }
             }
         }
-        val optionIssue =
-            when (issue) {
-                PollDraftIssue.TOO_FEW_OPTIONS -> R.string.poll_add_two_options
-                PollDraftIssue.OPTION_TOO_LONG -> R.string.poll_option_too_long
-                PollDraftIssue.DUPLICATE_OPTION -> R.string.poll_duplicate_option
-                else -> null
-            }
+        val optionIssue = issue?.optionMessage()
         if (optionIssue != null) {
             Text(
                 stringResource(optionIssue),

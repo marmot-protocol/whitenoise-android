@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -35,8 +36,8 @@ internal val LocalForwardOnDismissStart = compositionLocalOf<() -> Unit> { {} }
 /** Synchronously notified when recipient selection or destination account changes during verification. */
 internal val LocalForwardOnSelectionMutated = compositionLocalOf<() -> Unit> { {} }
 
-/** Whether an async pre-submit verification passed but starting the forwarding session failed. */
-internal val LocalForwardAsyncStartFailed = compositionLocalOf { false }
+/** A specific failure from starting the forwarding session, when known to the submit coordinator. */
+internal val LocalForwardStartFailure = compositionLocalOf<Int?> { null }
 
 /** Supplies confirmation, dismissal-start and async-failure signals to the forward picker without widening its API. */
 @Composable
@@ -46,7 +47,7 @@ internal fun ForwardConfirmGate(
     deferConfirmDismiss: Boolean = false,
     onDismissStart: () -> Unit = {},
     onSelectionMutated: () -> Unit = {},
-    asyncStartFailed: Boolean = false,
+    @StringRes startFailure: Int? = null,
     content: @Composable () -> Unit,
 ) {
     CompositionLocalProvider(
@@ -54,7 +55,7 @@ internal fun ForwardConfirmGate(
         LocalForwardDeferConfirmDismiss provides deferConfirmDismiss,
         LocalForwardOnDismissStart provides onDismissStart,
         LocalForwardOnSelectionMutated provides onSelectionMutated,
-        LocalForwardAsyncStartFailed provides asyncStartFailed,
+        LocalForwardStartFailure provides startFailure,
         content = content,
     )
 }

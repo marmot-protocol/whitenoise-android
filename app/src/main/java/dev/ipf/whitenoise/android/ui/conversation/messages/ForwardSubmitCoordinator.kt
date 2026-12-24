@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -8,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.FORWARD_NATIVE_FRESHNESS_INTERVAL_MS
@@ -52,7 +54,8 @@ internal class ForwardSheetSubmitCoordinator(
     var verifying by mutableStateOf(false)
         private set
 
-    var startFailed by mutableStateOf(false)
+    @get:StringRes
+    var startFailure by mutableStateOf<Int?>(null)
         private set
 
     private var verifyJob: Job? = null
@@ -71,7 +74,7 @@ internal class ForwardSheetSubmitCoordinator(
         return when {
             dismissStarted || verifying || sourceAccountRef == null || !canSubmit() -> false
             verifier == null -> {
-                startFailed = false
+                startFailure = null
                 failedSelection = null
                 startForward(destinationAccountRef, targetGroupIds, targetTitles).also { started ->
                     if (started) appState.forwardRequestPersistence.discard(requestId)
@@ -94,7 +97,7 @@ internal class ForwardSheetSubmitCoordinator(
         val token = ++submissionToken
         val selection = destinationAccountRef to targetGroupIds
         inFlightSelection = selection
-        startFailed = false
+        startFailure = null
         failedSelection = null
         verifying = true
         verifyJob?.cancel()
@@ -109,7 +112,7 @@ internal class ForwardSheetSubmitCoordinator(
                             appState.forwardRequestPersistence.discard(requestId)
                             onDismiss()
                         } else {
-                            startFailed = true
+                            if (startFailure == null) startFailure = R.string.forward_start_failed
                             failedSelection = selection
                         }
                     }
@@ -135,8 +138,8 @@ internal class ForwardSheetSubmitCoordinator(
             submissionToken += 1L
             cancel()
         }
-        if (startFailed) {
-            startFailed = false
+        if (startFailure != null) {
+            startFailure = null
             failedSelection = null
         }
     }
@@ -152,8 +155,8 @@ internal class ForwardSheetSubmitCoordinator(
             submissionToken += 1L
             cancel()
         }
-        if (startFailed && normalized != failedSelection) {
-            startFailed = false
+        if (startFailure != null && normalized != failedSelection) {
+            startFailure = null
             failedSelection = null
         }
     }
@@ -186,6 +189,10 @@ internal class ForwardSheetSubmitCoordinator(
             sourceAccountRef = source,
             destinationAccountRef = destinationAccountRef,
             targetTitles = targetTitles,
+            onSecretRefused = {
+                startFailure = R.string.forward_private_key_blocked
+                failedSelection = destinationAccountRef to targetGroupIds
+            },
         )
     }
 }

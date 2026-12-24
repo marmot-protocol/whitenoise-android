@@ -1,0 +1,27 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ForwardSubmitCoordinator.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "R.string.forward_private_key_blocked",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ForwardSubmitCoordinator.kt",
+        "anchor": "R.string.forward_private_key_blocked",
+        "test_ids": [
+          "SEC-023"
+        ]
+      },
+      {
+        "surface": "R.string.forward_start_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ForwardSubmitCoordinator.kt",
+        "anchor": "R.string.forward_start_failed",
+        "test_ids": [
+          "FLD-001",
+          "SYS-004",
+          "PRO-008"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
