@@ -27,8 +27,9 @@ internal fun MarmotInterface.timelineRowTags(
  * One group row by its id, however old it is. MarmotKit exposes no read by id, so this steps to the row through its
  * neighbours: group cursors are indexed and exclude the cursor row itself. Null when the row is gone or not yet
  * stored. A cursor on such a row fails in MDK, which reports it as an untyped
- * [MarmotKitException.Runtime] and not as an empty page. Every other failed read, such as busy or closed storage,
- * is typed and throws.
+ * [MarmotKitException.Runtime] and not as an empty page. Every fault without a type of its own arrives the same way,
+ * such as corrupt storage, so it reads as an absent row too. Typed failures, such as busy, closed or full storage,
+ * throw.
  */
 internal fun MarmotInterface.timelineRowById(
     account: String,
