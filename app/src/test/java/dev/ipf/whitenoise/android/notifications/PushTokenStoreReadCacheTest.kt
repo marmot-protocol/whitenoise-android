@@ -12,6 +12,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
 /**
@@ -22,19 +23,21 @@ import javax.crypto.SecretKey
 @Config(sdk = [36])
 class PushTokenStoreReadCacheTest {
     private lateinit var context: Context
-    private val keyUses = OwnThreadKeyUses()
+    private var keyUses = 0
     private var keyAvailable = true
 
     /** Installs a counting AES key in place of the platform Keystore. */
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
         PushTokenStore.installKeyProvider(
             object : SecureStoreKeyProvider {
-                /** Passes the request to [keyUses], or fails it while the key is switched off. */
+                /** Counts the request and fails it while the key is switched off. */
                 override fun secretKey(): SecretKey {
+                    keyUses++
                     check(keyAvailable) { "key unavailable" }
-                    return keyUses.secretKey()
+                    return key
                 }
             },
         )
@@ -51,7 +54,7 @@ class PushTokenStoreReadCacheTest {
     fun repeatedReadsThroughFreshStoresDoNotReachTheKeyAgain() {
         PushTokenStore.create(context).setToken("token")
         assertEquals("token", PushTokenStore.create(context).lastToken())
-        val usesAfterWarmUp = keyUses.count
+        val usesAfterWarmUp = keyUses
         assertTrue(usesAfterWarmUp > 0)
 
         repeat(10) {
@@ -63,7 +66,7 @@ class PushTokenStoreReadCacheTest {
             assertEquals(false, store.pushWakeCatchUpPending())
         }
 
-        assertEquals(usesAfterWarmUp, keyUses.count)
+        assertEquals(usesAfterWarmUp, keyUses)
     }
 
     /** With the key gone, cached reads still answer but the recovery gate fails closed until it returns. */
@@ -88,11 +91,11 @@ class PushTokenStoreReadCacheTest {
     fun aWriteIsSealedAndReadBack() {
         PushTokenStore.create(context).setToken("first")
         PushTokenStore.create(context).lastToken()
-        val usesBeforeWrite = keyUses.count
+        val usesBeforeWrite = keyUses
 
         PushTokenStore.create(context).setToken("second")
 
-        assertTrue(keyUses.count > usesBeforeWrite)
+        assertTrue(keyUses > usesBeforeWrite)
         assertEquals("second", PushTokenStore.create(context).lastToken())
     }
 }

@@ -17,7 +17,6 @@ import dev.ipf.whitenoise.android.media.sandbox.RawPcmDevice
 import dev.ipf.whitenoise.android.media.sandbox.RawPcmOutput
 import dev.ipf.whitenoise.android.notifications.ForegroundStartTrigger
 import dev.ipf.whitenoise.android.notifications.NotificationProfilePreferences
-import dev.ipf.whitenoise.android.notifications.OwnThreadKeyUses
 import dev.ipf.whitenoise.android.notifications.PushTokenStore
 import dev.ipf.whitenoise.android.notifications.foregroundStartReturnMode
 import dev.ipf.whitenoise.android.notifications.testProfile
@@ -41,6 +40,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -159,13 +159,18 @@ class BatteryEfficiencyInvariantsTest {
     /** Round 2: PushTokenStore skips redundant encrypted writes for absent pending sync markers. */
     @Test
     fun pushTokenStoreSkipsNoOpEncryptedWritesAndFsyncs() {
-        val keyUses = OwnThreadKeyUses()
-        PushTokenStore.installKeyProvider(keyUses)
+        PushTokenStore.installKeyProvider(
+            object : SecureStoreKeyProvider {
+                override fun secretKey(): SecretKey = testKey
+            },
+        )
         val store = PushTokenStore.create(context)
         store.setToken("tok-1")
         assertEquals("tok-1", store.lastToken())
-        val usesAfterInitialWrite = keyUses.count
-        assertTrue("the initial write must reach the key", usesAfterInitialWrite > 0)
+        // A seal always changes the payload because its IV is random. Counting key uses would also count
+        // another store that shares this process-wide provider and read cache.
+        val payloadAfterInitialWrite = sealedPushTokenPayload()
+        assertNotNull(payloadAfterInitialWrite)
 
         repeat(5) {
             assertTrue(store.completeRegistrationSyncIfCurrent(token = null) { true })
@@ -173,10 +178,16 @@ class BatteryEfficiencyInvariantsTest {
 
         assertEquals(
             "absent pending marker must not re-encrypt",
-            usesAfterInitialWrite,
-            keyUses.count,
+            payloadAfterInitialWrite,
+            sealedPushTokenPayload(),
         )
     }
+
+    /** The encrypted push payload exactly as stored on disk. */
+    private fun sealedPushTokenPayload(): String? =
+        context
+            .getSharedPreferences("whitenoise.push.tokens.keystore", Context.MODE_PRIVATE)
+            .getString("payload", null)
 
     /** Round 2: AndroidKeystoreSecretKeyProvider value equality enables cache reuse across instances. */
     @Test
