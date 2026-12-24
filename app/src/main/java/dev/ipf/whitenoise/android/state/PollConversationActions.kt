@@ -6,6 +6,7 @@ import dev.ipf.marmotkit.PollTypeFfi
 import dev.ipf.marmotkit.PollVotePageFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.OutgoingSecretDetector
 import dev.ipf.whitenoise.android.ui.conversation.pollDeadlineReached
 
 internal const val MAX_POLL_OPTIONS = 10
@@ -26,10 +27,17 @@ internal fun pollDeadlineEpochSeconds(
     return (nowMillis / POLL_MILLIS_PER_SECOND + durationSeconds).toULong()
 }
 
+/** Whether any [texts] of a poll holds a private key, telling the person why it was not sent. */
+private fun ConversationController.refusesPrivateKeyInPoll(texts: List<String>): Boolean {
+    val refused = texts.any { OutgoingSecretDetector.detect(it) != null }
+    if (refused) appState.present(R.string.send_private_key_blocked)
+    return refused
+}
+
 /**
  * Publish a group poll through MDK, as a reply to [reply]'s message when one is selected. A reply to a
- * message that hasn't been sent yet gets the same notice as a text reply; native failures are reported, and
- * cancellation must propagate.
+ * message that hasn't been sent yet gets the same notice as a text reply; a private key in the question or an
+ * option is refused with a notice; native failures are reported, and cancellation must propagate.
  */
 @Suppress("TooGenericExceptionCaught")
 internal suspend fun ConversationController.createPoll(
@@ -48,7 +56,8 @@ internal suspend fun ConversationController.createPoll(
             cleanOptions.size in 2..MAX_POLL_OPTIONS &&
             cleanOptions.none(String::isEmpty) &&
             (deadlineDurationSeconds == null || deadlineDurationSeconds in 1..MAX_POLL_DEADLINE_SECONDS)
-    val replyTags = if (canPublish && validDraft) replyTagsForSend(reply).getOrNull() else null
+    val sendable = canPublish && validDraft && !refusesPrivateKeyInPoll(cleanOptions + cleanQuestion)
+    val replyTags = if (sendable) replyTagsForSend(reply).getOrNull() else null
     return if (replyTags == null) {
         false
     } else {

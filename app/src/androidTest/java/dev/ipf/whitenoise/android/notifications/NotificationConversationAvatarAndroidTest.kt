@@ -19,6 +19,7 @@ import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import dev.ipf.whitenoise.android.ManualDeviceFixture
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertFalse
@@ -62,6 +63,10 @@ class NotificationConversationAvatarAndroidTest {
         assertTrue("screen must be on", context.getSystemService(PowerManager::class.java).isInteractive)
         assertFalse("device must be unlocked", context.getSystemService(KeyguardManager::class.java).isKeyguardLocked)
         instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
+        // Startup account inventory removes conversation channels that belong to no saved account.
+        val appState = (context.applicationContext as WhiteNoiseApplication).appState
+        runBlocking { appState.bootstrap() }
+        assertTrue("startup account and notification channel reconciliation finished", appState.bootstrapCompleted)
         removeFixtureCards()
         device.pressHome()
     }
@@ -104,6 +109,59 @@ class NotificationConversationAvatarAndroidTest {
         Thread.sleep(SETTLE_MS)
 
         assertNotNull("the other chat stays in the shade after Mark read", row(DM_NAME))
+    }
+
+    /** Checks the system template itself after a blocked Mark read update has had time to settle. */
+    @Test
+    fun markReadUnlockInstructionRemainsOnTheConversationCard() {
+        val body = "Original unread message"
+        postGroupBesideADirectChat(presenter(), GROUP, body)
+        val otherChatKey =
+            LocalNotificationFormatter.conversationDismissalKey(NotificationFixtureDefaults.ACCOUNT_REF, DM_GROUP)
+        assertTrue("the other chat is active before the notice", isCardActive(otherChatKey))
+        val shortcut = conversationShortcutId(NotificationFixtureDefaults.ACCOUNT_REF, GROUP)
+        val live = manager.activeNotifications.single { it.notification.shortcutId == shortcut }
+        val action =
+            NotificationAction(
+                NotificationActionKind.MARK_READ,
+                NotificationTarget(
+                    NotificationFixtureDefaults.ACCOUNT_REF,
+                    GROUP,
+                    conversationCardMessageIdHex(live.notification),
+                    NotificationTargetKind.MESSAGE,
+                ),
+                live.tag,
+                live.id,
+            )
+        assertTrue(postMarkReadNotice(context, action, NotificationMarkReadNotice.APP_LOCK))
+
+        val instruction = context.getString(R.string.app_lock_prompt_title)
+        val notice = By.textContains(instruction)
+        openExpandedBundle(GROUP_NAME)
+        val collapsed = checkNotNull(row(GROUP_NAME))
+        assertNotNull("the collapsed conversation shows the instruction", collapsed.findObject(notice))
+
+        expandCard(GROUP_NAME)
+        val expanded = checkNotNull(row(GROUP_NAME))
+        assertNotNull("the expanded conversation shows the instruction", expanded.findObject(notice))
+        assertNotNull("the original unread message remains visible", expanded.findObject(By.textContains(body)))
+        assertNotNull("Mark read can still be retried", actionRow(GROUP_NAME))
+        capture("mark_read_unlock_instruction")
+
+        device.pressHome()
+        assertTrue("the shade closes", device.wait(Until.gone(By.text(GROUP_NAME)), WAIT_MS))
+        assertTrue("the shade reopens", device.openNotification())
+        assertTrue(device.wait(Until.hasObject(By.text(GROUP_NAME)), WAIT_MS))
+        if (row(GROUP_NAME)?.findObject(notice) == null) expandBundle()
+        assertNotNull("the same conversation still shows the instruction", row(GROUP_NAME)?.findObject(notice))
+        assertTrue("the other chat is still active after reopening the shade", isCardActive(otherChatKey))
+        assertNotNull("the other chat stays visible", row(DM_NAME))
+    }
+
+    /** Checks whether Android still holds the exact conversation card, regardless of shade layout. */
+    private fun isCardActive(key: NotificationDismissalKey): Boolean {
+        val cards = manager.activeNotifications
+        return cards.any { it.tag == key.tag && it.id == key.id }
     }
 
     /**

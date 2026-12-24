@@ -44,7 +44,10 @@ internal class NotificationCardPublisher
                     .extractMessagingStyleFromNotification(notification)
                     ?.messages
                     ?.takeUnless { redacted || it.isEmpty() }
-            if (messages != null) return notificationLogicalMessageGroups(messages)
+            if (messages != null) {
+                val original = messages.map { NotificationMarkReadNotice.originalMessage(it) }
+                return notificationLogicalMessageGroups(original)
+            }
             val single =
                 cardContent.expandedSingleMessage(notification.extras)?.firstOrNull()
                     ?: NotificationCompat.MessagingStyle.Message(
@@ -221,7 +224,7 @@ internal class NotificationCardPublisher
                     !NotificationPreviewPreferences.hasCurrentProvenance(context, notification)
             val current = if (needsLiveProof) activeConversationCard(tag, id) else null
             return if (NotificationPreviewPreferences.canExpose(context, notification, current)) {
-                notification
+                NotificationMarkReadNotice.render(context, notification, NotificationMarkReadNotice.read(notification))
             } else {
                 // A hidden card leaves its conversation shortcut generic, so the next rich post must publish it again.
                 notification.shortcutId?.let(conversationShortcuts::forgetShortcutSnapshot)
@@ -291,6 +294,7 @@ internal class NotificationCardPublisher
                     ?.notification
             }.getOrNull()
 
+        /** Returns the live card's retained messages with their original text, or null when none may be carried. */
         fun existingConversationMessages(
             tag: String,
             id: Int,
@@ -305,6 +309,7 @@ internal class NotificationCardPublisher
                 NotificationCompat.MessagingStyle
                     .extractMessagingStyleFromNotification(existing)
                     ?.messages
+                    ?.map { NotificationMarkReadNotice.originalMessage(it) }
                     ?: cardContent.expandedSingleMessage(existing.extras)
             val retained =
                 messages

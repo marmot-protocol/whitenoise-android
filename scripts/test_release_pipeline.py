@@ -1203,6 +1203,16 @@ class ZapstoreIntegrationTests(unittest.TestCase):
                     self.assertEqual(len(calls),1)
                     self.assertIn('signer differs',result.stderr)
 
+    def test_every_bunker_signing_call_runs_on_one_processor(self):
+        """ZSP's check and publish both get GOMAXPROCS=1, whatever the runner sets."""
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / 'processors'
+            body = (f'with open({str(log)!r}, "a") as out: '
+                    'out.write(f"{mode} {os.environ.get(\'GOMAXPROCS\')} {\'SIGN_WITH\' in os.environ}\\n")')
+            result, _ = self.publication_fixture(Path(directory), zsp_body=body)(GOMAXPROCS='8')
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(['check 1 True', 'publish 1 True'], log.read_text().splitlines())
+
     def test_proof_and_candidate_failures_stop_before_public_writes(self):
         for body in [
             'if mode == "check": document["proof"] = None',

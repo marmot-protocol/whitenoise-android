@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="relay_health_dismiss">Ausblenden</string>
+    <string name="explanation_relays_health_dismiss">Blendet diese Warnung vorerst aus. Sie erscheint von selbst wieder, wenn sie schlimmer wird oder sich ihre Relays ändern.</string>
+    <string name="explanation_relays_health_show_dismissed">Zeigt die ausgeblendeten Relay-Warnungen wieder an.</string>
+    <string name="relay_check_history">Letzte Prüfungen</string>
+    <string name="relay_check_reachability">Erreichbarkeit</string>
+    <string name="relay_check_reachable">Erreichbar</string>
+    <string name="relay_check_reachability_unverified">Erreichbarkeit nicht bestätigt</string>
+    <string name="relay_check_refused">Prüfung abgelehnt</string>
+    <string name="relay_check_last_verified">Zuletzt bestätigt %1$s</string>
+    <string name="relay_check_last_reachable">Zuletzt erreichbar %1$s</string>
+    <string name="relay_check_flag_inbox">Posteingangsprüfungen schlagen weiter fehl</string>
+    <string name="relay_check_flag_reachability">Keine Antwort auf letzte Prüfungen</string>
+    <string name="explanation_relays_health_history">Wann dieses Relay die Posteingangsprüfung zuletzt bestanden hat und wie viele Prüfungen seitdem nacheinander fehlgeschlagen sind.</string>
+    <string name="explanation_relays_health_reachability">Ob dieses Relay auf die letzte Prüfung dieses Geräts geantwortet hat, und wann. Relays außerhalb deiner Posteingangsliste werden nur auf eine Antwort geprüft.</string>
+    <plurals name="relay_health_many_count_detail">
+        <item quantity="one">Deine Relay-Listen enthalten %1$d Relay. Weniger Relays verbinden schneller und verbrauchen weniger Akku.</item>
+        <item quantity="other">Deine Relay-Listen enthalten %1$d Relays. Weniger Relays verbinden schneller und verbrauchen weniger Akku.</item>
+    </plurals>
+    <plurals name="relay_health_show_dismissed">
+        <item quantity="one">%1$d ausgeblendete Warnung anzeigen</item>
+        <item quantity="other">%1$d ausgeblendete Warnungen anzeigen</item>
+    </plurals>
+    <plurals name="relay_check_failed_in_a_row">
+        <item quantity="one">%1$d fehlgeschlagene Prüfung seit %2$s</item>
+        <item quantity="other">%1$d fehlgeschlagene Prüfungen nacheinander seit %2$s</item>
+    </plurals>
+</resources>

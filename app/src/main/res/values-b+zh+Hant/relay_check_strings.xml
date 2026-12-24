@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="relay_health_dismiss">隱藏</string>
+    <string name="explanation_relays_health_dismiss">暫時隱藏此警告。如果情況惡化或其中繼站有所變更，它會自動重新出現。</string>
+    <string name="explanation_relays_health_show_dismissed">重新顯示你隱藏的中繼站警告。</string>
+    <string name="relay_check_history">最近檢查</string>
+    <string name="relay_check_reachability">可連線性</string>
+    <string name="relay_check_reachable">可連線</string>
+    <string name="relay_check_reachability_unverified">可連線性未驗證</string>
+    <string name="relay_check_refused">拒絕了檢查</string>
+    <string name="relay_check_last_verified">上次驗證於 %1$s</string>
+    <string name="relay_check_last_reachable">上次可連線於 %1$s</string>
+    <string name="relay_check_flag_inbox">收件檢查持續失敗</string>
+    <string name="relay_check_flag_reachability">最近的檢查沒有回應</string>
+    <string name="explanation_relays_health_history">此中繼站上次通過收件檢查的時間，以及此後連續失敗的檢查次數。</string>
+    <string name="explanation_relays_health_reachability">此中繼站是否回應了本裝置最近一次檢查，以及檢查時間。不在你收件列表中的中繼站只檢查是否回應。</string>
+    <plurals name="relay_health_many_count_detail">
+        <item quantity="other">你的中繼站列表包含 %1$d 個中繼站。中繼站越少，連線越快，也越省電。</item>
+    </plurals>
+    <plurals name="relay_health_show_dismissed">
+        <item quantity="other">顯示 %1$d 則已隱藏的警告</item>
+    </plurals>
+    <plurals name="relay_check_failed_in_a_row">
+        <item quantity="other">自 %2$s 起連續 %1$d 次檢查失敗</item>
+    </plurals>
+</resources>

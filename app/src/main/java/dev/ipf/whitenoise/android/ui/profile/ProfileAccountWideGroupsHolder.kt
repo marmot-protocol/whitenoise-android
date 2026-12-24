@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.profile
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -157,8 +158,9 @@ internal fun rememberProfileGroupPickerState(
 ): ProfileGroupPickerState {
     val liveGroupsRevision = appState.forwardTargetsRevision
     val rosterRevision = appState.profileGroupPickerRevision
+    val operation by appState.profileGroupInvites.state.collectAsState()
     val inviting = targetAccountIdHex?.let(appState::groupsInvitingProfile).orEmpty()
-    return remember(targetAccountIdHex, liveGroupsRevision, rosterRevision, inviting, accountWide) {
+    return remember(targetAccountIdHex, liveGroupsRevision, rosterRevision, inviting, operation, accountWide) {
         targetAccountIdHex?.let { appState.project(it, accountWide) } ?: ProfileGroupPickerState.empty()
     }
 }

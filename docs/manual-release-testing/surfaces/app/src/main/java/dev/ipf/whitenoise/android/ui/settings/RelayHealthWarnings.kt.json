@@ -72,7 +72,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
         "anchor": "R.string.relay_health_many_detail",
         "test_ids": [
-          "SET-093"
+          "SET-093",
+          "SET-127"
         ]
       },
       {
@@ -96,7 +97,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
         "anchor": "R.string.relay_health_many_title",
         "test_ids": [
-          "SET-093"
+          "SET-093",
+          "SET-127"
         ]
       },
       {
@@ -144,7 +146,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
         "anchor": "R.string.relay_health_posting_not_allowed_detail",
         "test_ids": [
-          "SET-093"
+          "SET-093",
+          "SET-127"
         ]
       },
       {
@@ -152,7 +155,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
         "anchor": "R.string.relay_health_posting_not_allowed_title",
         "test_ids": [
-          "SET-093"
+          "SET-093",
+          "SET-127"
         ]
       },
       {
@@ -160,7 +164,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
         "anchor": "R.string.relay_health_posting_offline_detail",
         "test_ids": [
-          "SET-093"
+          "SET-093",
+          "SET-127"
         ]
       },
       {
@@ -168,7 +173,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
         "anchor": "R.string.relay_health_posting_offline_title",
         "test_ids": [
-          "SET-093"
+          "SET-093",
+          "SET-127"
         ]
       },
       {
@@ -276,7 +282,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
         "anchor": "settings.relays.warning",
         "test_ids": [
-          "SET-093"
+          "SET-093",
+          "SET-127"
         ]
       }
     ]

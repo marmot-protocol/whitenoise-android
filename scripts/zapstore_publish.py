@@ -182,6 +182,7 @@ def validate_recorded_repro(state, manifest):
 
 
 def main():
+    """Check, submit once or verify one reviewed release on Zapstore, depending on the phase."""
     require(os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("GITHUB_REF") == "refs/heads/master"
             and os.environ.get("GITHUB_WORKFLOW") == WORKFLOW, "Use the dedicated protected master workflow")
     version = os.environ.get("EXPECTED_VERSION", "")
@@ -255,7 +256,10 @@ def main():
             # No inherited HOTBOX/keystore, credential files, or unrelated service secrets.
             env = {k: os.environ[k] for k in ("PATH", "HOME", "TMPDIR") if k in os.environ}
             env.update(SIGN_WITH=connection, XDG_CONFIG_HOME=str(config), RELAYS=policy["ZAPSTORE_RELAY"],
-                       BLOSSOM_URL=policy["ZAPSTORE_BLOSSOM"])
+                       BLOSSOM_URL=policy["ZAPSTORE_BLOSSOM"],
+                       # One processor avoids a go-nostr race that hangs and crashes bunker requests.
+                       # See offlinePublisherEnvironment in rehearse-zsp.go.
+                       GOMAXPROCS="1")
             if phase == "prepare":
                 status, document = cli(binary, ["check", "--channel", "main", "zapstore.yaml"], listing, env,
                                        timeout("ZSP_PREFLIGHT_TIMEOUT_SECONDS", 120))

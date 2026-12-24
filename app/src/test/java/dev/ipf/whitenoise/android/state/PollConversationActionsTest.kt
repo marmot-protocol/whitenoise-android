@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.PollTypeFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.GROUP_ID
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.MESSAGE_ID
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.TARGET_REF
@@ -90,6 +91,58 @@ class PollConversationActionsTest {
                 SendAcceptDispositionFfi.PUBLISHED,
                 controller(state).submitPollSelection(MESSAGE_ID, emptyList(), endsAt = null).getOrThrow(),
             )
+        }
+
+    /** A private key in the question or in any option stops the poll before MDK and tells the person why. */
+    @Test
+    fun pollWithAPrivateKeyInTheQuestionOrAnOptionIsNeverSent() =
+        runTest {
+            val nsec = "nsec1" + "q".repeat(58)
+            val ncryptsec = "ncryptsec1" + "q".repeat(152)
+            val drafts =
+                listOf(
+                    "Is $nsec mine?" to listOf("Yes", "No"),
+                    "Which one?" to listOf("Soup", "nostr:$nsec"),
+                    "Which one?" to listOf(ncryptsec, "Salad"),
+                )
+            for ((question, options) in drafts) {
+                val state = appState(native { name, _ -> error("$name must not run") })
+                val controller = controller(state)
+                val sent =
+                    controller.createPoll(
+                        question,
+                        options,
+                        PollTypeFfi.SINGLE_CHOICE,
+                        null,
+                        controller.snapshotReply(),
+                    )
+                assertFalse(sent)
+                assertEquals(AppText.Resource(R.string.send_private_key_blocked), state.toast?.title)
+            }
+        }
+
+    /** Public keys, links and long hashes are ordinary poll text. */
+    @Test
+    fun pollWithPublicKeysLinksAndHashesStillSends() =
+        runTest {
+            val sent = CopyOnWriteArrayList<Any?>()
+            val state =
+                appState(
+                    native { name, args ->
+                        assertEquals("createTaggedPoll", name)
+                        sent += args[2]
+                        sent += args[3]
+                        summary()
+                    },
+                )
+            val controller = controller(state)
+            val question = "Follow npub1" + "q".repeat(58) + "?"
+            val options = listOf("https://example.com/nsec1", "0a".repeat(32))
+            val accepted =
+                controller.createPoll(question, options, PollTypeFfi.SINGLE_CHOICE, null, controller.snapshotReply())
+            assertTrue(accepted)
+            assertEquals(listOf<Any?>(question, options), sent.toList())
+            assertNull(state.toast)
         }
 
     /** Creating a poll waits for another commit on the same group before it reaches MDK. */

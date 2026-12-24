@@ -12,6 +12,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -370,6 +371,9 @@ class GroupInviteRetrySelectionTest {
     /** Selects the named candidate and marks the retained invitation role as admin. */
     private fun selectAdmin(publicPeerName: String) {
         composeRule.onNode(hasSetTextAction()).performTextInput(PEER)
+        // The typed key is looked up before its person is selected, and Confirm ignores taps until then.
+        val confirmReady = hasTestTag(CONTACT_PICKER_CONFIRM_TAG) and isEnabled()
+        awaitController { composeRule.onAllNodes(confirmReady).fetchSemanticsNodes().isNotEmpty() }
         composeRule.onNodeWithTag(CONTACT_PICKER_CONFIRM_TAG).performClick()
         composeRule.onNodeWithTag("group.members.review.dialog").assertExists()
         composeRule

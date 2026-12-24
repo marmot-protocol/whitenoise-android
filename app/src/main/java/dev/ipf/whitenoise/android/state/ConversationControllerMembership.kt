@@ -230,7 +230,7 @@ private suspend fun ConversationController.writeQueuedInvite(
     progress.acceptance = result.inviteAcceptance()
     diagnostic.record(DmCreationPhase.CREATE, DmCreationOutcome.SUCCESS)
     diagnostic.record(DmCreationPhase.PROJECTION, DmCreationOutcome.START)
-    refreshPlanInviteRoster(result, owner.runtimeGeneration)
+    refreshPlanInviteRoster(result, owner)
     return result
 }
 
@@ -245,8 +245,7 @@ private suspend fun ConversationController.reconcileQueuedInviteFailure(
     val reconcilable = canReconcileInviteReply(progress.nativeInvoked, progress.absentBefore, failure)
     val context =
         InviteFailureContext(
-            owner.accountRef,
-            owner.runtimeGeneration,
+            owner,
             progress.refs,
             progress.adminTargets,
             progress.preExistingPlanIds,
