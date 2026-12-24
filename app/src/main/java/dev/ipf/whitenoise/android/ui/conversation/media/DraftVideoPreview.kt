@@ -95,6 +95,7 @@ internal fun DraftVideoPreview(
     DisposableEffect(player, active) {
         val listener =
             object : Player.Listener {
+                /** Shows the spinner while loading, and the controls whenever the active video is not playing. */
                 override fun onEvents(
                     source: Player,
                     events: Player.Events,

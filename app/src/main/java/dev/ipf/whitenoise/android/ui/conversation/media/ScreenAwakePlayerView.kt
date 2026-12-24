@@ -19,6 +19,7 @@ internal class ScreenAwakePlayerView(
 ) : PlayerView(context) {
     private val playingListener =
         object : Player.Listener {
+            /** False once the video pauses, ends, buffers, fails or loses audio focus. */
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 keepScreenOn = isPlaying
             }

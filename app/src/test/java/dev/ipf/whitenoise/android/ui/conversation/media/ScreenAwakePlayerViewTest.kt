@@ -34,6 +34,7 @@ class ScreenAwakePlayerViewTest {
 
     private val player = FakePlayer()
 
+    /** The hold starts with playback and ends with a pause. */
     @Test fun playingHoldsTheScreenAndPausingReleasesIt() {
         val view = awakeView(player)
         assertFalse(view.keepScreenOn)
@@ -43,6 +44,7 @@ class ScreenAwakePlayerViewTest {
         assertFalse(view.keepScreenOn)
     }
 
+    /** Playback that stops without a pause releases the screen too. */
     @Test fun endingBufferingOrFailingReleasesTheScreen() {
         val view = awakeView(player)
         val failure = PlaybackException("Scripted failure", null, PlaybackException.ERROR_CODE_DECODING_FAILED)
@@ -60,6 +62,7 @@ class ScreenAwakePlayerViewTest {
         }
     }
 
+    /** A video silenced by another app, such as a call, releases the screen. */
     @Test fun losingAudioFocusReleasesTheScreen() {
         val view = awakeView(player)
         player.show(playWhenReady = true)
@@ -70,6 +73,7 @@ class ScreenAwakePlayerViewTest {
         assertFalse(view.keepScreenOn)
     }
 
+    /** A view follows the player it has now, including one that already plays, and none once it is null. */
     @Test fun onlyTheCurrentPlayerDecides() {
         player.show(playWhenReady = true)
         val view = awakeView(player)
@@ -86,6 +90,7 @@ class ScreenAwakePlayerViewTest {
         assertFalse(view.keepScreenOn)
     }
 
+    /** Each view changes only its own flag, so another video or a voice recording keeps its hold. */
     @Test fun ownersInOneWindowDoNotReleaseEachOther() {
         val other = FakePlayer()
         val first = awakeView(player)
@@ -102,6 +107,7 @@ class ScreenAwakePlayerViewTest {
         assertTrue("a recording's own hold stays", root.keepScreenOn)
     }
 
+    /** Closing the viewer while its video plays removes the view and its hold. */
     @Test fun theViewerReleasesTheScreenWhenItCloses() {
         var shown by mutableStateOf(true)
         composeRule.setContent {
@@ -126,8 +132,10 @@ class ScreenAwakePlayerViewTest {
         }
     }
 
+    /** A view under test that shows [player]. */
     private fun awakeView(player: Player) = ScreenAwakePlayerView(composeRule.activity).also { it.player = player }
 
+    /** Every Media3 player view at or below this view. */
     private fun View.playerViews(): List<PlayerView> =
         when (this) {
             is PlayerView -> listOf(this)
@@ -139,17 +147,22 @@ class ScreenAwakePlayerViewTest {
     private class FakePlayer : SimpleBasePlayer(Looper.getMainLooper()) {
         private var state = playback(playWhenReady = false)
 
+        /** The state last scripted by [show] or a play or pause call. */
         override fun getState(): State = state
 
+        /** Play and pause take effect at once. */
         override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
             state = playback(playWhenReady)
             return Futures.immediateVoidFuture()
         }
 
+        /** Accepts the surface of the view; nothing is drawn. */
         override fun handleSetVideoOutput(videoOutput: Any): ListenableFuture<*> = Futures.immediateVoidFuture()
 
+        /** Accepts the removal of the surface. */
         override fun handleClearVideoOutput(videoOutput: Any?): ListenableFuture<*> = Futures.immediateVoidFuture()
 
+        /** Publishes one playback state to every listener. */
         fun show(
             playWhenReady: Boolean,
             playbackState: Int = Player.STATE_READY,
@@ -161,6 +174,7 @@ class ScreenAwakePlayerViewTest {
             shadowOf(Looper.getMainLooper()).idle()
         }
 
+        /** A one-clip state with the given playback fields. */
         private fun playback(
             playWhenReady: Boolean,
             playbackState: Int = Player.STATE_READY,
