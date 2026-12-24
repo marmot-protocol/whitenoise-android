@@ -17,6 +17,9 @@ internal class AttachedChatList(
     /** Group names, descriptions and timers the user changed that MDK has not confirmed yet. */
     val pendingGroupEdits = PendingGroupEdits()
 
+    /** Invitations being declined, kept off the list once the user has answered everything. */
+    val inviteDeclines = PendingInviteDeclines()
+
     /** Presentation-only read overlay while visible conversation mark-read commits are in flight. */
     val optimisticReads = ChatListOptimisticReadOverlay()
 

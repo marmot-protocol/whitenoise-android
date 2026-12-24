@@ -2238,9 +2238,6 @@ class ConversationController(
         appState.dismissConversationNotifications(account, group.groupIdHex)
     }
 
-    // The invitation whose decline waits for the user to agree to step down as admin first.
-    internal var inviteDeclineStepDownRequest by mutableStateOf<InviteAcceptanceGeneration?>(null)
-
     /** Whether Decline is waiting for the user to agree to step down as admin, for the invitation still shown. */
     val inviteDeclineStepDownRequested: Boolean
         get() {
@@ -2257,9 +2254,9 @@ class ConversationController(
      * Steps down and declines the invitation the user agreed to, but only while it is still the one shown. The
      * question stays open until the decline takes the mutation lock, so a busy conversation never drops the answer.
      */
-    suspend fun confirmInviteDeclineStepDown(): Boolean {
+    suspend fun confirmInviteDeclineStepDown(close: () -> Unit = {}): Boolean {
         val consent = inviteDeclineStepDownRequest ?: return false
-        return declineInviteWithConsent(stepDownConsent = consent)
+        return declineInviteWithConsent(stepDownConsent = consent, close = close)
     }
 
     /**

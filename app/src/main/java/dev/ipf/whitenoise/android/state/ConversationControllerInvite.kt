@@ -1,7 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
@@ -16,52 +14,82 @@ internal fun ConversationController.ownsRenderedDecline(invitation: InviteAccept
 /**
  * Declines the current pending Welcome, stepping down first only when [stepDownConsent] names this invitation.
  * MDK can step an admin down atomically. Its explicit legacy refusal requires a separate confirmation.
+ *
+ * [close] shuts the page once: before MDK is asked when no question can follow, otherwise after MDK accepts.
  */
 internal suspend fun ConversationController.declineInviteWithConsent(
     stepDownConsent: InviteAcceptanceGeneration?,
     rendered: InviteAcceptanceGeneration? = null,
+    close: () -> Unit = {},
 ): Boolean =
     withMutationLockResult(false) {
         if (inviteAcceptanceResolutionPending) return@withMutationLockResult false
         val account = conversationAccountRef ?: return@withMutationLockResult false
         val invitation = rendered ?: inviteGeneration(group)
         if (rendered != null && !ownsRenderedDecline(rendered)) return@withMutationLockResult false
-        val stepDownAgreed = stepDownConsent != null
         if (requestDeclineConsentIfNeeded(invitation, stepDownConsent)) return@withMutationLockResult false
-        val stillPending = { canFinishDecline(invitation, rendered) }
-        runCatching {
-            when (declinePendingInvite(account, invitation.groupIdHex, stepDownAgreed, stillPending)) {
-                InviteDeclineOutcome.DECLINED -> Unit
-                InviteDeclineOutcome.STALE -> return@runCatching false
-                InviteDeclineOutcome.NEEDS_STEP_DOWN_CONSENT -> {
-                    inviteDeclineStepDownRequest = invitation
-                    return@runCatching false
-                }
+        whileDeclining(invitation) { decline ->
+            val stepDownAgreed = stepDownConsent != null
+            // MDK can still ask an admin to step down first, so only that page waits for its answer.
+            if (stepDownAgreed || !isSelfAdmin) leaveWhileDeclining(decline, close)
+            val stillPending = { canFinishDecline(decline, rendered) }
+            runCatching {
+                val outcome = declinePendingInvite(account, invitation, stepDownAgreed, stillPending)
+                if (outcome == InviteDeclineOutcome.NEEDS_STEP_DOWN_CONSENT) askToStepDown(decline)
+                if (outcome == InviteDeclineOutcome.DECLINED) settleDeclinedInvite(account, decline, close)
+                outcome == InviteDeclineOutcome.DECLINED
+            }.getOrElse { failure ->
+                failure.rethrowIfCancellation()
+                presentInviteDeclineFailure(failure, invitation)
+                false
             }
-            appState.dismissConversationNotifications(account, invitation.groupIdHex)
-            if (mutationPresentation.ownsCurrentPresentation() && inviteGeneration(group) == invitation) {
-                group = group.copy(pendingConfirmation = false, archived = true)
-                appState.attachedChatList.applyLocalGroupUpdate(group, account)
-                presentConversationTransient(R.string.toast_invite_declined)
-            }
-            true
-        }.getOrElse { failure ->
-            failure.rethrowIfCancellation()
-            presentInviteDeclineFailure(failure, invitation)
-            false
-        }
+        } ?: false
     }
 
-/** Revalidate the Welcome and its presentation immediately before each native operation. */
+/**
+ * Raises MDK's step-down question on the invitation. When the page is already closed the question waits there until
+ * the invitation is opened again, so the user is told why it came back instead of being answered for.
+ */
+private fun ConversationController.askToStepDown(decline: PendingInviteDecline) {
+    inviteDeclineStepDownRequest = decline.invitation
+    if (decline.left) {
+        appState.present(R.string.toast_couldnt_decline_invite, R.string.invite_decline_step_down_message)
+    }
+}
+
+/** Shows an accepted decline on the page and the chat list, whichever of them still exist. */
+private suspend fun ConversationController.settleDeclinedInvite(
+    account: String,
+    decline: PendingInviteDecline,
+    close: () -> Unit,
+) {
+    appState.dismissConversationNotifications(account, decline.invitation.groupIdHex)
+    val pageOpen = mutationPresentation.ownsCurrentPresentation()
+    if (pageOpen && inviteGeneration(group) == decline.invitation) {
+        group = group.copy(pendingConfirmation = false, archived = true)
+        appState.attachedChatList.applyLocalGroupUpdate(group, account)
+        presentConversationTransient(R.string.toast_invite_declined)
+    } else if (controllerCleared && ownsLeftDecline(decline)) {
+        val declined = (listedGroup ?: group).copy(pendingConfirmation = false, archived = true)
+        appState.attachedChatList.applyLocalGroupUpdate(declined, account)
+    }
+    if (pageOpen && !decline.left) close()
+}
+
+/** Revalidate the Welcome, and the page while the user is still on it, immediately before each native operation. */
 private fun ConversationController.canFinishDecline(
-    invitation: InviteAcceptanceGeneration,
+    decline: PendingInviteDecline,
     rendered: InviteAcceptanceGeneration?,
 ): Boolean =
-    mutationPresentation.ownsCurrentPresentation() &&
-        (rendered == null || ownsRenderedDecline(rendered)) &&
-        !inviteAcceptanceResolutionPending &&
-        group.pendingConfirmation &&
-        inviteGeneration(group) == invitation
+    if (decline.left) {
+        ownsLeftDecline(decline)
+    } else {
+        mutationPresentation.ownsCurrentPresentation() &&
+            (rendered == null || ownsRenderedDecline(rendered)) &&
+            !inviteAcceptanceResolutionPending &&
+            group.pendingConfirmation &&
+            inviteGeneration(group) == decline.invitation
+    }
 
 /**
  * Checks that any explicit consent still names this Welcome and protects a sole admin. Otherwise MDK decides
@@ -107,11 +135,12 @@ private fun ConversationController.presentInviteDeclineFailure(
  */
 private suspend fun ConversationController.declinePendingInvite(
     account: String,
-    groupIdHex: String,
+    invitation: InviteAcceptanceGeneration,
     stepDownAgreed: Boolean,
     stillPending: () -> Boolean,
-): InviteDeclineOutcome =
-    appState.withGroupCommitLock(account, groupIdHex) {
+): InviteDeclineOutcome {
+    val groupIdHex = invitation.groupIdHex
+    return appState.withGroupCommitLock(account, groupIdHex) {
         if (!stillPending()) return@withGroupCommitLock InviteDeclineOutcome.STALE
         try {
             // MDK accepts only a group ID. A new tap must confirm the current Welcome after an advisory refusal.
@@ -128,7 +157,10 @@ private suspend fun ConversationController.declinePendingInvite(
                             selfDemoteAdminDetailed(account, groupIdHex)
                         }
                     }
-                if (!stillPending()) {
+                // A closed page gets no updates, so MDK's own answer also shows whether a new Welcome took over.
+                val current = demotion.details.group
+                val replaced = current.pendingConfirmation && inviteGeneration(current) != invitation
+                if (replaced || !stillPending()) {
                     refreshReplacedInviteRoster(account, groupIdHex)
                     return@withContext InviteDeclineOutcome.STALE
                 }
@@ -142,13 +174,17 @@ private suspend fun ConversationController.declinePendingInvite(
             }
         }
     }
+}
 
 /**
  * Declines the rendered Welcome in one native operation. If MDK requires a separate admin step-down,
  * the controller asks for consent before changing roles.
  */
-internal suspend fun ConversationController.declineInvite(rendered: InviteAcceptanceGeneration) =
-    declineInviteWithConsent(
-        stepDownConsent = null,
-        rendered = rendered,
-    )
+internal suspend fun ConversationController.declineInvite(
+    rendered: InviteAcceptanceGeneration,
+    close: () -> Unit = {},
+) = declineInviteWithConsent(
+    stepDownConsent = null,
+    rendered = rendered,
+    close = close,
+)

@@ -322,6 +322,24 @@ class GroupDepartureQuestionTest {
             }
         }
 
+    /** Once the page has closed, MDK's step-down answer alone can show a new invitation, which stays pending. */
+    @Test
+    fun newerInvitationSurvivesAStepDownAfterThePageClosed() =
+        runBlocking {
+            val invite =
+                conversationTimelineTestGroup().copy(
+                    pendingConfirmation = true,
+                    admins = listOf(SELF, OTHER_ADMIN),
+                    viaWelcomeMessageIdHex = "f1".repeat(32),
+                )
+            val native = inviteRuntime(invite, welcomeAfterStepDown = "f2".repeat(32))
+            val controller = ConversationController(appState = appState(native), initialGroup = invite)
+            assertFalse(controller.declineInviteWithConsent(null))
+            assertFalse(controller.confirmInviteDeclineStepDown(close = controller::onCleared))
+            assertTrue("selfDemoteAdminDetailed" in calls)
+            assertEquals(2, calls.count { it == "declineGroupInvite" })
+        }
+
     /** A sole admin keeps the pending invite with Leave's guidance, without a step-down question. */
     @Test
     fun soleAdminInviteKeepsTheGroupAdmin() =
@@ -446,6 +464,7 @@ class GroupDepartureQuestionTest {
         declineRefusal: MarmotKitException? = null,
         requiresSeparateStepDown: Boolean = SELF in invite.admins,
         lastAdmin: Boolean = invite.admins == listOf(SELF),
+        welcomeAfterStepDown: String? = invite.viaWelcomeMessageIdHex,
     ): MarmotInterface {
         var needsDemotion = requiresSeparateStepDown
         val steppedDown = invite.copy(admins = listOf(OTHER_ADMIN))
@@ -481,7 +500,8 @@ class GroupDepartureQuestionTest {
                             failSuspendedNativeCall(arguments, MarmotKitException.GroupCatchingUp(GROUP))
                         else -> {
                             needsDemotion = false
-                            mutation.copy(details = mutation.details.copy(group = steppedDown))
+                            val current = steppedDown.copy(viaWelcomeMessageIdHex = welcomeAfterStepDown)
+                            mutation.copy(details = mutation.details.copy(group = current))
                         }
                     }
                 }
