@@ -1,0 +1,98 @@
+@file:Suppress("FunctionNaming")
+
+package dev.ipf.whitenoise.android.ui.conversation.agent
+
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.TransientNoticeKind
+
+/** One landed Older page, keyed by the list row that was at the top before the request. */
+internal class OlderPageLanding(
+    val previousTopKey: Any,
+)
+
+/**
+ * Carries an Older page from the sheet's paging control to its list. The list keys rows by identity, so when the row
+ * at the top survives the page it holds its place and the older rows land out of view above it (#6156).
+ */
+@Stable
+internal class OlderPageReveal {
+    /** The list this reveal reads and scrolls, attached by [RevealOlderRows]. */
+    internal var listState: LazyListState? = null
+
+    /** The newest landed page the list has not yet revealed. */
+    var landing by mutableStateOf<OlderPageLanding?>(null)
+        private set
+
+    /** Key of the list's top visible row, read just before an Older request. */
+    fun topKey(): Any? =
+        listState
+            ?.layoutInfo
+            ?.visibleItemsInfo
+            ?.firstOrNull()
+            ?.key
+
+    /** Asks the list to reveal the rows above [previousTopKey], when there was a top row. */
+    fun landed(previousTopKey: Any?) {
+        landing = previousTopKey?.let(::OlderPageLanding)
+    }
+
+    /** Clears [landing] once the list has handled it, unless a newer page replaced it meanwhile. */
+    fun handled(done: OlderPageLanding) {
+        if (landing === done) landing = null
+    }
+}
+
+/**
+ * Pages the history window and, after an Older page lands, asks the list to reveal the rows above the previous top
+ * row. A request that fails tells the person the page could not load.
+ */
+internal suspend fun ActivityHistoryWindow.pageAndReveal(
+    older: Boolean,
+    reveal: OlderPageReveal,
+    controller: ConversationController,
+) {
+    val topKey = if (older) reveal.topKey() else null
+    val before = page
+    if (!move(older)) {
+        controller.presentConversationTransient(R.string.agent_activity_page_failed, TransientNoticeKind.Information)
+    } else if (older && page !== before) {
+        reveal.landed(topKey)
+    }
+}
+
+/**
+ * After an Older page lands with the previous top row still loaded and still at the top, scrolls the list back by most
+ * of its viewport so the older rows above that row come into view, with that row still on screen near the bottom.
+ * When that row left the window the list already moved, so it stays where it is.
+ */
+@Composable
+internal fun RevealOlderRows(
+    state: LazyListState,
+    reveal: OlderPageReveal,
+) {
+    SideEffect { reveal.listState = state }
+    val landing = reveal.landing ?: return
+    LaunchedEffect(landing) {
+        // The landing composed with its rows, so the next frame's layout already holds them.
+        withFrameNanos { }
+        val top = state.layoutInfo.visibleItemsInfo.firstOrNull()
+        if (top?.key == landing.previousTopKey && top.index > 0) {
+            state.animateScrollBy(-state.layoutInfo.viewportSize.height * OLDER_REVEAL_VIEWPORT_SHARE)
+        }
+        reveal.handled(landing)
+    }
+}
+
+/** Share of the viewport an Older reveal scrolls back, leaving the previous top row in view. */
+internal const val OLDER_REVEAL_VIEWPORT_SHARE = 0.8f

@@ -412,7 +412,10 @@ internal fun AgentActivitySheet(
     }
 }
 
-/** Opens at the latest loaded turn, with older retained events above it. */
+/**
+ * Opens at the latest loaded turn, with older retained events above it, and reveals the rows an Older page loads
+ * above the top row through [olderReveal].
+ */
 @Composable
 internal fun AgentActivityList(
     rows: List<TimelineMessage>,
@@ -420,11 +423,13 @@ internal fun AgentActivityList(
     controller: ConversationController,
     readOnly: Boolean,
     activeSessions: Map<String, String> = emptyMap(),
+    olderReveal: OlderPageReveal? = null,
 ) {
     val account = controller.conversationAccountRef
     val latestTurn = rows.indexOfLast { it.projected?.agentItem?.itemType == "turn" }
     val answeredBy = rememberAgentAnswerAttribution(controller, rows)
     val state = rememberLazyListState(initialFirstVisibleItemIndex = latestTurn.coerceAtLeast(0))
+    olderReveal?.let { RevealOlderRows(state, it) }
     WhiteNoiseLazyColumn(
         state = state,
         modifier =

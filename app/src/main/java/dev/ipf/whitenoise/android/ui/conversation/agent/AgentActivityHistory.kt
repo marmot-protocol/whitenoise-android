@@ -40,7 +40,6 @@ import dev.ipf.whitenoise.android.state.ConversationWindowJumpResult
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.TimelinePageOutcome
-import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isRetentionExpiredForSearch
 import dev.ipf.whitenoise.android.state.isUsableAgentSession
@@ -71,6 +70,7 @@ internal fun AgentActivityHistory(
     val account = controller.conversationAccountRef ?: return
     var attempt by remember(controller) { mutableIntStateOf(0) }
     val history = remember(controller, attempt) { ActivityHistoryWindow() }
+    val reveal = remember(history, threadTaskId) { OlderPageReveal() }
     val scope = rememberCoroutineScope()
     history.CollectWhileStarted { openLatestAgentActivity(appState, controller, account) }
 
@@ -97,6 +97,7 @@ internal fun AgentActivityHistory(
                 controller,
                 readOnly,
                 activeSessions = sessions,
+                olderReveal = reveal,
             )
         }
     }
@@ -109,14 +110,7 @@ internal fun AgentActivityHistory(
     )
     if (!history.disconnected && page != null) {
         ActivityPagingControls(page, history.paging) { older ->
-            scope.launch {
-                if (!history.move(older)) {
-                    controller.presentConversationTransient(
-                        R.string.agent_activity_page_failed,
-                        TransientNoticeKind.Information,
-                    )
-                }
-            }
+            scope.launch { history.pageAndReveal(older, reveal, controller) }
         }
     }
 }
