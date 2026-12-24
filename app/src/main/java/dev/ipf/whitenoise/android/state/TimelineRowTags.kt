@@ -26,7 +26,9 @@ internal fun MarmotInterface.timelineRowTags(
 /**
  * One group row by its id, however old it is. MarmotKit exposes no read by id, so this steps to the row through its
  * neighbours: group cursors are indexed and exclude the cursor row itself. Null when the row is gone or not yet
- * stored; a failed read throws.
+ * stored. A cursor on such a row fails in MDK, which reports it as an untyped
+ * [MarmotKitException.Runtime] and not as an empty page. Every other failed read, such as busy or closed storage,
+ * is typed and throws.
  */
 internal fun MarmotInterface.timelineRowById(
     account: String,
@@ -36,7 +38,19 @@ internal fun MarmotInterface.timelineRowById(
     if (!MessageIdPattern.matches(messageIdHex)) {
         return null
     }
+    return try {
+        steppedTimelineRow(account, groupIdHex, messageIdHex)
+    } catch (_: MarmotKitException.Runtime) {
+        null
+    }
+}
 
+/** Steps to the row through its neighbours for [timelineRowById]; a cursor on an absent row throws. */
+private fun MarmotInterface.steppedTimelineRow(
+    account: String,
+    groupIdHex: String,
+    messageIdHex: String,
+): TimelineMessageRecordFfi? {
     /** The single row next to [cursor] in this group, or the newest row when [cursor] is null. */
     fun adjacent(cursor: TimelineCursor?): TimelineMessageRecordFfi? {
         val query =

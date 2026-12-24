@@ -283,8 +283,10 @@ internal class AgentFailureNotificationTest : NotificationContentRetractionTestB
         val newer = List(NEWER_ROWS) { chatMessage("c" + it.toString().padStart(63, '0'), OTHER_MEMBER) }
         val rows = listOf(request.get(), turn.get()) + newer + chatMessage(NEWEST_ID, OTHER_MEMBER)
 
+        requireStoredCursor(query, rows)
+
         /** Where the row [id] sits. */
-        fun at(id: String) = rows.indexOfFirst { it.messageIdHex == id }.also { check(it >= 0) }
+        fun at(id: String) = rows.indexOfFirst { it.messageIdHex == id }
         val after = query.afterMessageId?.let { rows.drop(at(it) + 1).take(limit) }
         val found = after ?: rows.take(query.beforeMessageId?.let(::at) ?: rows.size).takeLast(limit)
         return TimelinePageFfi(found, hasMoreBefore = false, hasMoreAfter = false)
