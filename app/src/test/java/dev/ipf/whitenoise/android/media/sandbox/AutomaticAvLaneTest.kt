@@ -215,6 +215,31 @@ class AutomaticAvLaneTest {
         assertEquals(Turn.GRANTED, tile.await())
     }
 
+    /** A tile whose turn came too early keeps its place: after playback, and before a tile that arrived later. */
+    @Test
+    fun aTileThatRejoinsKeepsItsPlace() {
+        assertEquals(Turn.GRANTED, lane.enter(0, "first") { true })
+        val later = queueTile("later") { true }
+        val playback = queue("playback")
+
+        val first = startTile { lane.rejoin("first") { true } }
+
+        assertEquals(Turn.GRANTED, playback.await())
+        assertEquals("first", lane.claimNext(0) { true })
+        assertEquals(Turn.CLAIMED, first.await())
+        lane.leave()
+        assertEquals(Turn.GRANTED, later.await())
+    }
+
+    /** A tile that left the screen during its turn gets no second one, even when the lane is free. */
+    @Test
+    fun aTileNobodyWantsAnymoreDoesNotRejoin() {
+        assertEquals(Turn.GRANTED, lane.enter(0, "gone") { true })
+
+        assertEquals(Turn.EXPIRED, lane.rejoin("gone") { false })
+        assertEquals("The lane is free for the next caller", Turn.GRANTED, lane.enter(0))
+    }
+
     /** With nobody in line the holder waits for the collection window, and takes a match that arrives within it. */
     @Test
     fun anArrivalWithinTheCollectionWindowIsOffered() {
@@ -249,8 +274,11 @@ class AutomaticAvLaneTest {
     private fun queueTile(
         request: Any?,
         wanted: () -> Boolean,
-    ): FutureTask<Turn> {
-        val task = FutureTask { lane.enter(0, request, wanted) }
+    ): FutureTask<Turn> = startTile { lane.enter(0, request, wanted) }
+
+    /** Runs a tile's [wait] on its own thread, and returns once it is in line. */
+    private fun startTile(wait: () -> Turn): FutureTask<Turn> {
+        val task = FutureTask(wait)
         val thread = Thread(task).also(threads::add)
         thread.start()
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(WAIT_MS)

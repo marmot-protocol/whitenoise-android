@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.media.sandbox
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.audio.VoiceDurationCache
+import dev.ipf.whitenoise.android.ui.settings.decodeStoredVideoPoster
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -100,6 +101,54 @@ internal class AutomaticAvLineWaitTest : AutomaticMediaBindingTestBase() {
         assertEquals(LENGTH_MS, runBlocking { withTimeout(JOIN_MS) { next.await() } })
     }
 
+    /**
+     * The worker ahead takes longer to close than one turn lasts. The preview behind it steps aside for a request
+     * with a time limit, keeps its place, and is decoded once that worker is gone.
+     */
+    @Test
+    fun aPreviewKeepsItsPlaceWhileTheWorkerAheadCloses() {
+        val stuck = voiceLength()
+        val closing = checkNotNull(context.poll(JOIN_MS)) { "The first preview was never decoded" }
+        val next = voiceLength()
+        awaitInLine(1)
+        assertEquals(0, runBlocking { withTimeout(2 * MediaDecodePolicy.DEADLINE_MS) { stuck.await() } })
+        awaitInLine(0)
+
+        val sending = CountDownLatch(1)
+        val sent = CountDownLatch(1)
+        ahead +=
+            startAutomatic {
+                transport.serialized {
+                    sending.countDown()
+                    sent.await()
+                }
+            }
+        val turn = sending.await(MediaDecodePolicy.DEADLINE_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertTrue("Sending must get its turn while the worker ahead closes", turn)
+        awaitInLine(1)
+        closing.remote.die()
+        sent.countDown()
+        deliverAutomaticReply(awaitNextBinding(context, transport), success = true)
+
+        assertEquals(LENGTH_MS, runBlocking { withTimeout(JOIN_MS) { next.await() } })
+    }
+
+    /** A video row that scrolled away in Manage storage gives up its place, as a message in a chat does. */
+    @Test
+    fun aStorageRowThatLeftTheScreenIsNotDecoded() {
+        val ends = CountDownLatch(1)
+        ahead += startAutomatic { transport.serialized { ends.await() } }
+        awaitInLine(0)
+        val row = scope.async { decodeStoredVideoPoster { file } }
+        awaitInLine(1)
+
+        row.cancel()
+        ends.countDown()
+
+        assertNull("Nobody is waiting for this row", context.poll(NO_WORKER_MS))
+        runBlocking { withTimeout(JOIN_MS) { row.join() } }
+    }
+
     /** Every place that decodes for a tile on screen says how long the result is wanted. */
     @Test
     fun everyTileOnScreenKeepsItsPlace() {
@@ -110,6 +159,8 @@ internal class AutomaticAvLineWaitTest : AutomaticMediaBindingTestBase() {
                 "$media/ReceivedVideoPoster.kt" to "pendingVideoPosterFrame(bytes, needsPoster, requestedMaxEdgePx) {",
                 "$media/PendingVideoPosterFrame.kt" to "wanted = {",
                 "$media/MediaPreview.kt" to ".probeUri(context.contentResolver, uri, maxEdgePx) {",
+                "ui/settings/StoredAttachmentThumbnails.kt" to
+                    ".probe(file, STORED_THUMBNAIL_EDGE_PX, poster = true, domain = null) {",
                 "audio/VoiceDurationCache.kt" to ".probe(file, 1, false, domain) {",
             )
         calls.forEach { (path, call) ->

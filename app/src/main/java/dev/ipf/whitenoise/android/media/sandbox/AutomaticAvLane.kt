@@ -32,25 +32,72 @@ internal class AutomaticAvLane {
         lock.withLock {
             val waiter = Waiter(request, System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs), wanted)
             line.addLast(waiter)
-            changed.signalAll()
-            try {
-                var waited = false
-                while (!waiter.claimed && blocked(waiter) && !waiter.expired()) {
-                    waited = true
-                    if (wanted != null) changed.await() else changed.awaitNanos(waiter.deadline - System.nanoTime())
-                }
-                when {
-                    waiter.claimed -> Turn.CLAIMED
-                    // A free lane is taken at once, but a caller that had to wait gets no turn after its deadline.
-                    blocked(waiter) || (waited && waiter.expired()) -> Turn.EXPIRED
-                    else -> Turn.GRANTED.also { held = true }
-                }
-            } finally {
-                // Leaving for any reason, an interrupt included, moves the line up.
-                line.remove(waiter)
-                changed.signalAll()
-            }
+            await(waiter, waited = false)
         }
+
+    /**
+     * Runs [turn] for [request] when it gets the lane, and leaves the lane afterwards. The wait in line has its own
+     * limit and never spends the decode's budget; a [wanted] request has no such limit. A [turn] returns true when
+     * the worker ahead was still closing. A [wanted] request then goes back to its place in line for another turn,
+     * and any other request gives up.
+     */
+    fun takeTurns(
+        request: Any?,
+        wanted: (() -> Boolean)?,
+        turn: () -> Boolean,
+    ) {
+        var admitted = enter(MediaDecodePolicy.DEADLINE_MS, request, wanted)
+        while (admitted == Turn.GRANTED) {
+            var again: (() -> Boolean)? = null
+            try {
+                val workerAheadCloses = turn()
+                again = wanted.takeIf { workerAheadCloses }
+            } finally {
+                if (again == null) leave()
+            }
+            admitted = again?.let { rejoin(request, it) } ?: return
+        }
+    }
+
+    /**
+     * Ends the turn of a holder that could not use it, and puts it back at its old place: before every other
+     * [wanted] request, all of which arrived later, and after those with a time limit. It then waits like in [enter].
+     */
+    fun rejoin(
+        request: Any?,
+        wanted: () -> Boolean,
+    ): Turn =
+        lock.withLock {
+            held = false
+            val waiter = Waiter(request, deadline = 0L, wanted)
+            line.addFirst(waiter)
+            await(waiter, waited = true)
+        }
+
+    /** Waits, under the lock, until [waiter] gets its turn, is claimed or gives up. [waited] says if it did before. */
+    private fun await(
+        waiter: Waiter,
+        waited: Boolean,
+    ): Turn {
+        changed.signalAll()
+        var hasWaited = waited
+        return try {
+            while (!waiter.claimed && blocked(waiter) && !waiter.expired()) {
+                hasWaited = true
+                if (waiter.wanted != null) changed.await() else changed.awaitNanos(waiter.deadline - System.nanoTime())
+            }
+            when {
+                waiter.claimed -> Turn.CLAIMED
+                // A free lane is taken at once, but a caller that had to wait gets no turn after its deadline.
+                blocked(waiter) || (hasWaited && waiter.expired()) -> Turn.EXPIRED
+                else -> Turn.GRANTED.also { held = true }
+            }
+        } finally {
+            // Leaving for any reason, an interrupt included, moves the line up.
+            line.remove(waiter)
+            changed.signalAll()
+        }
+    }
 
     /** A waiter that is still in line moves only when the lane is free and nobody goes before it. */
     private fun blocked(waiter: Waiter): Boolean = held || next() !== waiter

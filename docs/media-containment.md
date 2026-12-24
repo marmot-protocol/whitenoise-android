@@ -42,16 +42,16 @@ either result until the shared process has exited and unbound. The worker arms
 a fresh watchdog for each source. The host's one execution budget still covers
 both sources, and the host retires the worker when that budget ends.
 
-Every automatic request, paired or not, waits in one line. A preview on screen
-waits until its turn, and gives up its place when it leaves the screen. Playback,
-sending and voice review give up after 8 seconds in line, so they are admitted
-before the previews. Within each of these two groups the order is by arrival.
-The execution budget is separate and applies to every request, so a worker that
-never answers cannot hold the line. A file is only ever paired with the request
-that line would admit next. An unclassified probe that arrived between two
-matching files is therefore served between them, and never waits for a pair that
-formed around it. A request whose own wait in line is over is not paired either,
-even if it has not yet left the line.
+Every automatic request, paired or not, waits in one line. A preview on screen,
+in a chat or in Manage storage, waits until its turn, and gives up its place
+when it leaves the screen. Playback, sending and voice review give up after 8
+seconds in line, so they are admitted before the previews. Within each of these
+two groups the order is by arrival. The execution budget is separate and applies
+to every request, so a worker that never answers cannot hold the line. A file is
+only ever paired with the request that line would admit next. An unclassified
+probe that arrived between two matching files is therefore served between them,
+and never waits for a pair that formed around it. A request whose own wait in
+line is over is not paired either, even if it has not yet left the line.
 
 A second request whose reply never arrived can retry once on its own. So can a
 first request whose reply did arrive but could not be used, because the shared
@@ -61,7 +61,9 @@ retirement is confirmed: a request admitted while that worker is still retiring
 would be refused at once, and so would everything behind it. The wait stops
 while the retry still has two seconds of its budget left, enough to start a
 worker and decode. A preview on screen waits for the worker ahead in the same
-way. A retry whose account session has been replaced does not wait at all. The
+way. If that worker needs longer, the preview goes back to its place in line, so
+that requests with a time limit are not held up, and waits again in its next
+turn. A retry whose account session has been replaced does not wait at all. The
 retry then meets the same session and admission checks as any other request. A
 caller that had to wait in line gets no turn once its own wait has run out, even
 if the lane is freed before its thread wakes. `AutomaticAvLaneTimingDeviceTest`

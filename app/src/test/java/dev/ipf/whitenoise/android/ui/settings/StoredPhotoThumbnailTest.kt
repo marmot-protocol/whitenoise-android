@@ -12,7 +12,11 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
+import dev.ipf.whitenoise.android.media.AttachmentPlaintext
+import dev.ipf.whitenoise.android.media.EphemeralPlaybackStore
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
+import dev.ipf.whitenoise.android.media.PlaybackAttachmentOwner
 import dev.ipf.whitenoise.android.media.Thumbhash
 import dev.ipf.whitenoise.android.media.sandbox.BindingFixture
 import dev.ipf.whitenoise.android.media.sandbox.ImageInspection
@@ -21,11 +25,15 @@ import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaTransport
 import dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTransport
 import dev.ipf.whitenoise.android.media.sandbox.MediaFileDecoder
 import dev.ipf.whitenoise.android.media.sandbox.MediaFileSource
+import dev.ipf.whitenoise.android.media.sandbox.MediaProbe
 import dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport
 import dev.ipf.whitenoise.android.state.StoredAttachment
 import dev.ipf.whitenoise.android.state.mediaCacheKey
+import dev.ipf.whitenoise.android.ui.conversation.media.materializeVideoAttachmentSource
+import dev.ipf.whitenoise.android.ui.medialibrary.historyEntry
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -44,6 +52,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * A Manage storage photo row decodes its pixels from the listing's own target, without paging the chat's attachment
@@ -135,6 +144,44 @@ class StoredPhotoThumbnailTest {
             resetDone.countDown()
             workers.dieAll()
             lane.close()
+        }
+    }
+
+    /** A video row that waits for its turn in the decoder leaves every load slot to the photo rows. */
+    @Test fun aWaitingVideoLeavesThePhotoSlotsFree() {
+        val appState = StoredPhotoNative(PHOTO).install(emptyAppState())
+        val video = cachedVideo()
+        val turn = CountDownLatch(1)
+        decoder.videoTurn = turn
+        var thumbnail: ImageBitmap? = null
+        try {
+            composeRule.setContent {
+                val row = photo(PHOTO.size.toLong())
+                thumbnail = rememberStoredAttachmentThumbnail(appState, row, StoredAttachmentKind.Video)
+            }
+            idleUntil { decoder.videosAsked.get() == 1 }
+            assertTrue("the waiting video must hold no slot", loadsFinished())
+            turn.countDown()
+            idleUntil { thumbnail != null }
+        } finally {
+            turn.countDown()
+            EphemeralPlaybackStore.forgetFile(video)
+            video.delete()
+        }
+    }
+
+    /** The app's cached copy of the video whose message the fixture's history holds. */
+    private fun cachedVideo(): File {
+        val reference = (historyEntry(1).attachment as MediaAttachmentOutcomeFfi.Accepted).reference
+        val message = STORED_PHOTO_MESSAGE
+        return runBlocking {
+            materializeVideoAttachmentSource(
+                context = ApplicationProvider.getApplicationContext(),
+                messageIdHex = message,
+                attachmentIndex = 0,
+                reference = reference,
+                owner = PlaybackAttachmentOwner(ACCOUNT_REF, STORED_PHOTO_GROUP, message, STORED_PHOTO_SOURCE, 0),
+            ) { AttachmentPlaintext.Bytes(PHOTO) }
         }
     }
 
@@ -235,6 +282,9 @@ class StoredPhotoThumbnailTest {
     private class RecordingDecoder : MediaDecodeTransport {
         val byteInputs = CopyOnWriteArrayList<Int>()
         val fileInputs = CopyOnWriteArrayList<FileInput>()
+        val videosAsked = AtomicInteger()
+
+        @Volatile var videoTurn = CountDownLatch(0)
 
         /** The size of every input a decode was handed, whatever form it came in. */
         fun inputSizes(): List<Long> = byteInputs.map(Int::toLong) + fileInputs.map(FileInput::length)
@@ -255,6 +305,16 @@ class StoredPhotoThumbnailTest {
         ): Bitmap {
             byteInputs += bytes.size
             return decoded()
+        }
+
+        /** Counts a video's request, then holds it until [videoTurn] comes. */
+        override fun probe(
+            file: File,
+            edge: Int,
+            poster: Boolean,
+        ): MediaProbe? {
+            videosAsked.incrementAndGet()
+            return if (videoTurn.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)) MediaProbe(3, 2, 1L, decoded()) else null
         }
 
         /** Rows never inspect, so no inspection is offered. */
