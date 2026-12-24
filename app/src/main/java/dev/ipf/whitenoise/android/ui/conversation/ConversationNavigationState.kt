@@ -53,6 +53,7 @@ internal class ConversationNavigationState(
     val targetHighlight = MessageTargetHighlightLifecycle()
     val focusTargetRetry = SearchTargetRetryState()
     val searchResultFirstMeasure = SearchResultFirstMeasure()
+    val sentReturn = SentMessageReturn()
 
     // The first row draw can precede the composition that exposes the transcript to accessibility.
     private var transcriptPresented = false

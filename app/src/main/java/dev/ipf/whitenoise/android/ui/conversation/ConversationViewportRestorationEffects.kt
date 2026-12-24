@@ -26,6 +26,7 @@ internal data class ConversationViewportRestorationInputs(
     val savedBackfillRetryGeneration: Long = 0L,
     // True once a message sent while the entry loads takes the newest edge, so no older position is written over it.
     val acceptedSendOwnsEntry: () -> Boolean = { false },
+    val acceptedSendReturning: () -> Boolean = { false },
 )
 
 internal data class ConversationViewportRestorationCallbacks(
@@ -112,8 +113,14 @@ private fun ConversationSavedViewportEffect(
         val isCurrent = {
             owner.isActive && !controller.inviteBlocksHistory && !inputs.acceptedSendOwnsEntry()
         }
-        if (isCurrent()) controller.restoreSavedViewport(restore, viewport, owner, callbacks, isCurrent)
-        ConversationEntryPositioning(controller, viewport, owner, inputs, callbacks).keepAcceptedSend()
+        val entry = ConversationEntryPositioning(controller, viewport, owner, inputs, callbacks)
+
+        /** Restores the saved position, again when a message sent meanwhile could not reach the newest messages. */
+        suspend fun restoreSaved() {
+            if (isCurrent()) controller.restoreSavedViewport(restore, viewport, owner, callbacks, isCurrent)
+            entry.keepAcceptedSend(::restoreSaved)
+        }
+        restoreSaved()
     }
 }
 
@@ -294,7 +301,7 @@ private fun ConversationEntryViewportEffect(
             return@LaunchedEffect
         }
         val positioning = ConversationEntryPositioning(controller, viewport, owner, inputs, callbacks)
-        if (!positioning.keepAcceptedSend()) positioning.run()
+        if (!positioning.keepAcceptedSend(positioning::run)) positioning.run()
     }
 }
 

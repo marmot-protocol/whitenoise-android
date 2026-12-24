@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
@@ -32,6 +33,7 @@ import dev.ipf.whitenoise.android.state.WarmResumeConversationPhase
 import dev.ipf.whitenoise.android.state.WarmResumeTrace
 import dev.ipf.whitenoise.android.state.isLoadingOlder
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -48,6 +50,9 @@ private const val FOREGROUND_PRESENTATION_SETTLE_TIMEOUT_MS = 1_500L
  * mid-gesture: the wait settles only when the live inset reaches the IME
  * animation target, so a swipe-up drag that pauses cannot trigger the scroll
  * write under the user's finger.
+ *
+ * A keyboard that rises while an accepted send still returns to the newest messages waits for that send, because
+ * restoring the old reading position would cancel it. The position is restored only if the return did not get there.
  */
 @Suppress("FunctionNaming") // Jetpack Compose functions use UpperCamelCase.
 @OptIn(ExperimentalLayoutApi::class)
@@ -79,6 +84,11 @@ internal fun ConversationImeReanchorEffect(
             readTargetInset = { imeAnimationTargetInsets.getBottom(density) },
             awaitFrame = { withFrameNanos { } },
         )
+        if (scrollCoordinator.acceptedSendOwnsScroll) {
+            snapshotFlow { scrollCoordinator.acceptedSendOwnsScroll }.first { !it }
+            // The send settles its own message above the keyboard.
+            if (scrollCoordinator.isFollowingTail) return@LaunchedEffect
+        }
         val snapshot = imeTransitionBookmark.value ?: scrollCoordinator.bookmark(currentScrollAnchor())
         when (snapshot.settledMode) {
             ConversationScrollMode.FollowingTail ->

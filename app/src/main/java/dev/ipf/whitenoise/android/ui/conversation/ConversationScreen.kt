@@ -982,7 +982,6 @@ internal fun ConversationScreen(
     val eventCardResolver =
         rememberConversationEventCardResolver(controller, appState, conversationAccountRef, scope)
 
-    /** Reveals an accepted send at the newest edge, which then owns the entry of a chat that is still opening. */
     fun revealSentMessage() {
         acceptedSendRevealedTranscript = true
         launchSendReveal(controller, navigationState, scope, scrollCoordinator, timelineViewport)
@@ -1536,7 +1535,8 @@ internal fun ConversationScreen(
                     entryProjectionAvailable = entryProjectionAvailable,
                     notificationOpenRequestId = notificationOpenRequestId,
                     seedTailAwaitingAuthoritative = initialEntry.awaitsAuthoritativeTail,
-                    acceptedSendOwnsEntry = { acceptedSendRevealedTranscript },
+                    acceptedSendOwnsEntry = { acceptedSendRevealedTranscript && !navigationState.sentReturn.failed },
+                    acceptedSendReturning = { navigationState.sentReturn.pending },
                     savedBackfillRetryGeneration = initialEntry.backfillRetryGeneration,
                     notificationTargetMessageId =
                         notificationLandingTarget?.messageIdFor(

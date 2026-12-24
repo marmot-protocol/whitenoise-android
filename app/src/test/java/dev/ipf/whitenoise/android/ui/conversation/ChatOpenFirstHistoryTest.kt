@@ -22,6 +22,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.GroupRecoveryStatusFfi
@@ -35,6 +38,7 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationJumpOutcome
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
+import dev.ipf.whitenoise.android.state.ConversationWindowUnchangedReason
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.state.StateRecords
@@ -343,9 +347,174 @@ class ChatOpenFirstHistoryTest {
         composeRule.onNodeWithText(SENT_TEXT, useUnmergedTree = true).assertIsDisplayed()
     }
 
+    /** A window at the first unread message that is busy for a while still brings the chat to a message sent in it. */
+    @Test
+    fun sendInAnUnreadWindowReachesTheMessageOnceTheEngineAnswers() {
+        val open = heldOpen(history(120), firstUnread = 60, parkedRows = 35..85, busyReplies = 12)
+        mount(open)
+        open.release()
+        firstDraw(open)
+        send(open)
+        assertRestsAtSent(open)
+    }
+
+    /** A message sent before any history was drawn stays in view while such a window is still busy. */
+    @Test
+    fun sendBeforeABusyUnreadWindowStaysInView() {
+        val open = heldOpen(history(120), firstUnread = 60, parkedRows = 35..85, busyReplies = 12)
+        mount(open)
+        sendWhileHeld(open)
+        open.release()
+        firstDraw(open)
+        settle()
+        val last = draws.last().messageKeys()
+        assertTrue("the sent message must be in view: $last", checkNotNull(open.sentRow()).presentationId in last)
+    }
+
+    /** With an engine that answers at once, the messages after that window load too, above the sent message. */
+    @Test
+    fun sendBeforeAnUnreadWindowReachesTheMessageWhenTheEngineAnswersAtOnce() {
+        val open = heldOpen(history(120), firstUnread = 60, parkedRows = 35..85)
+        mount(open)
+        sendWhileHeld(open)
+        open.release()
+        firstDraw(open)
+        assertRestsAtSent(open)
+    }
+
+    /** A keyboard that opens while a send still returns to the newest messages leaves that send in charge. */
+    @Test
+    fun keyboardOpeningDuringASendKeepsTheSentMessageInView() {
+        val open = heldOpen(history(120), firstUnread = 60, parkedRows = 35..85)
+        val latestGate = CompletableDeferred<Unit>()
+        open.timeline.beforeLatestReply = { latestGate.await() }
+        sendBeforeTheKeyboard(open)
+        latestGate.complete(Unit)
+        assertRestsAtSent(open)
+    }
+
+    /** The same keyboard restores the reading position when the newest messages cannot be reached. */
+    @Test
+    fun keyboardOpeningDuringAFailedReturnKeepsTheReadingPosition() {
+        val open = heldOpen(history(120), firstUnread = 60, parkedRows = 35..85, returnFails = true)
+        val latestGate = CompletableDeferred<Unit>()
+        open.timeline.beforeLatestReply = { latestGate.await() }
+        sendBeforeTheKeyboard(open)
+        latestGate.complete(Unit)
+        assertRestsInside(open, 35..85)
+    }
+
+    /** The control: a keyboard that opens without a send stays among the unread messages and asks for no window. */
+    @Test
+    fun keyboardOpeningWithoutASendKeepsTheReadingPosition() {
+        val open = heldOpen(history(120), firstUnread = 60, parkedRows = 35..85)
+        val upToNewest = agentStartupWindow(history(120).drop(35), firstUnreadId = messageId(60))
+        open.timeline.beforeForwardsReply = {
+            open.timeline.installedWindow = upToNewest.copy(page = upToNewest.page.copy(hasMoreAfter = false))
+        }
+        mount(open)
+        open.release()
+        firstDraw(open)
+        composeRule.onNode(hasSetTextAction()).performClick()
+        openKeyboard()
+        assertRestsInside(open, 35..85)
+        assertEquals(0, open.timeline.returnToLatestCallCount)
+    }
+
+    /** A send that cannot reach the newest messages gives the opening chat back its first unread message. */
+    @Test
+    fun failedReturnAfterASendOpensAtTheOlderUnreadMessage() =
+        assertFailedReturnOpensAtTheOlderMessage(
+            heldOpen(history(120), firstUnread = 20, firstPageSize = 60, returnFails = true),
+        )
+
+    /** A send that cannot reach the newest messages gives the opening chat back its saved reading position. */
+    @Test
+    fun failedReturnAfterASendOpensAtTheOlderSavedPosition() =
+        assertFailedReturnOpensAtTheOlderMessage(
+            heldOpen(history(120), savedAt = 20, firstPageSize = 60, returnFails = true),
+        )
+
+    /** Sends into [open] while its older entry message loads and checks that the failed return shows that message. */
+    private fun assertFailedReturnOpensAtTheOlderMessage(open: HeldOpen) {
+        mount(open)
+        open.release()
+        settleUntil { open.timeline.jumpCallCount == 1 }
+        send(open)
+        open.releaseOlder()
+        settleUntil { open.timeline.returnToLatestCallCount > 0 }
+        settleUntil { draws.lastOrNull()?.messageKeys()?.contains(key(20)) == true }
+        drawHeldSteps()
+        assertTrue("the chat must stay at the older message", key(20) in draws.last().messageKeys())
+    }
+
+    /** Draws until every scripted answer has settled and checks that only messages numbered [range] are in view. */
+    private fun assertRestsInside(
+        open: HeldOpen,
+        range: IntRange,
+    ) {
+        settle()
+        val last = draws.last().messageKeys()
+        val returns = open.timeline.returnToLatestCallCount
+        assertTrue("the reading position must stay after $returns returns: $last", last.any { it in keys(range) })
+        assertFalse("the newest message must stay out of view: $last", key(119) in last)
+    }
+
+    /** Raises the keyboard over the lower part of the screen and draws until it rests there. */
+    private fun openKeyboard() {
+        composeRule.runOnUiThread {
+            val insets =
+                WindowInsetsCompat
+                    .Builder()
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, KEYBOARD_PX))
+                    .setVisible(WindowInsetsCompat.Type.ime(), true)
+                    .build()
+            ViewCompat.dispatchApplyWindowInsets(checkNotNull(rootView).rootView, insets)
+        }
+        drawHeldSteps()
+    }
+
+    /** Draws for as long as the slowest scripted answer takes. */
+    private fun settle() {
+        val end = System.currentTimeMillis() + BUSY_MILLIS
+        while (System.currentTimeMillis() < end) {
+            drawHeldSteps()
+            Thread.sleep(SETTLE_PAUSE_MILLIS)
+        }
+    }
+
+    /** Waits for the last scripted answer, then checks that the chat stands at the sent message. */
+    private fun assertRestsAtSent(open: HeldOpen) {
+        settle()
+        val last = draws.last().messageKeys()
+        assertTrue(
+            "the chat must rest at the sent message after ${open.timeline.returnToLatestCallCount} returns: $last",
+            checkNotNull(open.sentRow()).presentationId in last && key(119) in last,
+        )
+    }
+
+    /**
+     * Opens [open] with the composer already focused, as a restored draft leaves it, and sends as soon as the unread
+     * messages show. The keyboard then opens while the return to the newest messages is still running.
+     */
+    private fun sendBeforeTheKeyboard(open: HeldOpen) {
+        mount(open)
+        composeRule.onNode(hasSetTextAction()).performTextInput(SENT_TEXT)
+        open.release()
+        firstDraw(open)
+        tapSend(open)
+        settleUntil { open.timeline.returnToLatestCallCount == 1 }
+        openKeyboard()
+    }
+
     /** Sends from the composer and returns the sent row's key. */
     private fun send(open: HeldOpen): String {
         composeRule.onNode(hasSetTextAction()).performTextInput(SENT_TEXT)
+        return tapSend(open)
+    }
+
+    /** Taps Send for the text already in the composer and returns the sent row's key. */
+    private fun tapSend(open: HeldOpen): String {
         composeRule.onNodeWithContentDescription(context.getString(R.string.send)).performClick()
         awaitConversationCondition { open.sentRow() != null }
         return checkNotNull(open.sentRow()).presentationId
@@ -364,6 +533,8 @@ class ChatOpenFirstHistoryTest {
     /**
      * Builds a started chat whose list row previews [preview], if any, and whose page waits for [HeldOpen.release].
      * The page holds the newest [firstPageSize] messages, and [savedAt] is the message a saved position returns to.
+     * With [parkedRows] the chat opens on that part of the history around its first unread message instead. The engine
+     * then answers the first [busyReplies] returns to the newest messages with not-ready, or with [returnFails] none.
      */
     private fun heldOpen(
         records: List<TimelineMessageRecordFfi>,
@@ -372,7 +543,11 @@ class ChatOpenFirstHistoryTest {
         failure: Throwable? = null,
         savedAt: Int? = null,
         firstPageSize: Int = records.size,
-    ) = HeldOpen(records, preview, firstUnread, failure, savedAt, firstPageSize).also { opens += it }
+        parkedRows: IntRange? = null,
+        busyReplies: Int = 0,
+        returnFails: Boolean = false,
+    ) = HeldOpen(records, preview, firstUnread, failure, savedAt, firstPageSize, parkedRows, busyReplies, returnFails)
+        .also { opens += it }
 
     /** Shows [open] the way a Chats row does and starts collecting what each root draw paints. */
     private fun mount(open: HeldOpen) {
@@ -444,7 +619,7 @@ class ChatOpenFirstHistoryTest {
             val done = ConversationTranscriptDrawProbe.beginRootDraw()
             view.draw(Canvas(bitmap))
             done?.invoke()
-            if (firstDrawBitmap == null && draws.isNotEmpty()) firstDrawBitmap = bitmap
+            if (firstDrawBitmap == null && draws.isNotEmpty()) firstDrawBitmap = bitmap else bitmap.recycle()
         }
 
     /** True when any node shows the string [id]. */
@@ -487,6 +662,9 @@ class ChatOpenFirstHistoryTest {
         failure: Throwable?,
         savedAt: Int?,
         firstPageSize: Int,
+        parkedRows: IntRange? = null,
+        busyReplies: Int = 0,
+        returnFails: Boolean = false,
     ) {
         private val gate = CountDownLatch(1)
         private val olderGate = CompletableDeferred<Unit>()
@@ -516,15 +694,26 @@ class ChatOpenFirstHistoryTest {
                 val older = records.dropLast(firstPageSize)
                 agentStartupWindow(older, hasMoreBefore = false, firstUnreadId = messageId(it))
             }
+        private val parkedWindow =
+            parkedRows?.let {
+                agentStartupWindow(records.slice(it), firstUnreadId = messageId(checkNotNull(firstUnread)))
+            }
+        private val busy = TimelinePageOutcome.Unchanged(ConversationWindowUnchangedReason.NOT_READY, null)
+        private val refused = TimelinePageOutcome.Unchanged(ConversationWindowUnchangedReason.TERMINAL, null)
         val timeline =
             ScriptedConversationTimelineSubscription(
-                latestWindow.page,
+                (parkedWindow ?: latestWindow).page,
+                forwardsOutcomes =
+                    MutableList(if (busyReplies > 0 || returnFails) MANY_ANSWERS else 0) {
+                        if (returnFails) refused else busy
+                    },
                 jumpOutcomes =
-                    listOfNotNull(olderWindow)
+                    listOfNotNull(olderWindow, olderWindow)
                         .map { ConversationJumpOutcome.Window(TimelinePageOutcome.Advanced(it.page)) }
                         .toMutableList(),
             ).apply {
-                latestReplies += latestWindow
+                if (!returnFails) latestReplies += latestWindow
+                latestOutcomes += List(busyReplies) { busy }
                 beforeJumpReply = {
                     olderGate.await()
                     installedWindow = olderWindow
@@ -532,6 +721,7 @@ class ChatOpenFirstHistoryTest {
                 beforeSnapshotReply = {
                     gate.await()
                     failure?.let { throw it }
+                    parkedWindow?.let { installedWindow = it }
                 }
             }
         val appState: WhiteNoiseAppState =
@@ -582,6 +772,10 @@ class ChatOpenFirstHistoryTest {
         const val MESSAGE_KEY_PREFIX = "msg:"
         const val SENT_TEXT = "Sent while waiting"
         const val HELD_STEPS = 5
+        const val BUSY_MILLIS = 8_000L
+        const val SETTLE_PAUSE_MILLIS = 50L
+        const val KEYBOARD_PX = 300
+        const val MANY_ANSWERS = 1_000
         const val HELD_STEP_MILLIS = 100L
         const val SETTLE_TIMEOUT_MILLIS = 10_000L
     }
