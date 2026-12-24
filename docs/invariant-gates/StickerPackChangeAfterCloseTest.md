@@ -8,4 +8,4 @@ Adding or removing a sticker pack finishes, or reports its failure, after its pa
 
 ## Owning primitive or boundary
 
-`StickerPackToggle` in `ui/conversation/stickers/StickerPackPages.kt`, launched through `WhiteNoiseAppState.launchMutation`, and `StickerLibrary.changeOnce` in `state/Stickers.kt`
+`StickerPackToggle` in `ui/conversation/stickers/StickerPackPages.kt`, launched through `WhiteNoiseAppState.launchMutation`, and `StickerPackChanges.changeOnce` in `state/Stickers.kt`

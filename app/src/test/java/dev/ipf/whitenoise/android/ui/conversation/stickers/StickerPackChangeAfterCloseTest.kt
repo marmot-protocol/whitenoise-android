@@ -128,7 +128,10 @@ class StickerPackChangeAfterCloseTest {
                     when (name) {
                         "stickerPacks" -> listOf(pack()).filter { it.installed || args[1] == false }
                         "syncStickerPacks" -> Unit
-                        "installStickerPack" -> held(args, name) { pack().also { stored = true }.copy(installed = true) }
+                        "installStickerPack" ->
+                            held(args, name) {
+                                pack().also { stored = true }.copy(installed = true)
+                            }
                         "uninstallStickerPack" -> held(args, name) { stored = false }
                         else -> throw UnsupportedOperationException("Unused native test call: $name")
                     }

@@ -406,13 +406,13 @@ private fun StickerPackToggle(
     launchChange: (suspend () -> Unit) -> Unit,
     onFailure: StickerFailureReporter,
 ) {
-    val working = library.isChanging(pack.coordinate)
+    val working = library.changes.isChanging(pack.coordinate)
     val installed = library.isInstalled(pack.coordinate)
     TextButton(
         enabled = !working,
         onClick = {
             launchChange {
-                library.changeOnce(pack.coordinate) {
+                library.changes.changeOnce(pack.coordinate) {
                     attemptSticker { if (installed) library.uninstall(pack) else library.install(pack) }?.let {
                         onFailure(
                             if (installed) R.string.sticker_pack_remove_failed else R.string.sticker_pack_add_failed,
