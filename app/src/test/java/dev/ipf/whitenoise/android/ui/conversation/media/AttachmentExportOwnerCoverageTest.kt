@@ -175,6 +175,52 @@ class AttachmentExportOwnerCoverageTest {
             assertEquals("the pending entry is gone before the native sign-out", 1, deletedAtSignOut)
         }
 
+    /** Sign out waits for the chunk being written, not for the rest of a large copy. */
+    @Test
+    fun signOutDuringALargeCopyWritesNoFurtherChunk() =
+        runMainLooperTest {
+            val controller = controllerWithOwnImage(payload = LARGE_PAYLOAD)
+            val appState = controller.appState
+            var deletedAtSignOut = -1
+            appState.installSignOutRuntime { deletedAtSignOut = provider.deleteCount }
+            val signOut = async(Dispatchers.Main, CoroutineStart.LAZY) { appState.signOutActiveAccount() }
+
+            val failure =
+                saveWhileWriting(controller) {
+                    signOut.start()
+                    while (!signOut.isCompleted && !AttachmentSaveSettlement.isSettling(ACCOUNT_REF)) delay(1)
+                }
+
+            assertEquals(SignOutCompletion.Complete, signOut.await())
+            assertTrue("Sign out must cancel the Save still writing", failure is CancellationException)
+            assertStoppedAfterOneChunk()
+            assertEquals("the pending entry is gone before the native sign-out", 1, deletedAtSignOut)
+        }
+
+    /** Files, videos and images all stop between chunks, whether they come from a private file or from memory. */
+    @Test
+    fun everyLargeCopyStopsAtTheNextChunkOnceItsOwnerCheckFails() {
+        val context = RuntimeEnvironment.getApplication()
+        val source = File.createTempFile("large-export", ".bin").apply { writeBytes(LARGE_PAYLOAD) }
+        val bytes = AttachmentPlaintext.Bytes(LARGE_PAYLOAD)
+        val stop = { throw CancellationException("the save was stopped") }
+        val copies =
+            mapOf<String, () -> Boolean>(
+                "file" to { saveDocumentToDownloads(context, source, "large.bin", "application/pdf", stop) },
+                "video" to { saveVideoToGallery(context, source, "large.mp4", "video/mp4", stop) },
+                "image" to { saveAttachmentToMediaStore(context, bytes, "large.png", "image/png", stop) },
+            )
+        try {
+            copies.entries.forEachIndexed { index, (kind, copy) ->
+                val failure = runCatching { copy() }.exceptionOrNull()
+                assertTrue("a stopped $kind copy ends as cancelled: $failure", failure is CancellationException)
+                assertStoppedAfterOneChunk(copies = index + 1)
+            }
+        } finally {
+            source.delete()
+        }
+    }
+
     /** The account stays listed after Sign out, so the list alone must retire a Save that nothing cancelled. */
     @Test
     fun anAccountListedAsSignedOutWhileWritingDeletesThePendingEntry() =
@@ -411,8 +457,17 @@ class AttachmentExportOwnerCoverageTest {
         return failure
     }
 
+    /** Checks that the last of [copies] stopped after its first chunk and that each left no entry behind. */
+    private fun assertStoppedAfterOneChunk(copies: Int = 1) {
+        assertEquals("no later chunk is written", DEFAULT_BUFFER_SIZE.toLong(), outputFile.length())
+        assertNull("the entry must never be published", provider.updatedValues)
+        assertEquals("the partial entry is deleted", copies, provider.deleteCount)
+    }
+
+    /** Opens a chat whose own message holds [count] images of [payload] that need no download. */
     private fun controllerWithOwnImage(
         count: Int = 1,
+        payload: ByteArray = PAYLOAD,
         appState: WhiteNoiseAppState = emptyAppState(),
         accountRef: String? = null,
     ): ConversationController {
@@ -422,7 +477,7 @@ class AttachmentExportOwnerCoverageTest {
         controller.retainedMediaUploads.put(
             "msg:$MESSAGE_ID",
             RetainedMediaUpload(
-                references.map { PendingAttachment(PAYLOAD, "image/png", it.fileName) },
+                references.map { PendingAttachment(payload, "image/png", it.fileName) },
                 caption = null,
             ),
         )
@@ -476,7 +531,9 @@ class AttachmentExportOwnerCoverageTest {
                 "in RunningAttachmentSaves.keys) return",
                 "attachmentExportOwnerCheck()",
                 "appState.launchMutation {",
-                "trackAttachmentSave(conversationAccountRef)",
+                "trackAttachmentSave(",
+                "account = conversationAccountRef",
+                "attachments = setOf(savedAttachmentKey(",
             )
         const val SETTLE_HOLD_MS = 200L
         const val WIPE_HOLD = "holdAttachmentSaves(wipedRef) { finishRevokedAccountWipe("
@@ -486,6 +543,7 @@ class AttachmentExportOwnerCoverageTest {
         const val OTHER_ACCOUNT_REF = "bob"
         val OTHER_ACCOUNT_HEX = "b0".repeat(32)
         val PAYLOAD = "own image bytes".toByteArray()
+        val LARGE_PAYLOAD = ByteArray(3 * DEFAULT_BUFFER_SIZE) { it.toByte() }
 
         val EXPORT_ENTRY_POINTS =
             listOf(

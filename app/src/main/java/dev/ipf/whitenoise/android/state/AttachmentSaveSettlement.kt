@@ -30,22 +30,30 @@ internal object AttachmentSaveSettlement {
     /** What a running Save can be doing when its account is settled. */
     private enum class Phase { MayWrite, Fetching, Ended }
 
-    /** One running Save, carried in its coroutine context so the code that fetches its file can mark the fetch. */
+    /**
+     * One running Save of [attachments], named by their [mediaCacheKey]. Its coroutine context carries it, so the code
+     * that fetches its file can mark the fetch.
+     */
     private class TrackedSave(
         val job: Job,
+        val attachments: Set<String>,
     ) : AbstractCoroutineContextElement(TrackedSave) {
         companion object Key : CoroutineContext.Key<TrackedSave>
 
         val phase = MutableStateFlow(Phase.MayWrite)
     }
 
-    /** Runs [block] as one cancellable Save for [account]; an account being settled admits no new Save. */
+    /**
+     * Runs [block] as one cancellable Save for [account]; an account being settled admits no new Save. [attachments]
+     * are the [mediaCacheKey]s whose shared fetch must outlive an account switch for this Save.
+     */
     suspend fun <T> track(
         account: String,
+        attachments: Set<String> = emptySet(),
         block: suspend () -> T,
     ): T =
         coroutineScope {
-            val save = TrackedSave(coroutineContext.job)
+            val save = TrackedSave(coroutineContext.job, attachments)
             synchronized(lock) {
                 if (account in settling) throw CancellationException("attachment save account is being signed out")
                 running.getOrPut(account) { mutableSetOf() }.add(save)
@@ -79,12 +87,23 @@ internal object AttachmentSaveSettlement {
         return fetched
     }
 
+    /** Whether a Save that nothing has stopped still needs the shared fetch of the attachment [cacheKey] names. */
+    fun needsFetch(cacheKey: String): Boolean =
+        synchronized(lock) {
+            running.any { (account, saves) ->
+                account !in settling && saves.any { it.job.isActive && cacheKey in it.attachments }
+            }
+        }
+
+    /** Whether the caller runs inside a tracked Save. */
+    suspend fun isSaving(): Boolean = currentCoroutineContext()[TrackedSave] != null
+
     /** Whether [account]'s Saves are being settled, which a Save's owner check treats as retirement. */
     fun isSettling(account: String): Boolean = synchronized(lock) { account in settling }
 
     /**
      * Cancels every running Save for [account], waits for those that may be writing, and refuses new ones until [block]
-     * returns. The wait never lasts as long as a download.
+     * returns. The wait never lasts as long as a download or a large copy.
      */
     suspend fun <T> holding(
         account: String,

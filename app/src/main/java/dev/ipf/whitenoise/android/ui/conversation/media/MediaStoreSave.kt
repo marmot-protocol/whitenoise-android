@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.opaqueFile
 import dev.ipf.whitenoise.android.media.requirePreview
 import dev.ipf.whitenoise.android.media.verifiedMime
+import java.io.FilterOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -243,14 +244,14 @@ private fun publishVideoToGallery(
 
 /**
  * Clears the pending MediaStore flag after the publication hook succeeds, deleting the row if any write stage
- * fails.
+ * fails. [beforePublish] also runs between the chunks of [write], so a stopped save ends without the rest of its copy.
  */
 @Suppress("TooGenericExceptionCaught")
 private inline fun publishMediaStoreEntry(
     resolver: android.content.ContentResolver,
     collection: Uri,
     values: android.content.ContentValues,
-    beforePublish: () -> Unit = {},
+    noinline beforePublish: () -> Unit = {},
     write: (java.io.OutputStream) -> Unit,
 ): Boolean {
     val uri =
@@ -263,7 +264,7 @@ private inline fun publishMediaStoreEntry(
                 requireAttachmentOutputStream(resolver.openOutputStream(uri))
             }
         attachmentSaveStage(AttachmentSaveStage.MEDIASTORE_WRITE) {
-            output.use(write)
+            OwnerCheckedOutputStream(output, beforePublish).use(write)
         }
         attachmentSaveStage(AttachmentSaveStage.MEDIASTORE_FINALIZE) {
             beforePublish()
@@ -275,6 +276,27 @@ private inline fun publishMediaStoreEntry(
     } catch (failure: Throwable) {
         runCatching { resolver.delete(uri, null, null) }
         throw failure
+    }
+}
+
+/** Splits a copy into chunks and runs [checkOwner] after each one, which throws once the save must stop. */
+private class OwnerCheckedOutputStream(
+    output: OutputStream,
+    private val checkOwner: () -> Unit,
+) : FilterOutputStream(output) {
+    /** Writes [length] bytes of [buffer] from [offset] in chunks of at most [DEFAULT_BUFFER_SIZE] bytes. */
+    override fun write(
+        buffer: ByteArray,
+        offset: Int,
+        length: Int,
+    ) {
+        var written = 0
+        while (written < length) {
+            val count = minOf(DEFAULT_BUFFER_SIZE, length - written)
+            out.write(buffer, offset + written, count)
+            written += count
+            checkOwner()
+        }
     }
 }
 
