@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android
 
 import android.app.Application
+import android.content.res.Resources
 import android.util.Log
 import androidx.work.Configuration
 import androidx.work.Operation
@@ -20,7 +21,9 @@ import dev.ipf.whitenoise.android.media.setEphemeralPlaybackAppBackgrounded
 import dev.ipf.whitenoise.android.media.sweepEphemeralPlaybackPlaintext
 import dev.ipf.whitenoise.android.notifications.ConversationShortcutKey
 import dev.ipf.whitenoise.android.notifications.NativePushRegistrationSyncScheduler
+import dev.ipf.whitenoise.android.notifications.NotificationLanguage
 import dev.ipf.whitenoise.android.notifications.PushWakeRecoveryScheduler
+import dev.ipf.whitenoise.android.state.AppLanguageResources
 import dev.ipf.whitenoise.android.state.AttachmentTransfers
 import dev.ipf.whitenoise.android.state.BackgroundAccountWorkerRuntime
 import dev.ipf.whitenoise.android.state.HistoryBackupScheduleSignals
@@ -198,6 +201,7 @@ open class WhiteNoiseApplication :
             onConversationHostChanged = { visible -> initializedAppState()?.setConversationHostVisible(visible) },
             onConversationHostExpected = { expected -> initializedAppState()?.onChatListScreenExpected(expected) },
             onChanged = { activity, foreground ->
+                VoicePlaybackController.appVisible.value = foreground
                 if (!activity.isChangingConfigurations) {
                     setEphemeralPlaybackAppBackgrounded(!foreground, cacheDir)
                 }
@@ -257,6 +261,15 @@ open class WhiteNoiseApplication :
                 },
         )
 
+    private val languageResources = AppLanguageResources()
+
+    /** Null in the isolated decoder processes and until [onCreate] has applied the app's language. */
+    internal var notificationLanguage: NotificationLanguage? = null
+        private set
+
+    /** Reads app-wide text, such as notifications, in the app's language on every supported Android version. */
+    override fun getResources(): Resources = languageResources.of(baseContext)
+
     /** Attaches process-wide diagnostics, language, playback and transfer-count wiring before any component runs. */
     override fun onCreate() {
         super.onCreate()
@@ -291,6 +304,7 @@ open class WhiteNoiseApplication :
         applyApplicationLanguageTag(
             RuntimePolicyHooks.allowThreadDiskReads { persistedApplicationLanguageTag(this) },
         )
+        notificationLanguage = NotificationLanguage(this, applicationScope).also(::registerComponentCallbacks)
         DateTimeFormatState.refreshSystem(this)
         DateTimeFormatState.observeWallClock(this)
         VoicePlaybackController.attach(this)

@@ -75,6 +75,9 @@ internal class BlockListMirror {
     private var atomicSnapshot = BlockListStateSnapshot()
     private var composeSnapshot by mutableStateOf(BlockListStateSnapshot())
 
+    /** Told which account's list became usable, on its first load or after it was unavailable, not on later updates. */
+    var onListReady: (accountRef: String) -> Unit = {}
+
     /** Account whose list is mirrored, or null when no account is bound. */
     val accountRef: String? get() = composeSnapshot.accountRef
 
@@ -173,19 +176,21 @@ internal class BlockListMirror {
         return stopped
     }
 
-    /** Applies one replacement; MDK's revision is monotonic per account. */
+    /** Applies one replacement and reports a list that just became usable; MDK's revision is monotonic per account. */
     internal fun install(
         snapshot: BlockListSnapshotFfi,
         accountRef: String? = atomicSnapshot.accountRef,
     ) {
-        val current = atomicSnapshot.revision
-        if (accountRef == atomicSnapshot.accountRef && current != null && snapshot.revision <= current) return
+        val current = atomicSnapshot.revision.takeIf { accountRef == atomicSnapshot.accountRef }
+        if (current != null && snapshot.revision <= current) return
+        val wasReady = current != null && atomicSnapshot.available
         publish(
             accountRef = accountRef,
             users = snapshot.users,
             revision = snapshot.revision,
             available = true,
         )
+        if (!wasReady && accountRef != null) onListReady(accountRef)
     }
 
     /** Marks the list unavailable while keeping the last known users for display. */
@@ -267,8 +272,12 @@ internal fun WhiteNoiseAppState.hasBlockListSource(): Boolean {
     return hasProvider || hasActiveMirror
 }
 
-/** Binds the runtime block-list and trusted-fetch mirrors to [accountRef] using the live MarmotKit runtime. */
+/**
+ * Binds the runtime block-list and trusted-fetch mirrors to [accountRef] using the live MarmotKit runtime. Once the
+ * list loads, the chat list prepares the stored pictures it had to skip while nobody knew who is blocked (#6081).
+ */
 internal fun WhiteNoiseAppState.bindBlockListMirror(accountRef: String?) {
+    runtimeMirrors.blocks.onListReady = ::warmStoredPicturesOfCurrentChats
     runtimeMirrors.blocks.bind(accountRef, ::openBlockListSubscription)
     syncTrustedFetchPolicy(accountRef)
 }

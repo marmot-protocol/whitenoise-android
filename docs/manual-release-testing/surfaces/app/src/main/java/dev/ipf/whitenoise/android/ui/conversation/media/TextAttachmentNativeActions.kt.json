@@ -36,6 +36,14 @@
         "test_ids": [
           "STB-001"
         ]
+      },
+      {
+        "surface": "Document and text Save outlives its viewer",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/TextAttachmentNativeActions.kt",
+        "anchor": ") = controller.launchAttachmentSave(",
+        "test_ids": [
+          "MED-108"
+        ]
       }
     ]
   },

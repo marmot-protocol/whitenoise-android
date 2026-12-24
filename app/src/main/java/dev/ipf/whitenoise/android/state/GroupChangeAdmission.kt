@@ -55,7 +55,8 @@ internal class GroupChangeDeclinedException(
 /**
  * The change a question is about: [accountRef]'s group [groupIdHex] in runtime [runtimeGeneration], named [title]
  * when the chat list knows it. A question belongs to that account and runtime only. [commitRefused] says a relay
- * refused an earlier confirmed change for good, so waiting cannot resolve the undelivered caution.
+ * refused an earlier confirmed change for good, so waiting cannot resolve the undelivered caution. [colorSeed] gives
+ * the chat's initials the color of its chat row.
  */
 internal data class GroupChangeTarget(
     val accountRef: String,
@@ -67,6 +68,7 @@ internal data class GroupChangeTarget(
     val initialAdminIds: Set<String> = emptySet(),
     val retentionSeconds: ULong? = null,
     val commitRefused: Boolean = false,
+    val colorSeed: String = groupIdHex,
 )
 
 /** One question to the user: wait, or let this one group change to [target] through despite [caution]. */
@@ -180,6 +182,7 @@ internal suspend fun <T> WhiteNoiseAppState.runGroupChange(
                         reviewedAdmins,
                         retentionSeconds,
                         refused,
+                        chatItem(accountRef, groupIdHex)?.avatarColorSeed ?: groupIdHex,
                     )
                 when {
                     !askUser || !ownsGroupChange(target) -> GroupChangeAnswer.Unavailable

@@ -19,6 +19,10 @@ internal data class WidgetRefreshSignal(
     val content: List<Any?>,
 )
 
+/**
+ * Emits a new signal whenever something a widget shows may have changed. The app's language belongs to the content,
+ * so a widget already on the launcher is written again after another language is chosen.
+ */
 internal fun widgetRefreshSignals(state: WhiteNoiseAppState): Flow<WidgetRefreshSignal> =
     snapshotFlow {
         WidgetRefreshSignal(
@@ -38,6 +42,7 @@ internal fun widgetRefreshSignals(state: WhiteNoiseAppState): Flow<WidgetRefresh
                     state.chatListItems,
                     state.forwardTargetsRevision,
                     state.accounts.map { it.label to state.profiles.chatMemberNameCached(it.accountIdHex) },
+                    state.languageTag,
                 ),
         )
     }

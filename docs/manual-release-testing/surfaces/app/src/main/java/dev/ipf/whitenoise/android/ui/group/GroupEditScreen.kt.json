@@ -248,6 +248,14 @@
         "test_ids": [
           "SEC-029"
         ]
+      },
+      {
+        "surface": "Edited group picture Save outlives the picture viewer",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt",
+        "anchor": "                appState = appState,\n                editA",
+        "test_ids": [
+          "MED-108"
+        ]
       }
     ]
   },

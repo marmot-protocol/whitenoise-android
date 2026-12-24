@@ -637,11 +637,10 @@
     <string name="notification_scope_custom_chat">为此聊天自定义</string>
     <string name="notification_custom_for_chat_control">为此聊天自定义%1$s</string>
     <string name="open_notification_category_settings">打开%1$s的 Android 设置</string>
-    <string name="notification_notify_restore">静音期间直接提及你时仍可通知；静音结束后恢复你的“通知范围”选择。</string>
-    <string name="notification_mute_detail">将普通消息静音，直接提及你时仍可通知。</string>
+    <string name="notification_mute_detail">将此聊天的所有提醒静音，包括提及。</string>
     <string name="notification_scope_switch_detail">关闭后重新使用全局默认设置。</string>
     <string name="notification_chat_categories_detail">消息通知使用此聊天的设置。其他类别可以使用全局默认设置或此聊天的自定义设置。</string>
-    <string name="notify_nothing_while_muted">静音期间仅直接提及你时通知。</string>
+    <string name="notify_nothing_while_muted">已静音，包括提及。</string>
     <string name="notification_categories_loading">正在加载通知类别…</string>
     <string name="toast_notification_scope_update_failed">无法更新此通知设置</string>
     <string name="toast_notification_settings_unavailable">无法打开通知设置</string>
@@ -1602,9 +1601,13 @@
     <string name="no_matches">无匹配结果</string>
     <string name="new_message">新消息</string>
     <string name="search_people_hint">姓名、Nostr 地址或 npub</string>
-    <string name="user_search_searching">正在搜索网络…</string>
+    <string name="user_search_device_empty">此设备上无匹配结果</string>
+    <string name="user_search_directory_action">搜索公共目录（%1$s）</string>
+    <string name="user_search_directory_searching">正在搜索 %1$s…</string>
+    <string name="user_search_address_searching">正在查询 %1$s…</string>
+    <string name="user_search_directory_failed">无法搜索 %1$s。请检查网络连接。</string>
+    <string name="user_search_device_failed">无法搜索此设备。</string>
     <string name="user_search_incomplete">部分网络结果可能缺失。</string>
-    <string name="user_search_failed">无法搜索网络。请检查网络连接后重试。</string>
     <string name="user_search_you_follow">你已关注</string>
     <string name="user_search_result">搜索结果</string>
     <string name="start_chat">开始聊天</string>
@@ -1623,7 +1626,7 @@
     <string name="notify_all_messages">所有消息</string>
     <string name="notify_only_mentions">仅提及</string>
     <string name="notify_nothing">无</string>
-    <string name="notify_muted_until">静音至 %1$s；直接提及你时仍可通知。</string>
+    <string name="notify_muted_until">静音至 %1$s，包括提及。</string>
     <string name="vibration_pattern">振动模式</string>
     <string name="vibration_pattern_description">为此聊天中的新消息选择振动模式。预览只播放一次。</string>
     <string name="vibration_pattern_system_default">系统默认</string>
@@ -3008,6 +3011,7 @@
     <string name="trusted_people_add_cd">将 %1$s（%2$s）添加到受信任的人</string>
     <string name="trusted_people_suggestions_section">来自聊天和关注的建议</string>
     <string name="trusted_people_suggestions_help">聊天对象和关注列表绝不会自动加入信任。请确认后再添加。</string>
+    <string name="trusted_people_suggestions_failed">无法加载所有建议。</string>
     <string name="trusted_people_clear_all">清空所有受信任的人</string>
     <string name="trusted_people_clear_all_confirm">移除 %1$s 的所有受信任的人？在选择了“仅受信任的人”时，等待中的自动下载将停止，已下载的文件会保留在设备上。</string>
     <string name="trusted_people_save_failed">无法更新受信任的人</string>

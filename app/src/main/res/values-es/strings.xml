@@ -656,11 +656,10 @@
     <string name="notification_scope_custom_chat">Personalizado para este chat</string>
     <string name="notification_custom_for_chat_control">Personalizar %1$s para este chat</string>
     <string name="open_notification_category_settings">Abrir los ajustes de Android de %1$s</string>
-    <string name="notification_notify_restore">Las menciones directas aún pueden notificarte mientras el chat está silenciado. Tu elección de «Notificar para» se reanuda al terminar.</string>
-    <string name="notification_mute_detail">Silencia los mensajes normales. Las menciones directas aún pueden notificarte.</string>
+    <string name="notification_mute_detail">Silencia todos los avisos de este chat, incluidas las menciones.</string>
     <string name="notification_scope_switch_detail">Desactívalo para volver a usar el valor predeterminado global.</string>
     <string name="notification_chat_categories_detail">Las notificaciones de mensajes usan los ajustes de este chat. Las demás categorías pueden usar los valores globales o ajustes personalizados para este chat.</string>
-    <string name="notify_nothing_while_muted">Solo menciones directas mientras está silenciado.</string>
+    <string name="notify_nothing_while_muted">Silenciado, incluidas las menciones.</string>
     <string name="notification_categories_loading">Cargando categorías de notificaciones…</string>
     <string name="toast_notification_scope_update_failed">No se pudo actualizar este ajuste de notificaciones</string>
     <string name="toast_notification_settings_unavailable">No se pudieron abrir los ajustes de notificaciones</string>
@@ -1632,9 +1631,13 @@
     <string name="no_matches">Sin coincidencias</string>
     <string name="new_message">Nuevo mensaje</string>
     <string name="search_people_hint">Nombre, dirección de Nostr o npub</string>
-    <string name="user_search_searching">Buscando en la red…</string>
+    <string name="user_search_device_empty">Sin coincidencias en este dispositivo</string>
+    <string name="user_search_directory_action">Buscar en el directorio público (%1$s)</string>
+    <string name="user_search_directory_searching">Buscando en %1$s…</string>
+    <string name="user_search_address_searching">Consultando a %1$s…</string>
+    <string name="user_search_directory_failed">No se pudo buscar en %1$s. Comprueba tu conexión.</string>
+    <string name="user_search_device_failed">No se pudo buscar en este dispositivo.</string>
     <string name="user_search_incomplete">Puede que falten algunos resultados de la red.</string>
-    <string name="user_search_failed">No se pudo buscar en la red. Comprueba tu conexión e inténtalo de nuevo.</string>
     <string name="user_search_you_follow">Sigues a esta persona</string>
     <string name="user_search_result">Resultado de búsqueda</string>
     <string name="start_chat">Iniciar chat</string>
@@ -1654,7 +1657,7 @@
     <string name="notify_all_messages">Todos los mensajes</string>
     <string name="notify_only_mentions">Solo menciones</string>
     <string name="notify_nothing">Nada</string>
-    <string name="notify_muted_until">Silenciado hasta las %1$s; las menciones directas aún pueden notificarte.</string>
+    <string name="notify_muted_until">Silenciado hasta las %1$s, incluidas las menciones.</string>
     <string name="vibration_pattern">Patrón de vibración</string>
     <string name="vibration_pattern_description">Elige un patrón para los mensajes nuevos de este chat. La vista previa se reproduce una vez.</string>
     <string name="vibration_pattern_system_default">Predeterminado del sistema</string>
@@ -3073,6 +3076,7 @@
     <string name="trusted_people_add_cd">Añadir a %1$s (%2$s) a personas de confianza</string>
     <string name="trusted_people_suggestions_section">Sugerencias de chats y seguidos</string>
     <string name="trusted_people_suggestions_help">Los chats y cuentas seguidas nunca son de confianza automáticamente. Confirma a una persona para añadirla.</string>
+    <string name="trusted_people_suggestions_failed">No se pudieron cargar todas las sugerencias.</string>
     <string name="trusted_people_clear_all">Borrar todas las personas de confianza</string>
     <string name="trusted_people_clear_all_confirm">¿Quitar todas las personas de confianza de %1$s? Con Solo personas de confianza seleccionado, las descargas automáticas pendientes se detendrán; los archivos ya descargados permanecerán en tu dispositivo.</string>
     <string name="trusted_people_save_failed">No se pudieron actualizar las personas de confianza</string>

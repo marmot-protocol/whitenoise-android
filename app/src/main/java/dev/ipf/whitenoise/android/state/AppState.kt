@@ -3456,7 +3456,7 @@ class WhiteNoiseAppState private constructor(
             val selectionGeneration = accountSession.retireSelectionsForSignOut()
             notificationDelivery.notificationDeliveryModeIntent.advance()
             notificationDelivery.nativePushFallback.invalidateAll()
-            return withContext(NonCancellable) {
+            return holdAttachmentSavesForSignOut(account) {
                 withContext(Dispatchers.Main.immediate) { friendsOnMarmot.forget(account) }
                 val attempt =
                     try {
@@ -4032,7 +4032,7 @@ class WhiteNoiseAppState private constructor(
     /** Refresh [connectivitySignals] from relay health. See [AppNetworkConnectivity.refreshRelayConnectivity]. */
     suspend fun refreshRelayConnectivity() = network.refreshRelayConnectivity()
 
-    fun updateLanguageTag(tag: String) = settings.updateLanguageTag(tag)
+    fun updateLanguageTag(tag: String) = settings.updateLanguageTag(tag).also { appContext.onAppLanguageApplied() }
 
     /** Applies the Activity visibility boundary immediately and schedules native lifecycle work off-main. */
     fun setAppInForeground(

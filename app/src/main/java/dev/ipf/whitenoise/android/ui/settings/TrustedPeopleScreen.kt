@@ -33,10 +33,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.nameSearchNeedle
+import dev.ipf.whitenoise.android.core.withoutAccents
+import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.TrustedFetchLoadStatus
 import dev.ipf.whitenoise.android.state.TrustedFetchPolicySnapshot
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.forwardTargets
 import dev.ipf.whitenoise.android.state.normalizeTrustedSenderHex
 import dev.ipf.whitenoise.android.state.privateContactAvatarSource
 import dev.ipf.whitenoise.android.state.refreshTrustedFetchPolicy
@@ -65,11 +67,13 @@ internal data class TrustedPersonEntry(
     val shortNpub: String,
     val fullNpub: String,
 ) {
-    /** Matches [query] against display name, short npub, full npub, or hex public key. */
+    private val plainName by lazy { withoutAccents(displayName) }
+
+    /** Matches [query] against display name, ignoring accents, or short npub, full npub, or hex public key. */
     fun matches(query: String): Boolean {
         val needle = query.trim()
         if (needle.isEmpty()) return true
-        return displayName.contains(needle, ignoreCase = true) ||
+        return plainName.contains(nameSearchNeedle(needle), ignoreCase = true) ||
             shortNpub.contains(needle, ignoreCase = true) ||
             fullNpub.contains(needle, ignoreCase = true) ||
             pubkeyHex.contains(needle, ignoreCase = true)
@@ -110,6 +114,7 @@ internal fun TrustedPeopleScreen(
                 onQueryChange = { query = it },
                 trustedEntries = uiData.trustedEntries,
                 suggestionEntries = uiData.suggestionEntries,
+                onRetrySuggestions = uiData.retrySuggestions,
                 onOpenAddDialog = { showAddKeyDialog = true },
                 onRequestAddSuggestion = { confirmAddHex = it },
                 onRequestClearAll = { confirmClearAll = true },
@@ -146,6 +151,7 @@ private fun LazyListScope.trustedPeopleListItems(
     onQueryChange: (String) -> Unit,
     trustedEntries: List<TrustedPersonEntry>,
     suggestionEntries: List<TrustedPersonEntry>,
+    onRetrySuggestions: (() -> Unit)?,
     onOpenAddDialog: () -> Unit,
     onRequestAddSuggestion: (String) -> Unit,
     onRequestClearAll: () -> Unit,
@@ -185,6 +191,7 @@ private fun LazyListScope.trustedPeopleListItems(
                 onQueryChange,
                 trustedEntries,
                 suggestionEntries,
+                onRetrySuggestions,
                 onOpenAddDialog,
                 onRequestAddSuggestion,
                 onRequestClearAll,
@@ -202,6 +209,7 @@ private fun LazyListScope.trustedPeopleReadyItems(
     onQueryChange: (String) -> Unit,
     trustedEntries: List<TrustedPersonEntry>,
     suggestionEntries: List<TrustedPersonEntry>,
+    onRetrySuggestions: (() -> Unit)?,
     onOpenAddDialog: () -> Unit,
     onRequestAddSuggestion: (String) -> Unit,
     onRequestClearAll: () -> Unit,
@@ -252,6 +260,7 @@ private fun LazyListScope.trustedPeopleReadyItems(
         accountRef,
         snapshot,
         suggestionEntries,
+        onRetrySuggestions,
         onRequestAddSuggestion,
         onRequestClearAll,
     )
@@ -264,6 +273,7 @@ private fun LazyListScope.trustedPeopleFooterItems(
     accountRef: String?,
     snapshot: TrustedFetchPolicySnapshot,
     suggestionEntries: List<TrustedPersonEntry>,
+    onRetrySuggestions: (() -> Unit)?,
     onRequestAddSuggestion: (String) -> Unit,
     onRequestClearAll: () -> Unit,
 ) {
@@ -284,7 +294,7 @@ private fun LazyListScope.trustedPeopleFooterItems(
             }
         }
     }
-    if (suggestionEntries.isNotEmpty()) {
+    if (suggestionEntries.isNotEmpty() || onRetrySuggestions != null) {
         item(key = "suggestions_section") {
             Box(Modifier.padding(top = WhiteNoiseSpacing.Related)) {
                 SettingsSection(stringResource(R.string.trusted_people_suggestions_section))
@@ -295,6 +305,9 @@ private fun LazyListScope.trustedPeopleFooterItems(
                 stringResource(R.string.trusted_people_suggestions_help),
                 modifier = Modifier.padding(top = WhiteNoiseSpacing.Related),
             )
+        }
+        if (onRetrySuggestions != null) {
+            item(key = "suggestions_error") { TrustedSuggestionsErrorCard(onRetrySuggestions) }
         }
         trustedSuggestionsItems(
             appState = appState,
@@ -309,14 +322,14 @@ private fun LazyListScope.trustedPeopleFooterItems(
 internal fun trustedSuggestionHexes(
     appState: WhiteNoiseAppState,
     followIds: List<String>,
+    chats: List<ChatListItem>,
     selfHex: String?,
     alreadyTrusted: Set<String>,
 ): List<String> {
     val blocked = appState.runtimeMirrors.blocks
     val accountRef = appState.activeAccountRef
     val dmPeers =
-        appState
-            .forwardTargets()
+        chats
             .asSequence()
             .filter { it.isDm() && !it.group.pendingConfirmation && !it.removed && !it.inviteConfirmationUnresolved }
             .mapNotNull { normalizeTrustedSenderHex(it.otherMemberAccount) }

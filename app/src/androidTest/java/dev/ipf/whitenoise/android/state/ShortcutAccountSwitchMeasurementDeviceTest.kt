@@ -22,6 +22,7 @@ import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MarmotOptions
 import dev.ipf.marmotkit.RelayPolicyFfi
 import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
+import dev.ipf.whitenoise.android.ManualDeviceFixture
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.ui.account.otherAccountAvatarTag
 import dev.ipf.whitenoise.android.ui.navigation.MainShell
@@ -48,8 +49,10 @@ import java.util.UUID
 /**
  * One bounded sample using real local accounts, native projections and the mounted shortcut.
  *
- * It keeps a timed message schedule, so it runs only with `-e shortcutSwitchMeasurement true`.
+ * It keeps a timed message schedule, so it runs only with `-e shortcutSwitchMeasurement true`, and the full device
+ * suite leaves it out.
  */
+@ManualDeviceFixture
 @RunWith(AndroidJUnit4::class)
 class ShortcutAccountSwitchMeasurementDeviceTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()

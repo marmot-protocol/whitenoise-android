@@ -8,57 +8,65 @@ import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.conversation.media.AttachmentDispatchGuard
 import dev.ipf.whitenoise.android.ui.conversation.media.AttachmentOpener
-import dev.ipf.whitenoise.android.ui.conversation.media.DocumentDestinationCancelledException
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveFallback
 import dev.ipf.whitenoise.android.ui.conversation.media.acquireMediaFileForExternalOpen
-import dev.ipf.whitenoise.android.ui.conversation.media.attachmentExportOwnerCheck
 import dev.ipf.whitenoise.android.ui.conversation.media.captureAttachmentRemovalFence
+import dev.ipf.whitenoise.android.ui.conversation.media.launchAttachmentSave
+import dev.ipf.whitenoise.android.ui.conversation.media.materializeDocumentFile
 import dev.ipf.whitenoise.android.ui.conversation.media.presentMediaSaveOutcome
 import dev.ipf.whitenoise.android.ui.conversation.media.releaseHandoffIfUndispatched
 import dev.ipf.whitenoise.android.ui.conversation.media.saveDocumentWithFallback
-import dev.ipf.whitenoise.android.ui.conversation.media.trackAttachmentSave
 import java.io.File
 
 /**
- * Saves a library file to Downloads, or through [fallback] when MediaStore is unavailable, and reports the outcome.
- * The save is fenced to the conversation's account: retiring it while the file is written removes the unfinished
- * entry instead of publishing it, and Sign Out & Wipe waits for that before it reports.
+ * Saves a library file to Downloads, or through [fallback] when MediaStore is unavailable, and reports the outcome
+ * through the app. [launchAttachmentSave] owns the save, so it finishes and reports after its row or the library is
+ * gone. A destination picker needed only once the library has closed cannot open, which reports a failed save.
  */
-internal suspend fun saveLibraryFile(
+internal fun saveLibraryFile(
     context: Context,
     controller: ConversationController,
-    appState: WhiteNoiseAppState,
     row: SharedMediaRow,
     fallback: DocumentSaveFallback,
-    fetchFile: suspend () -> File,
-) {
-    val requireOwner = controller.attachmentExportOwnerCheck()
-    val outcome =
-        try {
-            runCatchingCancellable {
-                val saved =
-                    trackAttachmentSave(controller.conversationAccountRef) {
-                        saveDocumentWithFallback(
-                            context = context,
-                            source = fetchFile(),
-                            fileName = row.reference.fileName,
-                            mediaType = row.reference.mediaType,
-                            fallback = fallback,
-                            beforePublish = requireOwner,
-                        )
-                    }
-                check(saved) { "MediaStore save returned false" }
-            }
-        } catch (cancelled: DocumentDestinationCancelledException) {
-            Result.failure(cancelled)
-        }
-    appState.presentMediaSaveOutcome(
-        outcome = outcome,
-        successTitleRes = R.string.shared_media_saved,
-        failureTitleRes = R.string.shared_media_save_failed,
-        operationCode = "MEDIA_LIBRARY_FILE_SAVE",
+) = controller.launchAttachmentSave(
+    messageIdHex = row.messageIdHex,
+    attachmentIndex = row.attachmentIndex,
+    reference = row.reference,
+    save = { beforePublish ->
+        saveDocumentWithFallback(
+            context = context,
+            source = fetchLibraryFileForSave(context, controller, row),
+            fileName = row.reference.fileName,
+            mediaType = row.reference.mediaType,
+            fallback = fallback,
+            beforePublish = beforePublish,
+        )
+    },
+    report = { outcome ->
+        controller.appState.presentMediaSaveOutcome(
+            outcome = outcome,
+            successTitleRes = R.string.shared_media_saved,
+            failureTitleRes = R.string.shared_media_save_failed,
+            operationCode = "MEDIA_LIBRARY_FILE_SAVE",
+        )
+    },
+)
+
+/** Materializes the row's document for saving by streaming it, whatever its size. */
+private suspend fun fetchLibraryFileForSave(
+    context: Context,
+    controller: ConversationController,
+    row: SharedMediaRow,
+): File =
+    materializeDocumentFile(
+        context = context,
+        controller = controller,
+        messageIdHex = row.messageIdHex,
+        attachmentIndex = row.attachmentIndex,
+        reference = row.reference,
+        retained = row.retainedLibraryFileBytes(controller),
+        requireVerification = false,
     )
-}
 
 /** Acquires a shared-media file for external open via MDK handoff lease (or legacy fallback for optimistic bytes). */
 internal suspend fun fetchLibraryFileForOpen(

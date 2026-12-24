@@ -10,6 +10,7 @@ import dev.ipf.marmotkit.DeviceLinkPromptStateFfi
 import dev.ipf.marmotkit.DeviceLinkSnapshotFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.NewDeviceLinkStateFfi
+import dev.ipf.whitenoise.android.ui.devices.DeviceManagement
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -176,6 +177,9 @@ internal class DeviceLinkRequestWatcher(
     private var refused = records?.refused?.read().orEmpty()
 
     val attempts: DeviceLinkAttemptHistory? get() = records?.attempts
+
+    /** Device management whose page closed during an action, kept so a reopened page shows that action. */
+    var unfinishedManagement: DeviceManagement? = null
 
     private var watchedAccounts: Set<String>? = null
 

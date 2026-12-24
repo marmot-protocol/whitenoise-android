@@ -13,6 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ManageStorageController
@@ -41,10 +42,20 @@ internal fun rememberManageStorageController(
             ManageStorageController(appState.manageStorageAccess(), scope)
         }
     DisposableEffect(controller) { onDispose { controller.close() } }
+    StorageVisibilityEffect(controller)
     LaunchedEffect(controller, readUsage, readKeepMedia, readChats) {
         controller.refresh(readUsage = readUsage, readKeepMedia = readKeepMedia, readChats = readChats)
     }
     return controller
+}
+
+/** Tells [controller] when its page is shown and hidden, so a hidden page stops polling. */
+@Composable
+internal fun StorageVisibilityEffect(controller: ManageStorageController) {
+    LifecycleStartEffect(controller) {
+        controller.visible = true
+        onStopOrDispose { controller.visible = false }
+    }
 }
 
 /**

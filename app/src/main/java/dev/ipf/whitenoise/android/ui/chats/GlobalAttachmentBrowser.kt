@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.DateTimeFormatState
 import dev.ipf.whitenoise.android.core.GlobalAttachmentItem
 import dev.ipf.whitenoise.android.core.GlobalAttachmentPresentation
 import dev.ipf.whitenoise.android.core.GlobalAttachmentSection
@@ -122,7 +123,8 @@ internal fun GlobalAttachmentBrowser(
     modifier: Modifier = Modifier,
     paging: GlobalAttachmentPaging = GlobalAttachmentPaging(),
     zoneId: ZoneId = ZoneId.systemDefault(),
-    today: LocalDate = LocalDate.now(zoneId),
+    // Read with the clock revision, so the headings move on after midnight and a clock or time zone change.
+    today: LocalDate = DateTimeFormatState.wallClockRevision.let { LocalDate.now(zoneId) },
     gridState: LazyGridState = rememberLazyGridState(),
     selectionOwner: GlobalSearchSelectionOwner? = null,
 ) {

@@ -70,7 +70,11 @@ internal suspend fun ConversationController.runStart(account: String) {
                     conversationHostStarted.collectLatest { hostState ->
                         if (hostState.started) {
                             if (resumedFromStop) groupRecovery.requestGroupConvergenceRead()
-                            groupRecovery.runGroupConvergenceEventLoop(account)
+                            // Scoped to this foreground period, so both stop when the conversation does.
+                            coroutineScope {
+                                launch { groupRecovery.recheckRecordedStalls(account) }
+                                groupRecovery.runGroupConvergenceEventLoop(account)
+                            }
                         } else {
                             resumedFromStop = true
                         }

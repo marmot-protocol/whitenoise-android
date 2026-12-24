@@ -690,13 +690,12 @@ internal fun ProfileSheet(
         PersonProfileFeedbackDialog(result, onDismiss = { feedback = null }, securePolicy = securePolicy)
     }
     ProfileSheetFullScreenViewers(
+        appState = appState,
         title = displayTitle,
         seed = hex ?: npub,
-        bannerUrl = bannerUrl,
-        bannerOpen = fullBannerOpen,
+        bannerUrl = bannerUrl.takeIf { fullBannerOpen },
         onDismissBanner = { fullBannerOpen = false },
-        pictureUrl = pictureUrl,
-        pictureOpen = fullPictureOpen && avatarImageAvailable,
+        pictureUrl = pictureUrl.takeIf { fullPictureOpen && avatarImageAvailable },
         onDismissPicture = { fullPictureOpen = false },
         securePolicy = securePolicy,
     )

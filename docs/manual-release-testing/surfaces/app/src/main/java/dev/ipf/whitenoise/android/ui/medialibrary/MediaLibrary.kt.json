@@ -175,7 +175,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibrary.kt",
         "anchor": "R.string.shared_media_save",
         "test_ids": [
-          "INT-001"
+          "INT-001",
+          "MED-106"
         ]
       },
       {
@@ -236,7 +237,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibrary.kt",
         "anchor": "rememberDocumentSaveFallback(appState, controller.group.groupIdHex)",
         "test_ids": [
-          "STB-001"
+          "STB-001",
+          "MED-106"
         ]
       },
       {
