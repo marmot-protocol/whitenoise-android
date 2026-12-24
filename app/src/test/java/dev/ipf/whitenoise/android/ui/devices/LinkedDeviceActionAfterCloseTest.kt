@@ -308,6 +308,7 @@ class LinkedDeviceActionAfterCloseTest {
         /** Opens a quiet stream. A stream that fails is retried, and each retry would read the link again. */
         override fun subscribeEvents(): EventsSubscription = nativeHandleStub(QuietEvents::class.java)
 
+        /** Counts each read of the link state. */
         override suspend fun deviceLinkSnapshot(accountRef: String): DeviceLinkSnapshotFfi {
             linkReads.incrementAndGet()
             return DeviceLinkSnapshotFfi(null, emptyList(), emptyList(), false)
@@ -318,10 +319,13 @@ class LinkedDeviceActionAfterCloseTest {
 
     /** Delivers no event and has no native handle to release. */
     private class QuietEvents : EventsSubscription(NoPointer) {
+        /** Never returns an event. */
         override suspend fun next(): MarmotEventFfi? = awaitCancellation()
 
+        /** Does nothing, as there is no handle. */
         override fun destroy() = Unit
 
+        /** Does nothing, as there is no handle. */
         override fun close() = Unit
     }
 
