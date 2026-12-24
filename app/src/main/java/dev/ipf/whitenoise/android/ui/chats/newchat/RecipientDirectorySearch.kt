@@ -79,19 +79,21 @@ internal suspend fun runRecipientDirectorySearch(
  * changed since the directory answered, [followsUnchanged] is false and its own follow flags no longer count.
  *
  * MDK stores the profiles a directory search finds, so a later on-device search returns them too. Only people in
- * [listedBefore], the on-device matches when the person asked, count as known; the rest are marked directory-only.
+ * [listedBefore], the on-device matches when the person asked, count as known; the rest are marked directory-only,
+ * also while a Retry has found nobody yet. It is null until the person asks, when everyone on the device is known.
  */
 internal fun withDirectoryResults(
     device: List<RecipientSearch.Candidate>,
     directory: List<RecipientSearch.Candidate>,
     followsUnchanged: Boolean = true,
-    listedBefore: Set<String> = device.mapTo(HashSet()) { it.accountIdHex },
+    listedBefore: Set<String>? = null,
 ): List<RecipientSearch.Candidate> {
-    if (directory.isEmpty()) return device
+    if (directory.isEmpty() && listedBefore == null) return device
+    val known = listedBefore ?: device.mapTo(HashSet()) { it.accountIdHex }
     val rows = device.associateByTo(LinkedHashMap()) { it.accountIdHex }
     for (row in directory) {
         val following = rows[row.accountIdHex]?.isFollowing ?: (followsUnchanged && row.isFollowing)
         rows[row.accountIdHex] = row.copy(isFollowing = following)
     }
-    return rows.values.map { it.copy(isDirectoryOnly = it.accountIdHex !in listedBefore) }
+    return rows.values.map { it.copy(isDirectoryOnly = it.accountIdHex !in known) }
 }

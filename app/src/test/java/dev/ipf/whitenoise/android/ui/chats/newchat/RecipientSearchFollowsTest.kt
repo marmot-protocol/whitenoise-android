@@ -57,5 +57,8 @@ class RecipientSearchFollowsTest {
         val carol = RecipientSearch.Candidate("c".repeat(64), "Carol", "npub1carol")
         val rows = withDirectoryResults(listOf(carol, bob), listOf(carol), listedBefore = setOf(bob.accountIdHex))
         assertEquals(mapOf("Carol" to true, "Bob" to false), rows.associate { it.displayName to it.isDirectoryOnly })
+        val retrying = withDirectoryResults(listOf(carol, bob), emptyList(), listedBefore = setOf(bob.accountIdHex))
+        assertEquals(listOf(carol.copy(isDirectoryOnly = true), bob), retrying)
+        assertEquals(listOf(carol, bob), withDirectoryResults(listOf(carol, bob), emptyList()))
     }
 }

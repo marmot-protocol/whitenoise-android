@@ -70,8 +70,10 @@ class RecipientUserSearchTest {
             val search = launch { runRecipientDirectorySearch(source, request, states::add) }
             runCurrent()
             assertEquals(listOf("al"), source.external)
+            source.directoryStreams.single().find(searchRow("b1".repeat(32), "Albert"))
             source.directoryStreams.single().fail()
             search.join()
+            assertEquals(listOf("Albert"), states.last().candidates.map { it.displayName })
             assertTrue(states.last().failed)
             assertFalse(states.last().isSearching)
             assertTrue(source.directoryStreams.single().closed)

@@ -126,8 +126,9 @@ internal fun rememberRecipientLookup(
     val accountIdHex = appState.activeAccount?.accountIdHex
     val runtimeGeneration = appState.runtimeGeneration
     val available = accountRef != null && !appState.signOutInProgress && !appState.wipeInProgress
+    // Keyed on the text as typed, so an edit that only adds or removes a space also stops a running lookup.
     val consent =
-        remember(trimmed, accountRef, accountIdHex, runtimeGeneration, available) { RecipientLookupConsent() }
+        remember(query, accountRef, accountIdHex, runtimeGeneration, available) { RecipientLookupConsent() }
     val resolution = rememberRecipientResolution(trimmed, appState, consent.addressAttempt, onStage)
     val searchable = trimmed.takeIf { resolution.resolvedHex == null }.orEmpty()
     val usesDirectory = available && usesRecipientDirectorySearch(searchable, appState::accountIdHexForMention)
@@ -138,8 +139,11 @@ internal fun rememberRecipientLookup(
         }
     val directory = rememberRecipientDirectorySearchState(request, source)
     // Taken at the first tap and kept through Retry, so nobody found by the lookup moves above a known person.
+    val asked = consent.directoryAttempt > 0
     val listedBefore =
-        remember(consent, consent.directoryAttempt > 0) { device.candidates.mapTo(HashSet()) { it.accountIdHex } }
+        remember(consent, asked) {
+            if (asked) device.candidates.mapTo(HashSet()) { it.accountIdHex } else null
+        }
     val names = appState.profileRevisionForCompose
     val followsUnchanged = remember(request) { appState.relationshipRevision } == appState.relationshipRevision
     val candidates =

@@ -135,6 +135,38 @@ class RecipientLookupEntryPointsTest(
         assertEquals(listOf("Bo"), source.external)
     }
 
+    /** Adding only a space is an edit too: it stops the lookup, drops its late results and needs a new tap. */
+    @Test fun spaceOnlyEditCancels() {
+        open()
+        type("Bo")
+        tap(DIRECTORY)
+        awaitDirectory(1)
+        type("Bo ")
+        composeRule.waitUntil(TIMEOUT) { source.directoryStreams.single().closed }
+        source.directoryStreams.single().complete(searchRow(bob, "Late Bob"))
+        awaitOffer(DIRECTORY)
+        composeRule.onNodeWithText("Late Bob").assertDoesNotExist()
+        assertEquals(listOf("Bo"), source.external)
+    }
+
+    /** A person an earlier attempt stored stays below known people while Retry has found nobody yet. */
+    @Test fun retryKeepsDirectoryPeopleBelowKnownPeople() {
+        onDevice.setAll(searchRow(natalie, "Natalie"))
+        open()
+        type("ali")
+        awaitText("Natalie")
+        tap(DIRECTORY)
+        awaitDirectory(1)
+        onDevice.setAll(searchRow(natalie, "Natalie"), searchRow(bob, "Ali Baba"))
+        composeRule.runOnIdle { state.bumpFollowRevision() }
+        awaitText("Ali Baba")
+        source.directoryStreams.single().fail()
+        tap("people.retry")
+        awaitDirectory(2)
+        composeRule.waitForIdle()
+        assertListedInOrder("Natalie", "Ali Baba")
+    }
+
     /** A tap in the same frame as an edit belongs to the old query and sends neither text. */
     @Test fun tapInTheFrameOfAnEditSendsNothing() {
         open()

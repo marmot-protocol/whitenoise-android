@@ -55,9 +55,14 @@ internal class RecordingDirectoryStream : RecipientDirectoryStream {
     var closed = false
         private set
 
+    /** Delivers [results] and leaves the search running. */
+    fun find(vararg results: UserDirectorySearchResultFfi) {
+        updates.trySend(Result.success(searchUpdate(SearchUpdateTriggerFfi.CachedResultsFound, results.toList())))
+    }
+
     /** Delivers [results] and ends the search. */
     fun complete(vararg results: UserDirectorySearchResultFfi) {
-        updates.trySend(Result.success(searchUpdate(SearchUpdateTriggerFfi.CachedResultsFound, results.toList())))
+        find(*results)
         updates.trySend(Result.success(searchUpdate(SearchUpdateTriggerFfi.SearchCompleted)))
     }
 
