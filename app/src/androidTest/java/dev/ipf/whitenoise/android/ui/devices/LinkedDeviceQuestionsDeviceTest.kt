@@ -9,6 +9,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -82,11 +83,12 @@ class LinkedDeviceQuestionsDeviceTest {
         compose.runOnIdle { assertEquals(listOf(SignInResponseFfi.NOT_NOW), fixture.sent) }
     }
 
-    /** The repeated request warning hides the code and Link, and keeps both of its answers on screen. */
+    /** The repeated request warning hides the code and Link, and each of its answers does only what it says. */
     @Test
     fun repeatedLinkRequestOffersReviewAndNeverLink() {
         var reviewed = 0
         var linked = 0
+        var declined = 0
         compose.setContent {
             WhiteNoiseTheme {
                 var open by remember { mutableStateOf(false) }
@@ -95,7 +97,7 @@ class LinkedDeviceQuestionsDeviceTest {
                         state = DeviceLinkPromptStateFfi.Comparing(List(7) { DeviceLinkEmojiFfi("🦊", "fox") }),
                         running = null,
                         onLink = { linked++ },
-                        onDecline = {},
+                        onDecline = { declined++ },
                         onClose = {},
                         repeated = true,
                         onReviewDevices = { reviewed++ },
@@ -109,14 +111,24 @@ class LinkedDeviceQuestionsDeviceTest {
         compose.onNodeWithTag(DEVICE_LINK_REQUEST_NOTICE_REVIEW_TAG).performClick()
         compose.onNodeWithText(text(R.string.link_request_repeated_title)).assertIsDisplayed()
         compose.onNodeWithTag(DEVICE_LINK_CODE_TAG).assertDoesNotExist()
-        compose.onNodeWithTag(DEVICE_LINK_SECONDARY_TAG).assertIsDisplayed()
+        compose
+            .onNodeWithTag(DEVICE_LINK_SECONDARY_TAG)
+            .assertIsDisplayed()
+            .assertTextEquals(text(R.string.link_request_dont_link))
+            .performClick()
+        compose.runOnIdle {
+            assertEquals(1, declined)
+            assertEquals(0, reviewed)
+        }
         compose
             .onNodeWithTag(DEVICE_LINK_PRIMARY_TAG)
             .assertIsDisplayed()
             .assertIsEnabled()
+            .assertTextEquals(text(R.string.link_request_review_devices))
             .performClick()
         compose.runOnIdle {
             assertEquals(1, reviewed)
+            assertEquals(1, declined)
             assertEquals(0, linked)
         }
     }
