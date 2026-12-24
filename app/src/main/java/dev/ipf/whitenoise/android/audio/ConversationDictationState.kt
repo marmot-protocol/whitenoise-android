@@ -106,6 +106,15 @@ internal data class ConversationDictationSendRequest(
 
 internal enum class ConversationDictationFailure {
     ProviderUnavailable,
+
+    /** Verified Offline Speech to Text has no usable speech model yet. */
+    SpeechModelNeeded,
+
+    /** Verified Offline Speech to Text is still downloading the model that can serve this request. */
+    SpeechModelDownloading,
+
+    /** The model selected in verified Offline Speech to Text cannot recognize its configured language. */
+    SpeechLanguageUnsupported,
     ProviderAccessRejected,
     PermissionDenied,
     PermissionPermanentlyDenied,

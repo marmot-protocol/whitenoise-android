@@ -140,8 +140,9 @@ internal class ConversationDictationController internal constructor(
         onSendBlocked: ((ConversationDictationFailure?) -> Unit)? = null,
         completionWrite: ((String, String, Long, TextFieldValue) -> ConversationDictationDraftWrite)? = null,
         mountedEdits: (accountRef: String, groupIdHex: String) -> ConversationUnsavedEdits? = { _, _ -> null },
+        preferredWords: (ConversationDictationTarget) -> Sequence<String> = { emptySequence() },
     ) : this(
-        platform = AndroidConversationDictationPlatform(context.applicationContext),
+        platform = AndroidConversationDictationPlatform(context.applicationContext, preferredWords),
         microphoneRecoveryAllowed = microphoneRecoveryAllowed,
         readDraft = readDraft,
         writeDraft = writeDraft,
@@ -172,20 +173,8 @@ internal class ConversationDictationController internal constructor(
         markProviderDisclosureAccepted = { identity ->
             ConversationDictationDisclosureStore.markAccepted(context, identity)
         },
-        offlineDisclosureAccepted = {
-            context
-                .applicationContext
-                .getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
-                .getBoolean(OFFLINE_DISCLOSURE_ACCEPTED_KEY, false)
-        },
-        markOfflineDisclosureAccepted = {
-            context
-                .applicationContext
-                .getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putBoolean(OFFLINE_DISCLOSURE_ACCEPTED_KEY, true)
-                .apply()
-        },
+        offlineDisclosureAccepted = { ConversationDictationDisclosureStore.isOfflineAccepted(context) },
+        markOfflineDisclosureAccepted = { ConversationDictationDisclosureStore.markOfflineAccepted(context) },
     )
 
     private var observedState: ConversationDictationState by mutableStateOf(ConversationDictationState.Idle)
@@ -218,8 +207,8 @@ internal class ConversationDictationController internal constructor(
     internal var silenceTimeoutHandle: ConversationDictationTimeoutHandle? = null
     internal var readinessHandle: ConversationDictationTimeoutHandle? = null
     internal var readinessStartedAtMillis: Long? = null
-    internal var nextCallerAudioProbeId = 0L
-    internal var pendingCallerAudioProbeId: Long? = null
+    internal var nextProviderQuestionId = 0L
+    internal var pendingProviderQuestionId: Long? = null
     internal val microphone =
         ConversationDictationMicrophoneLease(
             tryAcquire = tryAcquireMicrophone,

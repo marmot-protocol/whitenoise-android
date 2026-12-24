@@ -12,8 +12,8 @@ internal fun ConversationDictationController.clearRecognitionSession(
     readinessHandle?.cancel()
     readinessHandle = null
     readinessStartedAtMillis = null
-    // A cancelled probe must neither route this session nor record what it was about to learn.
-    pendingCallerAudioProbeId = null
+    // A cancelled provider question must neither route this session nor record what it was about to learn.
+    pendingProviderQuestionId = null
     foregroundLease.cancelPromotionTimeout()
     cancelPendingRestart()
     silenceTimeoutHandle?.cancel()

@@ -254,6 +254,7 @@ class ConversationDictationCallerAudioProviderTerminalTest {
         val beforeTerminal: Boolean = false,
     )
 
+    /** Ends the provider's request while audio is still written and checks who may still use that audio. */
     private fun verifyEarlyPlatformTerminal(
         error: Int?,
         hasSpeech: Boolean,
@@ -289,8 +290,10 @@ class ConversationDictationCallerAudioProviderTerminalTest {
         val terminals = mutableListOf<String?>()
         val session =
             AndroidConversationDictationPlatformSession(
-                context,
-                ComponentName(context.packageName, "TestRecognitionService"),
+                SpeechRecognizer.createSpeechRecognizer(
+                    context,
+                    ComponentName(context.packageName, "TestRecognitionService"),
+                ),
                 stream,
                 object : ConversationDictationRecognitionListener {
                     override fun onReady() = Unit
@@ -305,7 +308,7 @@ class ConversationDictationCallerAudioProviderTerminalTest {
                         terminals += error.name
                     }
                 },
-                waitForProvider = false,
+                offline = null,
                 providerIsCurrent = { true },
             )
         try {

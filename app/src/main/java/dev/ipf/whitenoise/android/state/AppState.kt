@@ -40,6 +40,7 @@ import dev.ipf.whitenoise.android.amber.AmberPublicKeyResult
 import dev.ipf.whitenoise.android.amber.AmberSignerController
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
+import dev.ipf.whitenoise.android.audio.ConversationDictationTarget
 import dev.ipf.whitenoise.android.audio.DictationDiagnosticLifecycle
 import dev.ipf.whitenoise.android.audio.DictationDiagnostics
 import dev.ipf.whitenoise.android.audio.MicrophoneCaptureCoordinator
@@ -407,6 +408,10 @@ class WhiteNoiseAppState private constructor(
                     ): ConversationDictationReplyTargetResolution = conversationControllers.dictationReplyTarget(accountRef, groupIdHex, replyToMessageIdHex)
 
                     override suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T = this@WhiteNoiseAppState.marmotIo(block)
+
+                    /** Names only what this chat already keeps in memory. */
+                    override fun preferredSpeechWords(target: ConversationDictationTarget): Sequence<String> =
+                        preferredSpeechWordCandidates(target.accountRef, target.groupIdHex)
 
                     /** Sends through the mounted chat, whose pending message is the handover. */
                     override suspend fun sendConversationText(

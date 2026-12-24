@@ -287,6 +287,29 @@ class AudioTranscriptionScreenshotTest : ShotsRobolectricTest() {
             Appearance.AMOLED_RTL,
         )
 
+    /** A missing speech model leads to the installed speech app, where it can be added. */
+    @Test fun missingModelLight() = captureFailure("model-needed-light", AttachmentSpeechFailure.MODEL_NEEDED)
+
+    /** A model that is still downloading says so instead of blaming the recording. */
+    @Test fun downloadingModelDark() {
+        captureFailure("model-downloading-dark", AttachmentSpeechFailure.MODEL_DOWNLOADING, Appearance.DARK)
+    }
+
+    /** An unsupported language wraps with large mirrored text and keeps its recovery visible. */
+    @Test fun unsupportedLanguageLargeRtl() =
+        captureFailure(
+            "language-unsupported-amoled-rtl-large",
+            AttachmentSpeechFailure.LANGUAGE_UNSUPPORTED,
+            Appearance.AMOLED_RTL,
+        )
+
+    /** Captures a requested transcript that ended in [failure]. */
+    private fun captureFailure(
+        name: String,
+        failure: AttachmentSpeechFailure,
+        appearance: Appearance = Appearance.LIGHT,
+    ) = capture(name, AudioTranscriptUi(AudioTranscriptPhase.FAILED, failure = failure), appearance)
+
     /** One tap on the side disc requests the transcript and a second tap hides it, without any dialog. */
     @Test fun singleTapTogglesWithoutDialog() {
         val requests = mutableListOf<Boolean>()

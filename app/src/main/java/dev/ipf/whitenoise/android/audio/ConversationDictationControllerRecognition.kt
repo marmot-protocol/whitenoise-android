@@ -320,7 +320,7 @@ internal fun ConversationDictationController.startRecognition(
             }
         }
     runCatching {
-        val session = platform.createSession(listener).also(generation::attach)
+        val session = platform.createSession(target, listener).also(generation::attach)
         if (finishRequested && platform.followUpCaptureSupported()) {
             session.startWithCallerAudio()
         } else {

@@ -68,6 +68,9 @@ internal interface AppConversationDictationHost {
 
     suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T
 
+    /** Names and titles already in memory for this chat, which may help spell what is dictated into it. */
+    fun preferredSpeechWords(target: ConversationDictationTarget): Sequence<String>
+
     /** Sends [request] as an ordinary text message of the mounted [controller], reporting through its callbacks. */
     suspend fun sendConversationText(
         controller: ConversationController,
@@ -161,6 +164,7 @@ internal class AppConversationDictation(
                 },
                 sendTranscriptIfOriginUnchanged = ::sendDictationTranscriptIfOriginUnchanged,
                 detachedTranslation = ::detachedDictationTranslation,
+                preferredWords = host::preferredSpeechWords,
                 onSendBlocked = { failure ->
                     val cause = failure?.let { AppText.Resource(dictationFailureLabelResource(appContext, it)) }
                     host.presentDictationSendBlocked(cause)
@@ -389,6 +393,9 @@ internal fun dictationFailureLabelResource(
     when (reason) {
         ConversationDictationFailure.ProviderUnavailable -> dictationProviderUnavailableResource(context)
         ConversationDictationFailure.ProviderAccessRejected -> R.string.dictation_provider_access_rejected
+        ConversationDictationFailure.SpeechModelNeeded -> R.string.speech_model_needed
+        ConversationDictationFailure.SpeechModelDownloading -> R.string.speech_model_downloading
+        ConversationDictationFailure.SpeechLanguageUnsupported -> R.string.speech_language_unsupported
         ConversationDictationFailure.PermissionDenied -> R.string.dictation_permission_denied
         ConversationDictationFailure.PermissionPermanentlyDenied -> R.string.dictation_permission_denied_permanently
         ConversationDictationFailure.MicrophoneMuted -> R.string.dictation_microphone_muted

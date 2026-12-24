@@ -223,8 +223,25 @@ internal interface ConversationDictationPlatform {
     /** Recorders that only buffer audio beside the session capture; null when unsupported. */
     fun followUpCaptures(): ConversationDictationFollowUpCaptures? = null
 
+    /**
+     * Asks the pinned provider whether its speech model can serve a request, before any audio is captured.
+     *
+     * [onAnswer] runs once on Main. A platform that cannot ask reports [OfflineSpeechModelReadiness.Unknown]
+     * inline, which starts the session as if the question did not exist.
+     */
+    fun checkSpeechModel(onAnswer: (OfflineSpeechModelReadiness) -> Unit): ConversationDictationTimeoutHandle {
+        onAnswer(OfflineSpeechModelReadiness.Unknown)
+        return ConversationDictationTimeoutHandle {}
+    }
+
     /** Creates one recognition generation whose callbacks are owned by [listener]. */
     fun createSession(listener: ConversationDictationRecognitionListener): ConversationDictationRecognitionSession
+
+    /** Creates one generation for [target], whose cached names may help the provider spell what it hears. */
+    fun createSession(
+        target: ConversationDictationTarget,
+        listener: ConversationDictationRecognitionListener,
+    ): ConversationDictationRecognitionSession = createSession(listener)
 }
 
 internal fun interface ConversationDictationTimeoutHandle {

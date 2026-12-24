@@ -115,6 +115,19 @@ and origin checks; a provider cancel leaves the original draft unchanged.
 
 Offline preference is a request to the provider, not a network-isolation
 guarantee. Service discovery cannot prove a model is downloaded or ready.
+For the verified Offline Speech to Text app on Android 13 and later, White Noise
+asks `checkRecognitionSupport` before it opens the microphone or decodes a voice
+note. A missing model, a pending download and an unsupported language stop there
+with a way into the speech app. A check that is unclear or takes longer than
+1.5 seconds, an older Android version and every other provider continue as before.
+
+White Noise adds preferred words (chat names, the group title and app terms) only
+to a recognition request it sends straight to that verified service, and only when
+the service advertises a positive `BIASING_STRINGS_MAX_COUNT`. They come from names
+already in memory, never from private nicknames, and are never logged or saved.
+After a server, language, audio or busy error, one bounded query to that app's
+failure provider can replace the raw error with its reason. The raw error stays
+when another request overlapped, the record is stale, or the codes do not match.
 Language/model setup and downloads remain provider-owned. Offline Voice Input
 engine failures offer Open speech service so the user can configure its model.
 Unsupported language/model errors do not switch to another recognition service.

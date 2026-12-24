@@ -35,4 +35,7 @@
     <string name="dictation_original_conversation">Termina la dettatura nella conversazione originale.</string>
     <string name="dictation_provider_missing">Installa Offline Speech to Text per dettare su questo dispositivo.</string>
     <string name="dictation_provider_setup_needed">Apri Offline Speech to Text una volta per completare la configurazione, poi riprova.</string>
+    <string name="speech_model_needed">Configura un modello di riconoscimento vocale in Offline Speech to Text, poi riprova.</string>
+    <string name="speech_model_downloading">Il modello di riconoscimento vocale è ancora in fase di download. Riprova al termine.</string>
+    <string name="speech_language_unsupported">Lingua non supportata dal modello di riconoscimento vocale selezionato.</string>
 </resources>
