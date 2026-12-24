@@ -403,7 +403,7 @@ class AgentActivityRelayDeviceTest {
         val root = context.cacheDir.resolve("agent-activity").apply { mkdirs() }
         val fixture = createTempDirectory(root.toPath()).toFile()
         try {
-            LoopbackNostrRelay().use { relay ->
+            LoopbackNostrRelay(advertisedMaxLimit = DEPLOYED_RELAY_LIMIT).use { relay ->
                 val viewerRuntime = runtime(fixture, "viewer", relay)
                 try {
                     val agentRuntime = runtime(fixture, "agent", relay)
@@ -521,4 +521,9 @@ class AgentActivityRelayDeviceTest {
             listOf("seq", "1"),
             listOf("fields", """{"type":"turn","body":{}}"""),
         )
+
+    private companion object {
+        // Without a published query limit MDK can hold a new member's live messages behind history it cannot prove.
+        const val DEPLOYED_RELAY_LIMIT = 500
+    }
 }
