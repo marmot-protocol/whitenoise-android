@@ -90,6 +90,8 @@
 *.ComposerCompactResizeTargetsTest.doubleFontCompactRowKeepsCoreToolsAtBottomRtl
 *.ComposerCompactResizeTargetsTest.doubleFontCompactRowKeepsCoreToolsAtTopLtr
 *.ComposerCompactResizeTargetsTest.doubleFontCompactRowKeepsCoreToolsAtTopRtl
+*.ComposerEditDictationTest.editWhileDictating
+*.ComposerEditDictationTest.editWithDictate
 *.ComposerEmojiLibraryActionsTest.paneActionsLight
 *.ComposerEmojiLibraryActionsTest.paneActionsLargeRtlDark
 *.ComposerEmojiPaneEditingLayoutCoverageTest
