@@ -52,7 +52,7 @@ import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 import kotlin.coroutines.resumeWithException
 
 /** Shared native proxy and seeded-controller fixture for the destructive composer lifecycle tests. */
-internal abstract class ComposerExpansionDestructiveLifecycleFixture {
+internal abstract class ComposerExpansionDestructiveLifecycleFixture : LifecycleMainLoopFixture() {
     protected fun dictationRequest(
         appState: WhiteNoiseAppState,
         text: String = "",
@@ -166,7 +166,7 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
                 activeAccountRef = ACCOUNT_REF,
                 messageDraftRepository = draftRepository(failDraftDelete),
                 appLockPersistenceDispatcher = Dispatchers.Unconfined,
-            )
+            ).joinedByMainLoop()
         val calls = LifecycleCalls()
         val marmot =
             lifecycleMarmot(

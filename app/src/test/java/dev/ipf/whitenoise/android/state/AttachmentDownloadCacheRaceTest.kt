@@ -6,7 +6,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -43,11 +42,9 @@ class AttachmentDownloadCacheRaceTest {
             )
     }
 
-    /** Restores the shared dispatcher after every bounded scenario. */
+    /** Joins the state's scopes on their own scheduler, then restores the shared dispatcher. */
     @After
-    fun tearDown() {
-        Dispatchers.resetMain()
-    }
+    fun tearDown() = runTest(dispatcher) { joinScopesAndResetMain(appState) }
 
     /** A late cache-miss caller must reuse bytes published by a completed owner. */
     @Test

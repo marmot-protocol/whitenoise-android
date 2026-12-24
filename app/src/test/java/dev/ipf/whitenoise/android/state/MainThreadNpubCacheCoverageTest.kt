@@ -22,13 +22,11 @@ import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.ui.mdParagraphDoc
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.job
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -510,17 +508,8 @@ class MainThreadNpubCacheCoverageTest {
             try {
                 block()
             } finally {
-                try {
-                    withContext(NonCancellable) {
-                        createdAppStates.forEach { state ->
-                            state.profileScope.coroutineContext.job
-                                .cancelAndJoin()
-                        }
-                        createdAppStates.clear()
-                    }
-                } finally {
-                    Dispatchers.resetMain()
-                }
+                joinScopesAndResetMain(*createdAppStates.toTypedArray())
+                createdAppStates.clear()
             }
         }
 

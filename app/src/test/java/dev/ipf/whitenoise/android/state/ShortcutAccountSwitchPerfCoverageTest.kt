@@ -172,11 +172,13 @@ class ShortcutAccountSwitchPerfCoverageTest {
                 snapshotReads.set(0)
 
                 val app = fixture.appState
-                val journal = app.accountWipeCleanupJournal()
-                assertTrue(journal.record(AccountWipeCleanup(ACCOUNT_A, shareAccount = null, removed = false)))
-                assertFalse(app.wipeJournalIndex.isKnownAbsent(ACCOUNT_A))
-                assertTrue(journal.finish(ACCOUNT_A))
-                assertTrue(app.wipeJournalIndex.isKnownAbsent(ACCOUNT_A))
+                accountWipeCleanupMutex.withLock {
+                    val journal = app.accountWipeCleanupJournal()
+                    assertTrue(journal.record(AccountWipeCleanup(ACCOUNT_A, shareAccount = null, removed = false)))
+                    assertFalse(app.wipeJournalIndex.isKnownAbsent(ACCOUNT_A))
+                    assertTrue(journal.finish(ACCOUNT_A))
+                    assertTrue(app.wipeJournalIndex.isKnownAbsent(ACCOUNT_A))
+                }
 
                 app.accountSetup.eligibilityState.invalidateReady(ACCOUNT_A)
                 assertFalse(app.accountSetup.routeIfPending(ACCOUNT_A))
