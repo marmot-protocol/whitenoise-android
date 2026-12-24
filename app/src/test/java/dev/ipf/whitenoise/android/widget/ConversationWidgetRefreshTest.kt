@@ -237,17 +237,13 @@ class ConversationWidgetRefreshTest {
         val redraws = AtomicInteger()
         val observer = observe(state, redraws)
         try {
-            // Rows are drawn off Main, so each title is read only once its redraw has finished.
-            idleMainUntil { redraws.get() == 1 }
-            assertEquals("Conversations unavailable", rowTitle(id))
+            assertRedrawn(id, redraws, count = 1, title = "Conversations unavailable")
 
             chooseLanguage(state, "de")
-            idleMainUntil { redraws.get() == 2 }
-            assertEquals("Unterhaltungen nicht verfügbar", rowTitle(id))
+            assertRedrawn(id, redraws, count = 2, title = "Unterhaltungen nicht verfügbar")
 
             chooseLanguage(state, "")
-            idleMainUntil { redraws.get() == 3 }
-            assertEquals("Conversations unavailable", rowTitle(id))
+            assertRedrawn(id, redraws, count = 3, title = "Conversations unavailable")
         } finally {
             observer.cancel()
             applyApplicationLanguageTag("")
@@ -265,15 +261,14 @@ class ConversationWidgetRefreshTest {
         val redraws = AtomicInteger()
         val observer = observe(state, redraws)
         try {
-            idleMainUntil { redraws.get() == 1 }
-            assertEquals("Conversations unavailable", rowTitle(id))
+            assertRedrawn(id, redraws, count = 1, title = "Conversations unavailable")
 
             chooseLanguage(state, "de")
             reportLanguage("de")
-            assertRowTitle("Unterhaltungen nicht verfügbar", id)
+            assertRedrawn(id, redraws, count = 2, title = "Unterhaltungen nicht verfügbar")
 
             reportLanguage("fr")
-            assertRowTitle("Conversations indisponibles", id)
+            assertRedrawn(id, redraws, count = 3, title = "Conversations indisponibles")
         } finally {
             observer.cancel()
             applyApplicationLanguageTag("")
@@ -299,13 +294,18 @@ class ConversationWidgetRefreshTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
     }
 
-    /** Waits for widget [id] to show [expected], which is written off Main, and names what it shows otherwise. */
-    private fun assertRowTitle(
-        expected: String,
+    /**
+     * Waits for redraw number [count] to finish and then checks that widget [id] shows [title]. Rows are replaced off
+     * Main, so a title read before that can meet a widget without rows.
+     */
+    private fun assertRedrawn(
         id: Int,
+        redraws: AtomicInteger,
+        count: Int,
+        title: String,
     ) {
-        runCatching { idleMainUntil { rowTitle(id) == expected } }
-        assertEquals(expected, rowTitle(id))
+        idleMainUntil { redraws.get() == count }
+        assertEquals(title, rowTitle(id))
     }
 
     /** Chooses [tag] as the app does and lets the widget observer's settle delay pass. */
