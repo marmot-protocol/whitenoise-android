@@ -25,6 +25,8 @@ internal data class ConversationViewportRestorationInputs(
     // The tapped card's message, already verified against this controller's account and group.
     val notificationTargetMessageId: String? = null,
     val savedBackfillRetryGeneration: Long = 0L,
+    // True once a message sent while the first page loaded has placed the newest edge, read after that page arrives.
+    val acceptedSendOwnsEntry: () -> Boolean = { false },
 )
 
 internal data class ConversationViewportRestorationCallbacks(
@@ -89,7 +91,8 @@ internal fun ConversationViewportStructureEffect(
 
 /**
  * A saved logical position is reapplied after materialization because LazyListState
- * can clamp while the bounded window is empty. It takes precedence over entry unread.
+ * can clamp while the bounded window is empty. It takes precedence over entry unread, and a message sent while
+ * the first page loaded takes precedence over both.
  */
 @Suppress("FunctionNaming") // Compose functions use UpperCamelCase.
 @Composable
@@ -109,6 +112,10 @@ private fun ConversationSavedViewportEffect(
         controller.awaitSavedViewportTimeline()
         val isCurrent = { owner.isActive && !controller.inviteBlocksHistory }
         if (!isCurrent()) return@LaunchedEffect
+        if (inputs.acceptedSendOwnsEntry()) {
+            ConversationEntryPositioning(controller, viewport, owner, inputs, callbacks).keepAcceptedSend()
+            return@LaunchedEffect
+        }
         restore.anchorMessageIdHex?.takeIf { it.isNotBlank() }?.let { controller.loadUntilMessageAvailable(it) }
         val result = backfillSavedViewport(controller, isCurrent)
         if (!isCurrent()) return@LaunchedEffect
@@ -265,7 +272,11 @@ private fun ConversationController.savedViewportCompletion(
     )
 }
 
-/** Positions the transcript once its entry inputs are ready, deferring to [ConversationEntryPositioning]. */
+/**
+ * Positions the transcript once its entry inputs are ready, deferring to [ConversationEntryPositioning]. A row sent
+ * before the first page is not history to position against, so the entry waits for that page and then keeps the
+ * newest edge the send already placed (#5880).
+ */
 @Suppress("FunctionNaming") // Compose functions use UpperCamelCase.
 @Composable
 private fun ConversationEntryViewportEffect(
@@ -281,10 +292,12 @@ private fun ConversationEntryViewportEffect(
         inputs.notificationOpenRequestId,
         inputs.entryProjectionAvailable,
         controller.initialTimelineSeedActive,
+        controller.hasPublishedAuthoritativeTimeline,
         inputs.seedTailAwaitingAuthoritative,
         owner,
     ) {
         if (inputs.seedTailAwaitingAuthoritative || controller.initialTimelineSeedActive) return@LaunchedEffect
+        if (!controller.hasPublishedAuthoritativeTimeline) return@LaunchedEffect
         if (
             !shouldCommitConversationInitialAnchor(
                 hasRenderedTimeline = inputs.structure.rowKeys.isNotEmpty(),
@@ -295,7 +308,8 @@ private fun ConversationEntryViewportEffect(
         ) {
             return@LaunchedEffect
         }
-        ConversationEntryPositioning(controller, viewport, owner, inputs, callbacks).run()
+        val positioning = ConversationEntryPositioning(controller, viewport, owner, inputs, callbacks)
+        if (inputs.acceptedSendOwnsEntry()) positioning.keepAcceptedSend() else positioning.run()
     }
 }
 
