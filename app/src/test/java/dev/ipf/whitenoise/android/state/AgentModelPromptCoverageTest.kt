@@ -285,26 +285,32 @@ class AgentModelPromptCoverageTest {
         progress.observeModelSession(change, null, now = 0L)
         val unconfirmed = requireNotNull(progress.modelChange(AGENT))
         val held = progress.heldSend
-        assertFalse("nothing was sent, so recovery only accepts the model", held.sends(unconfirmed))
+        val draft = AgentModelPromptChoices(setOf(AGENT), listOf(unconfirmed))
+        assertFalse("nothing was sent, so recovery only accepts the model", held.sends(unconfirmed, draft))
 
         var draftOwnsSend = true
-        val holdSend = held.captureRefusal("hello", Any()) { draftOwnsSend }
-        holdSend(AgentModelPromptChoices(setOf(AGENT), listOf(unconfirmed)))
-        assertTrue(held.sends(unconfirmed))
+        held.captureRefusal("hello", Any()) { draftOwnsSend }(draft)
+        assertTrue(held.sends(unconfirmed, draft))
         draftOwnsSend = false
-        assertFalse("an edited or retargeted draft is never sent by recovery", held.sends(unconfirmed))
+        assertFalse("an edited or retargeted draft is never sent by recovery", held.sends(unconfirmed, draft))
         draftOwnsSend = true
+        val retried = AgentModelPromptChoices(setOf(AGENT), listOf(unconfirmed.copy(token = "retry")))
+        assertFalse("a Send held for an older choice no longer belongs to the draft", held.sends(unconfirmed, retried))
 
         progress.useCurrentModel(unconfirmed, currentSession().copy(model = "current-model"))
         assertEquals(1L, held.releases)
-        assertFalse(held.sends(unconfirmed))
+        assertFalse(held.sends(unconfirmed, draft))
 
         val notice = appModuleSource("$MAIN/ui/conversation/agent/AgentModelComposerNotice.kt")
         val status = notice.functionBody("ComposerAgentModelStatus")
-        assertTrue("sendsHeldDraft = progress.recoverySends(selected, recipients" in status)
+        assertTrue("progress.recoverySends(selected, mentionedAgents, recipients)" in status)
         assertTrue("progress.useCurrentModel(selected, session)" in status)
         val recovery = appModuleSource("$MAIN/ui/conversation/agent/AgentModelRecoverySend.kt")
-        assertTrue("heldSend.sends(selected)" in recovery.functionBody("recoverySends"))
+        assertTrue("heldSend.sends(selected, draft)" in recovery.functionBody("recoverySends"))
+        // The label and the send that a release leads to share one ownership check, so they can't drift apart.
+        val heldSend = appModuleSource("$MAIN/state/AgentModelHeldSend.kt")
+        assertTrue("belongsTo(draft)" in heldSend.functionBody("sends"))
+        assertTrue("belongsTo(choices)" in heldSend.functionBody("take"))
         val actions = notice.functionBody("AgentModelNoticeActions")
         assertTrue("R.string.agent_model_send_with_current" in actions)
     }

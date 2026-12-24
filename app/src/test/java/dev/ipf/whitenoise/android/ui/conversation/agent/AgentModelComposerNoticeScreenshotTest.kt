@@ -13,14 +13,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.whitenoise.android.state.AgentModelChange
 import dev.ipf.whitenoise.android.state.AgentModelChangeStatus
-import dev.ipf.whitenoise.android.state.AgentModelPromptChoices
-import dev.ipf.whitenoise.android.state.AgentRequestProgress
-import dev.ipf.whitenoise.android.state.AgentRequestTarget
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -155,24 +150,6 @@ class AgentModelComposerNoticeScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNode(hasText("Send with", substring = true)).assertDoesNotExist()
         composeRule.onNode(hasText("Use", substring = true)).assertDoesNotExist()
         composeRule.onNodeWithText("Dismiss").assertIsDisplayed()
-    }
-
-    /** One recipient's recovery does not send while another recipient of the held draft is still unconfirmed. */
-    @Test
-    fun recoverySendsOnlyOnceNoOtherRecipientStillBlocksTheHeldDraft() {
-        val progress = AgentRequestProgress()
-        val first = AgentModelChange(AgentRequestTarget("row-a", "agent-a", true), "session-a", "model-a", "a")
-        val second = AgentModelChange(AgentRequestTarget("row-b", "agent-b", true), "session-b", "model-b", "b")
-        val unconfirmed = AgentModelChangeStatus.Unconfirmed
-        val recipients = listOf(first.copy(status = unconfirmed), second.copy(status = unconfirmed))
-        progress.heldSend.captureRefusal("hello", Any()) { true }(AgentModelPromptChoices(setOf("a", "b"), recipients))
-
-        assertFalse(progress.recoverySends(recipients[0], recipients, emptyMap(), allowFollowUp = false))
-        assertTrue(progress.recoverySends(recipients[0], recipients.take(1), emptyMap(), allowFollowUp = false))
-        assertFalse(
-            "a choice no longer among the draft's recipients",
-            progress.recoverySends(recipients[1], recipients.take(1), emptyMap(), allowFollowUp = false),
-        )
     }
 
     /** Shows an unconfirmed choice whose recovery would send a held draft with [currentModel]. */

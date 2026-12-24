@@ -235,7 +235,7 @@ internal fun ComposerAgentModelStatus(
             } else {
                 null
             },
-        sendsHeldDraft = progress.recoverySends(selected, recipients, sessions, singleRecipientCanFollowUp),
+        sendsHeldDraft = progress.recoverySends(selected, mentionedAgents, recipients),
     )
 }
 

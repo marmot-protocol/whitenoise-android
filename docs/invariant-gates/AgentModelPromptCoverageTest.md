@@ -6,7 +6,7 @@
 
 The composer checks the outgoing recipient preview before model admission. Typed, keyboard and plain dictation sends keep the draft until the addressed agent settles the exact model request in its current session. Only an explicit choice steers a matching active turn.
 
-Accepting the agent's current model sends a held draft only when Send was held for that exact choice and the draft, recipients, reply and attachments are unchanged. Its button then reads "Send with" and the model, and otherwise "Use" and the model.
+Accepting the agent's current model sends a held draft only when Send was held for that exact choice and the draft, recipients, reply and attachments are unchanged. The button reads "Send with" and the model exactly when its tap leads to that send: the held choices still match the draft's, by the same check that releases it, and no other agent on the draft still needs its own recovery. Otherwise it reads "Use" and the model.
 
 ## Owning primitive or boundary
 

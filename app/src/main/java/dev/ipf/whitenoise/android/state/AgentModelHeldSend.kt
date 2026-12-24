@@ -23,7 +23,13 @@ internal data class HeldAgentModelPrompt(
     val choices: AgentModelPromptChoices,
     val composer: Any,
     val isCurrent: () -> Boolean,
-)
+) {
+    /**
+     * True while this Send still goes to the draft whose recipients and model choices are [draft], and its composer,
+     * draft text, reply and attachments still own it. Both [AgentModelHeldSend.take] and the recovery label use it.
+     */
+    fun belongsTo(draft: AgentModelPromptChoices): Boolean = choices.matches(draft) && isCurrent()
+}
 
 /** Lets a model recovery resume the exact send that choice held, once. */
 @Stable
@@ -59,12 +65,15 @@ internal class AgentModelHeldSend {
     }
 
     /**
-     * True when accepting a replacement for [change] would release a Send held for it while its composer, draft,
-     * recipients and attachments still own that Send, so the recovery can name sending as its action.
+     * True when a Send is held for [change] and still [HeldAgentModelPrompt.belongsTo] the draft's current [draft]
+     * choices, the same check [take] makes, so accepting a replacement for [change] can lead to that Send going out.
      */
-    fun sends(change: AgentModelChange): Boolean {
+    fun sends(
+        change: AgentModelChange,
+        draft: AgentModelPromptChoices,
+    ): Boolean {
         val prompt = held?.takeIf { it.choices.models.any(change::samePromptChoice) } ?: return false
-        return prompt.isCurrent()
+        return prompt.belongsTo(draft)
     }
 
     /** Releases a matching prompt after the person accepted this specific model replacement. */
@@ -92,10 +101,7 @@ internal class AgentModelHeldSend {
         if (!released || choices == null) return null
         val prompt = held
         hold(null)
-        return prompt?.takeIf {
-            val sameDraft = it.composer === composer && it.outgoing == outgoing
-            sameDraft && it.choices.matches(choices) && it.isCurrent()
-        }
+        return prompt?.takeIf { it.composer === composer && it.outgoing == outgoing && it.belongsTo(choices) }
     }
 
     /** A closed composer cannot release a stale send or keep its draft and shelf alive. */

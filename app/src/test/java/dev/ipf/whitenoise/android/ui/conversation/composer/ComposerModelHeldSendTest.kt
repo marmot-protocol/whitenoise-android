@@ -232,20 +232,21 @@ class ComposerModelHeldSendTest {
     @Test
     fun recoverySaysItSendsOnlyWhileTheUnchangedDraftIsHeld() {
         var label = ""
-        composeRule.setContent { label = if (held.sends(firstChoice)) "send" else "use" }
+        composeRule.setContent { label = if (held.sends(firstChoice, draftChoices())) "send" else "use" }
         composeRule.runOnIdle { assertEquals("use", label) }
 
         composeRule.runOnIdle { assertNull(check().submission("hello")) }
         composeRule.runOnIdle { assertEquals("send", label) }
-        assertFalse("another request owns no held Send", held.sends(firstChoice.copy(token = "newer-request")))
+        val newerRequest = firstChoice.copy(token = "newer-request")
+        assertFalse("another request owns no held Send", held.sends(newerRequest, draftChoices()))
 
         reply = "reply-b"
-        assertFalse("a changed reply needs a new Send", held.sends(firstChoice))
+        assertFalse("a changed reply needs a new Send", held.sends(firstChoice, draftChoices()))
         reply = "reply-a"
-        assertTrue(held.sends(firstChoice))
+        assertTrue(held.sends(firstChoice, draftChoices()))
 
         held.release(firstChoice, currentChoice)
-        assertFalse("a released Send is no longer waiting on this choice", held.sends(firstChoice))
+        assertFalse("a released Send is no longer waiting on this choice", held.sends(firstChoice, draftChoices()))
         held.hold(null)
         composeRule.runOnIdle { assertEquals("use", label) }
     }
@@ -256,12 +257,13 @@ class ComposerModelHeldSendTest {
         val second = firstChoice.copy(target = AgentRequestTarget("row-b", "agent-b", true), token = "b")
         otherChoice.value = second
         assertNull(check().submission("hello"))
-        assertTrue(held.sends(firstChoice))
-        assertTrue(held.sends(second))
+        assertTrue(held.sends(firstChoice, draftChoices()))
+        assertTrue(held.sends(second, draftChoices()))
 
         held.release(firstChoice, currentChoice)
-        assertFalse(held.sends(firstChoice))
-        assertTrue(held.sends(second))
+        choice.value = currentChoice
+        assertFalse(held.sends(firstChoice, draftChoices()))
+        assertTrue(held.sends(second, draftChoices()))
     }
 
     /** A slow model refusal cannot replace a newer Send that already holds another prompt. */
@@ -275,6 +277,12 @@ class ComposerModelHeldSendTest {
         }
         release()
         assertEquals(listOf("hello"), sent)
+    }
+
+    /** The recipients and model choices the draft has now. */
+    private fun draftChoices(): AgentModelPromptChoices {
+        val models = listOfNotNull(choice.value, otherChoice.value)
+        return AgentModelPromptChoices(setOf(target.value), models)
     }
 
     private fun check() =
