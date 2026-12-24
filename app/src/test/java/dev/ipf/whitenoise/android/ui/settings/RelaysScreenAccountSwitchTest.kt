@@ -27,6 +27,7 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.prepareDestructiveAccountWipeRuntimeState
 import dev.ipf.whitenoise.android.state.restoreFailedDestructiveAccountWipeRuntimeState
+import dev.ipf.whitenoise.android.state.retireDeviceUnlinkedNotice
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.Dispatchers
@@ -175,9 +176,32 @@ class RelaysScreenAccountSwitchTest {
         awaitCondition { setter.writes.size == 1 }
         appState.wipeInProgress = true
         appState.wipeAccountInView(restored = ACCOUNT_REF)
+        appState.retireDeviceUnlinkedNotice(ACCOUNT_REF)
         appState.wipeInProgress = false
         assertEquals(2, appState.runtimeGeneration)
         setter.assertRemovalFinishes(appState)
+    }
+
+    /**
+     * A wiped account that is signed in again while the first write is still out has the same name and runtime, but
+     * is a new copy. The change that waited for the wiped copy must not reach it.
+     */
+    @Test fun signingInAgainAfterAWipeDoesNotRevivePendingChanges() {
+        val setter = HeldRelaySetter()
+        val appState = relayAppState(native({ bothLists }, setter))
+        val signedIn = appState.accounts
+        assertTrue(appState.queueEdits(*removal))
+        awaitCondition { setter.writes.size == 1 }
+        appState.wipeInProgress = true
+        appState.wipeAccountInView()
+        appState.replaceAccounts(signedIn.filterNot { it.label == ACCOUNT_REF })
+        appState.retireDeviceUnlinkedNotice(ACCOUNT_REF)
+        appState.wipeInProgress = false
+        appState.replaceAccounts(signedIn)
+        appState.switchTo(ACCOUNT_REF)
+        setter.release(Result.success(bothLists))
+        awaitCondition { !appState.relayOperationState(ACCOUNT_REF).busy || setter.writes.size == 2 }
+        assertEquals(listOf("nip65" to listOf(POST)), setter.writes)
     }
 
     /** Changes accepted for one runtime never publish through its replacement, which takes none while they end. */
