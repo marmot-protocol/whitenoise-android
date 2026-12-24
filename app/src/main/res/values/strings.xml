@@ -3293,6 +3293,7 @@
     <string name="trusted_people_add_cd">Add %1$s (%2$s) to trusted people</string>
     <string name="trusted_people_suggestions_section">Suggestions from chats and follows</string>
     <string name="trusted_people_suggestions_help">Chats and follows are never trusted automatically. Confirm a person to add them.</string>
+    <string name="trusted_people_suggestions_failed">Couldn’t load all suggestions.</string>
     <string name="trusted_people_clear_all">Clear all trusted people</string>
     <string name="trusted_people_clear_all_confirm">Remove all trusted people for %1$s? With Trusted people only selected, pending automatic downloads from them stop; already downloaded files stay on your device.</string>
     <string name="trusted_people_save_failed">Could not update trusted people</string>

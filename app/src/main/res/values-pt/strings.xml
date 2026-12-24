@@ -3076,6 +3076,7 @@
     <string name="trusted_people_add_cd">Adicionar %1$s (%2$s) a pessoas confiáveis</string>
     <string name="trusted_people_suggestions_section">Sugestões de conversas e seguidos</string>
     <string name="trusted_people_suggestions_help">Conversas e perfis seguidos nunca são confiáveis automaticamente. Confirme uma pessoa para adicioná-la.</string>
+    <string name="trusted_people_suggestions_failed">Não foi possível carregar todas as sugestões.</string>
     <string name="trusted_people_clear_all">Limpar todas as pessoas confiáveis</string>
     <string name="trusted_people_clear_all_confirm">Remover todas as pessoas confiáveis de %1$s? Com Apenas pessoas confiáveis selecionado, downloads automáticos pendentes serão interrompidos; arquivos já baixados permanecem no dispositivo.</string>
     <string name="trusted_people_save_failed">Não foi possível atualizar pessoas confiáveis</string>

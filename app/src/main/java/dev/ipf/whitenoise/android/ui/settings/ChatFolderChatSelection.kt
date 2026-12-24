@@ -6,42 +6,83 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.FolderField
+import dev.ipf.whitenoise.android.state.SmartFolderFilter
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEntityPickerSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerItem
 import java.util.Locale
 
-/** Keep the editor’s people list, search context and account-bound key resolver together. */
+/**
+ * Keep the editor’s people list, search context and account-bound key resolver together. [rows] come from the
+ * loaded chats; [all] adds everyone else while a people list is open.
+ */
 internal class FolderPeople(
     val rows: List<WhiteNoisePickerItem>,
     val appState: WhiteNoiseAppState? = null,
     val resolveKey: suspend (String) -> String?,
-)
+) {
+    /** People from all of the account's chats, read while the caller is on screen; [rows] without an app state. */
+    @Composable
+    fun all(): List<WhiteNoisePickerItem> =
+        if (appState == null) {
+            rows
+        } else {
+            rememberSettingsPeople(appState, rememberAllAccountChats(appState))
+        }
 
-/** The rows each folder picker lists. */
-internal class ChatFolderPickerRows(
-    val people: List<WhiteNoisePickerItem>,
-    val preview: List<WhiteNoisePickerItem>,
-    val chats: List<WhiteNoisePickerItem>,
-    val excluded: List<WhiteNoisePickerItem>,
-)
+    /** [rows] and a named row for each of [keys] outside the loaded chats, so a rule shows who it is about. */
+    fun named(keys: Collection<String>): List<WhiteNoisePickerItem> =
+        if (appState == null) {
+            rows
+        } else {
+            withSavedPeople(rows, keys, appState::displayName)
+        }
+}
 
-/** The checked ids each folder picker shows. */
+/** Every account a People condition anywhere in this rule names. */
+internal fun SmartFolderFilter.participants(): Set<String> =
+    when (this) {
+        is SmartFolderFilter.Group -> children.flatMapTo(LinkedHashSet()) { it.participants() }
+        is SmartFolderFilter.Condition -> if (field == FolderField.PARTICIPANTS) values else emptySet()
+    }
+
+/** The checked ids of the folder's people and chat pickers. */
 internal class ChatFolderPickerSelection(
     val people: Set<String>,
     val chats: Set<String>,
-    excludedRows: List<WhiteNoisePickerItem>,
-) {
-    val excluded: Set<String> = excludedRows.mapTo(HashSet()) { it.id }
-}
+)
+
+/** The rows of the open folder picker. Only an open people or chat list reads the account's older chats. */
+@Composable
+internal fun rememberChatFolderPickerRows(
+    mode: FolderPicker,
+    appState: WhiteNoiseAppState,
+    selectedPeople: Set<String>,
+    preview: List<WhiteNoisePickerItem>,
+    excludedIds: Set<String>,
+): List<WhiteNoisePickerItem> =
+    when (mode) {
+        FolderPicker.People -> {
+            val known = rememberSettingsPeople(appState, rememberAllAccountChats(appState))
+            remember(known, selectedPeople) { peopleConditionRows(known, selectedPeople.toList()) }
+        }
+        FolderPicker.Preview -> preview
+        FolderPicker.Chats -> rememberChatPickerRows(appState, rememberAllAccountChats(appState))
+        FolderPicker.Excluded ->
+            excludedPickerRows(
+                chatRows = rememberChatPickerRows(appState, rememberAllAccountChats(appState)),
+                excludedIds = excludedIds,
+                unavailableTitle = stringResource(R.string.folder_excluded_unavailable_chat),
+            )
+    }
 
 /**
- * Excluded chats as picker rows. Only loaded chats resolve to a title; an exclusion whose chat is not loaded
- * (it may still exist outside the loaded windows, or be gone) is listed with [unavailableTitle] so it can
- * still be lifted.
+ * Excluded chats as picker rows. An exclusion whose chat is not in [chatRows] (it may be gone, or its row could
+ * not be read) is listed with [unavailableTitle] so it can still be lifted.
  */
 @Composable
-internal fun excludedPickerRows(
+private fun excludedPickerRows(
     chatRows: List<WhiteNoisePickerItem>,
     excludedIds: Set<String>,
     unavailableTitle: String,
@@ -57,7 +98,7 @@ internal fun excludedPickerRows(
 @Suppress("CyclomaticComplexMethod")
 internal fun ChatFolderChatSelection(
     mode: FolderPicker,
-    rows: ChatFolderPickerRows,
+    rows: List<WhiteNoisePickerItem>,
     selection: ChatFolderPickerSelection,
     onToggle: (String) -> Unit,
     onRestore: (String) -> Unit,
@@ -80,16 +121,7 @@ internal fun ChatFolderChatSelection(
                 FolderPicker.Excluded -> stringResource(R.string.folder_excluded_hint)
                 else -> null
             },
-        items =
-            when (mode) {
-                FolderPicker.People ->
-                    remember(rows.people, selection.people) {
-                        peopleConditionRows(rows.people, selection.people.toList())
-                    }
-                FolderPicker.Preview -> rows.preview
-                FolderPicker.Chats -> rows.chats
-                FolderPicker.Excluded -> rows.excluded
-            },
+        items = rows,
         onDismiss = onDismiss,
         onSelect =
             when (mode) {
@@ -100,7 +132,7 @@ internal fun ChatFolderChatSelection(
         selectedIds =
             when (mode) {
                 FolderPicker.People -> selection.people
-                FolderPicker.Excluded -> selection.excluded
+                FolderPicker.Excluded -> rows.mapTo(HashSet()) { it.id }
                 else -> selection.chats
             },
         multiple = true,

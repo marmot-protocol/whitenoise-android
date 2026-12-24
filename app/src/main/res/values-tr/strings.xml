@@ -3068,6 +3068,7 @@
     <string name="trusted_people_add_cd">%1$s (%2$s) kişisini güvenilen kişilere ekle</string>
     <string name="trusted_people_suggestions_section">Sohbetlerden ve takip edilenlerden öneriler</string>
     <string name="trusted_people_suggestions_help">Sohbetler ve takip edilenler asla otomatik güvenilmez. Eklemek için kişiyi onaylayın.</string>
+    <string name="trusted_people_suggestions_failed">Tüm öneriler yüklenemedi.</string>
     <string name="trusted_people_clear_all">Tüm güvenilen kişileri temizle</string>
     <string name="trusted_people_clear_all_confirm">%1$s için tüm güvenilen kişiler kaldırılsın mı? Yalnızca güvenilen kişiler seçiliyken bekleyen otomatik indirmeler durur; zaten indirilmiş dosyalar cihazınızda kalır.</string>
     <string name="trusted_people_save_failed">Güvenilen kişiler güncellenemedi</string>
