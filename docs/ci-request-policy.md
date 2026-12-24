@@ -120,15 +120,22 @@ detekt, and Kotlin and Java compilation for both distributions' app, unit-test,
 and instrumented-test sources. The existing per-flavor compile jobs also run
 added or edited JVM test classes and require a passing result for each selected
 class. Common tests run on both distributions, and flavor-specific tests run on
-their own distribution. Shared test fixtures, deleted test sources and test files
-whose classes cannot be identified select the full matrix. This includes shared
-declarations removed by the PR and test classes referenced by other source files.
-The full unit suite and Android lint also run after merge. Shipping R8 builds
-run on full PRs and master merge groups.
-Docs-only changes run the tooling and documentation
-checks. Set the repository variable `ANDROID_DEVELOP_CI_MODE=full` to run the
-full matrix before merging every `develop` PR. Clear it or set it to
-`compile` to restore the lighter policy. Unrecognized values select full CI.
+their own distribution. The Zapstore compile job also runs up to 25 unchanged
+JVM test classes with the strongest link to the changed production Kotlin
+(`app/src/main` and the Zapstore source set) and lists them in its log.
+Unchanged classes may be skipped, but any failure fails the job. If the failing
+test is already broken or flaky on `develop`, repair `develop` first. Screenshot
+tests are left to the screenshot precheck. The selection reads only the diff and
+the source text, so it misses indirect breaks that the full unit suite finds
+after merge. Shared test fixtures, deleted test sources and test files whose
+classes cannot be identified select the full matrix. This includes shared
+declarations removed by the PR and test classes referenced by other source
+files. The full unit suite and Android lint also run after merge. Shipping R8
+builds run on full PRs and master merge groups. Docs-only changes run the
+tooling and documentation checks. Set the repository variable
+`ANDROID_DEVELOP_CI_MODE=full` to run the full matrix before merging every
+`develop` PR. Clear it or set it to `compile` to restore the lighter policy.
+Unrecognized values select full CI.
 
 Changes to UI and widget sources, translation and share surfaces, notifications,
 activity entry points, app resources, registered screenshot owners, or baseline
