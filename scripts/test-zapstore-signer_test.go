@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -77,7 +78,11 @@ func TestLoopbackRelayReplaysResponsePublishedBeforeSubscription(t *testing.T) {
 	}
 }
 
+// TestReconnectMatchesPublisherAndRetainsOriginalURI also checks that the ZSP it starts gets one processor.
 func TestReconnectMatchesPublisherAndRetainsOriginalURI(t *testing.T) {
+	// The reconnect runs in this process, so it needs the one processor that test-zapstore-signer.sh sets.
+	processors := runtime.GOMAXPROCS(1)
+	t.Cleanup(func() { runtime.GOMAXPROCS(processors) })
 	key, clientKey := nostr.GeneratePrivateKey(), nostr.GeneratePrivateKey()
 	pub, _ := nostr.GetPublicKey(key)
 	clientPub, _ := nostr.GetPublicKey(clientKey)
@@ -146,7 +151,7 @@ func TestReconnectMatchesPublisherAndRetainsOriginalURI(t *testing.T) {
 	dir := t.TempDir()
 	npub, _ := nip19.EncodePublicKey(pub)
 	payload, _ := json.Marshal(map[string]any{"ok": true, "operation": "check", "signer": npub})
-	stub := "#!/bin/sh\n[ \"$1\" = --json ] && [ \"$2\" = check ] || exit 99\nprintf '%s\\n' '" + string(payload) + "'\n"
+	stub := "#!/bin/sh\n[ \"$1\" = --json ] && [ \"$2\" = check ] && [ \"$GOMAXPROCS\" = 1 ] || exit 99\nprintf '%s\\n' '" + string(payload) + "'\n"
 	binary := filepath.Join(dir, "zsp")
 	if err := os.WriteFile(binary, []byte(stub), 0700); err != nil {
 		t.Fatal(err)

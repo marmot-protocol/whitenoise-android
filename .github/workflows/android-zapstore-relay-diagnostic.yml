@@ -42,7 +42,9 @@ jobs:
           set -o pipefail
           [[ "$ROUNDS" =~ ^[0-9]{1,2}$ ]] || { echo 'rounds must be a number'; exit 1; }
           mkdir -p build/reports
-          "$RUNNER_TEMP/diagnose" "$RELAYS" "$ROUNDS" build/reports/nip46-diagnostic | tee build/reports/nip46-summary.txt
+          # One processor avoids a go-nostr race that hangs and crashes bunker requests.
+          # See offlinePublisherEnvironment in rehearse-zsp.go.
+          GOMAXPROCS=1 "$RUNNER_TEMP/diagnose" "$RELAYS" "$ROUNDS" build/reports/nip46-diagnostic | tee build/reports/nip46-summary.txt
           { echo '```'; cat build/reports/nip46-summary.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Retain frame logs
         if: always()
