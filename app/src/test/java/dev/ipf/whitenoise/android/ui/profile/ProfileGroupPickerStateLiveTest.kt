@@ -1,14 +1,19 @@
 package dev.ipf.whitenoise.android.ui.profile
 
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ChatsController
+import dev.ipf.whitenoise.android.state.ErrorPresentation
 import dev.ipf.whitenoise.android.state.GroupRosterChangeResult
 import dev.ipf.whitenoise.android.state.GroupRosterQueueOwner
 import dev.ipf.whitenoise.android.state.OptimisticGroupRosterMutation
 import dev.ipf.whitenoise.android.state.ProfileAccountWideGroups
+import dev.ipf.whitenoise.android.state.ProfileGroupInviteResult
+import dev.ipf.whitenoise.android.state.ProfileGroupInviteTarget
 import dev.ipf.whitenoise.android.state.ProfileGroupPickerState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatRow
+import dev.ipf.whitenoise.android.state.groupsInvitingProfile
 import dev.ipf.whitenoise.android.state.profileAddableGroupsState
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_HEX
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
@@ -113,6 +118,28 @@ class ProfileGroupPickerStateLiveTest {
         composeRule.runOnIdle {
             assertTrue(offered(state).isEmpty())
             release.complete(Unit)
+        }
+        composeRule.runOnIdle { assertEquals(listOf(GROUP), offered(state)) }
+    }
+
+    /** A running Add to groups operation hides its groups from the invited person only, until each result is known. */
+    @Test fun aRunningAddToGroupsOperationHidesItsGroupsUntilTheySettle() {
+        val appState = emptyAppState()
+        val state = openPicker(appState)
+        val release = CompletableDeferred<ProfileGroupInviteResult>()
+        composeRule.runOnIdle {
+            assertEquals(listOf(GROUP), offered(state))
+            val targets = listOf(ProfileGroupInviteTarget(GROUP.uppercase(), "Group"))
+            val started =
+                appState.profileGroupInvites.start(ACCOUNT_REF, PEER_A.uppercase(), "Peer", targets, { true }) { _, _ ->
+                    release.await()
+                }
+            assertTrue(started)
+        }
+        composeRule.runOnIdle {
+            assertTrue(offered(state).isEmpty())
+            assertTrue(appState.groupsInvitingProfile(PEER_B).isEmpty())
+            release.complete(ProfileGroupInviteResult.Failed(ErrorPresentation(AppText.Plain("offline"), "")))
         }
         composeRule.runOnIdle { assertEquals(listOf(GROUP), offered(state)) }
     }
