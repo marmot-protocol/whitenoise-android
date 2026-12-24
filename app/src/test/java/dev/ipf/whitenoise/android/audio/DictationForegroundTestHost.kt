@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.audio
 
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.ipf.whitenoise.android.state.ConversationUnsavedEdits
+import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
 import kotlinx.coroutines.CoroutineScope
 import org.robolectric.RuntimeEnvironment
 
@@ -10,11 +12,21 @@ internal class DictationForegroundTestHost(
     preference: ConversationDictationDeliveryMode = ConversationDictationDeliveryMode.PasteIntoDraft,
     autoReady: Boolean = true,
     onDispatchClaimed: suspend () -> Unit = {},
+    editedMessage: String? = null,
 ) : ConversationDictationServiceHost {
     val platform = DictationForegroundTestPlatform()
     var draft = TextFieldValue("")
     var revision = 0L
     val sent = mutableListOf<String>()
+
+    /** The composer's open edit, when dictation is meant for [editedMessage] instead of the draft. */
+    private val edits =
+        editedMessage?.let { id ->
+            ConversationUnsavedEdits().also { edits ->
+                edits.messageId = id
+                ComposerTextState(draft, unsavedEdits = edits).beginEdit(id, "Edited text")
+            }
+        }
     override var notificationSendAllowed = true
     override val conversationDictation =
         ConversationDictationController(
@@ -40,6 +52,7 @@ internal class DictationForegroundTestHost(
                 ConversationDictationForegroundService.stop(RuntimeEnvironment.getApplication())
             },
             silenceDeliveryMode = { preference },
+            mountedEdits = { _, _ -> edits },
             sendTranscriptIfOriginUnchanged = { request ->
                 if (!request.beginDispatch()) {
                     false
@@ -52,7 +65,7 @@ internal class DictationForegroundTestHost(
         )
 
     init {
-        conversationDictation.requestStart("account", "group", TextFieldValue(""))
+        conversationDictation.requestStart("account", "group", TextFieldValue(""), editingMessageId = editedMessage)
     }
 
     /** Terminates controller ownership before a queued service start is delivered. */

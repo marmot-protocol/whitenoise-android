@@ -93,6 +93,7 @@ class ComposerEditDictationTest {
         composeRule.runOnIdle { controller.cancel() }
     }
 
+    /** A pinned Dictate stays in the toolbar while a message is edited. */
     @Test
     fun editWithDictate() {
         val pinned = listOf(ComposerShortcut.Dictation, ComposerShortcut.Emoji)
@@ -112,6 +113,7 @@ class ComposerEditDictationTest {
         composeRule.runOnIdle { controller.cancel() }
     }
 
+    /** Taps the pinned Dictate control. */
     private fun startDictation() {
         composeRule
             .onNodeWithContentDescription(context.getString(R.string.dictate_text))
@@ -121,6 +123,7 @@ class ComposerEditDictationTest {
         assertDictatingIntoTheEdit()
     }
 
+    /** Dictation targets the edited message and its text, and has not written to the draft. */
     private fun assertDictatingIntoTheEdit() {
         composeRule.runOnIdle {
             assertEquals(MESSAGE, controller.state.target?.editingMessageId)
@@ -134,6 +137,7 @@ class ComposerEditDictationTest {
         }
     }
 
+    /** Shows the composer mid-edit with the given [toolbar]. */
     private fun render(toolbar: ComposerToolbarSettings) {
         context
             .getSharedPreferences("whitenoise", Context.MODE_PRIVATE)

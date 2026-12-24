@@ -1,11 +1,16 @@
 package dev.ipf.whitenoise.android.audio
 
+import androidx.compose.runtime.MutableState
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.audio.ConversationDictationDeliveryMode.PasteIntoDraft
 import dev.ipf.whitenoise.android.audio.ConversationDictationDeliveryMode.SendOnFinish
+import dev.ipf.whitenoise.android.state.AppConversationDictation
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationUnsavedEdits
+import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.conversationAppState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -126,6 +131,30 @@ class ConversationDictationMessageEditTest : ConversationDictationControllerHarn
         assertEquals("Hello brave world", composer.valueState.value.text)
     }
 
+    /** The conversation's own Cancel edit ends the dictation, so the wiring between the two stays covered. */
+    @Test
+    fun cancellingTheEditInTheConversationEndsItsDictation() {
+        val group = conversationTimelineTestGroup()
+        val conversation = ConversationController(appState = conversationAppState(ACCOUNT), initialGroup = group)
+        val composer = ComposerTextState(DRAFT, unsavedEdits = conversation.unsavedEdits)
+        fixture = fixture(DRAFT, mountedEdits = { conversation.unsavedEdits })
+        conversation.appState.dictation.useController(fixture.controller)
+        conversation.beginMessageEdit(MESSAGE)
+        composer.beginEdit(MESSAGE, "Hello world")
+        val value = composer.valueState.value
+        val started = fixture.controller.requestStart(ACCOUNT, group.groupIdHex, value, editingMessageId = MESSAGE)
+        assertTrue(started)
+        fixture.platform.listener.onReady()
+
+        conversation.cancelMessageEdit()
+
+        assertTrue(fixture.controller.state is ConversationDictationState.Idle)
+        finish("late words")
+        assertEquals("Hello world", composer.valueState.value.text)
+        assertDraftUntouched()
+        conversation.onCleared()
+    }
+
     /** A stale edit target must not fall back to the draft. */
     @Test
     fun dictationNeedsTheEditToBeOpen() {
@@ -168,14 +197,24 @@ class ConversationDictationMessageEditTest : ConversationDictationControllerHarn
         fixture.platform.listener.onReady()
     }
 
+    /** Delivers the recognizer's final [transcript]. */
     private fun finish(transcript: String) {
         fixture.platform.listener.onResult(transcript)
     }
 
+    /** The unsent draft keeps its text and nothing was sent. */
     private fun assertDraftUntouched() {
         assertEquals(DRAFT, fixture.drafts.getValue(ACCOUNT to GROUP))
         assertEquals(0, fixture.writes)
         assertEquals(0, sends)
+    }
+
+    /** Stands in for the dictation controller the app would build on first use. */
+    private fun AppConversationDictation.useController(controller: ConversationDictationController) {
+        val field = AppConversationDictation::class.java.getDeclaredField("initialized\$delegate")
+        field.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        (field.get(this) as MutableState<ConversationDictationController?>).value = controller
     }
 
     private companion object {

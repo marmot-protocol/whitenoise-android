@@ -562,6 +562,7 @@ internal class ConversationDictationController internal constructor(
             editingMessageId = editingMessageId,
         )
 
+    /** Starts dictation in the provider's own screen. It only ever fills the draft, never a message edit. */
     fun requestProviderActivityStart(
         accountRef: String,
         groupIdHex: String,
