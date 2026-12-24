@@ -239,6 +239,14 @@
         "test_ids": [
           "PRO-019"
         ]
+      },
+      {
+        "surface": "Profile picture and banner viewer owner",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheet.kt",
+        "anchor": "ProfileSheetFullScreenViewers(\n        appState = appState,",
+        "test_ids": [
+          "MED-108"
+        ]
       }
     ]
   },

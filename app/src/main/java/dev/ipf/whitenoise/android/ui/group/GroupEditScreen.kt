@@ -616,17 +616,14 @@ internal fun GroupEditScreen(
                 publicUrl = groupAvatar.legacyPublicUrl,
                 profileOwner = groupAvatar.profileOwner,
                 domain = groupAvatar.pictureDomain,
+                appState = appState,
                 editActionLabel = if (canEdit) stringResource(R.string.group_image_search_edit) else null,
                 onEditPicture =
-                    if (canEdit) {
-                        {
-                            avatarViewerOpen = false
-                            imageFailureScope.clear()
-                            showImageSearch = true
-                        }
-                    } else {
-                        null
-                    },
+                    {
+                        avatarViewerOpen = false
+                        imageFailureScope.clear()
+                        showImageSearch = true
+                    }.takeIf { canEdit },
             )
         }
 

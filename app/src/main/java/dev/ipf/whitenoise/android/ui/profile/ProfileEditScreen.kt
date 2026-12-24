@@ -907,19 +907,14 @@ internal fun ProfileEditScreen(
             seed = active?.accountIdHex.orEmpty(),
             pictureUrl = safePictureUrl,
             onDismiss = { fullPictureOpen = false },
+            appState = appState,
             editActionLabel = stringResource(R.string.profile_picture_edit),
             onEditPicture =
-                if (busy) {
-                    null
-                } else {
-                    (
-                        {
-                            fullPictureOpen = false
-                            if (!isEditing) beginEditing()
-                            showPictureSheet = true
-                        }
-                    )
-                },
+                {
+                    fullPictureOpen = false
+                    if (!isEditing) beginEditing()
+                    showPictureSheet = true
+                }.takeUnless { busy },
         )
     }
 
@@ -929,19 +924,14 @@ internal fun ProfileEditScreen(
             seed = activeAccountId.orEmpty(),
             pictureUrl = safeBannerUrl,
             onDismiss = { fullBannerOpen = false },
+            appState = appState,
             editActionLabel = stringResource(R.string.profile_banner_edit),
             onEditPicture =
-                if (busy) {
-                    null
-                } else {
-                    (
-                        {
-                            fullBannerOpen = false
-                            if (!isEditing) beginEditing()
-                            showBannerSheet = true
-                        }
-                    )
-                },
+                {
+                    fullBannerOpen = false
+                    if (!isEditing) beginEditing()
+                    showBannerSheet = true
+                }.takeUnless { busy },
         )
     }
 
