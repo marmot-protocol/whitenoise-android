@@ -133,8 +133,20 @@ class StalenessGuardCoverageTest {
                         "follow.wanted != null || revision != appState.relationshipRevision",
                         "!overtaken && appState.ownsHostPerformanceRuntimeOwner(runtime)",
                     ),
+                // The two checks sendWanted relies on are pinned below, so neither can be emptied behind its name.
                 "AppProfileFollows.kt:sendWanted" to
-                    listOf("!appState.ownsHostPerformanceRuntimeOwner(sending.runtime) -> Unit"),
+                    listOf("&& canSend(sending)", "!isOnCurrentRuntime(sending) -> Unit"),
+                "AppProfileFollows.kt:canSend" to
+                    listOf(
+                        "return isOnCurrentRuntime(sending) &&",
+                        "copyLifetimes.isCurrent(account, sending.copy) &&",
+                        "appState.signedInAccountEligible(account)",
+                    ),
+                "AppProfileFollows.kt:isOnCurrentRuntime" to
+                    listOf(
+                        "val current = appState.captureHostPerformanceRuntimeOwner()?.runtime",
+                        "return current === sending.runtime",
+                    ),
                 "AppProfilePresentations.kt:refreshProfile" to
                     listOf("profileCacheLifetime.capture", "profileCacheLifetime.isCurrent"),
                 "AppProfilePresentations.kt:materializeProfileLocally" to
