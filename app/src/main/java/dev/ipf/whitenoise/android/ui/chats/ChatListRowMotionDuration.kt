@@ -18,7 +18,12 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChangedIgnoreConsumed
 import kotlinx.coroutines.delay
 
 private class ChatListRowMotionHistory {
@@ -311,13 +316,18 @@ internal fun rememberChatListRowPlacementGate(
 }
 
 /**
- * Cancels a pointer sequence if the chat-list input gate closes at any point
- * during that sequence. The generation survives a close/reopen between two
- * pointer events, so releasing an old press after placement settles cannot
+ * Stops a press from activating a row if the chat-list input gate is closed at
+ * any point during that press. The generation survives a close/reopen between
+ * two pointer events, so releasing an old press after placement settles cannot
  * activate a row at its new location.
  *
+ * Scrolling is never blocked. Only the press and its release are consumed, and
+ * the release stays available once the list below has consumed a movement of
+ * that pointer: the row press is already cancelled then, and the list needs the
+ * release to start its fling. Row long presses close with the row's own flag.
+ *
  * This is one detector on the list container (not one per row). In the steady
- * state it performs only a generation comparison and does not consume events.
+ * state it only compares a generation and notes which pointers scroll.
  */
 @Composable
 internal fun Modifier.cancelPointersAcrossChatListMotion(interactionsEnabled: Boolean): Modifier {
@@ -329,6 +339,7 @@ internal fun Modifier.cancelPointersAcrossChatListMotion(interactionsEnabled: Bo
             val startedGeneration = gateState.closureGeneration
             var cancelled = !gateState.interactionsEnabled
             if (cancelled) down.consume()
+            val scrollingPointers = mutableSetOf<PointerId>()
             var pointerPressed = true
             while (pointerPressed) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -336,11 +347,20 @@ internal fun Modifier.cancelPointersAcrossChatListMotion(interactionsEnabled: Bo
                     cancelled ||
                     !gateState.interactionsEnabled ||
                     gateState.closureGeneration != startedGeneration
-                if (cancelled) event.changes.forEach { it.consume() }
+                if (cancelled) event.changes.forEach { it.consumePress(scrolling = it.id in scrollingPointers) }
                 pointerPressed = event.changes.any { it.pressed }
+                // The list and its rows have handled the event by the time this container's Main pass runs.
+                awaitPointerEvent(PointerEventPass.Main).changes.forEach { change ->
+                    if (change.isConsumed && change.positionChangedIgnoreConsumed()) scrollingPointers += change.id
+                }
             }
         }
     }
+}
+
+/** Consumes a press and, unless its pointer already scrolls the list, the release that would click. */
+private fun PointerInputChange.consumePress(scrolling: Boolean) {
+    if (changedToDownIgnoreConsumed() || (changedToUpIgnoreConsumed() && !scrolling)) consume()
 }
 
 private class ChatListPointerGateState(
