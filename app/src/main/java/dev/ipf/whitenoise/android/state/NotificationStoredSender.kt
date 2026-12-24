@@ -6,8 +6,8 @@ import dev.ipf.marmotkit.NotificationUpdateFfi
 /**
  * #6081: the peer whose published picture MDK stores for this chat row, or null when MDK holds no copy now, the
  * group owns the picture, or the invite is still pending. Notifications then show the same stored picture as the
- * chat and never contact the peer's picture host. A picture on hold for policy is not stored, so its published
- * address still applies until marmot-protocol/mdk#4888 is settled.
+ * chat and contact the peer's picture host only if the stored copy cannot be read. A picture on hold for policy is
+ * not stored, so its published address still applies until marmot-protocol/mdk#4888 is settled.
  */
 internal fun ChatListItem.storedPicturePeer(): String? =
     privatePictureContact()?.takeIf {
