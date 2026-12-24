@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -75,6 +76,9 @@ internal class ChatRelayNoticesOwner(
     }
 }
 
+/** The shell's notices, for a screen that shows an account's own relay state; `null` outside the shell. */
+internal val LocalChatRelayNotices = staticCompositionLocalOf<ChatRelayNoticesOwner?> { null }
+
 /** One account's transient warning and the list changes it can take into Settings. */
 internal class ChatRelayNotices(
     private val now: () -> Long = SystemClock::elapsedRealtime,
@@ -82,6 +86,9 @@ internal class ChatRelayNotices(
     private var nextRefreshAt: Long? = null
     private val healthRead = Mutex()
     private var previous: AccountRelayHealthFfi? = null
+
+    /** Whether this account has been told that its receiving relays are missing. */
+    val relaysOverdue = mutableStateOf(false)
     var critical by mutableStateOf(false)
         private set
     var pendingChanges by mutableStateOf(emptyList<RelayListChange>())

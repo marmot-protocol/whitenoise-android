@@ -77,6 +77,16 @@
           "CHL-052"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Each account keeps its own relay warning",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRelayNotices.kt",
+        "anchor": "val relaysOverdue = mutableStateOf(false)",
+        "test_ids": [
+          "ONB-003"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []
