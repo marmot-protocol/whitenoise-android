@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.notifications.NotificationStreamForegroundService
 import dev.ipf.whitenoise.android.notifications.isNotificationDeviceLocked
+import dev.ipf.whitenoise.android.notifications.renameChannel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -405,17 +406,15 @@ internal class ConversationDictationForegroundService(
                 ) ||
                 intent?.hasExtra(EXTRA_SESSION_TOKEN) == true
 
-        /** Creates the low-importance, badge-free channel once per installation. */
+        /** Creates the low-importance, badge-free channel once, then only keeps its name in the app's language. */
         internal fun ensureChannel(context: Context) {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
-            if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+            val name = context.getString(R.string.notification_channel_dictation)
+            val description = context.getString(R.string.notification_channel_dictation_description)
+            if (manager.renameChannel(CHANNEL_ID, name, description)) return
             manager.createNotificationChannel(
-                NotificationChannel(
-                    CHANNEL_ID,
-                    context.getString(R.string.notification_channel_dictation),
-                    NotificationManager.IMPORTANCE_LOW,
-                ).apply {
-                    description = context.getString(R.string.notification_channel_dictation_description)
+                NotificationChannel(CHANNEL_ID, name, NotificationManager.IMPORTANCE_LOW).apply {
+                    this.description = description
                     setShowBadge(false)
                 },
             )
