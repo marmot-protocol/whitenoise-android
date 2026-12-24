@@ -5,6 +5,7 @@ import androidx.annotation.VisibleForTesting
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
+import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.PerformanceLayer
@@ -72,6 +73,13 @@ internal interface NotificationCandidateGateHost {
         groupIdHex: String,
         limit: UInt,
     ): List<TimelineMessageRecordFfi>
+
+    /** The conversation's stored row [messageIdHex] however old it is, or null when it has none. */
+    suspend fun timelineRow(
+        accountRef: String,
+        groupIdHex: String,
+        messageIdHex: String,
+    ): TimelineMessageRecordFfi?
 }
 
 /**
@@ -132,7 +140,9 @@ internal class NotificationCandidateGate(
             durationMs = elapsed,
             result =
                 when (state) {
-                    NotificationCandidateState.Unread -> PerformanceResult.SUCCESS
+                    NotificationCandidateState.Unread,
+                    is NotificationCandidateState.AgentFailure,
+                    -> PerformanceResult.SUCCESS
                     NotificationCandidateState.Read,
                     NotificationCandidateState.Removed,
                     NotificationCandidateState.PendingInvite,
@@ -171,7 +181,8 @@ internal class NotificationCandidateGate(
      * is always looked up, first in the latest page and then in the wider reconciliation page, so a deletion MDK
      * already accepted is honoured even when nothing has been read yet or the removal mark did not survive a
      * restart. A message in a group this account has not accepted is withheld before its timeline is read, and an
-     * unreadable pending-confirmation check fails closed as [NotificationCandidateState.Unknown].
+     * unreadable pending-confirmation check fails closed as [NotificationCandidateState.Unknown]. An agent turn is
+     * decided by [agentTurnState] instead of the read marker, since a later version updates its old row in place.
      */
     @Suppress("ReturnCount") // Hidden, pending-invite and read-state outcomes each end the lookup at another read.
     private suspend fun readState(
@@ -198,7 +209,11 @@ internal class NotificationCandidateGate(
             } else {
                 host.timelinePage(update.accountRef, update.groupIdHex, NOTIFICATION_RECONCILIATION_PAGE_LIMIT)
             }
-        return notificationCandidateState(messageIdHex, row, page)
+        val turn =
+            agentTurnState(update, messageIdHex, page, row?.lastReadMessageIdHex) { id ->
+                host.timelineRow(update.accountRef, update.groupIdHex, id)
+            }
+        return turn ?: notificationCandidateState(messageIdHex, row, page)
     }
 
     /**
@@ -290,5 +305,43 @@ internal fun WhiteNoiseAppState.newNotificationCandidateGate() =
                 groupIdHex: String,
                 limit: UInt,
             ) = notificationTimelinePage(accountRef, groupIdHex, limit)
+
+            override suspend fun timelineRow(
+                accountRef: String,
+                groupIdHex: String,
+                messageIdHex: String,
+            ) = marmotIo { timelineRowById(accountRef, groupIdHex, messageIdHex) }
         },
     )
+
+/** The stored timeline row for a notification's message, or null when it has no id or the read fails. */
+internal suspend fun WhiteNoiseAppState.notificationTimelineRecord(update: NotificationUpdateFfi) =
+    update.messageIdHex?.let { id ->
+        runCatchingCancellable {
+            notificationTimelinePage(update.accountRef, update.groupIdHex, NOTIFICATION_CANDIDATE_PAGE_LIMIT)
+        }.getOrNull()
+            ?.also { page ->
+                currentNotificationUpdateReadScope(update.accountRef, update.groupIdHex)?.recordLatestTimelinePage(page)
+            }?.firstOrNull { it.messageIdHex.equals(id, ignoreCase = true) }
+    }
+
+/** The conversation's latest timeline page of at most [limit] messages. */
+internal suspend fun WhiteNoiseAppState.notificationTimelinePage(
+    accountRef: String,
+    groupIdHex: String,
+    limit: UInt,
+): List<TimelineMessageRecordFfi> =
+    marmotIo {
+        timelineMessages(
+            accountRef,
+            TimelineMessageQueryFfi.page(
+                groupIdHex = groupIdHex,
+                search = null,
+                before = null,
+                beforeMessageId = null,
+                after = null,
+                afterMessageId = null,
+                limit = limit,
+            ),
+        ).messages
+    }

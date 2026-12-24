@@ -184,7 +184,9 @@ enum class NotificationChannelSpec(
                         // The host remembers agent senders and final answers on intake; a mention still alerts
                         // as a mention.
                         agentAware && AgentCompletionRegistry.isCompletion(update) -> AGENT_COMPLETIONS
-                        agentAware && AgentSenderRegistry.isAgent(update) -> AGENT_REPLIES
+                        // A failed run needs the user back, so it alerts as the chat's own message does.
+                        agentAware && !AgentFailureRegistry.isFailure(update) && AgentSenderRegistry.isAgent(update) ->
+                            AGENT_REPLIES
                         update.isDm -> DIRECT_MESSAGES
                         else -> GROUP_MESSAGES
                     }
