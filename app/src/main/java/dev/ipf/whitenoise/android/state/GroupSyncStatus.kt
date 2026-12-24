@@ -10,9 +10,13 @@ import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AccountRecoveryStatusFfi
 import dev.ipf.marmotkit.GroupEventKindFfi
 import dev.ipf.marmotkit.MarmotEventFfi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.withTimeoutOrNull
@@ -172,6 +176,15 @@ internal class GroupSyncStatus(
     /** Sync facts observed for [accountRef], when any have been recorded. */
     fun factsFor(accountRef: String?): GroupSyncFacts? = accountRef?.let { facts[it] }
 
+    /** Each stall recorded for the chat, starting with the current one, so an open chat can check it once. */
+    fun recordedStalls(
+        accountRef: String,
+        groupIdHex: String,
+    ): Flow<GroupSyncStall> {
+        val group = groupIdHex.lowercase()
+        return changes.map { factsFor(accountRef)?.stalls?.get(group) }.distinctUntilChanged().mapNotNull { it }
+    }
+
     /** Captures the same ownership boundary even when the process event stream has yet to record a stall. */
     fun captureGroupProgressRead(
         accountRef: String,
@@ -226,11 +239,23 @@ internal class GroupSyncStatus(
         }
 
         when (event) {
+            is MarmotEventFfi.GroupJoined -> {
+                val group = event.groupIdHex.lowercase()
+                update(event.accountLabel) { facts ->
+                    // A rejoin replaces the local copy, which can start below the epoch the previous copy reached.
+                    retireGroupProgress(event.accountLabel to group)
+                    if (group in facts.stalls) facts.copy(stalls = facts.stalls - group) else facts
+                }
+            }
             is MarmotEventFfi.GroupEvent -> {
                 val change = event.event
                 if (change is GroupEventKindFfi.EpochChanged) {
                     val group = event.groupIdHex.lowercase()
-                    update(event.accountLabel) { it.afterGroupProgress(group, change.to) }
+                    update(event.accountLabel) { facts ->
+                        // After a rollback the higher epoch is no longer progress that can outrank a later stall.
+                        if (change.to < change.from) retireGroupProgress(event.accountLabel to group)
+                        facts.afterGroupProgress(group, change.to)
+                    }
                 }
             }
             is MarmotEventFfi.EpochStallEscalated -> {
@@ -284,11 +309,13 @@ internal class GroupSyncStatus(
         accountRef: String,
         groupIdHex: String,
     ) {
-        val key = accountRef to groupIdHex.lowercase()
-        synchronized(lock) {
-            progressReadOwners.remove(key)
-            confirmedProgress.remove(key)
-        }
+        synchronized(lock) { retireGroupProgress(accountRef to groupIdHex.lowercase()) }
+    }
+
+    /** Drops the chat's confirmed epoch and disowns reads still in flight. Call only while holding [lock]. */
+    private fun retireGroupProgress(key: Pair<String, String>) {
+        progressReadOwners.remove(key)
+        confirmedProgress.remove(key)
     }
 
     /**
