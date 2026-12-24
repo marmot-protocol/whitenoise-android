@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.state.whiteNoiseNip65Relays
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** A single native subscription, released only after its reader has been cancelled and drained. */
 internal interface AccountSetupSubscription {
@@ -80,9 +81,13 @@ internal class MarmotAccountSetupClient(
     private val withLifetime: suspend (suspend () -> OnboardingSnapshotFfi?) -> OnboardingSnapshotFfi? = { it() },
     private val withOwnedPreviewCleanup:
         suspend (suspend () -> OnboardingSnapshotFfi?) -> OnboardingSnapshotFfi? = withLifetime,
+    replaceSavedDiscovery: Boolean = false,
     private val reconnectSigner: suspend () -> Unit = {},
 ) : AccountSetupClient {
     private val defaults = AccountSetupDefaults(marmot, account)
+
+    // Set only by the restricted sign-in that mounted this client, and cleared once a run has used it.
+    private val discoveryReplacementPending = AtomicBoolean(replaceSavedDiscovery)
 
     /** Reads native setup state away from the UI dispatcher. */
     override suspend fun snapshot(): OnboardingSnapshotFfi? =
@@ -129,11 +134,18 @@ internal class MarmotAccountSetupClient(
         }
     }
 
-    /** Runs native preflight away from the UI dispatcher, off the public indexers for a restricted account. */
+    /**
+     * Runs native preflight away from the UI dispatcher. The first run after a restricted sign-in replaces the saved
+     * discovery list instead.
+     */
     override suspend fun run(): OnboardingSnapshotFfi =
         checkNotNull(
             withLifetime {
-                withContext(Dispatchers.IO) { defaults.advance(marmot.runSetupChecks(account)) }
+                withContext(Dispatchers.IO) {
+                    val checked = marmot.runSetupChecks(account, discoveryReplacementPending.get())
+                    discoveryReplacementPending.set(false)
+                    defaults.advance(checked)
+                }
             },
         )
 

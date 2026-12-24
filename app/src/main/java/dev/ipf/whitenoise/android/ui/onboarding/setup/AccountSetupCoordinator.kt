@@ -146,7 +146,8 @@ internal class AccountSetupCoordinator(
 
     /**
      * Imports only local identity material and then mounts the saved preflight route. [selectedRelaysOnly] keeps
-     * the account's setup off public indexers, and MDK saves it with the account for every later retry.
+     * the account's setup off public indexers, and MDK saves it with the account for every later retry. That mount's
+     * first run also replaces a saved setup's discovery list.
      */
     suspend fun begin(
         nsec: String,
@@ -167,7 +168,7 @@ internal class AccountSetupCoordinator(
                     created
                 }
             }
-        commands.open(snapshot, owner, mayBegin)
+        commands.open(snapshot, owner, mayBegin, replaceSavedDiscovery = selectedRelaysOnly)
         return snapshot
     }
 
@@ -216,13 +217,17 @@ internal class AccountSetupCoordinator(
     /** Mounts a controller tied to the current runtime and never changes the active account. */
     suspend fun open(snapshot: OnboardingSnapshotFfi) = commands.open(snapshot, app.setupRuntimeOwner())
 
-    /** External signer setup keeps its producer receipt and original selection across controller draining. */
+    /**
+     * External signer setup keeps its producer receipt and original selection across controller draining.
+     * [replaceSavedDiscovery] marks a restricted sign-in, whose first run replaces the saved discovery list.
+     */
     internal suspend fun open(
         snapshot: OnboardingSnapshotFfi,
         runtime: MarmotInterface,
         epoch: Int,
+        replaceSavedDiscovery: Boolean = false,
         mayMount: () -> Boolean,
-    ) = commands.open(snapshot, SetupRuntimeOwner(runtime, epoch), mayMount)
+    ) = commands.open(snapshot, SetupRuntimeOwner(runtime, epoch), mayMount, replaceSavedDiscovery)
 
     /** Leaves publications intact and returns to the previous usable account or sign-in screen. */
     suspend fun later() {
@@ -238,11 +243,15 @@ internal class AccountSetupCoordinator(
     }
 
     private inner class Commands {
-        /** Drains any prior setup controller and mounts one bound to [snapshot], [owner], and [mayMount]. */
+        /**
+         * Drains any prior setup controller and mounts one bound to [snapshot], [owner], and [mayMount].
+         * [replaceSavedDiscovery] is set only by a restricted sign-in.
+         */
         suspend fun open(
             snapshot: OnboardingSnapshotFfi,
             owner: SetupRuntimeOwner,
             mayMount: () -> Boolean = { true },
+            replaceSavedDiscovery: Boolean = false,
         ) {
             app.requireSetupOwner(owner)
             requireSetupAction(mayMount(), "Setup action was replaced")
@@ -262,26 +271,7 @@ internal class AccountSetupCoordinator(
                         app.marmot() === runtime &&
                         mayMount()
                 }
-                val pendingAmberReconnect = PendingAmberReconnectSelection()
-                val client =
-                    MarmotAccountSetupClient(
-                        runtime,
-                        account,
-                        withLifetime = { command ->
-                            app.withAccountLifetime {
-                                if (!isMountCurrent()) throw CancellationException("Setup mount was replaced")
-                                command()
-                            }
-                        },
-                        withOwnedPreviewCleanup = { command ->
-                            app.withAccountLifetime {
-                                // Controller close drains this owned preview before native lifetime can end.
-                                app.requireSetupOwner(owner)
-                                command()
-                            }
-                        },
-                        reconnectSigner = { reconnectSigner(runtime, account, isMountCurrent, pendingAmberReconnect) },
-                    )
+                val client = mountClient(owner, account, isMountCurrent, replaceSavedDiscovery)
                 controller =
                     AccountSetupController(
                         account,
@@ -304,6 +294,35 @@ internal class AccountSetupCoordinator(
                 if (app.phase == AppPhase.Bootstrapping) onPhaseChange(AppPhase.Onboarding)
             }
             controller?.reconnect()
+        }
+
+        /** The native setup boundary for one mount of [account]; [replaceSavedDiscovery] marks a restricted sign-in. */
+        private fun mountClient(
+            owner: SetupRuntimeOwner,
+            account: String,
+            isMountCurrent: () -> Boolean,
+            replaceSavedDiscovery: Boolean,
+        ): MarmotAccountSetupClient {
+            val pendingAmberReconnect = PendingAmberReconnectSelection()
+            return MarmotAccountSetupClient(
+                owner.runtime,
+                account,
+                withLifetime = { command ->
+                    app.withAccountLifetime {
+                        if (!isMountCurrent()) throw CancellationException("Setup mount was replaced")
+                        command()
+                    }
+                },
+                withOwnedPreviewCleanup = { command ->
+                    app.withAccountLifetime {
+                        // Controller close drains this owned preview before native lifetime can end.
+                        app.requireSetupOwner(owner)
+                        command()
+                    }
+                },
+                reconnectSigner = { reconnectSigner(owner.runtime, account, isMountCurrent, pendingAmberReconnect) },
+                replaceSavedDiscovery = replaceSavedDiscovery,
+            )
         }
 
         suspend fun drain(): Long {
@@ -486,7 +505,7 @@ private suspend fun AccountSetupCoordinator.runLiveSetupRouteCheck(
 
                 snapshot?.requiresSetup() == true -> {
                     if (openPendingSetup) {
-                        open(snapshot, owner.runtime, owner.epoch, mayRoute)
+                        open(snapshot, owner.runtime, owner.epoch, mayMount = mayRoute)
                     } else {
                         markPendingForAccount(account)
                     }

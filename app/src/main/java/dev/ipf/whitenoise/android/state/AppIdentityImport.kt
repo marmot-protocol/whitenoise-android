@@ -177,7 +177,10 @@ internal class AppIdentityImport(
                     if (!ownsOrigin()) throw CancellationException("Import origin was replaced")
                     calls.beginOnboarding(nsec, selectedRelaysOnly)
                 }
-            snapshot?.let { host.accountSetup.open(it, requireImportRuntime(originRuntime), originEpoch, ownsOrigin) }
+            snapshot?.let {
+                val runtime = requireImportRuntime(originRuntime)
+                host.accountSetup.open(it, runtime, originEpoch, selectedRelaysOnly, ownsOrigin)
+            }
             return snapshot
         }
         return try {
@@ -376,7 +379,9 @@ internal class AppIdentityImport(
             if (snapshot != null) {
                 requireRuntime()
                 host.rememberRemoteSignerAccount(pubkeyHex, remote = false)
-                host.accountSetup.open(snapshot, runtime, epoch) { host.accountSession.handoff.isCurrent(selection) }
+                host.accountSetup.open(snapshot, runtime, epoch, selectedRelaysOnly) {
+                    host.accountSession.handoff.isCurrent(selection)
+                }
                 return
             }
             val summary =

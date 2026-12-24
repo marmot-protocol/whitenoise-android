@@ -48,7 +48,7 @@ internal suspend fun WhiteNoiseAppState.loginWithRemoteSigner(
     if (snapshot != null) {
         adoptRemoteSignerSession(runtime, snapshot.accountIdHex, session)
         requireOwner()
-        accountSetup.open(snapshot, runtime, epoch) { accountSession.handoff.isCurrent(selection) }
+        accountSetup.open(snapshot, runtime, epoch, selectedRelaysOnly) { accountSession.handoff.isCurrent(selection) }
         return
     }
     val summary = loginRemoteSignerFallback(session, runtime, selectedRelaysOnly, ::requireOwner)

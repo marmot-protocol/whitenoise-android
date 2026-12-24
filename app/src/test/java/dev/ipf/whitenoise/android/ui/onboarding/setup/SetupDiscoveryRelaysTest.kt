@@ -32,56 +32,69 @@ class SetupDiscoveryRelaysTest {
     }
 
     /**
-     * A restricted account's saved setup, which an earlier build saved with the indexers, gets the White Noise relays
-     * before its checks run, and only once in this process.
+     * The sign-in that turns the choice on replaces a saved list, which an earlier build saved with the indexers,
+     * before its checks run, and only on that mount's first run.
      */
-    @Test fun restrictedRunReplacesALegacySavedDiscoveryListOnce() =
+    @Test fun restrictedSignInReplacesTheSavedDiscoveryListOnce() =
         runTest {
-            val native = native(account = "legacy-restricted", restricted = true)
-            MarmotAccountSetupClient(native, "legacy-restricted").run()
-            MarmotAccountSetupClient(native, "legacy-restricted").run()
+            val native = native("sign-in", restricted = true)
+            val client = MarmotAccountSetupClient(native, "sign-in", replaceSavedDiscovery = true)
+            client.run()
+            client.run()
             assertEquals(
                 listOf(
-                    "setOnboardingDiscoveryRelays" to listOf("legacy-restricted", MarmotClient.bootstrapRelays),
-                    "runOnboarding" to listOf("legacy-restricted"),
+                    "setOnboardingDiscoveryRelays" to listOf("sign-in", MarmotClient.bootstrapRelays),
+                    "runOnboarding" to listOf("sign-in"),
                 ),
                 calls.filter { it.first in RUNS },
             )
         }
 
-    /** An unreadable choice counts as restricted, as it does in MDK. */
-    @Test fun unreadableChoiceAlsoReplacesTheSavedList() =
+    /**
+     * A restricted setup resumed after a restart, with no new sign-in, runs as saved, so a discovery relay the person
+     * entered with Try another discovery relay is still asked.
+     */
+    @Test fun resumedRestrictedSetupKeepsAnEnteredDiscoveryRelay() =
         runTest {
-            val native = native(account = "unreadable", restricted = null)
-            MarmotAccountSetupClient(native, "unreadable").run()
-            assertEquals(listOf("setOnboardingDiscoveryRelays"), calls.map { it.first }.filter { it in RUNS })
+            MarmotAccountSetupClient(native("resumed", restricted = true), "resumed").run()
+            assertEquals(listOf("runOnboarding"), runs())
         }
 
-    /** An unrestricted account's saved setup runs as saved. */
-    @Test fun unrestrictedRunKeepsTheSavedList() =
+    /** A choice MDK cannot read never replaces the list, so one failed read cannot turn the indexers off. */
+    @Test fun unreadableChoiceNeverReplacesTheSavedList() =
         runTest {
-            MarmotAccountSetupClient(native(account = "open", restricted = false), "open").run()
-            assertEquals(listOf("runOnboarding"), calls.map { it.first }.filter { it in RUNS })
+            MarmotAccountSetupClient(native("unreadable", restricted = null), "unreadable").run()
+            assertEquals(listOf("runOnboarding"), runs())
         }
 
-    /** A pending decision is kept: replacing the list would throw away the proposal the person is reviewing. */
-    @Test fun pendingProposalIsNotDiscarded() =
+    /** A default sign-in runs the saved setup as saved. */
+    @Test fun defaultSignInRunsTheSavedSetup() =
         runTest {
-            val native = native(account = "proposal", restricted = true, saved = refusedPublicationSnapshot())
-            MarmotAccountSetupClient(native, "proposal").run()
-            assertEquals(listOf("runOnboarding"), calls.map { it.first }.filter { it in RUNS })
+            MarmotAccountSetupClient(native("open", restricted = false), "open").run()
+            assertEquals(listOf("runOnboarding"), runs())
         }
 
-    /** When MDK refuses the replacement, for example once publication has started, the saved setup runs as before. */
+    /**
+     * The restricted sign-in replaces the list even under an unapproved proposal, which MDK discards, as it does when a
+     * finished setup signs in again. Kept on a setup an earlier build saved, approving it would still ask the indexers.
+     */
+    @Test fun restrictedSignInDiscardsAnUnapprovedProposal() =
+        runTest {
+            val native = native("proposal", restricted = true, saved = refusedPublicationSnapshot())
+            MarmotAccountSetupClient(native, "proposal", replaceSavedDiscovery = true).run()
+            assertEquals(listOf("setOnboardingDiscoveryRelays"), runs())
+        }
+
+    /** When MDK refuses the replacement, for example once a repair is approved, the saved setup runs as before. */
     @Test fun refusedReplacementFallsBackToTheSavedSetup() =
         runTest {
-            val native = native(account = "refused", restricted = true, refuse = true)
-            MarmotAccountSetupClient(native, "refused").run()
-            assertEquals(
-                listOf("setOnboardingDiscoveryRelays", "runOnboarding"),
-                calls.map { it.first }.filter { it in RUNS },
-            )
+            val native = native("refused", restricted = true, refuse = true)
+            MarmotAccountSetupClient(native, "refused", replaceSavedDiscovery = true).run()
+            assertEquals(listOf("setOnboardingDiscoveryRelays", "runOnboarding"), runs())
         }
+
+    /** The native setup runs this test asked for, in order. */
+    private fun runs() = calls.map { it.first }.filter { it in RUNS }
 
     /**
      * A MarmotKit fake for [account] whose saved choice is [restricted] (null fails the read), whose saved setup is

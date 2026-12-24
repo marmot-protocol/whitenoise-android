@@ -108,6 +108,7 @@ class RemoteSignerOnboardingTest {
                 assertEquals(REMOTE_HEX, controller.account)
                 awaitControllerSettled(controller)
                 assertTrue(fixture.calls.contains("runOnboarding"))
+                assertFalse(fixture.calls.contains("setOnboardingDiscoveryRelays"))
                 val snapshot = controller.state.value.snapshot
                 assertEquals(REMOTE_HEX, snapshot?.accountIdHex)
 
@@ -230,6 +231,8 @@ class RemoteSignerOnboardingTest {
                     setupOptions().copy(discoveryRelays = MarmotClient.bootstrapRelays, selectedRelaysOnly = true)
                 assertEquals(restricted, stagedOptions.get())
                 assertEquals(true, legacy.nip46LoginArguments?.last())
+                awaitControllerSettled(checkNotNull(staged.state.accountSetup.controller))
+                assertTrue(staged.calls.contains("setOnboardingDiscoveryRelays"))
             } finally {
                 runWithMainLooperPumping { staged.state.accountSetup.close() }
                 runWithMainLooperPumping { legacy.state.accountSetup.close() }
@@ -661,7 +664,9 @@ class RemoteSignerOnboardingTest {
                     "onboardingRecoveryRequired" -> arguments?.firstOrNull() == REMOTE_HEX && recoveryRequired
                     "onboardingSnapshot" -> pending.takeIf { arguments?.firstOrNull() == REMOTE_HEX }
                     "subscribeOnboarding" -> subscription()
-                    "runOnboarding" -> pending
+                    "runOnboarding", "setOnboardingDiscoveryRelays" -> pending
+                    // MDK keeps the account restricted, as after an earlier restricted sign-in.
+                    "accountSelectedRelaysOnly" -> true
                     "cancelOnboarding" -> Unit
                     "recoverOnboarding" -> Unit
                     "toString" -> "RemoteSignerOnboardingMarmotFake"
