@@ -6,11 +6,19 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AttachmentMigrationStateFfi
+import dev.ipf.marmotkit.AttachmentStorageUsageFfi
+import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.whitenoise.android.state.AppMarmotRuntime
+import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.FakeStorageAccess
 import dev.ipf.whitenoise.android.state.ManageStorageController
 import dev.ipf.whitenoise.android.state.StorageAction
 import dev.ipf.whitenoise.android.state.StorageMigration
 import dev.ipf.whitenoise.android.state.StorageOutcome
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -21,10 +29,14 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.lang.reflect.Proxy
+import java.util.concurrent.atomic.AtomicInteger
 
 private const val MOVE_POLL = 15_001L
 private const val COMPACTION_POLL = 2_001L
 private const val TEN_MINUTES = 600_000L
+private const val WAIT_MS = 15_000L
+private const val ACCOUNT = "personal"
 
 /** Manage storage reads usage repeatedly only while its page is on screen. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -90,6 +102,44 @@ class ManageStorageHiddenPageTest {
         assertEquals(StorageOutcome.Removed(3, 0), controller.state.value.outcome)
         advance(TEN_MINUTES)
         assertEquals("only the removal's own measurement", 2, access.usageReads)
+    }
+
+    /** The controller the storage pages use is told that its page is visible, so it polls. */
+    @Test
+    fun thePagesOwnControllerPollsWhileVisible() {
+        val reads = AtomicInteger()
+        val state = stateCompacting(reads)
+        lateinit var shown: ManageStorageController
+        composeRule.setContent {
+            shown = rememberManageStorageController(state, readKeepMedia = false, readChats = false)
+        }
+        composeRule.waitUntil(WAIT_MS) { shown.state.value.usage != null }
+        assertEquals("opening reads once", 1, reads.get())
+
+        composeRule.mainClock.advanceTimeBy(COMPACTION_POLL)
+        composeRule.waitUntil("a visible page polls", WAIT_MS) { reads.get() > 1 }
+    }
+
+    /** An app whose native engine is returning freed space and counts its usage [reads]. */
+    private fun stateCompacting(reads: AtomicInteger): WhiteNoiseAppState {
+        val usage = AttachmentStorageUsageFfi(0u, 0u, 0u, 0u, 0u, AttachmentMigrationStateFfi.COMPACTING, 0u, 0u)
+        val native =
+            Proxy.newProxyInstance(
+                MarmotInterface::class.java.classLoader,
+                arrayOf(MarmotInterface::class.java),
+            ) { _, method, _ ->
+                if (method.name != "attachmentStorageUsage") throw UnsupportedOperationException(method.name)
+                reads.incrementAndGet()
+                usage
+            } as MarmotInterface
+        return WhiteNoiseAppState(
+            context = ApplicationProvider.getApplicationContext(),
+            draftStore = DraftStore(UiOtherFixtures.NoDrafts),
+            accountIdHexResolver = { null },
+            accounts = listOf(UiOtherFixtures.account(ACCOUNT, "ab".repeat(32))),
+            activeAccountRef = ACCOUNT,
+            initialMarmotRuntime = AppMarmotRuntime("test", native),
+        )
     }
 
     /** Shows the page while [migration] is the storage state and runs its first load. */
