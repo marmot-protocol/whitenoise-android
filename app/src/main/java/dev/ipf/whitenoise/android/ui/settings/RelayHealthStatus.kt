@@ -43,7 +43,7 @@ internal fun RelayHealthRowFfi.statusLines(addressNoted: Boolean = false): List<
     }
 
 /** Whether the relay is in the account's inbox list, the only list the inbox check speaks for. */
-private val RelayHealthRowFfi.inInboxList: Boolean
+internal val RelayHealthRowFfi.inInboxList: Boolean
     get() = RelayRoleFfi.INBOX in roles
 
 /** The connection state MDK reports, or null when it knows none. */

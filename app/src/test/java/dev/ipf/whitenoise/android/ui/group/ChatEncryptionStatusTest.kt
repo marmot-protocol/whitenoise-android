@@ -58,80 +58,110 @@ class ChatEncryptionStatusTest {
         }
     }
 
-    @Test fun activeGroupRequiresGroupReInitComponent0x8010NotIdentityProof0x8011() {
-        val activeGroup = group()
-        assertEquals(
-            ChatEncryptionStatus.QUANTUM_SAFE,
-            resolveChatEncryptionStatus(
-                activeGroup,
-                isSelfMember = true,
-                mlsState = mlsState(listOf(0x8001u, 0x8010u, 0x8011u)),
-            ),
-        )
-        assertNull(
-            resolveChatEncryptionStatus(
-                activeGroup,
-                isSelfMember = true,
-                mlsState = mlsState(listOf(0x8001u, 0x8011u)),
-            ),
-        )
-        assertNull(
-            resolveChatEncryptionStatus(
-                activeGroup,
-                isSelfMember = true,
-                mlsState = null,
-            ),
-        )
+    /** A chat MDK reports as post-quantum shows the badge whether it was created that way or upgraded to it. */
+    @Test fun freshAndUpgradedPostQuantumChatsShowTheBadge() {
+        val fresh = mlsState(listOf(0x8001u, 0x8011u), GroupEncryptionStatusFfi.POST_QUANTUM)
+        val upgraded = mlsState(listOf(0x8001u, 0x8010u, 0x8011u), GroupEncryptionStatusFfi.POST_QUANTUM)
+        assertEquals(ChatEncryptionStatus.QUANTUM_SAFE, resolveChatEncryptionStatus(group(), true, fresh))
+        assertEquals(ChatEncryptionStatus.QUANTUM_SAFE, resolveChatEncryptionStatus(group(), true, upgraded))
+    }
+
+    /**
+     * Classical and unavailable chats stay hidden even when they require Identity Proof v3 or carry the ReInit
+     * component, because only MDK's encryption status says which suite is active.
+     */
+    @Test fun classicalAndUnavailableChatsHideTheBadgeWhateverTheirComponents() {
+        val components: List<UShort> = listOf(0x8001u, 0x8010u, 0x8011u)
+        listOf(GroupEncryptionStatusFfi.CLASSICAL, GroupEncryptionStatusFfi.UNAVAILABLE).forEach { status ->
+            assertNull(status.name, resolveChatEncryptionStatus(group(), true, mlsState(components, status)))
+        }
+        assertNull(resolveChatEncryptionStatus(group(), isSelfMember = true, mlsState = null))
     }
 
     /** MDK answers a retired group's MLS read for its successor, which says nothing about the group on screen. */
     @Test fun successorStateDoesNotDescribeTheRetiredGroup() {
-        val successorMls = mlsState(listOf(0x8010u)).copy(groupIdHex = "33".repeat(32))
+        val successorMls = pqState().copy(groupIdHex = "33".repeat(32))
         assertNull(resolveChatEncryptionStatus(group(), isSelfMember = true, mlsState = successorMls))
+        assertEquals(GroupEncryptionStatusFfi.UNAVAILABLE, activeChatEncryption(group(), true, successorMls))
     }
 
-    /** Developer tools names a confirmed status in Chat Info's words and never presents an upgrade notice as one. */
-    @Test fun developerToolsNamesOnlyAConfirmedStatus() {
-        val unavailable = R.string.chat_encryption_status_unavailable
-        assertEquals(unavailable, chatEncryptionLabel(loading = false, status = null))
-        ChatEncryptionStatus.entries.forEach { status ->
-            val confirmed = status == ChatEncryptionStatus.QUANTUM_SAFE
-            val expected = if (confirmed) R.string.chat_encryption_quantum_safe_title else unavailable
-            assertEquals(status.name, expected, chatEncryptionLabel(loading = false, status = status))
+    /** Developer tools names every status MDK reports, and says unavailable while nothing confirms one. */
+    @Test fun developerToolsNamesEveryReportedStatus() {
+        assertEquals(
+            R.string.chat_encryption_loading,
+            chatEncryptionLabel(loading = true, GroupEncryptionStatusFfi.CLASSICAL),
+        )
+        assertEquals(
+            R.string.chat_encryption_quantum_safe_title,
+            chatEncryptionLabel(loading = false, GroupEncryptionStatusFfi.POST_QUANTUM),
+        )
+        assertEquals(
+            R.string.chat_encryption_standard,
+            chatEncryptionLabel(loading = false, GroupEncryptionStatusFfi.CLASSICAL),
+        )
+        assertEquals(
+            R.string.chat_encryption_status_unavailable,
+            chatEncryptionLabel(loading = false, GroupEncryptionStatusFfi.UNAVAILABLE),
+        )
+    }
+
+    /** Developer tools and Chat Info read the same status, so a confirmed label always matches the badge. */
+    @Test fun developerToolsAgreesWithChatInfo() {
+        GroupEncryptionStatusFfi.entries.forEach { status ->
+            val state = mlsState(emptyList(), status)
+            val badge = resolveChatEncryptionStatus(group(), isSelfMember = true, mlsState = state)
+            val label = chatEncryptionLabel(loading = false, activeChatEncryption(group(), true, state))
+            assertEquals(status.name, badge == ChatEncryptionStatus.QUANTUM_SAFE, label == badge?.titleRes)
         }
     }
 
-    @Test fun nonActiveOrNonMemberOrLeavingGroupsHideQuantumSafeCard() {
-        val reinitMls = mlsState(listOf(0x8010u))
-        assertNull(resolveChatEncryptionStatus(group(), isSelfMember = false, mlsState = reinitMls))
-        assertNull(
-            resolveChatEncryptionStatus(group(pendingConfirmation = true), isSelfMember = true, mlsState = reinitMls),
-        )
-        assertNull(
-            resolveChatEncryptionStatus(group(leaveRequestPending = true), isSelfMember = true, mlsState = reinitMls),
-        )
-        assertNull(resolveChatEncryptionStatus(group(disbanding = true), isSelfMember = true, mlsState = reinitMls))
-        assertNull(resolveChatEncryptionStatus(group(disbanded = true), isSelfMember = true, mlsState = reinitMls))
-        assertNull(resolveChatEncryptionStatus(group(unrecoverable = true), isSelfMember = true, mlsState = reinitMls))
+    /** Upgrade notices never read as a confirmed encryption in Developer tools. */
+    @Test fun upgradeNoticesLeaveTheDeveloperAnswerUnavailable() {
+        val retired = group(reinitialized = true, successorStatus = ReInitSuccessorStatusFfi.AWAITING)
+        assertEquals(GroupEncryptionStatusFfi.UNAVAILABLE, activeChatEncryption(retired, true, pqState()))
     }
 
-    /** A stable two-member legacy-profile MLS state that requires [components]. */
-    private fun mlsState(components: List<UShort>) =
-        AppGroupMlsStateFfi(
-            groupIdHex = "11".repeat(32),
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
-            lifecycleState = GroupLifecycleStateFfi.STABLE,
-            epoch = 3uL,
-            memberCount = 2u,
-            unrecoverable = false,
-            requiredAppComponents = components,
-            disbandingEnabled = false,
-            disbanding = false,
-            disbandingBlockers = emptyList(),
-            disbandRequest = null,
-            convergenceParked = false,
-            encryptionStatus = GroupEncryptionStatusFfi.UNAVAILABLE,
-        )
+    /** Membership and lifecycle gates hide the badge and the developer answer even for a post-quantum read. */
+    @Test fun nonActiveOrNonMemberOrLeavingGroupsHideQuantumSafeCard() {
+        val pq = pqState()
+        val hidden =
+            mapOf(
+                "non-member" to (group() to false),
+                "pending" to (group(pendingConfirmation = true) to true),
+                "leaving" to (group(leaveRequestPending = true) to true),
+                "disbanding" to (group(disbanding = true) to true),
+                "disbanded" to (group(disbanded = true) to true),
+                "unrecoverable" to (group(unrecoverable = true) to true),
+            )
+        hidden.forEach { (case, input) ->
+            val (group, isSelfMember) = input
+            assertNull(case, resolveChatEncryptionStatus(group, isSelfMember, pq))
+            assertEquals(case, GroupEncryptionStatusFfi.UNAVAILABLE, activeChatEncryption(group, isSelfMember, pq))
+        }
+    }
+
+    /** A post-quantum MLS state for the chat on screen. */
+    private fun pqState() = mlsState(emptyList(), GroupEncryptionStatusFfi.POST_QUANTUM)
+
+    /** A stable two-member legacy-profile MLS state that requires [components] and reports [encryption]. */
+    private fun mlsState(
+        components: List<UShort>,
+        encryption: GroupEncryptionStatusFfi,
+    ) = AppGroupMlsStateFfi(
+        groupIdHex = "11".repeat(32),
+        protocolProfile = AppProtocolProfileFfi.LEGACY,
+        lifecycleState = GroupLifecycleStateFfi.STABLE,
+        epoch = 3uL,
+        memberCount = 2u,
+        unrecoverable = false,
+        requiredAppComponents = components,
+        disbandingEnabled = false,
+        disbanding = false,
+        disbandingBlockers = emptyList(),
+        disbandRequest = null,
+        convergenceParked = false,
+        encryptionStatus = encryption,
+    )
 
     private fun group(
         reinitialized: Boolean = false,

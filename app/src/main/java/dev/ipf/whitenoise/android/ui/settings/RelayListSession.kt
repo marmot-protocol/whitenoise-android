@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import dev.ipf.marmotkit.AccountRelayListsFfi
+import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.RelayListKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.signedInAccountEligible
@@ -28,11 +29,15 @@ private class QueuedRelayEdit(
     val publish: suspend (RelayRoleEdit, AccountRelayListsFfi) -> AccountRelayListsFfi?,
 )
 
-/** An attached account and the exact handoff and runtime it was attached in. */
+/**
+ * An attached account, the exact handoff and [generation] it was attached in, and the MarmotKit [runtime] serving it.
+ * A wipe of the account in view advances the generation and keeps the runtime.
+ */
 internal data class RelayListOwner(
     val account: String,
     val handoff: Long,
-    val runtime: Int,
+    val generation: Int,
+    val runtime: AppMarmotRuntime?,
 )
 
 /**
@@ -141,18 +146,22 @@ internal fun WhiteNoiseAppState.ownsRelayLists(session: RelayListSession): Boole
 }
 
 /**
- * Whether changes accepted for [owner] may still publish. Switching to another account does not end them; signing out
- * or removing [owner]'s account and replacing the runtime do. A sign-out or wipe that is still running may be another
- * account's or may fail, so this waits for it to end before looking.
+ * Whether changes accepted for [owner] may still publish. Switching to another account does not end them, and neither
+ * does wiping that one; signing out or removing [owner]'s account and replacing the MarmotKit runtime do. A sign-out
+ * or wipe that is still running may be another account's or may fail, so this waits for it to end before looking.
  */
 internal suspend fun WhiteNoiseAppState.mayPublishRelayEdits(owner: RelayListOwner?): Boolean {
     while (signOutInProgress || wipeInProgress) snapshotFlow { signOutInProgress || wipeInProgress }.first { !it }
-    return owner != null && runtimeGeneration == owner.runtime && signedInAccountEligible(owner.account)
+    if (owner == null || captureHostPerformanceRuntimeOwner()?.runtime !== owner.runtime) return false
+    return signedInAccountEligible(owner.account)
 }
 
 /** Names the attached account's session, or null while there is none to keep lists for. */
 private fun WhiteNoiseAppState.relayListOwner(): RelayListOwner? {
     if (signOutInProgress || wipeInProgress) return null
     val account = activeAccountRef ?: return null
-    return accountSession.handoff.captureForAccount(account)?.let { RelayListOwner(account, it, runtimeGeneration) }
+    val runtime = captureHostPerformanceRuntimeOwner()?.runtime
+    return accountSession.handoff
+        .captureForAccount(account)
+        ?.let { RelayListOwner(account, it, runtimeGeneration, runtime) }
 }

@@ -26,6 +26,14 @@
         "test_ids": [
           "CON-080"
         ]
+      },
+      {
+        "surface": "A message sent while the first page loads keeps the newest edge over the first unread message",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationNotificationLanding.kt",
+        "anchor": "fun keepAcceptedSend(",
+        "test_ids": [
+          "CON-002"
+        ]
       }
     ],
     "composable_surfaces": [

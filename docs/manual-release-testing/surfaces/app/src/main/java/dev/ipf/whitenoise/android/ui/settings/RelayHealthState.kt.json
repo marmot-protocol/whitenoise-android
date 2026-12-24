@@ -10,6 +10,14 @@
         "test_ids": [
           "SET-093"
         ]
+      },
+      {
+        "surface": "Relay health: MDK dismissal and restore of warnings",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthState.kt",
+        "anchor": "dismissRelayWarning(",
+        "test_ids": [
+          "SET-127"
+        ]
       }
     ]
   }

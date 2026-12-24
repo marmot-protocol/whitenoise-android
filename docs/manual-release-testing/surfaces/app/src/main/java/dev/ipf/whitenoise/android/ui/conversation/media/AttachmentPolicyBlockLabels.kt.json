@@ -1,0 +1,83 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentPolicyBlockLabels.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "Accessible descriptions for automatic attachment policy blocks",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentPolicyBlockLabels.kt",
+        "anchor": "internal fun policyBlockDescription(",
+        "test_ids": [
+          "MED-091",
+          "MED-105"
+        ]
+      },
+      {
+        "surface": "Compact captions and metadata labels for automatic attachment policy blocks",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentPolicyBlockLabels.kt",
+        "anchor": "internal fun compactPolicyBlockLabel(",
+        "test_ids": [
+          "MED-091",
+          "MED-105"
+        ]
+      },
+      {
+        "surface": "R.string.media_download_once",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentPolicyBlockLabels.kt",
+        "anchor": "R.string.media_download_once",
+        "test_ids": [
+          "MED-091"
+        ]
+      },
+      {
+        "surface": "R.string.media_download_untrusted_sender",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentPolicyBlockLabels.kt",
+        "anchor": "R.string.media_download_untrusted_sender",
+        "test_ids": [
+          "MED-091"
+        ]
+      },
+      {
+        "surface": "R.string.media_download_external_server",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentPolicyBlockLabels.kt",
+        "anchor": "R.string.media_download_external_server",
+        "test_ids": [
+          "MED-105"
+        ]
+      },
+      {
+        "surface": "R.string.media_download_untrusted_host",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentPolicyBlockLabels.kt",
+        "anchor": "R.string.media_download_untrusted_host",
+        "test_ids": [
+          "MED-105"
+        ]
+      },
+      {
+        "surface": "R.string.media_download_large_file",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentPolicyBlockLabels.kt",
+        "anchor": "R.string.media_download_large_file",
+        "test_ids": [
+          "MED-105"
+        ]
+      },
+      {
+        "surface": "R.string.media_download_size_limit",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentPolicyBlockLabels.kt",
+        "anchor": "R.string.media_download_size_limit",
+        "test_ids": [
+          "MED-105"
+        ]
+      },
+      {
+        "surface": "R.string.media_download_policy_blocked",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentPolicyBlockLabels.kt",
+        "anchor": "R.string.media_download_policy_blocked",
+        "test_ids": [
+          "MED-025"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

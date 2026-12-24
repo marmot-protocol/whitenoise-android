@@ -288,7 +288,8 @@ class AgentRowLookupTest {
             native.queries.clear()
             val refused = assertThrows(IllegalStateException::class.java) { confirmedNames() }
             assertEquals(UNSETTLED_AGENT_WORK, refused.message)
-            assertEquals(2 + AGENT_CHECK_PAGES, native.queries.size)
+            // New messages, the newest page and the current session's row, whose turn the pages lead back to.
+            assertEquals(3 + AGENT_CHECK_PAGES, native.queries.size)
         }
         native.put(rows.turn("t2", "s", 5_999), index = before.size)
         assertEquals("s" to "t2", confirmedNames())
@@ -401,15 +402,60 @@ class AgentRowLookupTest {
         assertEquals("new messages, the newest session and the open one", 3, native.queries.size)
     }
 
-    /** Without an open session nearby the look stops after a fixed number of pages, and later looks read none. */
+    /** A look nearby stops after a fixed number of pages, and later ones read none. Any other look reads on. */
     @Test
-    fun theSearchForAnOpenSessionIsBounded() {
+    fun onlyTheSearchNearbyIsBounded() {
         val placeholder = rows.placeholder(9_000)
         native.records = listOf(rows.session("s", 1)) + rows.messages(5_000, from = 2) + placeholder
+        repeat(3) {
+            assertEquals(placeholder.messageIdHex, look { currentSession(nearby = true) }?.messageIdHex)
+            assertEquals(AGENT_CHECK_PAGES, native.olderPages())
+        }
+        repeat(2) { assertCurrent("s") }
+        assertEquals("s", look { currentSession(nearby = true) }?.agentItem?.session)
+        assertEquals("no page is read twice", 25, native.olderPages())
+    }
+
+    /** An agent without an open session has its history read to the start once, however often it writes after that. */
+    @Test
+    fun aMissingOpenSessionIsLookedForOnce() {
+        val placeholder = rows.placeholder(2)
+        native.records = listOf(rows.session("s", 1).finished(), placeholder) + rows.messages(5_000, from = 3)
+        assertCurrent(null)
+        val older = native.olderPages()
+        repeat(5) {
+            put(rows.messages(1, from = 6_000 + it).single())
+            assertCurrent(null)
+        }
         assertEquals(placeholder.messageIdHex, look { currentSession() }?.messageIdHex)
-        assertEquals(AGENT_CHECK_PAGES, native.olderPages())
-        repeat(3) { assertEquals(placeholder.messageIdHex, look { currentSession() }?.messageIdHex) }
-        assertEquals(AGENT_CHECK_PAGES, native.olderPages())
+        assertEquals(older, native.olderPages())
+    }
+
+    /** The open session keeps its own running turn although a newer session and its turn have finished (#6056). */
+    @Test
+    fun theOpenSessionKeepsItsOwnTurn() {
+        val turn = rows.turn("t1", "s1", 2)
+        native.records =
+            listOf(rows.session("s1", 1), turn, rows.session("s2", 3).finished(), rows.turn("t2", "s2", 4).finished())
+        assertEquals("s1" to turn.messageIdHex, look { modelSession() }?.let { it.session to it.activeTurnRowId })
+
+        put(turn.finished())
+        assertEquals("s1" to null, look { modelSession() }?.let { it.session to it.activeTurnRowId })
+    }
+
+    /** A stored turn that replaced the open session's own is found although another session's turn is newer. */
+    @Test
+    fun confirmingFindsTheOpenSessionsTurnBehindAnothers() {
+        native.records =
+            listOf(rows.session("s1", 1), rows.turn("t1", "s1", 2)) + rows.messages(300, from = 10) +
+            List(500) { rows.output("next", "s1", 400 + it) } +
+            listOf(rows.session("s2", 901).finished(), rows.turn("t2", "s2", 902).finished()) +
+            rows.output("next", "s1", 903)
+        assertEquals(rows.turn("t1", "s1", 2).messageIdHex, look { modelSession() }?.activeTurnRowId)
+
+        val next = rows.turn("next", "s1", 399)
+        native.put(next, index = 302)
+        assertEquals(next.messageIdHex, look { modelSession() }?.activeTurnRowId)
     }
 
     /** A stored session that replaced the open one is found before a request although a finished row is newer. */

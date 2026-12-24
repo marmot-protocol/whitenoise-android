@@ -906,7 +906,9 @@
     <string name="notification_action_unlock_required">Déverrouillez White Noise et réessayez.</string>
     <string name="notification_reply_saved_as_draft">Non envoyée. Votre réponse est enregistrée comme brouillon dans la discussion.</string>
     <string name="notification_action_device_unlock_required">Déverrouillez votre appareil et réessayez.</string>
+    <string name="notification_mark_read_device_unlock_short">Déverrouillez votre appareil</string>
     <string name="notification_mark_read_app_unlock_required">Ouvrez et déverrouillez White Noise pour marquer cette conversation comme lue.</string>
+    <string name="notification_mark_read_app_unlock_short">Déverrouillez White Noise</string>
     <string name="toast_reaction_failed">La réaction a échoué</string>
     <string name="toast_couldnt_delete_message">Échec de la suppression du message. Veuillez réessayer.</string>
     <string name="toast_couldnt_edit_message">Impossible de modifier le message</string>
@@ -3031,6 +3033,10 @@
     <!-- Trusted people for automatic attachment downloads (#3375) -->
     <string name="media_download_once">Télécharger une fois</string>
     <string name="media_download_untrusted_sender">Expéditeur absent des personnes de confiance. Télécharger une fois.</string>
+    <string name="media_download_external_server">Serveur externe</string>
+    <string name="media_download_untrusted_host">Hébergé sur un serveur externe. Appuyez pour télécharger.</string>
+    <string name="media_download_large_file">Fichier volumineux</string>
+    <string name="media_download_size_limit">Le fichier dépasse la limite de téléchargement automatique. Appuyez pour télécharger.</string>
     <string name="download_sender_audience">Téléchargements automatiques depuis</string>
     <string name="download_sender_audience_all">Tous les expéditeurs</string>
     <string name="download_sender_audience_all_subtitle">Suivre vos règles de réseau et de médias pour toute personne non bloquée</string>

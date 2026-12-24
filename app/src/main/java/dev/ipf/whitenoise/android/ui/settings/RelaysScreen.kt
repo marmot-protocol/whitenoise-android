@@ -160,17 +160,7 @@ internal fun RelaysScreen(
             runRefresh { account?.let { appState.refreshAccountRelayLists(it) } }
         },
         onRestore = { restoreDialog = true },
-        health =
-            relayHealth?.health?.let { health ->
-                RelayHealthView(
-                    health = health,
-                    checking = relayHealth.checking,
-                    checkFailed = relayHealth.checkFailed,
-                    onCheck = { healthScope.launch { relayHealth.check() } },
-                    onAddInbox = { addingInboxOnly = true },
-                    onRemoveInbox = { removeInbox = it },
-                )
-            },
+        health = relayHealth?.view(healthScope, { addingInboxOnly = true }, { removeInbox = it }),
     )
     removeInbox?.let { urls ->
         // A relay also in the profile list stays there; only its inbox entry goes.
@@ -358,7 +348,7 @@ internal fun RelaysContent(
                 }
             }
             item(key = "search.Relays.4") { SettingsExplainer(stringResource(relayListsHelpRes(lists))) }
-            accountRelaysHeading(relays.size.takeIf { lists != null })
+            accountRelaysHeading(relays.size.takeIf { lists != null }, health, busy)
             item(key = "search.Relays.6") {
                 SettingsGroup(
                     modifier = Modifier.testTag("relays.group"),
@@ -376,7 +366,7 @@ internal fun RelaysContent(
                                 subtitle =
                                     relaySummary(
                                         relay = relay,
-                                        health = health?.health?.rowFor(relay.url),
+                                        health = health?.health,
                                         showAddress = relay.name.lowercase() in sharedNames,
                                     ),
                                 explanation = stringResource(R.string.explanation_relays_relay_row),
@@ -441,7 +431,7 @@ internal fun RelayDetailsScreen(
                             leading = { SettingsLeadingIcon(R.drawable.ic_link) },
                         )
                     }
-                    health?.let { relayHealthStatusRows(it) }
+                    health?.let { relayCheckStatusRows(it) }
                 }
             }
             item(key = "search.Relays.11") { SettingsSection(stringResource(R.string.use_for)) }

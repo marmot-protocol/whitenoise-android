@@ -18,7 +18,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -580,10 +579,7 @@ internal fun rememberImageLoadState(
         ) {
             localAttachmentBytes(controller, messageIdHex, attachmentIndex, mine)
         }
-    val mediaApplyHostAttempt = remember(*keys) { HostPerformanceAttemptSlot() }
-    DisposableEffect(mediaApplyHostAttempt) {
-        onDispose(mediaApplyHostAttempt::cancel)
-    }
+    val mediaApplyHostAttempt = rememberMediaApplyHostAttempt(loadTarget)
     var failed by remember(*keys) { mutableStateOf(false) }
     var storageFailed by remember(*keys) { mutableStateOf(false) }
 
@@ -625,7 +621,6 @@ internal fun rememberImageLoadState(
             cachedPlaintextOnEntry,
             retainedPlaintextOnEntry,
         )
-    val cancelledByReader = admission.policy.cancelledByReader
     val automaticNetworkAllowed by rememberUpdatedState(admission.policy.automaticNetworkAllowed)
     val policyAllowsMaterialization = admission.policy.policyAllowsMaterialization
     var appliedPolicy by remember { mutableStateOf<Boolean?>(null) }
@@ -645,7 +640,7 @@ internal fun rememberImageLoadState(
     val downloadActionReady = cacheAvailabilityResolved && appliedPolicy == policyAllowsMaterialization
     restoreParkedDownloadOnEntry(
         identity = Triple(controller, messageIdHex, attachmentIndex),
-        enabled = !mine && !startDownload && !cancelledByReader,
+        enabled = !mine && !startDownload && !admission.policy.cancelledByReader,
         parkedByReader = failed && storageFailed && materializationIntent.readerRequested,
         recordParkedByReader = { controller.recordReaderParkedDownload(messageIdHex, attachmentIndex) },
         readerParkHeld = { controller.readerDownloadParkedForStorage(messageIdHex, attachmentIndex) },
@@ -653,16 +648,13 @@ internal fun rememberImageLoadState(
         materializationIntent = materializationIntent.afterParkedDownloadFound()
     }
     val downloadRevision = appState.attachmentOpens.revision
-    val originalDownloadRequested = controller.hasAttachmentDownloadIntent(messageIdHex, attachmentIndex)
-    val needsPixels = presentation == null || presentationMaxEdgePx < requestedMaxEdgePx
-    val observeNative = !isSeededPreview && startDownload && (needsPixels || originalDownloadRequested)
-    val hasLocal = cachedPlaintextOnEntry || retainedPlaintextOnEntry || presentation != null
-    val idleRemote = isIdleRemoteAttachment(startDownload, !isSeededPreview && downloadActionReady, hasLocal)
-    val transfer = rememberImageTileTransfer(loadTarget, mine, cancelledByReader, observeNative, idleRemote)
-    val owner = Triple(appState.activeAccountRef, appState.runtimeGeneration, appState.mediaUploadSessionEpoch())
-    val ownerCurrent = {
-        owner == Triple(appState.activeAccountRef, appState.runtimeGeneration, appState.mediaUploadSessionEpoch())
-    }
+    val hasPixels = presentation != null
+    val needsPixels = !hasPixels || presentationMaxEdgePx < requestedMaxEdgePx
+    val ready = downloadActionReady
+    val transfer =
+        rememberImageTileTransfer(loadTarget, mine, admission, hasPixels, needsPixels, ready, materializationIntent)
+    val owner = currentImageLoadOwner(appState)
+    val ownerCurrent = { owner.isCurrent(appState) }
     var downloadReady by remember(*keys, downloadRevision) { mutableStateOf(false) }
     var availabilityProbe by remember(*keys) { mutableIntStateOf(0) }
     var awaitingOriginal by remember(*keys) { mutableStateOf(false) }
@@ -760,14 +752,15 @@ internal fun rememberImageLoadState(
         failed = false
         tooLargeToPreview = false
         awaitingOriginal = false
+        val attemptIntent = materializationIntent
         try {
             val data =
                 foregroundImageAttachmentBytes(
                     loadTarget,
                     mine,
                     sender,
-                    materializationIntent.priority,
-                    attachmentTransferAllowsNetwork(materializationIntent, automaticNetworkAllowed),
+                    attemptIntent.priority,
+                    attachmentTransferAllowsNetwork(attemptIntent, automaticNetworkAllowed),
                     admission.tracker,
                 ) ?: run {
                     cachedPlaintextOnEntry = false
@@ -812,8 +805,9 @@ internal fun rememberImageLoadState(
         } catch (
             @Suppress("TooGenericExceptionCaught") error: Throwable,
         ) {
+            val current = materializationIntent
             materializationIntent =
-                materializationIntent.afterMaterializationFailure(error) {
+                attemptIntent.afterMaterializationFailure(error, admission.tracker::recordPolicyBlock, current) {
                     logAndFailImageMaterialization(failureLogTag, failureLogMessage, it, ::markFailed)
                 }
         }
@@ -827,6 +821,7 @@ internal fun rememberImageLoadState(
         appState = appState,
         isReady = { downloadReady },
         ensureMaterialization = {
+            promoteImageInteractiveMaterialization(loadTarget, admission.tracker, materializationIntent.readerRequested)
             if (failed) {
                 failed = false
                 reloadToken++

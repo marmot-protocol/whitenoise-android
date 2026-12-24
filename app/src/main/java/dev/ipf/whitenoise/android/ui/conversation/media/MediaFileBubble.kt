@@ -44,7 +44,6 @@ import dev.ipf.whitenoise.android.state.automaticAttachmentDownloadSuppressed
 import dev.ipf.whitenoise.android.state.cancelAttachmentTransfer
 import dev.ipf.whitenoise.android.state.hasAttachmentInstallerHandoff
 import dev.ipf.whitenoise.android.state.hasCachedAttachmentInMemory
-import dev.ipf.whitenoise.android.state.isUntrustedRemoteSender
 import dev.ipf.whitenoise.android.state.performAttachmentUserAction
 import dev.ipf.whitenoise.android.state.refreshAttachmentTransferState
 import dev.ipf.whitenoise.android.ui.common.motionBoundsOnScreen
@@ -95,12 +94,7 @@ internal fun MediaFileBubble(
     val lifecycleOwner = LocalLifecycleOwner.current
     val pillKey = "$messageIdHex#$attachmentIndex"
     var openRequested by remember(pillKey) { mutableStateOf(false) }
-    var readerOpen by rememberSaveable(
-        controller,
-        pillKey,
-        reference,
-        appState.runtimeGeneration,
-    ) {
+    var readerOpen by rememberSaveable(controller, pillKey, reference, appState.runtimeGeneration) {
         mutableStateOf(false)
     }
 
@@ -159,19 +153,21 @@ internal fun MediaFileBubble(
         }
     // A stale native failure must not flash Retry during the cache handoff.
     val observeNative = fileCardObservesNativeProgress(firstFrameCacheResolved, hostTransferState, awaitingDelivery)
+    val fileTarget = FileCardTarget(controller, messageIdHex, attachmentIndex, reference, mine, senderKey)
     val presentationProgress =
-        rememberFileCardNativeProgress(controller, messageIdHex, attachmentIndex, reference, observeNative)
+        rememberFileCardNativeProgress(
+            controller,
+            messageIdHex,
+            attachmentIndex,
+            reference,
+            observeNative,
+            hostTransferState,
+        )
     val presentedState = attachmentFilePresentationState(hostTransferState, presentationProgress, cancellationState)
     val heldUntilDelivered = ownFileHeldUntilDelivered(presentedState, awaitingDelivery)
     val transferState = if (heldUntilDelivered) AttachmentTransferState.Resolving else presentedState
-    var reconciledCacheRevision by remember(controller, pillKey) { mutableStateOf(cacheRevision) }
-    // Later cache writes and evictions reconcile the controller-owned state without resetting first-frame
-    // readiness. This probe never owns or cancels a running transfer.
-    LaunchedEffect(pillKey, mine, cacheRevision, firstFrameCacheResolved) {
-        if (!firstFrameCacheResolved || cacheRevision == reconciledCacheRevision) return@LaunchedEffect
-        controller.refreshAttachmentTransferState(messageIdHex, attachmentIndex)
-        reconciledCacheRevision = cacheRevision
-    }
+    // Later cache writes and evictions still reconcile controller-owned state without re-hiding first-frame cards.
+    fileCardCacheReconciliationEffect(fileTarget, cacheRevision, firstFrameCacheResolved)
     // Auto-download gate (#407): local own sends stay available, while a
     // cache-missing own file bypasses the matrix only when the account backlog
     // has not been explicitly paused. Incoming documents honor the Documents row.
@@ -198,20 +194,8 @@ internal fun MediaFileBubble(
                 automaticDownloadsPaused = automaticDownloadsPaused,
             )
 
-    // When the Documents policy allows auto-download, prefetch into encrypted
-    // L2. Notification receipt now schedules the same durable work; this
-    // composition trigger is kept as an immediate foreground fast path.
-    LaunchedEffect(pillKey, reference.sourceEpoch, autoDownloadAllowed, transferState) {
-        if (!shouldStartAttachmentDownload(transferState, autoDownloadAllowed, reference.sourceEpoch, mine)) {
-            return@LaunchedEffect
-        }
-        controller.requestAttachmentTransfer(
-            messageIdHex,
-            attachmentIndex,
-            reference,
-            priority = AttachmentDownloadPriority.Automatic,
-        )
-    }
+    // When the Documents policy allows auto-download, prefetch into encrypted L2 and re-admit on newer permissions.
+    fileCardAutoDownloadEffect(fileTarget, autoDownloadAllowed, transferState)
 
     // A tap on a downloaded file is persisted as scheduling identity before work
     // starts. This effect is therefore re-created by rotation or process
@@ -351,6 +335,7 @@ internal fun MediaFileBubble(
         }
     }
 
+    val policy = rememberFileCardPolicyState(fileTarget, transferState)
     val cardPress = remember { MutableInteractionSource() }
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -415,7 +400,8 @@ internal fun MediaFileBubble(
                 openPending = opening && showTransferState,
                 nativeProgress = presentationProgress.takeUnless { heldUntilDelivered },
                 cancellationState = cancellationState,
-                untrustedSenderBlocked = controller.isUntrustedRemoteSender(mine, senderKey),
+                untrustedSenderBlocked = policy.untrustedSenderBlocked,
+                policyBlockReason = policy.retainedPolicyBlockReason,
                 onCancelTransfer = cancel.takeUnless { heldUntilDelivered },
             )
         }

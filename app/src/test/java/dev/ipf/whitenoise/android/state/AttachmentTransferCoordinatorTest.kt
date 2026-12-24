@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.AttachmentTransferStateFfi
+import dev.ipf.marmotkit.PolicyBlockReasonFfi
 import dev.ipf.whitenoise.android.ui.conversation.media.canRequestAttachmentOpen
 import dev.ipf.whitenoise.android.ui.conversation.media.shouldStartAttachmentDownload
 import kotlinx.coroutines.CancellationException
@@ -15,6 +17,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -422,6 +425,30 @@ class AttachmentTransferCoordinatorTest {
             val bytes = coordinator.request("file", load = { byteArrayOf(4) }) { true }.await()
             assertEquals(byteArrayOf(4).toList(), bytes.toList())
             assertEquals(AttachmentTransferState.Available, coordinator.state("file", false).value)
+        }
+
+    /** A tap that joins an automatic policy refusal during its availability probe publishes Failed, not the block. */
+    @Test
+    fun tapDuringPolicyRefusalProbeDoesNotRetainTheAutomaticBlock() =
+        withCoordinator { coordinator ->
+            val probing = CompletableDeferred<Unit>()
+            val probeResult = CompletableDeferred<Boolean>()
+            val refusal =
+                NativeAttachmentTerminalException(
+                    AttachmentTransferStateFfi.POLICY_BLOCKED,
+                    policyBlockReason = PolicyBlockReasonFfi.SIZE_LIMIT,
+                )
+            val transfer =
+                coordinator.request("file", automatic = true, referenceKey = "ref", load = { throw refusal }) {
+                    probing.complete(Unit)
+                    probeResult.await()
+                }
+            probing.await()
+            assertTrue("the refused load is still running its probe", coordinator.markTapped("file"))
+            probeResult.complete(false)
+            runCatching { transfer.await() }
+            assertEquals(AttachmentTransferState.Failed, coordinator.state("file", false).value)
+            assertNull(coordinator.retainedPolicyBlock("file").value)
         }
 
     /** Runs [block] against a coordinator whose unconfined supervisor scope is cancelled afterwards. */

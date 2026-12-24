@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="relay_health_dismiss">Скрыть</string>
+    <string name="explanation_relays_health_dismiss">Скрывает это предупреждение на время. Оно вернётся само, если ситуация ухудшится или изменятся его реле.</string>
+    <string name="explanation_relays_health_show_dismissed">Снова показывает скрытые вами предупреждения о реле.</string>
+    <string name="relay_check_history">Последние проверки</string>
+    <string name="relay_check_reachability">Доступность</string>
+    <string name="relay_check_reachable">Доступно</string>
+    <string name="relay_check_reachability_unverified">Доступность не подтверждена</string>
+    <string name="relay_check_refused">Отклонило проверку</string>
+    <string name="relay_check_last_verified">Последнее подтверждение: %1$s</string>
+    <string name="relay_check_last_reachable">Последний раз доступно: %1$s</string>
+    <string name="relay_check_flag_inbox">Проверки входящих продолжают не проходить</string>
+    <string name="relay_check_flag_reachability">Нет ответа на последние проверки</string>
+    <string name="explanation_relays_health_history">Когда это реле в последний раз прошло проверку входящих и сколько проверок подряд не прошло с тех пор.</string>
+    <string name="explanation_relays_health_reachability">Ответило ли это реле на последнюю проверку с этого устройства, и когда. Реле вне вашего списка входящих проверяются только на наличие ответа.</string>
+    <plurals name="relay_health_many_count_detail">
+        <item quantity="one">В ваших списках %1$d реле. Меньшее число реле подключается быстрее и расходует меньше заряда.</item>
+        <item quantity="few">В ваших списках %1$d реле. Меньшее число реле подключается быстрее и расходует меньше заряда.</item>
+        <item quantity="many">В ваших списках %1$d реле. Меньшее число реле подключается быстрее и расходует меньше заряда.</item>
+        <item quantity="other">В ваших списках %1$d реле. Меньшее число реле подключается быстрее и расходует меньше заряда.</item>
+    </plurals>
+    <plurals name="relay_health_show_dismissed">
+        <item quantity="one">Показать %1$d скрытое предупреждение</item>
+        <item quantity="few">Показать %1$d скрытых предупреждения</item>
+        <item quantity="many">Показать %1$d скрытых предупреждений</item>
+        <item quantity="other">Показать %1$d скрытого предупреждения</item>
+    </plurals>
+    <plurals name="relay_check_failed_in_a_row">
+        <item quantity="one">%1$d неудачная проверка с %2$s</item>
+        <item quantity="few">%1$d неудачные проверки подряд с %2$s</item>
+        <item quantity="many">%1$d неудачных проверок подряд с %2$s</item>
+        <item quantity="other">%1$d неудачной проверки подряд с %2$s</item>
+    </plurals>
+</resources>

@@ -196,6 +196,7 @@ class ProfileGroupInviteStatusInteractionTest {
         val gate = CompletableDeferred<ProfileGroupInviteResult>()
         owner.start(
             account = "account",
+            recipientIdHex = "maya",
             recipientName = "Maya",
             targets = listOf(ProfileGroupInviteTarget("family", "Family")),
             stillOwned = { owned.value },

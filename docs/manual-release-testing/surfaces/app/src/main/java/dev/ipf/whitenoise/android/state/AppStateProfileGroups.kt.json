@@ -63,7 +63,7 @@
         ]
       },
       {
-        "surface": "Pending invites leave their group out of Add to groups",
+        "surface": "Pending invites and running Add to groups operations leave their groups out of Add to groups",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateProfileGroups.kt",
         "anchor": "fun WhiteNoiseAppState.groupsInvitingProfile(",
         "test_ids": [

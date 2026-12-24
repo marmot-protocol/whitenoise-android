@@ -27,7 +27,7 @@ import dev.ipf.whitenoise.android.ui.theme.statusColors
 /**
  * MDK's linked-device answer as the Members page shows it. An admin sees each disclosed reason on the affected row and
  * can filter by it. [hasAnswer] is false until MDK's answer covers the group, so an unread or incomplete answer never
- * reads as ready.
+ * reads as ready. [canSeePeerStatus] is false when the page offers no linked-device choice at all.
  */
 internal class GroupMemberDeviceStatus private constructor(
     val canSeePeerStatus: Boolean,
@@ -55,16 +55,19 @@ internal class GroupMemberDeviceStatus private constructor(
     }
 
     companion object {
-        /** For viewers who may not see other members' readiness. */
+        /** For viewers who may not see other members' readiness, and for groups where nobody waits on a device. */
         val Hidden = GroupMemberDeviceStatus(canSeePeerStatus = false, emptyMap(), emptySet())
 
-        /** The status an admin sees for [answer], or [Hidden] for anyone else. */
+        /**
+         * The status an admin sees for [answer], or [Hidden] for anyone else. A group that already has linked devices,
+         * or can never have them, is [Hidden] too: MDK names no member there, now or later (#5881).
+         */
         fun of(
             answer: AccountDevicesAnswer?,
             isAdmin: Boolean,
         ): GroupMemberDeviceStatus {
-            if (!isAdmin) return Hidden
-            val blockers = groupAccountDeviceBlockers(answer?.readiness, isAdmin = true)
+            val blockers = groupAccountDeviceBlockers(answer?.readiness, isAdmin)
+            // Null marks a settled group, which has no status left to read.
             val complete =
                 when (answer?.readiness?.activation) {
                     AccountDevicesActivationFfi.ELIGIBLE -> true
@@ -72,12 +75,10 @@ internal class GroupMemberDeviceStatus private constructor(
                     AccountDevicesActivationFfi.DEVICES_NEED_REPLACEMENT,
                     AccountDevicesActivationFfi.DEVICE_LIMIT_EXCEEDED,
                     -> blockers.isNotEmpty()
-                    AccountDevicesActivationFfi.NOT_ADMIN,
-                    AccountDevicesActivationFfi.ALREADY_ENABLED,
-                    AccountDevicesActivationFfi.LEGACY_GROUP,
-                    null,
-                    -> false
+                    AccountDevicesActivationFfi.ALREADY_ENABLED, AccountDevicesActivationFfi.LEGACY_GROUP -> null
+                    AccountDevicesActivationFfi.NOT_ADMIN, null -> false
                 }
+            if (!isAdmin || complete == null) return Hidden
             val verified = answer?.revision?.takeIf { complete && it.membersVerified }
             val covered = verified?.members.orEmpty()
             return GroupMemberDeviceStatus(true, blockers, covered.mapTo(HashSet()) { it.memberIdHex.lowercase() })

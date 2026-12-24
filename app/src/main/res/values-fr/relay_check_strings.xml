@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="relay_health_dismiss">Masquer</string>
+    <string name="explanation_relays_health_dismiss">Masque cet avertissement pour l’instant. Il revient de lui-même s’il s’aggrave ou si ses relais changent.</string>
+    <string name="explanation_relays_health_show_dismissed">Réaffiche les avertissements de relais que vous avez masqués.</string>
+    <string name="relay_check_history">Vérifications récentes</string>
+    <string name="relay_check_reachability">Joignabilité</string>
+    <string name="relay_check_reachable">Joignable</string>
+    <string name="relay_check_reachability_unverified">Joignabilité non vérifiée</string>
+    <string name="relay_check_refused">A refusé la vérification</string>
+    <string name="relay_check_last_verified">Vérifié pour la dernière fois %1$s</string>
+    <string name="relay_check_last_reachable">Joignable pour la dernière fois %1$s</string>
+    <string name="relay_check_flag_inbox">Les vérifications de boîte échouent encore</string>
+    <string name="relay_check_flag_reachability">Aucune réponse aux dernières vérifications</string>
+    <string name="explanation_relays_health_history">Quand ce relais a réussi la vérification de boîte pour la dernière fois, et combien de vérifications consécutives il a échouées depuis.</string>
+    <string name="explanation_relays_health_reachability">Si ce relais a répondu à la dernière vérification de cet appareil, et quand. Les relais hors de votre liste de réception sont seulement vérifiés pour une réponse.</string>
+    <plurals name="relay_health_many_count_detail">
+        <item quantity="one">Vos listes de relais en contiennent %1$d. Moins de relais se connectent plus vite et consomment moins de batterie.</item>
+        <item quantity="other">Vos listes de relais en contiennent %1$d. Moins de relais se connectent plus vite et consomment moins de batterie.</item>
+    </plurals>
+    <plurals name="relay_health_show_dismissed">
+        <item quantity="one">Afficher %1$d avertissement masqué</item>
+        <item quantity="other">Afficher %1$d avertissements masqués</item>
+    </plurals>
+    <plurals name="relay_check_failed_in_a_row">
+        <item quantity="one">%1$d vérification échouée depuis %2$s</item>
+        <item quantity="other">%1$d vérifications échouées d’affilée depuis %2$s</item>
+    </plurals>
+</resources>

@@ -474,7 +474,7 @@ class WhiteNoiseAppState private constructor(
     internal val mediaThumbnailRevisionState = MutableStateFlow(0L)
     internal val mediaThumbnailRevision: StateFlow<Long> = mediaThumbnailRevisionState.asStateFlow()
 
-    /** Publishes one observable revision for an L1, encrypted-L2 or native attachment availability mutation. */
+    /** Publishes one observable revision for an L1, encrypted-L2 or native-retained attachment availability change. */
     internal fun bumpMediaCacheRevision() {
         mediaCacheRevisionState.update { it + 1L }
     }

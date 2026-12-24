@@ -185,6 +185,15 @@ class PollScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag(FORM_TAG).captureRoboImage("src/test/snapshots/poll_create_form_duplicate_error.png")
     }
 
+    /** A private key in an option is explained beneath the options, with the draft still there to correct. */
+    @Test fun createFormPrivateKeyError() {
+        setCreateForm(
+            options = listOf("Coffee shop", "nsec1" + "q".repeat(58)),
+            issue = PollDraftIssue.OPTION_HAS_PRIVATE_KEY,
+        )
+        composeRule.onNodeWithTag(FORM_TAG).captureRoboImage("src/test/snapshots/poll_create_form_private_key.png")
+    }
+
     /** Large text and RTL keep both choice controls reachable on a narrow window. */
     @Test fun createFormLargeRtl() {
         setCreateForm(darkTheme = true, scaledLargeRtl = true, multiple = true)
