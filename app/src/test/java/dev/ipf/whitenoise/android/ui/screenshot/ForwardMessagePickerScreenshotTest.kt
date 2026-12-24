@@ -1,9 +1,15 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
 import androidx.compose.material3.Surface
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -11,22 +17,95 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.messages.FORWARD_CHAT_PICKER_SCREEN_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessagePickerContent
+import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessageSheet
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_HEX
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
 import dev.ipf.whitenoise.android.ui.share.appStateWithDirectChats
 import dev.ipf.whitenoise.android.ui.share.profile
 import dev.ipf.whitenoise.android.ui.share.testAccount
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
 
 @Config(qualifiers = "w360dp-h780dp-mdpi")
 class ForwardMessagePickerScreenshotTest : ShotsComposeV2Test() {
+    /** A refused selection offers recovery in the picker at the largest text scale. */
+    @Test
+    @Config(fontScale = 2f)
+    fun privateKeyRefusalAtLargeFont() {
+        val (appState, _) = pickerFixture(FolderFixture.NONE, rtl = false)
+        val originGroup = "ff".repeat(32)
+        val payload = ForwardMessagePayload.Text(originGroup, "aa".repeat(32), "Synthetic key nsec1" + "q".repeat(58))
+        var dismissed = false
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true) {
+                Surface {
+                    ForwardMessageSheet(
+                        appState = appState,
+                        payloads = listOf(payload),
+                        sourceAccountRef = ACCOUNT_REF,
+                        originGroupIdHex = originGroup,
+                        onDismiss = { dismissed = true },
+                        verifySubmit = { true },
+                    )
+                }
+            }
+        }
+        val failure =
+            composeRule.onNodeWithText(
+                appState.appContext.getString(R.string.forward_private_key_blocked),
+                useUnmergedTree = true,
+            )
+        val picker = composeRule.onNodeWithTag(FORWARD_CHAT_PICKER_SCREEN_TEST_TAG)
+        val forward = composeRule.onNodeWithTag("forward.confirm")
+        val recipient = composeRule.onNodeWithText("Person 1")
+        // Select through the accessible action so the captures show the settled selection.
+        recipient.performSemanticsAction(SemanticsActions.OnClick) { click -> assertTrue(click()) }
+        recipient.assertIsSelected()
+        forward.assertIsEnabled()
+        assertNull(appState.forwarding.state.value)
+        assertFalse(dismissed)
+        failure.assertDoesNotExist()
+        val titleLayout = composeRule.onNodeWithTag("forward.title", useUnmergedTree = true).textLayout()
+        assertEquals(2f, titleLayout.layoutInput.density.fontScale, 0f)
+        composeRule.mainClock.advanceTimeBy(500L)
+        picker.captureRoboImage("src/test/snapshots/forward_message_picker_large_selected.png")
+
+        forward.performClick()
+
+        failure
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        val noticeLayout = failure.textLayout()
+        assertEquals(2f, noticeLayout.layoutInput.density.fontScale, 0f)
+        assertFalse("The refusal must fit in the dialog at 200%", noticeLayout.hasVisualOverflow)
+        recipient.assertIsSelected()
+        forward.assertIsEnabled()
+        composeRule.mainClock.advanceTimeBy(500L)
+        picker.captureRoboImage("src/test/snapshots/forward_message_picker_private_key_blocked.png")
+        assertNull(appState.forwarding.state.value)
+        assertFalse(dismissed)
+    }
+
+    /** Reads the text actually laid out by the dialog window. */
+    private fun SemanticsNodeInteraction.textLayout(): TextLayoutResult {
+        val layouts = mutableListOf<TextLayoutResult>()
+        performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        return layouts.single()
+    }
+
     /** The no-folder picker keeps its existing destination-first dark presentation. */
     @Test fun multiMessageMediaPickerDark() =
         renderPicker(
