@@ -66,9 +66,9 @@ class IdentityCreationFlowTest {
                 } as MarmotInterface
             native.createIdentityWithBootstrapRelays()
             native.createNamedIdentity(profile)
-            val relays = listOf(whiteNoiseNip65Relays, MarmotClient.bootstrapRelays, whiteNoiseInboxRelays)
+            val setupArgs = listOf(whiteNoiseNip65Relays, MarmotClient.bootstrapRelays, whiteNoiseInboxRelays, false)
             assertEquals(
-                listOf("createIdentity" to relays, "createIdentityWithInitialProfile" to listOf(profile) + relays),
+                listOf("createIdentity" to setupArgs, "createIdentityWithInitialProfile" to listOf(profile) + setupArgs),
                 calls,
             )
         }
