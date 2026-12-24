@@ -29,10 +29,12 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaF
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -230,6 +232,28 @@ class VoiceTranscriptionPlaybackCoverageTest {
             finishRecognition()
         }
         assertTrue("both attempts read their offered playback copies", runtime.copies.isEmpty())
+    }
+
+    /** A cancelled attempt that ends after its replacement has started leaves the replacement shown as working. */
+    @Test
+    fun aRestartedRecognitionKeepsShowingProgressWhenTheCancelledOneEndsLate() {
+        val cancelledCleanup = CompletableDeferred<Unit>()
+        runtime.uncancellableWork = cancelledCleanup
+        holdRecognition()
+        showTranscription()
+        composeRule.waitUntil(WAIT_MS) { runtime.materializationAttempts.get() == 1 && toggle.working }
+
+        composeRule.runOnIdle {
+            assertTrue(AttachmentBodyFence.beginReconciliation("alice"))
+            AttachmentBodyFence.endReconciliation("alice")
+        }
+        composeRule.waitUntil(WAIT_MS) { runtime.copies.size == 1 }
+        cancelledCleanup.complete(Unit)
+        settle()
+
+        assertTrue("the replacement recognition is still running", toggle.working)
+        assertEquals(2, runtime.materializationAttempts.get())
+        finishRecognition()
     }
 
     /** A remounted row suppresses another automatic attempt while the same recording still supports manual retry. */
@@ -510,6 +534,9 @@ class VoiceTranscriptionPlaybackCoverageTest {
         /** Rejects every copy the transcription prepares for itself, a failure the row lets the person retry. */
         @Volatile var failing = false
 
+        /** When set, the next preparation first waits for this and ignores cancellation, like a blocking file read. */
+        @Volatile var uncancellableWork: CompletableDeferred<Unit>? = null
+
         /** When set, holds a preparation open until the test ends it. */
         @Volatile var pending: CompletableDeferred<File>? = null
         override val playbackState = MutableStateFlow(VoicePlaybackController.PlaybackState())
@@ -520,6 +547,10 @@ class VoiceTranscriptionPlaybackCoverageTest {
             materializationAttempts.incrementAndGet()
             return runCatching {
                 if (failing) throw IOException("Unreadable recording")
+                uncancellableWork?.let { work ->
+                    uncancellableWork = null
+                    withContext(NonCancellable) { work.await() }
+                }
                 pending?.let { return@runCatching it.await() }
                 materializeVoiceAttachmentSource(request.context, request.messageIdHex, 0, request.reference) {
                     AttachmentPlaintext.Bytes(AUDIO)
