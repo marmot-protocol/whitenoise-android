@@ -77,6 +77,29 @@ class MarkdownRelayLinkTest {
         assertEquals(listOf("wss://relay.example.com/inbox"), markdownLinkDestinations(labeled))
     }
 
+    /** A relay label copies only the relay, so an image inside the label adds no second copy or open target. */
+    @Test fun relayLabelWithAnImageCopiesOnlyTheRelay() {
+        val image =
+            MarkdownInlineFfi.Image(
+                dest = "https://example.com/icon.png",
+                title = null,
+                alt = listOf(MarkdownInlineFfi.Text("relay")),
+                classification = MarkdownLinkDestinationKindFfi.WEB,
+            )
+        val labeled =
+            build(
+                MarkdownInlineFfi.Link(
+                    dest = "wss://relay.example.com",
+                    title = null,
+                    children = listOf(image),
+                    classification = MarkdownLinkDestinationKindFfi.WEB,
+                    verdict = MarkdownLinkVerdictFfi.Inert,
+                ),
+            )
+        assertEquals("relay", labeled.text)
+        assertEquals(listOf("wss://relay.example.com"), markdownLinkDestinations(labeled))
+    }
+
     /** An inert link that is not a relay address, or a relay address MDK does not label `Web`, stays plain text. */
     @Test fun otherInertLinksStayPlainText() {
         val inert =

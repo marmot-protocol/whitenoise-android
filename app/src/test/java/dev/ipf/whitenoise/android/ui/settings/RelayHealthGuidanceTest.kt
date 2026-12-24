@@ -7,6 +7,10 @@ import dev.ipf.marmotkit.RelayRoleFfi
 import dev.ipf.marmotkit.RelayWarningKindFfi
 import dev.ipf.marmotkit.RelayWarningSeverityFfi
 import dev.ipf.whitenoise.android.R
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -155,6 +159,35 @@ class RelayHealthGuidanceTest {
             assertEquals(1, reads)
             assertSame(current, state.health)
             assertFalse(state.checkFailed)
+        }
+
+    /** Overlapping dismissals publish in the order they ran, so a slow earlier answer cannot replace a newer one. */
+    @Test fun overlappingDismissalsKeepTheNewestAnswer() =
+        runTest {
+            val slow = CompletableDeferred<Unit>()
+            val older = health(warnings = listOf(warning(relays = listOf(INBOX))))
+            val newer = health(warnings = listOf(warning(relays = listOf(OTHER))))
+            val state =
+                AccountRelayHealthState(
+                    account = "a",
+                    read = { health() },
+                    inboxCheck = { error("no check") },
+                    dismissWarning = {
+                        if (it.relays == listOf(INBOX)) {
+                            slow.await()
+                            older
+                        } else {
+                            newer
+                        }
+                    },
+                )
+            val first = launch { state.dismiss(warning(relays = listOf(INBOX))) }
+            runCurrent()
+            val second = launch { state.dismiss(warning(relays = listOf(OTHER))) }
+            runCurrent()
+            slow.complete(Unit)
+            joinAll(first, second)
+            assertSame(newer, state.health)
         }
 
     /** Show dismissed warnings shows the health MDK answers after clearing its dismissals. */

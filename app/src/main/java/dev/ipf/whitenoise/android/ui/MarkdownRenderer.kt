@@ -1445,11 +1445,15 @@ private fun AnnotatedString.Builder.appendMarkdownLink(
     // A web link labelled with a carded reference keeps its label, or it would vanish from the prose (#3317).
     val ctx = linkCtx.withoutHiding()
     // Images have no verdict. A Link, including one with a blocked destination, always has one.
-    val visible = children.ifEmpty { listOf(MarkdownInlineFfi.Text(dest.trim())) }
-    if (verdict == MarkdownLinkVerdictFfi.Inert && markdownRelayAddress(dest, classification) == null) {
-        append(markdownSafeDisplayText(markdownInlinePlainText(visible), Int.MAX_VALUE))
+    val labelled = children.ifEmpty { listOf(MarkdownInlineFfi.Text(dest.trim())) }
+    val inert = verdict == MarkdownLinkVerdictFfi.Inert
+    val relay = inert && markdownRelayAddress(dest, classification) != null
+    if (inert && !relay) {
+        append(markdownSafeDisplayText(markdownInlinePlainText(labelled), Int.MAX_VALUE))
         return
     }
+    // A relay label is plain text, so an image or link inside it adds no second copy or open target.
+    val visible = if (relay) listOf(MarkdownInlineFfi.Text(markdownInlinePlainText(labelled))) else labelled
     val annotation =
         markdownLabeledLinkAnnotation(dest, classification, verdict, visible, ctx.linkStyle, ctx.linkListener)
     if (annotation != null) {

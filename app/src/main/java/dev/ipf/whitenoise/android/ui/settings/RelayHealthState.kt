@@ -30,6 +30,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** How often Relays re-reads health while a check it did not start is running; that check may end without an event. */
@@ -60,6 +62,7 @@ internal class AccountRelayHealthState(
     // Advances on every read and every check answer, so a read that resumes after a newer answer drops its own.
     private var answer = 0L
     private var activeRefresh: CompletableDeferred<Unit>? = null
+    private val mutations = Mutex()
 
     /** A check this screen asked for is waiting, or MDK reports one running on some relay. */
     val checking: Boolean get() = requested || backgroundChecking
@@ -99,14 +102,18 @@ internal class AccountRelayHealthState(
     /** Brings back every warning dismissed for this account; a failure re-reads what MDK reports now. */
     suspend fun restoreDismissed() = answerWith { restoreWarnings() }
 
-    /** Shows the health [call] returns over any read still in flight; a failed call re-reads instead. */
-    private suspend fun answerWith(call: suspend () -> AccountRelayHealthFfi) {
-        runCatchingCancellable { call() }
-            .onSuccess {
-                answer++
-                health = it
-            }.onFailure { refresh(forceNew = true) }
-    }
+    /**
+     * Shows the health [call] returns over any read still in flight; a failed call re-reads instead. Calls run one at a
+     * time, so a slow earlier answer cannot replace a newer one.
+     */
+    private suspend fun answerWith(call: suspend () -> AccountRelayHealthFfi) =
+        mutations.withLock {
+            runCatchingCancellable { call() }
+                .onSuccess {
+                    answer++
+                    health = it
+                }.onFailure { refresh(forceNew = true) }
+        }
 
     /** Re-reads when MDK says this account's relay health changed. */
     suspend fun onEvent(event: MarmotEventFfi) {
