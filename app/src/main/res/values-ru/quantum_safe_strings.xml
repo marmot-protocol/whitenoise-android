@@ -24,6 +24,7 @@
     <string name="chat_encryption_loading">Загрузка…</string>
     <string name="chat_encryption_status_unavailable">Статус недоступен</string>
     <string name="chat_encryption_quantum_safe_title">Квантово-безопасное шифрование</string>
+    <string name="chat_encryption_standard">Стандартное сквозное шифрование</string>
     <string name="chat_encryption_upgrading_title">Переход на квантовую защиту…</string>
     <string name="chat_encryption_upgrading_subtitle">Ожидается новая версия этого чата.</string>
     <string name="chat_encryption_unavailable_title">Обновление не завершено</string>
