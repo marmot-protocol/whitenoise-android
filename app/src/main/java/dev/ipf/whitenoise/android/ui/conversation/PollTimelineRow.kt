@@ -46,12 +46,14 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.PollOptionResultFfi
 import dev.ipf.marmotkit.PollProjectionFfi
 import dev.ipf.marmotkit.PollTypeFfi
-import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.PollVoteIntent
+import dev.ipf.whitenoise.android.state.PollVoteQueue
+import dev.ipf.whitenoise.android.state.PollVoteStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.retainedPollVotes
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationEmbedCard
@@ -70,7 +72,6 @@ internal const val POLL_VIEW_VOTES_TAG = "poll-view-votes"
 internal fun PollMessageContent(
     item: TimelineMessage,
     controller: ConversationController,
-    appState: WhiteNoiseAppState,
     canVote: Boolean,
     modifier: Modifier = Modifier,
     footer: (@Composable () -> Unit)? = null,
@@ -80,7 +81,10 @@ internal fun PollMessageContent(
         remember(controller, item.record.messageIdHex) {
             PollMessageActionOwner(controller.boundAccountRef, controller.group.groupIdHex, item.record.messageIdHex)
         }
-    var ownerAvailable by remember(controller, owner) { mutableStateOf(true) }
+    var queue by remember(controller, owner) { mutableStateOf(controller.retainedPollVotes()[owner.messageId]) }
+    // A vote can outlast this conversation's owner, so a settled one rechecks it before the card accepts more taps.
+    val ownerAvailable =
+        queue?.draining != false || controller.acceptsConversationActionOwner(owner.accountRef, owner.groupId)
     val votesHost = LocalPollVotesHost.current
     // The conversation screen hosts the votes sheet, so it outlives this row when the list disposes it.
     LaunchedEffect(votesHost, owner, poll) { votesHost?.update(owner, poll) }
@@ -106,14 +110,8 @@ internal fun PollMessageContent(
                 open = poll.open && !deadlineReached,
                 footer = footer,
                 onViewVotes = votesHost?.let { host -> { host.show(owner, poll) } },
-                submitVote = { replacement, onCompleted ->
-                    appState.launchMutation {
-                        submitOwnedPollVote(controller, owner, replacement) { outcome ->
-                            ownerAvailable = controller.acceptsConversationActionOwner(owner.accountRef, owner.groupId)
-                            onCompleted(outcome)
-                        }
-                    }
-                },
+                onVote = { optionId -> queue = submitOwnedPollVote(controller, owner, optionId, queue) },
+                queue = queue,
             )
         }
     }
@@ -126,56 +124,33 @@ internal fun PollVotingCard(
     poll: PollProjectionFfi,
     voteKey: Pair<String?, String>,
     canVote: Boolean,
-    submitVote: (List<String>, (SendAcceptDispositionFfi?) -> Unit) -> Unit,
+    onVote: (String?) -> Unit,
+    queue: PollVoteQueue? = null,
     open: Boolean = poll.open,
     footer: (@Composable () -> Unit)? = null,
     onViewVotes: (() -> Unit)? = null,
 ) {
-    var voting by remember(voteKey) { mutableStateOf(false) }
-    var voteGeneration by remember(voteKey) { mutableStateOf(0L) }
-    var pendingSelection by remember(voteKey) { mutableStateOf<List<String>?>(null) }
-    var status by remember(voteKey) { mutableStateOf(PollVoteStatus.IDLE) }
-    var affectedOptions by remember(voteKey) { mutableStateOf(emptySet<String>()) }
-    LaunchedEffect(voteKey, poll.localSelection, open, canVote) {
-        if (pollVoteShouldReset(open, canVote, pendingSelection, poll.localSelection)) {
-            pendingSelection = null
-            status = PollVoteStatus.IDLE
-        }
-    }
-    val displayedPoll = pendingSelection?.let { optimisticPollProjection(poll, it) } ?: poll
+    val draining = queue?.draining == true
     val effectiveCanVote = canVote && open
-    val submitting = effectiveCanVote && (voting || status == PollVoteStatus.SUBMITTING)
-
-    /** One action owns the pending projection until its native completion or a newer submission. */
-    val submitSelection: (List<String>) -> Unit = submit@{ replacement ->
-        if (!pollVoteCanStart(voting, effectiveCanVote, poll)) return@submit
-        val submissionGeneration = ++voteGeneration
-        val previous = displayedPoll.localSelection.toSet()
-        val next = replacement.toSet()
-        affectedOptions = (previous - next) + (next - previous)
-        voting = true
-        status = PollVoteStatus.SUBMITTING
-        pendingSelection = replacement
-        submitVote(replacement) { outcome ->
-            if (submissionGeneration == voteGeneration) {
-                status = outcome.voteStatus(hasPendingSelection = pendingSelection != null)
-                if (outcome == null) pendingSelection = null
-                voting = false
-            }
-        }
+    val pending = queue?.shownIntent(poll.localSelection)?.takeIf { effectiveCanVote }
+    LaunchedEffect(queue, draining, pending, poll.localSelection, effectiveCanVote) {
+        queue?.reconcile(poll.localSelection, effectiveCanVote)
     }
+    val displayedPoll = pending?.let { optimisticPollProjection(poll, it.selection) } ?: poll
+    val status = queue?.status?.takeIf { effectiveCanVote } ?: PollVoteStatus.IDLE
+    val submitting = status == PollVoteStatus.SUBMITTING
 
     PollCard(
         poll = displayedPoll,
-        canVote = effectiveCanVote && !voting,
+        canVote = effectiveCanVote,
         open = open,
         status = status,
-        pendingOptions = rememberDelayedPollProgress(voteKey, voteGeneration, submitting, affectedOptions),
-        withdrawalPending = submitting && pendingSelection?.isEmpty() == true,
+        pendingOptions = rememberDelayedPollProgress(voteKey, pending, submitting),
+        withdrawalPending = submitting && pending?.selection?.isEmpty() == true,
         footer = footer,
         onViewVotes = onViewVotes,
-        onVote = { optionId -> replacementPollSelection(displayedPoll, optionId)?.let(submitSelection) },
-        onWithdraw = { if ((pendingSelection ?: poll.localSelection).isNotEmpty()) submitSelection(emptyList()) },
+        onVote = onVote,
+        onWithdraw = { onVote(null) },
     )
 }
 
@@ -183,46 +158,17 @@ internal fun PollVotingCard(
 @Composable
 private fun rememberDelayedPollProgress(
     voteKey: Pair<String?, String>,
-    generation: Long,
+    intent: PollVoteIntent?,
     submitting: Boolean,
-    options: Set<String>,
 ): Set<String> {
-    var showProgress by remember(voteKey, generation, submitting) { mutableStateOf(false) }
-    LaunchedEffect(voteKey, generation, submitting) {
+    var showProgress by remember(voteKey, intent, submitting) { mutableStateOf(false) }
+    LaunchedEffect(voteKey, intent, submitting) {
         if (submitting) {
             delay(POLL_PENDING_DELAY_MILLIS)
             showProgress = true
         }
     }
-    return if (showProgress) options else emptySet()
-}
-
-/** Presentation cleanup also runs when the native selection confirms an optimistic choice. */
-private fun pollVoteShouldReset(
-    open: Boolean,
-    canVote: Boolean,
-    pending: List<String>?,
-    confirmed: List<String>,
-): Boolean = !open || !canVote || pending?.toSet() == confirmed.toSet()
-
-/** Rechecks the deadline at the tap boundary as well as the rendered card's eligibility. */
-private fun pollVoteCanStart(
-    voting: Boolean,
-    canVote: Boolean,
-    poll: PollProjectionFfi,
-): Boolean = !voting && canVote && pollVoteAllowed(poll, System.currentTimeMillis())
-
-internal enum class PollVoteStatus { IDLE, SUBMITTING, UNCONFIRMED, FAILED }
-
-/** A callback reports a status only while its optimistic selection is still active. */
-private fun SendAcceptDispositionFfi?.voteStatus(hasPendingSelection: Boolean): PollVoteStatus {
-    if (!hasPendingSelection) return PollVoteStatus.IDLE
-    return when (this) {
-        SendAcceptDispositionFfi.PUBLISHED -> PollVoteStatus.IDLE
-        SendAcceptDispositionFfi.ACCEPTED_PENDING -> PollVoteStatus.SUBMITTING
-        SendAcceptDispositionFfi.COMPLETION_UNKNOWN -> PollVoteStatus.UNCONFIRMED
-        null -> PollVoteStatus.FAILED
-    }
+    return if (showProgress) intent?.affectedOptions.orEmpty() else emptySet()
 }
 
 /** Renders the projected question, live tally, local selection, and closed state. */

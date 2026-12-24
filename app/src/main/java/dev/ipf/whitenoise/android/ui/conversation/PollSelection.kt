@@ -54,13 +54,16 @@ internal fun pollVoteAllowed(
     nowMillis: Long,
 ): Boolean = poll.open && !pollDeadlineReached(poll.endsAt, nowMillis)
 
-/** Computes the complete replacement vote from native option ids, never an empty selection. */
+/** Computes the complete replacement vote from native option ids. A null option requests withdrawal. */
 internal fun replacementPollSelection(
     poll: PollProjectionFfi,
-    tappedId: String,
+    tappedId: String?,
+    previousSelection: List<String> = poll.localSelection,
 ): List<String>? {
-    val selection = poll.localSelection.filter { id -> poll.options.any { it.id == id } }
-    return if (poll.options.none { it.id == tappedId }) {
+    val selection = previousSelection.filter { id -> poll.options.any { it.id == id } }
+    return if (tappedId == null) {
+        emptyList<String>().takeIf { selection.isNotEmpty() }
+    } else if (poll.options.none { it.id == tappedId }) {
         null
     } else if (poll.pollType == PollTypeFfi.SINGLE_CHOICE) {
         listOf(tappedId).takeUnless { it == selection }
