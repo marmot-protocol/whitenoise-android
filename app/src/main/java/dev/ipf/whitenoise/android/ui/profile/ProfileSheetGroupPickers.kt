@@ -34,6 +34,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
@@ -477,20 +478,9 @@ internal fun ProfileMakeAdminContent(
         }
     }
     groups.firstOrNull { it.group.groupIdHex == confirmGroupId }?.let { group ->
-        val avatar = rememberChatListGroupAvatar(appState, group)
         GroupMembersReviewDialog(
             appState = appState,
-            groups =
-                listOf(
-                    MemberReviewGroup(
-                        group.group.groupIdHex,
-                        chatListItemDisplayTitle(group, appState, groupTitleCopy),
-                        avatar.pictureUrl,
-                        avatar.image,
-                        groupAnimation = avatar.groupAnimation,
-                        colorSeed = group.avatarColorSeed,
-                    ),
-                ),
+            groups = listOf(rememberMakeAdminReviewGroup(appState, group, groupTitleCopy)),
             members = listOf(target),
             busy = busy,
             title = stringResource(R.string.make_admin),
@@ -504,6 +494,24 @@ internal fun ProfileMakeAdminContent(
             onDismiss = { confirmGroupId = null },
         )
     }
+}
+
+/** The chat shown in the question before making someone an admin, in the same color as its row. */
+@Composable
+private fun rememberMakeAdminReviewGroup(
+    appState: WhiteNoiseAppState,
+    group: ChatListItem,
+    groupTitleCopy: GroupTitleCopy,
+): MemberReviewGroup {
+    val avatar = rememberChatListGroupAvatar(appState, group)
+    return MemberReviewGroup(
+        group.group.groupIdHex,
+        chatListItemDisplayTitle(group, appState, groupTitleCopy),
+        avatar.pictureUrl,
+        avatar.image,
+        groupAnimation = avatar.groupAnimation,
+        colorSeed = group.avatarColorSeed,
+    )
 }
 
 /** Loading row, or a failure row with a retry button, shown while the group picker list is unavailable. */

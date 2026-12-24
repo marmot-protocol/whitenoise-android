@@ -8,4 +8,4 @@ A chat without a picture has the same color behind its initials in chat rows, pi
 
 ## Owning primitive or boundary
 
-`ChatListItem.avatarColorSeed` in `state/ChatListItem.kt`, used by `ui/chats/ChatRowAvatar.kt` and `ui/settings/ManageStorageSections.kt`; `GroupProjector.avatarColorSeed` in `core/GroupProjector.kt`, used by the conversation header, chat details and Edit group
+`ChatListItem.avatarColorSeed` in `state/ChatListItem.kt`, used by `ui/chats/ChatRowAvatar.kt` and `ui/settings/ManageStorageSections.kt`; `chatColorSeed` in `state/GroupPresentationSource.kt`, used by the conversation header, chat details and Edit group

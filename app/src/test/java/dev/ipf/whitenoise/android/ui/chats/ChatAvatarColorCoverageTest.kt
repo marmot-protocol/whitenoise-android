@@ -129,7 +129,8 @@ class ChatAvatarColorCoverageTest {
         val item = directChat()
         val state = stateListing(item)
         val chats = checkNotNull(state.groupPresentationChatsController)
-        val request = mutableStateOf<PendingLocalChatDelete?>(PendingLocalChatDelete.capture(listOf(item), chats, state))
+        val pending = PendingLocalChatDelete.capture(listOf(item), chats, state)
+        val request = mutableStateOf<PendingLocalChatDelete?>(pending)
         assertSurfaceHasRowsColor(item, state, surfaceTag = null) {
             ChatListLocalDeleteConfirmation(state, chats, request, emptySet(), GroupTitleCopy("", "", "Group")) {}
         }

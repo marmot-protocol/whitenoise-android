@@ -64,6 +64,7 @@ import dev.ipf.whitenoise.android.state.ChatListAvatarSeed
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.adoptableSelectedAvatarAsset
+import dev.ipf.whitenoise.android.state.chatColorSeed
 import dev.ipf.whitenoise.android.state.currentGroupAvatarItem
 import dev.ipf.whitenoise.android.state.headerRemoteAvatarFetchBlocked
 import dev.ipf.whitenoise.android.state.isPeerSourced
@@ -201,6 +202,7 @@ internal fun ConversationTopBar(
             controller.window.header?.selected
         }
     val peerSourced = avatarSource?.avatarSource?.isPeerSourced() == true
+    val colorSeed = chatColorSeed(presentedGroup, presentedAvatarAccount, avatarSource?.peerId, presentedMemberCount)
     val profileOwner = presentedAvatarAccount ?: avatarSource?.peerId?.takeIf { peerSourced }
     val privatePeer =
         profileOwner
@@ -292,13 +294,7 @@ internal fun ConversationTopBar(
                                         appState = appState,
                                         group = avatarGroup,
                                         title = presentedTitle,
-                                        seed =
-                                            GroupProjector.avatarColorSeed(
-                                                presentedGroup,
-                                                presentedAvatarAccount,
-                                                avatarSource?.peerId,
-                                                presentedMemberCount,
-                                            ),
+                                        seed = colorSeed,
                                         size = if (compactHeight) 28.dp else 40.dp,
                                         fallbackPictureUrl =
                                             privatePeer ?: presentedAvatarAccount
@@ -307,9 +303,7 @@ internal fun ConversationTopBar(
                                         firstFrameAvatar = firstFrameAvatar,
                                         accountRef = controller.boundAccountRef,
                                         durableAvatar = selectedAsset,
-                                        durableAvatarIsPersonPicture =
-                                            selectedAssetIsPersonPicture ||
-                                                avatarSource?.avatarSource?.isPeerSourced() == true,
+                                        durableAvatarIsPersonPicture = selectedAssetIsPersonPicture || peerSourced,
                                         followedAccount = presentedAvatarAccount?.takeIf { controller.isDm },
                                         profileOwner = profileOwner,
                                         allowRemoteFetch = allowHeaderRemoteAvatarFetch,

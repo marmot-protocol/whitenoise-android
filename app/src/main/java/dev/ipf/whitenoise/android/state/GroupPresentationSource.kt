@@ -33,9 +33,23 @@ internal fun WhiteNoiseAppState.currentGroupAvatarItem(
         ?.currentGroupAvatarItem(groupIdHex)
 }
 
+/**
+ * Seed of the color behind an open conversation's initials, matching its chat row: [avatarAccount], else MDK's
+ * [selectedPeer] while the members of an unnamed direct chat are still loading, else the group.
+ */
+internal fun chatColorSeed(
+    group: AppGroupRecordFfi,
+    avatarAccount: String?,
+    selectedPeer: String?,
+    memberCount: Int,
+): String =
+    avatarAccount
+        ?: selectedPeer?.takeIf { it.isNotBlank() && GroupProjector.lendsPeerAvatar(group, memberCount) }
+        ?: group.groupIdHex
+
 /** Seed of the color behind this conversation's initials, the same one its chat row uses. */
 internal val ConversationController.avatarColorSeed: String
-    get() = GroupProjector.avatarColorSeed(group, avatarAccount, window.header?.selected?.peerId, memberCount)
+    get() = chatColorSeed(group, avatarAccount, window.header?.selected?.peerId, memberCount)
 
 /** Keeps retry admission at the existing controller boundary. */
 internal fun WhiteNoiseAppState.requestProfileGroupMembers(

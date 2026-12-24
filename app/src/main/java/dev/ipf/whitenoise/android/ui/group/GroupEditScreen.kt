@@ -94,12 +94,6 @@ internal fun safeAvatarUploadUrl(url: String): String =
     ProfileSanitizer.androidOwnedHttpsImageUrl(url)
         ?: error("unsafe upload URL")
 
-/** The name field accepts emoji only for an admin while no group change runs. */
-internal fun groupNameEmojiEditable(
-    canEdit: Boolean,
-    mutationInFlight: Boolean,
-): Boolean = canEdit && !mutationInFlight
-
 /** Edit Group: photo with its sources, name and description, Save in the bottom bar. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
