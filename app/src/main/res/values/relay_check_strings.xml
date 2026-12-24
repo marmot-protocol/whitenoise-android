@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="relay_health_dismiss">Dismiss</string>
+    <string name="explanation_relays_health_dismiss">Hides this warning for now. It comes back by itself if it gets worse or its relays change.</string>
+    <string name="explanation_relays_health_show_dismissed">Brings back the relay warnings you dismissed.</string>
+    <string name="relay_check_history">Recent checks</string>
+    <string name="relay_check_reachability">Reachability</string>
+    <string name="relay_check_reachable">Reachable</string>
+    <string name="relay_check_reachability_unverified">Reachability not verified</string>
+    <string name="relay_check_refused">Refused the check</string>
+    <string name="relay_check_last_verified">Last verified %1$s</string>
+    <string name="relay_check_last_reachable">Last reachable %1$s</string>
+    <string name="relay_check_flag_inbox">Inbox checks keep failing</string>
+    <string name="relay_check_flag_reachability">No answer to recent checks</string>
+    <string name="explanation_relays_health_history">When this relay last passed the inbox check, and how many checks in a row it has failed since.</string>
+    <string name="explanation_relays_health_reachability">Whether this relay answered the last check this device made, and when. Relays outside your inbox list are only checked for an answer.</string>
+    <plurals name="relay_health_many_count_detail">
+        <item quantity="one">Your relay lists name %1$d relay. Fewer relays connect faster and use less battery.</item>
+        <item quantity="other">Your relay lists name %1$d relays. Fewer relays connect faster and use less battery.</item>
+    </plurals>
+    <plurals name="relay_health_show_dismissed">
+        <item quantity="one">Show %1$d dismissed warning</item>
+        <item quantity="other">Show %1$d dismissed warnings</item>
+    </plurals>
+    <plurals name="relay_check_failed_in_a_row">
+        <item quantity="one">%1$d failed check since %2$s</item>
+        <item quantity="other">%1$d failed checks in a row since %2$s</item>
+    </plurals>
+</resources>
