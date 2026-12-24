@@ -524,7 +524,11 @@ class AttachmentExportOwnerCoverageTest {
 
         /** Explicit Saves started from a screen that can close before they finish. */
         val SCREEN_SAVES =
-            listOf("ui/medialibrary/MediaLibraryFileSave.kt", "ui/conversation/media/MediaViewerSave.kt")
+            listOf(
+                "ui/medialibrary/MediaLibraryFileSave.kt",
+                "ui/conversation/media/MediaViewerSave.kt",
+                "ui/conversation/media/TextAttachmentNativeActions.kt",
+            )
         val SCREEN_SCOPES = listOf("rememberCoroutineScope", "CoroutineScope")
         val LAUNCHER_STEPS =
             listOf(
@@ -566,10 +570,10 @@ class AttachmentExportOwnerCoverageTest {
                 "ui/medialibrary/MediaLibraryFileSave.kt" to "beforePublish = beforePublish",
                 "ui/conversation/media/TextAttachmentNativeActions.kt" to "beforePublish = beforePublish",
                 "ui/conversation/media/MediaViewerSave.kt" to "beforePublish)",
-                "ui/conversation/share/ReceivedContactActions.kt" to "if (!ownerCurrent()) throw CancellationException",
+                "ui/conversation/share/ReceivedContactActions.kt" to "beforePublish = beforePublish",
             )
 
         /** Public profile pictures and QR cards the user is viewing, with no attachment source or account owner. */
-        val PROFILE_IMAGE_CALLERS = setOf("ui/profile/AvatarViewer.kt", "ui/profile/ProfileQrGallerySave.kt")
+        val PROFILE_IMAGE_CALLERS = setOf("ui/profile/AvatarViewerSave.kt", "ui/profile/ProfileQrGallerySave.kt")
     }
 }

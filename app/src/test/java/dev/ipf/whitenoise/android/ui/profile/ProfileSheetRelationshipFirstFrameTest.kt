@@ -20,6 +20,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.BlockListSubscriptionInterface
 import dev.ipf.marmotkit.BlockedUserFfi
@@ -31,6 +32,7 @@ import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.reconcileCachedAccountsAfterSignOut
+import dev.ipf.whitenoise.android.state.retireDeviceUnlinkedNotice
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.common.FollowedPeople
 import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
@@ -288,6 +290,102 @@ class ProfileSheetRelationshipFirstFrameTest {
         assertNull(app?.toast)
     }
 
+    /** A wipe that leaves the choice's own account signed in, another account's or a failed one, only delays it. */
+    @Test fun waitingChoiceIsSentOnceATeardownLeavesItsAccountSignedIn() {
+        val native = holdFollowThenChooseUnfollow()
+        composeRule.runOnIdle { checkNotNull(app).wipeInProgress = true }
+        native.finishWrite(listOf(TARGET_HEX))
+        settle()
+        assertEquals(listOf("followUser"), native.writes)
+        composeRule.runOnIdle { checkNotNull(app).wipeInProgress = false }
+        settle()
+        assertEquals(listOf("followUser", "unfollowUser"), native.writes)
+        native.finishWrite(emptyList())
+        settle()
+        assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_follow)
+        assertEquals(CURRENT_REVISION + 2, app?.relationshipRevision)
+        assertNull(app?.toast)
+    }
+
+    /** Wiping the account in view retires the runtime's generation, not the runtime a left account still writes on. */
+    @Test fun waitingChoiceIsSentAfterTheAccountInViewIsWiped() {
+        val native = holdFollowThenChooseUnfollow()
+        composeRule.runOnIdle {
+            val state = checkNotNull(app)
+            state.accountSession.handoff.beginRequest("bob")
+            WhiteNoiseAppState::class.java
+                .getDeclaredMethod("setRuntimeGeneration", Int::class.javaPrimitiveType)
+                .apply { isAccessible = true }
+                .invoke(state, state.runtimeGeneration + 1)
+        }
+
+        native.finishWrite(listOf(TARGET_HEX))
+        settle()
+        assertEquals(listOf("followUser", "unfollowUser"), native.writes)
+        assertNull(app?.toast)
+    }
+
+    /** A choice whose turn comes during its own account's sign-out waits for the end of it and is dropped. */
+    @Test fun waitingChoiceIsDroppedWhenItsRunningSignOutFinishes() {
+        val native = holdFollowThenChooseUnfollow()
+        composeRule.runOnIdle { checkNotNull(app).signOutInProgress = true }
+        native.cachedFollowing = true
+        native.finishWrite(listOf(TARGET_HEX))
+        settle()
+        composeRule.runOnIdle {
+            val state = checkNotNull(app)
+            listAccounts(state, reconcileCachedAccountsAfterSignOut(state.accounts, ACCOUNT_REF))
+            state.signOutInProgress = false
+        }
+        settle()
+        assertEquals(listOf("followUser"), native.writes)
+        assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_unfollow)
+        assertNull(app?.toast)
+    }
+
+    /** Signing out keeps the account's copy, so signing in again before the first write returns keeps the choice. */
+    @Test fun waitingChoiceIsSentAfterSigningOutAndBackIn() {
+        val native = holdFollowThenChooseUnfollow()
+        val signedIn = checkNotNull(app).accounts
+        completeSignOut()
+        composeRule.runOnIdle { listAccounts(checkNotNull(app), signedIn) }
+
+        native.finishWrite(listOf(TARGET_HEX))
+        settle()
+        assertEquals(listOf("followUser", "unfollowUser"), native.writes)
+        assertNull(app?.toast)
+    }
+
+    /** A wiped account that is signed in again is a new copy, which must not get the wiped copy's choice. */
+    @Test fun waitingChoiceIsDroppedAfterAWipeAndSigningInAgain() {
+        val native = holdFollowThenChooseUnfollow()
+        wipeAndSignInAgain()
+
+        native.cachedFollowing = true
+        native.finishWrite(listOf(TARGET_HEX))
+        settle()
+        assertEquals(listOf("followUser"), native.writes)
+        assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_unfollow)
+        assertNull(app?.toast)
+    }
+
+    /** A choice made on the new copy is sent, although the first write began before the wipe. */
+    @Test fun choiceMadeAfterAWipeAndSigningInAgainIsSent() {
+        val native = FollowReadRuntime(cachedFollowing = false)
+        show(followed = FollowedPeople.of(emptyList(), SELF_HEX, ACCOUNT_REF, CURRENT_REVISION), native = native)
+        settle()
+        tapFollow()
+        settle()
+        wipeAndSignInAgain()
+        tapFollow()
+        settle()
+
+        native.finishWrite(listOf(TARGET_HEX))
+        settle()
+        assertEquals(listOf("followUser", "unfollowUser"), native.writes)
+        assertNull(app?.toast)
+    }
+
     /** A write that outlives its runtime neither hides nor reverses the choice made on the next runtime. */
     @Test fun aWriteFromAReplacedRuntimeLeavesTheNextChoiceAlone() {
         val replaced = FollowReadRuntime(cachedFollowing = false)
@@ -425,12 +523,45 @@ class ProfileSheetRelationshipFirstFrameTest {
     private fun completeSignOut() {
         composeRule.runOnIdle {
             val state = checkNotNull(app)
-            WhiteNoiseAppState::class.java
-                .getDeclaredMethod("setAccounts", List::class.java)
-                .apply { isAccessible = true }
-                .invoke(state, reconcileCachedAccountsAfterSignOut(state.accounts, ACCOUNT_REF))
+            listAccounts(state, reconcileCachedAccountsAfterSignOut(state.accounts, ACCOUNT_REF))
             check(!state.signOutInProgress && !state.wipeInProgress)
         }
+    }
+
+    /** Replaces the accounts [state] lists, as an account refresh does. */
+    private fun listAccounts(
+        state: WhiteNoiseAppState,
+        accounts: List<AccountSummaryFfi>,
+    ) {
+        WhiteNoiseAppState::class.java
+            .getDeclaredMethod("setAccounts", List::class.java)
+            .apply { isAccessible = true }
+            .invoke(state, accounts)
+    }
+
+    /** Removes the account's copy as a finished wipe does, and then lists the account as signed in again. */
+    private fun wipeAndSignInAgain() {
+        composeRule.runOnIdle {
+            val state = checkNotNull(app)
+            val signedIn = state.accounts
+            listAccounts(state, signedIn.filterNot { it.label == ACCOUNT_REF })
+            state.retireDeviceUnlinkedNotice(ACCOUNT_REF)
+            listAccounts(state, signedIn)
+        }
+        settle()
+    }
+
+    /** Opens the profile, holds its Follow and leaves an Unfollow waiting behind it. */
+    private fun holdFollowThenChooseUnfollow(): FollowReadRuntime {
+        val native = FollowReadRuntime(cachedFollowing = false)
+        show(followed = FollowedPeople.of(emptyList(), SELF_HEX, ACCOUNT_REF, CURRENT_REVISION), native = native)
+        settle()
+        repeat(2) {
+            tapFollow()
+            settle()
+        }
+        assertEquals(listOf("followUser"), native.writes)
+        return native
     }
 
     /** Taps the Follow row. */

@@ -203,7 +203,7 @@ internal fun GroupReviewAvatar(
 ) {
     Avatar(
         group.name,
-        group.id,
+        group.colorSeed,
         size,
         pictureUrl = group.pictureUrl,
         picture = group.image,

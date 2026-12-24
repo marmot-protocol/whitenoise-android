@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hidden_list_unreadable">Joitakin viestejä ei näytetä, koska Poista minulta -luetteloasi ei voi avata.</string>
+    <string name="hidden_list_clear_title">Tyhjennetäänkö Poista minulta -luettelo?</string>
+    <string name="hidden_list_clear_body">Itseltäsi poistamasi viestit tulevat taas näkyviin kaikissa tämän laitteen keskusteluissa ja profiileissa. Tätä ei voi kumota.\n\nWhite Noise ei voi avata luetteloa, joten se jättää näyttämättä viestit, joita se ei voi tarkistaa. Laitteen uudelleenkäynnistys voi korjata tämän ilman luettelon tyhjentämistä.</string>
+    <string name="hidden_list_clear">Tyhjennä luettelo</string>
+    <string name="hidden_list_clear_failed">Luettelon tyhjentäminen ei onnistunut. Yritä uudelleen.</string>
+</resources>

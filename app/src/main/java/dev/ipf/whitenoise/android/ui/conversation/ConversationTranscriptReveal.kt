@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 import androidx.compose.runtime.Composable
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.hasKnownTranscriptPresentation
+import dev.ipf.whitenoise.android.state.isWithheld
 
 /**
  * Remembers the check that lets the transcript paint. It withholds every row until the first page, or the failure that
@@ -54,6 +55,19 @@ internal fun conversationAuthoritativeEmptyPresentationReady(
     authoritativeEmptyTimeline &&
         routePresentationSettled &&
         !inviteAcceptanceResolutionPending
+
+/**
+ * An empty transcript stays blank while its empty state would be a guess. A notification open holds that copy and
+ * unverified sender chrome without flashing a spinner (#2231, #5229). A chat whose hide list cannot be read holds rows
+ * it may not show, so neither a loader nor "no messages" would be true (#5909).
+ */
+internal fun ConversationTranscriptInputs.holdsBlankTranscript(): Boolean =
+    controller.isWithheld ||
+        (
+            notificationOpenRequestId != 0L &&
+                !controller.terminalConversationUnavailable &&
+                !list.transcriptReadyToReveal
+        )
 
 /** The anchored loader is reserved for non-chat-list, non-notification routes when no recovery UI is already shown. */
 internal fun ConversationTranscriptInputs.showsAnchoredLoadingOverlay(): Boolean =

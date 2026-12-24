@@ -67,6 +67,7 @@ import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.profileAvatarAnimationSource
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.common.AnimatedProfileAvatarLayer
 import dev.ipf.whitenoise.android.ui.common.Avatar
@@ -81,8 +82,6 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
 import dev.ipf.whitenoise.android.ui.common.applyAvatarDownwardDrag
 import dev.ipf.whitenoise.android.ui.common.applyViewerTransformGesture
 import dev.ipf.whitenoise.android.ui.conversation.PlaybackDialog
-import dev.ipf.whitenoise.android.ui.conversation.media.mediaSaveSnackbarVisuals
-import dev.ipf.whitenoise.android.ui.conversation.media.saveImageToGallery
 import dev.ipf.whitenoise.android.ui.emojiPlainText
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import kotlinx.coroutines.Dispatchers
@@ -108,6 +107,8 @@ internal fun AvatarFullScreenViewer(
     publicUrl: Boolean = false,
     profileOwner: String? = seed,
     domain: MediaTrustDomain = AvatarImageLoader.publicProfiles(),
+    // Owns an explicit Save, which outlives the viewer. Without it the viewer offers none.
+    appState: WhiteNoiseAppState? = null,
 ) {
     val privateSource =
         dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
@@ -138,6 +139,8 @@ internal fun AvatarFullScreenViewer(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val open = remember { mutableStateOf(true) }
+    DisposableEffect(Unit) { onDispose { open.value = false } }
 
     val fileName = remember(safePictureUrl) { safePictureUrl?.let(::avatarViewerFileName) ?: "avatar.jpg" }
     var menuOpen by remember { mutableStateOf(false) }
@@ -181,38 +184,19 @@ internal fun AvatarFullScreenViewer(
             onDismiss = onDismiss,
             menuOpen = menuOpen,
             onMenuOpenChange = { menuOpen = it },
-            saveEnabled = !privateSource && (ready != null || readLocalBytes != null),
+            saveEnabled = appState != null && !privateSource && (ready != null || readLocalBytes != null),
             editActionLabel = editActionLabel,
             onEditPicture = onEditPicture,
             onSave = {
-                if (!privateSource) {
-                    scope.launch {
-                        val outcome =
-                            runCatchingCancellable {
-                                // Retained exports must recheck ownership; decoded viewer bytes are not a grant.
-                                val bytes = if (readLocalBytes != null) readLocalBytes() else ready?.bytes
-                                checkNotNull(bytes) { "Stored avatar is no longer available" }
-                                val saved =
-                                    withContext(Dispatchers.IO) {
-                                        saveImageToGallery(
-                                            context,
-                                            bytes,
-                                            fileName,
-                                            avatarViewerMimeType(bytes, fileName),
-                                        )
-                                    }
-                                check(saved) { "MediaStore save returned false" }
-                            }
-                        snackbarHostState.showSnackbar(
-                            mediaSaveSnackbarVisuals(
-                                context = context,
-                                outcome = outcome,
-                                successTitleRes = R.string.media_saved,
-                                failureTitleRes = R.string.media_save_failed,
-                                operationCode = "AVATAR_VIEWER_SAVE",
-                            ),
-                        )
-                    }
+                // Retained exports must recheck ownership; decoded viewer bytes are not a grant.
+                val viewed = ready?.bytes
+                appState?.takeUnless { privateSource }?.saveViewedPicture(
+                    context = context,
+                    fileName = fileName,
+                    readBytes = readLocalBytes ?: { viewed },
+                ) { result ->
+                    if (open.value) scope.launch { snackbarHostState.showSnackbar(result) }
+                    open.value
                 }
             },
             snackbarHostState = snackbarHostState,

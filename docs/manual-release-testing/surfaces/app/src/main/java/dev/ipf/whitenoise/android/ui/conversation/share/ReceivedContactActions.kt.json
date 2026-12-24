@@ -58,19 +58,21 @@
         "test_ids": [
           "MED-029"
         ]
-      },
+      }
+    ],
+    "source_coverage": [
       {
-        "surface": "Received contact save cancelled",
+        "surface": "Contact card Save outlives its card",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/ReceivedContactActions.kt",
-        "anchor": "R.string.document_save_cancelled",
+        "anchor": ") = controller.launchAttachmentSave(",
         "test_ids": [
-          "MED-080"
+          "MED-108"
         ]
       },
       {
-        "surface": "Received contact saved folder unavailable",
+        "surface": "Received contact save cancelled or folder unavailable",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/ReceivedContactActions.kt",
-        "anchor": "R.string.document_save_folder_unavailable",
+        "anchor": "presentMediaSaveOutcome(",
         "test_ids": [
           "MED-080"
         ]

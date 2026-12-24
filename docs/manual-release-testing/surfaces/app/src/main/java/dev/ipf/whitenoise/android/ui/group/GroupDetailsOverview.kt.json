@@ -72,6 +72,14 @@
         "test_ids": [
           "GRP-065"
         ]
+      },
+      {
+        "surface": "Group picture viewer owner",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverview.kt",
+        "anchor": "            appState = appState,",
+        "test_ids": [
+          "MED-108"
+        ]
       }
     ],
     "composable_surfaces": [

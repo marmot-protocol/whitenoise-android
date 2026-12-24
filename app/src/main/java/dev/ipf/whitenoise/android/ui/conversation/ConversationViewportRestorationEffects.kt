@@ -8,6 +8,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.isLoadingPage
+import dev.ipf.whitenoise.android.state.isWithheld
 import dev.ipf.whitenoise.android.state.loadUntilMessageAvailable
 import dev.ipf.whitenoise.android.state.returnToLatestWindow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -135,12 +136,12 @@ private fun ConversationSavedViewportEffect(
 internal val ConversationController.inviteBlocksHistory: Boolean
     get() = group.pendingConfirmation || inviteAcceptanceResolutionPending
 
-/** Suspends until an authoritative timeline (or an error) has been published and no seed or page load is running. */
+/** Suspends until an authoritative timeline (or an error) is published, unwithheld, with no seed or page loading. */
 private suspend fun ConversationController.awaitSavedViewportTimeline() {
     snapshotFlow {
         // The roster can still be loading after the timeline is safe to restore.
         val published = hasPublishedAuthoritativeTimeline || error != null
-        val busy = initialTimelineSeedActive || isLoadingPage
+        val busy = initialTimelineSeedActive || isLoadingPage || isWithheld
         published && !busy
     }.first { it }
 }

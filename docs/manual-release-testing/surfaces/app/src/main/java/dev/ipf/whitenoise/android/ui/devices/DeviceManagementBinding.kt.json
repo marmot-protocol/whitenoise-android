@@ -70,6 +70,30 @@
         "test_ids": [
           "SET-065"
         ]
+      },
+      {
+        "surface": "Refused removal reported after Devices closed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceManagementBinding.kt",
+        "anchor": "R.string.device_action_link_pending",
+        "test_ids": [
+          "SET-064"
+        ]
+      },
+      {
+        "surface": "Next step for a removal refused after Devices closed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceManagementBinding.kt",
+        "anchor": "R.string.device_link_pending_next_step",
+        "test_ids": [
+          "SET-064"
+        ]
+      },
+      {
+        "surface": "ReopenedRepairEffect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceManagementBinding.kt",
+        "anchor": "fun ReopenedRepairEffect(",
+        "test_ids": [
+          "SET-065"
+        ]
       }
     ],
     "source_coverage": [

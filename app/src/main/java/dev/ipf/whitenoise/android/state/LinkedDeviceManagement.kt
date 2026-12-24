@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.ChatClosedToLinkedDevicesFfi
 import dev.ipf.marmotkit.GroupEventKindFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotKitException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.sync.withLock
 
 /** MDK's device-management reads and edits for one runtime, so tests can stand in for the native library. */
@@ -123,15 +124,22 @@ internal fun linkedDeviceActionFailure(
  * rule: this controller sends what the user chose and reports what MDK answered. The roster itself is re-read by
  * [DeviceLinkController] when MDK announces the change, so nothing here predicts the result of an edit.
  *
- * One action runs at a time; a second tap while one runs is dropped. Results that arrive after [retire], or after
- * the account or runtime changed, are dropped too.
+ * One action runs at a time; a second tap while one runs is dropped. An action started before [retire] still
+ * finishes, and its failure is handed on; results that arrive after the account or runtime changed are dropped.
  */
 @Stable
 internal class LinkedDeviceManagementController(
     accountRef: String,
     private val native: LinkedDeviceManagementNative,
     owns: () -> Boolean = { true },
-) : RetirableAccountOwner<LinkedDeviceAction, LinkedDeviceActionFailure>(accountRef, owns) {
+    actionScope: CoroutineScope? = null,
+    onUnseenFailure: (LinkedDeviceActionFailure) -> Unit = {},
+) : RetirableAccountOwner<LinkedDeviceAction, LinkedDeviceActionFailure>(
+        accountRef,
+        owns,
+        actionScope,
+        onUnseenFailure,
+    ) {
     var closedChats by mutableStateOf<List<ChatClosedToLinkedDevicesFfi>?>(null)
         private set
 

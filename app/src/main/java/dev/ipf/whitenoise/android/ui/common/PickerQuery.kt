@@ -12,6 +12,8 @@ import dev.ipf.whitenoise.android.core.isNpubBodyChar
 import dev.ipf.whitenoise.android.core.localeInvariantFold
 import dev.ipf.whitenoise.android.core.looksLikeGroupIdNeedle
 import dev.ipf.whitenoise.android.core.matchesFullNpubShape
+import dev.ipf.whitenoise.android.core.nameSearchNeedle
+import dev.ipf.whitenoise.android.core.withoutAccents
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.cachedNpub
@@ -25,6 +27,7 @@ internal class PickerQuery(
     // Full lowercasing can expand a single letter such as İ. Compare raw names with the original text.
     private val trimmed = query.trim()
     private val needle = localeInvariantFold(trimmed)
+    private val nameNeedle = nameSearchNeedle(trimmed)
     val empty = needle.isEmpty()
     private val npub = needle.length >= GROUP_ID_SEARCH_MIN_LENGTH && needle.startsWith(NPUB_PREFIX)
     private val hex = if (npub) canonicalNpubHex(needle) else null
@@ -32,8 +35,11 @@ internal class PickerQuery(
 
     val needsEncodedKeys = identity && hex == null
 
-    /** A blank query keeps every displayed row. */
-    fun matchesName(value: String): Boolean = value.contains(trimmed, ignoreCase = true)
+    /** A blank query keeps every displayed row. Case and accents do not matter. */
+    fun matchesName(value: String): Boolean = matchesPlainName(withoutAccents(value))
+
+    /** [matchesName] for a [plainName] that already went through [withoutAccents]. */
+    fun matchesPlainName(plainName: String): Boolean = plainName.contains(nameNeedle, ignoreCase = true)
 
     /** A key used as a fallback title still needs an identity query. */
     fun matchesPersonTitle(
@@ -118,14 +124,14 @@ private fun rememberMatchingAccounts(
     if (query.empty || ids.isEmpty()) return emptySet()
     val names =
         remember(appState, owner, ids, appState.profileRevisionForCompose) {
-            ids.associateWith { appState.pickerNames(owner, it) }
+            ids.associateWith { appState.pickerNames(owner, it).map(::withoutAccents) }
         }
     val keys = appState.rememberPickerKeys(owner, ids, query.needsEncodedKeys)
     return remember(names, query, keys) {
         ids.filterTo(hashSetOf()) { hex ->
             val npub = if (query.needsEncodedKeys) keys[hex] ?: appState.profiles.cachedNpub(hex) else null
             query.matchesAccount(hex) ||
-                names[hex].orEmpty().any(query::matchesName) ||
+                names[hex].orEmpty().any(query::matchesPlainName) ||
                 npub?.let(query::matchesKey) == true
         }
     }

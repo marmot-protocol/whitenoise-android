@@ -33,6 +33,7 @@ import dev.ipf.whitenoise.android.core.chatFolderChatIds
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.state.ChatFolder
 import dev.ipf.whitenoise.android.state.ErrorPresentation
+import dev.ipf.whitenoise.android.state.avatarColorSeed
 import dev.ipf.whitenoise.android.state.folderMemberIds
 import dev.ipf.whitenoise.android.state.otherGroupMutationInFlight
 import dev.ipf.whitenoise.android.state.presentedDescription
@@ -142,7 +143,7 @@ private fun GroupDetailsTopBar(
                     Box(Modifier.size(32.dp).testTag("chat_info.header_avatar")) {
                         Avatar(
                             title = conversationTitle,
-                            seed = controller.avatarAccount ?: controller.group.groupIdHex,
+                            seed = controller.avatarColorSeed,
                             size = 32.dp,
                             pictureUrl = groupAvatar.pictureUrl.takeIf { encryptedGroupAvatar == null },
                             picture = encryptedGroupAvatar,
@@ -198,10 +199,11 @@ private fun GroupDetailsHeroSection(inputs: GroupDetailsOverviewInputs) {
     val conversationTitle = rememberGroupDetailsConversationTitle(inputs)
     Box(Modifier.settingsCardMorph()) {
         GroupDetailsHeader(
+            appState = appState,
             title = conversationTitle,
             subtitle = groupHeroSubtitle(inputs),
             description = groupHeroDescription(inputs),
-            seed = controller.avatarAccount ?: controller.group.groupIdHex,
+            seed = controller.avatarColorSeed,
             pictureUrl = groupAvatar.pictureUrl,
             picture = groupAvatar.image,
             groupAnimation = groupAvatar.groupAnimation,

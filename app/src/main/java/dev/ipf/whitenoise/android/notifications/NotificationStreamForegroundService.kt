@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.notifications
 
 import android.app.Application
 import android.app.Notification
-import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -16,6 +15,7 @@ import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
 import dev.ipf.whitenoise.android.audio.ConversationDictationForegroundService
 import dev.ipf.whitenoise.android.audio.VoiceNoteForegroundService
+import dev.ipf.whitenoise.android.state.AppLanguageService
 import dev.ipf.whitenoise.android.state.RecoveryTrace
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.acknowledgePushWakeServiceOwner
@@ -46,7 +46,7 @@ private const val START_TRIGGER_CAPABILITY_FALLBACK = "capability_fallback"
 private typealias SupervisionOutcome = NotificationRuntimeSupervisionOutcome
 
 /** One Android foreground record owns both connection work and dictation presentation. */
-class NotificationStreamForegroundService : Service() {
+class NotificationStreamForegroundService : AppLanguageService() {
     private var lastServiceStartId = 0
 
     internal val foreground =
@@ -340,11 +340,8 @@ class NotificationStreamForegroundService : Service() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // Swiping the app from recents removes the task but, because this
-        // foreground service keeps the process alive, both AppState and the
-        // process-owned shell survive. Activity onStop is not guaranteed on
-        // this path, so clear notification suppression and conversation-only
-        // navigation/controller state. The warm chat-list projection remains.
+        // Swiping the app from recents keeps this foreground service, AppState and the process-owned shell alive and
+        // may skip Activity onStop. Clear suppression and conversation-only state, but keep the warm chat list.
         (application as? WhiteNoiseApplication)?.onTaskRemoved()
         foregroundServiceDebug { "task removed" }
         super.onTaskRemoved(rootIntent)
@@ -389,7 +386,10 @@ class NotificationStreamForegroundService : Service() {
         private const val NOTIFICATION_ID = BackgroundConnectionNotification.NOTIFICATION_ID
         internal const val DICTATION_NOTIFICATION_ID = 1003
         internal const val VOICE_NOTIFICATION_ID = 1004
-        private var activeHost: NotificationStreamForegroundService? = null
+
+        /** The service that owns the current foreground record, if one is running. */
+        internal var activeHost: NotificationStreamForegroundService? = null
+            private set
         private val connectionStartEpoch = AtomicLong()
 
         /** Teardown uses the current Android record, rather than a separate presentation pointer. */
