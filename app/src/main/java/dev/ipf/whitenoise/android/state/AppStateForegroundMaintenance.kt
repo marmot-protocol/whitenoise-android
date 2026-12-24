@@ -11,6 +11,7 @@ internal fun WhiteNoiseAppState.resumeForegroundWorkAfterAppLock() {
     if (!appInForeground) return
     initializedConversationDictation()?.onAppForegrounded()
     scheduleShortcutAccountSwitchWarmup()
+    warmStoredPicturesOfCurrentChats(activeAccountRef)
 }
 
 /** Preserves notification tap priority and offers the shortcut refill after catch-up admission. */
