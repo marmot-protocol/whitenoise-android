@@ -42,6 +42,16 @@
           "FLD-002"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "The keyboard's Search key hides the keyboard",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseSearchField.kt",
+        "anchor": "fun rememberHideKeyboardOnSearch(",
+        "test_ids": [
+          "FIND-001"
+        ]
+      }
     ]
   }
 }
