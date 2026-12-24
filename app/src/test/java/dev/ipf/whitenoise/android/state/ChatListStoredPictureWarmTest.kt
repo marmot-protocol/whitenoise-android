@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
+import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.hardware.biometrics.BiometricManager
@@ -32,6 +34,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -362,11 +365,10 @@ class ChatListStoredPictureWarmTest {
     @Test
     fun clearingTheAvatarsDuringTheWaitEndsThePass() {
         val row = directRow("cleared")
-        controller.warmVisibleChatListMedia(listOf(row), avatarWarmLimit = 1)
-        val pass = checkNotNull(controller.photoThumbnailWarm.storedPictures.job)
-        assertTrue("the pass is still waiting", pass.isActive)
+        val release = startPassHeldBeforeItsFirstRead(row)
 
         AvatarImageLoader.clear()
+        release.countDown()
         awaitPass()
 
         assertEquals(emptyList<String>(), storeReads.toList())
@@ -377,11 +379,15 @@ class ChatListStoredPictureWarmTest {
     @Test
     fun aTriggerAfterAClearReplacesTheEndedPass() {
         val row = directRow("again")
-        controller.warmVisibleChatListMedia(listOf(row), avatarWarmLimit = 1)
-        assertTrue(checkNotNull(controller.photoThumbnailWarm.storedPictures.job).isActive)
+        val release = startPassHeldBeforeItsFirstRead(row)
+        val endedPass = checkNotNull(controller.photoThumbnailWarm.storedPictures.job)
         AvatarImageLoader.clear()
 
-        update(row)
+        controller.warmVisibleChatListMedia(listOf(row), avatarWarmLimit = 1)
+        assertNotSame(endedPass, controller.photoThumbnailWarm.storedPictures.job)
+        release.countDown()
+        awaitPass()
+        awaitMain { endedPass.isCompleted }
 
         assertNotNull(row.readyStoredAvatarBitmap(account()))
         assertEquals(listOf("again"), storeReads.toList())
@@ -423,6 +429,35 @@ class ChatListStoredPictureWarmTest {
         }
         fixture.state.bindBlockListMirror(account())
         awaitMain { blocks.revision == 1uL }
+    }
+
+    /**
+     * Starts a pass over [row] and returns once it waits in the policy check before its first read. Every pass waits
+     * there until the returned latch opens. Without it, a check that finishes at once lets the pass start its read
+     * before the test's next line.
+     */
+    private fun startPassHeldBeforeItsFirstRead(row: ChatListItem): CountDownLatch {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val heldContext =
+            object : ContextWrapper(RuntimeEnvironment.getApplication()) {
+                /** Keeps the policy on this context. */
+                override fun getApplicationContext(): Context = this
+
+                /** Holds the policy's Battery Saver question. */
+                override fun getSystemService(name: String): Any? {
+                    if (name == Context.POWER_SERVICE) {
+                        entered.countDown()
+                        check(release.await(WAIT_MS, TimeUnit.MILLISECONDS))
+                    }
+                    return super.getSystemService(name)
+                }
+            }
+        AvatarPreWarmPolicy.attach(heldContext)
+        controller.warmVisibleChatListMedia(listOf(row), avatarWarmLimit = 1)
+        awaitMain { entered.count == 0L }
+        assertTrue(checkNotNull(controller.photoThumbnailWarm.storedPictures.job).isActive)
+        return release
     }
 
     /** Lets the running pass, if any, finish. */

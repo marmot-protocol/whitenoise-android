@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hidden_list_unreadable">Algumas mensagens não são mostradas porque não é possível abrir sua lista «Excluir para mim».</string>
+    <string name="hidden_list_clear_title">Limpar sua lista «Excluir para mim»?</string>
+    <string name="hidden_list_clear_body">As mensagens que você excluiu para si voltarão a aparecer em todas as conversas e perfis deste dispositivo. Esta ação não pode ser desfeita.\n\nO White Noise não consegue abrir a lista, por isso retém as mensagens que não consegue verificar. Reiniciar o dispositivo pode resolver o problema sem limpá-la.</string>
+    <string name="hidden_list_clear">Limpar lista</string>
+    <string name="hidden_list_clear_failed">Não foi possível limpar a lista. Tente novamente.</string>
+</resources>

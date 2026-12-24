@@ -169,7 +169,6 @@ private fun ConversationTranscriptBody(
         renderedTimeline.isEmpty() &&
             transcript.list.collectionTimeline.pendingRows
                 .isEmpty()
-    val transcriptReadyToReveal = transcript.list.transcriptReadyToReveal
     val notificationOpenRequestId = transcript.notificationOpenRequestId
     val routeTransitionInProgress = transcript.routeTransitionInProgress
     var openAddMemberOnDetails by transcript.openAddMemberOnDetailsState
@@ -203,12 +202,7 @@ private fun ConversationTranscriptBody(
                 error = controller.rosterBlockReason.transcriptRosterError(),
                 onRetry = { scope.launch { controller.retryMembers() } },
             )
-        renderedTimeline.isEmpty() &&
-            notificationOpenRequestId != 0L &&
-            !controller.terminalConversationUnavailable &&
-            !transcriptReadyToReveal ->
-            // Hold empty-state copy and unverified sender chrome without flashing a spinner (#2231, #5229).
-            Box(modifier = Modifier.fillMaxSize())
+        renderedTimeline.isEmpty() && transcript.holdsBlankTranscript() -> Box(modifier = Modifier.fillMaxSize())
         // Chat-list and notification opens stay blank until group state settles, never a spinner (#4688, #5229).
         renderedTimeline.isEmpty() && controller.isLoading ->
             ConversationInitialLoadingOverlay(

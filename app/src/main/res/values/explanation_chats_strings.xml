@@ -5,7 +5,7 @@
     <string name="explanation_chat_actions_delete">Removes this chat and its messages from this device only. Nothing changes for anyone else in it.</string>
     <string name="explanation_chat_actions_abandon_dm">Abandons this direct message and removes it from this device. The other person is not notified.</string>
     <string name="explanation_chat_actions_abandon_group">Abandons this group and removes it from this device. Other members stay in the group.</string>
-    <string name="explanation_chat_info_mute">Silences ordinary message alerts from this chat. Direct mentions can still notify you, and you still receive every message.</string>
+    <string name="explanation_chat_info_mute">Silences every alert from this chat, including mentions. You still receive every message. To get only mentions, keep the chat unmuted and leave only Mentions on in Sounds &amp; notifications.</string>
     <string name="explanation_chat_info_copy_peer_public_key">Copies this person\'s public key to the clipboard. Their public key is the address people use to find and connect with them, so it is safe to share. It never includes their private key.</string>
     <string name="explanation_chat_info_unmute">Turns notifications for this chat back on.</string>
     <string name="explanation_chat_info_add_members">Opens the member picker so you can invite people to this group.</string>
