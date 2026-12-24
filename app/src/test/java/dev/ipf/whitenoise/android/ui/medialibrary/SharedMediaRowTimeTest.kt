@@ -10,6 +10,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
+import dev.ipf.whitenoise.android.core.zoneWhereTheHourIs
 import dev.ipf.whitenoise.android.media.MediaInventory
 import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -28,7 +29,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.Instant
 import java.time.ZoneId
-import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.TimeZone
@@ -70,22 +70,23 @@ class SharedMediaRowTimeTest {
         TimeZone.setDefault(savedZone)
     }
 
-    /** Rows sent this evening show their time, and their date once the next day has begun. */
+    /** Rows sent this evening show their time, and their date in the new zone once the next day has begun. */
     @Test
     fun rowsShowTheDateAfterMidnight() {
-        val evening = zoneWhereTheHourIs(22)
+        val evening = zoneWhereTheHourIs(22, now)
+        val nextMorning = zoneWhereTheHourIs(2, now)
         showRowsIn(evening)
         assertRowsShow(clock(evening), count = 3)
-        moveTo(zoneWhereTheHourIs(2))
-        assertRowsShow(date(evening), count = 3)
+        moveTo(nextMorning)
+        assertRowsShow(date(nextMorning), count = 3)
         assertRowsShow(clock(evening), count = 0)
     }
 
     /** Rows that are still from today show the time in the new zone. */
     @Test
     fun rowsShowTheTimeOfANewZone() {
-        val afternoon = zoneWhereTheHourIs(15)
-        val evening = zoneWhereTheHourIs(20)
+        val afternoon = zoneWhereTheHourIs(15, now)
+        val evening = zoneWhereTheHourIs(20, now)
         showRowsIn(afternoon)
         assertRowsShow(clock(afternoon), count = 3)
         moveTo(evening)
@@ -152,12 +153,6 @@ class SharedMediaRowTimeTest {
         pattern: String,
         zone: ZoneId,
     ): String = DateTimeFormatter.ofPattern(pattern, Locale.US).format(sentAt.atZone(zone))
-
-    /** The fixed-offset zone in which [now] falls within the given local [hour]. */
-    private fun zoneWhereTheHourIs(hour: Int): ZoneId {
-        val utcHour = now.atOffset(ZoneOffset.UTC).hour
-        return ZoneId.ofOffset("GMT", ZoneOffset.ofHours(Math.floorMod(hour - utcHour + 12, 24) - 12))
-    }
 
     /** A received attachment of the given type, sent at [sentAt]. */
     private fun row(

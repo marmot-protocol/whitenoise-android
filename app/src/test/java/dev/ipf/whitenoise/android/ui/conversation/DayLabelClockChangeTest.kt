@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
 import dev.ipf.whitenoise.android.core.GlobalAttachmentItem
+import dev.ipf.whitenoise.android.core.zoneWhereTheHourIs
 import dev.ipf.whitenoise.android.search.GlobalSearchContentKind
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.StateRecords
@@ -29,7 +30,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.Instant
 import java.time.ZoneId
-import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
@@ -45,8 +45,8 @@ class DayLabelClockChangeTest {
     @get:Rule val composeRule = createComposeRule()
 
     private val now = Instant.now()
-    private val evening = zoneWhereTheHourIs(22)
-    private val nextMorning = zoneWhereTheHourIs(2)
+    private val evening = zoneWhereTheHourIs(22, now)
+    private val nextMorning = zoneWhereTheHourIs(2, now)
     private lateinit var savedZone: TimeZone
 
     /** Starts every test late in the evening. */
@@ -133,8 +133,8 @@ class DayLabelClockChangeTest {
     fun sharedMediaTimeFollowsTheDay() {
         val recordedAt = hoursAgo(3)
         composeRule.setUiOtherContent { Text("sent ${rememberRelativeTimestamp(recordedAt)}") }
-        val clockTime = DateTimeFormatter.ofPattern("h:mm", Locale.US).format(eveningTime(recordedAt))
-        val date = DateTimeFormatter.ofPattern("MMM d", Locale.US).format(eveningTime(recordedAt))
+        val clockTime = DateTimeFormatter.ofPattern("h:mm", Locale.US).format(localTime(recordedAt, evening))
+        val date = DateTimeFormatter.ofPattern("MMM d", Locale.US).format(localTime(recordedAt, nextMorning))
         composeRule.onNodeWithText("sent $clockTime", substring = true).assertIsDisplayed()
         passMidnight()
         composeRule.onNodeWithText("sent $date", substring = true).assertIsDisplayed()
@@ -150,21 +150,18 @@ class DayLabelClockChangeTest {
         composeRule.waitForIdle()
     }
 
-    /** The fixed-offset zone in which [now] falls within the given local [hour]. */
-    private fun zoneWhereTheHourIs(hour: Int): ZoneId {
-        val utcHour = now.atOffset(ZoneOffset.UTC).hour
-        return ZoneId.ofOffset("GMT", ZoneOffset.ofHours(Math.floorMod(hour - utcHour + 12, 24) - 12))
-    }
-
     /** The stamp [hours] before the start of the test, in the seconds that messages carry. */
     private fun hoursAgo(hours: Long): ULong = now.minusSeconds(hours * 3_600).epochSecond.toULong()
 
-    /** The local date and time of [recordedAt] in the evening zone. */
-    private fun eveningTime(recordedAt: ULong) = Instant.ofEpochSecond(recordedAt.toLong()).atZone(evening)
+    /** The local date and time of [recordedAt] in [zone]. */
+    private fun localTime(
+        recordedAt: ULong,
+        zone: ZoneId,
+    ) = Instant.ofEpochSecond(recordedAt.toLong()).atZone(zone)
 
     /** The weekday name of [recordedAt] in the evening zone. */
     private fun weekday(recordedAt: ULong): String =
-        eveningTime(recordedAt)
+        localTime(recordedAt, evening)
             .dayOfWeek
             .getDisplayName(TextStyle.FULL, Locale.US)
 
