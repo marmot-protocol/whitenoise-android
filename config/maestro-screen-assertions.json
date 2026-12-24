@@ -8083,6 +8083,15 @@
       "second_device": ["SET-068"]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/HiddenListNotice.kt",
+      "symbol": "HiddenListNotice",
+      "bindings": [],
+      "remaining": "The line and its confirmation appear only when the encrypted Delete for me list cannot be opened, which needs an altered store file or a lost Keystore key the runner cannot prepare. HiddenListNoticeScreenTest and HiddenListNoticeScreenshotTest cover the line, Cancel and Clear list on the production screen, and MSG-057 covers a device; add a direct assertion with the first fixture that seeds an unreadable list.",
+      "second_device": [
+        "MSG-057"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/UnlinkedProfileRemoval.kt",
       "symbol": "UnlinkedProfileRemovalDialog",
       "bindings": [],
