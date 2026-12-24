@@ -119,6 +119,26 @@ class RecipientLookupEntryPointsTest(
         assertEquals(listOf("ali"), source.external)
     }
 
+    /** Typing the same text again keeps a followed person above a better name match the directory left stored. */
+    @Test fun storedDirectoryPeopleStayBelowKnownPeopleWhenTypedAgain() {
+        onDevice.setAll(searchRow(natalie, "Natalie", followed = true))
+        open()
+        type("ali")
+        tap(DIRECTORY)
+        awaitDirectory(1)
+        source.directoryStreams.single().complete(searchRow(bob, "Ali Baba"))
+        awaitText("Ali Baba")
+
+        onDevice.setAll(searchRow(natalie, "Natalie", followed = true), searchRow(bob, "Ali Baba"))
+        type("nobody")
+        awaitOffer(DIRECTORY)
+        composeRule.onNodeWithText("Ali Baba").assertDoesNotExist()
+        type("ali")
+        awaitText("Ali Baba")
+        assertListedInOrder("Natalie", "Ali Baba")
+        assertEquals(listOf("ali"), source.external)
+    }
+
     /** Any edit cancels the running lookup, drops its late results and needs a new tap. */
     @Test fun editingCancelsAndDoesNotCarryConsentOver() {
         open()
