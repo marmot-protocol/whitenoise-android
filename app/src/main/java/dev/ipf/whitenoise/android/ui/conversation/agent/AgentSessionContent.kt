@@ -59,6 +59,7 @@ internal fun AgentSessionContent(
                 // Each setting already animates its height. An outer size tween would lag behind it.
                 AgentSessionControls(
                     session,
+                    item.sessionCanSend,
                     actions.copy(enabled = expanded && actions.enabled),
                     Modifier.padding(horizontal = WhiteNoiseSpacing.Related),
                 )
@@ -69,11 +70,12 @@ internal fun AgentSessionContent(
 
 /**
  * Lists the new-session button, each setting, the agent's own actions and its slash-command help, with requests
- * disabled while the viewer cannot send.
+ * disabled while the viewer cannot send. Without [sessionCanSend] only New session can be used.
  */
 @Composable
 private fun AgentSessionControls(
     session: AgentItemBody.Session,
+    sessionCanSend: Boolean,
     actions: AgentItemActions,
     modifier: Modifier,
 ) {
@@ -81,11 +83,12 @@ private fun AgentSessionControls(
     val rights = session.rights
     val viewer = actions.viewerPubkeyHex
     val canPrompt = actions.canSend && rights.allowsPrompt(viewer)
+    val canRunOwnActions = canPrompt && sessionCanSend
     Column(modifier.fillMaxWidth()) {
         AgentRequestStatusLabel(actions)
         // Settings read as rows with their current value; the session's actions follow as buttons.
         session.settings.forEach { setting ->
-            val allowed = actions.enabled && rights.allowsChange(setting, viewer)
+            val allowed = actions.enabled && sessionCanSend && rights.allowsChange(setting, viewer)
             AgentSessionSettingControl(setting, actions.copy(enabled = allowed))
         }
         TextButton(
@@ -96,8 +99,8 @@ private fun AgentSessionControls(
         }
         session.actions.forEach { action ->
             TextButton(
-                enabled = canPrompt,
-                onClick = { if (canPrompt) actions.onSend(AgentRequest.Own(action.id, action.label)) },
+                enabled = canRunOwnActions,
+                onClick = { if (canRunOwnActions) actions.onSend(AgentRequest.Own(action.id, action.label)) },
             ) {
                 Text(action.label)
             }
