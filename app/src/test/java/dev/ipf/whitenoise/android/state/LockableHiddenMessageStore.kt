@@ -22,15 +22,21 @@ internal class LockableHiddenMessageStore(
     private val context = ApplicationProvider.getApplicationContext<Context>()
     val securePreferences =
         context.getSharedPreferences(MessageHideSecureStore.SECURE_PREFERENCES_NAME, Context.MODE_PRIVATE)
+    private val mainPreferences = context.getSharedPreferences(LEGACY_FILE, Context.MODE_PRIVATE)
     val locked = AtomicBoolean(false)
+
+    /** Answers with a new key, as Android does once the old one is gone, so a sealed payload never opens again. */
+    val keyLost = AtomicBoolean(false)
     val backgroundKeyReads = AtomicInteger(0)
     private val keyProvider =
         object : SecureStoreKeyProvider {
             private val key = SecretKeySpec(ByteArray(32) { (it + keySeed).toByte() }, "AES")
+            private val replacementKey = SecretKeySpec(ByteArray(32) { (it + keySeed + 1).toByte() }, "AES")
 
             override fun secretKey(): SecretKey {
                 if (Looper.myLooper() != Looper.getMainLooper()) backgroundKeyReads.incrementAndGet()
-                return if (locked.get()) throw ProviderException("locked") else key
+                if (locked.get()) throw ProviderException("locked")
+                return if (keyLost.get()) replacementKey else key
             }
         }
 
@@ -65,10 +71,21 @@ internal class LockableHiddenMessageStore(
         return payload
     }
 
+    /** Leaves [hidden] in the plaintext entry an older version wrote, which the store imports once it opens. */
+    fun leaveUnmigrated(
+        accountRef: String,
+        groupIdHex: String,
+        hidden: Set<String>,
+    ) {
+        val key = checkNotNull(MessageHidePreferences.preferenceKey(accountRef, groupIdHex))
+        assertTrue(mainPreferences.edit().putStringSet(key, hidden).commit())
+    }
+
     /** The ciphertext the real store file holds now. */
     fun payload(): String? = securePreferences.getString(PAYLOAD_KEY, null)
 
     private companion object {
+        const val LEGACY_FILE = "whitenoise"
         const val SEAL_FILE = "hidden-message-lockable-seal"
         const val PAYLOAD_KEY = "payload"
     }
