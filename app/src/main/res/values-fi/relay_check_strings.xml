@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="relay_health_dismiss">Piilota</string>
+    <string name="explanation_relays_health_dismiss">Piilottaa tämän varoituksen toistaiseksi. Se palaa itsestään, jos tilanne pahenee tai sen releet muuttuvat.</string>
+    <string name="explanation_relays_health_show_dismissed">Näyttää piilottamasi relevaroitukset uudelleen.</string>
+    <string name="relay_check_history">Viimeisimmät tarkistukset</string>
+    <string name="relay_check_reachability">Tavoitettavuus</string>
+    <string name="relay_check_reachable">Tavoitettavissa</string>
+    <string name="relay_check_reachability_unverified">Tavoitettavuutta ei vahvistettu</string>
+    <string name="relay_check_refused">Torjui tarkistuksen</string>
+    <string name="relay_check_last_verified">Viimeksi vahvistettu %1$s</string>
+    <string name="relay_check_last_reachable">Viimeksi tavoitettavissa %1$s</string>
+    <string name="relay_check_flag_inbox">Saapuvien tarkistukset epäonnistuvat yhä</string>
+    <string name="relay_check_flag_reachability">Ei vastausta viimeisimpiin tarkistuksiin</string>
+    <string name="explanation_relays_health_history">Milloin tämä rele viimeksi läpäisi saapuvien viestien tarkistuksen ja kuinka monta tarkistusta peräkkäin on sen jälkeen epäonnistunut.</string>
+    <string name="explanation_relays_health_reachability">Vastasiko tämä rele tämän laitteen viimeisimpään tarkistukseen, ja milloin. Saapuvien listan ulkopuolisista releistä tarkistetaan vain, vastaavatko ne.</string>
+    <plurals name="relay_health_many_count_detail">
+        <item quantity="one">Releluetteloissasi on %1$d rele. Harvempi rele yhdistää nopeammin ja kuluttaa vähemmän akkua.</item>
+        <item quantity="other">Releluetteloissasi on %1$d relettä. Harvempi rele yhdistää nopeammin ja kuluttaa vähemmän akkua.</item>
+    </plurals>
+    <plurals name="relay_health_show_dismissed">
+        <item quantity="one">Näytä %1$d piilotettu varoitus</item>
+        <item quantity="other">Näytä %1$d piilotettua varoitusta</item>
+    </plurals>
+    <plurals name="relay_check_failed_in_a_row">
+        <item quantity="one">%1$d epäonnistunut tarkistus %2$s alkaen</item>
+        <item quantity="other">%1$d epäonnistunutta tarkistusta peräkkäin %2$s alkaen</item>
+    </plurals>
+</resources>

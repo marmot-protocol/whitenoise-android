@@ -1,0 +1,61 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationMarkReadNotice.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Unlock instruction stays visible on the collapsed and expanded Mark read conversation card",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationMarkReadNotice.kt",
+        "anchor": "private fun decorateLatestMessage(",
+        "test_ids": [
+          "NTF-030",
+          "SEC-002"
+        ]
+      },
+      {
+        "surface": "App Lock instruction on the blocked Mark read card",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationMarkReadNotice.kt",
+        "anchor": "R.string.app_lock_prompt_title",
+        "test_ids": [
+          "NTF-030",
+          "SEC-002"
+        ]
+      },
+      {
+        "surface": "Device lock instruction on the blocked Mark read card",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationMarkReadNotice.kt",
+        "anchor": "R.string.notification_mark_read_device_unlock_short",
+        "test_ids": [
+          "NTF-030"
+        ]
+      },
+      {
+        "surface": "Device lock instruction on the public card and toast fallback",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationMarkReadNotice.kt",
+        "anchor": "R.string.notification_action_device_unlock_required",
+        "test_ids": [
+          "NTF-030"
+        ]
+      },
+      {
+        "surface": "Public version keeps the generic text when App Lock blocks Mark read",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationMarkReadNotice.kt",
+        "anchor": "R.string.notification_hidden_content",
+        "test_ids": [
+          "NTF-030",
+          "SEC-002"
+        ]
+      },
+      {
+        "surface": "App Lock feedback when the original notification is unavailable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationMarkReadNotice.kt",
+        "anchor": "R.string.notification_mark_read_app_unlock_required",
+        "test_ids": [
+          "NTF-030",
+          "SEC-002"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

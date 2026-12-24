@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="relay_health_dismiss">Gizle</string>
+    <string name="explanation_relays_health_dismiss">Bu uyarıyı şimdilik gizler. Durum kötüleşirse veya röleleri değişirse kendiliğinden geri gelir.</string>
+    <string name="explanation_relays_health_show_dismissed">Gizlediğin röle uyarılarını yeniden gösterir.</string>
+    <string name="relay_check_history">Son denetimler</string>
+    <string name="relay_check_reachability">Erişilebilirlik</string>
+    <string name="relay_check_reachable">Erişilebilir</string>
+    <string name="relay_check_reachability_unverified">Erişilebilirlik doğrulanamadı</string>
+    <string name="relay_check_refused">Denetimi reddetti</string>
+    <string name="relay_check_last_verified">Son doğrulama: %1$s</string>
+    <string name="relay_check_last_reachable">Son erişilebilir: %1$s</string>
+    <string name="relay_check_flag_inbox">Gelen kutusu denetimleri başarısız olmaya devam ediyor</string>
+    <string name="relay_check_flag_reachability">Son denetimlere yanıt yok</string>
+    <string name="explanation_relays_health_history">Bu rölenin gelen kutusu denetimini en son ne zaman geçtiği ve o zamandan beri art arda kaç denetimde başarısız olduğu.</string>
+    <string name="explanation_relays_health_reachability">Bu rölenin bu cihazın son denetimine yanıt verip vermediği ve ne zaman. Gelen kutusu listenin dışındaki röleler yalnızca yanıt verip vermediklerine göre denetlenir.</string>
+    <plurals name="relay_health_many_count_detail">
+        <item quantity="one">Röle listelerinde %1$d röle var. Daha az röle daha hızlı bağlanır ve daha az pil harcar.</item>
+        <item quantity="other">Röle listelerinde %1$d röle var. Daha az röle daha hızlı bağlanır ve daha az pil harcar.</item>
+    </plurals>
+    <plurals name="relay_health_show_dismissed">
+        <item quantity="one">%1$d gizli uyarıyı göster</item>
+        <item quantity="other">%1$d gizli uyarıyı göster</item>
+    </plurals>
+    <plurals name="relay_check_failed_in_a_row">
+        <item quantity="one">%2$s tarihinden beri %1$d başarısız denetim</item>
+        <item quantity="other">%2$s tarihinden beri art arda %1$d başarısız denetim</item>
+    </plurals>
+</resources>

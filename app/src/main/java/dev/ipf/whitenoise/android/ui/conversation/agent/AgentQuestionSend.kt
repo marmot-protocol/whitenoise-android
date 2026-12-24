@@ -201,8 +201,8 @@ internal fun sendAnswers(
     typing: Map<String, TextFieldState>,
 ): Boolean {
     if (!validQuestionAnswers(question.questions, given)) return false
-    val secret = question.questions.any { it.secret }
-    val request = AgentRequest.Questions(given, words = words(question, given), secret = secret)
+    val secretIds = question.secretIds()
+    val request = AgentRequest.Questions(given, words(question, given), secretIds.isNotEmpty(), secretIds)
     return sendQuestionAnswers(question, request, actions, typing)
 }
 

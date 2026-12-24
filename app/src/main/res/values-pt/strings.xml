@@ -906,6 +906,7 @@
     <string name="notification_action_unlock_required">Desbloqueie o White Noise e tente novamente.</string>
     <string name="notification_reply_saved_as_draft">Não enviada. A sua resposta está guardada como rascunho no chat.</string>
     <string name="notification_action_device_unlock_required">Desbloqueie o dispositivo e tente novamente.</string>
+    <string name="notification_mark_read_device_unlock_short">Desbloqueie o dispositivo</string>
     <string name="notification_mark_read_app_unlock_required">Abra e desbloqueie o White Noise para marcar esta conversa como lida.</string>
     <string name="toast_reaction_failed">A reação falhou</string>
     <string name="toast_couldnt_delete_message">Falha ao excluir mensagem. Por favor, tente novamente.</string>

@@ -130,15 +130,65 @@ class GroupMemberListViewTest {
         assertEquals(listOf(bob), arrange(ready, deviceStatus = covered))
         assertEquals(ordered, arrange(deviceStatus = covered))
 
+        // Each of these reasons names the members it is about, so MDK naming nobody is an incomplete answer.
+        val unnamedReason = eligible.copy(activation = AccountDevicesActivationFfi.MEMBERS_NEED_UPDATE)
         val noAnswer =
-            (AccountDevicesActivationFfi.entries - AccountDevicesActivationFfi.ELIGIBLE)
-                .map { deviceStatus(eligible.copy(activation = it)) } +
-                deviceStatus(null) + deviceStatus(eligible, verified = false) + deviceStatus(eligible, isAdmin = false)
-        for (status in noAnswer) {
+            listOf(deviceStatus(null), deviceStatus(eligible, verified = false), deviceStatus(unnamedReason))
+        for (status in noAnswer + deviceStatus(eligible, isAdmin = false)) {
             assertFalse(status.hasAnswer)
             specific.forEach { assertEquals(none, arrange(GroupMemberListView(devices = it), deviceStatus = status)) }
         }
-        assertFalse(noAnswer.last().canSeePeerStatus)
+        noAnswer.forEach { assertTrue(it.canSeePeerStatus) }
+        assertFalse(deviceStatus(eligible, isAdmin = false).canSeePeerStatus)
+    }
+
+    /**
+     * What an admin's Members menu shows for every activation MDK can report. Showing a settled group as unavailable
+     * tells the admin to wait for an answer that never comes. A value MDK adds fails here until someone decides.
+     */
+    @Test
+    fun everyActivationIsPresentedAsWhatItMeans() {
+        val expected =
+            mapOf(
+                AccountDevicesActivationFfi.ELIGIBLE to DeviceSection.Choices,
+                AccountDevicesActivationFfi.MEMBERS_NEED_UPDATE to DeviceSection.Choices,
+                AccountDevicesActivationFfi.DEVICES_NEED_REPLACEMENT to DeviceSection.Choices,
+                AccountDevicesActivationFfi.DEVICE_LIMIT_EXCEEDED to DeviceSection.Choices,
+                // Contradicts the viewer's admin role, so it is out of date and a newer answer is on its way.
+                AccountDevicesActivationFfi.NOT_ADMIN to DeviceSection.Unavailable,
+                // Settled for good: nobody waits on a device.
+                AccountDevicesActivationFfi.ALREADY_ENABLED to DeviceSection.Hidden,
+                AccountDevicesActivationFfi.LEGACY_GROUP to DeviceSection.Hidden,
+            )
+        assertEquals(
+            "Decide how Members presents each value",
+            AccountDevicesActivationFfi.entries.toSet(),
+            expected.keys,
+        )
+        val shown =
+            expected.mapValues { (activation, _) ->
+                val status = deviceStatus(AccountDevicesReadinessFfi(activation, null, blockersFor(activation)))
+                when {
+                    !status.canSeePeerStatus -> DeviceSection.Hidden
+                    status.hasAnswer -> DeviceSection.Choices
+                    else -> DeviceSection.Unavailable
+                }
+            }
+        assertEquals(expected, shown)
+    }
+
+    private enum class DeviceSection { Choices, Unavailable, Hidden }
+
+    /** The blockers MDK sends an admin with [activation]: one account for a reason about members, otherwise none. */
+    private fun blockersFor(activation: AccountDevicesActivationFfi): List<AccountDevicesBlockerFfi> {
+        val block =
+            when (activation) {
+                AccountDevicesActivationFfi.MEMBERS_NEED_UPDATE -> AccountDevicesBlockFfi.NEEDS_UPDATE
+                AccountDevicesActivationFfi.DEVICES_NEED_REPLACEMENT -> AccountDevicesBlockFfi.NEEDS_REPLACEMENT
+                AccountDevicesActivationFfi.DEVICE_LIMIT_EXCEEDED -> AccountDevicesBlockFfi.DEVICE_LIMIT_EXCEEDED
+                else -> null
+            }
+        return listOfNotNull(block?.let { AccountDevicesBlockerFfi(bob.memberIdHex, it) })
     }
 
     @Test

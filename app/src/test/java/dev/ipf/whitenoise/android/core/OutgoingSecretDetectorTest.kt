@@ -100,6 +100,8 @@ class OutgoingSecretDetectorTest {
         assertNull(OutgoingSecretDetector.detect("Hey, can we meet at the coffee shop around three thirty today?"))
         assertNull(OutgoingSecretDetector.detect(sampleNpub))
         assertNull(OutgoingSecretDetector.detect("nostr:$sampleNpub"))
+        assertNull(OutgoingSecretDetector.detect("https://example.com/builds/" + "a1".repeat(32)))
+        assertNull(OutgoingSecretDetector.detect("c3".repeat(64)))
         assertNull(OutgoingSecretDetector.detect("nprofile1" + "q".repeat(70)))
         assertNull(OutgoingSecretDetector.detect("nevent1" + "q".repeat(70)))
         assertNull(OutgoingSecretDetector.detect("note1" + "q".repeat(58)))

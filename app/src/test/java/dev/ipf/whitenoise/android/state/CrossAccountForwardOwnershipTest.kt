@@ -207,6 +207,57 @@ class CrossAccountForwardOwnershipTest {
         assertEquals(4, calls.count { it.method == "sendTextWithClientToken" })
     }
 
+    /** A key-shaped fixture in text or a caption stops the entire forward before any destination work. */
+    @Test
+    fun refusesTheWholeBatchWhenForwardedTextContainsAPrivateKey() {
+        val state = appState(listOf(account(ACCOUNT_A, "aa"), account(ACCOUNT_B, "bb")), ACCOUNT_A)
+        val caption =
+            ForwardMessagePayload.Media(
+                sourceGroupIdHex = SOURCE_GROUP,
+                sourceMessageIdHex = "02".repeat(32),
+                caption = "Backup ncryptsec1" + "q".repeat(152),
+                attachments = listOf(ForwardAttachmentSource(attachmentIndex = 0, reference = null)),
+            )
+        val blockedMessages = listOf(textPayload("Key nsec1" + "q".repeat(58)), caption)
+        for (blocked in blockedMessages) {
+            assertFalse(
+                state.forwarding.start(
+                    targetGroupIds = listOf(TARGET_ONE, TARGET_TWO),
+                    messages = listOf(textPayload(), blocked),
+                    sourceAccountRef = ACCOUNT_A,
+                    destinationAccountRef = ACCOUNT_B,
+                ),
+            )
+            assertEquals(null, state.forwarding.state.value)
+            assertFalse(state.forwarding.retry())
+            assertTrue(calls.isEmpty())
+        }
+    }
+
+    /** Ordinary text, a public key, a link and long hashes still forward. */
+    @Test
+    fun forwardsTextThatOnlyResemblesAKey() {
+        val state = appState(listOf(account(ACCOUNT_A, "aa")), ACCOUNT_A)
+        val texts =
+            listOf(
+                "Ship it on Friday",
+                "nostr:npub1" + "q".repeat(58),
+                "https://example.com/builds/" + "a1".repeat(32),
+                "c3".repeat(64),
+            )
+        val started =
+            state.forwarding.start(
+                targetGroupIds = listOf(TARGET_ONE),
+                messages = texts.map(::textPayload),
+                sourceAccountRef = ACCOUNT_A,
+                destinationAccountRef = ACCOUNT_A,
+                onSecretRefused = { error("ordinary text was refused") },
+            )
+        assertTrue(started)
+        assertEquals(ForwardOperationPhase.Completed, awaitTerminal(state).phase)
+        assertEquals(texts.size, calls.count { it.method == "sendTextWithClientToken" })
+    }
+
     /** Start returns false when either bound owner is signed out. */
     @Test
     fun startIsRejectedWhenEitherBoundOwnerIsNotASignedInSigningAccount() {
