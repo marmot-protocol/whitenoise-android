@@ -197,6 +197,10 @@ class NotificationAvatarLockCoverageTest {
         assertTrue("warmVisibleChatListMedia checks lock once", "notificationRemoteAvatarFetchAllowed()" in warmMedia)
         assertTrue("warmVisibleChatListMedia passes lockChecked = true", "lockChecked = true" in warmMedia)
 
+        val warmAgain =
+            mainSource("state/ChatListStoredPictureWarm.kt").functionBody("warmStoredPicturesOfCurrentChats")
+        assertTrue("later warm triggers check lock", "!notificationRemoteAvatarFetchAllowed()) return" in warmAgain)
+
         val profileHost = mainSource("state/AppProfilePresentationHost.kt")
         assertTrue(
             "Main-thread profile pre-warm gate uses cheap App Lock check without Binder fan-out",
