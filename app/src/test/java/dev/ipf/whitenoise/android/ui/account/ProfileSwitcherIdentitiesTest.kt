@@ -45,6 +45,7 @@ class ProfileSwitcherIdentitiesTest {
             profileRefreshRequest = {},
         )
 
+    /** A switch clears the caches under the open sheet, and no row falls back to "Unknown". */
     @Test
     fun openSheetKeepsNamesAndKeysWhenTheSwitchClearsTheCaches() {
         fillCaches()
@@ -63,6 +64,7 @@ class ProfileSwitcherIdentitiesTest {
             .assertCountEquals(0)
     }
 
+    /** A name loaded after the switch replaces the remembered one. */
     @Test
     fun openSheetShowsAProfileThatChangedOnceItIsLoadedAgain() {
         fillCaches()
@@ -77,6 +79,7 @@ class ProfileSwitcherIdentitiesTest {
         assertRow(PUBLISHED.label, "Morgan", key('p'))
     }
 
+    /** A remembered picture fills an empty cache, but not a loaded profile that has no picture. */
     @Test
     fun removedPictureIsNotBroughtBackByTheRememberedOne() {
         fillCaches()
@@ -122,8 +125,10 @@ class ProfileSwitcherIdentitiesTest {
         val PUBLISHED = "bb".repeat(32).let { UiOtherFixtures.account(it, it) }
         val GENERATED = "cc".repeat(32).let { UiOtherFixtures.account(it, it) }
 
+        /** A full-length npub made of one repeated character. */
         fun npub(fill: Char) = "npub1" + fill.toString().repeat(58)
 
+        /** The shortened key a row shows for [npub]. */
         fun key(fill: Char) = IdentityFormatter.short(npub(fill), prefix = 10, suffix = 8)
     }
 }
