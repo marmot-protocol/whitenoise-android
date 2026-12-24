@@ -87,7 +87,7 @@ class GroupImageSearchLoadingScreenshotTest : ShotsComposeTest() {
     @Test
     fun failedThumbnailsDark() = failedThumbnails("dark", darkTheme = true)
 
-    /** Failed thumbnails keep a readable source and size at 200% in RTL. */
+    /** At 200% in RTL the source and the size each have their own line, below the picture icon. */
     @Test
     fun failedThumbnailsAmoledLargeRtl() {
         failedThumbnails("amoled_large_rtl", darkTheme = true, amoled = true, fontScale = 2f, rtl = true)
@@ -110,7 +110,7 @@ class GroupImageSearchLoadingScreenshotTest : ShotsComposeTest() {
                         listOf("failed", "selected", "loaded").forEach { result ->
                             Box(Modifier.weight(1f)) {
                                 GroupImageSearchTile(
-                                    ImageSearchResult(result, null, "cdn.example", "640×480", result),
+                                    ImageSearchResult(result, null, "cdn.example", "640x480", result),
                                     isSelected = result == "selected",
                                     imageLoader = { null },
                                     imageCacheLookup = { url -> loaded.takeIf { url == "loaded" } },
