@@ -13,7 +13,6 @@
     <ID>MissingUseCall:AnimatedProfileAvatar.kt:groupDemand()</ID>
     <ID>MissingUseCall:AnimationAdmission.kt:AnimationAdmission$groupDemand()</ID>
     <ID>MissingUseCall:AppState.kt:WhiteNoiseAppState$takeStartupReceiptSubscription(runtime.marmot)</ID>
-    <ID>MissingUseCall:AppStateHistoryBackups.kt:NativeHistoryBackupsAccess$watchBackupRestore(account)</ID>
     <ID>MissingUseCall:AppStateNotificationContent.kt:subscribeEvents()</ID>
     <ID>MissingUseCall:AuditLogArchiveSave.kt:openOutputStream(uri, "wt")</ID>
     <ID>MissingUseCall:AuditLogShare.kt:outputStream()</ID>
@@ -71,8 +70,6 @@
     <ID>MissingUseCall:GlobalAttachmentLibraryHost.kt:rememberGlobalAttachmentOpener(appState, account, chats, library.items, viewInChat)</ID>
     <ID>MissingUseCall:GlobalAttachmentLibrarySession.kt:AccountAttachmentPager( reader = object : AccountAttachmentReader { /** Native async discovery is already off the host thread. */ override suspend fun page(cursor: AccountAttachmentCursor?): AccountAttachmentPageReadFfi { val limit = ACCOUNT_ATTACHMENT_PAGE_LIMIT return runtime.accountAttachmentHistoryPage(active, nativeQuery, limit, cursor) } /** The retained runtime and account are identical to the page owner. */ override suspend fun version() = runtime.accountAttachmentHistoryVersion(active) }, admits = query::admits, isCurrent = { appState.runtimeGeneration == generation &amp;&amp; appState.activeAccountRef == active }, resumeCount = extent?.resumeCount(query) ?: 0, )</ID>
     <ID>MissingUseCall:GlobalAttachmentOpeners.kt:GlobalAttachmentOpener(appState, active, context, scope, openFile, titleCopy)</ID>
-    <ID>MissingUseCall:HistoryBackupsScreen.kt:HistoryBackupsController(appState.historyBackupsAccess(), scope, cleanupScope = appState.mutationsScope)</ID>
-    <ID>MissingUseCall:HistoryBackupsScreen.kt:rememberHistoryBackupsController(appState)</ID>
     <ID>MissingUseCall:IsolatedAutomaticAvTransport.kt:IsolatedAutomaticAvTransport$sourceAccess()</ID>
     <ID>MissingUseCall:IsolatedAvStream.kt:IsolatedAvStream$create("media-av-audio", AvStreamProtocol.PCM_BYTES)</ID>
     <ID>MissingUseCall:IsolatedAvStream.kt:IsolatedAvStream$create("media-av-video", AvStreamProtocol.pixelCapacity(edge))</ID>
@@ -188,7 +185,6 @@
     <ID>SuspendFunInFinallySection:ConversationMediaSender.kt:ConversationMediaSender$releaseUnadoptedStagedSources</ID>
     <ID>SuspendFunInFinallySection:ConversationTimelineSession.kt:ConversationTimelineSession$closeTimeline</ID>
     <ID>SuspendFunInFinallySection:ConversationTranslationSession.kt:ConversationTranslationSession$currentCoroutineContext</ID>
-    <ID>SuspendFunInFinallySection:HistoryBackupsController.kt:HistoryBackupsController$currentCoroutineContext</ID>
     <ID>SuspendFunInFinallySection:NotificationDeliveryController.kt:NotificationDeliveryController$endDeliveryModeTransaction</ID>
     <ID>SuspendFunInFinallySection:NotificationDeliveryController.kt:NotificationDeliveryController$finishNotificationDeliveryModeTransaction</ID>
     <ID>SuspendFunInFinallySection:NotificationDeliveryControllerModeOwnership.kt:endDeliveryModeTransaction</ID>

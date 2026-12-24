@@ -33,13 +33,11 @@ class AppNetworkConnectivityTest {
     private val host = RecordingHost()
     private val recoveryClock = TestCoroutineScheduler()
     private var nowMs = 10_000L
-    private var backupReports = 0
     private val connectivity =
         AppNetworkConnectivity(
             context = ApplicationProvider.getApplicationContext(),
             host = host,
             recoveryScope = CoroutineScope(StandardTestDispatcher(recoveryClock)),
-            reportHistoryBackupConditions = { backupReports++ },
             monotonicClock = { nowMs },
         )
 
@@ -120,19 +118,16 @@ class AppNetworkConnectivityTest {
         callbacks.forEach { it.onCapabilitiesChanged(wifi, capabilities) }
         val refreshes = host.permissionRefreshes
         val drains = host.drainSchedules
-        val reports = backupReports
 
         shadowOf(capabilities).addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_CONGESTED)
         callbacks.forEach { it.onCapabilitiesChanged(wifi, capabilities) }
 
         assertEquals("attachment permission refreshes", refreshes, host.permissionRefreshes)
         assertEquals("push catch-up checks", drains, host.drainSchedules)
-        assertEquals("backup reports that read battery state", reports, backupReports)
 
         shadowOf(capabilities).addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
         callbacks.forEach { it.onCapabilitiesChanged(wifi, capabilities) }
         assertEquals("a metering transition applies permission policy", refreshes + 1, host.permissionRefreshes)
-        assertEquals(reports + 1, backupReports)
         assertEquals(drains, host.drainSchedules)
     }
 
@@ -272,7 +267,6 @@ class AppNetworkConnectivityTest {
                 context = gatedContext,
                 host = racedHost,
                 recoveryScope = CoroutineScope(StandardTestDispatcher(recoveryClock)),
-                reportHistoryBackupConditions = { backupReports++ },
             )
         racedConnectivity.registerActiveNetworkListener()
         val callbacks = shadowOf(manager).networkCallbacks.toList()

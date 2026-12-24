@@ -5,7 +5,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
-import dev.ipf.whitenoise.android.state.HistoryBackupScheduleSignals
 import java.lang.ref.WeakReference
 import java.util.Locale
 
@@ -70,8 +69,8 @@ internal class AccountSetupEligibilityState {
         }
     }
 
-    /** Returns three-valued backup scheduling eligibility: null triggers a reread after a transient failure. */
-    fun backupScheduleEligibility(account: AccountSummaryFfi): Boolean? =
+    /** Returns three-valued setup eligibility: null triggers a reread after a transient failure. */
+    fun setupEligibility(account: AccountSummaryFfi): Boolean? =
         synchronized(this) {
             val keys = accountSummaryKeys(account)
             when {
@@ -87,7 +86,7 @@ internal class AccountSetupEligibilityState {
         runtimeGeneration: Int? = null,
         runtime: MarmotInterface? = null,
         expectedEpoch: Long? = null,
-    ): Boolean =
+    ) {
         synchronized(this) {
             val epochCurrent = expectedEpoch == null || expectedEpoch == invalidationEpochValue
             if (epochCurrent && runtimeGeneration != null && runtime != null) {
@@ -101,14 +100,13 @@ internal class AccountSetupEligibilityState {
             }
             val updatedPending = if (epochCurrent) pending - keys else pending
             val updatedFailed = if (epochCurrent) readFailed - keys else readFailed
-            val diff = pending != updatedPending || readFailed != updatedFailed
             pending = updatedPending
             readFailed = updatedFailed
-            diff
         }
+    }
 
     /**
-     * Applies an atomic eligibility transition and returns whether Compose-visible sets changed.
+     * Applies an atomic eligibility transition.
      * When [expectedEpoch] is older than [invalidationEpoch], stale bulk reads are rejected without clobbering
      * newer invalidations while still withdrawing any account the stale read observed as non-ready.
      */
@@ -123,7 +121,7 @@ internal class AccountSetupEligibilityState {
         invalidateConfirmedReady: Set<String> = emptySet(),
         bumpInvalidationEpoch: Boolean = false,
         expectedEpoch: Long? = null,
-    ): Boolean =
+    ) {
         synchronized(this) {
             if (expectedEpoch != null && expectedEpoch != invalidationEpochValue) {
                 val staleNonReady =
@@ -131,7 +129,7 @@ internal class AccountSetupEligibilityState {
                 if (staleNonReady.isNotEmpty()) {
                     this.confirmedReady = this.confirmedReady - staleNonReady
                 }
-                return@synchronized false
+                return
             }
             if (bumpInvalidationEpoch || invalidateConfirmedReady.isNotEmpty()) {
                 invalidationEpochValue += 1L
@@ -139,10 +137,6 @@ internal class AccountSetupEligibilityState {
             val updatedPending = nextPending(pending)
             val updatedRecovery = nextRecoveryRequired(recoveryRequired)
             val updatedFailed = nextReadFailed(readFailed)
-            val diff =
-                pending != updatedPending ||
-                    recoveryRequired != updatedRecovery ||
-                    readFailed != updatedFailed
             pending = updatedPending
             recoveryRequired = updatedRecovery
             readFailed = updatedFailed
@@ -160,15 +154,15 @@ internal class AccountSetupEligibilityState {
                     this.confirmedReady = emptySet()
                 }
             }
-            diff
         }
+    }
 }
 
 /** Resolves all known label and hex-id keys for [account] across current inventory so label/id lookups agree. */
 internal fun AccountSetupCoordinator.accountKeys(account: String): Set<String> {
     val keys = linkedSetOf(account)
     if (account.isNotBlank()) keys += account.lowercase(Locale.ROOT)
-    appStateForBackupSetup.accounts
+    appStateForSetup.accounts
         .filter { it.label == account || it.accountIdHex.equals(account, ignoreCase = true) }
         .forEach { keys += accountSummaryKeys(it) }
     return keys
@@ -227,7 +221,7 @@ internal fun AccountSetupCoordinator.markRecoveryRequiredForAccount(account: Str
     )
 }
 
-/** Marks every key alias for [account] ready and invalidates backup scheduling if Compose-visible sets changed. */
+/** Marks every key alias for [account] ready. */
 internal fun AccountSetupCoordinator.markReadyForAccount(
     account: String,
     runtimeGeneration: Int? = null,
@@ -235,7 +229,5 @@ internal fun AccountSetupCoordinator.markReadyForAccount(
     expectedEpoch: Long? = null,
 ) {
     val keys = accountKeys(account)
-    if (eligibilityState.markReady(keys, runtimeGeneration, runtime, expectedEpoch)) {
-        HistoryBackupScheduleSignals.invalidate()
-    }
+    eligibilityState.markReady(keys, runtimeGeneration, runtime, expectedEpoch)
 }
