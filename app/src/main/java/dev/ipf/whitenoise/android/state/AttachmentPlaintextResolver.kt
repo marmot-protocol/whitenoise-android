@@ -314,6 +314,7 @@ private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
     var acquiring = if (tapSignal?.joined?.invoke() == true) AttachmentDownloadPriority.Interactive else priority
     promoteActiveAttachmentAcquisition(cacheKey, request, acquiring, demandIntent, ticket)
     val acquiredNative = AtomicBoolean(false)
+    var onOwnerFailed: () -> Unit = {}
     val acquire: suspend (AttachmentDownloadPriority) -> AttachmentAcquisitionOutcome = { asked ->
         val foreground = isForegroundAutomatic(asked, demandIntent)
         val admissible = { attachmentUserActions.admissible(cacheKey, ticket) }
@@ -333,11 +334,13 @@ private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
         // Notify mounted idle tiles only after the memoized owner retires and releases its download permit.
         owner.invokeOnCompletion { cause ->
             if (cause == null && acquiredNative.compareAndSet(true, false)) bumpMediaCacheRevision()
+            if (cause != null) onOwnerFailed()
         }
         owner.await()
     }
     val resolved =
-        retiringFailedInPlaceDownload(request, { acquiring }, persistInteractiveIntent) {
+        retiringFailedInPlaceDownload(request, { acquiring }, persistInteractiveIntent) { markOwnerFailed ->
+            onOwnerFailed = markOwnerFailed
             acquireOrRecoverByTap(
                 tapped = { acquiring == AttachmentDownloadPriority.Interactive || tapSignal?.joined?.invoke() == true },
             ) { recovering ->

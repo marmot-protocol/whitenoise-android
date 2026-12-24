@@ -99,13 +99,20 @@ internal class AttachmentOpenCoordinator(
         return intentStore.hasDownloadIntent(request)
     }
 
+    /** Captures the arm stamp a download has reached, with its in-place request while the chat is shown. */
+    fun captureDownloadClaim(request: AttachmentTransferRequest): AttachmentDownloadClaim =
+        AttachmentDownloadClaim(request, openRequest(request), intentStore.armStamp(request))
+
     /**
-     * Retires an in-place download that ended in a terminal transfer failure for the visible destination, so only a
-     * new tap arms it again. Mounted download effects re-read the cleared intent through [revision].
+     * Retires the claimed in-place download that ended in a terminal transfer failure, so only a new tap arms it
+     * again, unless a newer tap re-armed it. Mounted download effects re-read the cleared intent through [revision].
      */
-    suspend fun retireFailedDownload(request: AttachmentTransferRequest) {
-        val openRequest = openRequest(request) ?: return
-        val retired = withContext(persistence) { intentStore.consumeDownloadIntent(openRequest) }
+    suspend fun retireFailedDownload(
+        claim: AttachmentDownloadClaim,
+        clearInteractive: Boolean,
+    ) {
+        val retired =
+            withContext(persistence) { intentStore.retireFailedDownloadUnlessRearmed(claim, clearInteractive) }
         if (retired) withContext(Dispatchers.Main.immediate) { revision += 1 }
     }
 

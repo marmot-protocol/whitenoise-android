@@ -413,10 +413,15 @@ internal class AttachmentTransferCoordinator(
             exception.nativePolicyBlockReason().takeIf {
                 automatic && terminal == AttachmentTransferState.Remote
             }
-        publishOwnedTerminalState(key, state, lifetime, token, terminal, reason, referenceKey)
+        // A tap can join while the availability probe suspends, so it is read again when the result publishes.
+        val tappedTerminal = reason?.let { exception.failedTransferState(automatic = false) }
+        publishOwnedTerminalState(key, state, lifetime, token, terminal, reason, referenceKey, tappedTerminal)
     }
 
-    /** A cancelled or superseded host owner cannot publish a late terminal result. */
+    /**
+     * A cancelled or superseded host owner cannot publish a late terminal result. When a deliberate tap has joined
+     * the transfer by the time it publishes, [tappedValue] replaces an automatic policy block, which is dropped.
+     */
     @Suppress("LongParameterList") // Carries the slot, staleness guard, terminal state, and optional policy reason.
     private fun publishOwnedTerminalState(
         key: String,
@@ -426,11 +431,17 @@ internal class AttachmentTransferCoordinator(
         value: AttachmentTransferState,
         policyBlockReason: PolicyBlockReasonFfi? = null,
         referenceKey: String = "",
+        tappedValue: AttachmentTransferState? = null,
     ) {
         synchronized(lock) {
             if (terminalLifetimes[key] === lifetime && states[key] === state) {
+                val tapJoined = tappedValue != null && active[key]?.let { it in tapped } == true
                 lifetime.runIfCurrent(token) {
-                    publishTerminalState(key, state, value, policyBlockReason, referenceKey)
+                    if (tapJoined) {
+                        publishTerminalState(key, state, checkNotNull(tappedValue), null, referenceKey)
+                    } else {
+                        publishTerminalState(key, state, value, policyBlockReason, referenceKey)
+                    }
                 }
             }
         }
