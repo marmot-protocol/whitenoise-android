@@ -13,8 +13,10 @@ import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.core.IndexedAttachment
 import dev.ipf.whitenoise.android.core.Nip30Emoji
+import dev.ipf.whitenoise.android.kotlinBlockFrom
 import dev.ipf.whitenoise.android.media.AttachmentBodyFence
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
@@ -48,7 +50,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
-import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Received emoji already shown in the open chat are pictures in the first frame when their row returns. */
@@ -300,14 +301,16 @@ class ReceivedEmojiFirstFrameTest : PollMessageTestFixtures() {
             assertNotNull(cache.picture(keys[2]))
         }
 
-    /** The open chat provides one cache around both its transcript and its composer. */
+    /** The open chat's cache provider encloses both its transcript and its composer. */
     @Test
     fun theOpenChatProvidesTheCacheToItsTranscriptAndComposer() {
-        val screen = File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt").readText()
-        val provided = screen.indexOf("emojiArtFor(controller)")
-        assertTrue(provided > 0)
-        assertTrue(screen.indexOf("ConversationBottomBarSlot(") > provided)
-        assertTrue(screen.indexOf("ConversationTranscriptContent(") > provided)
+        val screen =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt")
+        val provider = screen.indexOf("emojiArtFor(controller)")
+        assertTrue("ConversationScreen no longer provides the picture cache", provider > 0)
+        val provided = screen.kotlinBlockFrom(provider, "picture cache provider", searchForOpening = true)
+        assertTrue("composer is outside the cache", "ConversationBottomBarSlot(" in provided)
+        assertTrue("transcript is outside the cache", "ConversationTranscriptContent(" in provided)
     }
 
     /** Renders [emoji] in an open chat as a row that [visible] adds and removes, recording every composition. */
