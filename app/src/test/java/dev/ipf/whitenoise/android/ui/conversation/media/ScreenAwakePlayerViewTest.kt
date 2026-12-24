@@ -126,7 +126,7 @@ class ScreenAwakePlayerViewTest {
         }
     }
 
-    private fun awakeView(player: Player) = ScreenAwakePlayerView(composeRule.activity).also { view -> view.player = player }
+    private fun awakeView(player: Player) = ScreenAwakePlayerView(composeRule.activity).also { it.player = player }
 
     private fun View.playerViews(): List<PlayerView> =
         when (this) {
