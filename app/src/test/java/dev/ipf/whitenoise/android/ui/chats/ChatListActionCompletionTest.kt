@@ -4,18 +4,22 @@ import dev.ipf.whitenoise.android.state.ChatListActionOwner
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.isConversationMuted
 import dev.ipf.whitenoise.android.state.setConversationMuted
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -152,6 +156,64 @@ class ChatListActionCompletionTest {
             assertEquals(listOf("mute:true"), fixture.calls.toList())
             assertTrue(fixture.state.isConversationMuted(ACTION_TARGET))
         }
+
+    /** A mute from chat details still waits for its turn while the user switches account or another one is wiped. */
+    @Test fun aWaitingDetailsMuteIsSentAfterAnotherAccountTakesOver() {
+        listOf(Retirement.ACCOUNT, Retirement.RUNTIME).forEach { retirement ->
+            withFixture { scope, fixture ->
+                val committed = AtomicInteger()
+                queueDetailsUnmute(fixture, committed) { retire(scope, fixture, retirement, AtomicBoolean(true)) }
+                drainUntil(scope) { pendingMuteCommands(fixture).isEmpty() }
+
+                assertEquals("$retirement", listOf("mute:true", "mute:false"), fixture.calls.toList())
+                assertFalse("$retirement: the last choice must be stored", fixture.row.get().muted)
+                assertEquals("$retirement: a retired screen gets no result", 0, committed.get())
+                assertNull("$retirement", fixture.state.toast)
+            }
+        }
+    }
+
+    /** Signing out or wiping the chat's own account drops a mute that has not been sent yet. */
+    @Test fun aWaitingDetailsMuteIsDroppedWithItsOwnAccount() {
+        val signedOut = UiOtherFixtures.account(ACTION_ACCOUNT, ACTION_ACCOUNT_ID).copy(signedOut = true)
+        val endings =
+            mapOf<String, (TestScope, OffWindowActionFixture) -> Unit>(
+                "signed out" to { _, fixture ->
+                    fixture.state.publishRefreshedAccountList(Result.success(listOf(signedOut)))
+                },
+                "being wiped" to { scope, fixture ->
+                    val teardown = fixture.state.accountSession.teardownSuppression
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                        teardown.suppressing(ACTION_ACCOUNT) { awaitCancellation() }
+                    }
+                },
+            )
+        endings.forEach { (label, end) ->
+            withFixture { scope, fixture ->
+                queueDetailsUnmute(fixture, AtomicInteger()) { end(scope, fixture) }
+                drainUntil(scope) { pendingMuteCommands(fixture).isEmpty() }
+
+                assertEquals(label, listOf("mute:true"), fixture.calls.toList())
+                assertNull(label, fixture.state.toast)
+            }
+        }
+    }
+
+    /** Mutes from chat details, and queues an unmute behind it before [afterQueued] runs in the first native call. */
+    private fun queueDetailsUnmute(
+        fixture: OffWindowActionFixture,
+        committed: AtomicInteger,
+        afterQueued: () -> Unit,
+    ) {
+        fixture.duringNative = {
+            fixture.duringNative = null
+            fixture.state.setConversationMuted(ACTION_TARGET, false, onCommitted = { committed.incrementAndGet() })
+            // Run the AppState launch until the repository waits behind the held first command.
+            ShadowLooper.idleMainLooper()
+            afterQueued()
+        }
+        fixture.state.setConversationMuted(ACTION_TARGET, true)
+    }
 
     /** A native command runs inside the binding while its presentation, account, runtime or binding retires. */
     private fun checkNativeCompletions(retirement: Retirement) {
