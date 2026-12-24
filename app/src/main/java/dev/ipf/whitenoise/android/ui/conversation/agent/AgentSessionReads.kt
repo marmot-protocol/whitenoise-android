@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.state.currentSession
 import dev.ipf.whitenoise.android.state.isOpen
 import dev.ipf.whitenoise.android.state.lookUpAgent
 import dev.ipf.whitenoise.android.state.openSessionName
+import dev.ipf.whitenoise.android.state.ownTurn
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
@@ -149,11 +150,13 @@ private suspend fun runReleasing(
 internal suspend fun ConversationController.readAgentSession(agent: String): AgentSelectorRead? =
     lookUpAgentRead(agent) {
         val session = currentSession(nearby = true)
-        selectorRead(session, shownTurn(session) { newestSoFar(AGENT_TURN_ITEM, it) })
+        val own = session?.openSessionName?.let { newestSoFar(AGENT_TURN_ITEM, it) }
+        selectorRead(session, shownTurn(own) { newestSoFar(AGENT_TURN_ITEM) })
     }
 
 /**
  * Reads [agent]'s current session and its [shownTurn], looking through the whole chat when needed, as read [serial].
+ * For the session's own turn it looks no further back than the session's row.
  * Null when the session read fails. When only the turn read fails the result has the new session with the turn, stamp
  * and serial of [previous], so callers that wait for this read keep waiting.
  */
@@ -165,7 +168,7 @@ internal suspend fun ConversationController.readAgentSessionAndTurn(
     val stamp = agentRowStamp(agentTimeline.rows)
     return lookUpAgentRead(agent) {
         val session = currentSession()
-        runCatchingCancellable { shownTurn(session) { newest(AGENT_TURN_ITEM, it) } }.fold(
+        runCatchingCancellable { shownTurn(session?.let { row -> ownTurn(row) }) { newest(AGENT_TURN_ITEM) } }.fold(
             onSuccess = { selectorRead(session, it, stamp, serial) },
             onFailure = {
                 val read = selectorRead(session, turn = null)
@@ -184,17 +187,13 @@ internal suspend fun ConversationController.readAgentSessionAndTurn(
 }
 
 /**
- * The turn to show with [session]: its own newest one while both are open, so that a newer turn of another session
- * does not hide it, else the agent's newest turn, which can belong to a session without a row. [newest] finds the
- * newest turn of a session, or of any session for null.
+ * The turn to show with an agent's session: the session's [own] newest one while both are open, so that a newer turn of
+ * another session does not hide it, else the agent's [newest] turn, which can belong to a session without a row.
  */
 private fun shownTurn(
-    session: TimelineMessageRecordFfi?,
-    newest: (session: String?) -> TimelineMessageRecordFfi?,
-): TimelineMessageRecordFfi? {
-    val own = session?.openSessionName?.let(newest)
-    return own?.takeIf { it.agentItem?.isOpen == true } ?: newest(null)
-}
+    own: TimelineMessageRecordFfi?,
+    newest: () -> TimelineMessageRecordFfi?,
+): TimelineMessageRecordFfi? = own?.takeIf { it.agentItem?.isOpen == true } ?: newest()
 
 /** Runs [read] over the chat's history off the main thread; null when it fails or the chat has no account. */
 private suspend fun ConversationController.lookUpAgentRead(

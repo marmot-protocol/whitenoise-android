@@ -443,6 +443,44 @@ class AgentRowLookupTest {
         assertEquals("s1" to null, look { modelSession() }?.let { it.session to it.activeTurnRowId })
     }
 
+    /** An open session without a turn of its own has none looked for behind its row, however long the history is. */
+    @Test
+    fun aMissingOwnTurnReadsNoOlderPages() {
+        val ended = listOf(rows.session("s1", 6_000).finished(), rows.turn("t1", "s1", 6_001).finished())
+        native.records = rows.messages(5_000, from = 1) + ended + rows.session("s2", 6_002)
+        assertEquals("s2" to null, look { modelSession() }?.let { it.session to it.activeTurnRowId })
+        assertEquals(0, native.olderPages())
+    }
+
+    /** The own turn is still found when a newer one moves behind it, or when an edit put the session's row after it. */
+    @Test
+    fun theOwnTurnIsFoundAroundMovedRows() {
+        val turn = rows.turn("t1", "s", 10).copy(sourceEpoch = 5uL)
+        val moved = rows.turn("t2", "s", 10).copy(sourceEpoch = 3uL)
+        val fromEdit = moved.copy(sourceEpoch = 7uL, agentItemFirstEventMissing = true)
+        native.records = listOf(rows.session("s", 1), turn, fromEdit) + rows.messages(300, from = 11)
+        assertEquals(fromEdit.messageIdHex, look { modelSession() }?.activeTurnRowId)
+        native.move(moved, index = 1)
+        assertEquals("moved", turn.messageIdHex, look { modelSession() }?.activeTurnRowId)
+
+        history.clear()
+        val late = rows.session("s", 400).copy(agentItemFirstEventMissing = true)
+        native.records = listOf(turn) + rows.messages(300, from = 11) + late
+        assertEquals("late session row", turn.messageIdHex, look { modelSession() }?.activeTurnRowId)
+    }
+
+    /** A check that finds the far running session only after counting it as missing is refused once, then passes. */
+    @Test
+    fun aFarSessionFoundByTheCheckItselfRefusesOnce() {
+        native.records =
+            listOf(rows.session("s", 1), rows.turn("t", "s", 2)) + List(5_000) { rows.output("t", "s", 3 + it) } +
+            rows.placeholder(9_000)
+        look { currentSession(nearby = true) }
+        val refused = assertThrows(IllegalStateException::class.java) { look { modelSession() } }
+        assertEquals(UNSETTLED_AGENT_WORK, refused.message)
+        assertEquals("s", look { modelSession() }?.session)
+    }
+
     /** A stored turn that replaced the open session's own is found although another session's turn is newer. */
     @Test
     fun confirmingFindsTheOpenSessionsTurnBehindAnothers() {
