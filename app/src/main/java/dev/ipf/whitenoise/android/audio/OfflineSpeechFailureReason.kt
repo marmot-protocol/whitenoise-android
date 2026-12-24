@@ -119,11 +119,20 @@ internal class OfflineSpeechRequests {
     }
 }
 
-/** One row of the provider's answer. [wire] is untrusted until [offlineSpeechFailureReason] accepts it. */
+/**
+ * One row of the provider's answer. [wire] is untrusted until [offlineSpeechFailureReason] accepts it.
+ *
+ * The provider measures [ageMillis] at some point after it was asked at [askedAtMillis], which this app cannot see.
+ */
 internal data class OfflineSpeechFailureRow(
     val wire: String,
     val ageMillis: Long,
-)
+    val askedAtMillis: Long,
+) {
+    /** The earliest the failure can have been recorded, so a slow answer never makes an old one look recent. */
+    val recordedAtMillis: Long
+        get() = askedAtMillis - ageMillis
+}
 
 /**
  * Accepts [row] only as the explanation of [request]'s own [errorCode].
@@ -136,11 +145,10 @@ internal fun offlineSpeechFailureReason(
     request: OfflineSpeechRequest,
     errorCode: Int,
     failedAtMillis: Long,
-    readAtMillis: Long,
 ): OfflineSpeechFailureReason? {
-    val age = row?.ageMillis ?: return null
-    val newest = readAtMillis - failedAtMillis + FAILURE_DELIVERY_SLACK_MILLIS
-    val fresh = age in 0L..minOf(newest, readAtMillis - request.startedAtMillis)
+    if (row == null) return null
+    val oldest = maxOf(request.startedAtMillis, failedAtMillis - FAILURE_DELIVERY_SLACK_MILLIS)
+    val fresh = row.ageMillis >= 0L && row.recordedAtMillis >= oldest
     return OfflineSpeechFailureReason.entries
         .firstOrNull { it.wire == row.wire }
         ?.takeIf { fresh && !request.contested && errorCode in it.explains }
@@ -183,8 +191,7 @@ internal fun askOfflineSpeechFailureReason(
     )
     thread(name = "speech-failure-reason", isDaemon = true) {
         val row = runCatching { context.readOfflineSpeechFailure(signal) }.getOrNull()
-        val readAt = SystemClock.elapsedRealtime()
-        handler.post { settle(offlineSpeechFailureReason(row, request, errorCode, failedAt, readAt)) }
+        handler.post { settle(offlineSpeechFailureReason(row, request, errorCode, failedAt)) }
     }
     return ConversationDictationTimeoutHandle {
         settled.set(true)
@@ -222,11 +229,13 @@ private fun Context.readOfflineSpeechFailure(signal: CancellationSignal): Offlin
 /** Asks for only the columns this app uses, and returns null when the provider has no failure to report. */
 private fun ContentProviderClient.readOfflineSpeechFailure(signal: CancellationSignal): OfflineSpeechFailureRow? {
     val columns = arrayOf(OFFLINE_SPEECH_FAILURE_COLUMN_REASON, OFFLINE_SPEECH_FAILURE_COLUMN_AGE_MILLIS)
+    val askedAt = SystemClock.elapsedRealtime()
     return query(offlineSpeechFailureUri, columns, null, null, null, signal)?.use { cursor ->
         if (cursor.moveToFirst()) {
             OfflineSpeechFailureRow(
                 wire = cursor.getString(cursor.getColumnIndexOrThrow(OFFLINE_SPEECH_FAILURE_COLUMN_REASON)).orEmpty(),
                 ageMillis = cursor.getLong(cursor.getColumnIndexOrThrow(OFFLINE_SPEECH_FAILURE_COLUMN_AGE_MILLIS)),
+                askedAtMillis = askedAt,
             )
         } else {
             null

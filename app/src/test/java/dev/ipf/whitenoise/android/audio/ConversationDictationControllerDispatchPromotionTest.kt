@@ -458,7 +458,7 @@ class ConversationDictationControllerDispatchPromotionTest : ConversationDictati
                     draft = TextFieldValue("Draft", TextRange(5)),
                     targetValidationScope = this,
                     sendTranscriptIfOriginUnchanged = { request ->
-                        assertTrue(request.beginDispatch())
+                        assertTrue(request.reserveDispatch())
                         if (reject) {
                             request.onDispatchRejectedBeforeTransport()
                             false
@@ -499,7 +499,7 @@ class ConversationDictationControllerDispatchPromotionTest : ConversationDictati
                     },
                     sendTranscriptIfOriginUnchanged = { request ->
                         sends++
-                        assertTrue(request.beginDispatch())
+                        assertTrue(request.reserveDispatch())
                         request.onDispatchRejectedBeforeTransport()
                         false
                     },

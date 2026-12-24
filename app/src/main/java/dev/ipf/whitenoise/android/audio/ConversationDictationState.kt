@@ -96,7 +96,7 @@ internal data class ConversationDictationSendRequest(
      * first MDK send call without a mounted chat. False means Paste, Cancel or another owner won: send nothing.
      */
     val beginDispatch: () -> Boolean = { true },
-    /** Releases a successful claim when a fresh ownership check rejects the request before transport. */
+    /** Gives a reserved draft back when a check refuses the request. After [beginDispatch] it changes nothing. */
     val onDispatchRejectedBeforeTransport: () -> Unit = {},
     /** Called after the send is visibly pending or natively accepted, when dictation UI can release ownership. */
     val onPendingShown: () -> Unit = {},

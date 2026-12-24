@@ -12,6 +12,7 @@ import android.speech.SpeechRecognizer
 import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
+import androidx.annotation.RequiresApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -81,6 +82,7 @@ internal suspend fun transcribeAttachment(
 }
 
 /** Ends the request before its recording is decoded when the provider says its model cannot take it. */
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private suspend fun SpeechRecognizer.requireSpeechModel(context: Context) {
     offlineSpeechModelReadiness(context).attachmentFailure?.let { throw AttachmentSpeechException(it) }
 }

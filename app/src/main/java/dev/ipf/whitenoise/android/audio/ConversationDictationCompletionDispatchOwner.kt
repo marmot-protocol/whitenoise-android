@@ -191,7 +191,9 @@ internal class ConversationDictationCompletionDispatchOwner(
                 }
             },
             onDispatchRejectedBeforeTransport = {
-                if (claimIsCurrent() && claim.emptiedRevision != null) rejectBeforeTransport(context, guards, claim)
+                // After the handover MDK may already own the message, so the send can only end as unconfirmed.
+                val nothingSent = claimIsCurrent() && dispatchedSessionId == null
+                if (nothingSent && claim.emptiedRevision != null) rejectBeforeTransport(context, guards, claim)
             },
             onPendingShown = {
                 if (claimIsCurrent() && dispatchedSessionId == sessionId) {
@@ -224,7 +226,6 @@ internal class ConversationDictationCompletionDispatchOwner(
         claim: ConversationDictationDispatchClaim,
     ) {
         conversationDictationDiagnostic("event=send_outcome outcome=rejected_before_transport")
-        dispatchedSessionId = null
         claim.restoredRevision = guards.restoreDraft(context.admissionTarget, claim.emptiedRevision)
         // A temporarily unavailable host write still owes restoration of this exact clear.
         // Retained completion transfers the revision into the existing recovery owner.

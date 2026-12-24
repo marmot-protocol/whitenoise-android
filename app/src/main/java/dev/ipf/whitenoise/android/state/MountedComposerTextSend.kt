@@ -2,7 +2,10 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 
-/** Sends a dictation as the mounted chat's ordinary text; its handover is the frame the message appears. */
+/**
+ * Sends a dictation as the mounted chat's ordinary text; its handover is the frame the message appears.
+ * An edit opened since the Send refuses it, because its text was never meant to replace another message.
+ */
 internal suspend fun WhiteNoiseAppState.sendMountedDictationText(
     controller: ConversationController,
     request: ConversationDictationSendRequest,
@@ -11,13 +14,15 @@ internal suspend fun WhiteNoiseAppState.sendMountedDictationText(
         controller,
         request.payload,
         onSendSettled = request.onTextSendSettled,
-        claimHandover = request.beginDispatch,
+        allowEdit = false,
+        claimHandover = { controller.editingMessageId == null && request.beginDispatch() },
         onAccepted = request.onPendingShown,
     )
 
 /**
  * Sends the mounted draft after revalidating its recipient and pending model choice.
  * [claimHandover] is asked once, in the frame the pending message would appear; false publishes nothing.
+ * An open edit publishes without asking it, so an owner that can take the text back passes [allowEdit] false.
  */
 @Suppress("LongParameterList", "ReturnCount") // Missing account and a held model both leave the draft intact.
 internal suspend fun WhiteNoiseAppState.sendConversationText(
@@ -27,6 +32,7 @@ internal suspend fun WhiteNoiseAppState.sendConversationText(
     onSendSettled: (durablyAccepted: Boolean) -> Unit = {},
     allowAgentFollowUp: Boolean = false,
     composerPrompt: ComposerAgentPrompt? = null,
+    allowEdit: Boolean = true,
     claimHandover: () -> Boolean = { true },
     onAccepted: () -> Unit = {},
 ): Boolean {
@@ -42,6 +48,7 @@ internal suspend fun WhiteNoiseAppState.sendConversationText(
     controller.send(
         text = prompt.text,
         draft = ComposerTextDraftAdmission(pendingClear, composerPrompt?.released?.choices, claimHandover),
+        allowEdit = allowEdit,
         onPresentationAccepted = onPresentationAccepted,
         onAccepted = {
             accepted = true

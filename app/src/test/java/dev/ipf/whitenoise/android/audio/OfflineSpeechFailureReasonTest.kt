@@ -15,6 +15,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowSpeechRecognizer
+import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -65,8 +66,8 @@ class OfflineSpeechFailureReasonTest {
 
         /** Reads a missing-model row recorded [age] ago, 100 ms after the error arrived at 60 s. */
         fun read(age: Long): OfflineSpeechFailureReason? {
-            val row = OfflineSpeechFailureRow("no_model", age)
-            return offlineSpeechFailureReason(row, request, 13, 60_000L, 60_100L)
+            val row = OfflineSpeechFailureRow("no_model", age, askedAtMillis = 60_100L)
+            return offlineSpeechFailureReason(row, request, 13, 60_000L)
         }
 
         assertEquals(OfflineSpeechFailureReason.NoModel, read(0L))
@@ -76,7 +77,7 @@ class OfflineSpeechFailureReasonTest {
         val quick = OfflineSpeechRequest(startedAtMillis = 59_900L, contested = false)
         assertNull(
             "recorded before the request started",
-            offlineSpeechFailureReason(OfflineSpeechFailureRow("no_model", 201L), quick, 13, 60_000L, 60_100L),
+            offlineSpeechFailureReason(OfflineSpeechFailureRow("no_model", 201L, 60_100L), quick, 13, 60_000L),
         )
     }
 
@@ -167,6 +168,17 @@ class OfflineSpeechFailureReasonTest {
         }
     }
 
+    /** A slow answer never makes an older failure look recent enough to explain this request. */
+    @Test
+    fun aSlowAnswerDoesNotWidenTheFreshnessBounds() {
+        providers.installOffline()
+
+        assertNull("recorded 100 ms before the start", askSlowly(ranFor = 200L, age = 300L, answerDelay = 200L))
+        assertNull("recorded 2.5 s before the error", askSlowly(ranFor = 60_000L, age = 2_500L, answerDelay = 900L))
+        val own = askSlowly(ranFor = 200L, age = 150L, answerDelay = 200L)
+        assertEquals("recorded during the request", OfflineSpeechFailureReason.NoModel, own)
+    }
+
     /** Another speech app's error is never explained by the offline provider's table. */
     @Test
     fun anotherProvidersErrorIsNeverLookedUp() {
@@ -186,7 +198,28 @@ class OfflineSpeechFailureReasonTest {
         code: Int,
     ): OfflineSpeechFailureReason? {
         val request = OfflineSpeechRequest(startedAtMillis = 0L, contested = false)
-        return offlineSpeechFailureReason(OfflineSpeechFailureRow(wire, 0L), request, code, 5_000L, 5_010L)
+        return offlineSpeechFailureReason(OfflineSpeechFailureRow(wire, 0L, 5_010L), request, code, 5_000L)
+    }
+
+    /**
+     * Asks about a request that started [ranFor] ms ago and failed just now. The provider reads its missing-model
+     * row, by then [age] ms old, and needs another [answerDelay] ms to return it.
+     */
+    private fun askSlowly(
+        ranFor: Long,
+        age: Long,
+        answerDelay: Long,
+    ): OfflineSpeechFailureReason? {
+        publish(
+            FakeSpeechFailureProvider("no_model", ageMillis = age) {
+                ShadowSystemClock.advanceBy(Duration.ofMillis(answerDelay))
+            },
+        )
+        val request = OfflineSpeechRequest(SystemClock.elapsedRealtime() - ranFor, contested = false)
+        val answers = mutableListOf<OfflineSpeechFailureReason?>()
+        askOfflineSpeechFailureReason(context, request, SpeechRecognizer.ERROR_SERVER) { answers += it }
+        awaitMain { answers.isNotEmpty() }
+        return answers.single()
     }
 
     /** Publishes [provider] as the offline app's own and returns it. */

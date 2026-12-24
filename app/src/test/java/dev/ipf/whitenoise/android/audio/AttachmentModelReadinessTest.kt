@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.audio
 
 import android.app.Application
+import android.os.Build
 import android.speech.RecognitionSupport
 import android.speech.SpeechRecognizer
 import androidx.test.core.app.ApplicationProvider
@@ -13,6 +14,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -75,6 +77,17 @@ class AttachmentModelReadinessTest {
 
         assertTrue("the decoder refused the file", transcription.end() is IOException)
         assertTrue(shadowOf(recognizer).isDestroyed)
+    }
+
+    /** Android 12 cannot hand a recording to the provider, so nothing is asked, decoded or connected there. */
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.S_V2])
+    fun olderAndroidVersionsAreRefusedBeforeTheProviderIsAsked() {
+        ShadowSpeechRecognizer.reset()
+        val transcription = scope.async { runCatching { transcribeAttachment(context, recording) } }
+
+        assertEquals(AttachmentSpeechFailure.ANDROID_VERSION, transcription.failure())
+        assertNull(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
     }
 
     /** Starts a transcription and returns it once the provider holds the readiness question. */

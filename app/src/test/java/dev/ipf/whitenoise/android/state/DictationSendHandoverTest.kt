@@ -5,6 +5,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
 import dev.ipf.whitenoise.android.audio.ConversationDictationDraftSnapshot
+import dev.ipf.whitenoise.android.audio.ConversationDictationFailure
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
 import dev.ipf.whitenoise.android.audio.DictationForegroundTestPlatform
 import kotlinx.coroutines.CompletableDeferred
@@ -14,6 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -21,6 +23,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowTrace
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -28,6 +32,10 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 internal class DictationSendHandoverTest : ComposerExpansionDestructiveLifecycleFixture() {
+    /** Stops trace recording, so no later test reads this one's sections. */
+    @After
+    fun stopTracing() = ShadowTrace.reset()
+
     /** Paste and Cancel win over a send that waits for its recipient, an earlier message or the group lock. */
     @Test
     fun aWaitingDetachedSendCanBePastedOrCancelledAndSendsNothing() =
@@ -38,7 +46,6 @@ internal class DictationSendHandoverTest : ComposerExpansionDestructiveLifecycle
                     val release = hold(fixture, wait)
                     val dictation = sendDictation(fixture)
                     awaitUntil("$wait holds the send") { release.reached() }
-                    settle()
 
                     assertTrue("$wait", dictation.completionActionsEnabled)
                     assertFalse("$wait", dictation.deliveryInProgress)
@@ -107,20 +114,140 @@ internal class DictationSendHandoverTest : ComposerExpansionDestructiveLifecycle
             assertTrue(fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID).isNullOrEmpty())
         }
 
-    /** In the open chat the handover is the frame the pending message appears, which also ends the dictation. */
+    /** A retry that may no longer send says delivery is unknown, because MDK may own the first attempt. */
+    @Test
+    fun aRetryRefusedAfterTheHandoverLeavesDeliveryUnknown() =
+        runBlocking {
+            val fixture = fixture(attachConversationController = false)
+            fixture.calls.tokenSendTransportFailures = 1
+            fixture.calls.onTokenSendAttempt = {
+                fixture.appState.agentMessageTargetPreferences.updateTarget(ACCOUNT_REF, GROUP_ID, PEER_ID)
+            }
+            val dictation = sendDictation(fixture)
+            awaitUntil("the retry is refused") { dictation.state !is ConversationDictationState.Processing }
+
+            val failed = dictation.state as? ConversationDictationState.Failed
+            assertEquals(ConversationDictationFailure.DeliveryUnknown, failed?.reason)
+            assertTrue("the composer's own Send stays blocked", dictation.completionControlsRequired)
+            dictation.retry()
+            dictation.send()
+            settle()
+            assertEquals("nothing sends the text again", 1, fixture.calls.tokenSend.get())
+        }
+
+    /** In the open chat the pending message is the handover, so dictation ends while MDK is still being asked. */
     @Test
     fun theOpenChatHandsOverWithItsPendingMessage() =
         runBlocking {
             val fixture = fixture()
+            val calling = CountDownLatch(1)
+            val answer = CountDownLatch(1)
+            fixture.calls.onTokenSendAttempt = {
+                calling.countDown()
+                assertTrue(answer.await(WAIT_MS, TimeUnit.MILLISECONDS))
+            }
             val dictation = sendDictation(fixture)
-            awaitUntil("the message is pending") { dictation.state is ConversationDictationState.Idle }
+            awaitUntil("the send reaches MDK") { calling.count == 0L }
 
             assertEquals(1, fixture.conversationController.timeline.size)
-            assertTrue(fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID).isNullOrEmpty())
+            assertTrue(dictation.state is ConversationDictationState.Idle)
             dictation.paste()
             dictation.cancel()
-            awaitUntil("the message is accepted") { fixture.calls.send.get() == 1 }
             assertTrue(fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID).isNullOrEmpty())
+            assertEquals("MDK has not answered", 0, fixture.calls.send.get())
+            answer.countDown()
+            awaitUntil("the message is accepted") { fixture.calls.send.get() == 1 }
+            settle()
+
+            assertEquals(1, fixture.calls.tokenSend.get())
+            assertTrue(fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID).isNullOrEmpty())
+        }
+
+    /**
+     * An open chat sends a dictation as its own message, which is pending before MDK is asked. Without the chat it
+     * is pending once MDK accepts it. Either way one MDK call runs inside the text-send timing.
+     */
+    @Test
+    fun aDictatedSendIsOneTimedTextMessage() =
+        runBlocking {
+            ShadowTrace.setEnabled(true)
+            val order =
+                mapOf(
+                    true to listOf("handover", "pending", MDK_CALL, "settled true"),
+                    false to listOf("handover", MDK_CALL, "pending", "settled true"),
+                )
+            for ((mounted, expected) in order) {
+                val fixture = fixture(attachConversationController = mounted)
+                val events = CopyOnWriteArrayList<String>()
+                fixture.calls.onTokenSendAttempt = {
+                    val timing = ShadowTrace.getCurrentAsyncSections().map { it.sectionName }
+                    events += if (MarmotTraceSection.TEXT_SEND in timing) MDK_CALL else "untimed MDK call"
+                }
+                val request =
+                    dictationRequest(fixture.appState).copy(
+                        beginDispatch = { events.add("handover") },
+                        onPendingShown = { events += "pending" },
+                        onTextSendSettled = { events += "settled $it" },
+                    )
+
+                assertTrue(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
+
+                assertEquals("open chat: $mounted", expected, events)
+                val shown = fixture.conversationController.timeline.map { it.record.plaintext }
+                assertEquals(if (mounted) listOf("spoken") else emptyList(), shown)
+            }
+        }
+
+    /** Editing another message while the send reads its recipient returns the text and changes no message. */
+    @Test
+    fun anEditOpenedDuringPreparationNeverTakesTheTranscript() =
+        runBlocking {
+            val fixture = fixture()
+            val chat = fixture.conversationController
+            addressPeer(fixture)
+            chat.members = members()
+            chat.membersLoaded = true
+            chat.membersVerified = true
+            val reading = CountDownLatch(1)
+            val answer = CountDownLatch(1)
+            fixture.calls.onParseMarkdown = {
+                reading.countDown()
+                assertTrue(answer.await(WAIT_MS, TimeUnit.MILLISECONDS))
+            }
+            val dictation = sendDictation(fixture, spoken = "salt & pepper")
+            awaitUntil("the send reads its recipient") { reading.count == 0L }
+            chat.beginMessageEdit(CONFIRMED_REPLY_MESSAGE_ID)
+            answer.countDown()
+            awaitUntil("the send is refused") { dictation.state is ConversationDictationState.Idle }
+
+            assertEquals("the edit is still open", CONFIRMED_REPLY_MESSAGE_ID, chat.editingMessageId)
+            assertTrue(chat.optimisticEdits.isEmpty())
+            assertEquals(0, fixture.calls.tokenSend.get())
+            assertEquals("Hello salt & pepper friend", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
+        }
+
+    /** A dictated message is never published as an edit, and an open edit refuses it before the handover. */
+    @Test
+    fun aDictatedMessageNeverBecomesAnEdit() =
+        runBlocking {
+            val fixture = fixture()
+            val chat = fixture.conversationController
+            chat.beginMessageEdit(CONFIRMED_REPLY_MESSAGE_ID)
+            var handovers = 0
+            val request =
+                dictationRequest(fixture.appState, "").copy(
+                    beginDispatch = {
+                        handovers += 1
+                        true
+                    },
+                )
+
+            assertFalse(fixture.appState.sendMountedDictationText(chat, request))
+
+            assertEquals(CONFIRMED_REPLY_MESSAGE_ID, chat.editingMessageId)
+            assertTrue(chat.optimisticEdits.isEmpty())
+            assertEquals(0, chat.timeline.size)
+            assertEquals(0, handovers)
         }
 
     /** The composer's own send asks the draft's owner last, and a refusal leaves the chat untouched. */
@@ -166,9 +293,7 @@ internal class DictationSendHandoverTest : ComposerExpansionDestructiveLifecycle
             SendWait.RecipientLookup -> {
                 val lookup = CountDownLatch(1)
                 val open = CountDownLatch(1)
-                app.runtimeMirrors.blocks.install(BlockListSnapshotFfi(1uL, emptyList()), ACCOUNT_REF)
-                app.profiles.npubs.put(PEER_ID, "npub1peer")
-                app.agentMessageTargetPreferences.updateTarget(ACCOUNT_REF, GROUP_ID, PEER_ID)
+                addressPeer(fixture)
                 fixture.calls.onChatListRow = {
                     lookup.countDown()
                     assertTrue(open.await(WAIT_MS, TimeUnit.MILLISECONDS))
@@ -176,13 +301,45 @@ internal class DictationSendHandoverTest : ComposerExpansionDestructiveLifecycle
                 Held({ lookup.count == 0L }, open::countDown)
             }
             SendWait.EarlierMessage ->
-                holdLock { block -> app.withConversationTextSendOrder(ACCOUNT_REF, GROUP_ID) { block() } }
-            SendWait.GroupLock -> holdLock { block -> app.withGroupCommitLock(ACCOUNT_REF, GROUP_ID) { block() } }
+                holdLock({ app.lockUsers("conversationTextSendOrderLocks") }) { block ->
+                    app.withConversationTextSendOrder(ACCOUNT_REF, GROUP_ID) { block() }
+                }
+            SendWait.GroupLock ->
+                holdLock({ app.lockUsers("groupCommitLocks") }) { block ->
+                    app.withGroupCommitLock(ACCOUNT_REF, GROUP_ID) { block() }
+                }
         }
     }
 
-    /** Occupies one of the send path's own locks until the test lets the send through. */
-    private suspend fun CoroutineScope.holdLock(locked: suspend (suspend () -> Unit) -> Unit): Held {
+    /** Makes the peer the chat's saved recipient, so a send first checks who it is addressed to. */
+    private fun addressPeer(fixture: LifecycleFixture) {
+        val app = fixture.appState
+        app.runtimeMirrors.blocks.install(BlockListSnapshotFfi(1uL, emptyList()), ACCOUNT_REF)
+        app.profiles.npubs.put(PEER_ID, "npub1peer")
+        app.agentMessageTargetPreferences.updateTarget(ACCOUNT_REF, GROUP_ID, PEER_ID)
+    }
+
+    /** Counts who holds or waits for this chat's lock in the app's private [pool]; nothing else reports a waiter. */
+    private fun WhiteNoiseAppState.lockUsers(pool: String): Int {
+        /** Reads one private field, failing the test when it was renamed. */
+        fun Any.read(
+            owner: Class<*>,
+            field: String,
+        ): Any? =
+            owner
+                .getDeclaredField(field)
+                .apply { isAccessible = true }
+                .get(this)
+        val locks = checkNotNull(read(WhiteNoiseAppState::class.java, pool))
+        val entry = (locks.read(KeyedMutexPool::class.java, "entries") as Map<*, *>)["$ACCOUNT_REF|$GROUP_ID"]
+        return entry?.let { it.read(it.javaClass, "users") as Int } ?: 0
+    }
+
+    /** Occupies one of the send path's own locks until the test lets the send through; [users] counts its queue. */
+    private suspend fun CoroutineScope.holdLock(
+        users: () -> Int,
+        locked: suspend (suspend () -> Unit) -> Unit,
+    ): Held {
         val held = CompletableDeferred<Unit>()
         val open = CompletableDeferred<Unit>()
         launch {
@@ -192,11 +349,15 @@ internal class DictationSendHandoverTest : ComposerExpansionDestructiveLifecycle
             }
         }
         held.await()
-        return Held({ true }) { open.complete(Unit) }
+        assertEquals("only the test holds the lock", 1, users())
+        return Held({ users() > 1 }) { open.complete(Unit) }
     }
 
-    /** Dictates into "Hello friend" through the production send path and taps Send. */
-    private fun CoroutineScope.sendDictation(fixture: LifecycleFixture): ConversationDictationController {
+    /** Dictates [spoken] into "Hello friend" through the production send path and taps Send. */
+    private fun CoroutineScope.sendDictation(
+        fixture: LifecycleFixture,
+        spoken: String = "dictated",
+    ): ConversationDictationController {
         val app = fixture.appState
         val draft = TextFieldValue("Hello friend", TextRange(5))
         app.setDraft(ACCOUNT_REF, GROUP_ID, draft)
@@ -218,7 +379,7 @@ internal class DictationSendHandoverTest : ComposerExpansionDestructiveLifecycle
             )
         dictation.requestStart(ACCOUNT_REF, GROUP_ID, draft)
         dictation.send()
-        platform.listener.onResult("dictated")
+        platform.listener.onResult(spoken)
         return dictation
     }
 
@@ -241,6 +402,7 @@ internal class DictationSendHandoverTest : ComposerExpansionDestructiveLifecycle
 
     private companion object {
         const val WAIT_MS = 15_000L
+        const val MDK_CALL = "timed MDK call"
         const val SETTLE_TURNS = 25
     }
 }
