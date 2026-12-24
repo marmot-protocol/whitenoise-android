@@ -333,7 +333,7 @@ internal fun RelaysContent(
     val defaultsInUse = lists != null && lists.usesDefaultRelays()
     val busy = state.busy || state.refresh == RelayListRefresh.Running
     SettingsScaffold(title = stringResource(R.string.relays), onBack = onBack) {
-        SettingsList {
+        SettingsList(state = rememberRelaysListState(health?.health, review, lists)) {
             health?.let { relayHealthSection(it, busy, listsLoaded = lists != null) }
             review.orEmpty().forEach { change ->
                 item(key = "relay.review.${change.kind.name}") { RelayListChangeCallout(change) }
