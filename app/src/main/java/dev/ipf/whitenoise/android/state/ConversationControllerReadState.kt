@@ -261,7 +261,8 @@ private val ConversationController.confirmedReadMessageId: String?
             ?: latestChatListRow?.lastReadMessageIdHex?.takeIf { it.isNotBlank() }
 
 /**
- * Records native success and folds the row into the matching list, or the conversation if no list is bound.
+ * Records native success and folds the row into the matching list, or the conversation if no list is bound. A row
+ * delivered after a newer read succeeded is dropped.
  * Returns the lookup needed before retiring the visible overlay for a lower-wall same-tail result.
  */
 @Suppress("LongParameterList")
@@ -273,18 +274,20 @@ private fun ConversationController.applySuccessfulVisibleRead(
     readWasAlreadyConfirmed: Boolean,
     consumeManualReminder: Boolean,
 ): Job? {
-    val bound = appState.attachedChatList.foldChatListRowFromMarkRead(accountRef, row)
+    // Reads commit in order but may be delivered out of order. An older row would bring back what a newer read cleared.
+    val newest = requestId > lastSuccessfulReadRequestId
+    if (newest) lastSuccessfulReadRequestId = requestId
+    val bound = if (newest) appState.attachedChatList.foldChatListRowFromMarkRead(accountRef, row) else null
     val rowLookup = bound?.lookupToAwait
     if (controllerCleared) return rowLookup
-    if (row != null && bound == null) {
+    if (newest && row != null && bound == null) {
         val folded =
             latestChatListRow?.let { current ->
                 reduceSubscriptionChatListRow(current, row, ChatListUpdateTriggerFfi.UNREAD_CHANGED)
             } ?: row
         applyAuthoritativeChatListRow(accountRef, folded)
     }
-    if (requestId > lastSuccessfulReadRequestId) {
-        lastSuccessfulReadRequestId = requestId
+    if (newest) {
         successfulReadWithoutRow = if (row == null) latestChatListRow to trimmed else null
     }
     if (lastReadRequestId == requestId) {
