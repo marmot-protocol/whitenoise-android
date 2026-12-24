@@ -144,8 +144,43 @@ class ProfileGroupPickerStateLiveTest {
         composeRule.runOnIdle { assertEquals(listOf(GROUP), offered(state)) }
     }
 
+    /** Adding someone else to groups leaves this person's list as it is, however many of their groups settle. */
+    @Test fun anOperationForAnotherPersonDoesNotProjectAgain() {
+        val appState = emptyAppState()
+        var projections = 0
+        val state =
+            openPicker(appState) { target, accountWide ->
+                projections++
+                profileAddableGroupsState(target, accountWide)
+            }
+        composeRule.waitForIdle()
+        val settled = projections
+        val release = CompletableDeferred<ProfileGroupInviteResult>()
+        composeRule.runOnIdle {
+            val targets = listOf(ProfileGroupInviteTarget(GROUP, "Group"), ProfileGroupInviteTarget(THIRD, "Third"))
+            assertTrue(
+                appState.profileGroupInvites.start(ACCOUNT_REF, PEER_B, "Peer", targets, { true }) { _, _ ->
+                    release.await()
+                },
+            )
+        }
+        composeRule.runOnIdle {
+            assertEquals(setOf(GROUP, THIRD), appState.groupsInvitingProfile(PEER_B))
+            assertEquals(settled, projections)
+            release.complete(ProfileGroupInviteResult.Failed(ErrorPresentation(AppText.Plain("offline"), "")))
+        }
+        composeRule.runOnIdle {
+            assertTrue(appState.groupsInvitingProfile(PEER_B).isEmpty())
+            assertEquals(settled, projections)
+            assertEquals(listOf(GROUP), offered(state))
+        }
+    }
+
     /** Composes the Add to Groups picker for [PEER_A] over one group the active account administers. */
-    private fun openPicker(appState: WhiteNoiseAppState): () -> ProfileGroupPickerState {
+    private fun openPicker(
+        appState: WhiteNoiseAppState,
+        project: ProfileGroupPickerProjection = WhiteNoiseAppState::profileAddableGroupsState,
+    ): () -> ProfileGroupPickerState {
         val controller = ChatsController(appState, ACCOUNT_REF) { _, _ -> emptyList() }
         appState.attachChatsController(controller)
         controller.applyChatListRow(chatRow(GROUP))
@@ -160,7 +195,7 @@ class ProfileGroupPickerStateLiveTest {
                     appState,
                     PEER_A,
                     ProfileAccountWideGroups(),
-                    WhiteNoiseAppState::profileAddableGroupsState,
+                    project,
                 )
         }
         return { state }
