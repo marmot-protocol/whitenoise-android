@@ -101,7 +101,8 @@ class GroupImageSearchLoadingScreenshotTest : ShotsComposeTest() {
         fontScale: Float = 1f,
         rtl: Boolean = false,
     ) {
-        val loaded = ImageBitmap(8, 8).also { Canvas(it).drawRect(0f, 0f, 8f, 8f, Paint().apply { color = Color.Cyan }) }
+        val cyan = Paint().apply { color = Color.Cyan }
+        val loaded = ImageBitmap(8, 8).also { Canvas(it).drawRect(0f, 0f, 8f, 8f, cyan) }
         composeRule.setContent {
             ShotsTheme(darkTheme = darkTheme, amoled = amoled, fontScale = fontScale, rtl = rtl) {
                 Surface(Modifier.testTag("tiles")) {
