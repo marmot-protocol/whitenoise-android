@@ -906,6 +906,7 @@
     <string name="notification_action_device_unlock_required">Entsperre dein Gerät und versuche es erneut.</string>
     <string name="notification_mark_read_device_unlock_short">Entsperre dein Gerät</string>
     <string name="notification_mark_read_app_unlock_required">Öffne und entsperre White Noise, um diesen Chat als gelesen zu markieren.</string>
+    <string name="notification_mark_read_app_unlock_short">Entsperre White Noise</string>
     <string name="toast_reaction_failed">Reaktion fehlgeschlagen</string>
     <string name="toast_couldnt_delete_message">Nachricht konnte nicht gelöscht werden. Bitte erneut versuchen.</string>
     <string name="toast_couldnt_edit_message">Nachricht konnte nicht bearbeitet werden</string>

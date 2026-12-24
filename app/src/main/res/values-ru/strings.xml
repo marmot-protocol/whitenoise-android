@@ -950,6 +950,7 @@
     <string name="notification_action_device_unlock_required">Разблокируйте устройство и попробуйте снова.</string>
     <string name="notification_mark_read_device_unlock_short">Разблокируйте устройство</string>
     <string name="notification_mark_read_app_unlock_required">Откройте и разблокируйте White Noise, чтобы отметить этот чат как прочитанный.</string>
+    <string name="notification_mark_read_app_unlock_short">Разблокируйте White Noise</string>
     <string name="toast_reaction_failed">Реакция не удалась</string>
     <string name="toast_couldnt_delete_message">Не удалось удалить сообщение. Попробуйте снова.</string>
     <string name="toast_couldnt_edit_message">Не удалось изменить сообщение</string>

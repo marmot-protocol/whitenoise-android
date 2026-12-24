@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.text.TextUtils
 import androidx.annotation.StringRes
+import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.UserEventNotificationGroup.EXTRA_LEGACY_POST_TIME
@@ -19,7 +20,10 @@ internal enum class NotificationMarkReadNotice(
         R.string.notification_action_device_unlock_required,
         R.string.notification_mark_read_device_unlock_short,
     ),
-    APP_LOCK(R.string.notification_mark_read_app_unlock_required, R.string.app_lock_prompt_title),
+    APP_LOCK(
+        R.string.notification_mark_read_app_unlock_required,
+        R.string.notification_mark_read_app_unlock_short,
+    ),
     ;
 
     companion object {
@@ -52,6 +56,20 @@ internal enum class NotificationMarkReadNotice(
                         renderPublicVersion(context, publicVersion, notice)
                     }
             }
+        }
+
+        /**
+         * Removes the reason, and the text it put on the public version, from a card being rebuilt from [live]
+         * after its blocked message was removed.
+         */
+        fun clear(
+            context: Context,
+            builder: NotificationCompat.Builder,
+            live: Notification,
+        ) {
+            if (read(live) == null) return
+            builder.extras.remove(EXTRA_REASON)
+            live.publicVersion?.let { builder.setPublicVersion(renderPublicVersion(context, it, notice = null)) }
         }
 
         /** Keeps the native style and its history, including any artwork row preceding the latest text row. */
@@ -127,17 +145,31 @@ internal enum class NotificationMarkReadNotice(
             builder.extras.putCharSequence(EXTRA_BASE_SUBTEXT, accountLabel)
         }
 
-        /** Shows the device instruction publicly while keeping App Lock and chat details private. */
+        /**
+         * The version drawn on a lock screen that hides notification content. It shows the device instruction and
+         * keeps chat details and App Lock out of sight. A lock screen that shows all content draws the private card,
+         * which names either lock.
+         */
         private fun renderPublicVersion(
             context: Context,
             notification: Notification,
-            notice: NotificationMarkReadNotice,
+            notice: NotificationMarkReadNotice?,
         ): Notification {
             val text = if (notice == DEVICE_LOCK) DEVICE_LOCK.message else R.string.notification_hidden_content
             val builder = Notification.Builder.recoverBuilder(context, notification.clone())
             return builder.setContentText(context.getText(text)).build()
         }
     }
+}
+
+/**
+ * Keeps the unlock instruction when this post redraws the same newest message that [live] shows. A newer message
+ * starts without it, and so does a card that no longer offers message actions.
+ */
+internal fun CardPublicationPlan.keepMarkReadNotice(live: Notification?) {
+    val notice = live?.let(NotificationMarkReadNotice::read) ?: return
+    if (messageActions == null || conversationCardMessageIdHex(live) != messageIdHex) return
+    builder.extras.putString(NotificationMarkReadNotice.EXTRA_REASON, notice.name)
 }
 
 /** Rewrites just the signed action's live card, leaving the unread state and retry action intact. */
