@@ -244,7 +244,11 @@ class DeviceLinkAuthCoverageTest {
         runTest {
             val native =
                 ScriptedDeviceLinkNative().apply {
-                    devices = listOf(ffiLinkedDevice("self", isThisDevice = true), ffiLinkedDevice("tablet", isThisDevice = false))
+                    devices =
+                        listOf(
+                            ffiLinkedDevice("self", isThisDevice = true),
+                            ffiLinkedDevice("tablet", isThisDevice = false),
+                        )
                 }
             val controller =
                 DeviceLinkController(ACCOUNT, native).apply {
@@ -476,7 +480,8 @@ class DeviceLinkAuthCoverageTest {
                 }
             val failures = mutableListOf<CredentialOutcome>()
             val harness = ScriptedAuthHarness(composeRule.activity, onFailed = { failures += it })
-            val actions = linkedDevicesActions(this, controller, deviceManagement(FakeManagementNative()), harness.gate) {}
+            val management = deviceManagement(FakeManagementNative())
+            val actions = linkedDevicesActions(this, controller, management, harness.gate) {}
             val attempts: List<Pair<() -> Unit, CredentialOutcome>> =
                 listOf(
                     { harness.deliverCancel() } to CredentialOutcome.Cancelled,

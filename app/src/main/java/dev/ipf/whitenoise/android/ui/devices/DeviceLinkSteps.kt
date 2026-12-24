@@ -206,7 +206,10 @@ internal fun notStartedLinkStep(starting: Boolean): DeviceLinkStep =
  * The step after this device's link disappeared while it was still under way, as when MDK forgets it on a reconnect.
  * It says the link was interrupted and that the other device's old request must be closed before a new attempt.
  */
-internal fun lostLinkStep(): DeviceLinkStep = notStartedLinkStep(starting = false).copy(detail = R.string.link_device_lost_detail)
+internal fun lostLinkStep(): DeviceLinkStep {
+    val notStarted = notStartedLinkStep(starting = false)
+    return notStarted.copy(detail = R.string.link_device_lost_detail)
+}
 
 /**
  * Explains why MDK ended a link. [DeviceLinkEndReasonFfi.CANNOT_LINK] covers capability checks and failures after

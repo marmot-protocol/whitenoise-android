@@ -31,7 +31,8 @@ class LinkThisDeviceLostLinkTest {
     @Test fun aLinkThatVanishesWhileWaitingSaysItWasInterrupted() = vanishes(NewDeviceLinkStateFfi.WaitingForAnswer)
 
     /** Comparing the emoji, then no link: the page says the link was interrupted and offers Try again. */
-    @Test fun aLinkThatVanishesWhileComparingSaysItWasInterrupted() = vanishes(NewDeviceLinkStateFfi.Comparing(fixtureCode()))
+    @Test
+    fun aLinkThatVanishesWhileComparingSaysItWasInterrupted() = vanishes(NewDeviceLinkStateFfi.Comparing(fixtureCode()))
 
     /** A page opened with no earlier link offers to link without claiming that one was interrupted. */
     @Test
