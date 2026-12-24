@@ -16,6 +16,9 @@ internal class ChatListPhotoThumbnailWarmState {
     /** Attachment keys of the active warm, cleared by identity when that job ends. */
     var lastSignature: List<String> = emptyList()
 
+    /** The stored contact pictures warmed for the next notifications, cleared together with the thumbnails. */
+    val storedPictures = ChatListStoredPictureWarm()
+
     /**
      * Cancels any active warm and launches [warm] on [scope] for [signature], unless that signature is already
      * active or empty. The signature only suppresses duplicates of the active job: once the job ends it is
@@ -41,11 +44,12 @@ internal class ChatListPhotoThumbnailWarmState {
         return true
     }
 
-    /** Cancels the active warm job and forgets its dedupe signature. */
+    /** Cancels the active warm jobs and forgets their dedupe state. */
     fun clear() {
         job?.cancel()
         job = null
         lastSignature = emptyList()
+        storedPictures.clear()
     }
 }
 
@@ -59,6 +63,7 @@ internal fun ChatsController.warmVisibleChatListMedia(
         for (index in 0 until warmCount) {
             preWarmNotificationAvatars(visible[index], lockChecked = true)
         }
+        warmStoredNotificationPictures(visible.take(warmCount))
     }
     schedulePhotoPreviewThumbnailWarm(visible)
 }

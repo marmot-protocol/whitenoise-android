@@ -4556,24 +4556,8 @@ class WhiteNoiseAppState private constructor(
         origin: androidx.compose.ui.geometry.Rect? = null,
     ) = pendingProfileSheet.presentDiscoveredProfile(npub, profile, origin)
 
-    // Null means the relationship is unreadable, not "not following" — the write
-    // side throws without an active account, so a false here would enable a
-    // Follow the user cannot perform.
-    suspend fun isFollowingProfile(userRef: String): Boolean? {
-        val account = activeAccountRef ?: return null
-        return marmotIo { isFollowing(account, userRef) }
-    }
-
-    suspend fun setProfileFollowing(
-        userRef: String,
-        following: Boolean,
-    ) {
-        val account = activeAccountRef ?: throw StartProfileChatNoActiveAccountException()
-        marmotIo {
-            if (following) followUser(account, userRef) else unfollowUser(account, userRef)
-        }
-        relationshipRevision += 1L
-    }
+    /** Follow choices made on a profile; a saved one makes every follow list re-read. */
+    internal val profileFollows = AppProfileFollows(this) { relationshipRevision += 1L }
 
     /**
      * In-app route for a tapped nostr profile entity in a message body. The

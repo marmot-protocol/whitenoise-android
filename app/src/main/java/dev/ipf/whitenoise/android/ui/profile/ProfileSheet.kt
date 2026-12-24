@@ -52,7 +52,6 @@ import dev.ipf.whitenoise.android.state.presentationNpubFromReference
 import dev.ipf.whitenoise.android.state.profileGroupPickerRevision
 import dev.ipf.whitenoise.android.state.profileNotificationOverrides
 import dev.ipf.whitenoise.android.state.promoteProfileInGroup
-import dev.ipf.whitenoise.android.state.rethrowIfCancellation
 import dev.ipf.whitenoise.android.state.setUserBlocked
 import dev.ipf.whitenoise.android.state.startProfileGroupInvites
 import dev.ipf.whitenoise.android.state.teamReportingAvailable
@@ -73,43 +72,6 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsContour
 import dev.ipf.whitenoise.android.ui.settings.SettingsRouteMotion
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
 import kotlinx.coroutines.delay
-
-/**
- * Null means the follow status is unknown — an initial read failure must not be
- * reported as "not following", or the sheet offers the opposite mutation.
- */
-internal suspend fun loadProfileFollowing(
-    previous: Boolean?,
-    load: suspend () -> Boolean?,
-): Boolean? =
-    runCatching { load() }
-        .fold(
-            onSuccess = { it },
-            onFailure = { error ->
-                rethrowIfCancellation(error)
-                previous
-            },
-        )
-
-internal data class ProfileFollowRowState(
-    val enabled: Boolean,
-    val inProgress: Boolean,
-    val showsUnfollow: Boolean,
-)
-
-internal fun profileFollowRowState(
-    following: Boolean?,
-    loading: Boolean,
-    busy: Boolean,
-    creatingChat: Boolean,
-): ProfileFollowRowState =
-    ProfileFollowRowState(
-        enabled = following != null && !loading && !busy && !creatingChat,
-        // Unknown-after-failure is a settled state, not a pending one — spinning
-        // on it would be indistinguishable from a read that never returns.
-        inProgress = loading || busy,
-        showsUnfollow = following == true,
-    )
 
 /** User Profile page for an npub: identity, about, shared groups and the message action. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -259,36 +221,10 @@ internal fun ProfileSheet(
             onOpenGroup,
         )
     val creatingChat = messageAction.creatingChat
-    // Keyed by account as well as profile: a failed read keeps the previous value, which must not carry one account's
-    // relationship into the next. The held follow list answers the first frame; the read below only confirms it.
-    val cachedFollowing = cachedProfileFollowing(appState, hex?.takeUnless { targetIsSelf })
-    var following by remember(npub, hex, appState.activeAccountRef) { mutableStateOf(cachedFollowing) }
-    var followLoading by remember(npub, appState.activeAccountRef) { mutableStateOf(false) }
-    var followBusy by remember(npub, appState.activeAccountRef) { mutableStateOf(false) }
-    LaunchedEffect(hex, appState.activeAccountRef, appState.relationshipRevision) {
-        val target = hex?.takeUnless { targetIsSelf }
-        if (target == null) {
-            following = null
-            followLoading = false
-            return@LaunchedEffect
-        }
-        followLoading = following == null
-        try {
-            appState.confirmProfileFollowing(target, following) { following = it }
-        } finally {
-            followLoading = false
-        }
-    }
-    // #4803: followed people (and self) are contacts, an unread follow list is unknown, anyone else waits for a tap.
-    val contact = if (targetIsSelf) true else following ?: false.takeUnless { followLoading }
-    val nip05Check = rememberProfileNip05Check(nip05, hex, contact)
-    val followRow =
-        profileFollowRowState(
-            following = following,
-            loading = followLoading,
-            busy = followBusy,
-            creatingChat = creatingChat,
-        )
+    val followAction =
+        rememberProfileFollowAction(appState, owner, hex?.takeUnless { targetIsSelf }, creatingChat) { feedback = it }
+    // #4803: the account itself and followed people are checked on open, anyone else waits for a tap.
+    val nip05Check = rememberProfileNip05Check(nip05, hex, contact = if (targetIsSelf) true else followAction.contact)
     val invite = activeAccountInvite(appState)
     val groupPickerRevision = appState.profileGroupPickerRevision
     val liveGroupsRevision = appState.forwardTargetsRevision
@@ -414,7 +350,7 @@ internal fun ProfileSheet(
                     nip05Check = nip05Check,
                 ),
             scroll = contentScrollState,
-            follow = followRow,
+            follow = followAction.row,
             busy = creatingChat,
             fromGroup = groupContextController != null,
             sharedGroupCount = sharedRows.size,
@@ -460,29 +396,7 @@ internal fun ProfileSheet(
                 } else {
                     null
                 },
-            onFollow = {
-                if (owner.canAct() && followRow.enabled && !followBusy) {
-                    val target = checkNotNull(hex)
-                    val desired = !followRow.showsUnfollow
-                    followBusy = true
-                    appState.launchMutation {
-                        try {
-                            owner.requireCurrent()
-                            runCatching { appState.setProfileFollowing(target, desired) }
-                                .onSuccess { if (owner.canAct()) following = desired }
-                                .onFailure { error ->
-                                    rethrowIfCancellation(error)
-                                    if (owner.canAct()) {
-                                        appState.present(R.string.profile_follow_failed)
-                                        feedback = appState.toast
-                                    }
-                                }
-                        } finally {
-                            followBusy = false
-                        }
-                    }
-                }
-            },
+            onFollow = followAction.toggle,
             onOpenContactSettings = { if (owner.canAct()) page = ProfileSheetPage.CONTACT_SETTINGS },
             onOpenGroupsHub = { if (owner.canAct()) page = ProfileSheetPage.GROUPS_HUB },
             onCopy = {
