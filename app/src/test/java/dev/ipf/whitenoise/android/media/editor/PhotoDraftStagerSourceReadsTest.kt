@@ -4,6 +4,10 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.media.sandbox.ImageInspection
+import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
+import dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTransport
+import dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport
 import dev.ipf.whitenoise.android.state.MediaQuality
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -27,7 +31,8 @@ import java.io.ByteArrayOutputStream
 
 /**
  * Issue #5965: every encrypted-store read decrypts the whole photo through the Keystore key, so preparing a pick
- * must work from the bytes it just stored instead of reading them back.
+ * must work from the bytes it just stored instead of reading them back. Issue #5944: inspecting a photo is a full
+ * trip to the isolated decoder, so the render reuses the inspection staging already made of the same bytes.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -144,6 +149,36 @@ class PhotoDraftStagerSourceReadsTest {
             assertNull(gateway.current)
         }
 
+    /** Each rendered pick is inspected once, and never through the inspection of another pick. */
+    @Test
+    fun everyRenderedPickIsInspectedOnce() =
+        runTest {
+            val wide = pngBytes(width = 80, height = 60)
+            val tall = pngBytes(width = 40, height = 90)
+            val inspected = mutableListOf<ByteArray>()
+            IsolatedMediaDecoder.installTestTransport(
+                object : MediaDecodeTransport by TestMediaDecodeTransport {
+                    /** Records the photo it is asked about, then answers like the plain test codec. */
+                    override fun inspect(bytes: ByteArray): ImageInspection? {
+                        inspected += bytes
+                        return TestMediaDecodeTransport.inspect(bytes)
+                    }
+                },
+            )
+            try {
+                val dimensions =
+                    listOf("wide" to wide, "tall" to tall).map { (name, bytes) ->
+                        val staged = stager.stage(register(name, bytes), name, ACCOUNT, GROUP, MediaQuality.Standard)
+                        (staged as PhotoDraftStageResult.Success).photo.attachment.dim
+                    }
+
+                assertEquals(listOf("80x60", "40x90"), dimensions)
+                assertEquals(listOf(wide.size, tall.size), inspected.map { it.size })
+            } finally {
+                IsolatedMediaDecoder.installTestTransport(TestMediaDecodeTransport)
+            }
+        }
+
     /** Serves [bytes] at a fresh picker URI named [path]. */
     private fun register(
         path: String,
@@ -155,8 +190,11 @@ class PhotoDraftStagerSourceReadsTest {
     }
 
     /** A small PNG every quality can prepare. */
-    private fun pngBytes(): ByteArray {
-        val bitmap = Bitmap.createBitmap(80, 60, Bitmap.Config.ARGB_8888)
+    private fun pngBytes(
+        width: Int = 80,
+        height: Int = 60,
+    ): ByteArray {
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         return try {
             bitmap.eraseColor(0xFF336699.toInt())
             ByteArrayOutputStream().use { output ->

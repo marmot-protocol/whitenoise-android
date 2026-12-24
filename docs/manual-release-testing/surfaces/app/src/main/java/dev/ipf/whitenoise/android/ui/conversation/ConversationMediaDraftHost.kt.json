@@ -1,0 +1,61 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaDraftHost.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ConversationMediaDraftContent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaDraftHost.kt",
+        "anchor": "fun ConversationMediaDraftContent(",
+        "test_ids": [
+          "MED-001",
+          "MED-003",
+          "MED-007",
+          "MED-009"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "Photo editor processing budget refusal",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaDraftHost.kt",
+        "anchor": "R.string.photo_editor_budget_exceeded",
+        "test_ids": [
+          "MED-031"
+        ]
+      },
+      {
+        "surface": "Photo editor refuses an animated image",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaDraftHost.kt",
+        "anchor": "R.string.photo_editor_not_editable_animation",
+        "test_ids": [
+          "MED-031"
+        ]
+      },
+      {
+        "surface": "Photo editor refuses an unsafe image",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaDraftHost.kt",
+        "anchor": "R.string.photo_editor_not_editable_source",
+        "test_ids": [
+          "MED-031"
+        ]
+      },
+      {
+        "surface": "Photo editor could not save the edit",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaDraftHost.kt",
+        "anchor": "R.string.photo_editor_save_failed",
+        "test_ids": [
+          "MED-003"
+        ]
+      },
+      {
+        "surface": "Photo editor has no original source left",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaDraftHost.kt",
+        "anchor": "R.string.photo_editor_source_unavailable",
+        "test_ids": [
+          "MED-003"
+        ]
+      }
+    ]
+  }
+}

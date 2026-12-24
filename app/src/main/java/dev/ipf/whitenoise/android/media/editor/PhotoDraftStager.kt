@@ -217,7 +217,8 @@ internal class PhotoDraftStager(
 
     /**
      * One transaction owns inspection, Original fallback, MDK commit and lease cleanup, decoding in [domain]. It
-     * prepares [sourceBytes], the plaintext [leaseId] just stored, so a pick never decrypts its own source again.
+     * prepares [sourceBytes], the plaintext [leaseId] just stored, so a pick never decrypts its own source again, and
+     * renders them from the one inspection made here.
      */
     @Suppress("LongMethod", "CyclomaticComplexMethod", "LongParameterList")
     private suspend fun stageLease(
@@ -235,11 +236,11 @@ internal class PhotoDraftStager(
             if (inspected is PhotoEditorInspectResult.Failure) {
                 return PhotoDraftStageResult.NotEditable(inspected.reason)
             }
-            val sourceInfo = (inspected as PhotoEditorInspectResult.Success).source
+            val source = inspected as PhotoEditorInspectResult.Success
             val attachment =
                 originalAttachment(sourceBytes, attachmentId, quality, domain)
                     ?: run {
-                        val rendered = renderer.render(sourceBytes, PhotoEditRecipe.Original, quality, domain)
+                        val rendered = renderer.render(sourceBytes, PhotoEditRecipe.Original, quality, domain, source)
                         if (rendered !is PhotoEditorRenderResult.Success) {
                             return PhotoDraftStageResult.SourceUnavailable
                         }
@@ -275,7 +276,7 @@ internal class PhotoDraftStager(
                             attachment = attachment,
                             attachmentDigest = digest,
                             sourceLeaseId = leaseId,
-                            sourceInfo = sourceInfo,
+                            sourceInfo = source.source,
                             recipe = PhotoEditRecipe.Original,
                             quality = quality,
                         ),

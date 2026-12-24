@@ -183,7 +183,7 @@ internal fun ConversationBottomBarSlot(
             composerTextState = input.textState,
             composerAttachmentSheet = attachments.sheet,
             composerAttachments = attachments,
-            attachmentsPreparing = attachments.draftState.isPreparing || attachments.imageDropImporting,
+            attachmentsPreparing = attachments.holdSend(isReply = controller.replyingTo != null),
             attachmentContent =
                 if (attachments.mediaSlots.isNotEmpty() || attachments.documentUris.isNotEmpty()) {
                     { agentLimits ->

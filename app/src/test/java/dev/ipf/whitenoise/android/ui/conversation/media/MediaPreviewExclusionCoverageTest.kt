@@ -173,7 +173,7 @@ class MediaPreviewExclusionCoverageTest {
     @Test
     fun everyStagedDocumentRemovalUsesTheSharedReleaseRule() {
         // Compared without whitespace, so rewrapping either call does not trip the gate.
-        val preview = compact(source("ui/conversation/ConversationMediaDraft.kt"))
+        val preview = compact(source("ui/conversation/ConversationMediaDraftHost.kt"))
         val composer = compact(source("ui/conversation/ConversationBottomBarSlot.kt"))
         val screen = compact(source("ui/conversation/ConversationScreen.kt"))
         assertTrue(

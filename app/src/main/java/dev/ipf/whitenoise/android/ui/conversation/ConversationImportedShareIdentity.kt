@@ -157,7 +157,7 @@ internal fun WhiteNoiseAppState.releaseExitingImportedShares(
                 }
             }.onFailure { present(R.string.share_import_storage) }
             if (accountRef != null && exitingAttachmentIds.isNotEmpty()) {
-                removeExitingNativeAttachments(accountRef, identity.groupIdHex, exitingAttachmentIds)
+                removeNativeAttachments(accountRef, identity.groupIdHex, exitingAttachmentIds)
             }
         } finally {
             tombstones.forEach(draftAttachmentRemovalTombstones::complete)
@@ -174,7 +174,8 @@ private fun WhiteNoiseAppState.shouldPreserveNativeDraftOnExit(
         attachmentCollections.admissions.hasPending(accountRef, groupIdHex) ||
         hasActiveRetainedReplyDraft(accountRef, groupIdHex)
 
-private suspend fun WhiteNoiseAppState.removeExitingNativeAttachments(
+/** Removes the draft rows [attachmentIds] and frees the encrypted originals the photo editor kept for them. */
+internal suspend fun WhiteNoiseAppState.removeNativeAttachments(
     accountRef: String,
     groupIdHex: String,
     attachmentIds: List<String>,
