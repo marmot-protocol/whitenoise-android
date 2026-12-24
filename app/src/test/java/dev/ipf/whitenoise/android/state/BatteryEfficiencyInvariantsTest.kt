@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.media.sandbox.RawPcmDevice
 import dev.ipf.whitenoise.android.media.sandbox.RawPcmOutput
 import dev.ipf.whitenoise.android.notifications.ForegroundStartTrigger
 import dev.ipf.whitenoise.android.notifications.NotificationProfilePreferences
+import dev.ipf.whitenoise.android.notifications.OwnThreadKeyUses
 import dev.ipf.whitenoise.android.notifications.PushTokenStore
 import dev.ipf.whitenoise.android.notifications.foregroundStartReturnMode
 import dev.ipf.whitenoise.android.notifications.testProfile
@@ -158,19 +159,13 @@ class BatteryEfficiencyInvariantsTest {
     /** Round 2: PushTokenStore skips redundant encrypted writes for absent pending sync markers. */
     @Test
     fun pushTokenStoreSkipsNoOpEncryptedWritesAndFsyncs() {
-        val keyUses = AtomicInteger(0)
-        PushTokenStore.installKeyProvider(
-            object : SecureStoreKeyProvider {
-                override fun secretKey(): SecretKey {
-                    keyUses.incrementAndGet()
-                    return testKey
-                }
-            },
-        )
+        val keyUses = OwnThreadKeyUses()
+        PushTokenStore.installKeyProvider(keyUses)
         val store = PushTokenStore.create(context)
         store.setToken("tok-1")
         assertEquals("tok-1", store.lastToken())
-        val usesAfterInitialWrite = keyUses.get()
+        val usesAfterInitialWrite = keyUses.count
+        assertTrue("the initial write must reach the key", usesAfterInitialWrite > 0)
 
         repeat(5) {
             assertTrue(store.completeRegistrationSyncIfCurrent(token = null) { true })
@@ -179,7 +174,7 @@ class BatteryEfficiencyInvariantsTest {
         assertEquals(
             "absent pending marker must not re-encrypt",
             usesAfterInitialWrite,
-            keyUses.get(),
+            keyUses.count,
         )
     }
 
