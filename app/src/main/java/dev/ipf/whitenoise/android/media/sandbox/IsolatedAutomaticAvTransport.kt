@@ -404,9 +404,9 @@ internal class IsolatedAutomaticAvTransport(
 
     /**
      * Admit one automatic operation at a time, in arrival order, with queue wait kept apart from its execution
-     * deadline. A named [request] may be claimed by the operation ahead and then never runs [block]. A retry
-     * [afterRetirement] holds its turn until the shared worker is gone, since admission refuses requests until then.
-     * If that takes too long, a [wanted] request goes back to its place in line and a retry without it gives up.
+     * deadline. A named [request] may be claimed by the operation ahead and then never runs [block]. Each one waits
+     * for a worker already gone to be released; a retry [afterRetirement] also waits for one that may still be alive.
+     * If that takes too long, a [wanted] request goes back to its place in line and any other one gives up.
      * A [wanted] request asks only once, so it waits for the worker ahead like a retry does.
      */
     internal fun <T> serialized(
@@ -422,7 +422,8 @@ internal class IsolatedAutomaticAvTransport(
         lane.takeTurns(request, wanted) {
             val ticket = Operation(selected, android.os.SystemClock.elapsedRealtime() + deadlineMs)
             try {
-                val retired = !afterRetirement || (current(ticket) && awaitRetirement(ticket))
+                val gone = synchronized(bindingLock) { worker?.safeToCopy?.count == 0L } && parentResources.available()
+                val retired = !(afterRetirement || gone) || (current(ticket) && awaitRetirement(ticket))
                 if (retired && current(ticket) && parentResources.available()) {
                     output = block(ticket).takeOrDiscard(ticket)
                 }
@@ -447,11 +448,10 @@ internal class IsolatedAutomaticAvTransport(
         return null
     }
 
-    /** Wait for the worker ahead to be confirmed gone, for as long as the retry would still have time to decode. */
+    /** Wait, while time to decode is left, for the worker ahead: its RETIRE call can end after the worker is gone. */
     private fun awaitRetirement(ticket: Operation): Boolean {
         val retiring = synchronized(bindingLock) { worker } ?: return true
-        val wait = remaining(ticket) - MediaDecodePolicy.RETRY_RESERVE_MS
-        return retiring.released.await(wait, TimeUnit.MILLISECONDS)
+        return retiring.released.await(remaining(ticket) - MediaDecodePolicy.RETRY_RESERVE_MS, TimeUnit.MILLISECONDS)
     }
 
     /** Return the current ticket execution budget; an obsolete account cannot regain time by waiting. */
