@@ -291,10 +291,18 @@ internal class AgentRowLookup(
         /**
          * Checks that the newest kept rows of [itemTypes], in [session] when given, are still the newest, for a caller
          * about to act on them. MDK can hold a session or turn that replaced them before the change stream names it,
-         * and then the look searches from the newest message again. The check reads a bounded number of pages and
-         * fails when they do not settle it, which refuses the action until the agent's next row or message does.
-         * Without a [session], the session row it checks is the [currentSession], and a turn row checked with it is the
-         * newest of that session while it is open.
+         * and then the look searches from the newest message again. Without a [session], the session row it checks is
+         * the [currentSession], and a turn row checked with it is the newest of that session while it is open.
+         *
+         * When the newest messages belong to work without a kept row, the check reads at most [AGENT_CHECK_PAGES] pages
+         * back for each of [itemTypes], and fails when they do not settle it. That refuses the action until the agent's
+         * next row or message does. Finding the [currentSession] for it has no such limit. Unless an earlier look found
+         * that session, this can read back to the agent's first message.
+         *
+         * An action can also be refused just once. This happens when only a nearby look came before, the running
+         * session's row is further back than that look read, and the newest messages belong to it. The check then finds
+         * the row, but only after counting the session as missing, and fails when the row is more than
+         * [AGENT_CHECK_PAGES] pages behind the messages read before. The next check knows the row and passes.
          */
         fun confirm(
             vararg itemTypes: String,
@@ -458,6 +466,19 @@ internal fun AgentRowLookup.Look.currentSession(nearby: Boolean = false): Timeli
     return newest?.takeIf { it.openSessionName != null }
         ?: newest(AGENT_SESSION_ITEM, openOnly = true, nearby = nearby)
         ?: newest(AGENT_SESSION_ITEM)
+}
+
+/**
+ * The newest turn of [session], a row this look returned, or null when it is closed or has no turn yet. An agent sends
+ * a session's row before its turns, so the search stops at that row and does not read the rest of the history. A
+ * session row built from an edit can come after its own turns, so for one of those the search goes on.
+ */
+internal fun AgentRowLookup.Look.ownTurn(session: TimelineMessageRecordFfi): TimelineMessageRecordFfi? {
+    val name = session.openSessionName ?: return null
+    if (session.agentItemFirstEventMissing) return newest(AGENT_TURN_ITEM, name)
+    // A turn that has moved makes the look start over, so it then reads back to the session's row once more.
+    return newestSoFar(AGENT_TURN_ITEM, name)
+        ?: newest(AGENT_SESSION_ITEM, name)?.let { newestSoFar(AGENT_TURN_ITEM, name) }
 }
 
 /**
