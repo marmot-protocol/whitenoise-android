@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.settings
 
+import dev.ipf.whitenoise.android.appModuleSource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -47,6 +48,18 @@ class DiagnosticPingTest {
             val held = CompletableDeferred<Unit>()
             closeWhileHeld(held, expectedSoFar = ALL_STEPS.take(1)) { ping(create = { held.await() }) }
         }
+
+    /** The Diagnostics screen creates, sends and archives only through the helper the other tests run. */
+    @Test fun theScreenPingsOnlyThroughTheHelper() {
+        val screen = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/settings/DiagnosticsScreen.kt")
+        val parts = screen.split("pingThroughThrowawayChat(")
+        assertEquals("the screen calls the helper once", 2, parts.size)
+        val ping = parts.last().substringBefore("appendLog(")
+        listOf("createGroup(", "sendText(", "setGroupArchived(").forEach { call ->
+            assertTrue("$call is handed to the helper", call in ping)
+            assertEquals("$call is not used elsewhere", 2, screen.split(call).size)
+        }
+    }
 
     /** Cancels [block] while a step waits for [held], then lets that step end. */
     private suspend fun TestScope.closeWhileHeld(
