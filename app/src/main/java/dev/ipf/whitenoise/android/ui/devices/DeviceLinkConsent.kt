@@ -160,8 +160,7 @@ internal fun DeviceLinkConsentGate(
     val comparing = prompt.state as? DeviceLinkPromptStateFfi.Comparing
     val verified = comparing != null && lock.unlockedCode == comparing.code
     val audio = context.getSystemService(AudioManager::class.java)
-    // The call check runs only while the consent page shows.
-    var call by rememberLinkCallWarning(audio, lifecycle, verified || comparing == null, prompt.promptId)
+    var call by rememberLinkCallWarning(audio, lifecycle, comparing != null, verified, prompt.promptId)
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         device.interrupt()
         lock.relock()
@@ -196,16 +195,22 @@ internal fun DeviceLinkConsentGate(
     }
 }
 
+/**
+ * Remembers whether the approving device is on a call, and since when, for request [promptId]. The pause starts again
+ * each time the request enters comparison, so it counts from when the consent page appears, and the call is checked
+ * only while that page shows: while [comparing] and not yet [verified].
+ */
 @Composable
 private fun rememberLinkCallWarning(
     audio: AudioManager?,
     lifecycle: Lifecycle,
+    comparing: Boolean,
     verified: Boolean,
     promptId: String,
 ): MutableState<LinkCallWarning> {
-    val call = remember(promptId) { mutableStateOf(linkCallWarning(audio)) }
-    LaunchedEffect(audio, lifecycle, verified, promptId) {
-        if (!verified) {
+    val call = remember(promptId, comparing) { mutableStateOf(linkCallWarning(audio)) }
+    LaunchedEffect(audio, lifecycle, comparing, verified, promptId) {
+        if (comparing && !verified) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (isActive) {
                     call.value = linkCallWarning(audio, call.value)

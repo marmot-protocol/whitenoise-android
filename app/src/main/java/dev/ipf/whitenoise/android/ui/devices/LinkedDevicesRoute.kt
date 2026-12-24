@@ -328,7 +328,7 @@ internal fun LinkedDeviceDetailRoute(
 /**
  * This device's own link, shown in place of the roster. Back only closes it: the link carries on in MDK and the
  * roster offers the way back in. Only Cancel cancels, and Try again routes through the caller's gated [onStartNewLink].
- * A link that disappears while this page shows it under way is reported as interrupted, not as one that never started.
+ * A link that disappears before it joins is reported as interrupted, not as one that never started.
  */
 @Composable
 internal fun LinkThisDeviceRoute(
@@ -343,9 +343,9 @@ internal fun LinkThisDeviceRoute(
     // Waiting is shown only while a start is running or before MDK has been read, never for a link that isn't there.
     val unread = controller.link == null && !controller.linkReadFailed
     val starting = unread || controller.running == DeviceLinkCommand.Start
-    // Whether the last link this page saw was still under way, kept across a recreated activity.
+    // Whether the last link this page saw could be lost, kept across a recreated activity.
     var underWay by rememberSaveable(controller.accountRef) { mutableStateOf(false) }
-    LaunchedEffect(state) { if (state != null) underWay = state.inProgress() }
+    LaunchedEffect(state) { if (state != null) underWay = state.canBeLost() }
     val lost = state == null && !starting && underWay
     SecureSecretSurface()
     val content: @Composable () -> Unit = {

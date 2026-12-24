@@ -203,6 +203,13 @@ internal fun notStartedLinkStep(starting: Boolean): DeviceLinkStep =
     }
 
 /**
+ * True while this device's link waits for an answer, compares emoji or waits for the other device, the steps a lost
+ * link strands. Joining is left out: MDK keeps its wait for the Welcome on disk, so a joining link can still finish
+ * after MDK stops reporting it.
+ */
+internal fun NewDeviceLinkStateFfi.canBeLost(): Boolean = inProgress() && this !is NewDeviceLinkStateFfi.Joining
+
+/**
  * The step after this device's link disappeared while it was still under way, as when MDK forgets it on a reconnect.
  * It says the link was interrupted and that the other device's old request must be closed before a new attempt.
  */

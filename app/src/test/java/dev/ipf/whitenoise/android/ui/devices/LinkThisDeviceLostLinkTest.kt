@@ -62,6 +62,22 @@ class LinkThisDeviceLostLinkTest {
             compose.onNodeWithText(LOST_DETAIL).assertDoesNotExist()
         }
 
+    /**
+     * A link MDK stops reporting while it joins is not reported as interrupted: MDK keeps its wait for the Welcome on
+     * disk, so the link can still finish.
+     */
+    @Test
+    fun aLinkThatVanishesWhileJoiningIsNotReportedAsInterrupted() =
+        runTest {
+            val native = ScriptedDeviceLinkNative().apply { snapshot = snapshotWith(NewDeviceLinkStateFfi.Joining) }
+            val controller = DeviceLinkController(ACCOUNT, native).apply { refreshLink() }
+            mount(controller)
+            native.snapshot = snapshotWith(null)
+            controller.refreshLink()
+
+            compose.onNodeWithText(LOST_DETAIL).assertDoesNotExist()
+        }
+
     /** Cancelling here is not reported as an interruption, even when MDK forgets the link at once. */
     @Test
     fun cancellingHereIsNotReportedAsInterrupted() =
