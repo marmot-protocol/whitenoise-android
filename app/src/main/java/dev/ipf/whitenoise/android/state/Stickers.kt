@@ -80,6 +80,9 @@ class StickerLibrary(
     var installedReadFailed: Boolean by mutableStateOf(false)
         private set
 
+    /** The packs being added or removed now, by coordinate, so a pack page opened meanwhile shows that change. */
+    private var changing: Set<String> by mutableStateOf(emptySet())
+
     private val loadMutex = Mutex()
     private val syncMutex = Mutex()
     private var synced = false
@@ -169,6 +172,23 @@ class StickerLibrary(
         appliedInstalledRead = ++installedReadSequence
         installed = installed.filterNot { it.coordinate == pack.coordinate }
         reloadInstalled()
+    }
+
+    /** Whether the pack at [coordinate] is being added or removed. */
+    fun isChanging(coordinate: String): Boolean = coordinate in changing
+
+    /** Runs [change], an add or remove of the pack at [coordinate], unless one is already under way for that pack. */
+    suspend fun changeOnce(
+        coordinate: String,
+        change: suspend () -> Unit,
+    ) {
+        if (isChanging(coordinate)) return
+        changing += coordinate
+        try {
+            change()
+        } finally {
+            changing -= coordinate
+        }
     }
 
     /** A link to [pack] naming the relays it was found on, so recipients on other relays can open it; null if none. */
