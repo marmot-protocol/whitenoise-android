@@ -18,11 +18,15 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.DeviceLinkSnapshotFfi
+import dev.ipf.marmotkit.EventsSubscription
+import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.NoPointer
 import dev.ipf.marmotkit.SignInResponseFfi
 import dev.ipf.marmotkit.UnrecognizedSignInFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.media.editor.nativeHandleStub
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.DraftStore
@@ -31,6 +35,7 @@ import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -41,6 +46,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 /** A linked-device change or sign-in answer finishes, or reports its failure, after its page closes. */
 @RunWith(RobolectricTestRunner::class)
@@ -54,6 +60,7 @@ class LinkedDeviceActionAfterCloseTest {
     private val answer = CompletableDeferred<Unit>()
     private val started = CopyOnWriteArrayList<String>()
     private val finished = CopyOnWriteArrayList<String>()
+    private val linkReads = AtomicInteger()
     private val native = HeldNative()
     private val state =
         WhiteNoiseAppState(
@@ -67,6 +74,7 @@ class LinkedDeviceActionAfterCloseTest {
         )
     private lateinit var shownManagement: DeviceManagement
     private var open by mutableStateOf(true)
+    private var wholeScreen by mutableStateOf(false)
     private var rejecting by mutableStateOf<String?>(null)
     private var repairing by mutableStateOf(false)
 
@@ -158,9 +166,7 @@ class LinkedDeviceActionAfterCloseTest {
     /** Closing the page after a repair discarded the old link still publishes the fresh KeyPackage. */
     @Test fun aRepairPublishesAfterThePageCloses() {
         showPage()
-        repairing = true
-        compose.onNodeWithTag(LINKED_DEVICES_REPAIR_CONFIRM_TAG).performClick()
-        await { started.isNotEmpty() }
+        repair()
 
         closePage()
         answer.complete(Unit)
@@ -170,9 +176,32 @@ class LinkedDeviceActionAfterCloseTest {
         assertNull(state.toast)
     }
 
+    /** Devices reopened during a repair reads the link again when it ends, as MDK announces only the roster. */
+    @Test fun devicesReopenedDuringARepairReadsTheLinkAgain() {
+        showPage()
+        repair()
+
+        closePage()
+        wholeScreen = true
+        open = true
+        await { linkReads.get() > 0 }
+        compose.waitForIdle()
+        assertEquals("opening reads once", 1, linkReads.get())
+
+        answer.complete(Unit)
+        await { finished.size == 2 }
+        await { linkReads.get() > 1 }
+    }
+
     /** Shows a device's page with the dialogs of the roster, bound as the app binds them. */
     private fun showPage() {
-        compose.setUiOtherContent { if (open) Page() }
+        compose.setUiOtherContent {
+            when {
+                !open -> Unit
+                wholeScreen -> LinkedDevicesScreen(state, onBack = {})
+                else -> Page()
+            }
+        }
         compose.waitForIdle()
     }
 
@@ -213,6 +242,13 @@ class LinkedDeviceActionAfterCloseTest {
     private fun remove() {
         compose.onNodeWithTag(DEVICE_DETAIL_REMOVE_TAG).performScrollTo().performClick()
         compose.onNodeWithTag(DEVICE_DETAIL_REMOVE_CONFIRM_TAG).performClick()
+        await { started.isNotEmpty() }
+    }
+
+    /** Confirms the repair and waits until discarding the old link reached the native engine. */
+    private fun repair() {
+        repairing = true
+        compose.onNodeWithTag(LINKED_DEVICES_REPAIR_CONFIRM_TAG).performClick()
         await { started.isNotEmpty() }
     }
 
@@ -269,7 +305,28 @@ class LinkedDeviceActionAfterCloseTest {
             return 1uL
         }
 
+        /** Opens a quiet stream. A stream that fails is retried, and each retry would read the link again. */
+        override fun subscribeEvents(): EventsSubscription = nativeHandleStub(QuietEvents::class.java)
+
+        /** Counts each read of the link state. */
+        override suspend fun deviceLinkSnapshot(accountRef: String): DeviceLinkSnapshotFfi {
+            linkReads.incrementAndGet()
+            return DeviceLinkSnapshotFfi(null, emptyList(), emptyList(), false)
+        }
+
         override suspend fun unrecognizedSignIns(accountRef: String): List<UnrecognizedSignInFfi> = listOf(signIn(SLOT))
+    }
+
+    /** Delivers no event and has no native handle to release. */
+    private class QuietEvents : EventsSubscription(NoPointer) {
+        /** Never returns an event. */
+        override suspend fun next(): MarmotEventFfi? = awaitCancellation()
+
+        /** Does nothing, as there is no handle. */
+        override fun destroy() = Unit
+
+        /** Does nothing, as there is no handle. */
+        override fun close() = Unit
     }
 
     private companion object {

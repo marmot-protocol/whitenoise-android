@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hidden_list_unreadable">Einige Nachrichten werden nicht angezeigt, weil deine Liste „Für mich löschen“ nicht geöffnet werden kann.</string>
+    <string name="hidden_list_clear_title">Liste „Für mich löschen“ leeren?</string>
+    <string name="hidden_list_clear_body">Nachrichten, die du für dich gelöscht hast, erscheinen in jedem Chat und Profil auf diesem Gerät wieder. Das kann nicht rückgängig gemacht werden.\n\nWhite Noise kann die Liste nicht öffnen und hält deshalb Nachrichten zurück, die es nicht prüfen kann. Vielleicht hilft ein Neustart deines Geräts, ohne dass du die Liste leeren musst.</string>
+    <string name="hidden_list_clear">Liste leeren</string>
+    <string name="hidden_list_clear_failed">Die Liste konnte nicht geleert werden. Versuche es noch einmal.</string>
+</resources>
