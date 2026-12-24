@@ -10,6 +10,7 @@ internal data class LoginCall(
     val nsec: String,
     val relays: List<String>,
     val keyPackageRelays: List<String>,
+    val selectedRelaysOnly: Boolean = false,
 )
 
 /** A consent-gated setup recovery the surface asked the engine for. */
@@ -18,6 +19,7 @@ internal data class RecoveryCall(
     val relays: List<String>,
     val keyPackageRelays: List<String>,
     val acknowledged: Boolean,
+    val selectedRelaysOnly: Boolean = false,
 )
 
 /** Counts which login binding a sign-in reaches; both fail by default since activation has no JVM stand-in. */
@@ -27,12 +29,19 @@ internal class RecordingIdentityLoginCalls(
     private val recoveryFails: suspend () -> Throwable = { MarmotKitException.Runtime("recovery failed") },
 ) : IdentityLoginCalls {
     val setupBegins = mutableListOf<String>()
+
+    /** The selected-relays-only choice each identity-only attempt carried, in order. */
+    val setupBeginSelections = mutableListOf<Boolean>()
     val logins = mutableListOf<LoginCall>()
     val recoveries = mutableListOf<RecoveryCall>()
 
     /** Records identity-only attempts, allowing tests to distinguish preflight failure from legacy fallback. */
-    override suspend fun beginOnboarding(nsec: String): OnboardingSnapshotFfi? {
+    override suspend fun beginOnboarding(
+        nsec: String,
+        selectedRelaysOnly: Boolean,
+    ): OnboardingSnapshotFfi? {
         setupBegins += nsec
+        setupBeginSelections += selectedRelaysOnly
         beginFails?.let { throw it() }
         return null
     }
@@ -42,8 +51,9 @@ internal class RecordingIdentityLoginCalls(
         nsec: String,
         relays: List<String>,
         keyPackageRelays: List<String>,
+        selectedRelaysOnly: Boolean,
     ): AccountSummaryFfi {
-        logins += LoginCall(nsec, relays, keyPackageRelays)
+        logins += LoginCall(nsec, relays, keyPackageRelays, selectedRelaysOnly)
         throw loginFails()
     }
 
@@ -53,8 +63,10 @@ internal class RecordingIdentityLoginCalls(
         relays: List<String>,
         keyPackageRelays: List<String>,
         acknowledgePossibleKeyPackageOrphan: Boolean,
+        selectedRelaysOnly: Boolean,
     ): AccountSummaryFfi {
-        recoveries += RecoveryCall(nsec, relays, keyPackageRelays, acknowledgePossibleKeyPackageOrphan)
+        recoveries +=
+            RecoveryCall(nsec, relays, keyPackageRelays, acknowledgePossibleKeyPackageOrphan, selectedRelaysOnly)
         throw recoveryFails()
     }
 }

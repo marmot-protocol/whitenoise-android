@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.AttachmentDownloadPolicyFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.NoPointer
+import dev.ipf.marmotkit.OnboardingOptionsFfi
 import dev.ipf.marmotkit.OnboardingSnapshotFfi
 import dev.ipf.marmotkit.OnboardingSubscription
 import dev.ipf.whitenoise.android.R
@@ -33,6 +34,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 import java.time.Duration
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.Continuation
@@ -263,6 +265,35 @@ class ImportedIdentitySetupRoutingTest {
             }
         }
 
+    /** A restricted sign-in carries the choice to every native setup call on the nsec, recovery and signer paths. */
+    @Test
+    fun restrictedSignInCarriesTheChoiceToEveryNativeSetupCall() =
+        runBlocking {
+            val identity = "nsec1" + "q".repeat(58)
+            val legacyRefusal = MarmotKitException.OnboardingActionUnavailable()
+            val nsec = Fixture(false, false, nsecSetupFailure = legacyRefusal)
+            val recovery = Fixture(false, false, nsecSetupFailure = legacyRefusal)
+            val amber = Fixture(true, false)
+            try {
+                runWithMainLooperPumping {
+                    nsec.state.identityImport.importIdentity(identity, selectedRelaysOnly = true)
+                }
+                runWithMainLooperPumping {
+                    recovery.state.identityImport.recoverIncompleteIdentitySetup(identity, selectedRelaysOnly = true)
+                }
+                runWithMainLooperPumping { amber.state.identityImport.loginWithAmber(selectedRelaysOnly = true) }
+                val stagedOptions = nsec.callArguments.getValue("beginOnboarding")[1] as OnboardingOptionsFfi
+                assertTrue(stagedOptions.selectedRelaysOnly)
+                assertEquals(true, nsec.callArguments.getValue("login")[4])
+                assertEquals(true, recovery.callArguments.getValue("loginRecoveringIncompleteSetup")[5])
+                val signerOptions = amber.callArguments.getValue("beginExternalSignerOnboarding")[2]
+                assertTrue((signerOptions as OnboardingOptionsFfi).selectedRelaysOnly)
+                assertEquals(true, amber.callArguments.getValue("loginExternalSigner")[5])
+            } finally {
+                listOf(nsec, recovery, amber).forEach { runWithMainLooperPumping { it.state.accountSetup.close() } }
+            }
+        }
+
     /** Exercises the real import/Amber facade and the setup gate before any activation receipt exists. */
     private fun assertPendingImport(
         amber: Boolean,
@@ -355,6 +386,9 @@ class ImportedIdentitySetupRoutingTest {
         private val nsecSetupFailure: MarmotKitException? = null,
     ) {
         val calls = ConcurrentLinkedQueue<String>()
+
+        // Each native call's latest arguments, a suspend call's continuation last.
+        val callArguments = ConcurrentHashMap<String, List<Any?>>()
         val profileRequests = ConcurrentLinkedQueue<String>()
         val openedSubscriptions = AtomicInteger()
         val closedSubscriptions = AtomicInteger()
@@ -375,11 +409,13 @@ class ImportedIdentitySetupRoutingTest {
             ) { proxy, method, arguments ->
                 val name = method.name.substringBefore('-')
                 calls += name
+                arguments?.let { callArguments[name] = it.toList() }
                 when (name) {
                     "accountIdHex" -> imported.accountIdHex
                     "beginExternalSignerOnboarding" -> if (acceptAmberSetup) pending else failSuspendedCall(arguments)
                     "beginOnboarding" -> failSuspendedCall(arguments, checkNotNull(nsecSetupFailure))
                     "login" -> imported
+                    "loginRecoveringIncompleteSetup" -> imported
                     "loginExternalSigner" -> imported
                     "registerExternalSigner" -> {
                         val signer = arguments?.get(1) as dev.ipf.marmotkit.ExternalAccountSignerFfi
@@ -459,6 +495,7 @@ class ImportedIdentitySetupRoutingTest {
                     nsec: String,
                     relays: List<String>,
                     keyPackageRelays: List<String>,
+                    selectedRelaysOnly: Boolean,
                 ): AccountSummaryFfi {
                     calls += "login"
                     onLegacyLogin?.invoke()
@@ -471,6 +508,7 @@ class ImportedIdentitySetupRoutingTest {
                     relays: List<String>,
                     keyPackageRelays: List<String>,
                     acknowledgePossibleKeyPackageOrphan: Boolean,
+                    selectedRelaysOnly: Boolean,
                 ): AccountSummaryFfi {
                     calls += "loginRecoveringIncompleteSetup"
                     checkNotNull(onLegacyLogin) { "unexpected destructive recovery" }.invoke()

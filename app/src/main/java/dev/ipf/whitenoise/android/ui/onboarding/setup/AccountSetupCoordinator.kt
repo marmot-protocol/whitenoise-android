@@ -145,10 +145,14 @@ internal class AccountSetupCoordinator(
         resolveBackupScheduleEligibility(account)
     }
 
-    /** Imports only local identity material and then mounts the saved preflight route. */
+    /**
+     * Imports only local identity material and then mounts the saved preflight route. [selectedRelaysOnly] keeps
+     * the account's setup off public indexers, and MDK saves it with the account for every later retry.
+     */
     suspend fun begin(
         nsec: String,
         mayBegin: () -> Boolean = { true },
+        selectedRelaysOnly: Boolean = false,
     ): OnboardingSnapshotFfi {
         val owner = app.setupRuntimeOwner()
         val snapshot =
@@ -158,7 +162,8 @@ internal class AccountSetupCoordinator(
                 prepareBeforeCheckpointPersistence()
                 // Once MDK may persist the checkpoint, cancellation must not skip publishing it as pending.
                 withContext(NonCancellable) {
-                    val created = withContext(Dispatchers.IO) { owner.runtime.beginOnboarding(nsec, setupOptions()) }
+                    val options = setupOptions(selectedRelaysOnly)
+                    val created = withContext(Dispatchers.IO) { owner.runtime.beginOnboarding(nsec, options) }
                     markPendingForAccount(created.accountIdHex)
                     created
                 }
@@ -371,12 +376,16 @@ internal fun WhiteNoiseAppState.recordAccountSetupBackground() {
     accountSetup.controller?.foregroundRetry?.onBackgrounded()
 }
 
-/** Discover existing Nostr lists beyond our messaging relays before offering additive defaults. */
-internal fun setupOptions() =
+/**
+ * Discover existing Nostr lists beyond our messaging relays before offering additive defaults. [selectedRelaysOnly]
+ * limits setup to those relays and the account's own, and MDK never lifts a saved restriction for a later `false`.
+ */
+internal fun setupOptions(selectedRelaysOnly: Boolean = false) =
     OnboardingOptionsFfi(
         defaultRelays = whiteNoiseNip65Relays,
         discoveryRelays = MarmotClient.discoveryRelays,
         inboxRelays = whiteNoiseInboxRelays,
+        selectedRelaysOnly = selectedRelaysOnly,
     )
 
 private data class SetupRuntimeOwner(

@@ -205,6 +205,34 @@ class RemoteSignerOnboardingTest {
             }
         }
 
+    /** A restricted remote-signer sign-in carries the choice to staged setup and to the legacy fallback login. */
+    @Test
+    fun restrictedRemoteSignerCarriesTheChoiceToSetupAndLegacyLogin() =
+        runBlocking {
+            val staged = Fixture(firstRun = false)
+            val stagedOptions = AtomicReference<OnboardingOptionsFfi?>()
+            staged.onBeginNip46Onboarding = { _, options ->
+                stagedOptions.set(options)
+                staged.pending
+            }
+            val legacy = Fixture(firstRun = false)
+            legacy.beginNip46Failure = MarmotKitException.OnboardingActionUnavailable()
+            legacy.pending = legacy.pending.copy(ready = true)
+            try {
+                runWithMainLooperPumping {
+                    staged.state.loginWithRemoteSigner(allocateSession(), staged.marmot, selectedRelaysOnly = true)
+                }
+                runWithMainLooperPumping {
+                    legacy.state.loginWithRemoteSigner(allocateSession(), legacy.marmot, selectedRelaysOnly = true)
+                }
+                assertEquals(setupOptions().copy(selectedRelaysOnly = true), stagedOptions.get())
+                assertEquals(true, legacy.nip46LoginArguments?.last())
+            } finally {
+                runWithMainLooperPumping { staged.state.accountSetup.close() }
+                runWithMainLooperPumping { legacy.state.accountSetup.close() }
+            }
+        }
+
     /** A duplicate failure on the legacy fallback preserves existing local-signing accounts untouched. */
     @Test
     fun legacyFallbackFailurePreservesExistingAccountsWithoutAdoptingSession() =
@@ -588,6 +616,9 @@ class RemoteSignerOnboardingTest {
         val removalTargets = ConcurrentLinkedQueue<String>()
         var onBeginNip46Onboarding: ((Nip46SessionFfi, OnboardingOptionsFfi) -> OnboardingSnapshotFfi)? = null
 
+        /** The last legacy login's arguments, without the suspend continuation. */
+        @Volatile var nip46LoginArguments: List<Any?>? = null
+
         val marmot: MarmotInterface =
             Proxy.newProxyInstance(
                 MarmotInterface::class.java.classLoader,
@@ -603,6 +634,7 @@ class RemoteSignerOnboardingTest {
                         onBeginNip46Onboarding?.invoke(session, options) ?: pending
                     }
                     "nip46Login" -> {
+                        nip46LoginArguments = arguments?.dropLast(1)
                         nip46LoginFailure?.let { return@newProxyInstance failSuspendedCall(arguments, it) }
                         remote
                     }
