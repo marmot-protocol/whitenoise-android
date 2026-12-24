@@ -99,7 +99,7 @@ class GroupActionIdentityScreenshotTest : ShotsComposeV2Test() {
                         GroupActingAccountIdentity(state)
                         GroupMemberReviewPair(
                             appState = state,
-                            group = MemberReviewGroup("garden", "Garden club"),
+                            group = MemberReviewGroup("garden", "Garden club", colorSeed = "garden"),
                             member =
                                 RecipientSearch.Candidate(
                                     hex,
