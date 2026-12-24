@@ -30,14 +30,6 @@
         ]
       },
       {
-        "surface": "Failed agent run on the mention card stays until read",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateNotificationContent.kt",
-        "anchor": "it.isMessageCard || it.isMentionCard",
-        "test_ids": [
-          "NTF-074"
-        ]
-      },
-      {
         "surface": "Read-state change notification reconciliation",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateNotificationContent.kt",
         "anchor": "fun WhiteNoiseAppState.reconcileConversationNotificationCards(",
