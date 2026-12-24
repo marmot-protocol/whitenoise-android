@@ -2968,6 +2968,10 @@
     <!-- Trusted people for automatic attachment downloads (#3375) -->
     <string name="media_download_once">僅下載一次</string>
     <string name="media_download_untrusted_sender">傳送者不在受信任對象中。僅下載一次。</string>
+    <string name="media_download_external_server">外部伺服器</string>
+    <string name="media_download_untrusted_host">代管於外部伺服器。輕觸以下載。</string>
+    <string name="media_download_large_file">大型檔案</string>
+    <string name="media_download_size_limit">檔案超過自動下載大小上限。輕觸以下載。</string>
     <string name="download_sender_audience">自動下載來源</string>
     <string name="download_sender_audience_all">所有傳送者</string>
     <string name="download_sender_audience_all_subtitle">對所有未被封鎖的傳送者套用你的網路與媒體規則</string>

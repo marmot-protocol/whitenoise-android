@@ -228,7 +228,7 @@ internal fun handleMediaImageGridTileTap(
         load.transfer.cancelling -> Unit
         load.tooLargeToPreview -> onTap()
         load.presentation != null -> onTap()
-        load.failed -> retryDownload()
+        load.failed || load.transfer.needsDeliberateRetry -> retryDownload()
         load.cachedPlaintextOnEntry || load.retainedPlaintextOnEntry -> onTap()
         else -> requestDownload()
     }

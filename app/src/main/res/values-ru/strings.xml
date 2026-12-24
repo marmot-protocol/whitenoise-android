@@ -3155,6 +3155,10 @@
     <!-- Trusted people for automatic attachment downloads (#3375) -->
     <string name="media_download_once">Скачать один раз</string>
     <string name="media_download_untrusted_sender">Отправитель не в списке доверенных. Скачать один раз.</string>
+    <string name="media_download_external_server">Внешний сервер</string>
+    <string name="media_download_untrusted_host">Размещено на внешнем сервере. Нажмите, чтобы скачать.</string>
+    <string name="media_download_large_file">Большой файл</string>
+    <string name="media_download_size_limit">Файл превышает лимит автоматической загрузки. Нажмите, чтобы скачать.</string>
     <string name="download_sender_audience">Автозагрузка от</string>
     <string name="download_sender_audience_all">Всех отправителей</string>
     <string name="download_sender_audience_all_subtitle">Применять правила сети и медиа для всех незаблокированных отправителей</string>

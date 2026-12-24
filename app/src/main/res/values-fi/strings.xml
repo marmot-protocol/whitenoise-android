@@ -3117,6 +3117,10 @@
     <!-- Trusted people for automatic attachment downloads (#3375) -->
     <string name="media_download_once">Lataa kerran</string>
     <string name="media_download_untrusted_sender">Lähettäjä ei ole luotetuissa henkilöissä. Lataa kerran.</string>
+    <string name="media_download_external_server">Ulkoinen palvelin</string>
+    <string name="media_download_untrusted_host">Tallennettu ulkoiselle palvelimelle. Lataa napauttamalla.</string>
+    <string name="media_download_large_file">Suuri tiedosto</string>
+    <string name="media_download_size_limit">Tiedosto ylittää automaattisen latauksen kokorajan. Lataa napauttamalla.</string>
     <string name="download_sender_audience">Automaattiset lataukset lähettäjiltä</string>
     <string name="download_sender_audience_all">Kaikki lähettäjät</string>
     <string name="download_sender_audience_all_subtitle">Noudata verkko- ja mediasääntöjä kaikille estämättömille lähettäjille</string>

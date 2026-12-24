@@ -3033,6 +3033,10 @@
     <!-- Trusted people for automatic attachment downloads (#3375) -->
     <string name="media_download_once">Baixar uma vez</string>
     <string name="media_download_untrusted_sender">Remetente não está em pessoas confiáveis. Baixar uma vez.</string>
+    <string name="media_download_external_server">Servidor externo</string>
+    <string name="media_download_untrusted_host">Hospedado em um servidor externo. Toque para baixar.</string>
+    <string name="media_download_large_file">Arquivo grande</string>
+    <string name="media_download_size_limit">O arquivo excede o limite de download automático. Toque para baixar.</string>
     <string name="download_sender_audience">Downloads automáticos de</string>
     <string name="download_sender_audience_all">Todos os remetentes</string>
     <string name="download_sender_audience_all_subtitle">Seguir suas regras de rede e mídia para todos que não estiverem bloqueados</string>

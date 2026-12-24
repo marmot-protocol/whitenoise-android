@@ -3025,6 +3025,10 @@
     <!-- Trusted people for automatic attachment downloads (#3375) -->
     <string name="media_download_once">Bir kez indir</string>
     <string name="media_download_untrusted_sender">Gönderen güvenilen kişilerde değil. Bir kez indir.</string>
+    <string name="media_download_external_server">Harici sunucu</string>
+    <string name="media_download_untrusted_host">Harici bir sunucuda barındırılıyor. İndirmek için dokunun.</string>
+    <string name="media_download_large_file">Büyük dosya</string>
+    <string name="media_download_size_limit">Dosya otomatik indirme sınırını aşıyor. İndirmek için dokunun.</string>
     <string name="download_sender_audience">Otomatik indirme kaynağı</string>
     <string name="download_sender_audience_all">Tüm gönderenler</string>
     <string name="download_sender_audience_all_subtitle">Engellenmeyen herkes için ağ ve medya kurallarını uygula</string>

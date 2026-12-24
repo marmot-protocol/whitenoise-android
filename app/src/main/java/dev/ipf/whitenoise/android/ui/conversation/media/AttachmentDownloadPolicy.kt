@@ -8,7 +8,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
+import dev.ipf.marmotkit.PolicyBlockReasonFfi
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.AttachmentTransferCancelledByUserException
 import dev.ipf.whitenoise.android.state.AttachmentTransferState
@@ -18,6 +20,8 @@ import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.hasAutomaticTrustHoldFor
 import dev.ipf.whitenoise.android.state.isAutomaticPolicyDeferral
 import dev.ipf.whitenoise.android.state.isNativeNotAdmitted
+import dev.ipf.whitenoise.android.state.isNativePaused
+import dev.ipf.whitenoise.android.state.nativePolicyBlockReason
 import dev.ipf.whitenoise.android.state.nativeTerminalState
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.timelineMessageSender
@@ -145,23 +149,34 @@ internal enum class AttachmentMaterializationIntent {
     }
 
     /**
-     * Handles an attachment materialization error: rethrows non-stop cancellations, returns [Idle] without marking
-     * the bubble failed when MDK refused an automatic transfer by policy (such as an untrusted sender), and invokes
-     * [onFailure] for real transfer failures.
+     * Handles an attachment materialization error for this initiating attempt: rethrows non-stop cancellations, ignores
+     * a late failure whose [currentIntent] already superseded this attempt, reports any native policy-block reason to
+     * [onPolicyBlocked] and returns [Idle] without marking the bubble failed when MDK refused an automatic transfer by
+     * policy, and invokes [onFailure] for real transfer failures.
      */
     fun afterMaterializationFailure(
         cause: Throwable,
+        onPolicyBlocked: (PolicyBlockReasonFfi?) -> Unit = {},
+        currentIntent: AttachmentMaterializationIntent = this,
         onFailure: (Throwable) -> Unit,
     ): AttachmentMaterializationIntent =
         when {
             cause is CancellationException -> afterProducerCancellation(cause)
+            currentIntent != this -> currentIntent
             !readerRequested &&
                 (
                     cause.nativeTerminalState() == AttachmentTransferStateFfi.POLICY_BLOCKED ||
-                        cause.isNativeNotAdmitted() ||
-                        cause.isAutomaticPolicyDeferral()
-                ) -> Idle
+                        cause.isNativePaused()
+                ) -> {
+                onPolicyBlocked(cause.nativePolicyBlockReason())
+                Idle
+            }
+            !readerRequested && (cause.isNativeNotAdmitted() || cause.isAutomaticPolicyDeferral()) -> {
+                onPolicyBlocked(null)
+                Idle
+            }
             else -> {
+                onPolicyBlocked(null)
                 onFailure(cause)
                 this
             }
@@ -205,26 +220,46 @@ internal fun GridTileTransfer(
     showCaption: Boolean = false,
 ) = TileTransferControl(transfer, onRetry, showCaption = showCaption, onDownloadOnce = onDownloadOnce)
 
-/** Observes shared native transfer state for an image tile, including settled idle untrusted-sender placeholders. */
+/**
+ * Observes shared native transfer state for an image tile, including settled idle policy-blocked placeholders,
+ * clearing any retained automatic policy-block reason once local bytes or pixels are available.
+ */
 @Suppress("LongParameterList")
 @Composable
 internal fun rememberImageTileTransfer(
     target: ImageLoadTarget,
     mine: Boolean,
-    cancelledByReader: Boolean,
-    observeNative: Boolean,
-    idleRemoteReady: Boolean,
-): TileTransfer =
-    rememberTileTransfer(
+    admission: ForegroundImageAdmissionPolicy,
+    hasPresentation: Boolean,
+    needsPixels: Boolean,
+    downloadActionReady: Boolean,
+    intent: AttachmentMaterializationIntent,
+): TileTransfer {
+    val startDownload = intent.shouldMaterialize
+    val originalDownloadRequested =
+        target.controller.hasAttachmentDownloadIntent(target.messageIdHex, target.attachmentIndex)
+    val activeAttempt = startDownload || originalDownloadRequested
+    val observeNative = !target.isSeededPreview && activeAttempt && (needsPixels || originalDownloadRequested)
+    val hasLocal = admission.hasLocalBytes || hasPresentation
+    val idleRemoteReady =
+        isIdleRemoteAttachment(activeAttempt, !target.isSeededPreview && downloadActionReady, hasLocal)
+    LaunchedEffect(admission.tracker, hasLocal, originalDownloadRequested) {
+        if (hasLocal || originalDownloadRequested) admission.tracker.clearPolicyBlock()
+    }
+    return rememberTileTransfer(
         controller = target.controller,
         messageIdHex = target.messageIdHex,
         attachmentIndex = target.attachmentIndex,
         reference = target.reference,
         mine = mine,
-        suppressed = cancelledByReader,
+        suppressed = admission.policy.cancelledByReader,
         observeNative = observeNative,
         idleRemoteReady = idleRemoteReady,
+        policyBlockReason = admission.tracker.policyBlockReason.takeUnless { originalDownloadRequested },
+        interactiveActive = intent.readerRequested || originalDownloadRequested,
+        showIdleFailure = true,
     )
+}
 
 /**
  * Result of [rememberLocalAttachmentAvailability]: delegates to [available] as a [State] and exposes [resolved] once
@@ -258,7 +293,8 @@ internal fun rememberLocalAttachmentAvailability(
         remember(controller, messageIdHex, attachmentIndex, key) {
             mutableStateOf(local.value)
         }
-    LaunchedEffect(controller, messageIdHex, attachmentIndex, key) {
+    val cacheRevision by controller.appState.mediaCacheRevision.collectAsStateWithLifecycle()
+    LaunchedEffect(controller, messageIdHex, attachmentIndex, key, cacheRevision) {
         if (!local.value) {
             local.value =
                 runCatchingCancellable {

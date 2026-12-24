@@ -3047,6 +3047,10 @@
     <!-- Trusted people for automatic attachment downloads (#3375) -->
     <string name="media_download_once">Einmal herunterladen</string>
     <string name="media_download_untrusted_sender">Absender nicht in vertrauenswürdigen Personen. Einmal herunterladen.</string>
+    <string name="media_download_external_server">Externer Server</string>
+    <string name="media_download_untrusted_host">Auf einem externen Server gehostet. Zum Herunterladen tippen.</string>
+    <string name="media_download_large_file">Große Datei</string>
+    <string name="media_download_size_limit">Datei überschreitet das Limit für automatische Downloads. Zum Herunterladen tippen.</string>
     <string name="download_sender_audience">Automatische Downloads von</string>
     <string name="download_sender_audience_all">Allen Absendern</string>
     <string name="download_sender_audience_all_subtitle">Netzwerk- und Medienregeln für alle nicht blockierten Personen anwenden</string>
