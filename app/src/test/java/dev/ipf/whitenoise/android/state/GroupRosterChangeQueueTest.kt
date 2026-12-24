@@ -69,6 +69,39 @@ class GroupRosterChangeQueueTest {
             assertTrue(queue.pending(owner).isEmpty())
         }
 
+    /** A person counts as being invited only in the asking activation's groups, and only until the invite settles. */
+    @Test
+    fun groupsInvitingIsScopedToTheMemberAndActivation() =
+        runBlocking {
+            val queue = GroupRosterChangeQueue()
+            val release = CompletableDeferred<Unit>()
+            val invite = OptimisticGroupRosterMutation.Invite(listOf("Bob"))
+            val lanes =
+                listOf(
+                    owner.copy(groupIdHex = "GROUP"),
+                    owner.copy(accountRef = "carol", groupIdHex = "other-account"),
+                    owner.copy(runtimeGeneration = 2, groupIdHex = "other-runtime"),
+                    owner.copy(activationGeneration = 2, groupIdHex = "other-activation"),
+                )
+            val running =
+                lanes.map { lane ->
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        queue.submit(lane, invite) { _, _ ->
+                            release.await()
+                            GroupRosterChangeResult(listOf(true))
+                        }
+                    }
+                }
+            try {
+                assertEquals(setOf("group"), queue.groupsInviting("alice", 1, 1, "bob"))
+                assertTrue(queue.groupsInviting("alice", 1, 1, "dee").isEmpty())
+            } finally {
+                release.complete(Unit)
+            }
+            running.forEach { assertTrue(it.await()) }
+            assertTrue(queue.groupsInviting("alice", 1, 1, "bob").isEmpty())
+        }
+
     /** Cancels a waiting recipient without changing the handed-off or retained recipients. */
     @Test
     fun cancellationRemovesOnlyTheMatchingUnstartedInviteTarget() =
