@@ -5,7 +5,7 @@
     <string name="explanation_chat_actions_delete">Entfernt diesen Chat und seine Nachrichten nur von diesem Gerät. Für alle anderen darin ändert sich nichts.</string>
     <string name="explanation_chat_actions_abandon_dm">Gibt diese Direktnachricht auf und entfernt sie von diesem Gerät. Die andere Person wird nicht benachrichtigt.</string>
     <string name="explanation_chat_actions_abandon_group">Gibt diese Gruppe auf und entfernt sie von diesem Gerät. Andere Mitglieder bleiben in der Gruppe.</string>
-    <string name="explanation_chat_info_mute">Schaltet gewöhnliche Nachrichtenhinweise aus diesem Chat stumm. Direkte Erwähnungen können dich weiterhin benachrichtigen, und du erhältst weiterhin alle Nachrichten.</string>
+    <string name="explanation_chat_info_mute">Schaltet alle Hinweise aus diesem Chat stumm, auch Erwähnungen. Du erhältst weiterhin alle Nachrichten. Wenn du nur Erwähnungen möchtest, schalte den Chat nicht stumm und lass unter „Töne &amp; Benachrichtigungen“ nur „Erwähnungen“ eingeschaltet.</string>
     <string name="explanation_chat_info_copy_peer_public_key">Kopiert den öffentlichen Schlüssel dieser Person in die Zwischenablage. Ihr öffentlicher Schlüssel ist die Adresse, über die andere sie finden und sich mit ihr verbinden, daher kann er bedenkenlos geteilt werden. Er enthält nie ihren privaten Schlüssel.</string>
     <string name="explanation_chat_info_unmute">Schaltet Benachrichtigungen für diesen Chat wieder ein.</string>
     <string name="explanation_chat_info_add_members">Öffnet die Mitgliederauswahl, damit du Personen in diese Gruppe einladen kannst.</string>

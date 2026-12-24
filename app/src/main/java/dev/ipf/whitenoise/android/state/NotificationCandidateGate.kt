@@ -94,6 +94,9 @@ internal class NotificationCandidateGate(
     private val candidateReads = NotificationCandidateReadCoordinator(scope, Dispatchers.IO)
     private val pendingInviteReads = NotificationCandidateReadCoordinator(scope, Dispatchers.IO)
 
+    /** The first posts whose state was [NotificationCandidateState.Unknown] and is read again later. */
+    val retries = NotificationCandidateRetries()
+
     /**
      * Reads MDK's durable state for one message candidate right before it may alert or be enriched (#2065, #3323).
      * Only incoming timeline messages are governed by the read state: reactions, invites and membership events
@@ -101,8 +104,8 @@ internal class NotificationCandidateGate(
      * MDK still emits that group's messages and admin changes. A read, deleted or hidden candidate is withheld. A
      * read that fails or exceeds its bounded time is retried once, and a state that still cannot be read is
      * [NotificationCandidateState.Unknown]: the first write is withheld, because a stale alert is worse than a
-     * missed one, while enrichment of an already-posted card proceeds. The outcome is logged without identifiers
-     * or content.
+     * late one, and [retries] reads it again, while enrichment of an already-posted card proceeds. The outcome is
+     * logged without identifiers or content.
      */
     suspend fun state(
         update: NotificationUpdateFfi,

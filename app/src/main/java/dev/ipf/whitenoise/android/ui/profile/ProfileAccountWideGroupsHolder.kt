@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import dev.ipf.whitenoise.android.state.AccountWideForwardTargets
 import dev.ipf.whitenoise.android.state.AccountWideRead
 import dev.ipf.whitenoise.android.state.ProfileAccountWideGroups
 import dev.ipf.whitenoise.android.state.ProfileGroupPickerState
@@ -102,6 +103,28 @@ internal class ProfileAccountWideGroupsHolder(
     ) {
         if (!ownsCurrentAccount()) return
         appState.requestProfileGroupMembers(groupIds, retry)
+        recordUnresolved(groupIds, retry) { it.resolveMembersBeyondWindow(groupIds) }
+    }
+
+    /**
+     * Reads the rosters of [groupIds] from local storage, chats inside the window included, and requests
+     * nobody's profile. Every roster that could not be read is recorded as failed. [retry] works as in
+     * [requestMembers].
+     */
+    fun readMembersLocally(
+        groupIds: Set<String>,
+        retry: Boolean = false,
+    ) {
+        if (!ownsCurrentAccount()) return
+        recordUnresolved(groupIds, retry) { it.readMembersLocally(groupIds) }
+    }
+
+    /** Runs [resolve] on the current snapshot and records the groups it returns as failed. */
+    private fun recordUnresolved(
+        groupIds: Set<String>,
+        retry: Boolean,
+        resolve: suspend (AccountWideForwardTargets) -> Set<String>,
+    ) {
         val snapshot = value.snapshot
         if (snapshot == null) {
             if (retry) scope.launch { load() }
@@ -109,7 +132,7 @@ internal class ProfileAccountWideGroupsHolder(
         }
         if (retry) value = value.copy(failedGroupIds = value.failedGroupIds - groupIds)
         scope.launch {
-            val missing = snapshot.resolveMembersBeyondWindow(groupIds)
+            val missing = resolve(snapshot)
             if (value.snapshot === snapshot) {
                 value = value.copy(failedGroupIds = value.failedGroupIds - groupIds + missing)
             }

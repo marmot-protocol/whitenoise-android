@@ -21,24 +21,24 @@ import java.util.Locale
 class ConversationMuteSettingsScreenshotTest : ShotsComposeTest() {
     @get:Rule val clock = ShotsClockRule(locale = Locale.US)
 
-    /** The unmuted subtitle promises the direct-mention exception before mute is selected. */
-    @Test fun unmutedLightExplainsTheMentionException() {
+    /** The unmuted subtitle says that mute silences mentions too, before mute is selected. */
+    @Test fun unmutedLightSaysMuteSilencesMentions() {
         capture("conversation_mute_unmuted_light", isMuted = false)
         composeRule
             .onNodeWithText(
-                "Silence ordinary messages. Direct mentions can still notify.",
+                "Silences every alert from this chat, including mentions.",
                 useUnmergedTree = true,
             ).assertExists()
     }
 
-    /** The active durable-mute row names the only message type that can still notify. */
-    @Test fun mutedDarkShowsOnlyDirectMentions() {
+    /** The active durable-mute row says that mentions are silenced too. */
+    @Test fun mutedDarkSaysMentionsAreMuted() {
         capture(null, isMuted = true)
-        composeRule.onNodeWithText("Only direct mentions while muted.", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText("Muted, including mentions.", useUnmergedTree = true).assertExists()
     }
 
     /** The timed-mute explanation remains visible at 200% text and in RTL. */
-    @Test fun timedMuteRtlLargeTextKeepsTheExceptionVisible() {
+    @Test fun timedMuteRtlLargeTextKeepsTheMentionTextVisible() {
         capture(
             "conversation_mute_timed_rtl_large",
             isMuted = true,
@@ -47,7 +47,7 @@ class ConversationMuteSettingsScreenshotTest : ShotsComposeTest() {
             layoutDirection = LayoutDirection.Rtl,
         )
         composeRule
-            .onNodeWithText("direct mentions can notify.", substring = true, useUnmergedTree = true)
+            .onNodeWithText(", including mentions.", substring = true, useUnmergedTree = true)
             .assertExists()
     }
 

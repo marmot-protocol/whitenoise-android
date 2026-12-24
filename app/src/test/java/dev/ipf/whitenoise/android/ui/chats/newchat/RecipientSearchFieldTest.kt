@@ -11,6 +11,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.TextToolbar
 import androidx.compose.ui.platform.TextToolbarStatus
@@ -21,12 +22,14 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextRange
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RecipientPastePolicy
+import dev.ipf.whitenoise.android.ui.common.RecordingSearchKeyboard
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -46,6 +49,7 @@ class RecipientSearchFieldTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val clipboard: ClipboardManager = context.getSystemService(ClipboardManager::class.java)
     private val textToolbar = TestTextToolbar()
+    private val keyboard = RecordingSearchKeyboard()
 
     @Before
     fun clearClipboardBeforeTest() {
@@ -202,12 +206,27 @@ class RecipientSearchFieldTest {
         assertNull(tooMany.directRecipientPasteItems())
     }
 
+    /** The recipient list updates while typing, so the keyboard's Search key only uncovers it (#6199). */
+    @Test fun searchKeyHidesTheKeyboardAndKeepsTheText() {
+        val state = TextFieldState("bob")
+        setField(state = state)
+        composeRule.onNodeWithTag(FIELD_TAG).performImeAction()
+        composeRule.runOnIdle {
+            assertEquals(1, keyboard.hides)
+            assertEquals("bob", state.text.toString())
+        }
+    }
+
+    /** Shows the field for [state] with recording text toolbar and keyboard. */
     private fun setField(
         state: TextFieldState,
         onRejected: () -> Unit = {},
     ) {
         composeRule.setContent {
-            CompositionLocalProvider(LocalTextToolbar provides textToolbar) {
+            CompositionLocalProvider(
+                LocalTextToolbar provides textToolbar,
+                LocalSoftwareKeyboardController provides keyboard,
+            ) {
                 WhiteNoiseTheme {
                     Surface {
                         RecipientSearchField(

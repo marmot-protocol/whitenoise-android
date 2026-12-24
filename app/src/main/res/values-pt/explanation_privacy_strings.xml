@@ -58,7 +58,7 @@
     <string name="explanation_privacy_audit_refresh">Verifica de novo o status atual da entrega dos logs de auditoria.</string>
     <string name="explanation_privacy_audit_retention">Escolhe por quanto tempo os logs de auditoria ficam neste dispositivo. Escolher um período mais curto pede confirmação e depois exclui os logs mais antigos neste dispositivo, inclusive os que ainda aguardam envio.</string>
     <string name="explanation_privacy_blocked_unblock">Desbloqueia esta pessoa. Tocar na linha inicia o desbloqueio apenas desta pessoa.</string>
-    <string name="explanation_privacy_conversation_mute">Silencia os alertas de mensagens comuns nesta conversa. Menções diretas ainda podem te avisar. Desative para voltar a receber alertas comuns.</string>
+    <string name="explanation_privacy_conversation_mute">Silencia todos os alertas desta conversa, incluindo menções. Desative para voltar a receber alertas. Para receber só menções, mantenha desativado e deixe apenas “Menções” ativado.</string>
     <string name="explanation_privacy_conversation_vibration">Abre as opções de padrão de vibração para novas mensagens nesta conversa. Você pode testar cada padrão uma vez antes de escolher.</string>
     <string name="explanation_privacy_conversation_alert">Ativa ou desativa esta categoria de alertas para esta conversa neste dispositivo. A linha abaixo informa quando o Android bloqueia a categoria ou o chat está silenciado.</string>
     <string name="explanation_privacy_conversation_category">Abre as configurações de som e notificação do Android desta categoria nesta conversa. A linha abaixo mostra se este chat tem configuração própria ou usa o padrão global.</string>
