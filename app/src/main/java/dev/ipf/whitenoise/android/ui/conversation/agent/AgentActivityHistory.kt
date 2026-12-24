@@ -423,8 +423,9 @@ internal class ActivityHistoryWindow(
     }
 
     /**
-     * Paginates the active subscription and installs the advanced page, returning false when the request fails or does
-     * not advance while its subscription is still current. A request interrupted by a stop returns true.
+     * Paginates the active subscription, anchoring its oldest row first for an Older request, and installs the advanced
+     * page, returning false when the request fails or does not advance while its subscription is still current. A
+     * request interrupted by a stop returns true.
      */
     private suspend fun page(
         active: ConversationTimelineSubscriptionHandle,
@@ -435,6 +436,7 @@ internal class ActivityHistoryWindow(
             val result =
                 runCatchingCancellable {
                     if (older) {
+                        anchorOldestRow(active)
                         active.paginateBackwards(CONVERSATION_WINDOW_MAX_ROWS / 2u)
                     } else {
                         active.paginateForwards(CONVERSATION_WINDOW_MAX_ROWS / 2u)
@@ -452,6 +454,19 @@ internal class ActivityHistoryWindow(
         } finally {
             paging = false
         }
+    }
+
+    /**
+     * Reports the window's oldest row as the visible anchor before an Older request, as the chat does before it pages.
+     * MDK pages a window at its row limit only past a newly reported anchor, so without this the request returns the
+     * same rows (#6156). The newest row of a window that follows the latest is never anchored, since that would hold
+     * back live rows.
+     */
+    private suspend fun anchorOldestRow(active: ConversationTimelineSubscriptionHandle) {
+        val installed = active.latestInstalledWindow() ?: return
+        val oldest = installed.page.messages.firstOrNull() ?: return
+        if (installed.keepsNewestInView(oldest.messageIdHex, newestWhenSeen = false)) return
+        active.setVisibleAnchor(oldest.messageIdHex)?.let { install(active, it) }
     }
 
     /**
