@@ -18,7 +18,9 @@ import androidx.compose.ui.test.performScrollToNode
 import dev.ipf.marmotkit.StickerFfi
 import dev.ipf.marmotkit.StickerPackFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.AccountInventory
 import dev.ipf.whitenoise.android.state.AppText
+import dev.ipf.whitenoise.android.state.ConversationActionFixtures.TARGET_REF
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.appState
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.controller
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.native
@@ -30,6 +32,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -101,6 +104,23 @@ class StickerPackChangeAfterCloseTest {
         assertFalse(conversation.stickerLibrary.isInstalled(COORDINATE))
     }
 
+    /** An add that fails after its account signed out ends without a message. */
+    @Test
+    fun aFailureAfterTheAccountSignsOutIsNotReported() {
+        openPackPage(installed = false)
+        tapToggle()
+
+        closeSheet()
+        signOutConversationAccount()
+        assertTrue(conversation.stickerLibrary.changes.isChanging(COORDINATE))
+        answer.completeExceptionally(IllegalStateException("relays"))
+
+        // The change ends only after its failure was offered to the reporter.
+        awaitMain { !conversation.stickerLibrary.changes.isChanging(COORDINATE) }
+        assertNull(state.toast)
+        assertFalse(conversation.stickerLibrary.isInstalled(COORDINATE))
+    }
+
     /** A pack page reopened during its add shows progress and can't start a second one. */
     @Test
     fun aReopenedPageWaitsForTheChangeUnderWay() {
@@ -168,6 +188,13 @@ class StickerPackChangeAfterCloseTest {
         open = false
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("sticker.sheet").assertDoesNotExist()
+    }
+
+    /** Lists the conversation's account, which is not the active one, as signed out. */
+    private fun signOutConversationAccount() {
+        val field = WhiteNoiseAppState::class.java.getDeclaredField("accountInventory").apply { isAccessible = true }
+        (field.get(state) as AccountInventory).accounts =
+            state.accounts.map { if (it.label == TARGET_REF) it.copy(signedOut = true) else it }
     }
 
     /** Runs main-thread work until [condition] holds. */
