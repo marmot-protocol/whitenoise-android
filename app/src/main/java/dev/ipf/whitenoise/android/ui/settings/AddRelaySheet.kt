@@ -174,3 +174,21 @@ private fun InboxSuggestionWarning(
         emojiLabels = false,
     )
 }
+
+/**
+ * Asks before an addition publishes a relay list that a read of the published lists did not find (#3818). The new
+ * list would replace one on relays this device could not reach.
+ */
+@Composable
+internal fun NewRelayListConfirmDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ConfirmDialog(
+        title = stringResource(R.string.relay_new_list_title),
+        message = stringResource(R.string.relay_new_list_detail),
+        confirmLabel = stringResource(R.string.add_relay),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+    )
+}

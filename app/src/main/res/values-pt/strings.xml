@@ -717,6 +717,10 @@
     <string name="relay_list_refreshing">Atualizando…</string>
     <string name="relay_list_publishing">Publicando…</string>
     <string name="relay_list_refresh_failed">Não foi possível atualizar as listas de relays. Mostrando o último status conhecido.</string>
+    <string name="relay_list_read_failed_kept">Não foi possível ler suas listas de relays publicadas, então nada foi publicado. Suas configurações foram mantidas.</string>
+    <string name="relay_list_not_found_kept">Nenhuma lista publicada foi encontrada, então nada foi publicado. Para começar uma nova lista, use Adicionar Relay.</string>
+    <string name="relay_new_list_title">Publicar uma nova lista de relays?</string>
+    <string name="relay_new_list_detail">Nenhuma lista publicada foi encontrada. Adicionar o relay publica uma nova, que substitui qualquer lista em relays que este dispositivo não conseguiu alcançar.</string>
     <string name="relay_lists_published_help">Suas listas de relays estão publicadas.</string>
     <string name="relay_lists_missing_help">Atualize o estado para buscar listas publicadas.</string>
     <string name="relay_lists_unavailable_help">Status das listas de relays indisponível. Mostrando suas configurações salvas.</string>

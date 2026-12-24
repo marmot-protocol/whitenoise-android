@@ -717,6 +717,10 @@
     <string name="relay_list_refreshing">Actualizando…</string>
     <string name="relay_list_publishing">Publicando…</string>
     <string name="relay_list_refresh_failed">No se pudieron actualizar las listas de relés. Se muestra el último estado conocido.</string>
+    <string name="relay_list_read_failed_kept">No se pudieron leer tus listas de relés publicadas, así que no se publicó nada. Se mantuvieron tus ajustes.</string>
+    <string name="relay_list_not_found_kept">No se encontró ninguna lista publicada, así que no se publicó nada. Para empezar una lista nueva, usa Añadir un relé.</string>
+    <string name="relay_new_list_title">¿Publicar una lista de relés nueva?</string>
+    <string name="relay_new_list_detail">No se encontró ninguna lista publicada. Al añadir el relé se publica una nueva, que sustituye cualquier lista en relés a los que este dispositivo no pudo llegar.</string>
     <string name="relay_lists_published_help">Tus listas de relés están publicadas.</string>
     <string name="relay_lists_missing_help">Actualiza el estado para buscar listas publicadas.</string>
     <string name="relay_lists_unavailable_help">Estado de las listas de relés no disponible. Se muestran tus ajustes guardados.</string>

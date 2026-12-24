@@ -226,36 +226,39 @@ private fun RelayAddition(
 ) {
     var rejectedUrls by remember(ownerKey) { mutableStateOf(emptyList<String>()) }
     var suggestionError by remember(ownerKey) { mutableStateOf<String?>(null) }
+    var confirmNewLists by remember(ownerKey) { mutableStateOf<(() -> Unit)?>(null) }
 
-    /** Sends one edit per missing role and leaves failures visible in this sheet instance. */
+    /**
+     * Sends one edit per missing role and leaves failures visible in this sheet instance. A list that no read found is
+     * published only once the person confirms it, which submits again with it in [newLists] (#3818). The question
+     * waits until this edit has ended, because a confirmation sent while it is still busy would be dropped.
+     */
     fun submitRelayAddition(
         urls: List<String>,
         roles: Set<AccountRelayRole>,
         keepExistingInboxRelays: Boolean,
         finishExit: () -> Unit,
+        newLists: Set<RelayListKind> = emptySet(),
     ) {
         runEdit {
             rejectedUrls = emptyList()
             suggestionError = null
             val previousToast = appState.toast
-            var updated: AccountRelayListsFfi? = null
-            var allAdded = true
-            roles.forEach { role ->
-                val missing = urls.filter { role in missingRelayRoles(relays, it, roles) }
-                if (missing.isEmpty()) return@forEach
-                val result = editor.add(role.kind, missing, keepExistingInboxRelays)
-                if (result == null) allAdded = false else updated = result
-            }
-            if (allAdded) {
-                finishExit()
-            } else {
-                rejectedUrls = urls
-                if (keepExistingInboxRelays) {
-                    val currentToast = appState.toast?.takeIf { it !== previousToast }
+            val result = editor.addRoles(relays, urls, roles, keepExistingInboxRelays, newLists)
+            when (result) {
+                is RelayAdditionResult.Added -> finishExit()
+                is RelayAdditionResult.NewListsNotFound ->
+                    confirmNewLists = {
+                        confirmNewLists = null
+                        submitRelayAddition(urls, roles, keepExistingInboxRelays, finishExit, result.kinds)
+                    }
+                is RelayAdditionResult.Failed -> {
+                    rejectedUrls = urls
+                    val currentToast = appState.toast?.takeIf { keepExistingInboxRelays && it !== previousToast }
                     suggestionError = currentToast?.detail?.resolve(appState.appContext)
                 }
             }
-            updated
+            result.lists
         }
     }
 
@@ -273,6 +276,9 @@ private fun RelayAddition(
             submitRelayAddition(urls, setOf(AccountRelayRole.Inbox), true, finishExit)
         },
     )
+    confirmNewLists?.takeIf { !busy }?.let {
+        NewRelayListConfirmDialog(onConfirm = it, onDismiss = { confirmNewLists = null })
+    }
 }
 
 /** Loading frame or Retry fallback while [RelaysScreen] waits for a direct relay detail route's lists. */

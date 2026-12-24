@@ -757,6 +757,10 @@
     <string name="relay_list_refreshing">Обновление…</string>
     <string name="relay_list_publishing">Публикация…</string>
     <string name="relay_list_refresh_failed">Не удалось обновить списки реле. Показан последний известный статус.</string>
+    <string name="relay_list_read_failed_kept">Не удалось прочитать опубликованные списки реле, поэтому ничего не опубликовано. Ваши настройки сохранены.</string>
+    <string name="relay_list_not_found_kept">Опубликованный список не найден, поэтому ничего не опубликовано. Чтобы создать новый список, используйте «Добавить Реле».</string>
+    <string name="relay_new_list_title">Опубликовать новый список реле?</string>
+    <string name="relay_new_list_detail">Опубликованный список не найден. При добавлении реле будет опубликован новый список, который заменит любой список на реле, недоступных для этого устройства.</string>
     <string name="relay_lists_published_help">Ваши списки реле опубликованы.</string>
     <string name="relay_lists_missing_help">Обновите статус для поиска опубликованных списков.</string>
     <string name="relay_lists_unavailable_help">Статус списков реле недоступен. Показаны сохранённые настройки.</string>

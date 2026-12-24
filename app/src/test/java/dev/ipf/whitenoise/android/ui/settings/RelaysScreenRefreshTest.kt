@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountRelayListsFfi
 import dev.ipf.marmotkit.MarmotInterface
@@ -212,6 +213,38 @@ class RelaysScreenRefreshTest {
         compose.onNodeWithTag(PUBLISH).assertDoesNotExist()
     }
 
+    /**
+     * Adding to an Inbox list this device has not seen reads the published lists first. When the read finds none,
+     * nothing is published until the person confirms a new list, and Cancel publishes nothing (#3818).
+     */
+    @Test fun addingToAListNoReadFindsWaitsForConfirmation() {
+        val setter = HeldRelaySetter()
+        val missing = listOf(MissingRelayListKindFfi.INBOX)
+        // An address literal passes the host check without a resolver, and already posting it leaves only Inbox.
+        val cached = relayLists(nip65 = listOf(ADDRESS), inbox = emptyList(), missing = missing)
+        val appState = relayAppState(native({ cached }, { cached }, setter))
+        compose.setContent { WhiteNoiseTheme(darkTheme = false) { RelaysScreen(appState = appState, onBack = {}) } }
+        awaitTag(row(ADDRESS))
+        compose.onNodeWithText(app.getString(R.string.add_relay)).performScrollTo().performClick()
+        awaitTag(ADD_URL)
+        compose.onNodeWithTag(ADD_URL).performTextInput(ADDRESS)
+        compose.onNodeWithTag(ADD_SUBMIT).performClick()
+        awaitTag(CANCEL)
+        assertEquals(1, fetches.size)
+        compose.onNodeWithTag(CANCEL).performClick()
+        awaitCondition { compose.onAllNodesWithTag(CANCEL).fetchSemanticsNodes().isEmpty() }
+        assertEquals(emptyList<Pair<String, List<String>>>(), setter.writes)
+        compose.onNodeWithTag(ADD_SUBMIT).performClick()
+        awaitTag(CONFIRM)
+        compose.onNodeWithTag(CONFIRM).performClick()
+        awaitCondition { setter.writes.isNotEmpty() }
+        assertEquals(listOf("inbox" to listOf(ADDRESS)), setter.writes)
+        assertEquals(2, fetches.size)
+        compose.runOnIdle {
+            setter.release(Result.success(relayLists(nip65 = listOf(ADDRESS), inbox = listOf(ADDRESS))))
+        }
+    }
+
     /** More relays than MarmotKit takes in one fetch are asked in batches, and the last batch's status is shown. */
     @Test fun refreshAsksMoreThanSixteenRelaysInBatches() {
         val cached = (1..10).map { "wss://write$it.example.com" }
@@ -374,6 +407,7 @@ class RelaysScreenRefreshTest {
         val ACCOUNT_ID = "a1".repeat(32)
         const val POST = "wss://post.example.com"
         const val INBOX = "wss://inbox.example.com"
+        const val ADDRESS = "wss://1.1.1.1"
         const val CUSTOM_PORT = "wss://relay.example.com:7777"
         const val LEGACY = "ws://legacy.example.com"
         const val BATCH = 16
@@ -389,6 +423,10 @@ class RelaysScreenRefreshTest {
         const val PUBLISH = "relay.publication.publish"
         const val REFRESH = "relay.publication.refresh"
         const val RETRY = "relay.publication.retry"
+        const val ADD_URL = "relay.add.url"
+        const val ADD_SUBMIT = "relay.add.submit"
+        const val CONFIRM = "confirmation.confirm"
+        const val CANCEL = "confirmation.cancel"
         const val WAIT_MILLIS = 5_000L
     }
 }

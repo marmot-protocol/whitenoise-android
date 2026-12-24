@@ -715,6 +715,10 @@
     <string name="relay_list_refreshing">Wird aktualisiert…</string>
     <string name="relay_list_publishing">Wird veröffentlicht…</string>
     <string name="relay_list_refresh_failed">Relay-Listen konnten nicht aktualisiert werden. Letzter bekannter Status wird angezeigt.</string>
+    <string name="relay_list_read_failed_kept">Deine veröffentlichten Relay-Listen konnten nicht gelesen werden, daher wurde nichts veröffentlicht. Deine Einstellungen wurden beibehalten.</string>
+    <string name="relay_list_not_found_kept">Es wurde keine veröffentlichte Liste gefunden, daher wurde nichts veröffentlicht. Um eine neue Liste zu beginnen, nutze „Relay hinzufügen“.</string>
+    <string name="relay_new_list_title">Neue Relay-Liste veröffentlichen?</string>
+    <string name="relay_new_list_detail">Es wurde keine veröffentlichte Liste gefunden. Wenn du das Relay hinzufügst, wird eine neue Liste veröffentlicht. Sie ersetzt jede Liste auf Relays, die dieses Gerät nicht erreichen konnte.</string>
     <string name="relay_lists_published_help">Deine Relay-Listen sind veröffentlicht.</string>
     <string name="relay_lists_missing_help">Aktualisiere den Status, um veröffentlichte Listen zu suchen.</string>
     <string name="relay_lists_unavailable_help">Status der Relay-Listen nicht verfügbar. Deine gespeicherten Einstellungen werden angezeigt.</string>

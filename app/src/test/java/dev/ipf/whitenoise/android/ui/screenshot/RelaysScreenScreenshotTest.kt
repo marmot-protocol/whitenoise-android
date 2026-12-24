@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.screenshot
 
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -15,6 +16,7 @@ import dev.ipf.marmotkit.MissingRelayListKindFfi
 import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.ui.settings.AccountRelayRole
 import dev.ipf.whitenoise.android.ui.settings.AddRelaySheet
+import dev.ipf.whitenoise.android.ui.settings.NewRelayListConfirmDialog
 import dev.ipf.whitenoise.android.ui.settings.RelaysContent
 import dev.ipf.whitenoise.android.ui.settings.RelaysUiState
 import dev.ipf.whitenoise.android.ui.settings.relayLists
@@ -75,6 +77,28 @@ class RelaysScreenScreenshotTest : ShotsComposeTest() {
             MarmotClient.bootstrapRelays,
             ShotsLook.LargeRtl,
         )
+
+    /** The question before an addition publishes a relay list that no read found (#3818), in the light theme. */
+    @Test fun newListConfirmLight() = captureNewListConfirm("relay_new_list_confirm_light.png", ShotsLook.Light)
+
+    /** The same question in the dark theme. */
+    @Test fun newListConfirmDark() = captureNewListConfirm("relay_new_list_confirm_dark.png", ShotsLook.Dark)
+
+    /** The question with large right-to-left text on a compact display keeps both answers reachable. */
+    @Config(qualifiers = "en-w360dp-h640dp-mdpi")
+    @Test
+    fun newListConfirmRtlLarge() = captureNewListConfirm("relay_new_list_confirm_rtl_large.png", ShotsLook.LargeRtl)
+
+    /** Renders the real confirmation dialog in [look] and records only its window. */
+    private fun captureNewListConfirm(
+        name: String,
+        look: ShotsLook,
+    ) {
+        composeRule.setThemedContent(look) { NewRelayListConfirmDialog(onConfirm = {}, onDismiss = {}) }
+        composeRule.onNodeWithTag("confirmation.confirm").assertIsDisplayed()
+        composeRule.onNodeWithTag("confirmation.cancel").assertIsDisplayed()
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/$name")
+    }
 
     /** Renders the real sheet with Inbox selected, as opened from an inbox warning. */
     private fun captureInboxSheet(

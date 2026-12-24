@@ -715,6 +715,10 @@
     <string name="relay_list_refreshing">Yenileniyor…</string>
     <string name="relay_list_publishing">Yayınlanıyor…</string>
     <string name="relay_list_refresh_failed">Röle listeleri yenilenemedi. Bilinen son durum gösteriliyor.</string>
+    <string name="relay_list_read_failed_kept">Yayımlanmış röle listeleriniz okunamadı, bu yüzden hiçbir şey yayımlanmadı. Ayarlarınız korundu.</string>
+    <string name="relay_list_not_found_kept">Yayımlanmış liste bulunamadı, bu yüzden hiçbir şey yayımlanmadı. Yeni bir liste başlatmak için Röle Ekle’yi kullanın.</string>
+    <string name="relay_new_list_title">Yeni bir röle listesi yayımlansın mı?</string>
+    <string name="relay_new_list_detail">Yayımlanmış liste bulunamadı. Röleyi eklemek yeni bir liste yayımlar ve bu liste, bu cihazın ulaşamadığı rölelerdeki tüm listelerin yerini alır.</string>
     <string name="relay_lists_published_help">Aktarma listeleriniz yayınlandı.</string>
     <string name="relay_lists_missing_help">Yayımlanmış listeleri aramak için durumu yenileyin.</string>
     <string name="relay_lists_unavailable_help">Röle listesi durumu kullanılamıyor. Kayıtlı ayarlarınız gösteriliyor.</string>

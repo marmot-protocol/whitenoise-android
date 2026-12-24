@@ -4,10 +4,12 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountRelayListsFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MissingRelayListKindFfi
 import dev.ipf.marmotkit.RelayEndpointClassificationFfi
 import dev.ipf.marmotkit.RelayEndpointPolicyFfi
 import dev.ipf.marmotkit.RelayListFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.settings.AccountRelayEditor
 import dev.ipf.whitenoise.android.ui.settings.AccountRelayRole
 import dev.ipf.whitenoise.android.ui.settings.RelayListSession
@@ -354,10 +356,102 @@ class AccountRelaySettingsEditTest {
             assertNull(fixture.app.toast)
         }
 
+    /** Adding to an Inbox list this device never saw reads the published one first and keeps its relays (#3818). */
+    @Test
+    fun addingToAnUnseenInboxListKeepsItsPublishedRelays() =
+        runTest {
+            val fixture = RelayFixture(unseen = listOf(MissingRelayListKindFfi.INBOX), onFetch = { true })
+            assertNotNull(fixture.app.addAccountRelay(ACCOUNT, RelayListKind.Inbox, ADDED))
+            assertEquals(1, fixture.fetches)
+            assertEquals(listOf(setOf(INBOX, OTHER_INBOX, ADDED)), fixture.inboxWrites)
+        }
+
+    /** Adding to an unseen NIP-65 list keeps its published relays, the read-only one included. */
+    @Test
+    fun addingToAnUnseenNip65ListKeepsItsPublishedAndReadOnlyRelays() =
+        runTest {
+            val fixture = RelayFixture(unseen = listOf(MissingRelayListKindFfi.NIP65), onFetch = { true })
+            assertNotNull(fixture.app.addAccountRelay(ACCOUNT, RelayListKind.Nip65, ADDED))
+            assertEquals(listOf(setOf(POSTING, OTHER_POSTING, READ_ONLY, ADDED)), fixture.nip65Writes)
+        }
+
+    /** A read of the published lists that fails publishes nothing to either list. */
+    @Test
+    fun failedReadOfAnUnseenListPublishesNothing() =
+        runTest {
+            val unseen = listOf(MissingRelayListKindFfi.NIP65, MissingRelayListKindFfi.INBOX)
+            val fixture =
+                RelayFixture(unseen = unseen, activeAccountRef = ACCOUNT, onFetch = { error("relays did not answer") })
+            assertNull(fixture.app.addAccountRelay(ACCOUNT, RelayListKind.Inbox, ADDED))
+            assertNull(fixture.app.addAccountRelay(ACCOUNT, RelayListKind.Nip65, ADDED))
+            assertEquals(emptyList<Set<String>>(), fixture.inboxWrites)
+            assertEquals(emptyList<Set<String>>(), fixture.nip65Writes)
+            assertEquals(AppText.Resource(R.string.relay_list_read_failed_kept), fixture.app.toast?.detail)
+        }
+
+    /** A read that finds no list publishes nothing for a caller that cannot ask the person first. */
+    @Test
+    fun unseenListNotFoundIsNotPublishedWithoutConfirmation() =
+        runTest {
+            val fixture =
+                RelayFixture(unseen = listOf(MissingRelayListKindFfi.INBOX), activeAccountRef = ACCOUNT) { false }
+            assertNull(fixture.app.addAccountRelay(ACCOUNT, RelayListKind.Inbox, ADDED))
+            assertEquals(emptyList<Set<String>>(), fixture.inboxWrites)
+            assertEquals(AppText.Resource(R.string.relay_list_not_found_kept), fixture.app.toast?.detail)
+        }
+
+    /** A new list the person confirmed is published without another read, holding only the added relay. */
+    @Test
+    fun confirmedNewListIsPublishedWithoutAnotherRead() =
+        runTest {
+            val fixture = RelayFixture(unseen = listOf(MissingRelayListKindFfi.INBOX))
+            val app = fixture.app
+            assertNotNull(app.addAccountRelays(ACCOUNT, RelayListKind.Inbox, listOf(ADDED), newListConfirmed = true))
+            assertEquals(0, fixture.fetches)
+            assertEquals(listOf(setOf(ADDED)), fixture.inboxWrites)
+        }
+
+    /**
+     * Switching accounts while the published lists are read shows the replacement account nothing. A list the read
+     * finds is still published whole for the account that asked, and a failed read publishes nothing.
+     */
+    @Test
+    fun readOfAnUnseenListSuppressesStaleNoticesAfterAccountSwitch() =
+        runBlocking {
+            for (found in listOf(true, false)) {
+                val entered = CountDownLatch(1)
+                val release = CountDownLatch(1)
+                val unseen = listOf(MissingRelayListKindFfi.INBOX)
+                val fixture =
+                    RelayFixture(unseen = unseen, activeAccountRef = ACCOUNT) {
+                        entered.countDown()
+                        check(release.await(5, TimeUnit.SECONDS))
+                        check(found) { "relays did not answer" }
+                        true
+                    }
+                val edit =
+                    async(Dispatchers.Default) {
+                        fixture.app.addAccountRelay(ACCOUNT, RelayListKind.Inbox, ADDED)
+                    }
+                check(entered.await(5, TimeUnit.SECONDS))
+                fixture.app.accountSession.handoff
+                    .beginRequest(OTHER_ACCOUNT)
+                fixture.app.switchMediaSessionForTest(OTHER_ACCOUNT)
+                release.countDown()
+                assertEquals(found, edit.await() != null)
+                val writes = if (found) listOf(setOf(INBOX, OTHER_INBOX, ADDED)) else emptyList()
+                assertEquals(writes, fixture.inboxWrites)
+                assertNull(fixture.app.transientNotice)
+                assertNull(fixture.app.toast)
+            }
+        }
+
     /**
      * Models the posting projection and the full declared list as separate native return values. Each
      * successful setter call replaces them, the way MarmotKit keeps [READ_ONLY] read-only, and [retired]
-     * endpoints classify as RETIRED.
+     * endpoints classify as RETIRED. The [unseen] lists are published on relays but not cached here, and a relay
+     * fetch asks [onFetch] whether the relays return them. Fetching otherwise fails, so a test of a cached list
+     * also proves that its edit does not read from relays.
      */
     private class RelayFixture(
         failFullRead: Boolean = false,
@@ -368,9 +462,10 @@ class AccountRelaySettingsEditTest {
         classifyEndpoint: (String) -> String = { it },
         onPublishRelayLists: () -> Unit = {},
         onSetInbox: () -> Unit = {},
+        unseen: List<MissingRelayListKindFfi> = emptyList(),
+        onFetch: () -> Boolean = { error("Unexpected relay fetch") },
     ) {
-        private var declared = posting + READ_ONLY
-        var lists =
+        private val published =
             AccountRelayListsFfi(
                 complete = true,
                 missing = emptyList(),
@@ -379,9 +474,34 @@ class AccountRelaySettingsEditTest {
                 nip65 = RelayListFfi(kind = 10_002uL, relays = posting),
                 inbox = RelayListFfi(kind = 10_050uL, relays = inbox),
             )
+        private val nip65Unseen = MissingRelayListKindFfi.NIP65 in unseen
+        private val inboxUnseen = MissingRelayListKindFfi.INBOX in unseen
+        private var declared = if (nip65Unseen) emptyList() else posting + READ_ONLY
+        var lists =
+            published.copy(
+                complete = unseen.isEmpty(),
+                missing = unseen,
+                nip65 = published.nip65.copy(relays = if (nip65Unseen) emptyList() else posting),
+                inbox = published.inbox.copy(relays = if (inboxUnseen) emptyList() else inbox),
+            )
             private set
         val nip65Writes = mutableListOf<Set<String>>()
         val inboxWrites = mutableListOf<Set<String>>()
+        var fetches = 0
+            private set
+
+        /** Merges the published lists into the cache, as a relay fetch that finds them does. */
+        private fun receivePublished() {
+            if (MissingRelayListKindFfi.NIP65 in lists.missing) declared = published.nip65.relays + READ_ONLY
+            lists =
+                lists.copy(
+                    complete = true,
+                    missing = emptyList(),
+                    nip65 = if (MissingRelayListKindFfi.NIP65 in lists.missing) published.nip65 else lists.nip65,
+                    inbox = if (MissingRelayListKindFfi.INBOX in lists.missing) published.inbox else lists.inbox,
+                )
+        }
+
         private val native =
             Proxy.newProxyInstance(
                 MarmotInterface::class.java.classLoader,
@@ -408,14 +528,27 @@ class AccountRelaySettingsEditTest {
                         val written = (args!![1] as List<*>).map { it as String }
                         nip65Writes += written.toSet()
                         declared = written
-                        lists = lists.copy(nip65 = lists.nip65.copy(relays = written - READ_ONLY))
+                        lists =
+                            lists.copy(
+                                missing = lists.missing - MissingRelayListKindFfi.NIP65,
+                                nip65 = lists.nip65.copy(relays = written - READ_ONLY),
+                            )
                         lists
                     }
                     "setAccountInboxRelays" -> {
                         onSetInbox()
                         val written = (args!![1] as List<*>).map { it as String }
                         inboxWrites += written.toSet()
-                        lists = lists.copy(inbox = lists.inbox.copy(relays = written))
+                        lists =
+                            lists.copy(
+                                missing = lists.missing - MissingRelayListKindFfi.INBOX,
+                                inbox = lists.inbox.copy(relays = written),
+                            )
+                        lists
+                    }
+                    "refreshUserRelayLists" -> {
+                        fetches++
+                        if (onFetch()) receivePublished()
                         lists
                     }
                     "publishRelayLists" -> {
@@ -430,7 +563,7 @@ class AccountRelaySettingsEditTest {
                 context = ApplicationProvider.getApplicationContext<Context>(),
                 draftStore = DraftStore(ConversationTimelineTestDraftPersistence()),
                 accountIdHexResolver = { null },
-                accounts = emptyList(),
+                accounts = listOf(UiOtherFixtures.account(ACCOUNT, ACCOUNT_ID)),
                 activeAccountRef = activeAccountRef,
                 initialMarmotRuntime = AppMarmotRuntime("relay-settings-test", native),
             )
@@ -438,6 +571,7 @@ class AccountRelaySettingsEditTest {
 
     private companion object {
         const val ACCOUNT = "alice"
+        val ACCOUNT_ID = "a1".repeat(32)
         const val OTHER_ACCOUNT = "bob"
         const val POSTING = "wss://posting.example.com"
         const val OTHER_POSTING = "wss://other-posting.example.com"

@@ -5423,6 +5423,24 @@
       "remaining": "SET-093 covers successful Inbox publication, retry after a failed attempt and adding only one missing relay."
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AddRelaySheet.kt",
+      "symbol": "NewRelayListConfirmDialog",
+      "bindings": [
+        {
+          "case": "presentation-extra-relay-new-list",
+          "selector": {
+            "id": "confirmation.confirm"
+          },
+          "scope": "The question before an addition publishes a relay list that no read found shows its title and consequence, and Add relay hands back to the addition. No native relay list is published.",
+          "entry_assertion": {
+            "text": "Publish a new relay list\\?"
+          },
+          "visible_on_entry": true
+        }
+      ],
+      "remaining": "SYS-021 covers reading the published lists before the addition, Cancel, a failed read and the relay page's Inbox switch."
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
       "symbol": "RelayDetailsScreen",
       "bindings": [

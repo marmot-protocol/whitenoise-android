@@ -698,6 +698,10 @@
     <string name="relay_list_refreshing">正在重新整理…</string>
     <string name="relay_list_publishing">正在發布…</string>
     <string name="relay_list_refresh_failed">無法重新整理中繼列表。顯示上次已知狀態。</string>
+    <string name="relay_list_read_failed_kept">無法讀取你已發布的中繼列表，因此未發布任何內容。你的設定已保留。</string>
+    <string name="relay_list_not_found_kept">找不到已發布的清單，因此未發布任何內容。若要建立新清單，請使用「新增中繼站」。</string>
+    <string name="relay_new_list_title">要發布新的中繼列表嗎？</string>
+    <string name="relay_new_list_detail">找不到已發布的清單。新增此中繼站會發布新清單，並取代此裝置無法連上的中繼站上的任何清單。</string>
     <string name="relay_lists_published_help">你的中繼列表已發布。</string>
     <string name="relay_lists_missing_help">重新整理狀態以尋找已發布的清單。</string>
     <string name="relay_lists_unavailable_help">中繼列表狀態無法使用。顯示你已儲存的設定。</string>
