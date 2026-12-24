@@ -21,6 +21,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.marmotkit.ConversationOpenModeFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.TimelineMessageChangeFfi
@@ -33,6 +36,7 @@ import dev.ipf.whitenoise.android.core.agent.isAgentThreadRow
 import dev.ipf.whitenoise.android.state.CONVERSATION_WINDOW_MAX_ROWS
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationTimelineSubscriptionHandle
+import dev.ipf.whitenoise.android.state.ConversationWindowJumpResult
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.TimelinePageOutcome
@@ -41,6 +45,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isRetentionExpiredForSearch
 import dev.ipf.whitenoise.android.state.isUsableAgentSession
 import dev.ipf.whitenoise.android.state.openTimelineWithFallback
+import dev.ipf.whitenoise.android.state.retryConversationWindowJump
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.common.StateAction
 import dev.ipf.whitenoise.android.ui.common.StateContent
@@ -67,9 +72,7 @@ internal fun AgentActivityHistory(
     var attempt by remember(controller) { mutableIntStateOf(0) }
     val history = remember(controller, attempt) { ActivityHistoryWindow() }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(history) {
-        history.collect { openLatestAgentActivity(appState, controller, account) }
-    }
+    history.CollectWhileStarted { openLatestAgentActivity(appState, controller, account) }
 
     val page = history.page
     val subagentTask = rememberSubagentThreadTask(controller, page, threadTaskId)
@@ -115,6 +118,15 @@ internal fun AgentActivityHistory(
                 }
             }
         }
+    }
+}
+
+/** Keeps this window collecting through [open] while the screen is started, from the first composition's [open]. */
+@Composable
+internal fun ActivityHistoryWindow.CollectWhileStarted(open: suspend () -> ConversationTimelineSubscriptionHandle) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(this, lifecycle) {
+        collectWhileStarted(lifecycle, open)
     }
 }
 
@@ -315,8 +327,24 @@ internal class ActivityHistoryWindow(
         private set
 
     /**
+     * Collects through [collect] only while [lifecycle] is at least STARTED, so a hidden sheet holds no native stream.
+     * Each return to STARTED opens exactly one new subscription and keeps the last page on screen until it replaces it.
+     * After the stream fails or ends, the window stays disconnected until the person retries with a new window.
+     */
+    suspend fun collectWhileStarted(
+        lifecycle: Lifecycle,
+        open: suspend () -> ConversationTimelineSubscriptionHandle,
+    ) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            if (!disconnected) collect(open)
+        }
+    }
+
+    /**
      * Opens the subscription and installs each window it emits until the stream ends or the caller is cancelled, then
-     * releases the handle and marks the window disconnected.
+     * releases the handle. A cancelled collection, such as a lifecycle stop, keeps the last page for the next one,
+     * which reopens on that page when it was an older one. A stream that fails or ends clears the page and marks the
+     * window disconnected.
      */
     suspend fun collect(open: suspend () -> ConversationTimelineSubscriptionHandle) {
         runCatchingCancellable {
@@ -325,18 +353,53 @@ internal class ActivityHistoryWindow(
             subscription = active
             try {
                 currentCoroutineContext().ensureActive()
-                active.snapshot()?.let { install(active, it) }
+                val kept = page
+                val snapshot = active.snapshot()
+                if (kept == null || !recenter(active, kept)) snapshot?.let { install(active, it) }
                 while (true) {
                     val replacement = active.nextWindow() ?: break
                     install(active, replacement)
                 }
             } finally {
                 subscription = null
-                page = null
                 release(active)
             }
         }
+        page = null
         disconnected = true
+    }
+
+    /**
+     * Recenters a reopened subscription on the middle row of [kept] when a stop left the sheet on an older page, so
+     * the return does not jump to the newest rows. The jump retries MDK's not-ready and superseded answers the way
+     * the chat's jumps do, while [kept] stays on screen. Returns false, so the caller shows the newest page, only for a
+     * newest page, a missing row or an unsupported jump. Spent retries return true and keep [kept], since MDK keeps
+     * the jump pending and later delivers the recentered page through `nextWindow()`. An Older or Newer page chosen
+     * meanwhile ends the retries, and no recentered page is installed over it.
+     */
+    private suspend fun recenter(
+        active: ConversationTimelineSubscriptionHandle,
+        kept: TimelinePageFfi,
+    ): Boolean {
+        if (!kept.hasMoreAfter) return false
+        val middle = kept.messages.getOrNull(kept.messages.size / 2)?.messageIdHex ?: return false
+        val keptShown = { subscription === active && page === kept }
+        var landed = false
+        val result =
+            retryConversationWindowJump(
+                subscription = active,
+                messageIdHex = middle,
+                targetLoaded = { landed },
+                jumpIfActive = { handle, id -> runCatchingCancellable { handle.jumpToMessage(id) }.getOrNull() },
+                installPage = { recentered ->
+                    if (keptShown()) {
+                        install(active, recentered)
+                        landed = subscription === active && page?.messages?.any { it.messageIdHex == middle } == true
+                    }
+                },
+                isCurrent = keptShown,
+            )
+        return result != ConversationWindowJumpResult.MISSING && result != ConversationWindowJumpResult.UNSUPPORTED
     }
 
     /** Cancels and closes the native handle even when the calling coroutine is already cancelled. */
@@ -361,7 +424,7 @@ internal class ActivityHistoryWindow(
 
     /**
      * Paginates the active subscription and installs the advanced page, returning false when the request fails or does
-     * not advance.
+     * not advance while its subscription is still current. A request interrupted by a stop returns true.
      */
     private suspend fun page(
         active: ConversationTimelineSubscriptionHandle,
@@ -377,11 +440,13 @@ internal class ActivityHistoryWindow(
                         active.paginateForwards(CONVERSATION_WINDOW_MAX_ROWS / 2u)
                     }
                 }.getOrNull()
-            return when (result) {
-                is TimelinePageOutcome.Advanced -> {
+            return when {
+                result is TimelinePageOutcome.Advanced -> {
                     install(active, result.page)
                     true
                 }
+                // A stop or a new subscription interrupted the request, which is not a failed page.
+                subscription !== active -> true
                 else -> false
             }
         } finally {
