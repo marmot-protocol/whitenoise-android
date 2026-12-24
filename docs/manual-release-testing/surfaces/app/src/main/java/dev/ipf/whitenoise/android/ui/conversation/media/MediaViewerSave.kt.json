@@ -1,0 +1,39 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewerSave.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Viewer Save finishes after the viewer closes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewerSave.kt",
+        "anchor": "if (!showInViewer(visuals))",
+        "test_ids": [
+          "MED-106"
+        ]
+      }
+    ],
+    "string_resources": [
+      {
+        "surface": "Viewer result media_save_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewerSave.kt",
+        "anchor": "R.string.media_save_failed",
+        "test_ids": [
+          "MED-001",
+          "MED-044",
+          "MED-106"
+        ]
+      },
+      {
+        "surface": "Viewer result media_saved",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewerSave.kt",
+        "anchor": "R.string.media_saved",
+        "test_ids": [
+          "MED-001",
+          "MED-044",
+          "MED-106"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -3456,7 +3456,7 @@ class WhiteNoiseAppState private constructor(
             val selectionGeneration = accountSession.retireSelectionsForSignOut()
             notificationDelivery.notificationDeliveryModeIntent.advance()
             notificationDelivery.nativePushFallback.invalidateAll()
-            return withContext(NonCancellable) {
+            return holdAttachmentSavesForSignOut(account) {
                 withContext(Dispatchers.Main.immediate) { friendsOnMarmot.forget(account) }
                 val attempt =
                     try {
