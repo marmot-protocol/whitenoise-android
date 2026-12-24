@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
@@ -35,6 +36,14 @@ class TrustedSuggestionSourcesTest {
     private val controllers = mutableListOf<ChatsController>()
     private var listReads = 0
     private var failRead = false
+    private var sawFailure = false
+    private val rosterReads = mutableListOf<String>()
+
+    /** The rows of the complete list; the loaded window holds only [LOADED]. */
+    private var presented = listOf(directRow(LOADED), directRow(OLDER))
+
+    /** The member lists local storage returns; reading any other chat's list fails. */
+    private val rosters = mutableMapOf(LOADED to roster(PEER_A), OLDER to roster(PEER_B))
     private var latest = TrustedSuggestionSources(emptyList(), emptyList(), failed = false, retry = {})
 
     /** Stops controller scopes before the next test. */
@@ -75,6 +84,62 @@ class TrustedSuggestionSourcesTest {
         assertFalse(latest.failed)
     }
 
+    /** A direct chat whose member list cannot be read is reported and recovers through retry. */
+    @Test
+    fun anUnreadableDirectChatCanBeRetried() {
+        rosters.remove(OLDER)
+        val state = suggestionState()
+        render(state)
+
+        composeRule.waitUntil(WAIT_MS) { latest.failed }
+        assertEquals(setOf(PEER_A), suggested(state))
+
+        rosters[OLDER] = roster(PEER_B)
+        composeRule.runOnIdle { latest.retry() }
+        composeRule.waitUntil(WAIT_MS) { PEER_B in suggested(state) }
+        composeRule.waitForIdle()
+        assertFalse(latest.failed)
+    }
+
+    /** A group suggests nobody, so its member list is not read and cannot be reported as missing. */
+    @Test
+    fun anUnreadableGroupIsNotAFailure() {
+        presented = presented + presentedRow(GROUP).let { it.copy(row = it.row.copy(conversationKind = GROUP_KIND)) }
+        val state = suggestionState()
+        render(state)
+
+        composeRule.waitUntil(WAIT_MS) { PEER_B in suggested(state) }
+        composeRule.waitForIdle()
+        assertFalse(GROUP in rosterReads)
+        assertFalse(sawFailure)
+    }
+
+    /** An older direct chat with only this account left is read, suggests nobody and is not a failure. */
+    @Test
+    fun anOlderDirectChatWithOnlyThisAccountIsNotAFailure() {
+        rosters[OLDER] = roster()
+        val state = suggestionState()
+        render(state)
+
+        composeRule.waitUntil(WAIT_MS) { sawFailure || controllers.single().hasMemberSnapshot(OLDER) }
+        composeRule.waitForIdle()
+        assertFalse(sawFailure)
+        assertEquals(setOf(PEER_A), suggested(state))
+    }
+
+    /** The same holds for a loaded direct chat whose member list was not read yet. */
+    @Test
+    fun aLoadedDirectChatWithOnlyThisAccountIsNotAFailure() {
+        rosters[LOADED] = roster()
+        val state = suggestionState(loadedMembersCached = false)
+        render(state)
+
+        composeRule.waitUntil(WAIT_MS) { sawFailure || controllers.single().hasMemberSnapshot(LOADED) }
+        composeRule.waitForIdle()
+        assertFalse(sawFailure)
+        assertEquals(setOf(PEER_B), suggested(state))
+    }
+
     /** Chats of a controller that still belongs to the previous account are not suggested. */
     @Test
     fun anotherAccountsChatsAreNotSuggested() {
@@ -91,6 +156,7 @@ class TrustedSuggestionSourcesTest {
     private fun render(state: WhiteNoiseAppState) =
         composeRule.setContent {
             latest = rememberTrustedSuggestionSources(state, state.activeAccountRef, state.runtimeGeneration)
+            sawFailure = sawFailure || latest.failed
         }
 
     /** The people the screen would suggest from [latest]. */
@@ -104,7 +170,10 @@ class TrustedSuggestionSourcesTest {
         ).toSet()
 
     /** One loaded direct chat with [PEER_A] and an older one with [PEER_B] that only the complete list holds. */
-    private fun suggestionState(activeAccountRef: String = ACCOUNT_REF): WhiteNoiseAppState {
+    private fun suggestionState(
+        activeAccountRef: String = ACCOUNT_REF,
+        loadedMembersCached: Boolean = true,
+    ): WhiteNoiseAppState {
         val state =
             emptyAppState(
                 accounts = listOf(testAccount(ACCOUNT_REF, ACCOUNT_HEX), testAccount(OTHER_REF, OTHER_HEX)),
@@ -118,7 +187,7 @@ class TrustedSuggestionSourcesTest {
                 presentedChatList = { _, _ ->
                     listReads++
                     if (failRead) error("read failed")
-                    listOf(directRow(LOADED), directRow(OLDER))
+                    presented
                 },
             )
         val controller =
@@ -134,10 +203,13 @@ class TrustedSuggestionSourcesTest {
                         emptyList(),
                         emptyList(),
                     ),
-                memberSnapshotLoader = { _, _ -> roster(PEER_B) },
+                memberSnapshotLoader = { _, groupIdHex ->
+                    rosterReads += groupIdHex
+                    rosters.getValue(groupIdHex)
+                },
             ).also(controllers::add)
         controller.applyChatListRow(directRow(LOADED).row)
-        controller.applyLocalGroupDetails(group(LOADED), roster(PEER_A))
+        if (loadedMembersCached) controller.applyLocalGroupDetails(group(LOADED), roster(PEER_A))
         state.attachChatsController(controller)
         return state
     }
@@ -146,8 +218,11 @@ class TrustedSuggestionSourcesTest {
     private fun directRow(groupIdHex: String): PresentedChatRowFfi =
         presentedRow(groupIdHex).let { it.copy(row = it.row.copy(conversationKind = ChatConversationKindFfi.DIRECT)) }
 
-    /** The account itself and [peer]. */
-    private fun roster(peer: String) = listOf(member(ACCOUNT_HEX, local = true), member(peer, local = false))
+    /** The account itself and [peers]. */
+    private fun roster(vararg peers: String): List<AppGroupMemberRecordFfi> {
+        val self = member(ACCOUNT_HEX, local = true)
+        return listOf(self) + peers.map { member(it, local = false) }
+    }
 
     private companion object {
         const val WAIT_MS = 5_000L
@@ -155,5 +230,7 @@ class TrustedSuggestionSourcesTest {
         val OTHER_HEX = "b0".repeat(32)
         val LOADED = "c2".repeat(32)
         val OLDER = "c3".repeat(32)
+        val GROUP = "c4".repeat(32)
+        val GROUP_KIND = ChatConversationKindFfi.GROUP
     }
 }

@@ -61,8 +61,8 @@ internal data class InviteTrustInputs(
     val memberAccountIdsHex: Collection<String>,
     val totalMemberCount: Int,
     val activeChats: List<ChatListItem>,
+    val activeChatsSettled: Boolean,
     val isAccountFollowed: (String) -> Boolean,
-    val activeChatsSettled: Boolean = true,
     val inviterAvatarSource: String? = null,
     val inviterPublishedName: String? = null,
 )

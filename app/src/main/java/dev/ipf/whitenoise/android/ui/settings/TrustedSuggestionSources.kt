@@ -13,14 +13,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.forwardTargets
 import dev.ipf.whitenoise.android.state.forwardTargetsRevision
 import dev.ipf.whitenoise.android.state.groupPresentationChatsController
 import dev.ipf.whitenoise.android.state.mergeForwardTargets
-import dev.ipf.whitenoise.android.state.missingRetainedForwardTargetMemberGroupIds
+import dev.ipf.whitenoise.android.state.missingRetainedRosters
 import dev.ipf.whitenoise.android.state.profileGroupPickerRevision
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
@@ -82,28 +84,36 @@ internal fun rememberTrustedSuggestionSources(
                 mergeForwardTargets(appState.forwardTargets(), accountWide.items())
             }
         }
-    // A direct chat is suggested by its other member, which is unknown until its member list is read.
+    // A direct chat is suggested by its other member, which is unknown until its member list is read. A group
+    // suggests nobody, so its member list is not read here and cannot fail.
     val withoutMembers =
         remember(controller, chatsRevision, rosterRevision, accountWide) {
-            controller?.missingRetainedForwardTargetMemberGroupIds().orEmpty() +
-                accountWide.snapshot?.missingMemberGroupIds().orEmpty()
+            controller?.missingRetainedRosters(ChatListItem::mayBeDirect).orEmpty() +
+                accountWide.snapshot?.missingMemberGroupIds(ChatListItem::mayBeDirect).orEmpty()
         }
     LaunchedEffect(holder, accountWide.snapshot, withoutMembers) {
-        if (withoutMembers.isNotEmpty()) holder.requestMembers(withoutMembers)
+        if (withoutMembers.isNotEmpty()) holder.readMembersLocally(withoutMembers)
     }
     val followsFailed = follows?.isFailure == true
-    val failedMemberReads = accountWide.failedGroupIds + controller?.memberFetches?.failedGroupIds.orEmpty()
-    val chatsFailed = accountWide.readFailed || withoutMembers.any { it in failedMemberReads }
+    val chatsFailed = accountWide.readFailed || withoutMembers.any { it in accountWide.failedGroupIds }
     return TrustedSuggestionSources(
         followIds = follows?.getOrNull().orEmpty(),
         chats = chats,
         failed = followsFailed || chatsFailed,
         retry = {
             if (followsFailed) followsAttempt++
-            if (chatsFailed) holder.requestMembers(withoutMembers, retry = true)
+            if (chatsFailed) holder.readMembersLocally(withoutMembers, retry = true)
         },
     )
 }
+
+/** Whether this chat is direct, or could turn out to be once its kind or member list is known. */
+private fun ChatListItem.mayBeDirect(): Boolean =
+    when (projection?.conversationKind) {
+        ChatConversationKindFfi.DIRECT -> true
+        ChatConversationKindFfi.GROUP -> false
+        ChatConversationKindFfi.UNKNOWN, null -> GroupProjector.isUnnamed(group.name)
+    }
 
 /** Says that some suggestions are missing because a read failed, and offers to read them again. */
 @Composable

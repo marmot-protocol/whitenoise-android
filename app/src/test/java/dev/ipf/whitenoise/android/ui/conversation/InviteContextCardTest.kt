@@ -46,6 +46,7 @@ class InviteContextCardTest {
                     memberAccountIdsHex = listOf(selfHex, aliceHex, aliceHex.uppercase(), bobHex, carolHex, daveHex),
                     totalMemberCount = 5,
                     activeChats = activeChats,
+                    activeChatsSettled = true,
                     isAccountFollowed = { it == aliceHex },
                 ),
             )
@@ -79,6 +80,7 @@ class InviteContextCardTest {
                     memberAccountIdsHex = listOf(selfHex, aliceHex),
                     totalMemberCount = 2,
                     activeChats = emptyList(),
+                    activeChatsSettled = true,
                     isAccountFollowed = { false },
                 ),
             )
@@ -102,6 +104,7 @@ class InviteContextCardTest {
                     memberAccountIdsHex = listOf(selfHex, aliceHex),
                     totalMemberCount = 2,
                     activeChats = emptyList(),
+                    activeChatsSettled = true,
                     isAccountFollowed = { false },
                 ),
             )
@@ -129,6 +132,7 @@ class InviteContextCardTest {
                     memberAccountIdsHex = listOf(selfHex),
                     totalMemberCount = 1,
                     activeChats = emptyList(),
+                    activeChatsSettled = true,
                     isAccountFollowed = { false },
                 ),
             )
@@ -151,6 +155,7 @@ class InviteContextCardTest {
                     memberAccountIdsHex = listOf(selfHex, aliceHex),
                     totalMemberCount = 2,
                     activeChats = emptyList(),
+                    activeChatsSettled = true,
                     isAccountFollowed = { false },
                 ),
             )
@@ -182,6 +187,7 @@ class InviteContextCardTest {
                 memberAccountIdsHex = listOf(selfHex, aliceHex, bobHex),
                 totalMemberCount = 3,
                 activeChats = emptyList(),
+                activeChatsSettled = true,
                 isAccountFollowed = { false },
             )
         val pending = buildInviteTrustContext(inputs.copy(activeChatsSettled = false))

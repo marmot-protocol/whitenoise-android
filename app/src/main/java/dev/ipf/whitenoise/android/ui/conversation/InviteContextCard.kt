@@ -87,7 +87,7 @@ internal fun ConversationInvitePreview(
     )
 }
 
-/** Derives [InviteTrustContext] from held state and local chat reads; never triggers remote fetches before accept. */
+/** Derives [InviteTrustContext] from held state and local chat reads, which request no profile before accept. */
 @Composable
 internal fun rememberInviteTrustContext(
     appState: WhiteNoiseAppState,

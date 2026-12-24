@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ProfileAccountWideGroups
@@ -31,7 +32,9 @@ internal data class InviteAccountChats(
 
 /**
  * Reads the account's complete chat list from local storage while an invitation is on screen, then the member
- * lists it is missing. With [enabled] false it reads nothing and returns no chats.
+ * lists it is missing; nobody's profile is requested. With [enabled] false it reads nothing and returns no
+ * chats. Once a result has settled it is returned until the next one settles, so reading again does not blank
+ * the card. It is kept only for the same account, runtime and inviter.
  */
 @Composable
 internal fun rememberInviteAccountChats(
@@ -49,9 +52,16 @@ internal fun rememberInviteAccountChats(
             if (enabled) appState.inviteAccountChats(inviterHex, accountWide) else InviteAccountChats()
         }
     LaunchedEffect(holder, accountWide.snapshot, result.missingMemberGroupIds) {
-        if (result.missingMemberGroupIds.isNotEmpty()) holder.requestMembers(result.missingMemberGroupIds)
+        if (result.missingMemberGroupIds.isNotEmpty()) holder.readMembersLocally(result.missingMemberGroupIds)
     }
-    return result
+    val lastSettled = remember(holder, inviterHex, enabled) { LastSettledInviteChats() }
+    SideEffect { if (result.settled) lastSettled.value = result }
+    return if (result.settled) result else lastSettled.value ?: result
+}
+
+/** Holds the newest settled result of one account, runtime and inviter. */
+private class LastSettledInviteChats {
+    var value: InviteAccountChats? = null
 }
 
 /** Projects the loaded chats and those [accountWide] adds; a member list that failed to load no longer holds it up. */
@@ -64,8 +74,7 @@ internal fun WhiteNoiseAppState.inviteAccountChats(
     val snapshot = accountWide.snapshot?.takeIf { it.hasCurrentMembership }
     val missing =
         controller.missingRetainedForwardTargetMemberGroupIds() + snapshot?.missingMemberGroupIds().orEmpty()
-    val failed = controller.memberFetches.failedGroupIds + accountWide.failedGroupIds
-    val settled = snapshot != null && failed.containsAll(missing)
+    val settled = snapshot != null && accountWide.failedGroupIds.containsAll(missing)
     return InviteAccountChats(
         chats = mergeForwardTargets(forwardTargets(), accountWide.items()),
         missingMemberGroupIds = missing,
