@@ -33,6 +33,7 @@ internal class LockableHiddenMessageStore(
             private val key = SecretKeySpec(ByteArray(32) { (it + keySeed).toByte() }, "AES")
             private val replacementKey = SecretKeySpec(ByteArray(32) { (it + keySeed + 1).toByte() }, "AES")
 
+            /** The sealing key, its replacement once lost, or the failure a locked Keystore raises. */
             override fun secretKey(): SecretKey {
                 if (Looper.myLooper() != Looper.getMainLooper()) backgroundKeyReads.incrementAndGet()
                 if (locked.get()) throw ProviderException("locked")
