@@ -4,7 +4,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
-import kotlinx.coroutines.CancellationException
 import java.util.concurrent.ConcurrentHashMap
 
 /** A complete replacement selection, the options it is still changing and the older selections it replaces. */
@@ -58,26 +57,30 @@ internal class PollVoteQueue {
 
     /**
      * Sends one selection at a time until the newest one has an outcome, and returns that outcome's failure.
-     * An older vote's failure is dropped because a newer selection already replaced it.
+     * Cancellation drops the choice that was not sent yet.
      */
     suspend fun drain(commit: suspend (List<String>) -> Result<SendAcceptDispositionFfi?>): Throwable? {
-        var lastOutcome: Pair<Set<String>, Result<SendAcceptDispositionFfi?>>? = null
+        var finished = false
         try {
-            while (true) {
-                val sent = intent ?: return null
-                val selection = sent.selection.toSet()
-                // Toggling back to the last sent selection uses its outcome, so an unknown result is not resent.
-                val result = lastOutcome?.takeIf { it.first == selection }?.second ?: commit(sent.selection)
-                // A selection replaced before it reached native has no outcome. Keep the last real one.
-                if (result.getOrNull() != null || result.isFailure) lastOutcome = selection to result
-                val desired = intent ?: return null
-                if (selection == desired.selection.toSet()) return settle(result)
-            }
-        } catch (cancel: CancellationException) {
-            clear()
-            throw cancel
+            return sendPending(commit).also { finished = true }
         } finally {
+            if (!finished) clear()
             draining = false
+        }
+    }
+
+    /** Runs [drain]'s sends. An older vote's failure is dropped because a newer selection already replaced it. */
+    private suspend fun sendPending(commit: suspend (List<String>) -> Result<SendAcceptDispositionFfi?>): Throwable? {
+        var lastOutcome: Pair<Set<String>, Result<SendAcceptDispositionFfi?>>? = null
+        while (true) {
+            val sent = intent ?: return null
+            val selection = sent.selection.toSet()
+            // Toggling back to the last sent selection uses its outcome, so an unknown result is not resent.
+            val result = lastOutcome?.takeIf { it.first == selection }?.second ?: commit(sent.selection)
+            // A selection replaced before it reached native has no outcome. Keep the last real one.
+            if (result.getOrNull() != null || result.isFailure) lastOutcome = selection to result
+            val desired = intent ?: return null
+            if (selection == desired.selection.toSet()) return settle(result)
         }
     }
 

@@ -62,7 +62,7 @@ class PollConversationActionsTest {
             held.await()
             val vote =
                 async(start = CoroutineStart.UNDISPATCHED) {
-                    controller.submitPollSelection(MESSAGE_ID, listOf("native-option"))
+                    controller.submitPollSelection(MESSAGE_ID, listOf("native-option"), endsAt = null)
                 }
             assertFalse(entered.await(150, TimeUnit.MILLISECONDS))
             release.complete(Unit)
@@ -88,7 +88,7 @@ class PollConversationActionsTest {
                 )
             assertEquals(
                 SendAcceptDispositionFfi.PUBLISHED,
-                controller(state).submitPollSelection(MESSAGE_ID, emptyList()).getOrThrow(),
+                controller(state).submitPollSelection(MESSAGE_ID, emptyList(), endsAt = null).getOrThrow(),
             )
         }
 
@@ -142,10 +142,10 @@ class PollConversationActionsTest {
                     },
                 )
             val controller = controller(state)
-            assertTrue(controller.submitPollSelection(MESSAGE_ID, listOf("native-option")).isFailure)
+            assertTrue(controller.submitPollSelection(MESSAGE_ID, listOf("native-option"), endsAt = null).isFailure)
             assertEquals(
                 SendAcceptDispositionFfi.PUBLISHED,
-                controller.submitPollSelection(MESSAGE_ID, listOf("native-option")).getOrThrow(),
+                controller.submitPollSelection(MESSAGE_ID, listOf("native-option"), endsAt = null).getOrThrow(),
             )
             assertEquals(2, attempt)
         }
@@ -166,7 +166,7 @@ class PollConversationActionsTest {
                     },
                 )
             val controller = controller(state)
-            val result = controller.submitPollSelection(MESSAGE_ID, listOf("native-option"))
+            val result = controller.submitPollSelection(MESSAGE_ID, listOf("native-option"), endsAt = null)
             controller.presentPollVoteFailure(checkNotNull(result.exceptionOrNull()))
             assertEquals(1, attempts)
             val report = requireNotNull(state.toast?.diagnosticReport)
@@ -193,7 +193,10 @@ class PollConversationActionsTest {
                         throw cancellation
                     },
                 )
-            val failure = runCatching { controller(state).submitPollSelection(MESSAGE_ID, listOf("native-option")) }
+            val failure =
+                runCatching {
+                    controller(state).submitPollSelection(MESSAGE_ID, listOf("native-option"), endsAt = null)
+                }
             assertTrue(failure.exceptionOrNull() is CancellationException)
             assertEquals(cancellation.message, failure.exceptionOrNull()?.message)
             assertNull(state.toast)
@@ -208,7 +211,7 @@ class PollConversationActionsTest {
                 listOf(SendAcceptDispositionFfi.ACCEPTED_PENDING, SendAcceptDispositionFfi.COMPLETION_UNKNOWN)
             for (disposition in dispositions) {
                 val controller = controller(appState(native { _, _ -> summary(disposition) }))
-                val result = controller.submitPollSelection(MESSAGE_ID, listOf("native-option"))
+                val result = controller.submitPollSelection(MESSAGE_ID, listOf("native-option"), endsAt = null)
                 assertEquals(disposition, result.getOrThrow())
             }
         }
@@ -338,7 +341,7 @@ class PollConversationActionsTest {
             val state = appState(native { name, _ -> error("Unexpected native call $name") })
             val controller = controller(state)
             controller.group = controller.group.copy(pendingConfirmation = true)
-            assertNull(controller.submitPollSelection(MESSAGE_ID, listOf("first")).getOrThrow())
+            assertNull(controller.submitPollSelection(MESSAGE_ID, listOf("first"), endsAt = null).getOrThrow())
             assertNull(state.toast)
         }
 
@@ -382,5 +385,7 @@ class PollConversationActionsTest {
 
     /** Runs [queue] the way a tap does, against this controller's shared running votes. */
     private suspend fun ConversationController.drainVotes(queue: PollVoteQueue): Throwable? =
-        retainedPollVotes().drain(MESSAGE_ID, queue) { selection -> submitPollSelection(MESSAGE_ID, selection) }
+        retainedPollVotes().drain(MESSAGE_ID, queue) { selection ->
+            submitPollSelection(MESSAGE_ID, selection, endsAt = null)
+        }
 }

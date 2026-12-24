@@ -77,11 +77,11 @@ internal suspend fun ConversationController.createPoll(
     }
 }
 
-/** Commits one replacement and reports rejection to the caller that owns the latest vote intent. */
+/** Commits one replacement before [endsAt] and reports rejection to the caller that owns the latest vote intent. */
 internal suspend fun ConversationController.submitPollSelection(
     pollEventId: String,
     optionIds: List<String>,
-    endsAt: ULong? = null,
+    endsAt: ULong?,
     stillWanted: () -> Boolean = { true },
 ): Result<SendAcceptDispositionFfi?> {
     val account = boundAccountRef ?: return Result.success(null)

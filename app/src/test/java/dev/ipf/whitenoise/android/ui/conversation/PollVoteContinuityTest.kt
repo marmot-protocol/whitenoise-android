@@ -85,6 +85,20 @@ class PollVoteContinuityTest : PollMessageTestFixtures() {
         assertEquals(listOf(listOf("a")), castSelections())
     }
 
+    /** A second choice still waiting when the poll closes is never sent and brings no failure notice. */
+    @Test
+    fun deadlineDuringTheFirstVoteDropsTheSecondChoice() {
+        // The card reads the system clock; the send check reads the controller's.
+        val deadlineMillis = System.currentTimeMillis() + 3_600_000L
+        shown.value = pollMessage().closingAt((deadlineMillis / 1_000L).toULong())
+        voteTwiceWhileTheFirstIsHeld()
+        composeRule.runOnIdle { pollClockMillis = deadlineMillis + 60_000L }
+        releaseFirstVote.countDown()
+        awaitVoteOutcomes(2)
+        assertEquals(listOf(listOf("a")), castSelections())
+        composeRule.runOnIdle { assertNull(pollState.toast) }
+    }
+
     /** Sends Soup, then replaces it with Salad before the first native call returns. */
     private fun voteTwiceWhileTheFirstIsHeld() {
         renderHeldPoll()
@@ -137,5 +151,11 @@ class PollVoteContinuityTest : PollMessageTestFixtures() {
         val projection = checkNotNull(projected)
         val poll = checkNotNull(projection.poll).copy(localSelection = listOf(optionId), participants = 1uL)
         return copy(projected = projection.copy(poll = poll))
+    }
+
+    /** The same poll with a deadline of [endsAt] in epoch seconds. */
+    private fun TimelineMessage.closingAt(endsAt: ULong): TimelineMessage {
+        val projection = checkNotNull(projected)
+        return copy(projected = projection.copy(poll = checkNotNull(projection.poll).copy(endsAt = endsAt)))
     }
 }

@@ -31,10 +31,12 @@ If `python3` on your path is older, `uv run --no-project --python 3.12 just prec
 selects a supported version.
 
 Before pushing a change to a call listed in
-`config/detekt/detekt-type-resolved-baseline.xml`, run
-`./gradlew :app:detektDevZapstoreDebug`. The baseline matches the call text,
-including its arguments. If a call changes, verify that its owner still closes
-the resource before replacing the old ID. Keep one entry per finding.
+`config/detekt/detekt-type-resolved-baseline.xml`, or one that adds or edits a
+`CancellationException` catch in a suspend function, run
+`./gradlew :app:detektDevZapstoreDebug`. `just precommit` does not run it.
+The baseline matches the call text, including its arguments. If a call changes,
+verify that its owner still closes the resource before replacing the old ID.
+Keep one entry per finding.
 
 For behavior changes, run the affected tests. Pass named JVM tests to the recipe
 or run the focused command for the affected tooling or test suite. The Gradle
