@@ -300,3 +300,6 @@ dev.ipf.whitenoise.android.ui.devices.LinkedDeviceQuestionsDeviceTest#linkingEls
 dev.ipf.whitenoise.android.ui.devices.LinkedDeviceQuestionsDeviceTest#recognizingASignInSaysHowToLinkIt
 dev.ipf.whitenoise.android.ui.devices.LinkedDeviceQuestionsDeviceTest#repeatedLinkRequestOffersReviewAndNeverLink
 dev.ipf.whitenoise.android.ui.devices.LinkedDeviceQuestionsDeviceTest#hidingAChangedKeyAsksFirst
+
+# Leaving a chat that is read to the end clears its unread badges while an earlier read is still under way.
+dev.ipf.whitenoise.android.ui.navigation.VisibleMentionReadBackDeviceTest#backClearsTheVisibleLatestMentionWhileEarlierReadIsInFlight

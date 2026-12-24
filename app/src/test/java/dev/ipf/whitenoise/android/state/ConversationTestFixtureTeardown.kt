@@ -27,8 +27,12 @@ internal suspend fun clearAndAwaitConversationTestFixture(vararg controllers: Co
 }
 
 /**
- * Every job the state owns: its watcher, its own scopes, and the scopes of the live mirrors and voice notes it
- * holds. Voice notes are built on first use, so a state that never used them has no job to join.
+ * The jobs the state's teardown joins: its watcher, its own scopes, and the scopes of the owners it holds. Those are
+ * the live mirrors, network recovery, voice notes, the read-aloud history session and auto-read continuation, and each
+ * account's stickers. Owners built on first use are left alone when they were never used.
+ *
+ * Not covered is work in a scope that no field of the state keeps, such as a shared read in [PeerKeyChanges], and work
+ * of loaders the whole process shares, such as avatars.
  */
 internal fun WhiteNoiseAppState.ownedScopeJobs(): List<Job> {
     val owners =
@@ -37,14 +41,32 @@ internal fun WhiteNoiseAppState.ownedScopeJobs(): List<Job> {
             runtimeMirrors.attention,
             runtimeMirrors.blocks,
             runtimeMirrors.trustedFetch,
-            voiceNotesLazy.takeIf { it.isInitialized() }?.value,
-        )
+            network,
+            voiceNotesLazy.valueIfUsed(),
+            readAloudOwner("ttsHistorySession").valueIfUsed(),
+            readAloudOwner("ttsAutoReadContinuation").valueIfUsed(),
+        ) + usedStickers()
     return listOf(ttsAutoReadWatcher) +
         owners.flatMap(ConversationMediaSendFixtures::fixtureScopes).map { it.coroutineContext.job }
 }
 
+/** The read-aloud owner that [name] builds on first use, not built by looking it up here. */
+internal fun WhiteNoiseAppState.readAloudOwner(name: String): Lazy<Any> {
+    @Suppress("UNCHECKED_CAST") // Both properties are declared with `by lazy` and a non-null type.
+    return fixtureField(readAloud, "$name\$delegate") as Lazy<Any>
+}
+
+/** The value of an owner built on first use, or null when nothing used it. */
+private fun <T : Any> Lazy<T>.valueIfUsed(): T? = takeIf { it.isInitialized() }?.value
+
+/** The sticker owner of every account whose stickers were used. */
+private fun WhiteNoiseAppState.usedStickers(): List<Any> {
+    val accounts = fixtureField(fixtureField(this, "stickers"), "accounts") as Map<*, *>
+    return accounts.values.filterNotNull()
+}
+
 /**
- * Cancels and joins every coroutine scope the state owns, so no I/O continuation resumes onto Main while the
+ * Cancels and joins the state's [ownedScopeJobs], so no I/O continuation resumes onto Main while the
  * test resets it.
  */
 internal suspend fun WhiteNoiseAppState.cancelAndJoinScopes() = cancelAndJoinOwnedScopes(listOf(this))
@@ -55,7 +77,7 @@ internal suspend fun cancelAndJoinOwnedScopes(
     otherJobs: List<Job> = emptyList(),
 ) {
     (otherJobs + states.flatMap { it.ownedScopeJobs() }).cancelAndJoinEach()
-    // Work that was still finishing above may have been the first to use voice notes.
+    // Work that was still finishing above may have been the first to use voice notes, read-aloud or stickers.
     states.flatMap { it.ownedScopeJobs() }.cancelAndJoinEach()
 }
 
