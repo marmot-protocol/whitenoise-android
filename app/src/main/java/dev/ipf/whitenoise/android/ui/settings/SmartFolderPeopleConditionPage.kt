@@ -75,7 +75,7 @@ internal fun SmartFolderPeopleConditionPage(
     val condition = SmartFolderFilter.Condition(FolderField.PARTICIPANTS, mode, keys.toSet(), not)
     val valid = SmartFolderCodec.valid(SmartFolderFilter.Group(children = listOf(condition)))
     val changed = condition != initial
-    val rows = remember(people.rows, keys) { peopleConditionRows(people.rows, keys) }
+    val rows = rememberPeopleConditionRows(people, keys)
     val visible = rememberEntityPickerRows(rows, query, null, people.appState)
     val title = stringResource(fieldLabel(FolderField.PARTICIPANTS))
     MeasuredPlaybackDialog(
@@ -229,6 +229,16 @@ internal fun SmartFolderPeopleConditionPage(
             }
         }
     }
+}
+
+/** The page's rows, with people from every chat of the account while the page is open. */
+@Composable
+private fun rememberPeopleConditionRows(
+    people: FolderPeople,
+    keys: List<String>,
+): List<WhiteNoisePickerItem> {
+    val known = people.all()
+    return remember(known, keys) { peopleConditionRows(known, keys) }
 }
 
 /** Known people first, then every chosen key that is not one of them, shown by a short prefix. */
