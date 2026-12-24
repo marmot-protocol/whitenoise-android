@@ -198,6 +198,7 @@ private fun GroupDetailsHeroSection(inputs: GroupDetailsOverviewInputs) {
     val conversationTitle = rememberGroupDetailsConversationTitle(inputs)
     Box(Modifier.settingsCardMorph()) {
         GroupDetailsHeader(
+            appState = appState,
             title = conversationTitle,
             subtitle = groupHeroSubtitle(inputs),
             description = groupHeroDescription(inputs),
