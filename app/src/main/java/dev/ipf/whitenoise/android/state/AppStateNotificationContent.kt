@@ -11,7 +11,6 @@ import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.RuntimeMessageReceivedFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
-import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
 import dev.ipf.whitenoise.android.core.ReplyMediaKind
@@ -90,37 +89,6 @@ private suspend fun WhiteNoiseAppState.scheduleIncomingAttachmentDownloads(updat
     )
 }
 
-/** The stored timeline row for a notification's message, or null when it has no id or the read fails. */
-internal suspend fun WhiteNoiseAppState.notificationTimelineRecord(update: NotificationUpdateFfi) =
-    update.messageIdHex?.let { id ->
-        runCatchingCancellable { notificationTimelinePage(update.accountRef, update.groupIdHex, 30u) }
-            .getOrNull()
-            ?.also { page ->
-                currentNotificationUpdateReadScope(update.accountRef, update.groupIdHex)?.recordLatestTimelinePage(page)
-            }?.firstOrNull { it.messageIdHex.equals(id, ignoreCase = true) }
-    }
-
-/** The conversation's latest timeline page of at most [limit] messages. */
-internal suspend fun WhiteNoiseAppState.notificationTimelinePage(
-    accountRef: String,
-    groupIdHex: String,
-    limit: UInt,
-): List<TimelineMessageRecordFfi> =
-    marmotIo {
-        timelineMessages(
-            accountRef,
-            TimelineMessageQueryFfi.page(
-                groupIdHex = groupIdHex,
-                search = null,
-                before = null,
-                beforeMessageId = null,
-                after = null,
-                afterMessageId = null,
-                limit = limit,
-            ),
-        ).messages
-    }
-
 /**
  * Removes [message] from its conversation's cards after MDK accepted its deletion or this device hid it (#3323).
  * The removal mark lands first, so a queued post or late enrichment of that message is fenced under the card
@@ -189,7 +157,8 @@ private suspend fun WhiteNoiseAppState.reconcileConversationCards(
     marmot: MarmotInterface? = null,
 ) {
     val snapshotStartedMs = System.currentTimeMillis()
-    val state = readNotificationReconciliationState(accountRef, groupIdHex, marmot)
+    val entryIds = cards.filter { it.isMessageCard }.flatMap { it.entryMessageIds }.filterNotNull()
+    val state = readNotificationReconciliationState(accountRef, groupIdHex, entryIds, marmot)
     val reconcile = { cancelReactions: Boolean, valid: (String?, Long) -> Boolean ->
         localNotificationPresenter.reconcileConversationContent(accountRef, groupIdHex, cancelReactions, valid)
     }
@@ -263,13 +232,14 @@ private suspend fun WhiteNoiseAppState.reconcileLegacyConversationCards(
 }
 
 /**
- * Reads the hidden marks, chat-list row and bounded latest page one conversation's cards are checked against,
- * through [marmot] when the caller owns a runtime, retrying a failed read [NOTIFICATION_RECONCILIATION_ATTEMPTS]
- * times with a doubling delay. Null means the state stayed unavailable.
+ * Reads the hidden marks, chat-list row, bounded latest page and agent turns among [entryIds] one conversation's
+ * cards are checked against, through [marmot] when the caller owns a runtime, retrying a failed read
+ * [NOTIFICATION_RECONCILIATION_ATTEMPTS] times with a doubling delay. Null means the state stayed unavailable.
  */
 private suspend fun WhiteNoiseAppState.readNotificationReconciliationState(
     accountRef: String,
     groupIdHex: String,
+    entryIds: List<String>,
     marmot: MarmotInterface? = null,
 ): NotificationReconciliationState? {
     var delayMillis = NotificationReceiptLoopTiming.reconciliationRetryMillis
@@ -286,7 +256,15 @@ private suspend fun WhiteNoiseAppState.readNotificationReconciliationState(
                     marmotIo(MarmotTraceSection.CHAT_ROW_READ) { chatListRow(accountRef, groupIdHex) } to
                         notificationTimelinePage(accountRef, groupIdHex, NOTIFICATION_RECONCILIATION_PAGE_LIMIT)
                 }
-            NotificationReconciliationState(row, page, hidden.mapTo(HashSet()) { it.lowercase() })
+            val turns =
+                agentTurnRows(entryIds, page) { id ->
+                    if (marmot != null) {
+                        withContext(Dispatchers.IO) { marmot.timelineRowById(accountRef, groupIdHex, id) }
+                    } else {
+                        marmotIo { timelineRowById(accountRef, groupIdHex, id) }
+                    }
+                }
+            NotificationReconciliationState(row, page, hidden.mapTo(HashSet()) { it.lowercase() }, turns)
         }.onSuccess { return it }
         if (attempt < NOTIFICATION_RECONCILIATION_ATTEMPTS - 1) delay(delayMillis)
         delayMillis *= 2
@@ -310,7 +288,8 @@ private fun WhiteNoiseAppState.notificationPageQuery(groupIdHex: String) =
  * Whether a shown card entry may stay after reconciling against [state] read at [snapshotStartedMs] (#3323). An
  * entry the snapshot covers is judged by [isNotificationEntryShowable]. One it does not cover stays only if it was
  * shown after the snapshot started, so a message posted while the state was being read is never dropped, and an
- * older uncovered entry, which cannot be verified, leaves. An entry this process saw removed never stays.
+ * older uncovered entry, which cannot be verified, leaves. A failed agent run is judged by its own row instead
+ * ([isAgentFailureEntryShowable]). An entry this process saw removed never stays.
  */
 private fun WhiteNoiseAppState.isNotificationEntryStillShowable(
     accountRef: String,
@@ -323,12 +302,16 @@ private fun WhiteNoiseAppState.isNotificationEntryStillShowable(
     val id = messageIdHex ?: return false
     val covered = state.page.any { it.messageIdHex.equals(id, ignoreCase = true) }
     val removedHere = notificationContentInvalidations.isRemoved(accountRef, groupIdHex, id)
+    val shownDuringRead = shownAtMs >= snapshotStartedMs - CARD_SNAPSHOT_SLACK_MILLIS
     return !removedHere &&
-        if (covered) {
-            isNotificationEntryShowable(id, state.row, state.page, state.hidden)
-        } else {
-            id.lowercase() !in state.hidden && shownAtMs >= snapshotStartedMs - CARD_SNAPSHOT_SLACK_MILLIS
-        }
+        (
+            isAgentFailureEntryShowable(accountRef, groupIdHex, id, shownAtMs, shownDuringRead, state)
+                ?: if (covered) {
+                    isNotificationEntryShowable(id, state.row, state.page, state.hidden)
+                } else {
+                    id.lowercase() !in state.hidden && shownDuringRead
+                }
+        )
 }
 
 /**
@@ -643,7 +626,7 @@ private suspend fun WhiteNoiseAppState.refreshLateNotificationIdentity(
     )
 }
 
-/** Posts either the resolved first-draw value or the existing safe fallback. */
+/** Posts one eligible update. Returns whether a card was written that late content may still enrich. */
 private suspend fun WhiteNoiseAppState.postInitialNotificationUpdate(
     update: NotificationUpdateFfi,
     firstPost: NotificationFirstPost,
@@ -666,13 +649,25 @@ private suspend fun WhiteNoiseAppState.postInitialNotificationUpdate(
         stageStartedAtElapsedMs = gateStartedAt,
         outcome = candidateState.logValue,
     )
-    if (!firstPost.shouldPost || candidateState != NotificationCandidateState.Unread) {
-        PushWakeDiagnostics.event(PushWakeEvent.Suppressed)
-        return false
+    when (candidateState) {
+        NotificationCandidateState.Unread -> return writeInitialNotification(update, firstPost, receivedAtElapsedMs)
+        is NotificationCandidateState.AgentFailure ->
+            postAgentFailure(update, firstPost, receivedAtElapsedMs, candidateState)
+        else -> PushWakeDiagnostics.event(PushWakeEvent.Suppressed)
     }
+    return false
+}
 
+/** Writes either the resolved first-draw value or the safe fallback, calling [onWritten] once a card is shown. */
+internal suspend fun WhiteNoiseAppState.writeInitialNotification(
+    update: NotificationUpdateFfi,
+    firstPost: NotificationFirstPost,
+    receivedAtElapsedMs: Long,
+    onWritten: () -> Unit = {},
+): Boolean {
     val redactContent = appLock.screenVisible
     val onNotificationWritten = {
+        onWritten()
         notificationProfileRepeats.finish(update, posted = true, nowMs = System.currentTimeMillis())
         recordNotificationFirstPostTiming(
             stage = NotificationFirstPostTimingStage.NotifyWritten,

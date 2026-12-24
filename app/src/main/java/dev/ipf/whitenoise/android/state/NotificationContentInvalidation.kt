@@ -100,23 +100,28 @@ internal class NotificationContentInvalidations(
 }
 
 /** Whether a message notification candidate may still alert, decided at the final post boundary (#2065). */
-internal enum class NotificationCandidateState(
+internal sealed class NotificationCandidateState(
     val logValue: String,
 ) {
     /** Still unread for its account and conversation, or not a message the read marker governs. */
-    Unread("unread"),
+    data object Unread : NotificationCandidateState("unread")
+
+    /** An agent run that failed for this account, alerting although its row is where the run began (#5569). */
+    data class AgentFailure(
+        val readMarker: String?,
+    ) : NotificationCandidateState("agent_failure")
 
     /** Covered by the conversation's durable read marker. */
-    Read("read"),
+    data object Read : NotificationCandidateState("read")
 
     /** Deleted, invalidated or hidden since it was received. */
-    Removed("removed"),
+    data object Removed : NotificationCandidateState("removed")
 
     /** The read state could not be established, so the stale candidate is withheld. */
-    Unknown("unknown"),
+    data object Unknown : NotificationCandidateState("unknown")
 
     /** In a group this account has not accepted, where only the invitation itself may ring. */
-    PendingInvite("pending_invite"),
+    data object PendingInvite : NotificationCandidateState("pending_invite")
 }
 
 /**
@@ -243,11 +248,15 @@ private const val MILLIS_PER_SECOND = 1_000L
 /** How long before a card's oldest retained entry a message on it may have been received. */
 internal const val CARD_RECEIPT_SLACK_SECONDS = 60L
 
-/** The bounded MDK state one conversation's notification cards are reconciled against. */
+/**
+ * The bounded MDK state one conversation's notification cards are reconciled against, with the [agentTurns] its card
+ * entries name, by lowercase message id.
+ */
 internal data class NotificationReconciliationState(
     val row: ChatListRowFfi?,
     val page: List<TimelineMessageRecordFfi>,
     val hidden: Set<String>,
+    val agentTurns: Map<String, TimelineMessageRecordFfi> = emptyMap(),
 )
 
 /**
