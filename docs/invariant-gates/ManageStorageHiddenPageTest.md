@@ -8,4 +8,4 @@ Manage storage repeats its storage reads only while its page is on screen. Showi
 
 ## Owning primitive or boundary
 
-`ManageStorageController.setVisible` in `state/ManageStorageController.kt`, called by `StorageVisibilityEffect` in `ui/settings/ManageStorageScreen.kt`
+`ManageStorageController.visible` in `state/ManageStorageController.kt`, called by `StorageVisibilityEffect` in `ui/settings/ManageStorageScreen.kt`

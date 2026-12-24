@@ -53,8 +53,8 @@ internal fun rememberManageStorageController(
 @Composable
 internal fun StorageVisibilityEffect(controller: ManageStorageController) {
     LifecycleStartEffect(controller) {
-        controller.setVisible(true)
-        onStopOrDispose { controller.setVisible(false) }
+        controller.visible = true
+        onStopOrDispose { controller.visible = false }
     }
 }
 

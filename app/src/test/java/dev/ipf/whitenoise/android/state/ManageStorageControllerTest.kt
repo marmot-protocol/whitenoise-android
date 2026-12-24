@@ -250,7 +250,7 @@ class ManageStorageControllerTest {
     /** Builds a controller over [access] for a visible page and runs its first refresh. */
     private fun TestScope.open(access: FakeStorageAccess): ManageStorageController =
         ManageStorageController(access, this).also {
-            it.setVisible(true)
+            it.visible = true
             it.refresh()
             runCurrent()
         }

@@ -101,12 +101,19 @@ internal class ManageStorageController(
 ) : Closeable {
     private val mutable = MutableStateFlow(ManageStorageUiState(available = access != null))
     val state = mutable.asStateFlow()
-    private val visible = MutableStateFlow(false)
+    private val shown = MutableStateFlow(false)
     private var closed = false
     private var chatCursor: StorageCursor? = null
     private var loadJob: Job? = null
     private var pageJob: Job? = null
     private var pollJob: Job? = null
+
+    /** Whether the page is on screen. Hiding it pauses only the polling, a load or an action still finishes. */
+    var visible: Boolean
+        get() = shown.value
+        set(value) {
+            shown.value = value
+        }
 
     private val current: Boolean get() = !closed && access?.isCurrent() == true
 
@@ -185,11 +192,6 @@ internal class ManageStorageController(
         }
     }
 
-    /** Tells whether the page is on screen. Hiding it pauses only the polling, a load or an action still finishes. */
-    fun setVisible(value: Boolean) {
-        visible.value = value
-    }
-
     /** Forgets the announced outcome once the screen has shown it. */
     fun outcomeShown() {
         mutable.value = state.value.copy(outcome = null)
@@ -257,8 +259,8 @@ internal class ManageStorageController(
             }
         pollJob =
             scope.launch {
-                withTimeoutOrNull(wait) { visible.first { !it } }
-                visible.first { it }
+                withTimeoutOrNull(wait) { shown.first { !it } }
+                shown.first { it }
                 reloadUsage()
             }
     }
