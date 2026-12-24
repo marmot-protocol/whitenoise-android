@@ -280,14 +280,14 @@ private fun ConversationController.applySuccessfulVisibleRead(
     val bound = if (newest) appState.attachedChatList.foldChatListRowFromMarkRead(accountRef, row) else null
     val rowLookup = bound?.lookupToAwait
     if (controllerCleared) return rowLookup
-    if (newest && row != null && bound == null) {
-        val folded =
-            latestChatListRow?.let { current ->
-                reduceSubscriptionChatListRow(current, row, ChatListUpdateTriggerFfi.UNREAD_CHANGED)
-            } ?: row
-        applyAuthoritativeChatListRow(accountRef, folded)
-    }
     if (newest) {
+        if (row != null && bound == null) {
+            val folded =
+                latestChatListRow?.let { current ->
+                    reduceSubscriptionChatListRow(current, row, ChatListUpdateTriggerFfi.UNREAD_CHANGED)
+                } ?: row
+            applyAuthoritativeChatListRow(accountRef, folded)
+        }
         successfulReadWithoutRow = if (row == null) latestChatListRow to trimmed else null
     }
     if (lastReadRequestId == requestId) {
