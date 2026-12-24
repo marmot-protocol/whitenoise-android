@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.media
 
 import android.content.ContentResolver
 import android.net.Uri
+import dev.ipf.whitenoise.android.ui.conversation.media.ProviderReadHandle
+import dev.ipf.whitenoise.android.ui.conversation.media.openBoundedInputStream
 
 /** Neutral random names for outgoing photos and videos, shaped like the camera's `capture_<random>` names. */
 internal object OutgoingMediaNames {
@@ -79,7 +81,7 @@ internal object DocumentImageSniff {
         uri: Uri,
     ): ByteArray? =
         try {
-            contentResolver.openInputStream(uri)?.use { stream ->
+            contentResolver.openBoundedInputStream(uri, ProviderReadHandle.current())?.use { stream ->
                 MediaPipeline.readPrefixBytes(stream, MediaPipeline.ANIMATED_SNIFF_MAX_BYTES)
             }
         } catch (_: java.io.IOException) {
