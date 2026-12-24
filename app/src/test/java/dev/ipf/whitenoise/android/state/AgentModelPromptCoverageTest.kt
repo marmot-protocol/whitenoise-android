@@ -1,9 +1,11 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.MarkdownNostrHrpFfi
+import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.ui.MARKDOWN_MAX_CONTAINER_SIBLINGS
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRequestProgressTest.ModelChat
 import dev.ipf.whitenoise.android.ui.markdownDocumentPromptProfileReferenceBech32s
 import dev.ipf.whitenoise.android.ui.mdCode
 import dev.ipf.whitenoise.android.ui.mdCodeBlock
@@ -73,6 +75,53 @@ class AgentModelPromptCoverageTest {
             assertFalse(progress.awaitingLiveModel(change.copy(status = AgentModelChangeStatus.Unconfirmed)))
             observer.cancelAndJoin()
             assertFalse(progress.awaitingLiveModel(change))
+        }
+
+    /**
+     * A Stop sent while the chat listens for replies keeps the read that confirms a model to the newest page, even
+     * unanswered in a long chat. After a stream gap, the Stop goes back to the full read, which finds an older reply.
+     */
+    @Test
+    fun anUnansweredStopCannotWidenTheReadThatConfirmsAModel() =
+        runTest {
+            val chat = ModelChat(progress = AgentRequestProgress { 0L })
+            val progress = chat.progress
+            val turn = AgentRequestTarget("turn", chat.agent)
+            progress.begin(turn.rowId, turn.agent)
+            progress.completeAdmission(turn.rowId, AgentRequestAdmission("stop"))
+            val stop =
+                chat.request.copy(
+                    messageIdHex = "stop",
+                    tags =
+                        listOf(
+                            MessageTagFfi(listOf("p", chat.agent)),
+                            MessageTagFfi(listOf("e", turn.rowId)),
+                            MessageTagFfi(listOf("details", """{"action":"interrupt"}""")),
+                        ),
+                )
+            val refusal = chat.row.record.copy(kind = 9uL, tags = listOf(MessageTagFfi(listOf("settles", "stop"))))
+            val history = listOf(refusal) + List(10_000) { chat.row.record } + chat.receipt
+            val targets = listOf(chat.target, turn)
+            val reads = mutableListOf<UInt>()
+            val recover: suspend () -> Unit = {
+                val revision = progress.historyRevision
+                val native =
+                    readAgentRequestHistory(listOf(chat.request, stop), targets, progress.requestReplay()) { limit ->
+                        reads += limit
+                        history.takeLast(limit.toInt())
+                    }
+                progress.reconcileHistory(native, targets, revision)
+            }
+
+            recover()
+            assertEquals(listOf(32u), reads)
+            assertEquals(AgentModelChangeStatus.Confirmed, progress.modelChange(chat.agent)?.status)
+            assertEquals(AgentRequestStatus.AwaitingAgent, progress.status(turn.rowId))
+
+            progress.watchSettlementStream { error("Failed to open") }
+            recover()
+            assertEquals(AgentRequestStatus.Idle, progress.status(turn.rowId))
+            assertTrue(progress.admittedEventIds.isEmpty())
         }
 
     /** Keeps an unrelated group recipient available while the selected agent waits. */
