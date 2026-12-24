@@ -121,6 +121,25 @@ class ChatEncryptionStatusTest {
         assertEquals(GroupEncryptionStatusFfi.UNAVAILABLE, activeChatEncryption(retired, true, pqState()))
     }
 
+    /** Membership and lifecycle gates hide the badge and the developer answer even for a post-quantum read. */
+    @Test fun nonActiveOrNonMemberOrLeavingGroupsHideQuantumSafeCard() {
+        val pq = pqState()
+        val hidden =
+            mapOf(
+                "non-member" to (group() to false),
+                "pending" to (group(pendingConfirmation = true) to true),
+                "leaving" to (group(leaveRequestPending = true) to true),
+                "disbanding" to (group(disbanding = true) to true),
+                "disbanded" to (group(disbanded = true) to true),
+                "unrecoverable" to (group(unrecoverable = true) to true),
+            )
+        hidden.forEach { (case, input) ->
+            val (group, isSelfMember) = input
+            assertNull(case, resolveChatEncryptionStatus(group, isSelfMember, pq))
+            assertEquals(case, GroupEncryptionStatusFfi.UNAVAILABLE, activeChatEncryption(group, isSelfMember, pq))
+        }
+    }
+
     /** A post-quantum MLS state for the chat on screen. */
     private fun pqState() = mlsState(emptyList(), GroupEncryptionStatusFfi.POST_QUANTUM)
 
