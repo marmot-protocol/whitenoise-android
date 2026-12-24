@@ -198,6 +198,7 @@ open class WhiteNoiseApplication :
             onConversationHostChanged = { visible -> initializedAppState()?.setConversationHostVisible(visible) },
             onConversationHostExpected = { expected -> initializedAppState()?.onChatListScreenExpected(expected) },
             onChanged = { activity, foreground ->
+                VoicePlaybackController.appVisible.value = foreground
                 if (!activity.isChangingConfigurations) {
                     setEphemeralPlaybackAppBackgrounded(!foreground, cacheDir)
                 }

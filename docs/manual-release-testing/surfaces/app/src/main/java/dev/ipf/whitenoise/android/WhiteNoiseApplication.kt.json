@@ -67,6 +67,14 @@
         "test_ids": [
           "SYS-017"
         ]
+      },
+      {
+        "surface": "Voice playback learns when the app is shown or hidden",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/WhiteNoiseApplication.kt",
+        "anchor": "VoicePlaybackController.appVisible.value = foreground",
+        "test_ids": [
+          "MED-008"
+        ]
       }
     ]
   },
