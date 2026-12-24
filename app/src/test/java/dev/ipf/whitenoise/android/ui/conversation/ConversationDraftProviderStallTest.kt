@@ -554,4 +554,7 @@ private const val OTHER_ACCOUNT = "other-account"
 private const val SHORT_TIMEOUT_MS = 400L
 private const val LONG_TIMEOUT_MS = 10_000L
 internal const val WAIT_SECONDS = 5L
+
+/** A provider limit that still ends quickly but gives a read's thread time to start on a slow machine. */
+internal const val PATIENT_TIMEOUT_MS = 2_000L
 private const val HARNESS_TIMEOUT_SECONDS = 15L
