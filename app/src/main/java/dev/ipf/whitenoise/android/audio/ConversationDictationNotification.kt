@@ -118,6 +118,7 @@ private fun Notification.Builder.addActiveActions(
         context.getString(R.string.paste),
         actionIntent(ConversationDictationForegroundService.ACTION_PASTE, token),
     )
+    if (!controller.sendOffered) return
     addUnlockedAction(
         context.getString(R.string.send),
         actionIntent(ConversationDictationForegroundService.ACTION_SEND, token),
@@ -151,5 +152,6 @@ private fun dictationNotificationStatus(controller: ConversationDictationControl
             R.string.dictation_starting
         controller.state is ConversationDictationState.Processing || !controller.captureInProgress ->
             R.string.dictation_processing
+        !controller.sendOffered -> R.string.dictation_listening
         else -> R.string.dictation_notification_text
     }

@@ -22,6 +22,7 @@ import dev.ipf.whitenoise.android.audio.DictationProviderRecoveryGuidance
 import dev.ipf.whitenoise.android.audio.MicrophoneCaptureCoordinator
 import dev.ipf.whitenoise.android.audio.OFFLINE_SPEECH_TO_TEXT_PACKAGE
 import dev.ipf.whitenoise.android.audio.dictationProviderRecoveryGuidance
+import dev.ipf.whitenoise.android.audio.endMessageEditDictation
 import dev.ipf.whitenoise.android.audio.noteMountedOriginDetaching
 import dev.ipf.whitenoise.android.audio.speechProviderInstallation
 import dev.ipf.whitenoise.android.core.OutgoingSecretDetector
@@ -121,6 +122,7 @@ internal class AppConversationDictation(
                 readDraft = ::conversationDictationDraftSnapshot,
                 writeDraft = ::setConversationDictationDraftIfCurrent,
                 completionWrite = ::writeCompletedDictationDraft,
+                mountedEdits = { account, group -> host.newestMatchingController(account, group)?.unsavedEdits },
                 // Chat rows are a refreshable projection, not proof that the immutable origin was removed.
                 targetAvailable = { accountRef, _ ->
                     host.accounts.any { it.label == accountRef && it.signedOut != true }
@@ -425,3 +427,11 @@ private fun dictationProviderUnavailableResource(context: Context): Int {
         DictationProviderRecoveryGuidance.GenericUnavailable -> R.string.dictation_provider_unavailable
     }
 }
+
+/** The conversation's unsaved edits; when a message edit ends, a dictation meant for it ends too. */
+internal fun ConversationController.dictationAwareUnsavedEdits() =
+    ConversationUnsavedEdits { messageId ->
+        appState.dictation
+            .initializedController()
+            ?.endMessageEditDictation(boundAccountRef, group.groupIdHex, messageId)
+    }

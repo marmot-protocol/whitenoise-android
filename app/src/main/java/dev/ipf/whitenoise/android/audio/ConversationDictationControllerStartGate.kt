@@ -38,6 +38,7 @@ internal fun ConversationDictationController.rejectsExistingSession(
 internal fun ConversationDictationController.canBeginCapture(
     accountRef: String,
     groupIdHex: String,
+    editingMessageId: String? = null,
 ): Boolean {
     val reason =
         when {
@@ -49,6 +50,8 @@ internal fun ConversationDictationController.canBeginCapture(
             (state as? ConversationDictationState.Failed)?.reason == ConversationDictationFailure.DeliveryUnknown ->
                 "delivery_unknown"
             !targetAvailable(accountRef, groupIdHex) -> "target_unavailable"
+            editingMessageId != null && readOriginDraft(accountRef, groupIdHex, editingMessageId) == null ->
+                "edit_unavailable"
             else -> null
         }
     if (reason == null) return true
