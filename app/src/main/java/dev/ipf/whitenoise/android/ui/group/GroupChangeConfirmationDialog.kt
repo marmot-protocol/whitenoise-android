@@ -84,7 +84,7 @@ private fun GroupChangeSummary(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Avatar(chat, target.groupIdHex, WhiteNoiseSizes.AvatarCompact)
+        Avatar(chat, target.colorSeed, WhiteNoiseSizes.AvatarCompact)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (chat.isNotBlank()) EmojiLabel(chat, style = MaterialTheme.typography.titleSmall)
             detail?.let {

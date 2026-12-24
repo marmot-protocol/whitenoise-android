@@ -55,6 +55,7 @@ import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.state.ScopedGroupImageMutation
 import dev.ipf.whitenoise.android.state.StalenessGuard
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.avatarColorSeed
 import dev.ipf.whitenoise.android.state.openGroupEdit
 import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.state.saveGroupEdit
@@ -92,12 +93,6 @@ import kotlinx.coroutines.launch
 internal fun safeAvatarUploadUrl(url: String): String =
     ProfileSanitizer.androidOwnedHttpsImageUrl(url)
         ?: error("unsafe upload URL")
-
-/** The name field accepts emoji only for an admin while no group change runs. */
-internal fun groupNameEmojiEditable(
-    canEdit: Boolean,
-    mutationInFlight: Boolean,
-): Boolean = canEdit && !mutationInFlight
 
 /** Edit Group: photo with its sources, name and description, Save in the bottom bar. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -541,7 +536,7 @@ internal fun GroupEditScreen(
                         ) {
                             Avatar(
                                 title = controller.title(groupTitleCopy),
-                                seed = controller.group.groupIdHex,
+                                seed = controller.avatarColorSeed,
                                 size = avatarSize,
                                 pictureUrl = groupAvatarUrl.takeIf { encryptedGroupAvatar == null },
                                 picture = encryptedGroupAvatar,
@@ -608,7 +603,7 @@ internal fun GroupEditScreen(
         if (avatarViewerOpen && groupAvatarImageAvailable) {
             AvatarFullScreenViewer(
                 title = controller.title(groupTitleCopy),
-                seed = controller.group.groupIdHex,
+                seed = controller.avatarColorSeed,
                 pictureUrl = groupAvatarUrl,
                 picture = encryptedGroupAvatar,
                 onDismiss = { avatarViewerOpen = false },
@@ -635,7 +630,7 @@ internal fun GroupEditScreen(
                 hasCurrentImage = hasGroupImage,
                 header = stringResource(R.string.group_image_search_title),
                 title = controller.title(groupTitleCopy),
-                seed = controller.group.groupIdHex,
+                seed = controller.avatarColorSeed,
                 urlLabel = stringResource(R.string.group_avatar_url),
                 applyInFlight = imageSaving || controller.mutationInFlight,
                 onApply = { picked ->

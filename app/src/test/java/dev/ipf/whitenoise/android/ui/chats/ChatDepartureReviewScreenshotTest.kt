@@ -1,6 +1,9 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import android.content.Context
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithText
@@ -11,8 +14,15 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
+import dev.ipf.marmotkit.ConversationPresentationFfi
+import dev.ipf.marmotkit.PresentationResolutionFfi
+import dev.ipf.marmotkit.PresentationSourceFfi
+import dev.ipf.marmotkit.PresentationTextFfi
+import dev.ipf.marmotkit.SelectedAvatarFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.OfficialAccounts
@@ -65,6 +75,18 @@ class ChatDepartureReviewScreenshotTest : ShotsComposeTest() {
             .onNodeWithText(context.getString(R.string.chat_departure_forget_dm), substring = true)
             .assertExists()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/group_departure_bulk_forget_dm_light.png")
+    }
+
+    /** The question draws a direct chat's initials on the same color as its row behind it, in the light theme. */
+    @Test fun directChatKeepsItsRowColorLight() {
+        renderDirectChatDepartureOverItsRow(darkTheme = false)
+        captureScreenRoboImage("src/test/snapshots/group_departure_direct_chat_row_color_light.png")
+    }
+
+    /** The question draws a direct chat's initials on the same color as its row behind it, in the dark theme. */
+    @Test fun directChatKeepsItsRowColorDark() {
+        renderDirectChatDepartureOverItsRow(darkTheme = true)
+        captureScreenRoboImage("src/test/snapshots/group_departure_direct_chat_row_color_dark.png")
     }
 
     /** Bulk leave and group details use the same official account identity when choosing a successor. */
@@ -122,5 +144,39 @@ class ChatDepartureReviewScreenshotTest : ShotsComposeTest() {
         composeRule.setFeatureShotContent {
             ChatDepartureBatchDialog(request, state, controller, ChatDepartureActions(onDismiss = {}))
         }
+    }
+
+    /** Asks about leaving a direct chat without a picture while its chat row stays visible behind the question. */
+    private fun renderDirectChatDepartureOverItsRow(darkTheme: Boolean) {
+        val state = emptyAppState()
+        state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(0uL, emptyList()), accountRef = ACCOUNT_REF)
+        val source = PresentationSourceFfi.PEER_FALLBACK
+        val item =
+            chatListItemFromProjection(
+                chatRow("33".repeat(32)).copy(
+                    title = "",
+                    groupName = "",
+                    conversationKind = ChatConversationKindFfi.DIRECT,
+                ),
+                ConversationPresentationFfi(
+                    title = PresentationTextFfi.Literal("Maya"),
+                    avatar = SelectedAvatarFfi.Placeholder("placeholder-key", source),
+                    titleSource = source,
+                    avatarSource = source,
+                    peerId = "22".repeat(32),
+                    resolution = PresentationResolutionFfi.CACHED,
+                ),
+                null,
+                activeAccountIdHex = "11".repeat(32),
+            ).copy(actions = noChatRowActions())
+        val controller = ChatsController(state, ACCOUNT_REF) { _, _ -> emptyList() }
+        val request = PendingChatDeparture(listOf(item), controller, state, GroupTitleCopy.Default)
+        composeRule.setFeatureShotContent(darkTheme = darkTheme) {
+            Surface(Modifier.fillMaxSize()) {
+                ChatRow(item = item, appState = state, onClick = {}, onOpenProfile = {})
+            }
+            ChatDepartureBatchDialog(request, state, controller, ChatDepartureActions(onDismiss = {}))
+        }
+        composeRule.onNodeWithTag("confirmation.confirm").assertIsDisplayed()
     }
 }
