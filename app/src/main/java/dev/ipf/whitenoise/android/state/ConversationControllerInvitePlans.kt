@@ -47,13 +47,19 @@ internal fun ConversationController.createGroupInvitePlans(): GroupInvitePlans? 
     )
 }
 
-/** Refreshes roster authority after an accepted reply that committed or finished, under the group commit lock. */
+/**
+ * Refreshes roster authority after an accepted reply that committed or finished, under the group commit lock. If the
+ * chat closed while MDK worked, replacement authority for [owner] reads the roster instead, so the chat list holds the
+ * new member before the pending invite settles.
+ */
 internal suspend fun ConversationController.refreshPlanInviteRoster(
     result: InviteMembersWithPlanResultFfi,
-    runtimeGeneration: Int,
+    owner: GroupRosterQueueOwner,
 ) {
-    if (appState.runtimeGeneration != runtimeGeneration || controllerCleared || isAccountTeardownRequested()) return
-    if (result.changedRoster) refreshManagementState()
+    if (appState.runtimeGeneration != owner.runtimeGeneration || isAccountTeardownRequested()) return
+    if (!result.changedRoster) return
+    if (!controllerCleared) refreshManagementState()
+    if (controllerCleared) withRosterChangeAuthority(owner, refresh = true, unavailable = Unit) {}
 }
 
 /** Refreshes the plan card and finishes projection after releasing the group commit lock. */
@@ -104,8 +110,7 @@ internal suspend fun ConversationController.presentInviteResult(
 
 /** Captured state for reconciling or surfacing a non-cancellation invitation failure. */
 internal data class InviteFailureContext(
-    val account: String,
-    val runtimeGeneration: Int,
+    val owner: GroupRosterQueueOwner,
     val refs: List<String>,
     val adminTargets: List<String>,
     val preExistingPlanIds: Set<String>?,
@@ -124,12 +129,13 @@ internal suspend fun ConversationController.reconcileOrFailInvite(
 ): Boolean {
     if (context.reconcilable) {
         context.diagnostic.record(DmCreationPhase.RECONCILIATION, DmCreationOutcome.START)
-        val absent = reconcileInitialAdminInvite(context.refs, context.adminTargets, context.preExistingPlanIds)
+        val absent = reconcileInviteReply(context)
         if (absent != null) {
             context.diagnostic.record(DmCreationPhase.RECONCILIATION, DmCreationOutcome.SUCCESS)
             // The roster shows the commit. Without a native reply, acceptance stays UNCONFIRMED;
             // when MDK answered before a local failure, keep the acceptance it reported.
-            presentReconciledInviteAccepted(context.account, context.runtimeGeneration, absent, context.acceptance)
+            val owner = context.owner
+            presentReconciledInviteAccepted(owner.accountRef, owner.runtimeGeneration, absent, context.acceptance)
             return true
         }
         context.diagnostic.record(
@@ -139,6 +145,22 @@ internal suspend fun ConversationController.reconcileOrFailInvite(
         )
     }
     return presentInviteFailure(throwable, context.refs)
+}
+
+/**
+ * Reads back an uncertain reply on this controller. If the chat closed before that read finished, replacement authority
+ * repeats it, so a commit that landed reaches the chat list and is not reported as a failure.
+ */
+private suspend fun ConversationController.reconcileInviteReply(context: InviteFailureContext): List<String>? {
+    val read: suspend ConversationController.() -> List<String>? = {
+        reconcileInitialAdminInvite(context.refs, context.adminTargets, context.preExistingPlanIds)
+    }
+    val absent = if (controllerCleared) null else read()
+    return if (absent == null && controllerCleared) {
+        withRosterChangeAuthority(context.owner, refresh = true, unavailable = null, block = read)
+    } else {
+        absent
+    }
 }
 
 /** Reports an uncertain-reply reconciliation result only while [account] and [runtimeGeneration] still own it. */

@@ -201,7 +201,7 @@ class UnlinkedDeviceWipeTest {
             val owner = state.profileGroupInvites
             val failure = ProfileGroupInviteResult.Failed(ErrorPresentation(AppText.Plain("fail"), "report"))
             val targets = listOf(ProfileGroupInviteTarget("group", "Family"))
-            assertTrue(owner.start(OTHER, "Alex", targets, stillOwned = { true }) { _, _ -> failure })
+            assertTrue(owner.start(OTHER, "invitee", "Alex", targets, stillOwned = { true }) { _, _ -> failure })
             shadowOf(Looper.getMainLooper()).idle()
             val terminal = checkNotNull(owner.state.value)
             assertTrue(terminal.canRetry)
