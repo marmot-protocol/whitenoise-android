@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.conversation.media.FileBackedPickFailure
 
 internal enum class DocumentReadFailure {
     TOO_LARGE,
@@ -27,3 +28,12 @@ internal val DocumentReadFailure.messageResource: Int
             DocumentReadFailure.VIDEO_METADATA -> R.string.media_file_video_metadata_not_removable
             DocumentReadFailure.PDF_METADATA -> R.string.media_file_pdf_metadata_kept
         }
+
+/** Maps a refused file-backed pick to the document toast; no budget at all reads as too large. */
+internal fun FileBackedPickFailure?.toDocumentReadFailure(): DocumentReadFailure =
+    when (this) {
+        FileBackedPickFailure.EMPTY -> DocumentReadFailure.EMPTY
+        FileBackedPickFailure.UNREADABLE -> DocumentReadFailure.UNREADABLE
+        FileBackedPickFailure.STORAGE -> DocumentReadFailure.STORAGE
+        FileBackedPickFailure.TOO_LARGE, null -> DocumentReadFailure.TOO_LARGE
+    }

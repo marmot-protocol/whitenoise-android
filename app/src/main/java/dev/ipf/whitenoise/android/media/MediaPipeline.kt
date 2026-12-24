@@ -11,6 +11,8 @@ import android.media.ExifInterface
 import android.net.Uri
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
+import dev.ipf.whitenoise.android.ui.conversation.media.ProviderReadHandle
+import dev.ipf.whitenoise.android.ui.conversation.media.openBoundedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.OutputStream
@@ -204,7 +206,7 @@ object MediaPipeline {
     ): String? {
         val header =
             try {
-                contentResolver.openInputStream(uri)?.use { stream ->
+                contentResolver.openBoundedInputStream(uri, ProviderReadHandle.current())?.use { stream ->
                     readPrefixBytes(stream, IMAGE_SIGNATURE_SNIFF_MAX_BYTES)
                 }
             } catch (_: java.io.IOException) {
@@ -341,7 +343,7 @@ object MediaPipeline {
     ): ImageAnimationStatus {
         val header =
             try {
-                contentResolver.openInputStream(uri)?.use { stream ->
+                contentResolver.openBoundedInputStream(uri, ProviderReadHandle.current())?.use { stream ->
                     val buffer = ByteArray(ANIMATED_SNIFF_MAX_BYTES)
                     var total = 0
                     while (total < buffer.size) {
@@ -790,18 +792,17 @@ object MediaPipeline {
         if (maxBytes <= 0) return OriginalImageReadResult.TooLarge
         val sourceBytes =
             try {
-                val stream = contentResolver.openInputStream(uri) ?: return OriginalImageReadResult.Failed
-                stream.use { readBoundedBytes(it, maxBytes) } ?: return OriginalImageReadResult.TooLarge
+                contentResolver
+                    .openBoundedInputStream(uri)
+                    ?.use { readBoundedBytes(it, maxBytes) ?: return OriginalImageReadResult.TooLarge }
+                    ?: return OriginalImageReadResult.Failed
             } catch (_: java.io.IOException) {
                 return OriginalImageReadResult.Failed
             } catch (_: SecurityException) {
                 return OriginalImageReadResult.Failed
             }
-        return prepareOriginalImageForUpload(
-            sourceBytes = sourceBytes,
-            sourceFileName = if (keepProviderName) queryDisplayNameFromResolver(contentResolver, uri) else null,
-            domain = domain,
-        )
+        val fileName = if (keepProviderName) queryDisplayNameFromResolver(contentResolver, uri) else null
+        return prepareOriginalImageForUpload(sourceBytes, fileName, domain)
     }
 
     /**
@@ -1228,17 +1229,14 @@ object MediaPipeline {
         val perFileCap = minOf(VIDEO_MAX_BYTES, remainingBytes.coerceAtLeast(0L))
         if (perFileCap <= 0L) return VideoReadResult.TooLarge
 
-        // MediaMetadataRetriever needs a seekable source. Stream the picked
-        // video straight into a temp file under the wipe-covered video cache
-        // instead of first growing a ByteArrayOutputStream and then copying it
-        // into the file; the final upload ByteArray is allocated once from the
-        // finished file below. If the process dies before the `finally` delete,
-        // sign-out wipe and the startup janitor still reclaim the plaintext.
+        // MediaMetadataRetriever needs a seekable source; stream straight into the wipe-covered video cache
+        // instead of double-buffering in RAM, so sign-out wipe and the startup janitor still reclaim it on crash.
         val tmp = createVideoMetadataTempFile(context.cacheDir) ?: return VideoReadResult.Failed
+        val activeHandle = ProviderReadHandle.current()?.also { it.registerTempFile(tmp) }
         try {
             val copiedWithinCap =
                 runCatching {
-                    resolver.openInputStream(uri)?.use { stream ->
+                    resolver.openBoundedInputStream(uri, activeHandle)?.use { stream ->
                         copyStreamToFileWithinCap(stream, tmp, perFileCap)
                     }
                 }.getOrNull()
@@ -1265,6 +1263,7 @@ object MediaPipeline {
                 ),
             )
         } finally {
+            activeHandle?.unregisterTempFile(tmp)
             releaseVideoMetadataTempFile(tmp)
         }
     }

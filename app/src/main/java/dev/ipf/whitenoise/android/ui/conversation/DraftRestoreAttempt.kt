@@ -8,6 +8,10 @@ import dev.ipf.marmotkit.MessageDraftRevisionFfi
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
 import dev.ipf.whitenoise.android.media.editor.RevisionedMessageDraft
 import dev.ipf.whitenoise.android.media.editor.hasInlineBody
+import dev.ipf.whitenoise.android.ui.conversation.media.DEFAULT_PROVIDER_READ_TIMEOUT_MS
+import dev.ipf.whitenoise.android.ui.conversation.media.ProviderReadResult
+import dev.ipf.whitenoise.android.ui.conversation.media.openBoundedAssetFileDescriptor
+import dev.ipf.whitenoise.android.ui.conversation.media.runBoundedProviderRead
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -30,11 +34,18 @@ internal interface DraftPresentation {
 
     /** Whether the shelf can still open [uri]; a picker grant lost with the process is the usual reason it cannot. */
     fun isReadable(uri: Uri): Boolean
+
+    /** Checks readability of [uri] behind a stall watchdog so a hung provider cannot wedge draft restoration. */
+    suspend fun isReadableBounded(uri: Uri): Boolean {
+        val read = runBoundedProviderRead(authority = uri.authority) { isReadable(uri) }
+        return read == ProviderReadResult.Completed(true)
+    }
 }
 
 /** The composer's presentation files in the app cache, shared through its FileProvider. */
 internal class ContextDraftPresentation(
     private val context: Context,
+    private val providerReadTimeoutMs: Long = DEFAULT_PROVIDER_READ_TIMEOUT_MS,
 ) : DraftPresentation {
     /** Names the cached presentation file of [attachment]. */
     override fun fileFor(attachment: MessageDraftAttachmentFfi): File? = draftPresentationFile(context, attachment)
@@ -49,6 +60,14 @@ internal class ContextDraftPresentation(
     override fun isReadable(uri: Uri): Boolean =
         runCatching { context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { true } == true }
             .getOrDefault(false)
+
+    /** Probes [uri] via a bounded cancellable descriptor read so a stalled provider fails fast instead of hanging. */
+    override suspend fun isReadableBounded(uri: Uri): Boolean =
+        runBoundedProviderRead(providerReadTimeoutMs, authority = uri.authority) { handle ->
+            runCatching {
+                context.contentResolver.openBoundedAssetFileDescriptor(uri, handle)?.use { true } == true
+            }.getOrDefault(false)
+        } == ProviderReadResult.Completed(true)
 }
 
 /**
@@ -58,6 +77,15 @@ internal class ContextDraftPresentation(
 internal data class MaterializedRestoration(
     val added: List<Pair<MessageDraftAttachmentFfi, Uri>>,
     val relinked: Map<String, Uri>,
+)
+
+/** Captures one in-lock draft restore plan so provider probes can run outside [preparationMutex]. */
+internal class DraftRestoreSnapshot(
+    val version: DraftRestorationVersion,
+    val read: RevisionedMessageDraft,
+    val plan: DraftRestorationPlan,
+    val matched: List<Pair<MessageDraftAttachmentFfi, Uri>>,
+    val attempt: DraftRestoreAttempt,
 )
 
 /**
@@ -141,7 +169,7 @@ internal class DraftRestoreAttempt(
         val added = unmatched.mapNotNull { attachment -> materialize(attachment)?.let { attachment to it } }
         val relinked =
             matched
-                .filterNot { (_, uri) -> presentation.isReadable(uri) }
+                .filterNot { (_, uri) -> presentation.isReadableBounded(uri) }
                 .mapNotNull { (attachment, _) -> materialize(attachment)?.let { attachment.id to it } }
                 .toMap()
         return MaterializedRestoration(added, relinked)

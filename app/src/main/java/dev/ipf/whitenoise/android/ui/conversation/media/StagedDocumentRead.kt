@@ -66,45 +66,60 @@ internal fun readStagedDocument(
 ): StagedDocumentRead {
     require(maxBytes > 0)
     var partial: File? = null
+    val activeHandle = ProviderReadHandle.current()
     val result =
         try {
             checkCancellation()
             if (!prepareStagingDirectory(directory)) {
                 StagedDocumentRead.Unreadable
             } else {
-                open()
-                    ?.use { input ->
-                        val outputPath =
-                            Files.createTempFile(
-                                directory.toPath(),
-                                "upload-source-",
-                                ".part",
-                                PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")),
-                            )
-                        val output = outputPath.toFile()
-                        partial = output
-                        val total =
-                            output.outputStream().use { copyStagedDocument(input, it, maxBytes, checkCancellation) }
-                        checkCancellation()
-                        when (total) {
-                            null -> StagedDocumentRead.TooLarge
-                            0L -> StagedDocumentRead.Empty
-                            else -> {
-                                Files.setPosixFilePermissions(
-                                    output.toPath(),
-                                    PosixFilePermissions.fromString("r--------"),
+                var completedSource: StagedUploadSource? = null
+                val outcome =
+                    open()
+                        ?.use { input ->
+                            val outputPath =
+                                Files.createTempFile(
+                                    directory.toPath(),
+                                    "upload-source-",
+                                    ".part",
+                                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")),
                                 )
-                                StagedDocumentRead.Success(StagedUploadSource(output, total))
+                            val output = outputPath.toFile()
+                            partial = output
+                            activeHandle?.registerTempFile(output)
+                            val total =
+                                output.outputStream().use { copyStagedDocument(input, it, maxBytes, checkCancellation) }
+                            checkCancellation()
+                            when (total) {
+                                null -> StagedDocumentRead.TooLarge
+                                0L -> StagedDocumentRead.Empty
+                                else -> {
+                                    Files.setPosixFilePermissions(
+                                        output.toPath(),
+                                        PosixFilePermissions.fromString("r--------"),
+                                    )
+                                    val staged = StagedUploadSource(output, total)
+                                    completedSource = staged
+                                    StagedDocumentRead.Success(staged)
+                                }
                             }
-                        }
-                    }?.also { if (it is StagedDocumentRead.Success) partial = null } ?: StagedDocumentRead.Unreadable
+                        } ?: StagedDocumentRead.Unreadable
+                if (outcome is StagedDocumentRead.Success && completedSource != null) {
+                    checkCancellation()
+                    partial = null
+                    activeHandle?.unregisterTempFile(completedSource!!.file)
+                }
+                outcome
             }
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Exception) {
             StagedDocumentRead.Unreadable
         } finally {
-            partial?.let { Files.deleteIfExists(it.toPath()) }
+            partial?.let {
+                activeHandle?.unregisterTempFile(it)
+                Files.deleteIfExists(it.toPath())
+            }
         }
     return result
 }

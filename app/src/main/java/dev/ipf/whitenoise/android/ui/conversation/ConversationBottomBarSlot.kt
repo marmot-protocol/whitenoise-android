@@ -188,8 +188,7 @@ internal fun ConversationBottomBarSlot(
                 if (attachments.mediaSlots.isNotEmpty() || attachments.documentUris.isNotEmpty()) {
                     { agentLimits ->
                         CompositionLocalProvider(
-                            LocalPickMediaDomains provides
-                                controller::outgoingMediaTrustDomain,
+                            LocalPickMediaDomains provides controller::outgoingMediaTrustDomain,
                         ) {
                             dev.ipf.whitenoise.android.ui.conversation.media.ComposerAttachmentShelf(
                                 mediaSlots = attachments.mediaSlots,
@@ -199,6 +198,7 @@ internal fun ConversationBottomBarSlot(
                                 preparedMedia = attachments.draftState.preparedPhotos,
                                 preparing = attachments.draftState.isPreparing,
                                 preparedDocuments = attachments.draftState.preparedDocuments,
+                                failedDocumentUris = attachments.draftState.timedOutUris,
                                 pdfChoices = attachments.sender.pdfChoices,
                                 agentLimits = agentLimits,
                                 onOpenDocument = attachments::openPreparedDocument,

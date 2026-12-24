@@ -68,7 +68,7 @@ internal data class LocalPreviewMetadata(
     val isGif: Boolean = false,
 )
 
-/** Resolve provider-backed MIME types and names once, off the composition thread. */
+/** Resolve provider-backed MIME types and names concurrently behind the stall watchdog, off composition. */
 @Composable
 internal fun rememberPreviewMetadata(items: List<StagedPreviewItem>): Map<android.net.Uri, LocalPreviewMetadata> {
     val context = LocalContext.current
@@ -77,23 +77,7 @@ internal fun rememberPreviewMetadata(items: List<StagedPreviewItem>): Map<androi
             initialValue = emptyMap(),
             key1 = items,
         ) {
-            value =
-                withContext(Dispatchers.IO) {
-                    items.associate { item ->
-                        val mime = safeGetType(context.contentResolver, item.uri)
-                        item.uri to
-                            LocalPreviewMetadata(
-                                isVideo = mime.startsWith("video/", ignoreCase = true),
-                                isGif = mime.equals("image/gif", ignoreCase = true),
-                                displayName =
-                                    if (item is StagedPreviewItem.Document) {
-                                        queryDisplayName(context.contentResolver, item.uri)
-                                    } else {
-                                        null
-                                    },
-                            )
-                    }
-                }
+            value = loadBoundedPreviewMetadata(context, items)
         }
     return metadata
 }

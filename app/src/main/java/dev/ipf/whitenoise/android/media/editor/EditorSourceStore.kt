@@ -8,6 +8,7 @@ import android.net.Uri
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import org.json.JSONObject
 import java.io.IOException
+import java.io.InputStream
 import java.security.MessageDigest
 import java.util.UUID
 
@@ -73,13 +74,16 @@ internal class EditorSourceStore(
         synchronized(lock) { ensureLoadedLocked() }
     }
 
+    /** Reads a bounded provider URI into an encrypted source lease using [openStream] for abort/progress hooks. */
+    @Suppress("MissingUseCall") // Default opener returns a stream closed immediately by stageUri's use block.
     fun stageUri(
         contentResolver: ContentResolver,
         uri: Uri,
+        openStream: (ContentResolver, Uri) -> InputStream? = { resolver, source -> resolver.openInputStream(source) },
     ): EditorSourceStageResult {
         val bytes =
             try {
-                val stream = contentResolver.openInputStream(uri) ?: return EditorSourceStageResult.Unavailable
+                val stream = openStream(contentResolver, uri) ?: return EditorSourceStageResult.Unavailable
                 stream.use {
                     MediaPipeline.readBoundedBytes(it, maxSourceBytes)
                 } ?: return EditorSourceStageResult.TooLarge
