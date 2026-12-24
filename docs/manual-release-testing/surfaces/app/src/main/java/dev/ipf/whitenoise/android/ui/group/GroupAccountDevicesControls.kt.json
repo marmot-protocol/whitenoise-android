@@ -74,22 +74,6 @@
         "test_ids": [
           "GRP-044"
         ]
-      },
-      {
-        "surface": "rememberGroupAccountDeviceBlockers",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupAccountDevicesControls.kt",
-        "anchor": "fun rememberGroupAccountDeviceBlockers(",
-        "test_ids": [
-          "GRP-044"
-        ]
-      },
-      {
-        "surface": "AccountDeviceBlockerLine",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupAccountDevicesControls.kt",
-        "anchor": "fun AccountDeviceBlockerLine(",
-        "test_ids": [
-          "GRP-044"
-        ]
       }
     ],
     "source_coverage": [

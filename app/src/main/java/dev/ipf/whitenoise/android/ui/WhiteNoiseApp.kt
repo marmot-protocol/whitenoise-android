@@ -76,7 +76,6 @@ import dev.ipf.whitenoise.android.ui.common.peopleRelationshipsFor
 import dev.ipf.whitenoise.android.ui.common.rememberExplanationHostState
 import dev.ipf.whitenoise.android.ui.common.rememberTopNoticeSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.LocalExternalOpenSettings
-import dev.ipf.whitenoise.android.ui.conversation.media.LocalPendingCameraCaptureFiles
 import dev.ipf.whitenoise.android.ui.conversation.media.SHARED_MEDIA_MAX_AGE_MS
 import dev.ipf.whitenoise.android.ui.conversation.media.sweepStaleSharedMedia
 import dev.ipf.whitenoise.android.ui.navigation.MainShell
@@ -86,6 +85,7 @@ import dev.ipf.whitenoise.android.ui.navigation.NotificationRouteAppLockTrace
 import dev.ipf.whitenoise.android.ui.navigation.NotificationRouteStartupSwapTrace
 import dev.ipf.whitenoise.android.ui.navigation.PrepareMainShellFirstFrame
 import dev.ipf.whitenoise.android.ui.navigation.WarmResumeFirstUsefulSurface
+import dev.ipf.whitenoise.android.ui.navigation.accountUiLocals
 import dev.ipf.whitenoise.android.ui.navigation.isWhiteNoiseDiagnosticsRootUnobstructed
 import dev.ipf.whitenoise.android.ui.navigation.rememberProtectedShellSavedState
 import dev.ipf.whitenoise.android.ui.navigation.retainAccountUi
@@ -459,7 +459,7 @@ internal fun WhiteNoiseApp(
     IncognitoKeyboardScope(enabled = appState.forceIncognitoKeyboard) {
         CompositionLocalProvider(
             LocalExternalOpenSettings provides appState.settings,
-            LocalPendingCameraCaptureFiles provides mainShellStateHolder.pendingCameraCaptureFiles,
+            *mainShellStateHolder.accountUiLocals(),
             LocalTopNoticeHost provides topNoticeHost,
             LocalKeyFileExportLauncher provides rememberKeyFileExport(appState),
             LocalCustomEmoji provides rememberCustomEmojiStore(context).emoji,

@@ -77,10 +77,10 @@ internal fun SupportScreen(
     var relayState by remember(appState, account) { mutableStateOf(SupportRelayState.Loading) }
     var refresh by remember(appState, account) { mutableIntStateOf(0) }
     val hasExistingChat = account != null && existingChat(SupportContact.NPUB) != null
-    // Saved, so that coming back from the relays page does not start the wait for a new account's setup again.
-    val relaysOverdue = rememberRelaysOverdue(account)
+    // Coming back from the relays page does not start the wait for a new account's setup again.
+    val relaysOverdue = rememberRelaysOverdue(appState)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(appState, account, refresh) {
+    LaunchedEffect(appState, account, refresh, relaysOverdue) {
         if (account == null) return@LaunchedEffect
         relayState = SupportRelayState.Loading
         watchReceivingRelays(account, loadRelayLists, isPublishingSetup, lifecycle, relaysOverdue) { state ->

@@ -25,7 +25,7 @@ internal fun AgentRequestProgress.modelChangesForPrompt(
 /** The agent's open session with its active turn as MDK holds them now, or null when none is open. */
 internal fun AgentRowLookup.Look.modelSession(): AgentModelSession? {
     confirm(AGENT_SESSION_ITEM, AGENT_TURN_ITEM)
-    val session = newest(AGENT_SESSION_ITEM) ?: return null
+    val session = currentSession() ?: return null
     return session.currentAgentModelSession(newest(AGENT_TURN_ITEM))
 }
 

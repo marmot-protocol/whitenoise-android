@@ -9,7 +9,6 @@ import androidx.compose.ui.res.stringResource
 import dev.ipf.marmotkit.AccountRelayHealthFfi
 import dev.ipf.marmotkit.RelayHealthRowFfi
 import dev.ipf.marmotkit.RelayHealthStateFfi
-import dev.ipf.marmotkit.RelayRoleFfi
 import dev.ipf.marmotkit.RelayWarningKindFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.canonicalRelayForHealth
@@ -44,10 +43,6 @@ private val UNREACHABLE_WARNING_KINDS =
         RelayWarningKindFfi.NIP65_RELAY_UNREACHABLE,
     )
 
-/** Whether the relay is outside the inbox list, so MDK checks only that it answers, never the inbox. */
-internal val RelayHealthRowFfi.profileOnly: Boolean
-    get() = RelayRoleFfi.INBOX !in roles
-
 /** One line of a relay's check results: a string with an optional time, or a run of failed checks. */
 internal sealed interface RelayCheckLine {
     /** Whether the line is what an earlier check found, shown while a new one runs. */
@@ -77,7 +72,7 @@ internal sealed interface RelayCheckLine {
  */
 internal fun RelayHealthRowFfi.checkHistoryLines(): List<RelayCheckLine> {
     if (state == RelayHealthStateFfi.NOT_ALLOWED) return emptyList()
-    val lastPassed = if (profileOnly) R.string.relay_check_last_reachable else R.string.relay_check_last_verified
+    val lastPassed = if (inInboxList) R.string.relay_check_last_verified else R.string.relay_check_last_reachable
     val history =
         listOfNotNull(
             lastHealthyUnix
@@ -87,7 +82,7 @@ internal fun RelayHealthRowFfi.checkHistoryLines(): List<RelayCheckLine> {
                 ?.takeIf { consecutiveFailures > 0u }
                 ?.let { RelayCheckLine.Streak(consecutiveFailures.toInt(), it, checking) },
         )
-    if (!profileOnly) return history
+    if (inInboxList) return history
     val result =
         listOfNotNull(
             reachabilityRes(state)?.let { RelayCheckLine.Text(it, previous = checking) },
@@ -120,7 +115,7 @@ internal fun SettingsGroupScope.relayCheckStatusRows(health: RelayHealthRowFfi) 
     val lines = health.checkHistoryLines()
     if (lines.isEmpty()) return
     row("checks") { context ->
-        val profileOnly = health.profileOnly
+        val profileOnly = !health.inInboxList
         val title = if (profileOnly) R.string.relay_check_reachability else R.string.relay_check_history
         SettingsValue(
             context = context,

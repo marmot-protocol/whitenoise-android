@@ -686,7 +686,6 @@ internal fun GroupDetailsScreen(
                 queryState = memberQueryState,
                 searchRetryState = memberSearchRetryState,
                 resolution = memberResolution,
-                accountDevicesReadiness = accountDevicesReadiness,
                 clipboard = clipboard,
                 groupFeedback = groupFeedback,
                 rosterLoadStatus = rosterLoadStatus,

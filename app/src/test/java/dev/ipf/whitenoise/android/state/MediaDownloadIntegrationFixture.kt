@@ -221,6 +221,11 @@ internal class MediaDownloadIntegrationFixture(
     /** Observes durable avatar acquisition requests (`requestAvatarAssets`). */
     @Volatile var onRequestAvatarAssets: (accountRef: String, targets: List<String>) -> Unit = { _, _ -> }
 
+    /** Answers reads of MDK's stored pictures (`readAvatarAssets`) from the local store. */
+    @Volatile var onReadAvatarAssets: (references: List<String>) -> List<dev.ipf.marmotkit.AvatarBytesFfi> = {
+        error("Unexpected native method: readAvatarAssets")
+    }
+
     /** Answers native profile-image downloads (`downloadProfileImage`), used by public JPEG previews. */
     @Volatile var onDownloadProfileImage: (url: String, maxBytes: ULong) -> ByteArray = { _, _ ->
         error("Unexpected native method: downloadProfileImage")
@@ -454,6 +459,10 @@ internal class MediaDownloadIntegrationFixture(
                     @Suppress("UNCHECKED_CAST")
                     onRequestAvatarAssets(args!![0] as String, args[1] as List<String>)
                     Unit
+                }
+                "readAvatarAssets" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    onReadAvatarAssets(args!![1] as List<String>)
                 }
                 "downloadProfileImage" ->
                     onDownloadProfileImage(args!![2] as String, (args[3] as Number).toLong().toULong())

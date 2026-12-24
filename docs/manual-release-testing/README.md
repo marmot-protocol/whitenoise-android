@@ -37,6 +37,8 @@ position. Use a separate case for a new, independently testable behavior. To add
 a new scenario, append an unused ID above the prefix's previous maximum, use
 `<!-- legacy-sha256: none -->`, and use the existing prefix's checklist section.
 Keep existing permanent IDs and coordinate simultaneous new IDs.
+For every condition a case checks, name the action a tester takes to cause it.
+Leave conditions that only a test can force to the automated tests.
 When a prefix spans several checklist sections, add a new ID to the shared
 guide in its intended section first. Existing IDs in those sections can still
 be extracted and edited independently; the assembler never guesses a section.

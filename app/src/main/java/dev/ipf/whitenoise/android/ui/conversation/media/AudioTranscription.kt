@@ -201,11 +201,11 @@ internal fun ReceivedAudioTranscription(
     val explicit = toggle.explicitlyRequested(provided)
     val cached = scope.result(attachmentKey)
     val failed = cached?.phase == AudioTranscriptPhase.FAILED
-    var pending by remember(scope, attachmentKey) { mutableStateOf<AudioTranscriptUi?>(null) }
+    val pending = remember(scope, attachmentKey) { PendingTranscript() }
     val tried = remember(scope, attachmentKey) { TriedAudioCopy() }
     var listingFailed by remember { mutableStateOf(false) }
     val failedAutomatically = shown && failed && !explicit
-    val ui = (cached ?: pending).takeIf { shown && !failedAutomatically }
+    val ui = (cached ?: pending.state).takeIf { shown && !failedAutomatically }
     val working = ui?.phase == AudioTranscriptPhase.WORKING
 
     val hasAudioSource = hasTranscriptAudioSource(file, locallyAvailable)
@@ -237,12 +237,12 @@ internal fun ReceivedAudioTranscription(
                     file = source,
                     attachmentKey = attachmentKey,
                     scope = scope,
-                    onPending = { pending = it },
+                    onPending = pending.newAttempt(),
                     load = { loadAudioTranscript(context, source, scope, explicit, currentRematerialize) },
                 )
             tried.finish(result)
         }
-        pending = null
+        pending.clear()
     }
 
     AudioTranscriptBody(
@@ -251,6 +251,26 @@ internal fun ReceivedAudioTranscription(
         onRetry = { scope.forgetFailure(attachmentKey) },
         onGetProvider = { listingFailed = !openOfflineSpeechToTextListing(context) },
     )
+}
+
+/** The progress of the latest recognition. A cancelled one can end after its replacement has started. */
+private class PendingTranscript {
+    private var latest = 0
+
+    var state by mutableStateOf<AudioTranscriptUi?>(null)
+        private set
+
+    /** Starts an attempt whose updates count only until another one starts. */
+    fun newAttempt(): (AudioTranscriptUi?) -> Unit {
+        val attempt = ++latest
+        return { update -> if (attempt == latest) state = update }
+    }
+
+    /** Shows nothing pending, and ignores whatever an earlier attempt still reports. */
+    fun clear() {
+        latest++
+        state = null
+    }
 }
 
 /** The copy the latest recognition read. A failure may lie with it, so a different one earns one new attempt. */

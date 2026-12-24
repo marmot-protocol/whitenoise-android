@@ -814,6 +814,7 @@ class ConversationController(
 
     // staleness-exempt: raw group-state edges invalidate the details screen’s advisory capability read.
     internal var accountDevicesGroupRevision by mutableLongStateOf(0L)
+    internal val accountDevices = ConversationAccountDevices(this)
 
     /** Whether the latest recovery-status read failed while prior evidence stays inspectable. */
     val groupRecoveryReadFailed: Boolean get() = groupRecovery.groupRecoveryReadFailed
@@ -1290,11 +1291,6 @@ class ConversationController(
         if (!shouldTeardownLiveSubscriptionsForAccount(accountRef, conversationAccountRef, conversationAccountRef)) return
         timelineSession.closeForAccountTeardown { memberRosterRefreshGeneration.advance() }
     }
-
-    // Apply a fresh group-state snapshot/update, republishing the timeline when
-    // the current policy changes so optimistic-send state is immediately
-    // reconciled. Each row's pinned deadline remains independent of the current
-    // policy, so historical rows are never reinterpreted by this republish.
 
     /** Test entry that installs [item] under its item id and in the membership index, as a projection apply does. */
     @VisibleForTesting

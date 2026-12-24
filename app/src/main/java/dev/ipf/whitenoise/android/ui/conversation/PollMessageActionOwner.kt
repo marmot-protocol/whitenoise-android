@@ -1,14 +1,16 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.core.pollCopyText
 import dev.ipf.whitenoise.android.core.usesPersistedFailurePresentation
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.PollVoteQueue
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.canSendWithSeededMembership
+import dev.ipf.whitenoise.android.state.presentPollVoteFailure
+import dev.ipf.whitenoise.android.state.retainedPollVotes
 import dev.ipf.whitenoise.android.state.submitPollSelection
 
 /** Immutable identity captured by one mounted poll's action surface. */
@@ -97,21 +99,34 @@ internal fun currentPollCopyText(
 
 private const val POLL_ACTION_MILLIS_PER_SECOND = 1_000L
 
-/** A completion can only update the poll surface that admitted the vote. */
-internal suspend fun submitOwnedPollVote(
+/**
+ * Applies a tap, or a withdrawal when [optionId] is null, to this poll's running vote or the vote its card still
+ * [shown]. The process mutation scope sends it, so leaving the chat keeps the newest selection.
+ */
+internal fun submitOwnedPollVote(
     controller: ConversationController,
     owner: PollMessageActionOwner,
-    replacement: List<String>,
-    onCompleted: (SendAcceptDispositionFfi?) -> Unit,
-) {
-    var outcome: SendAcceptDispositionFfi? = null
-    try {
-        if (currentPollActionTarget(controller, owner) != null) {
-            outcome = controller.submitPollSelection(owner.messageId, replacement)
+    optionId: String?,
+    shown: PollVoteQueue?,
+): PollVoteQueue? {
+    val poll =
+        currentPollActionTarget(controller, owner)
+            ?.projected
+            ?.poll
+            ?.takeIf { pollVoteAllowed(it, controller.clockMillis()) } ?: return shown
+    val votes = controller.retainedPollVotes()
+    val queue = votes[owner.messageId] ?: shown ?: PollVoteQueue()
+    val previous = queue.shownIntent(poll.localSelection)?.selection ?: poll.localSelection
+    val replacement = replacementPollSelection(poll, optionId, previous)
+    if (replacement != null && queue.offer(replacement, poll.localSelection)) {
+        controller.appState.launchMutation {
+            votes
+                .drain(owner.messageId, queue) { selection ->
+                    controller.submitPollSelection(owner.messageId, selection, poll.endsAt) {
+                        queue.intent?.selection?.toSet() == selection.toSet()
+                    }
+                }?.let(controller::presentPollVoteFailure)
         }
-    } finally {
-        // The captured card must always settle its local progress, even after
-        // its controller closes. An obsolete owner never receives an accepted result.
-        onCompleted(outcome.takeIf { controller.acceptsConversationActionOwner(owner.accountRef, owner.groupId) })
     }
+    return queue
 }

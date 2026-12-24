@@ -157,14 +157,6 @@
         ]
       },
       {
-        "surface": "R.string.profile_follow_failed",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheet.kt",
-        "anchor": "R.string.profile_follow_failed",
-        "test_ids": [
-          "ACC-001"
-        ]
-      },
-      {
         "surface": "R.string.profile_name_from_profile",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheet.kt",
         "anchor": "R.string.profile_name_from_profile",
@@ -206,14 +198,6 @@
         "test_ids": [
           "ACC-002",
           "SEC-014"
-        ]
-      },
-      {
-        "surface": "Profile Follow row opens on the held follow list",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheet.kt",
-        "anchor": "cachedProfileFollowing(",
-        "test_ids": [
-          "ACC-001"
         ]
       },
       {

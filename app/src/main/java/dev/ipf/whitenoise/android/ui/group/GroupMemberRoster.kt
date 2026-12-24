@@ -2,10 +2,12 @@ package dev.ipf.whitenoise.android.ui.group
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LocalPinnableContainer
@@ -85,10 +87,14 @@ private class MemberSortKey(
     }
 }
 
-/** The sorted roster and the part of it shown: a search match, the inline preview or everyone. */
+/**
+ * The sorted roster and the part of it shown: a search match, the inline preview or everyone. Invitations join it only
+ * while [withInvites].
+ */
 internal data class GroupMemberRosterLists(
     val displayed: List<AppGroupMemberRecordFfi>,
     val visible: List<AppGroupMemberRecordFfi>,
+    val withInvites: Boolean,
 )
 
 /** Lazy keys must be unique: a member listed twice keeps its id on the first row and gains a suffix after. */
@@ -247,7 +253,6 @@ internal fun GroupMemberRosterRow(
         invitationNote?.let(::invitationStatusLine)
             ?: notice?.let { inviteNoticeStatusLine(it, member.memberIdHex, canRemove) }
     val deviceBlock = accountDeviceBlock.takeIf { controller.isSelfAdmin && !isSelfRow }
-    val secondary = memberSecondaryContent(statusLine, deviceBlock)
     ChatInfoMemberCard(
         index = index,
         count = count,
@@ -257,7 +262,16 @@ internal fun GroupMemberRosterRow(
         modifier = Modifier.testTag("chat_info.member.${member.memberIdHex}"),
     ) {
         Column {
-            GroupMemberPersonRow(appState, controller, member, index, isSelfRow, mutationPending, secondary)
+            GroupMemberPersonRow(
+                appState,
+                controller,
+                member,
+                index,
+                isSelfRow,
+                mutationPending,
+                statusLine,
+                deviceBlock,
+            )
             invitationNote?.inboxRelayInstructionsRes()?.let { instructionsRes ->
                 MemberInboxInstructionsAction(member.memberIdHex, instructionsRes, onCopy)
             }
@@ -282,7 +296,7 @@ private fun ConversationController.canRemoveRosterMember(
             targetIsAdmin = isAuthoritativeAdmin(member),
         )
 
-/** Renders the clickable profile row inside a member card without nesting sibling card actions. */
+/** Renders the member's profile entry and trailing device warning within its roster card. */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun GroupMemberPersonRow(
@@ -293,6 +307,7 @@ private fun GroupMemberPersonRow(
     isSelfRow: Boolean,
     mutationPending: Boolean,
     secondary: (@Composable () -> Unit)?,
+    deviceBlock: AccountDevicesBlockFfi?,
 ) {
     // Only another member with a presentable identity has a profile to
     // open, so self and unresolved rows stay inert and chevron-free.
@@ -334,21 +349,20 @@ private fun GroupMemberPersonRow(
                 profileLaunch.first
             },
         onClick = if (opensProfile) profileLaunch.second else null,
-        trailing = if (opensProfile) ({ ChatInfoRowChevron() }) else null,
+        trailing =
+            when {
+                deviceBlock != null -> {
+                    {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            GroupMemberDeviceWarning(memberTitle, deviceBlock)
+                            if (opensProfile) ChatInfoRowChevron()
+                        }
+                    }
+                }
+                opensProfile -> ({ ChatInfoRowChevron() })
+                else -> null
+            },
         avatarDomain = AvatarImageLoader.publicProfiles(),
         allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(member.memberIdHex),
     )
 }
-
-private fun memberSecondaryContent(
-    invitationLine: (@Composable () -> Unit)?,
-    deviceBlock: AccountDevicesBlockFfi?,
-): (@Composable () -> Unit)? =
-    if (deviceBlock == null) {
-        invitationLine
-    } else {
-        {
-            invitationLine?.invoke()
-            AccountDeviceBlockerLine(deviceBlock)
-        }
-    }

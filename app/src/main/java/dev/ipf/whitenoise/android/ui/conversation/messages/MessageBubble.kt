@@ -1749,7 +1749,6 @@ internal fun MessageBubble(
                         PollMessageContent(
                             item,
                             controller,
-                            appState,
                             canVote = !actionsReadOnly && !selectionMode,
                             modifier = Modifier.testTag("poll-message-card"),
                             footer = {
