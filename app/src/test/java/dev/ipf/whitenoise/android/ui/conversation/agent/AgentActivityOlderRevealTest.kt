@@ -23,7 +23,8 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * A keyed list holds its place when its top row survives an Older page, which leaves the older rows out of view
- * (#6156). The reveal scrolls them into view and leaves the list alone when the top row left the window.
+ * (#6156). The reveal scrolls them into view and leaves the list alone when the top row left the window. The list uses
+ * the sheet's own padding, since a row inside the top padding is not the top row.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -40,9 +41,23 @@ class AgentActivityOlderRevealTest {
 
         land(reveal, window(100))
 
-        val top = state.layoutInfo.visibleItemsInfo.first()
-        assertTrue("expected rows older than row-221 at the top, got ${top.key}", top.index < 121)
+        assertTrue("expected rows older than row-221 at the top", state.firstVisibleItemIndex < 121)
         assertTrue(state.layoutInfo.visibleItemsInfo.any { it.key == "row-221" })
+    }
+
+    /**
+     * A freshly opened sheet whose top row is the window's oldest still reveals the older rows. Once the page lands,
+     * the row above sits inside the list's top padding, so the reveal must follow the state's first visible row.
+     */
+    @Test
+    fun freshOpenAtTheWindowsOldestRowScrollsOlderRowsIntoView() {
+        val (state, reveal) = showRows(window(200), topIndex = 0)
+        assertEquals("row-200", state.topKey())
+
+        land(reveal, window(100))
+
+        assertTrue("expected rows older than row-200 at the top", state.firstVisibleItemIndex < 100)
+        assertTrue(state.layoutInfo.visibleItemsInfo.any { it.key == "row-200" })
     }
 
     /** An Older page that drops the previous top row leaves the list where it moved to, without scrolling further. */
@@ -57,7 +72,7 @@ class AgentActivityOlderRevealTest {
 
     private val rows = mutableStateOf(emptyList<String>())
 
-    /** Shows [initial] rows 50 dp tall in a 300 dp list scrolled so [topIndex] is at the top. */
+    /** Shows [initial] 50 dp rows in a 300 dp list with the sheet's padding, [topIndex] at the top. */
     private fun showRows(
         initial: List<String>,
         topIndex: Int,
@@ -68,7 +83,7 @@ class AgentActivityOlderRevealTest {
         compose.setContent {
             state = rememberLazyListState(initialFirstVisibleItemIndex = topIndex)
             Box(Modifier.height(300.dp)) {
-                LazyColumn(state = state) {
+                LazyColumn(state = state, contentPadding = agentActivityListPadding) {
                     items(rows.value, key = { it }) { Text(it, Modifier.fillMaxWidth().height(50.dp)) }
                 }
             }
@@ -94,6 +109,6 @@ class AgentActivityOlderRevealTest {
     /** Ids of a 200-row window starting at row [start], oldest first. */
     private fun window(start: Int) = List(200) { "row-${start + it}" }
 
-    /** Key of the list's top visible row. */
-    private fun LazyListState.topKey() = layoutInfo.visibleItemsInfo.first().key
+    /** Key of the state's first visible row, which ignores rows that show only inside the top padding. */
+    private fun LazyListState.topKey() = layoutInfo.visibleItemsInfo.first { it.index == firstVisibleItemIndex }.key
 }

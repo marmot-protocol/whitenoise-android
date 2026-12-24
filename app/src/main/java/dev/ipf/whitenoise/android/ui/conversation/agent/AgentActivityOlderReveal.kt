@@ -3,6 +3,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,13 +35,8 @@ internal class OlderPageReveal {
     var landing by mutableStateOf<OlderPageLanding?>(null)
         private set
 
-    /** Key of the list's top visible row, read just before an Older request. */
-    fun topKey(): Any? =
-        listState
-            ?.layoutInfo
-            ?.visibleItemsInfo
-            ?.firstOrNull()
-            ?.key
+    /** Key of the list's top row, read just before an Older request. */
+    fun topKey(): Any? = listState?.firstVisibleRow()?.key
 
     /** Asks the list to reveal the rows above [previousTopKey], when there was a top row. */
     fun landed(previousTopKey: Any?) {
@@ -86,12 +82,21 @@ internal fun RevealOlderRows(
     LaunchedEffect(landing) {
         // The landing composed with its rows, so the next frame's layout already holds them.
         withFrameNanos { }
-        val top = state.layoutInfo.visibleItemsInfo.firstOrNull()
+        val top = state.firstVisibleRow()
         if (top?.key == landing.previousTopKey && top.index > 0) {
             state.animateScrollBy(-state.layoutInfo.viewportSize.height * OLDER_REVEAL_VIEWPORT_SHARE)
         }
         reveal.handled(landing)
     }
+}
+
+/**
+ * The row at the state's first visible index. Unlike the first entry of `visibleItemsInfo`, it skips a row that shows
+ * only inside the list's top content padding, such as the row an Older page just loaded above the top row.
+ */
+private fun LazyListState.firstVisibleRow(): LazyListItemInfo? {
+    val index = firstVisibleItemIndex
+    return layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
 }
 
 /** Share of the viewport an Older reveal scrolls back, leaving the previous top row in view. */
