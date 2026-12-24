@@ -29,7 +29,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** How Relays reads MDK's relay health: row statuses, matching, the offered repair and the inbox check. */
+/** How Relays reads MDK's relay health: row statuses, matching and the inbox check. */
 class RelayHealthTest {
     /** The hub shows confirmed critical and warning states, while healthy and notice-only states stay quiet. */
     @Test fun inboxWarningSubtitleUsesTheMostSevereCurrentWarning() {
@@ -189,46 +189,11 @@ class RelayHealthTest {
         assertEquals("relay.example.com", relayNames(listOf("wss://relay.example.com"), null))
     }
 
-    /**
-     * A list entry spelled differently from MDK's canonical row URL still finds its row and its removal entry, while a
-     * slash after a path still names a different endpoint.
-     */
-    @Test fun rowsAndInboxEntriesMatchOnTheCanonicalAddress() {
+    /** A list entry spelled differently from MDK's canonical row URL still finds its row. */
+    @Test fun rowsMatchOnTheCanonicalAddress() {
         val health = health(rows = listOf(healthRow(url = "wss://inbox.example.com")))
         assertEquals("wss://inbox.example.com", health.rowFor("WSS://Inbox.Example.com/")?.url)
         assertNull(health.rowFor("wss://other.example.com"))
-        val endpoints = listOf("wss://r.example.com/inbox", "wss://r.example.com/inbox/")
-        val paths = relayLists(nip65 = emptyList(), inbox = endpoints)
-        assertEquals(listOf("wss://r.example.com/inbox"), inboxEntriesFor(paths, listOf("wss://r.example.com/inbox")))
-        val inbox = listOf("WSS://Inbox.Example.com/", "wss://kept.example.com")
-        val lists = relayLists(nip65 = emptyList(), inbox = inbox)
-        assertEquals(listOf("WSS://Inbox.Example.com/"), inboxEntriesFor(lists, listOf("wss://inbox.example.com")))
-    }
-
-    /** When MDK lists both repairs the screen offers the addition, which never empties the inbox list. */
-    @Test fun bothRepairsOfferTheAdditionFirst() {
-        val both = listOf(RelayRepairActionFfi.REMOVE_INBOX_RELAY, RelayRepairActionFfi.ADD_INBOX_RELAY)
-        assertEquals(RelayRepairActionFfi.ADD_INBOX_RELAY, warning(actions = both).offeredRepair())
-        assertEquals(
-            RelayRepairActionFfi.REMOVE_INBOX_RELAY,
-            warning(actions = listOf(RelayRepairActionFfi.REMOVE_INBOX_RELAY)).offeredRepair(),
-        )
-        assertNull(warning(actions = emptyList()).offeredRepair())
-    }
-
-    /**
-     * Warnings about what a relay advertises stay informational: removing the only working inbox relay for its size
-     * limit could leave only one that refuses invitations, and emptying the list adds defaults the user never sees.
-     */
-    @Test fun capabilityWarningsOfferNoRepair() {
-        val removal = listOf(RelayRepairActionFfi.REMOVE_INBOX_RELAY, RelayRepairActionFfi.REMOVE_NIP65_RELAY)
-        listOf(
-            RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL,
-            RelayWarningKindFfi.RELAY_REQUIRES_HIGH_POW,
-            RelayWarningKindFfi.INBOX_RELAY_RESTRICTS_SENDERS,
-        ).forEach { kind -> assertNull("$kind", warning(kind, actions = removal).offeredRepair()) }
-        val offline = warning(RelayWarningKindFfi.INBOX_RELAY_UNREACHABLE, actions = removal.take(1))
-        assertEquals(RelayRepairActionFfi.REMOVE_INBOX_RELAY, offline.offeredRepair())
     }
 
     /** The check's answer, as MDK then reads it, replaces the shown health, and checking ends with it. */

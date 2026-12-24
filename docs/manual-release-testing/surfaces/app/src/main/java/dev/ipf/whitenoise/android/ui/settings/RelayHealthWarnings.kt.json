@@ -8,23 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
         "anchor": "R.string.explanation_relays_health_repair",
         "test_ids": [
-          "SET-093"
-        ]
-      },
-      {
-        "surface": "R.string.relay_health_add_backup_inbox",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
-        "anchor": "R.string.relay_health_add_backup_inbox",
-        "test_ids": [
-          "SET-093"
-        ]
-      },
-      {
-        "surface": "R.string.relay_health_add_inbox",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
-        "anchor": "R.string.relay_health_add_inbox",
-        "test_ids": [
-          "SET-093"
+          "SET-093",
+          "SET-130"
         ]
       },
       {
@@ -194,14 +179,6 @@
         ]
       },
       {
-        "surface": "R.string.relay_health_remove_inbox",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
-        "anchor": "R.string.relay_health_remove_inbox",
-        "test_ids": [
-          "SET-093"
-        ]
-      },
-      {
         "surface": "R.string.relay_health_restricts_detail",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
         "anchor": "R.string.relay_health_restricts_detail",
@@ -263,6 +240,22 @@
         "anchor": "R.string.relays",
         "test_ids": [
           "SET-001"
+        ]
+      },
+      {
+        "surface": "R.string.relay_repair_action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
+        "anchor": "R.string.relay_repair_action",
+        "test_ids": [
+          "SET-130"
+        ]
+      },
+      {
+        "surface": "R.string.relay_repair_manual",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
+        "anchor": "R.string.relay_repair_manual",
+        "test_ids": [
+          "SET-130"
         ]
       }
     ],

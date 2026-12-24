@@ -18,7 +18,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import dev.ipf.marmotkit.AccountRelayHealthFfi
 import dev.ipf.marmotkit.AccountRelayWarningFfi
-import dev.ipf.marmotkit.RelayRepairActionFfi
+import dev.ipf.marmotkit.RelayRepairModeFfi
 import dev.ipf.marmotkit.RelayWarningKindFfi
 import dev.ipf.marmotkit.RelayWarningSeverityFfi
 import dev.ipf.whitenoise.android.R
@@ -127,89 +127,67 @@ internal fun SettingsGroupScope.accountRelaysRow(
 }
 
 /**
- * The one repair a warning offers. MDK lists its repairs in order and, when it lists both, asks for one list edit,
- * because removing every entry first would empty the list. Adding first never empties it, and the warning MDK
- * raises after the addition offers the removal on its own. Warnings about what relays advertise offer none: such a
- * relay can be the only working inbox relay, so removing it waits for MDK's consent-gated repair proposal.
+ * Invitation delivery, leading Relays: MDK's inbox warnings the person has not dismissed, most severe first, then Fix
+ * setup. Warnings about the account's relays as a whole lead Account relays instead. Check inbox relays follows, with
+ * or without warnings. While a check runs, a warning that depends on what an earlier check found is marked as the
+ * previous result. A repair edits the lists, so it waits for [listsLoaded]; the check only reads. Show dismissed
+ * warnings closes the actions while any warning is dismissed.
  */
-internal fun AccountRelayWarningFfi.offeredRepair(): RelayRepairActionFfi? =
-    if (kind in CAPABILITY_WARNING_KINDS) {
-        null
-    } else {
-        RelayRepairActionFfi.ADD_INBOX_RELAY.takeIf { it in actions } ?: actions.firstOrNull()
-    }
-
-/** Warning kinds MDK raises from what relays advertise or enforce, which stay informational here. */
-private val CAPABILITY_WARNING_KINDS =
-    setOf(
-        RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL,
-        RelayWarningKindFfi.RELAY_REQUIRES_HIGH_POW,
-        RelayWarningKindFfi.INBOX_RELAY_RESTRICTS_SENDERS,
-    )
-
-/**
- * Invitation delivery, leading Relays: MDK's inbox warnings the person has not dismissed, most severe first, then the
- * actions that address them. Warnings about the account's relays as a whole lead Account relays instead.
- * An offered addition is the primary action, named as a backup when only one inbox relay works. Each removal names
- * the relays it takes out of the inbox list. Check inbox relays follows, with or without warnings. While a check
- * runs, a warning that depends on what an earlier check found is marked as the previous result. Repairs edit the
- * lists, so they wait for [listsLoaded]; the check only reads. Show dismissed warnings closes the actions while any
- * warning is dismissed.
- */
-@Suppress("LongMethod")
 internal fun LazyListScope.relayHealthSection(
     view: RelayHealthView,
     busy: Boolean,
     listsLoaded: Boolean,
 ) {
     val delivery = view.health.activeWarnings.filterNot { it.isAccountWide }
-    val repairs = delivery.mapNotNull { warning -> warning.offeredRepair()?.let { warning to it } }
-    val addition = repairs.firstOrNull { (_, repair) -> repair == RelayRepairActionFfi.ADD_INBOX_RELAY }?.first
-    // MDK raises the single-relay notice only while exactly one inbox relay is allowed and not failing.
-    val backup =
-        repairs.any { (offered, repair) ->
-            offered.kind == RelayWarningKindFfi.SINGLE_INBOX_RELAY && repair == RelayRepairActionFfi.ADD_INBOX_RELAY
-        }
-    val removals = repairs.filter { (_, repair) -> repair == RelayRepairActionFfi.REMOVE_INBOX_RELAY }.map { it.first }
     item(key = RELAY_HEALTH_SECTION_TAG) { SettingsSection(stringResource(R.string.relay_health_delivery)) }
     relayWarningCallouts(delivery, view, busy)
-    addition?.let { warning ->
-        item(key = "${warning.tag}.repair") {
-            val label = if (backup) R.string.relay_health_add_backup_inbox else R.string.relay_health_add_inbox
-            WhiteNoiseButton(
-                onClick = view.onAddInbox,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
-                        .testTag("${warning.tag}.repair")
-                        .explainOnLongPress(label, R.string.explanation_relays_health_repair),
-                enabled = !busy && listsLoaded,
-            ) { Text(stringResource(label)) }
-        }
-    }
+    if (delivery.isNotEmpty()) relayRepairAction(view, enabled = !busy && listsLoaded)
     item(key = RELAY_HEALTH_ACTIONS_TAG) {
         SettingsGroup(modifier = Modifier.testTag(RELAY_HEALTH_ACTIONS_TAG)) {
-            removals.forEach { warning ->
-                row("repair.${warning.tag}") { context ->
-                    SettingsAction(
-                        context = context,
-                        title = stringResource(R.string.relay_health_remove_inbox),
-                        onClick = { view.onRemoveInbox(warning.relays) },
-                        modifier = Modifier.testTag("${warning.tag}.repair"),
-                        subtitle = relayNames(warning.relays, view.health),
-                        explanation = stringResource(R.string.explanation_relays_health_repair),
-                        enabled = !busy && listsLoaded,
-                        leading = { SettingsLeadingIcon(R.drawable.ic_remove) },
-                    )
-                }
-            }
             relayHealthCheckRow(view, busy)
             restoreDismissedWarningsRow(view, busy)
         }
     }
 }
 
+/**
+ * The one action for every warning on the screen, below the first group of them: MDK's repair covers all of them, so
+ * no warning needs a button of its own. When MDK leaves the decision to the person, a text says what to do instead.
+ */
+internal fun LazyListScope.relayRepairAction(
+    view: RelayHealthView,
+    enabled: Boolean,
+) {
+    when (view.repair) {
+        RelayRepairModeFfi.APPLICABLE ->
+            item(key = RELAY_REPAIR_TAG) {
+                WhiteNoiseButton(
+                    onClick = view.onFixSetup,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
+                            .testTag(RELAY_REPAIR_TAG)
+                            .explainOnLongPress(
+                                R.string.relay_repair_action,
+                                R.string.explanation_relays_health_repair,
+                            ),
+                    enabled = enabled,
+                ) { Text(stringResource(R.string.relay_repair_action)) }
+            }
+        RelayRepairModeFfi.MANUAL_REVIEW ->
+            item(key = RELAY_REPAIR_MANUAL_TAG) {
+                SettingsExplainer(
+                    stringResource(R.string.relay_repair_manual),
+                    modifier = Modifier.testTag(RELAY_REPAIR_MANUAL_TAG),
+                )
+            }
+        RelayRepairModeFfi.NO_CHANGES, null -> Unit
+    }
+}
+
+internal const val RELAY_REPAIR_TAG = "relay-health.fix-setup"
+internal const val RELAY_REPAIR_MANUAL_TAG = "relay-health.manual-review"
 internal const val RELAY_HEALTH_SECTION_TAG = "relay-health.section"
 internal const val RELAY_HEALTH_ACTIONS_TAG = "relay-health.actions"
 

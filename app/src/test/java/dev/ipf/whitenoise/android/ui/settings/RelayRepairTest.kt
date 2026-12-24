@@ -1,0 +1,174 @@
+package dev.ipf.whitenoise.android.ui.settings
+
+import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.RelayRepairApplyOutcomeFfi
+import dev.ipf.marmotkit.RelayRepairModeFfi
+import dev.ipf.marmotkit.RelayRepairProposalFfi
+import dev.ipf.marmotkit.RelayRepairReasonFfi
+import dev.ipf.marmotkit.RelayRepairScopeFfi
+import dev.ipf.marmotkit.RelayRoleFfi
+import dev.ipf.whitenoise.android.state.RelayListChange
+import dev.ipf.whitenoise.android.state.RelayListKind
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+/** The repair preview's rules: what it offers, what a confirmation publishes and what each result leaves open. */
+class RelayRepairTest {
+    private val applied = mutableListOf<RelayRepairProposalFfi>()
+    private val edits = mutableListOf<RelayListChange>()
+    private var proposals: (RelayRepairScopeFfi) -> RelayRepairProposalFfi = { BOTH_LISTS }
+    private var outcome: () -> RelayRepairApplyOutcomeFfi = { repairOutcome(inbox = true, nip65 = true) }
+    private var published = mapOf(RelayListKind.Inbox to listOf(KEPT, NEW), RelayListKind.Nip65 to listOf(KEPT))
+    private val repair =
+        RelayRepairState(
+            propose = { scope -> proposals(scope) },
+            apply = { proposal ->
+                applied += proposal
+                outcome()
+            },
+            published = { kind -> published.getValue(kind) },
+            recordEdit = { edits += it },
+        )
+
+    /** Without an active warning MDK is not asked, and a proposal it can't apply or fails to make opens nothing. */
+    @Test fun onlyAnApplicableProposalForAWarningOpens() =
+        runTest {
+            proposals = { error("No warning, so nothing to propose") }
+            repair.plan(warned = false)
+            repair.open()
+            assertNull(repair.preview)
+            repair.plan(warned = true)
+            repair.open()
+            assertNull(repair.proposal)
+            assertNull(repair.preview)
+            listOf(RelayRepairModeFfi.NO_CHANGES, RelayRepairModeFfi.MANUAL_REVIEW).forEach { mode ->
+                proposals = { repairProposal(mode = mode) }
+                repair.plan(warned = true)
+                repair.open()
+                assertEquals(mode, repair.proposal?.mode)
+                assertNull(repair.preview)
+            }
+        }
+
+    /** Opening, closing and planning again publish nothing, and an open preview keeps what the person is reading. */
+    @Test fun previewKeepsItsProposalUntilConfirmed() =
+        runTest {
+            openPreview()
+            proposals = { NEWER }
+            repair.plan(warned = true)
+            assertEquals(RelayRepairPreview(BOTH_LISTS), repair.preview)
+            repair.close()
+            assertNull(repair.preview)
+            assertEquals(emptyList<RelayRepairProposalFfi>(), applied)
+        }
+
+    /** A confirmation applies exactly the previewed proposal, and matching lists afterwards finish it. */
+    @Test fun confirmedRepairReadsBackAsPreviewed() =
+        runTest {
+            openPreview()
+            published = mapOf(RelayListKind.Inbox to listOf("$NEW/", KEPT), RelayListKind.Nip65 to listOf(KEPT))
+            assertNull(repair.confirm(BOTH_LISTS))
+            assertEquals(listOf(BOTH_LISTS), applied)
+            assertEquals(
+                listOf(
+                    RelayListChange(RelayListKind.Inbox, setOf(NEW), setOf(BROKEN)),
+                    RelayListChange(RelayListKind.Nip65, emptySet(), setOf(BROKEN)),
+                ),
+                edits,
+            )
+        }
+
+    /** A stale confirmation shows the new proposal and publishes it only after another confirmation. */
+    @Test fun staleProposalNeedsANewConfirmation() =
+        runTest {
+            openPreview()
+            proposals = { NEWER }
+            outcome = { throw MarmotKitException.StaleRelayRepairProposal() }
+            assertEquals(RelayRepairNotice.Stale, repair.confirm(BOTH_LISTS))
+            assertEquals(RelayRepairPreview(NEWER, RelayRepairNotice.Stale), repair.preview)
+            assertEquals(listOf(BOTH_LISTS), applied)
+            assertEquals(emptyList<RelayListChange>(), edits)
+        }
+
+    /** One published list is recorded, the other is named, and the preview then offers what is still open. */
+    @Test fun partialPublicationNamesTheListLeftOut() =
+        runTest {
+            openPreview()
+            proposals = { NEWER }
+            outcome = { repairOutcome(nip65 = true, inboxError = "no relay accepted it") }
+            assertEquals(RelayRepairNotice.InboxNotPublished, repair.confirm(BOTH_LISTS))
+            assertEquals(RelayRepairPreview(NEWER, RelayRepairNotice.InboxNotPublished), repair.preview)
+            assertEquals(listOf(RelayListKind.Nip65), edits.map { it.kind })
+            outcome = { repairOutcome(inbox = true, nip65Error = "no relay accepted it") }
+            assertEquals(RelayRepairNotice.PostingNotPublished, repair.confirm(BOTH_LISTS))
+        }
+
+    /** A refused signature or no answer keeps the proposal open for another try and records no edit. */
+    @Test fun failedRepairCanBeRetried() =
+        runTest {
+            openPreview()
+            outcome = { error("signer refused") }
+            assertEquals(RelayRepairNotice.Failed, repair.confirm(BOTH_LISTS))
+            assertEquals(RelayRepairPreview(BOTH_LISTS, RelayRepairNotice.Failed), repair.preview)
+            assertEquals(emptyList<RelayListChange>(), edits)
+        }
+
+    /** Relays accepting the lists is not enough: lists that read back differently are not called fixed. */
+    @Test fun differentListsAfterwardsAreReported() =
+        runTest {
+            openPreview()
+            published = mapOf(RelayListKind.Inbox to listOf(KEPT, BROKEN), RelayListKind.Nip65 to listOf(KEPT))
+            assertEquals(RelayRepairNotice.Unconfirmed, repair.confirm(BOTH_LISTS))
+            published = emptyMap()
+            assertEquals(RelayRepairNotice.Unconfirmed, repair.confirm(BOTH_LISTS))
+        }
+
+    /** A problem after the person closed the sheet does not open it again. */
+    @Test fun closedPreviewStaysClosed() =
+        runTest {
+            openPreview()
+            outcome = {
+                repair.close()
+                error("signer refused")
+            }
+            assertEquals(RelayRepairNotice.Failed, repair.confirm(BOTH_LISTS))
+            assertNull(repair.preview)
+        }
+
+    /** When both lists together need a manual review, MDK is asked for each list, and an applicable one is offered. */
+    @Test fun oneListIsRepairedWhenTheOtherNeedsReview() =
+        runTest {
+            val asked = mutableListOf<RelayRepairScopeFfi>()
+            proposals = { scope ->
+                asked += scope
+                val applicable = scope == RelayRepairScopeFfi.NIP65_ONLY
+                val mode = if (applicable) RelayRepairModeFfi.APPLICABLE else RelayRepairModeFfi.MANUAL_REVIEW
+                repairProposal(id = scope.name, mode = mode, scope = scope)
+            }
+            openPreview()
+            assertEquals(RelayRepairScopeFfi.entries, asked)
+            assertEquals(RelayRepairScopeFfi.NIP65_ONLY, repair.preview?.proposal?.scope)
+        }
+
+    /** Plans for an active warning and opens the preview. */
+    private suspend fun openPreview() {
+        repair.plan(warned = true)
+        repair.open()
+    }
+
+    private companion object {
+        const val KEPT = "wss://kept.example.com"
+        const val BROKEN = "wss://broken.example.com"
+        const val NEW = "wss://new.example.com"
+        val EVERY_ROLE = listOf(RelayRoleFfi.INBOX, RelayRoleFfi.READ, RelayRoleFfi.WRITE)
+        val BOTH_LISTS =
+            repairProposal(
+                adding = listOf(repairEntry(NEW, RelayRepairReasonFfi.RESTORES_MINIMUM_REDUNDANCY)),
+                removing = listOf(repairEntry(BROKEN, RelayRepairReasonFfi.RETIRED, EVERY_ROLE)),
+                retaining = listOf(repairEntry(KEPT, roles = EVERY_ROLE)),
+            )
+        val NEWER = BOTH_LISTS.copy(proposalId = "newer", adding = emptyList())
+    }
+}

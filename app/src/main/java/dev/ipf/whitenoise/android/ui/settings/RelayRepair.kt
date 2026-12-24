@@ -1,0 +1,235 @@
+@file:Suppress("FunctionNaming", "MatchingDeclarationName") // PascalCase composables, file named for its feature.
+
+package dev.ipf.whitenoise.android.ui.settings
+
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import dev.ipf.marmotkit.AccountRelayHealthFfi
+import dev.ipf.marmotkit.AccountRelayListsFfi
+import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.RelayRepairApplyOutcomeFfi
+import dev.ipf.marmotkit.RelayRepairEntryFfi
+import dev.ipf.marmotkit.RelayRepairModeFfi
+import dev.ipf.marmotkit.RelayRepairProposalFfi
+import dev.ipf.marmotkit.RelayRepairScopeFfi
+import dev.ipf.marmotkit.RelayRoleFfi
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.RelayListChange
+import dev.ipf.whitenoise.android.state.RelayListKind
+import dev.ipf.whitenoise.android.state.RelayPublicationGuard
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.canonicalRelayForHealth
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
+
+/** Why the preview is shown again after a confirmed repair. */
+internal enum class RelayRepairNotice(
+    @param:StringRes val titleRes: Int,
+    @param:StringRes val detailRes: Int,
+) {
+    /** The lists or their health changed since the preview, so MDK published nothing. */
+    Stale(R.string.relay_repair_stale_title, R.string.relay_repair_stale_detail),
+
+    /** Only Where I post was published. */
+    InboxNotPublished(R.string.relay_repair_partial_title, R.string.relay_repair_partial_inbox),
+
+    /** Only the inbox list was published. */
+    PostingNotPublished(R.string.relay_repair_partial_title, R.string.relay_repair_partial_posting),
+
+    /** No list was confirmed: no relay accepted one, or the signer refused. */
+    Failed(R.string.relay_repair_failed_title, R.string.relay_repair_failed_detail),
+
+    /** Relays accepted the lists, but the lists read back differ from the preview. */
+    Unconfirmed(R.string.relay_repair_unconfirmed_title, R.string.relay_repair_unconfirmed_detail),
+}
+
+/** What the sheet shows: the [proposal] a confirmation would publish, if any, under what the last attempt did. */
+internal data class RelayRepairPreview(
+    val proposal: RelayRepairProposalFfi?,
+    val notice: RelayRepairNotice? = null,
+)
+
+/**
+ * MDK's repair for one account's relay lists. MDK alone decides what changes and why; this holds its latest
+ * [proposal] and the [preview] the person is reading. The preview changes only through [open], [close] and an
+ * attempt, so a confirmation always covers exactly what was on screen, and MDK refuses it once that is out of date.
+ */
+@Stable
+internal class RelayRepairState(
+    private val propose: suspend (RelayRepairScopeFfi) -> RelayRepairProposalFfi,
+    private val apply: suspend (RelayRepairProposalFfi) -> RelayRepairApplyOutcomeFfi,
+    private val published: suspend (RelayListKind) -> List<String>,
+    private val recordEdit: (RelayListChange) -> Unit = {},
+) {
+    var proposal by mutableStateOf<RelayRepairProposalFfi?>(null)
+        private set
+    var preview by mutableStateOf<RelayRepairPreview?>(null)
+        private set
+
+    /** Asks MDK for a repair while [warned]; without an active warning there is nothing to offer. */
+    suspend fun plan(warned: Boolean) {
+        proposal = if (warned) runCatchingCancellable { proposeAny() }.getOrNull() else null
+    }
+
+    /** Opens the preview of the current proposal when MDK can apply it. */
+    fun open() {
+        preview = applicable()?.let(::RelayRepairPreview)
+    }
+
+    fun close() {
+        preview = null
+    }
+
+    /**
+     * Publishes [confirmed], the proposal that was on screen, and reads the lists back. Returns null once they match
+     * it. Otherwise returns what went wrong, and an open preview then shows that with a new proposal, which needs a
+     * new confirmation.
+     */
+    suspend fun confirm(confirmed: RelayRepairProposalFfi): RelayRepairNotice? {
+        val attempt = runCatchingCancellable { apply(confirmed) }
+        val notice =
+            attempt.fold(
+                onSuccess = { outcome -> verify(confirmed, outcome) },
+                onFailure = { error ->
+                    if (error is MarmotKitException.StaleRelayRepairProposal) {
+                        RelayRepairNotice.Stale
+                    } else {
+                        RelayRepairNotice.Failed
+                    }
+                },
+            )
+        plan(warned = true)
+        if (notice != null && preview != null) preview = RelayRepairPreview(applicable(), notice)
+        return notice
+    }
+
+    /** Records the lists [outcome] says were published and compares each with what [confirmed] previewed. */
+    private suspend fun verify(
+        confirmed: RelayRepairProposalFfi,
+        outcome: RelayRepairApplyOutcomeFfi,
+    ): RelayRepairNotice? {
+        val kinds =
+            listOfNotNull(
+                RelayListKind.Inbox.takeIf { outcome.inboxPublished },
+                RelayListKind.Nip65.takeIf { outcome.nip65Published },
+            )
+        kinds.forEach { kind -> confirmed.edit(kind)?.let(recordEdit) }
+        return when {
+            outcome.inboxError != null -> RelayRepairNotice.InboxNotPublished
+            outcome.nip65Error != null -> RelayRepairNotice.PostingNotPublished
+            kinds.all { kind -> readsBack(confirmed, kind) } -> null
+            else -> RelayRepairNotice.Unconfirmed
+        }
+    }
+
+    /** Whether the account's [kind] list now names exactly the relays [confirmed] kept or added. */
+    private suspend fun readsBack(
+        confirmed: RelayRepairProposalFfi,
+        kind: RelayListKind,
+    ): Boolean {
+        val expected = (confirmed.retaining + confirmed.adding).addresses(kind)
+        return runCatchingCancellable { published(kind) }.getOrNull()?.map(::address)?.toSet() == expected
+    }
+
+    /**
+     * MDK's proposal for both lists. When that needs manual review, one list may still have a repair of its own, which
+     * MDK then proposes without touching the other.
+     */
+    private suspend fun proposeAny(): RelayRepairProposalFfi {
+        val both = propose(RelayRepairScopeFfi.ALL)
+        if (both.mode != RelayRepairModeFfi.MANUAL_REVIEW) return both
+        return listOf(RelayRepairScopeFfi.INBOX_ONLY, RelayRepairScopeFfi.NIP65_ONLY)
+            .map { propose(it) }
+            .firstOrNull { it.mode == RelayRepairModeFfi.APPLICABLE }
+            ?: both
+    }
+
+    private fun applicable() = proposal?.takeIf { it.mode == RelayRepairModeFfi.APPLICABLE }
+}
+
+/** The published lists this entry is about, Inbox first. Reading and posting are both the Where I post list. */
+internal val RelayRepairEntryFfi.lists: List<RelayListKind>
+    get() = roles.map { if (it == RelayRoleFfi.INBOX) RelayListKind.Inbox else RelayListKind.Nip65 }.distinct()
+
+/** The addresses these entries name in one list. */
+private fun List<RelayRepairEntryFfi>.addresses(kind: RelayListKind): Set<String> {
+    val listed = filter { kind in it.lists }
+    return listed.map { address(it.url) }.toSet()
+}
+
+/** The change a published repair made to one list, or null when it only dropped a duplicate or a role. */
+private fun RelayRepairProposalFfi.edit(kind: RelayListKind): RelayListChange? {
+    val kept = retaining.addresses(kind)
+    val added = adding.addresses(kind) - kept
+    val removed = removing.addresses(kind) - kept - added
+    return RelayListChange(kind, added, removed).takeIf { added.isNotEmpty() || removed.isNotEmpty() }
+}
+
+/** One spelling per relay, so a list entry and MDK's canonical address compare equal. */
+private fun address(url: String): String = canonicalRelayForHealth(url) ?: url.trim()
+
+/**
+ * The repair flow of [account], made anew for each account or runtime, so a preview never outlives its account. It is
+ * planned again whenever [health] or [lists] change or an operation ends, which is a local read in MDK.
+ */
+@Composable
+internal fun rememberRelayRepair(
+    appState: WhiteNoiseAppState,
+    account: String?,
+    health: AccountRelayHealthFfi?,
+    lists: AccountRelayListsFfi?,
+): RelayRepairState? {
+    val repair =
+        remember(appState, account, appState.runtimeGeneration) {
+            account?.let { ref ->
+                RelayRepairState(
+                    propose = { scope -> appState.marmotIo { proposeRelayRepair(ref, scope) } },
+                    apply = { proposal -> appState.marmotIo { applyRelayRepair(ref, proposal) } },
+                    published = { kind ->
+                        appState.marmotIo {
+                            when (kind) {
+                                RelayListKind.Inbox -> accountRelayLists(ref).inbox.relays
+                                RelayListKind.Nip65 -> accountNip65Relays(ref)
+                            }
+                        }
+                    },
+                    recordEdit = appState.relayOperationState(ref)::recordListEdit,
+                )
+            }
+        }
+    val busy = appState.relayOperationState(account).busy
+    LaunchedEffect(repair, health, lists, busy) {
+        if (!busy) repair?.plan(warned = health?.activeWarnings.orEmpty().isNotEmpty())
+    }
+    return repair
+}
+
+/**
+ * Publishes the [confirmed] proposal of [repair] for [account]. A finished repair calls [finish] to leave the sheet and
+ * says the lists were updated. A problem shows in the open sheet, or as the usual failure message once it is gone.
+ * Nothing is shown after the person moved to another account; the publication itself stays with [account].
+ */
+internal suspend fun WhiteNoiseAppState.publishRelayRepair(
+    account: String,
+    repair: RelayRepairState,
+    confirmed: RelayRepairProposalFfi,
+    finish: () -> Unit,
+) {
+    val guard = RelayPublicationGuard(this, account)
+    val notice = repair.confirm(confirmed)
+    val open = repair.preview != null
+    guard.runIfCurrent {
+        when {
+            notice == null -> {
+                if (open) finish()
+                presentTransient(R.string.toast_relay_list_updated)
+            }
+            !open -> present(R.string.toast_relay_update_failed, notice.detailRes)
+        }
+    }
+}

@@ -115,10 +115,14 @@
         {
           "declaration": "\"relays\"",
           "represented_by": "home.Relays"
-        },
+        }
+      ]
+    },
+    "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt": {
+      "controls": [
         {
-          "declaration": "\"repair.${warning.tag}\"",
-          "excluded": "Per-relay status and state-dependent relay health action; live status excluded, relay management stays indexed."
+          "declaration": "entry.url",
+          "excluded": "Read-only relay entry in the repair preview, shown only while MDK proposes a repair."
         }
       ]
     },
