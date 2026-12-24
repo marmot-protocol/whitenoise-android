@@ -23,6 +23,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -160,6 +161,46 @@ class ActivityHistoryWindowTest {
             runCurrent()
             assertEquals(listOf(middle), third.jumps)
             assertEquals(third.latest, history.page)
+            collect.cancelAndJoin()
+        }
+
+    /**
+     * A return whose jump MDK answers NOT_READY keeps the older page on screen while the jump is retried, then lands on
+     * the recentered page instead of the newest one.
+     */
+    @Test
+    fun restartRetriesANotReadyJumpOnTheKeptPage() =
+        runTest {
+            val records =
+                AgentRecordingFixtures
+                    .load("codex_approval_allowed", events = 6, prompt = "Run greet.py")
+                    .mapNotNull { it.projected }
+            val olderPage = TimelinePageFfi(records.take(3), true, true)
+            val middle = records[1].messageIdHex
+            val recentered = olderPage.copy(hasMoreBefore = false)
+            val owner = StartedLifecycleOwner()
+            val history = ActivityHistoryWindow()
+            val first = TestActivitySubscription(older = olderPage)
+            val second =
+                TestActivitySubscription(
+                    TimelinePageFfi(records.takeLast(1), true, false),
+                    jumpPages = mapOf(middle to recentered),
+                    notReadyJumps = 1,
+                )
+            val handles = ArrayDeque(listOf(first, second))
+            val collect = launch { history.collectWhileStarted(owner.lifecycle) { handles.removeFirst() } }
+            runCurrent()
+            assertTrue(history.move(older = true))
+            owner.lifecycle.currentState = Lifecycle.State.CREATED
+            runUntil { first.teardown.size == 2 }
+            owner.lifecycle.currentState = Lifecycle.State.STARTED
+            runCurrent()
+            assertEquals(listOf(middle), second.jumps)
+            assertEquals(olderPage, history.page)
+
+            advanceUntilIdle()
+            assertEquals(listOf(middle, middle), second.jumps)
+            assertEquals(recentered, history.page)
             collect.cancelAndJoin()
         }
 
@@ -449,14 +490,26 @@ class ActivityHistoryWindowTest {
         val latest: TimelinePageFfi = TimelinePageFfi(emptyList(), true, false),
         val older: TimelinePageFfi = TimelinePageFfi(emptyList(), false, true),
         private val jumpPages: Map<String, TimelinePageFfi> = emptyMap(),
+        private var notReadyJumps: Int = 0,
     ) : ConversationTimelineSubscriptionHandle {
         val jumps = mutableListOf<String>()
 
-        /** Recenters on a row in [jumpPages], or reports the row missing like MDK does for one it no longer keeps. */
+        /**
+         * Answers the first [notReadyJumps] jumps NOT_READY, like MDK while it prepares the window, then recenters on a
+         * row in [jumpPages], or reports the row missing like MDK does for one it no longer keeps.
+         */
         override suspend fun jumpToMessage(messageIdHex: String): ConversationJumpOutcome {
             jumps += messageIdHex
-            val page = jumpPages[messageIdHex] ?: return ConversationJumpOutcome.Missing
-            return ConversationJumpOutcome.Window(TimelinePageOutcome.Advanced(page))
+            val page = jumpPages[messageIdHex]
+            return when {
+                notReadyJumps > 0 -> {
+                    notReadyJumps--
+                    val notReady = TimelinePageOutcome.Unchanged(ConversationWindowUnchangedReason.NOT_READY, null)
+                    ConversationJumpOutcome.Window(notReady)
+                }
+                page == null -> ConversationJumpOutcome.Missing
+                else -> ConversationJumpOutcome.Window(TimelinePageOutcome.Advanced(page))
+            }
         }
 
         val updates = Channel<TimelinePageFfi>(Channel.UNLIMITED)

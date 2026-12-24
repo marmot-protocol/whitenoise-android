@@ -35,8 +35,8 @@ import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.agent.isAgentThreadRow
 import dev.ipf.whitenoise.android.state.CONVERSATION_WINDOW_MAX_ROWS
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.ConversationJumpOutcome
 import dev.ipf.whitenoise.android.state.ConversationTimelineSubscriptionHandle
+import dev.ipf.whitenoise.android.state.ConversationWindowJumpResult
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.TimelinePageOutcome
@@ -45,6 +45,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isRetentionExpiredForSearch
 import dev.ipf.whitenoise.android.state.isUsableAgentSession
 import dev.ipf.whitenoise.android.state.openTimelineWithFallback
+import dev.ipf.whitenoise.android.state.retryConversationWindowJump
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.common.StateAction
 import dev.ipf.whitenoise.android.ui.common.StateContent
@@ -354,8 +355,7 @@ internal class ActivityHistoryWindow(
                 currentCoroutineContext().ensureActive()
                 val kept = page
                 val snapshot = active.snapshot()
-                val first = kept?.let { recenter(active, it) } ?: snapshot
-                first?.let { install(active, it) }
+                if (kept == null || !recenter(active, kept)) snapshot?.let { install(active, it) }
                 while (true) {
                     val replacement = active.nextWindow() ?: break
                     install(active, replacement)
@@ -371,17 +371,30 @@ internal class ActivityHistoryWindow(
 
     /**
      * Recenters a reopened subscription on the middle row of [kept] when a stop left the sheet on an older page, so
-     * the return does not jump to the newest rows. Returns null for a newest page, or when that row is gone or the
-     * jump does not advance, and the caller then shows the newest page.
+     * the return does not jump to the newest rows. The jump retries MDK's not-ready and superseded answers the way
+     * the chat's jumps do, while [kept] stays on screen. Returns true once the recentered page is installed, and false
+     * for a newest page, a missing row, an unsupported jump or spent retries, when the caller shows the newest page.
      */
     private suspend fun recenter(
         active: ConversationTimelineSubscriptionHandle,
         kept: TimelinePageFfi,
-    ): TimelinePageFfi? {
-        if (!kept.hasMoreAfter) return null
-        val middle = kept.messages.getOrNull(kept.messages.size / 2)?.messageIdHex ?: return null
-        val jump = runCatchingCancellable { active.jumpToMessage(middle) }.getOrNull()
-        return ((jump as? ConversationJumpOutcome.Window)?.outcome as? TimelinePageOutcome.Advanced)?.page
+    ): Boolean {
+        if (!kept.hasMoreAfter) return false
+        val middle = kept.messages.getOrNull(kept.messages.size / 2)?.messageIdHex ?: return false
+        var landed = false
+        val result =
+            retryConversationWindowJump(
+                subscription = active,
+                messageIdHex = middle,
+                targetLoaded = { landed },
+                jumpIfActive = { handle, id -> runCatchingCancellable { handle.jumpToMessage(id) }.getOrNull() },
+                installPage = { recentered ->
+                    install(active, recentered)
+                    landed = subscription === active && page?.messages?.any { it.messageIdHex == middle } == true
+                },
+                isCurrent = { subscription === active },
+            )
+        return result == ConversationWindowJumpResult.AVAILABLE
     }
 
     /** Cancels and closes the native handle even when the calling coroutine is already cancelled. */
