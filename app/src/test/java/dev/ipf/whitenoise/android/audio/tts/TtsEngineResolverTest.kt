@@ -522,8 +522,7 @@ class TtsEngineResolverTest {
             val result = resolution.await()
 
             assertFalse(resolution.isCancelled)
-            assertFalse(result.hasUsableEngine)
-            assertNull(result.handle)
+            assertEquals(TtsResolutionResult(TextToSpeech.ERROR, emptyList(), null, handle = null), result)
             assertEquals(1, factory.instances.single().shutdownCount)
         }
 
