@@ -284,7 +284,8 @@ class GroupDepartureQuestionTest {
                         accountRef: String,
                         groupIdHex: String,
                     ): GroupDetailsFfi {
-                        val updated = replacement.copy(admins = listOf(OTHER_ADMIN))
+                        val updated =
+                            if (demoted.isCompleted) replacement.copy(admins = listOf(OTHER_ADMIN)) else invite
                         return testGroupMutationResult(roster().map { it.memberIdHex }, updated.admins)
                             .details
                             .copy(group = updated)
@@ -322,7 +323,7 @@ class GroupDepartureQuestionTest {
             }
         }
 
-    /** Once the page has closed, MDK's step-down answer alone can show a new invitation, which stays pending. */
+    /** Once the page has closed only MDK can show a new invitation, which then stays pending after the step-down. */
     @Test
     fun newerInvitationSurvivesAStepDownAfterThePageClosed() =
         runBlocking {
@@ -480,6 +481,11 @@ class GroupDepartureQuestionTest {
                 "npub" -> null
                 "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
                 "groupCommitDelivery" -> null
+                "groupDetails" -> {
+                    val current = steppedDown.copy(viaWelcomeMessageIdHex = welcomeAfterStepDown)
+                    val steppedAside = "selfDemoteAdminDetailed" in calls
+                    mutation.details.copy(group = if (steppedAside) current else invite)
+                }
                 "declineGroupInvite" ->
                     if (declineRefusal != null) {
                         failSuspendedNativeCall(arguments, declineRefusal)

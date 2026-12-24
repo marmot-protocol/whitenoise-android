@@ -1,6 +1,10 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Context
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,6 +20,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.core.os.bundleOf
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.GroupInviteDeclineResultFfi
@@ -25,6 +30,7 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ChatListItem
@@ -33,6 +39,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.forgetAccountLeftovers
+import dev.ipf.whitenoise.android.state.inviteGeneration
 import dev.ipf.whitenoise.android.state.testGroupMutationResult
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
@@ -52,6 +59,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 import kotlin.coroutines.Continuation
@@ -69,6 +77,9 @@ class InviteDeclineProgressTest : ShotsRobolectricTest() {
     private val chats = ChatsController(appState, ACCOUNT_REF) { _, _ -> emptyList() }
     private var page by mutableStateOf<ConversationController?>(null)
     private var exits = 0
+
+    /** MDK's own record of the group. The chat list's record can lag behind it. */
+    private var mdkGroup = invitation()
 
     /** Ends every controller a test opened. */
     @After
@@ -213,6 +224,55 @@ class InviteDeclineProgressTest : ShotsRobolectricTest() {
         assertEquals("f2".repeat(32), listed().single().group.viaWelcomeMessageIdHex)
     }
 
+    /**
+     * MDK declines by leaving the group. An invitation accepted on another device after the page closed is a chat by
+     * then, so it must not be left, even while the chat list's own record still calls it pending.
+     */
+    @Test
+    fun anInvitationAcceptedElsewhereAfterLeavingIsNotLeft() {
+        openInvitation()
+        val busy = CompletableDeferred<Unit>()
+        appState.launchMutation { appState.withGroupCommitLock(ACCOUNT_REF, GROUP_A) { busy.await() } }
+        leaveWithHeldDecline()
+        mdkGroup = invitation().copy(pendingConfirmation = false)
+        settle { busy.complete(Unit) }
+        assertEquals(0, decline.calls)
+        assertEquals(1, listed().size)
+    }
+
+    /** An accepted decline clears its own notification, never the one of an invitation that came meanwhile. */
+    @Test
+    fun aNewerInvitationKeepsItsNotification() {
+        openInvitation()
+        leaveWithHeldDecline()
+        chats.applyLocalGroupUpdate(invitation().copy(viaWelcomeMessageIdHex = "f2".repeat(32)))
+        val manager = postInviteNotification()
+        settle { decline.answer(declined()) }
+        composeRule.waitUntil {
+            shadowOf(Looper.getMainLooper()).idle()
+            !appState.attachedChatList.inviteDeclines.isRunning(ACCOUNT_HEX, inviteGeneration(invitation()))
+        }
+        assertEquals(1, manager.activeNotifications.size)
+    }
+
+    /** Puts a card in the tray that is marked as this group's invitation, as the app's own cards are. */
+    private fun postInviteNotification(): NotificationManager {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel("invites", "invites", NotificationManager.IMPORTANCE_DEFAULT),
+        )
+        val extras =
+            bundleOf(
+                LocalNotificationFormatter.EXTRA_DISMISS_ACCOUNT_REF to ACCOUNT_REF,
+                LocalNotificationFormatter.EXTRA_DISMISS_GROUP_ID to GROUP_A,
+            )
+        val card = Notification.Builder(context, "invites").setSmallIcon(android.R.drawable.ic_dialog_info)
+        manager.notify("invite", 1, card.addExtras(extras).build())
+        assertEquals("the card must be posted", 1, manager.activeNotifications.size)
+        return manager
+    }
+
     /** Shows the bar for [page] and closes that page's controller on exit, as leaving a conversation does. */
     private fun openInvitation(admins: List<String> = listOf(PEER_A)) {
         appState.attachChatsController(chats)
@@ -340,6 +400,8 @@ class InviteDeclineProgressTest : ShotsRobolectricTest() {
             when (val name = method.name.substringBefore('-')) {
                 "linkedDevices" -> devices.hold(arguments)
                 "declineGroupInvite" -> decline.hold(arguments)
+                "groupDetails" ->
+                    testGroupMutationResult(listOf(PEER_A), listOf(PEER_A)).details.copy(group = mdkGroup)
                 "peerPqKeyAlerts" -> emptyList<Any>()
                 "npub", "groupCommitDelivery" -> null
                 "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED

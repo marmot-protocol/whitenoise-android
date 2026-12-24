@@ -32,9 +32,9 @@ internal suspend fun ConversationController.declineInviteWithConsent(
             val stepDownAgreed = stepDownConsent != null
             // MDK can still ask an admin to step down first, so only that page waits for its answer.
             if (stepDownAgreed || !isSelfAdmin) leaveWhileDeclining(decline, close)
-            val stillPending = { canFinishDecline(decline, rendered) }
+            val stillPending = suspend { mdkStillOffers(account, decline) && canFinishDecline(decline, rendered) }
             runCatching {
-                val outcome = declinePendingInvite(account, invitation, stepDownAgreed, stillPending)
+                val outcome = declinePendingInvite(account, invitation.groupIdHex, stepDownAgreed, stillPending)
                 if (outcome == InviteDeclineOutcome.NEEDS_STEP_DOWN_CONSENT) askToStepDown(decline)
                 if (outcome == InviteDeclineOutcome.DECLINED) settleDeclinedInvite(account, decline, close)
                 outcome == InviteDeclineOutcome.DECLINED
@@ -63,7 +63,10 @@ private suspend fun ConversationController.settleDeclinedInvite(
     decline: PendingInviteDecline,
     close: () -> Unit,
 ) {
-    appState.dismissConversationNotifications(account, decline.invitation.groupIdHex)
+    // A new invitation to the same group can arrive meanwhile, and its notification must stay.
+    if (!listedInvitationReplaced(decline)) {
+        appState.dismissConversationNotifications(account, decline.invitation.groupIdHex)
+    }
     val pageOpen = mutationPresentation.ownsCurrentPresentation()
     if (pageOpen && inviteGeneration(group) == decline.invitation) {
         group = group.copy(pendingConfirmation = false, archived = true)
@@ -135,12 +138,11 @@ private fun ConversationController.presentInviteDeclineFailure(
  */
 private suspend fun ConversationController.declinePendingInvite(
     account: String,
-    invitation: InviteAcceptanceGeneration,
+    groupIdHex: String,
     stepDownAgreed: Boolean,
-    stillPending: () -> Boolean,
-): InviteDeclineOutcome {
-    val groupIdHex = invitation.groupIdHex
-    return appState.withGroupCommitLock(account, groupIdHex) {
+    stillPending: suspend () -> Boolean,
+): InviteDeclineOutcome =
+    appState.withGroupCommitLock(account, groupIdHex) {
         if (!stillPending()) return@withGroupCommitLock InviteDeclineOutcome.STALE
         try {
             // MDK accepts only a group ID. A new tap must confirm the current Welcome after an advisory refusal.
@@ -157,10 +159,7 @@ private suspend fun ConversationController.declinePendingInvite(
                             selfDemoteAdminDetailed(account, groupIdHex)
                         }
                     }
-                // A closed page gets no updates, so MDK's own answer also shows whether a new Welcome took over.
-                val current = demotion.details.group
-                val replaced = current.pendingConfirmation && inviteGeneration(current) != invitation
-                if (replaced || !stillPending()) {
+                if (!stillPending()) {
                     refreshReplacedInviteRoster(account, groupIdHex)
                     return@withContext InviteDeclineOutcome.STALE
                 }
@@ -174,7 +173,6 @@ private suspend fun ConversationController.declinePendingInvite(
             }
         }
     }
-}
 
 /**
  * Declines the rendered Welcome in one native operation. If MDK requires a separate admin step-down,

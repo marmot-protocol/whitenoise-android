@@ -159,6 +159,25 @@ internal fun ConversationController.ownsLeftDecline(decline: PendingInviteDeclin
         decline.covers(listedGroup) &&
         (controllerCleared || canAcceptRenderedInvite(group, decline.invitation))
 
+/**
+ * Whether MDK itself still has this invitation open. MDK declines by leaving the group and takes only a group ID,
+ * so a closed page, which gets no updates, must ask it first: the chat list's record can lag behind an answer given
+ * on another device. An open page follows its own live group instead.
+ */
+internal suspend fun ConversationController.mdkStillOffers(
+    account: String,
+    decline: PendingInviteDecline,
+): Boolean =
+    !decline.left ||
+        canAcceptRenderedInvite(
+            appState.marmotIo { groupDetails(account, decline.invitation.groupIdHex) }.group,
+            decline.invitation,
+        )
+
+/** Whether the chat list already has a newer invitation to the group than the one [decline] answers. */
+internal fun ConversationController.listedInvitationReplaced(decline: PendingInviteDecline): Boolean =
+    listedGroup?.let { it.pendingConfirmation && inviteGeneration(it) != decline.invitation } == true
+
 /** Redraws this account's chat list after an invitation left it or came back. */
 private fun ConversationController.refreshListedInvitation() {
     appState.attachedChatList.forAccount(conversationAccountRef)?.scheduleRecompute()
