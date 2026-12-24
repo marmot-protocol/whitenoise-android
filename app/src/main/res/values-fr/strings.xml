@@ -908,6 +908,7 @@
     <string name="notification_action_device_unlock_required">Déverrouillez votre appareil et réessayez.</string>
     <string name="notification_mark_read_device_unlock_short">Déverrouillez votre appareil</string>
     <string name="notification_mark_read_app_unlock_required">Ouvrez et déverrouillez White Noise pour marquer cette conversation comme lue.</string>
+    <string name="notification_mark_read_app_unlock_short">Déverrouillez White Noise</string>
     <string name="toast_reaction_failed">La réaction a échoué</string>
     <string name="toast_couldnt_delete_message">Échec de la suppression du message. Veuillez réessayer.</string>
     <string name="toast_couldnt_edit_message">Impossible de modifier le message</string>

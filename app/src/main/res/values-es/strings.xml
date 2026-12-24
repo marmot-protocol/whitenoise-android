@@ -908,6 +908,7 @@
     <string name="notification_action_device_unlock_required">Desbloquea el dispositivo e inténtalo de nuevo.</string>
     <string name="notification_mark_read_device_unlock_short">Desbloquea el dispositivo</string>
     <string name="notification_mark_read_app_unlock_required">Abre y desbloquea White Noise para marcar este chat como leído.</string>
+    <string name="notification_mark_read_app_unlock_short">Desbloquea White Noise</string>
     <string name="toast_reaction_failed">La reacción falló</string>
     <string name="toast_couldnt_delete_message">Error al eliminar el mensaje. Por favor, inténtalo de nuevo.</string>
     <string name="toast_couldnt_edit_message">No se pudo editar el mensaje</string>

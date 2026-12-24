@@ -906,6 +906,7 @@
     <string name="notification_action_device_unlock_required">Cihazının kilidini aç ve tekrar dene.</string>
     <string name="notification_mark_read_device_unlock_short">Cihazının kilidini aç</string>
     <string name="notification_mark_read_app_unlock_required">Bu sohbeti okundu olarak işaretlemek için White Noise’u aç ve kilidini kaldır.</string>
+    <string name="notification_mark_read_app_unlock_short">White Noise’un kilidini aç</string>
     <string name="toast_reaction_failed">Tepki başarısız oldu</string>
     <string name="toast_couldnt_delete_message">Mesaj silinemedi. Lütfen tekrar deneyin.</string>
     <string name="toast_couldnt_edit_message">Mesaj düzenlenemedi</string>

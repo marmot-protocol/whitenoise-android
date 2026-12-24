@@ -198,7 +198,7 @@ internal class ConversationNotificationContentReconciler(
         REMOVED_CONTENT_EXTRAS.forEach(builder.extras::remove)
         val newestKeptId = publisher.entryMessageId(kept.last())
         if (newestKeptId != conversationCardMessageIdHex(live)) {
-            builder.extras.remove(NotificationMarkReadNotice.EXTRA_REASON)
+            NotificationMarkReadNotice.clear(context, builder, live)
             builder.clearActions()
             LocalNotificationFormatter.conversationScopeOfCard(key.tag, key.id)?.let { (accountRef, groupIdHex) ->
                 val target =

@@ -15,7 +15,7 @@
       {
         "surface": "App Lock instruction on the blocked Mark read card",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationMarkReadNotice.kt",
-        "anchor": "R.string.app_lock_prompt_title",
+        "anchor": "R.string.notification_mark_read_app_unlock_short",
         "test_ids": [
           "NTF-030",
           "SEC-002"
