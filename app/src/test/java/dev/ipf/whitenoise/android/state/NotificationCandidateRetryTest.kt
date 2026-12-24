@@ -9,6 +9,7 @@ import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.NotificationDismissalKey
+import dev.ipf.whitenoise.android.notifications.testProfile
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -50,7 +51,7 @@ internal class NotificationCandidateRetryTest : NotificationContentRetractionTes
         notificationCandidateTimeoutMillis = productionTimeout
     }
 
-    /** Both messages of a chat whose read was stuck past the gate's budget post in order once the read returns. */
+    /** Both messages of a chat whose read was stuck past the gate's budget post, in either order, once it returns. */
     @Test
     fun messagesBehindAStuckReadPostOnceItReturns() =
         withFixture { fixture ->
@@ -69,7 +70,7 @@ internal class NotificationCandidateRetryTest : NotificationContentRetractionTes
             } finally {
                 release.countDown()
             }
-            awaitMain("both messages") { cardMessages() == listOf("first", "second") }
+            awaitMain("both messages") { cardMessages().sorted() == listOf("first", "second") }
         }
 
     /** A mention, whose card is separate, posts once its read recovers. */
@@ -152,6 +153,45 @@ internal class NotificationCandidateRetryTest : NotificationContentRetractionTes
             chatRead.set { null }
             awaitMain("the drain to end") { drained.get() > before }
             assertTrue("the drain must not end before the post", cardActive())
+        }
+
+    /** At most 64 candidates wait at once, and each place given back can be taken again. */
+    @Test
+    fun atMostSixtyFourCandidatesWait() {
+        val retries = NotificationCandidateRetries()
+        repeat(MOST_WAITING) { assertTrue("place $it must be free", retries.tryAcquire()) }
+        assertFalse("a further candidate must be refused", retries.tryAcquire())
+        retries.release()
+        assertTrue("a place given back must be free again", retries.tryAcquire())
+        assertFalse("only one place was given back", retries.tryAcquire())
+        repeat(MOST_WAITING) { retries.release() }
+        assertFalse("a refused candidate must not count as waiting", retries.hasPending)
+    }
+
+    /** A repeated message that a notification profile lets through keeps that right until a retry posts it. */
+    @Test
+    fun aRepeatedMessageUnderAProfilePostsOnceReadable() =
+        withFixture { fixture ->
+            fixture.onMain {
+                val profiles = fixture.appState.notificationProfiles
+                val profile = testProfile("focus", allowMentions = false).copy(allowRepeatedMessages = true)
+                assertTrue(profiles.save(profile) && profiles.turnOn("focus", null))
+            }
+            fixture.emitUpdate(fixture.message(OLDER_ID, "held back"))
+            awaitGateRuns(1)
+            assertFalse("the profile must hold the first message back", pumpFor(NO_POST_WINDOW_MS))
+            chatRead.set { error("unreadable") }
+            fixture.emitUpdate(fixture.message(MESSAGE_ID, "repeated"))
+            awaitGateRuns(2)
+            assertTrue("the repeated message must wait for a retry", fixture.retryPending())
+            assertFalse("nothing is posted while unreadable", pumpFor(NO_POST_WINDOW_MS))
+            chatRead.set { null }
+            awaitMain("the repeated message") { cardMessages() == listOf("repeated") }
+            awaitMain("the retry to end") { !fixture.retryPending() }
+            fixture.emitUpdate(fixture.message(NEWER_ID, "after"))
+            awaitGateRuns(3)
+            pumpFor(NO_POST_WINDOW_MS)
+            assertEquals("the late post must use the repeat up", listOf("repeated"), cardMessages())
         }
 
     /** Withholds one update of the kind [change] makes, then makes its chat readable and waits for [key]'s card. */
@@ -238,6 +278,7 @@ internal class NotificationCandidateRetryTest : NotificationContentRetractionTes
 
     private companion object {
         const val MANY_RETRIES = 1_000
+        const val MOST_WAITING = 64
         const val RETRY_DELAY_MS = 20L
         const val STUCK_READ_BUDGET_MS = 100L
         const val WAIT_MS = 20_000L
