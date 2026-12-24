@@ -44,7 +44,7 @@ private fun sendQuestionAnswers(
 }
 
 /** Ids asked as secret, whose answers are never kept outside the card. */
-private fun AgentItemBody.Question.secretIds(): Set<String> = questions.filter { it.secret }.mapTo(HashSet()) { it.id }
+internal fun AgentItemBody.Question.secretIds(): Set<String> = questions.filter { it.secret }.mapTo(HashSet()) { it.id }
 
 /**
  * One field per question; a later version may add questions. An ordinary field belongs to [draft], which outlives the
