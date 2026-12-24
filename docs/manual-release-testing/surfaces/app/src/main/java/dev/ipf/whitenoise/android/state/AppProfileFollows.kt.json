@@ -10,6 +10,14 @@
         "test_ids": [
           "ACC-001"
         ]
+      },
+      {
+        "surface": "Waiting follow change ends when its account signs out",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppProfileFollows.kt",
+        "anchor": "appState.signedInAccountEligible(",
+        "test_ids": [
+          "ACC-001"
+        ]
       }
     ]
   },

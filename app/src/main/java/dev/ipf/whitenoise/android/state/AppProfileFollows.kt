@@ -115,11 +115,13 @@ internal class AppProfileFollows(
         }
     }
 
-    /** Whether the runtime that accepted the choice can still take a write; sign-out and wipe end the queue. */
+    /**
+     * Whether the choice may still be written: its runtime is current and its account is signed in. A sign-out keeps
+     * the runtime, so the account is checked too, during the sign-out and after it. The account need not be active.
+     */
     private fun canSend(sending: Sending): Boolean =
         appState.ownsHostPerformanceRuntimeOwner(sending.runtime) &&
-            !appState.signOutInProgress &&
-            !appState.wipeInProgress
+            appState.signedInAccountEligible(sending.follow.account)
 
     /** Reports a lost choice app-wide, so it is seen with the profile closed, unless its account is not active. */
     private fun reportFailure(follow: ProfileFollow) {

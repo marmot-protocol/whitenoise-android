@@ -30,6 +30,7 @@ import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.reconcileCachedAccountsAfterSignOut
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.common.FollowedPeople
 import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
@@ -120,6 +121,34 @@ class ProfileSheetRelationshipFirstFrameTest {
     @Test fun followListFromAnotherRelationshipRevisionDoesNotSeedTheRow() {
         show(followed = FollowedPeople.of(emptyList(), SELF_HEX, ACCOUNT_REF, STALE_REVISION))
         assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_follow, enabled = false)
+    }
+
+    /** Without a held follow list the row stays disabled until the binding read returns, then offers its answer. */
+    @Test fun unknownRowBecomesUsableOnceTheReadReturns() {
+        val native = FollowReadRuntime(cachedFollowing = true)
+        show(followed = FollowedPeople.None, native = native)
+        composeRule.mainClock.advanceTimeByFrame()
+        shadowOf(Looper.getMainLooper()).idle()
+        check(io.hasPending) { "The first read never left the main thread" }
+        composeRule.mainClock.advanceTimeByFrame()
+        assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_follow, enabled = false)
+
+        settle()
+        check(native.readEntered) { "The held IO turn was not the follow read" }
+        assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_unfollow)
+        assertNoSpinner(PROFILE_FOLLOW_ACTION_TAG)
+    }
+
+    /** A read that fails leaves the seeded row on its answer, usable and without a notice. */
+    @Test fun failedReadKeepsTheSeededRow() {
+        val native = FollowReadRuntime(cachedFollowing = false, failRead = true)
+        val followed = FollowedPeople.of(listOf(TARGET_HEX), SELF_HEX, ACCOUNT_REF, CURRENT_REVISION)
+        show(followed = followed, native = native)
+        settle()
+        check(native.readEntered) { "The follow read never reached the runtime" }
+        assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_unfollow)
+        assertNoSpinner(PROFILE_FOLLOW_ACTION_TAG)
+        assertNull(app?.toast)
     }
 
     /** With the native call held, the row already offers the opposite action, labelled and enabled. */
@@ -229,6 +258,33 @@ class ProfileSheetRelationshipFirstFrameTest {
         assertEquals(listOf("followUser", "unfollowUser"), native.writes)
         native.failWrite()
         settle()
+        assertNull(app?.toast)
+    }
+
+    /** A choice still waiting when its account signs out is dropped, although the runtime stays the same. */
+    @Test fun waitingChoiceIsDroppedOnceTheAccountHasSignedOut() {
+        val native = FollowReadRuntime(cachedFollowing = false)
+        show(followed = FollowedPeople.of(emptyList(), SELF_HEX, ACCOUNT_REF, CURRENT_REVISION), native = native)
+        settle()
+        tapFollow()
+        settle()
+        tapFollow()
+        settle()
+        val follows = checkNotNull(app).profileFollows
+        val held = follows.follow(ACCOUNT_REF, TARGET_HEX, seed = null)
+        assertEquals(false, held.wanted)
+        composeRule.runOnIdle { profileOpen.value = false }
+        settle()
+        completeSignOut()
+
+        native.finishWrite(listOf(TARGET_HEX))
+        settle()
+        assertEquals(listOf("followUser"), native.writes)
+        // The saved Follow stands, and nothing is left waiting for a later profile to pick up.
+        assertNull(held.wanted)
+        assertEquals(true, held.confirmed)
+        assertNull(follows.follow(ACCOUNT_REF, TARGET_HEX, seed = null).following)
+        assertEquals(CURRENT_REVISION + 1, app?.relationshipRevision)
         assertNull(app?.toast)
     }
 
@@ -365,6 +421,18 @@ class ProfileSheetRelationshipFirstFrameTest {
         return next
     }
 
+    /** Marks the account signed out as a finished sign-out does: no progress flag stays up and the runtime is kept. */
+    private fun completeSignOut() {
+        composeRule.runOnIdle {
+            val state = checkNotNull(app)
+            WhiteNoiseAppState::class.java
+                .getDeclaredMethod("setAccounts", List::class.java)
+                .apply { isAccessible = true }
+                .invoke(state, reconcileCachedAccountsAfterSignOut(state.accounts, ACCOUNT_REF))
+            check(!state.signOutInProgress && !state.wipeInProgress)
+        }
+    }
+
     /** Taps the Follow row. */
     private fun tapFollow() {
         val inRow = hasTestTag(PROFILE_FOLLOW_ACTION_TAG) or hasAnyAncestor(hasTestTag(PROFILE_FOLLOW_ACTION_TAG))
@@ -480,6 +548,7 @@ class ProfileSheetRelationshipFirstFrameTest {
     /** Reads a controllable local value and holds each exact native write until the test supplies its outcome. */
     private class FollowReadRuntime(
         var cachedFollowing: Boolean = true,
+        private val failRead: Boolean = false,
     ) {
         var readEntered = false
             private set
@@ -503,6 +572,7 @@ class ProfileSheetRelationshipFirstFrameTest {
                 when (method.name.substringBefore('-')) {
                     "isFollowing" -> {
                         readEntered = true
+                        check(!failRead) { "Follow read failed" }
                         cachedFollowing
                     }
                     "followUser", "unfollowUser" -> {
