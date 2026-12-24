@@ -8,13 +8,21 @@ import dev.ipf.marmotkit.RelayEndpointClassificationFfi
 import dev.ipf.marmotkit.RelayEndpointPolicyFfi
 import dev.ipf.marmotkit.RelayListFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.settings.AccountRelayEditor
+import dev.ipf.whitenoise.android.ui.settings.AccountRelayRole
+import dev.ipf.whitenoise.android.ui.settings.RelayListSession
+import dev.ipf.whitenoise.android.ui.settings.RelayOperationState
+import dev.ipf.whitenoise.android.ui.settings.RelayRoleEdit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -27,6 +35,60 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class AccountRelaySettingsEditTest {
+    /** Two quick switches on one list: the second builds on the first one's result and keeps the read-only relay. */
+    @Test
+    fun queuedSwitchesBuildOnEachOther() =
+        runTest {
+            val fixture = RelayFixture()
+            val gate = RelayOperationState()
+            val editor = AccountRelayEditor(fixture.app, ACCOUNT, gate)
+            val session = RelayListSession(null).apply { confirmed = fixture.lists }
+
+            /** Queues one Profile switch as the relay page does. */
+            fun switch(
+                url: String,
+                present: Boolean,
+            ) = session.enqueue(
+                listOf(RelayRoleEdit(AccountRelayRole.Profile, url, present)),
+                gate,
+                launcher = { launch { it() } },
+                isCurrent = { true },
+                publish = editor::setQueued,
+            )
+            assertTrue(switch(POSTING, present = false))
+            assertTrue(switch(ADDED, present = true))
+            testScheduler.advanceUntilIdle()
+            coroutineContext.job.children.forEach { it.join() }
+            assertEquals(
+                listOf(setOf(OTHER_POSTING, READ_ONLY), setOf(OTHER_POSTING, READ_ONLY, ADDED)),
+                fixture.nip65Writes,
+            )
+            assertEquals(listOf(OTHER_POSTING, ADDED), session.projected?.nip65?.relays)
+        }
+
+    /** A removal queued behind a failed addition cannot take the last usable relay or fall back to other relays. */
+    @Test
+    fun queuedRemovalKeepsTheLastUsableRelay() =
+        runTest {
+            val fixture = RelayFixture(inbox = listOf(INBOX))
+            val removal = RelayRoleEdit(AccountRelayRole.Inbox, INBOX, present = false)
+            val editor = AccountRelayEditor(fixture.app, ACCOUNT, RelayOperationState())
+            assertNull(editor.setQueued(removal, fixture.lists))
+            assertEquals(emptyList<Set<String>>(), fixture.inboxWrites)
+            assertEquals(AppText.Resource(R.string.toast_relay_update_failed), fixture.app.toast?.title)
+        }
+
+    /** Turning Profile on and quickly off again for a read-only relay leaves its read-only entry published. */
+    @Test
+    fun queuedRemovalLeavesAReadOnlyRelay() =
+        runTest {
+            val fixture = RelayFixture()
+            val removal = RelayRoleEdit(AccountRelayRole.Profile, READ_ONLY, present = false)
+            val editor = AccountRelayEditor(fixture.app, ACCOUNT, RelayOperationState())
+            assertEquals(fixture.lists, editor.setQueued(removal, fixture.lists))
+            assertEquals(emptyList<Set<String>>(), fixture.nip65Writes)
+        }
+
     /** Adding a posting relay includes the read-only address in the replacement list. */
     @Test
     fun addingNip65RelayPreservesReadOnlyRelay() =
@@ -298,7 +360,7 @@ class AccountRelaySettingsEditTest {
         onSetInbox: () -> Unit = {},
     ) {
         private var declared = posting + READ_ONLY
-        private var lists =
+        var lists =
             AccountRelayListsFfi(
                 complete = true,
                 missing = emptyList(),
@@ -307,6 +369,7 @@ class AccountRelaySettingsEditTest {
                 nip65 = RelayListFfi(kind = 10_002uL, relays = posting),
                 inbox = RelayListFfi(kind = 10_050uL, relays = inbox),
             )
+            private set
         val nip65Writes = mutableListOf<Set<String>>()
         val inboxWrites = mutableListOf<Set<String>>()
         private val native =

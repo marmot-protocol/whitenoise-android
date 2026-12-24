@@ -199,6 +199,24 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
         captureDetails(FAILING_ROW, "relay_health_details_rtl_large_font.png", ShotsLook.LargeRtl)
     }
 
+    /** A switch still publishing shows the state it was set to, says so, and leaves the other switch usable. */
+    @Test fun profileRolePublishing() {
+        val lists = relayLists(nip65 = listOf(WORKING, FAILING), inbox = listOf(WORKING, FAILING))
+        composeRule.setScaledContent(ShotsLook.Light) {
+            RelayDetailsScreen(
+                relay = AccountRelay(FAILING, AccountRelayRole.entries.toSet()),
+                lists = lists,
+                busy = false,
+                onBack = {},
+                onSetRole = { _, _ -> },
+                onRemove = {},
+                health = FAILING_ROW,
+                pendingRoles = setOf(AccountRelayRole.Profile),
+            )
+        }
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/relay_health_details_profile_publishing_light.png")
+    }
+
     private fun captureDetails(
         row: RelayHealthRowFfi,
         name: String,
