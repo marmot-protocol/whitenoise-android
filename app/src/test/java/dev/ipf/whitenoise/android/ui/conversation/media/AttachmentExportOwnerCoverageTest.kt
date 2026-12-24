@@ -115,6 +115,18 @@ class AttachmentExportOwnerCoverageTest {
         }
     }
 
+    /** The library and viewer save through the app-scoped launcher, never in a scope that closes with the screen. */
+    @Test
+    fun screenSavesOutliveTheirScreen() {
+        SCREEN_SAVES.forEach { path ->
+            val source = appModuleSource("$MAIN_ROOT/$path")
+            assertTrue("$path must save through the app-scoped launcher", "controller.launchAttachmentSave(" in source)
+            SCREEN_SCOPES.forEach { scope -> assertTrue("$path must not save in $scope", scope !in source) }
+        }
+        val launcher = appModuleSource(SAVE_LAUNCHER).substringAfter("fun ConversationController.launchAttachmentSave(")
+        LAUNCHER_STEPS.forEach { step -> assertTrue("a screen's Save must use $step", step in launcher) }
+    }
+
     @Test
     fun signOutAndWipeHoldsSavesForTheWholeWipe() {
         val appState = appModuleSource("$MAIN_ROOT/state/AppState.kt")
@@ -347,9 +359,22 @@ class AttachmentExportOwnerCoverageTest {
         const val MAIN_ROOT = "src/main/java/dev/ipf/whitenoise/android"
         const val MEDIA_STORE_SAVE = "$MAIN_ROOT/ui/conversation/media/MediaStoreSave.kt"
         const val LAUNCHERS = "$MAIN_ROOT/ui/conversation/media/AttachmentPlatformLaunchers.kt"
+        const val SAVE_LAUNCHER = "$MAIN_ROOT/ui/conversation/media/AttachmentSaveLaunch.kt"
         const val EXPECTED_OWNER_CHECKED_DECLARATIONS = 7
         const val EMPTY_OWNER_CHECK = "beforePublish = {}"
         val SETTLED_SAVES = listOf("trackAttachmentSave(", "launchAttachmentSave(")
+
+        /** Explicit Saves started from a screen that can close before they finish. */
+        val SCREEN_SAVES =
+            listOf("ui/medialibrary/MediaLibraryFileSave.kt", "ui/conversation/media/MediaViewerSave.kt")
+        val SCREEN_SCOPES = listOf("rememberCoroutineScope", "CoroutineScope")
+        val LAUNCHER_STEPS =
+            listOf(
+                "in RunningAttachmentSaves.keys) return",
+                "attachmentExportOwnerCheck()",
+                "appState.launchMutation {",
+                "trackAttachmentSave(conversationAccountRef)",
+            )
         const val SETTLE_HOLD_MS = 200L
         const val WIPE_HOLD = "holdAttachmentSaves(wipedRef) { finishRevokedAccountWipe("
         const val MESSAGE_ID = "msg-own-image"
@@ -375,9 +400,9 @@ class AttachmentExportOwnerCoverageTest {
         val OWNER_CHECKS =
             mapOf(
                 "ui/conversation/media/MessageAttachmentSave.kt" to "controller.attachmentExportOwnerCheck()",
-                "ui/medialibrary/MediaLibraryFileSave.kt" to "controller.attachmentExportOwnerCheck()",
+                "ui/medialibrary/MediaLibraryFileSave.kt" to "beforePublish = beforePublish",
                 "ui/conversation/media/TextAttachmentNativeActions.kt" to "beforePublish = beforePublish",
-                "ui/conversation/media/MediaViewer.kt" to "requireExportPageOwner(selected, controller)",
+                "ui/conversation/media/MediaViewerSave.kt" to "beforePublish)",
                 "ui/conversation/share/ReceivedContactActions.kt" to "if (!ownerCurrent()) throw CancellationException",
             )
 
