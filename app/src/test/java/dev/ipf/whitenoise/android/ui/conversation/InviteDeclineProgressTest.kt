@@ -56,6 +56,7 @@ import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -208,6 +209,22 @@ class InviteDeclineProgressTest : ShotsRobolectricTest() {
         assertFalse(checkNotNull(page).inviteDeclineStepDownRequested)
     }
 
+    /** Whatever MDK answers after the account signed out, it leaves no question and no message behind. */
+    @Test
+    fun anAnswerAfterSigningOutIsDropped() {
+        listOf(MarmotKitException.AdminCannotSelfRemove(GROUP_A), MarmotKitException.GroupCatchingUp(GROUP_A))
+            .forEachIndexed { round, refusal ->
+                if (round == 0) openInvitation() else openPage()
+                tapDecline()
+                settle { devices.answer(emptyList()) }
+                settle { appState.forgetAccountLeftovers(ACCOUNT_HEX) }
+                settle { decline.fail(refusal) }
+                assertNull("$refusal must not be told", appState.toast)
+                openPage()
+                assertFalse(checkNotNull(page).inviteDeclineStepDownRequested)
+            }
+    }
+
     /** An invitation that replaces this one while its decline waits is neither declined nor hidden. */
     @Test
     fun aReplacementThatArrivesAfterLeavingIsKept() {
@@ -246,6 +263,26 @@ class InviteDeclineProgressTest : ShotsRobolectricTest() {
         openInvitation()
         leaveWithHeldDecline()
         chats.applyLocalGroupUpdate(invitation().copy(viaWelcomeMessageIdHex = "f2".repeat(32)))
+        assertInviteNotificationSurvivesTheDecline()
+    }
+
+    /** An admin's page stays open, so it can know of a newer invitation before the chat list does. */
+    @Test
+    fun aNewerInvitationOnAnOpenPageKeepsItsNotification() {
+        val admins = listOf(ACCOUNT_HEX, PEER_A)
+        openInvitation(admins)
+        tapDecline()
+        settle { devices.answer(emptyList()) }
+        settle {
+            checkNotNull(page).applyGroupStateForTest(
+                invitation(admins).copy(viaWelcomeMessageIdHex = "f2".repeat(32)),
+            )
+        }
+        assertInviteNotificationSurvivesTheDecline()
+    }
+
+    /** Lets MDK accept the held decline and checks that a card posted meanwhile is still there. */
+    private fun assertInviteNotificationSurvivesTheDecline() {
         val manager = postInviteNotification()
         settle { decline.answer(declined()) }
         composeRule.waitUntil {

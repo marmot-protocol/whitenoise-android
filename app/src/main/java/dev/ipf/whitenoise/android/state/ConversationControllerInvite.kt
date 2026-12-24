@@ -40,7 +40,7 @@ internal suspend fun ConversationController.declineInviteWithConsent(
                 outcome == InviteDeclineOutcome.DECLINED
             }.getOrElse { failure ->
                 failure.rethrowIfCancellation()
-                presentInviteDeclineFailure(failure, invitation)
+                if (stillDeclining(decline)) presentInviteDeclineFailure(failure, invitation)
                 false
             }
         } ?: false
@@ -51,6 +51,7 @@ internal suspend fun ConversationController.declineInviteWithConsent(
  * the invitation is opened again, so the user is told why it came back instead of being answered for.
  */
 private fun ConversationController.askToStepDown(decline: PendingInviteDecline) {
+    if (!stillDeclining(decline)) return
     inviteDeclineStepDownRequest = decline.invitation
     if (decline.left) {
         appState.present(R.string.toast_couldnt_decline_invite, R.string.invite_decline_step_down_message)
@@ -64,7 +65,7 @@ private suspend fun ConversationController.settleDeclinedInvite(
     close: () -> Unit,
 ) {
     // A new invitation to the same group can arrive meanwhile, and its notification must stay.
-    if (!listedInvitationReplaced(decline)) {
+    if (!invitationReplaced(decline)) {
         appState.dismissConversationNotifications(account, decline.invitation.groupIdHex)
     }
     val pageOpen = mutationPresentation.ownsCurrentPresentation()

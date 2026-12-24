@@ -155,7 +155,7 @@ internal fun ConversationController.ownsLeftDecline(decline: PendingInviteDeclin
     decline.left &&
         !isAccountTeardownRequested() &&
         appState.runtimeGeneration == conversationRuntimeGeneration &&
-        appState.attachedChatList.inviteDeclines.isCurrent(decline) &&
+        stillDeclining(decline) &&
         decline.covers(listedGroup) &&
         (controllerCleared || canAcceptRenderedInvite(group, decline.invitation))
 
@@ -174,9 +174,15 @@ internal suspend fun ConversationController.mdkStillOffers(
             decline.invitation,
         )
 
-/** Whether the chat list already has a newer invitation to the group than the one [decline] answers. */
-internal fun ConversationController.listedInvitationReplaced(decline: PendingInviteDecline): Boolean =
-    listedGroup?.let { it.pendingConfirmation && inviteGeneration(it) != decline.invitation } == true
+/** Whether the page or the chat list already has a newer invitation to the group than the one [decline] answers. */
+internal fun ConversationController.invitationReplaced(decline: PendingInviteDecline): Boolean =
+    listOfNotNull(group, listedGroup).any { it.pendingConfirmation && inviteGeneration(it) != decline.invitation }
+
+/** False once the account signed out, so a late answer from MDK neither asks nor tells it anything. */
+internal fun ConversationController.stillDeclining(decline: PendingInviteDecline): Boolean {
+    val declines = appState.attachedChatList.inviteDeclines
+    return declines.isCurrent(decline)
+}
 
 /** Redraws this account's chat list after an invitation left it or came back. */
 private fun ConversationController.refreshListedInvitation() {
