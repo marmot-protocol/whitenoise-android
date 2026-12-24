@@ -6,10 +6,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.agent.AgentItem
-import dev.ipf.whitenoise.android.state.AGENT_SESSION_ITEM
 import dev.ipf.whitenoise.android.state.AGENT_TURN_ITEM
 import dev.ipf.whitenoise.android.state.AgentRowLookup
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.currentSession
 import dev.ipf.whitenoise.android.state.lookUpAgent
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.CoroutineStart
@@ -139,18 +139,18 @@ private suspend fun runReleasing(
 }
 
 /**
- * Reads [agent]'s newest usable session, with the newest turn among the messages passed on the way to it. A session's
+ * Reads [agent]'s current session, with the newest turn among the messages passed on the way to it. A session's
  * own turns are newer than its row, so this is enough to show the agent, and unlike [readAgentSessionAndTurn] it never
  * pages through the rest of the chat for a turn that may not exist. Null when the read fails.
  */
 internal suspend fun ConversationController.readAgentSession(agent: String): AgentSelectorRead? =
     lookUpAgentRead(agent) {
-        val session = newest(AGENT_SESSION_ITEM)
+        val session = currentSession()
         selectorRead(session, newestSoFar(AGENT_TURN_ITEM))
     }
 
 /**
- * Reads [agent]'s newest usable session and turn, wherever they are in the chat, as read [serial]. Null when the
+ * Reads [agent]'s current session and newest usable turn in the chat, as read [serial]. Null when the
  * session read fails. When only the turn read fails the result has the new session with the turn, stamp and serial of
  * [previous], so callers that wait for this read keep waiting.
  */
@@ -161,7 +161,7 @@ internal suspend fun ConversationController.readAgentSessionAndTurn(
 ): AgentSelectorRead? {
     val stamp = agentRowStamp(agentTimeline.rows)
     return lookUpAgentRead(agent) {
-        val session = newest(AGENT_SESSION_ITEM)
+        val session = currentSession()
         runCatchingCancellable { newest(AGENT_TURN_ITEM) }.fold(
             onSuccess = { selectorRead(session, it, stamp, serial) },
             onFailure = {
