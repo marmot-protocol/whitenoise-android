@@ -2,7 +2,7 @@
 <resources>
     <string name="notification_alerts_on_device">Bu cihazdaki bildirimler</string>
     <string name="notification_system_blocked">Android ayarlarında engellendi</string>
-    <string name="notification_alerts_detail">Bu cihaz için bildirimleri seçin. Normal bildirimleri duraklatmak, açık olan bahsetmeleri engellemez. Grup üyeliği bildirimlerinin ayrı ayarları vardır.</string>
-    <string name="notification_pause_ordinary_alerts">Normal bildirimleri duraklat</string>
+    <string name="notification_alerts_detail">Bu cihaz için bildirimleri seçin. Bu sohbeti sessize almak bahsetmeleri de susturur. Yalnızca bahsetmeleri almak için sohbeti sessize almayın ve yalnızca “Bahsetmeler” seçeneğini açık bırakın. Grup üyeliği bildirimlerinin ayrı ayarları vardır.</string>
+    <string name="notification_pause_ordinary_alerts">Bu sohbeti sessize al</string>
     <string name="notification_alert_paused">Bu sohbet sessizdeyken duraklatıldı</string>
 </resources>

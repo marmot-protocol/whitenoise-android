@@ -128,14 +128,16 @@ internal class AccountWideForwardTargets(
     /**
      * Off-window candidate forward targets whose roster is still uncached, including DMs temporarily withheld
      * while their counterparty is unknown so the picker can hydrate their rosters and decide eligibility (#5131).
+     * [needed] narrows them to the chats whose roster a surface uses.
      */
-    fun missingMemberGroupIds(): Set<String> {
+    fun missingMemberGroupIds(needed: (ChatListItem) -> Boolean = { true }): Set<String> {
         if (!hasCurrentMembership) return emptySet()
         val accountId = controller.boundAccountIdHex()
         return presented
             .filterNot { controller.containsGroup(it.row.groupIdHex) }
             .map { controller.projectPresentedRow(it, accountId) }
             .filter { it.memberSnapshot == null && isEligibleForwardTarget(it, accountId, dmPeerBlocked = false) }
+            .filter(needed)
             .mapTo(hashSetOf()) { it.group.groupIdHex }
     }
 
@@ -200,6 +202,24 @@ internal class AccountWideForwardTargets(
             row.row.groupIdHex.takeIf { isCurrent && !controller.hasMemberSnapshot(it) }
         }
     }
+
+    /**
+     * Reads the requested rosters from local storage, for chats the retained window holds as well, and returns
+     * the groups that still have none. Unlike the chat list's roster reads, it requests nobody's profile. A
+     * direct chat with only this account left is read twice, as the chat list does, because the first such
+     * roster can be incomplete; the second is accepted, so the chat is not reported as unreadable.
+     */
+    suspend fun readMembersLocally(groupIds: Set<String>): Set<String> {
+        if (!isCurrent) return emptySet()
+        val requested = presented.filter { it.row.groupIdHex in groupIds }
+        controller.resolveForwardTargetMembers(requested, awaitInFlight = true)
+        val selfOnly = controller.memberFetches.awaitSelfOnlyDirectConfirmation(groupIds)
+        if (selfOnly.isNotEmpty()) {
+            val unconfirmed = requested.filter { it.row.groupIdHex in selfOnly }
+            controller.resolveForwardTargetMembers(unconfirmed, awaitInFlight = true)
+        }
+        return groupIds.filterTo(linkedSetOf()) { isCurrent && !controller.hasMemberSnapshot(it) }
+    }
 }
 
 /**
@@ -220,10 +240,14 @@ internal data class ProfileAccountWideGroups(
  * Retained candidate forward targets whose roster is still uncached, evaluated before the block filter so
  * an open picker still requests missing rosters for temporarily withheld DMs while the chat list is hidden (#5131).
  */
-internal fun ChatsController.missingRetainedForwardTargetMemberGroupIds(): Set<String> {
+internal fun ChatsController.missingRetainedForwardTargetMemberGroupIds(): Set<String> = missingRetainedRosters { true }
+
+/** Ids of the retained targets without a cached roster, narrowed to the chats a surface can [use]. */
+internal fun ChatsController.missingRetainedRosters(use: (ChatListItem) -> Boolean): Set<String> {
     val accountId = projectionAccountIdHex()
     return currentProjectedItems(accountId)
         .filter { it.memberSnapshot == null && isEligibleForwardTarget(it, accountId, dmPeerBlocked = false) }
+        .filter(use)
         .mapTo(hashSetOf()) { it.group.groupIdHex }
 }
 

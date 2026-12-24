@@ -1,0 +1,20 @@
+{
+  "source": "app/src/main/res/values/strings_chat_notification_controls.xml",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Chat mute text: mute switch, alert explainer, muted summary and long-press explanations",
+        "source": "app/src/main/res/values/strings_chat_notification_controls.xml",
+        "anchor": "name=\"notification_pause_ordinary_alerts\"",
+        "test_ids": [
+          "CHL-009",
+          "NTF-012",
+          "NTF-028",
+          "NTF-031"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

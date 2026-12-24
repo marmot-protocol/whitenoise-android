@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.installedEmojiFixture
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -49,6 +50,8 @@ class InstalledEmojiPickerReadTest {
         showPicker(failures = Int.MAX_VALUE)
         composeRule.waitUntil(TIMEOUT_MILLIS) { reads.get() == 2 }
         repeat(QUIET_ROUNDS) {
+            // The count rises before the failure reaches the loader, so let the read thread finish before time moves.
+            runBlocking(dispatcher) {}
             composeRule.mainClock.advanceTimeBy(QUIET_ROUND_MILLIS)
             composeRule.waitForIdle()
         }
