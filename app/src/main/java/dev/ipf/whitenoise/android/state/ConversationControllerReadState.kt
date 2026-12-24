@@ -11,6 +11,7 @@ import dev.ipf.marmotkit.ConversationOpenReadStateFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.filterNotNull
@@ -111,6 +112,17 @@ private suspend fun ConversationController.visibleReadStart(
 private const val VISIT_START_WAIT_MILLIS = 5_000L
 
 /**
+ * Admits the visit's visible cursor without waiting for MDK to commit it. The returned commit can be awaited
+ * by callers that need settlement. Optimistic message IDs and hidden conversations cannot start a native read.
+ */
+internal suspend fun ConversationController.enqueueVisibleReadUpTo(messageId: String): Deferred<Unit>? {
+    val trimmed = messageId.takeIf(ConversationController.HEX_MESSAGE_ID::matches) ?: return null
+    val account = conversationAccountRef ?: return null
+    if (!appState.isConversationReadVisible(account, group.groupIdHex)) return null
+    return submitVisibleReadUpTo(account, trimmed)
+}
+
+/**
  * Submits the visit's visible cursor to MDK, including a saved cursor with pending manual attention.
  * Successful rows fold monotonically; after failures, only the latest remaining request restores display state.
  * A latest failure clears request dedupe for retry, and cancellation is rethrown. A null success acknowledges
@@ -123,11 +135,11 @@ private const val VISIT_START_WAIT_MILLIS = 5_000L
  * chat-list overlay so backing out of the chat while MDK is still committing neither cancels the read nor
  * leaves the chat list showing stale unread state. Genuine failures retire the overlay and restore state.
  */
-internal suspend fun ConversationController.submitVisibleReadUpTo(
+private suspend fun ConversationController.submitVisibleReadUpTo(
     account: String,
     trimmed: String,
-) {
-    val (visitStart, consumeManualReminder) = visibleReadStart(account, trimmed) ?: return
+): Deferred<Unit>? {
+    val (visitStart, consumeManualReminder) = visibleReadStart(account, trimmed) ?: return null
     val readWasAlreadyConfirmed = trimmed == visitStart.messageId
     val runtimeGeneration = appState.runtimeGeneration
     val capturedRuntime = appState.marmotOrNull()
@@ -146,45 +158,46 @@ internal suspend fun ConversationController.submitVisibleReadUpTo(
     pendingReadRequestIds += requestId
     lastReadMessageId = trimmed
     lastSubmittedReadMessageId = trimmed
-    val commit =
-        appState.mutationsScope.async(visibleReadCommitContext(coroutineContext), start = CoroutineStart.UNDISPATCHED) {
-            optimisticIntent.commitJob = coroutineContext[Job]
-            var settled = false
-            try {
-                val markReadResult =
-                    runCatching {
-                        appState.marmotIo {
-                            val runtimeCurrent =
-                                appState.runtimeGeneration == runtimeGeneration &&
-                                    (capturedRuntime == null || this === capturedRuntime)
-                            if (runtimeCurrent) {
-                                AdmittedChatListAction(markTimelineMessageRead(account, group.groupIdHex, trimmed))
-                            } else {
-                                null
-                            }
+    return appState.mutationsScope.async(
+        context = visibleReadCommitContext(coroutineContext),
+        start = CoroutineStart.UNDISPATCHED,
+    ) {
+        optimisticIntent.commitJob = coroutineContext[Job]
+        var settled = false
+        try {
+            val markReadResult =
+                runCatching {
+                    appState.marmotIo {
+                        val runtimeCurrent =
+                            appState.runtimeGeneration == runtimeGeneration &&
+                                (capturedRuntime == null || this === capturedRuntime)
+                        if (runtimeCurrent) {
+                            AdmittedChatListAction(markTimelineMessageRead(account, group.groupIdHex, trimmed))
+                        } else {
+                            null
                         }
                     }
-                settled =
-                    settleVisibleReadCommit(
-                        account = account,
-                        runtimeGeneration = runtimeGeneration,
-                        trimmed = trimmed,
-                        requestId = requestId,
-                        readWasAlreadyConfirmed = readWasAlreadyConfirmed,
-                        consumeManualReminder = consumeManualReminder,
-                        markReadResult = markReadResult,
-                    )
-            } finally {
-                appState.attachedChatList.finishVisibleReadIntent(optimisticIntent, appState, settled)
-            }
-            if (settled) appState.dismissCapturedVisibleReadNotifications(dismissal, runtimeGeneration)
+                }
+            settled =
+                settleVisibleReadCommit(
+                    account = account,
+                    runtimeGeneration = runtimeGeneration,
+                    trimmed = trimmed,
+                    requestId = requestId,
+                    readWasAlreadyConfirmed = readWasAlreadyConfirmed,
+                    consumeManualReminder = consumeManualReminder,
+                    markReadResult = markReadResult,
+                )
+        } finally {
+            appState.attachedChatList.finishVisibleReadIntent(optimisticIntent, appState, settled)
         }
-    commit.await()
+        if (settled) appState.dismissCapturedVisibleReadNotifications(dismissal, runtimeGeneration)
+    }
 }
 
-/** Applies the synchronous state outcome of one visible read commit, fenced by [runtimeGeneration]. */
+/** Applies the state outcome of one visible read commit, fenced by [runtimeGeneration]. */
 @Suppress("LongParameterList", "ReturnCount")
-private fun ConversationController.settleVisibleReadCommit(
+private suspend fun ConversationController.settleVisibleReadCommit(
     account: String,
     runtimeGeneration: Int,
     trimmed: String,
@@ -212,14 +225,70 @@ private fun ConversationController.settleVisibleReadCommit(
         return false
     }
     appState.retentionWakes.invalidate()
-    admitted.value?.let { row -> foldVisibleReadRow(account, row) }
-    if (controllerCleared) return true
+    val rowLookup =
+        applySuccessfulVisibleRead(
+            accountRef = account,
+            row = admitted.value,
+            requestId = requestId,
+            trimmed = trimmed,
+            readWasAlreadyConfirmed = readWasAlreadyConfirmed,
+            consumeManualReminder = consumeManualReminder,
+        )
+    // A native read already succeeded. Limit how long its presentation lookup can hold later list actions.
+    if (rowLookup != null) {
+        withTimeoutOrNull(CHAT_LIST_BATCH_STEP_TIMEOUT_MS) { rowLookup.join() }
+    }
+    if (appState.runtimeGeneration != runtimeGeneration) return false
+    if (rowLookup != null && !controllerCleared && lastReadRequestId == requestId) {
+        lastReadMessageId = confirmedReadMessageId
+    }
+    return true
+}
+
+/** Restores only the latest failed request; finished requests never regain ownership or suppress retries. */
+private fun ConversationController.restoreFailedReadRequest(requestId: Long) {
+    if (controllerCleared || lastReadRequestId != requestId) return
+    lastReadMessageId = confirmedReadMessageId
+    manualUnreadReminderConsumed = false
+    lastSubmittedReadMessageId = null
+    lastReadRequestId = pendingReadRequestIds.maxOrNull() ?: 0L
+}
+
+/** Uses the native cursor, or a successful null-result cursor only while its original row remains current. */
+private val ConversationController.confirmedReadMessageId: String?
+    get() =
+        successfulReadWithoutRow?.takeIf { it.first === latestChatListRow }?.second
+            ?: latestChatListRow?.lastReadMessageIdHex?.takeIf { it.isNotBlank() }
+
+/**
+ * Records native success and folds the row into the matching list, or the conversation if no list is bound.
+ * Returns the lookup needed before retiring the visible overlay for a lower-wall same-tail result.
+ */
+@Suppress("LongParameterList")
+private fun ConversationController.applySuccessfulVisibleRead(
+    accountRef: String,
+    row: ChatListRowFfi?,
+    requestId: Long,
+    trimmed: String,
+    readWasAlreadyConfirmed: Boolean,
+    consumeManualReminder: Boolean,
+): Job? {
+    val bound = appState.attachedChatList.foldChatListRowFromMarkRead(accountRef, row)
+    val rowLookup = bound?.lookupToAwait
+    if (controllerCleared) return rowLookup
+    if (row != null && bound == null) {
+        val folded =
+            latestChatListRow?.let { current ->
+                reduceSubscriptionChatListRow(current, row, ChatListUpdateTriggerFfi.UNREAD_CHANGED)
+            } ?: row
+        applyAuthoritativeChatListRow(accountRef, folded)
+    }
     if (requestId > lastSuccessfulReadRequestId) {
         lastSuccessfulReadRequestId = requestId
-        successfulReadWithoutRow = if (admitted.value == null) latestChatListRow to trimmed else null
+        successfulReadWithoutRow = if (row == null) latestChatListRow to trimmed else null
     }
     if (lastReadRequestId == requestId) {
-        lastReadMessageId = confirmedReadMessageId()
+        if (rowLookup == null) lastReadMessageId = confirmedReadMessageId
         lastSubmittedReadMessageId = trimmed
         if (consumeManualReminder) manualUnreadReminderConsumed = true
     }
@@ -229,38 +298,7 @@ private fun ConversationController.settleVisibleReadCommit(
         val anchoredAtSeconds = (clockMillis() / 1_000L).toULong()
         anchorReadExpiryUpTo(trimmed, anchoredAtSeconds)
     }
-    return true
-}
-
-/** Restores only the latest failed request; finished requests never regain ownership or suppress retries. */
-private fun ConversationController.restoreFailedReadRequest(requestId: Long) {
-    if (controllerCleared || lastReadRequestId != requestId) return
-    lastReadMessageId = confirmedReadMessageId()
-    manualUnreadReminderConsumed = false
-    lastSubmittedReadMessageId = null
-    lastReadRequestId = pendingReadRequestIds.maxOrNull() ?: 0L
-}
-
-/** Uses the native cursor, or a successful null-result cursor only while its original row remains current. */
-private fun ConversationController.confirmedReadMessageId(): String? =
-    successfulReadWithoutRow?.takeIf { it.first === latestChatListRow }?.second
-        ?: latestChatListRow?.lastReadMessageIdHex?.takeIf { it.isNotBlank() }
-
-/**
- * Folds MDK's read result into the matching list, or monotonically into this conversation if no list is bound.
- * Out-of-order successes are safe: the monotonic row merge rejects rows that are already superseded.
- */
-private fun ConversationController.foldVisibleReadRow(
-    accountRef: String,
-    row: ChatListRowFfi,
-) {
-    if (!appState.attachedChatList.applyChatListRowFromMarkRead(accountRef, row) && !controllerCleared) {
-        val folded =
-            latestChatListRow?.let { current ->
-                reduceSubscriptionChatListRow(current, row, ChatListUpdateTriggerFfi.UNREAD_CHANGED)
-            } ?: row
-        applyAuthoritativeChatListRow(accountRef, folded)
-    }
+    return rowLookup
 }
 
 /**

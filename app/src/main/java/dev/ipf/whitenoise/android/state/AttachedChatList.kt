@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.ChatListRowFfi
+import kotlinx.coroutines.Job
 
 /** Owns the live chat-list binding and dispatches row updates to the account that owns them. */
 internal class AttachedChatList(
@@ -120,11 +121,24 @@ internal class AttachedChatList(
     fun applyChatListRowFromMarkRead(
         accountRef: String,
         row: ChatListRowFfi?,
-    ): Boolean {
-        val projected = row ?: return false
-        val boundController = forAccount(accountRef)?.takeIf { it.containsGroup(projected.groupIdHex) }
-        boundController?.applyChatListRow(projected)
-        return boundController != null
+    ): Boolean = foldChatListRowFromMarkRead(accountRef, row) != null
+
+    /** A fold into the bound list, with the keyed lookup to await before retiring any visible overlay. */
+    class MarkReadFold(
+        val lookupToAwait: Job?,
+    )
+
+    /**
+     * Folds [row] like [applyChatListRowFromMarkRead], but also reports the keyed lookup a visible read waits for.
+     * Null when the row did not reach a list bound to [accountRef].
+     */
+    fun foldChatListRowFromMarkRead(
+        accountRef: String,
+        row: ChatListRowFfi?,
+    ): MarkReadFold? {
+        val projected = row ?: return null
+        val boundController = forAccount(accountRef)?.takeIf { it.containsGroup(projected.groupIdHex) } ?: return null
+        return MarkReadFold(boundController.applyMarkReadChatListRowWithSettlement(projected))
     }
 
     // A self-leave stops that group's subscription, so the engine pushes no
