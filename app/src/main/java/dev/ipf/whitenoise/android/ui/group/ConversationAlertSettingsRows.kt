@@ -2,6 +2,7 @@
 
 package dev.ipf.whitenoise.android.ui.group
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,8 +58,7 @@ internal fun ConversationAlertControls(
                 ConversationAlertSetting(
                     channel,
                     choice ?: (channel == NotificationChannelSpec.MENTIONS || legacyMode == ChatNotifyMode.ALL),
-                    channel in blockedChannels,
-                    isMuted && channel != NotificationChannelSpec.MENTIONS,
+                    alertStoppedLabel(channel, blockedChannels, isMuted),
                 )
             },
         busy = saving || accountRef == null,
@@ -97,16 +97,7 @@ internal fun ConversationAlertSettingsRows(
                     enabled = !busy,
                     modifier = Modifier.testTag("conversation-alert-${setting.channel.id}"),
                     onCheckedChange = { onChange(setting.channel, it) },
-                    subtitle =
-                        stringResource(
-                            if (setting.blockedByAndroid) {
-                                R.string.notification_system_blocked
-                            } else if (setting.pausedByMute) {
-                                R.string.notification_alert_paused
-                            } else {
-                                R.string.notification_alerts_on_device
-                            },
-                        ),
+                    subtitle = stringResource(setting.stoppedLabel ?: R.string.notification_alerts_on_device),
                     explanation = stringResource(R.string.explanation_privacy_conversation_alert),
                     leading = { SettingsLeadingIcon(notificationChannelIcon(setting.channel)) },
                 )
@@ -146,9 +137,22 @@ internal fun conversationNotificationSummary(
     }
 }
 
+/** What keeps every alert in [channel] from a chat right now, or null: Android blocks it, or the chat is muted. */
+@StringRes
+internal fun alertStoppedLabel(
+    channel: NotificationChannelSpec,
+    blockedChannels: Set<NotificationChannelSpec>,
+    isMuted: Boolean,
+): Int? =
+    when {
+        channel in blockedChannels -> R.string.notification_system_blocked
+        isMuted -> R.string.notification_alert_paused
+        else -> null
+    }
+
+/** One alert switch; [stoppedLabel] says why it cannot alert at the moment, from [alertStoppedLabel]. */
 internal data class ConversationAlertSetting(
     val channel: NotificationChannelSpec,
     val enabled: Boolean,
-    val blockedByAndroid: Boolean = false,
-    val pausedByMute: Boolean = false,
+    @StringRes val stoppedLabel: Int? = null,
 )
