@@ -387,6 +387,32 @@ class AttachmentCollectionJournalTest {
         assertFalse("persistently unreadable journal past TTL must stop protecting draft source", draftSource.exists())
     }
 
+    /** Only the operation still holds photos Send took early, so neither its record nor its copies expire. */
+    @Test
+    fun anUnfinishedEarlySendOutlivesTheExpiry() {
+        val cacheDir = folder.newFolder("early-cache")
+        val sources = CollectionDraftSourceFiles(cacheDir)
+        val journal = AttachmentCollectionJournal(folder.root, clock = { now }, draftSources = sources)
+        val early = operation(id = "early-op").copy(sentEarly = true)
+        assertTrue(journal.write(early))
+        val name = "account_${"a".repeat(64)}_collection-${journalHash(early.id)}-0.jpg"
+        val copy = File(File(cacheDir, "shared_media").apply { mkdirs() }, name)
+        copy.writeBytes(byteArrayOf(1, 2, 3))
+        assertTrue(copy.setLastModified(now))
+
+        now += 30 * ATTACHMENT_COLLECTION_JOURNAL_TTL_MS
+        journal.sweepExpired()
+        val kept = journal.read(early.accountRef, early.groupIdHex).single()
+        assertEquals(early.items.map { it.uri }, kept.items.map { it.uri })
+        assertTrue(copy.exists())
+
+        val finished = kept.skipItems(kept.items.map { it.id }.toSet(), kept.updatedAtMs)
+        assertTrue(journal.write(finished))
+        journal.sweepExpired()
+        assertTrue(journal.read(early.accountRef, early.groupIdHex).isEmpty())
+        assertFalse(copy.exists())
+    }
+
     /** Malformed JSON records are still cleaned up on read and sweep. */
     @Test
     fun malformedJournalRecordIsRemovedOnReadAndSweep() {

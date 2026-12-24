@@ -177,6 +177,26 @@ func (relay *offlineSignerRelay) ServeHTTP(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// offlinePublisherEnvironment passes no inherited store or signing credentials. HOME is
+// read only so ZSP and this harness agree on the platform config path. The unique key is removed.
+//
+// GOMAXPROCS=1 keeps ZSP's signer requests from hanging. In go-nostr 0.52.3,
+// BunkerClient.RPC starts a goroutine that reports a connected relay with a
+// non-blocking send, then waits for that report. With several processors the
+// goroutine can report before the wait begins. The report is lost, the request
+// ends only at its deadline, and closing its reply channel panics the goroutine
+// still delivering the signer's answer ("send on closed channel", client.go:151).
+// On one processor the caller normally reaches its wait before the goroutine runs.
+func offlinePublisherEnvironment(fixture ...string) []string {
+	environment := []string{"GOMAXPROCS=1"}
+	for _, name := range []string{"PATH", "HOME", "XDG_CONFIG_HOME", "TMPDIR"} {
+		if value, ok := os.LookupEnv(name); ok {
+			environment = append(environment, name+"="+value)
+		}
+	}
+	return append(environment, fixture...)
+}
+
 func rehearse() error {
 	if len(os.Args) != 6 {
 		return fmt.Errorf("usage: rehearse-zsp.go PINNED_ZSP DISPOSABLE_APK FIXTURE_KEY_PEM FIXTURE_CERT_DER READBACK_TOOL")
@@ -242,14 +262,10 @@ func rehearse() error {
 	}
 	cmd := exec.CommandContext(ctx, binary, "--json", "publish", "--quiet", "--skip-metadata", "--no-compress", "--channel", "main", "--apk-hash", public.hash, "--commit", strings.Repeat("a", 40), "zapstore.yaml")
 	cmd.Dir = temporary
-	// Pass no inherited store/signing credentials; HOME is read only so ZSP and
-	// this harness agree on the platform config path. The unique key is removed.
-	for _, name := range []string{"PATH", "HOME", "XDG_CONFIG_HOME", "TMPDIR"} {
-		if value, ok := os.LookupEnv(name); ok {
-			cmd.Env = append(cmd.Env, name+"="+value)
-		}
-	}
-	cmd.Env = append(cmd.Env, "SIGN_WITH=bunker://"+signerPub+"?relay=ws://"+listener.Addr().String(), "RELAYS="+strings.Replace(catalog.URL, "http://", "ws://", 1), "BLOSSOM_URL="+blob.URL)
+	cmd.Env = offlinePublisherEnvironment(
+		"SIGN_WITH=bunker://"+signerPub+"?relay=ws://"+listener.Addr().String(),
+		"RELAYS="+strings.Replace(catalog.URL, "http://", "ws://", 1),
+		"BLOSSOM_URL="+blob.URL)
 	// A rejected selection cannot publish. Verify the pinned CLI's error stream
 	// as well as its successful JSON contract so mocks cannot hide this boundary.
 	rejected := exec.CommandContext(ctx, binary, "--json", "check", "--apk-hash", strings.Repeat("0", 64), "zapstore.yaml")

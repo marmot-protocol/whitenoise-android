@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import android.Manifest
 import android.app.Application
 import android.app.NotificationManager
+import dev.ipf.marmotkit.ChatNotificationModeFfi
 import dev.ipf.marmotkit.ChatNotificationSettingsFfi
 import dev.ipf.marmotkit.NotificationUserFfi
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
@@ -99,6 +100,7 @@ class MutedMentionNotificationPathTest {
                 muted = true,
                 mutedUntilMs = null,
                 updatedAtMs = 0L,
+                mode = ChatNotificationModeFfi.ALL,
             )
         },
     )

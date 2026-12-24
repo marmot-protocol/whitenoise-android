@@ -15,6 +15,8 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from invite_setup import END as INVITE_SETUP_END, START as INVITE_SETUP_START, attachment_events
+
 CHUNK = 16 * 1024
 PACED_INTERVAL_SECONDS = 0.002
 MAX_BYTES = 128 * 1024 * 1024
@@ -85,7 +87,14 @@ class Ledger:
             ).fetchone()
 
     def snapshot(self):
-        """Export all attempts, including failed/unfinished ones, without locator metadata."""
+        """Export every attachment attempt, including failed/unfinished ones, without locator metadata.
+
+        Group-invite blob traffic inside the probes' setup windows is left out, so exact attachment counts hold.
+        """
+        return attachment_events(self.full_snapshot())
+
+    def full_snapshot(self):
+        """Export all attempts, invite setup traffic included, without locator metadata."""
         with self.connect() as db:
             rows = db.execute(
                 "SELECT seq,request,token,kind,value,at_ns FROM events ORDER BY seq"
@@ -273,6 +282,11 @@ class Handler(BaseHTTPRequestHandler):
                 control.release.clear()
             self.server.ledger.event(None, "control", "hold_acquisition")
             self.reply(200, {"held_after": 1024})
+        elif self.path in ("/__invite-setup-start", "/__invite-setup-end"):
+            # Brackets a probe's group creation and join, so the invite's tree blob stays out of attachment counts.
+            kind = INVITE_SETUP_START if self.path == "/__invite-setup-start" else INVITE_SETUP_END
+            self.server.ledger.event(None, "control", kind)
+            self.reply(200, {"marked": True})
         elif self.path == "/__platform-stop-marker":
             self.server.ledger.event(None, "control", "platform_stop_marker")
             self.reply(200, {"marked": True})

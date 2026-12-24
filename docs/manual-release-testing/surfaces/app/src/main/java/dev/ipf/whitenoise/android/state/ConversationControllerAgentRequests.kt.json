@@ -18,6 +18,22 @@
         "test_ids": [
           "CON-059"
         ]
+      },
+      {
+        "surface": "isCurrentAgentSession",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerAgentRequests.kt",
+        "anchor": "fun WhiteNoiseAppState.isCurrentAgentSession(",
+        "test_ids": [
+          "CON-064"
+        ]
+      },
+      {
+        "surface": "R.string.send_private_key_blocked",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerAgentRequests.kt",
+        "anchor": "R.string.send_private_key_blocked",
+        "test_ids": [
+          "SEC-023"
+        ]
       }
     ]
   },

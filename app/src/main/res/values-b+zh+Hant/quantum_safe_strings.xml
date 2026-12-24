@@ -24,6 +24,7 @@
     <string name="chat_encryption_loading">載入中…</string>
     <string name="chat_encryption_status_unavailable">狀態無法使用</string>
     <string name="chat_encryption_quantum_safe_title">抗量子安全加密</string>
+    <string name="chat_encryption_standard">標準端對端加密</string>
     <string name="chat_encryption_upgrading_title">正在升級為抗量子安全…</string>
     <string name="chat_encryption_upgrading_subtitle">正在等待此聊天的新版本送達。</string>
     <string name="chat_encryption_unavailable_title">升級未完成</string>

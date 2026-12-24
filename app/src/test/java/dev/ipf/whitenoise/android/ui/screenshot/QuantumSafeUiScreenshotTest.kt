@@ -17,6 +17,7 @@ import dev.ipf.marmotkit.AccountKeyPackageRelayEventFfi
 import dev.ipf.marmotkit.AppGroupMlsStateFfi
 import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.DeviceSecurityStatusFfi
+import dev.ipf.marmotkit.GroupEncryptionStatusFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.KeyPackageSlotStatusFfi
 import dev.ipf.whitenoise.android.ui.group.ChatEncryptionStatus
@@ -247,7 +248,7 @@ class QuantumSafeUiScreenshotTest : ShotsComposeTest() {
             ),
         )
 
-    /** Records the MLS panel's loading, unconfirmed and failed states in one sheet. */
+    /** Records the MLS panel's loading, standard and failed states in one sheet. */
     private fun captureUnconfirmedPanels(
         name: String,
         look: ShotsLook,
@@ -255,9 +256,12 @@ class QuantumSafeUiScreenshotTest : ShotsComposeTest() {
         val classical = mlsState(listOf(0x8001u, 0x8009u, 0x8011u, 0x9999u))
         composeRule.setScaledSurface(look, modifier = Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxWidth().padding(bottom = 16.dp).testTag("mls_panel_unconfirmed")) {
-                GroupMlsDiagnosticsPanel(GroupMlsRead(), encryptionStatus = null)
-                GroupMlsDiagnosticsPanel(GroupMlsRead(classical, loading = false), encryptionStatus = null)
-                GroupMlsDiagnosticsPanel(GroupMlsRead(state = null, loading = false), encryptionStatus = null)
+                GroupMlsDiagnosticsPanel(GroupMlsRead(), GroupEncryptionStatusFfi.UNAVAILABLE)
+                GroupMlsDiagnosticsPanel(GroupMlsRead(classical, loading = false), GroupEncryptionStatusFfi.CLASSICAL)
+                GroupMlsDiagnosticsPanel(
+                    GroupMlsRead(state = null, loading = false),
+                    GroupEncryptionStatusFfi.UNAVAILABLE,
+                )
             }
         }
         composeRule.onNodeWithTag("mls_panel_unconfirmed").captureRoboImage("src/test/snapshots/$name.png")
@@ -278,6 +282,7 @@ class QuantumSafeUiScreenshotTest : ShotsComposeTest() {
             disbandingBlockers = emptyList(),
             disbandRequest = null,
             convergenceParked = false,
+            encryptionStatus = GroupEncryptionStatusFfi.UNAVAILABLE,
         )
 
     /** Records every Chat Info status above the Developer tools panel of an upgraded chat. */
@@ -309,7 +314,7 @@ class QuantumSafeUiScreenshotTest : ShotsComposeTest() {
             ChatEncryptionStatusSection(ChatEncryptionStatus.UPGRADING)
             ChatEncryptionStatusSection(ChatEncryptionStatus.UPGRADED_NOT_RECEIVED)
             ChatEncryptionStatusSection(ChatEncryptionStatus.UPGRADED_DISMISSED)
-            GroupMlsDiagnosticsPanel(GroupMlsRead(mlsState, loading = false), ChatEncryptionStatus.QUANTUM_SAFE)
+            GroupMlsDiagnosticsPanel(GroupMlsRead(mlsState, loading = false), GroupEncryptionStatusFfi.POST_QUANTUM)
         }
     }
 }

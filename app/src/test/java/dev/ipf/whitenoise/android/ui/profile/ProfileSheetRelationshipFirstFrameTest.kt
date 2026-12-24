@@ -3,8 +3,12 @@ package dev.ipf.whitenoise.android.ui.profile
 import android.content.Context
 import android.os.Looper
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
@@ -13,6 +17,8 @@ import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.BlockListSubscriptionInterface
@@ -21,6 +27,7 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
+import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
@@ -29,6 +36,8 @@ import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineDispatcher
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,7 +45,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
+import kotlin.coroutines.Continuation
 import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.resumeWithException
 
 /**
  * The profile sheet's Follow and Block rows open on the answer the app already holds in memory: the active account's
@@ -51,6 +63,7 @@ class ProfileSheetRelationshipFirstFrameTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private var app: WhiteNoiseAppState? = null
     private val io = QueuedIo()
+    private val profileOpen = mutableStateOf(true)
 
     @After
     fun stopMirror() {
@@ -109,6 +122,174 @@ class ProfileSheetRelationshipFirstFrameTest {
         assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_follow, enabled = false)
     }
 
+    /** With the native call held, the row already offers the opposite action, labelled and enabled. */
+    @Test fun heldFollowWriteAlreadyOffersRemoveContact() {
+        val native = FollowReadRuntime(cachedFollowing = false)
+        show(followed = FollowedPeople.of(emptyList(), SELF_HEX, ACCOUNT_REF, CURRENT_REVISION), native = native)
+        settle()
+        assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_follow)
+        tapFollow()
+        settle()
+        assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_unfollow)
+        assertEquals(listOf("followUser"), native.writes)
+        // Contact lists and pickers re-read on this revision, so they keep the confirmed state until the write ends.
+        assertEquals(CURRENT_REVISION, app?.relationshipRevision)
+
+        native.cachedFollowing = true
+        native.finishWrite(listOf(TARGET_HEX))
+        settle()
+        assertEquals(CURRENT_REVISION + 1, app?.relationshipRevision)
+        assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_unfollow)
+        assertNoSpinner(PROFILE_FOLLOW_ACTION_TAG)
+    }
+
+    /** Holds the first write through a reversal and reopen, then checks both native requests complete in order. */
+    @Test fun rapidTapsKeepTheLatestChoiceAcrossClosingAndReopeningTheSheet() {
+        val native = FollowReadRuntime(cachedFollowing = false)
+        show(followed = FollowedPeople.of(emptyList(), SELF_HEX, ACCOUNT_REF, CURRENT_REVISION), native = native)
+        settle()
+        tapFollow()
+        settle()
+        assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_unfollow)
+        assertEquals(listOf("followUser"), native.writes)
+        assertEquals(CURRENT_REVISION, app?.relationshipRevision)
+
+        tapFollow()
+        settle()
+        assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_follow)
+        assertEquals(listOf("followUser"), native.writes)
+
+        composeRule.runOnIdle { profileOpen.value = false }
+        settle()
+        composeRule.runOnIdle { profileOpen.value = true }
+        settle()
+        assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_follow)
+
+        native.finishWrite(listOf(TARGET_HEX))
+        settle()
+        assertEquals(listOf("followUser", "unfollowUser"), native.writes)
+        assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_follow)
+        native.finishWrite(emptyList())
+        settle()
+        assertEquals(CURRENT_REVISION + 2, app?.relationshipRevision)
+        assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_follow)
+        assertNoSpinner(PROFILE_FOLLOW_ACTION_TAG)
+        assertNull(app?.toast)
+    }
+
+    /** Failure while the sheet is closed uses app feedback and reopens on the confirmed action. */
+    @Test fun failedWriteWhileClosedRestoresConfirmedActionAndPresentsFeedback() {
+        val native = FollowReadRuntime(cachedFollowing = false)
+        show(followed = FollowedPeople.of(emptyList(), SELF_HEX, ACCOUNT_REF, CURRENT_REVISION), native = native)
+        settle()
+        tapFollow()
+        settle()
+        assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_unfollow)
+        composeRule.runOnIdle { profileOpen.value = false }
+        settle()
+        native.failWrite()
+        settle()
+        assertEquals(AppText.Resource(R.string.profile_follow_failed), app?.toast?.title)
+        assertEquals(CURRENT_REVISION, app?.relationshipRevision)
+
+        composeRule.runOnIdle { profileOpen.value = true }
+        settle()
+        assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_follow)
+        assertEquals(listOf("followUser"), native.writes)
+        assertNoSpinner(PROFILE_FOLLOW_ACTION_TAG)
+    }
+
+    /** A failure while the sheet is open restores the confirmed action and shows the notice over the sheet. */
+    @Test fun failedWriteWhileOpenRestoresConfirmedActionAndShowsFeedback() {
+        val native = FollowReadRuntime(cachedFollowing = false)
+        show(followed = FollowedPeople.of(emptyList(), SELF_HEX, ACCOUNT_REF, CURRENT_REVISION), native = native)
+        settle()
+        tapFollow()
+        settle()
+        native.failWrite()
+        settle()
+        assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_follow)
+        assertNoSpinner(PROFILE_FOLLOW_ACTION_TAG)
+        composeRule.onNodeWithText(context.getString(R.string.profile_follow_failed)).assertIsDisplayed()
+    }
+
+    /** Leaving the account after Follow then Unfollow still sends the Unfollow. */
+    @Test fun lastChoiceIsStillSentAfterTheAccountIsLeft() {
+        val native = FollowReadRuntime(cachedFollowing = false)
+        show(followed = FollowedPeople.of(emptyList(), SELF_HEX, ACCOUNT_REF, CURRENT_REVISION), native = native)
+        settle()
+        tapFollow()
+        settle()
+        tapFollow()
+        settle()
+        composeRule.runOnIdle { checkNotNull(app).accountSession.handoff.beginRequest("bob") }
+
+        native.finishWrite(listOf(TARGET_HEX))
+        settle()
+        assertEquals(listOf("followUser", "unfollowUser"), native.writes)
+        native.failWrite()
+        settle()
+        assertNull(app?.toast)
+    }
+
+    /** A write that outlives its runtime neither hides nor reverses the choice made on the next runtime. */
+    @Test fun aWriteFromAReplacedRuntimeLeavesTheNextChoiceAlone() {
+        val replaced = FollowReadRuntime(cachedFollowing = false)
+        show(followed = FollowedPeople.of(emptyList(), SELF_HEX, ACCOUNT_REF, CURRENT_REVISION), native = replaced)
+        settle()
+        tapFollow()
+        settle()
+        tapFollow()
+        settle()
+        val current = replaceRuntime()
+        tapFollow()
+        settle()
+        assertEquals(listOf("followUser"), current.writes)
+
+        replaced.finishWrite(listOf(TARGET_HEX))
+        settle()
+        assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_unfollow)
+        assertFollowIsSavedOnce(current)
+        assertEquals(listOf("followUser"), replaced.writes)
+    }
+
+    /** A sheet reopened on the next runtime keeps its own choice when the replaced runtime's write fails. */
+    @Test fun aWriteFromAReplacedRuntimeLeavesAReopenedSheetAlone() {
+        val replaced = FollowReadRuntime(cachedFollowing = false)
+        show(followed = FollowedPeople.of(emptyList(), SELF_HEX, ACCOUNT_REF, CURRENT_REVISION), native = replaced)
+        settle()
+        tapFollow()
+        settle()
+        composeRule.runOnIdle { profileOpen.value = false }
+        settle()
+        val current = replaceRuntime()
+        composeRule.runOnIdle { profileOpen.value = true }
+        settle()
+        assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_follow)
+        tapFollow()
+        settle()
+
+        replaced.failWrite()
+        settle()
+        assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_unfollow)
+        assertFollowIsSavedOnce(current)
+    }
+
+    /** An unread follow list leaves the contact unknown, so no NIP-05 lookup is offered before it answers (#4803). */
+    @Test fun unreadFollowListLeavesTheContactUnknownUntilTheReadAnswers() {
+        val runtime = FollowReadRuntime(cachedFollowing = false)
+        val contacts = mutableListOf<Boolean?>()
+        val followed = FollowedPeople.of(listOf(TARGET_HEX), SELF_HEX, "bob", CURRENT_REVISION)
+        show(followed = followed, native = runtime) { state ->
+            val owner = remember { PersonProfileOwner { true } }
+            contacts += rememberProfileFollowAction(state, owner, TARGET_HEX, creatingChat = false) {}.contact
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        assertEquals(listOf<Boolean?>(null), contacts.distinct())
+        settle()
+        assertEquals(false, contacts.last())
+    }
+
     /** A blocked person's sheet offers Unblock, enabled, on its first frame. */
     @Test fun blockedPersonOpensOnUnblock() {
         show(followed = FollowedPeople.None, blocked = true)
@@ -160,6 +341,36 @@ class ProfileSheetRelationshipFirstFrameTest {
         if (enabled) action.assertIsEnabled() else action.assertIsNotEnabled()
     }
 
+    /** Completes the Follow held by [native] and checks that it was the only write and that it holds. */
+    private fun assertFollowIsSavedOnce(native: FollowReadRuntime) {
+        native.cachedFollowing = true
+        native.finishWrite(listOf(TARGET_HEX))
+        settle()
+        assertEquals(listOf("followUser"), native.writes)
+        assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_unfollow)
+        assertNoSpinner(PROFILE_FOLLOW_ACTION_TAG)
+        assertEquals(CURRENT_REVISION + 1, app?.relationshipRevision)
+        assertNull(app?.toast)
+    }
+
+    /** Replaces the app's runtime while a write may still be out on the previous one. */
+    private fun replaceRuntime(): FollowReadRuntime {
+        val next = FollowReadRuntime(cachedFollowing = false)
+        composeRule.runOnIdle {
+            WhiteNoiseAppState::class.java
+                .getDeclaredField("marmotRuntime")
+                .apply { isAccessible = true }
+                .set(app, AppMarmotRuntime("profile-follow-next-runtime", next.marmot))
+        }
+        return next
+    }
+
+    /** Taps the Follow row. */
+    private fun tapFollow() {
+        val inRow = hasTestTag(PROFILE_FOLLOW_ACTION_TAG) or hasAnyAncestor(hasTestTag(PROFILE_FOLLOW_ACTION_TAG))
+        composeRule.onNode(inRow and hasClickAction(), useUnmergedTree = true).performClick()
+    }
+
     private fun assertNoSpinner(rowTag: String) {
         composeRule
             .onAllNodes(
@@ -181,13 +392,14 @@ class ProfileSheetRelationshipFirstFrameTest {
     /**
      * Composes the sheet with frames held, so assertions read the first composed frame before any effect's result can
      * recompose it. [blocked] binds the active account's block-list mirror first; null leaves it unbound. [native]
-     * installs a runtime whose follow read can be held open.
+     * installs a runtime whose follow read can be held open. [probe] replaces the sheet with a smaller composable.
      */
     private fun show(
         followed: FollowedPeople,
         blocked: Boolean? = null,
         native: FollowReadRuntime? = null,
         seedIdentity: Boolean = true,
+        probe: (@Composable (WhiteNoiseAppState) -> Unit)? = null,
     ) {
         val state =
             WhiteNoiseAppState(
@@ -215,13 +427,17 @@ class ProfileSheetRelationshipFirstFrameTest {
         composeRule.setContent {
             CompositionLocalProvider(LocalFollowedPeople provides followed) {
                 WhiteNoiseTheme {
-                    ProfileSheet(
-                        appState = state,
-                        npub = PUBLIC_KEY,
-                        onOpenGroup = { _, _ -> },
-                        onStartGroup = {},
-                        onDismiss = {},
-                    )
+                    if (probe != null) {
+                        probe(state)
+                    } else if (profileOpen.value) {
+                        ProfileSheet(
+                            appState = state,
+                            npub = PUBLIC_KEY,
+                            onOpenGroup = { _, _ -> },
+                            onStartGroup = {},
+                            onDismiss = {},
+                        )
+                    }
                 }
             }
         }
@@ -261,10 +477,23 @@ class ProfileSheetRelationshipFirstFrameTest {
         }
     }
 
-    /** A runtime that answers the follow read as following; any other call fails as if unstarted. */
-    private class FollowReadRuntime {
+    /** Reads a controllable local value and holds each exact native write until the test supplies its outcome. */
+    private class FollowReadRuntime(
+        var cachedFollowing: Boolean = true,
+    ) {
         var readEntered = false
             private set
+        val writes = mutableListOf<String>()
+        private var pending: Continuation<List<String>>? = null
+
+        /** Completes the held write with the account's new follow list. */
+        fun finishWrite(follows: List<String>) = takeWrite().resumeWith(Result.success(follows))
+
+        /** Rejects the held write. */
+        fun failWrite() = takeWrite().resumeWithException(IllegalStateException("Publish rejected"))
+
+        /** Hands over the held write once. */
+        private fun takeWrite(): Continuation<List<String>> = checkNotNull(pending).also { pending = null }
 
         val marmot: MarmotInterface =
             Proxy.newProxyInstance(
@@ -274,7 +503,17 @@ class ProfileSheetRelationshipFirstFrameTest {
                 when (method.name.substringBefore('-')) {
                     "isFollowing" -> {
                         readEntered = true
-                        true
+                        cachedFollowing
+                    }
+                    "followUser", "unfollowUser" -> {
+                        check(pending == null)
+                        val arguments = checkNotNull(args)
+                        check(arguments[0] == ACCOUNT_REF && arguments[1] == TARGET_HEX)
+                        @Suppress("UNCHECKED_CAST")
+                        val completion = arguments.last() as Continuation<List<String>>
+                        pending = completion
+                        writes += method.name.substringBefore('-')
+                        COROUTINE_SUSPENDED
                     }
                     "isUserBlocked", "moderationReportingAvailable" -> false
                     "recordHostTiming", "recordHostPerformance" -> ProductRecordResultFfi.IGNORED_DISABLED

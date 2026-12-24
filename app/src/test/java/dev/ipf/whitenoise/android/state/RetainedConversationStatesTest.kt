@@ -1,5 +1,10 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.SendAcceptDispositionFfi
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
@@ -32,6 +37,7 @@ class RetainedConversationStatesTest {
         assertStable { retentionAtSend(ACCOUNT, "a") }
         assertStable { acceptedPendingTextOptimisticIds(ACCOUNT, "a") }
         assertStable { optimisticSendPhases(ACCOUNT, "a") }
+        assertStable { discardedDuringRetry(ACCOUNT, "a") }
         assertStable { optimisticCancellationGeneration(ACCOUNT, "a") }
         assertStable { retainedMediaUploads(ACCOUNT, "a") }
         assertStable { activeUploadKeys(ACCOUNT, "a") }
@@ -61,6 +67,7 @@ class RetainedConversationStatesTest {
         assertEquals(mapOf("retention" to 3uL), held.retentionAtSend)
         assertEquals(mapOf("event" to "optimistic"), held.acceptedTextIds)
         assertEquals(mapOf("send" to OptimisticSendPhase.ACCEPTED_PENDING), held.phases)
+        assertEquals(setOf("discarded"), held.discarded)
         assertEquals(4L, held.cancellationGeneration.value)
         assertEquals(setOf("upload"), held.activeUploadKeys)
         assertEquals(setOf("projection"), held.projectionsAwaitingBridge.keys)
@@ -70,7 +77,31 @@ class RetainedConversationStatesTest {
         assertNotSame(held.messages, states.optimisticMessages(ACCOUNT, "a"))
     }
 
-    /** An account wipe empties every collection the account's conversations hold. */
+    /** Opening other chats keeps a conversation whose vote is still sending, and releases it afterwards. */
+    @Test
+    fun runningPollVoteKeepsItsConversationUntilItSettles() =
+        runTest {
+            val votes = states.pollVotes(ACCOUNT, "a")
+            val queue = PollVoteQueue().also { it.offer(listOf("first"), emptyList()) }
+            val outcome = CompletableDeferred<SendAcceptDispositionFfi?>()
+            val drain =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    votes.drain("poll", queue) { Result.success(outcome.await()) }
+                }
+            listOf("b", "c", "d").forEach { states.projectedMessageIds(ACCOUNT, it) }
+            assertSame(votes, states.pollVotes(ACCOUNT, "a"))
+            assertEquals(
+                setOf(RetainedConversationStates.key(ACCOUNT, "a")),
+                states.conversationsWhere { _, hasRetainedMutation -> hasRetainedMutation },
+            )
+
+            outcome.complete(SendAcceptDispositionFfi.PUBLISHED)
+            drain.join()
+            listOf("e", "f", "g").forEach { states.projectedMessageIds(ACCOUNT, it) }
+            assertNotSame(votes, states.pollVotes(ACCOUNT, "a"))
+        }
+
+    /** An account wipe empties all the account's conversations hold, except which waiting sends were deleted. */
     @Test
     fun accountWipeEmptiesEveryHeldCollectionAndDropsAllRecords() {
         val first = fill("a")
@@ -90,6 +121,7 @@ class RetainedConversationStatesTest {
             assertTrue(held.retentionAtSend.isEmpty())
             assertTrue(held.acceptedTextIds.isEmpty())
             assertTrue(held.phases.isEmpty())
+            assertEquals(setOf("discarded"), held.discarded)
             assertEquals(0, held.uploads.size())
             assertTrue(held.sourceReleased)
             assertTrue(held.activeUploadKeys.isEmpty())
@@ -107,6 +139,7 @@ class RetainedConversationStatesTest {
         )
     }
 
+    /** A reset wipes other conversations and leaves the kept one as it was. */
     @Test
     fun clearAllExceptWipesOtherRecordsWhileKeepingTargetLiveCollectionsAndRetention() {
         val targetHeld = HeldState(states, "target-group", accountRef = OTHER_ACCOUNT).also { it.populate() }
@@ -127,6 +160,7 @@ class RetainedConversationStatesTest {
         assertTrue(otherHeld.retentionAtSend.isEmpty())
         assertTrue(otherHeld.acceptedTextIds.isEmpty())
         assertTrue(otherHeld.phases.isEmpty())
+        assertEquals(setOf("discarded"), otherHeld.discarded)
         assertEquals(0, otherHeld.uploads.size())
         assertTrue(otherHeld.sourceReleased)
         assertTrue(otherHeld.activeUploadKeys.isEmpty())
@@ -145,6 +179,8 @@ class RetainedConversationStatesTest {
         assertSame(targetHeld.retentionAtSend, states.retentionAtSend(OTHER_ACCOUNT, "target-group"))
         assertSame(targetHeld.acceptedTextIds, states.acceptedPendingTextOptimisticIds(OTHER_ACCOUNT, "target-group"))
         assertSame(targetHeld.phases, states.optimisticSendPhases(OTHER_ACCOUNT, "target-group"))
+        assertSame(targetHeld.discarded, states.discardedDuringRetry(OTHER_ACCOUNT, "target-group"))
+        assertEquals(setOf("discarded"), targetHeld.discarded)
         assertSame(
             targetHeld.cancellationGeneration,
             states.optimisticCancellationGeneration(OTHER_ACCOUNT, "target-group"),
@@ -292,6 +328,7 @@ class RetainedConversationStatesTest {
         val retentionAtSend = states.retentionAtSend(accountRef, groupIdHex)
         val acceptedTextIds = states.acceptedPendingTextOptimisticIds(accountRef, groupIdHex)
         val phases = states.optimisticSendPhases(accountRef, groupIdHex)
+        val discarded = states.discardedDuringRetry(accountRef, groupIdHex)
         val cancellationGeneration = states.optimisticCancellationGeneration(accountRef, groupIdHex)
         val uploads = states.retainedMediaUploads(accountRef, groupIdHex)
         val activeUploadKeys = states.activeUploadKeys(accountRef, groupIdHex)
@@ -310,6 +347,7 @@ class RetainedConversationStatesTest {
             retentionAtSend["retention"] = 3uL
             acceptedTextIds["event"] = "optimistic"
             phases["send"] = OptimisticSendPhase.ACCEPTED_PENDING
+            discarded += "discarded"
             cancellationGeneration.value = 4L
             val upload = RetainedMediaUpload(emptyList(), null)
             upload.retainSource { sourceReleased = true }

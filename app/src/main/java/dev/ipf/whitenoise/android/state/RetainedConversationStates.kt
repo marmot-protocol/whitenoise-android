@@ -30,6 +30,7 @@ internal class RetainedConversationStates(
     private val retention =
         ConversationStateRetention(maxRetained) { key ->
             isProtected(key) ||
+                states[key]?.pollVotes?.existing?.isRunning() == true ||
                 states[key]
                     ?.batchDeletePresentation
                     ?.existing
@@ -89,6 +90,12 @@ internal class RetainedConversationStates(
         groupIdHex: String,
     ): BatchDeletePresentation = retained(accountRef, groupIdHex) { batchDeletePresentation }
 
+    /** Retains in-flight poll votes for the same account and chat across controller replacement. */
+    fun pollVotes(
+        accountRef: String?,
+        groupIdHex: String,
+    ): ConversationPollVotes = retained(accountRef, groupIdHex) { pollVotes }
+
     fun projectedMessageIds(
         accountRef: String?,
         groupIdHex: String,
@@ -123,6 +130,12 @@ internal class RetainedConversationStates(
         accountRef: String?,
         groupIdHex: String,
     ): MutableMap<String, OptimisticSendPhase> = retained(accountRef, groupIdHex) { optimisticSendPhases }
+
+    /** Sends the user discarded while they were still in flight. Every controller of the chat must see them. */
+    fun discardedDuringRetry(
+        accountRef: String?,
+        groupIdHex: String,
+    ): MutableSet<String> = retained(accountRef, groupIdHex) { discardedDuringRetry }
 
     fun optimisticCancellationGeneration(
         accountRef: String?,
@@ -249,6 +262,7 @@ internal class RetainedConversationStates(
                     key,
                     state?.hasMediaSend() == true ||
                         key in pendingAcceptedReplyCleanups ||
+                        state?.pollVotes?.existing?.isRunning() == true ||
                         batch?.inFlight?.value == true ||
                         batch?.retryState?.value != null,
                 )
@@ -324,6 +338,7 @@ internal class RetainedConversationStates(
         val agentRequests = unguarded { AgentRequestProgress() }
         val agentHistory = unguarded { AgentHistory() }
         val answerWrites = unguarded { AgentAnswerWrites() }
+        val pollVotes = unguarded { ConversationPollVotes() }
         val projectedMessageIds = unguarded { mutableSetOf<String>() }
         val timelineOrderOverrides = unguarded { mutableMapOf<String, ULong>() }
         val timelineTimestampOverrides = unguarded { mutableMapOf<String, ULong>() }
@@ -340,6 +355,7 @@ internal class RetainedConversationStates(
         // can still distinguish cancellable pre-acceptance work from an intent
         // already owned by MDK.
         val optimisticSendPhases = unguarded { mutableMapOf<String, OptimisticSendPhase>() }
+        val discardedDuringRetry = unguarded { mutableSetOf<String>() }
         val optimisticCancellationGeneration = unguarded { MutableStateFlow(0L) }
 
         // Retained-upload bytes survive screen disposal so a user who navigates
@@ -382,7 +398,8 @@ internal class RetainedConversationStates(
 
         /**
          * The optimistic rows hold decrypted outgoing records and the override maps their ordering
-         * keys, so the account wipe empties every collection a controller may still hold.
+         * keys, so the account wipe empties every collection a controller may still hold. Only the random ids of
+         * sends deleted while they wait survive, because such a send reads its mark once its turn comes.
          */
         fun wipe() {
             retainedMediaUploads.existing?.clear()
@@ -393,13 +410,14 @@ internal class RetainedConversationStates(
             agentRequests.existing?.clear()
             batchDeletePresentation.existing?.clear()
             agentHistory.existing?.clear()
+            pollVotes.existing?.clear()
             projectedMessageIds.existing?.clear()
             timelineOrderOverrides.existing?.clear()
             timelineTimestampOverrides.existing?.clear()
             optimisticSendPositionPreserves.existing?.clear()
             retentionAtSend.existing?.clear()
             acceptedPendingTextOptimisticIds.existing?.clear()
-            optimisticSendPhases.existing?.clear()
+            optimisticSendPhases.existing?.keys?.retainAll(discardedDuringRetry.existing.orEmpty())
         }
     }
 

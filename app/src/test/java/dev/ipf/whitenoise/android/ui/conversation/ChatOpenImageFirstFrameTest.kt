@@ -7,6 +7,7 @@ import android.view.View
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -36,6 +37,7 @@ import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companio
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.state.StateRecords
+import dev.ipf.whitenoise.android.state.awaitConversationCondition
 import dev.ipf.whitenoise.android.state.cacheMediaThumbnail
 import dev.ipf.whitenoise.android.state.conversationTimelineGroupRoster
 import dev.ipf.whitenoise.android.state.conversationTimelineMemberSnapshot
@@ -50,6 +52,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -62,15 +65,12 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 
 /**
- * Verifies first-frame rendering when opening a conversation whose most recent message carries photos:
- * frame-0 draw and pixels for L1-warm and chat-list-prewarmed chats, zero full-screen loading overlay on
- * both chat-list and non-chat-list opens, immediate L2 seed warming while the authoritative page is
- * delayed, batched native retention checks, and synchronous cached thumbhash lookups.
+ * Verifies that the first visible transcript contains the positioned history, including warmed photo pixels.
+ * Also covers thumbnail warming while history loads, batched retention checks, and cached thumbhash lookups.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -103,9 +103,9 @@ class ChatOpenImageFirstFrameTest {
         fixture.close()
     }
 
-    /** A warm single photo opened from the chat list paints real pixels on frame 0 while the page is delayed. */
+    /** A memory-cached photo appears on the same draw as the first page. */
     @Test
-    fun chatListSinglePhotoPaintsOnFrameZeroWhileAuthoritativePageIsDelayed() {
+    fun chatListSinglePhotoPaintsOnFirstAuthoritativeDraw() {
         val msg0 = request(0).messageIdHex
         seedL1Thumbnail(msg0, 0, Color.MAGENTA)
         val ref0 = reference(0)
@@ -118,48 +118,35 @@ class ChatOpenImageFirstFrameTest {
                     ),
                 previewRow = chatRowWithPreview(msg0, "", ChatListAttachmentKindFfi.PHOTO, 1u),
                 chatListOpen = true,
-                holdSnapshotFrames = 6,
+                holdSnapshotFrames = HELD_FRAMES,
                 expectedPixelColor = Color.MAGENTA,
             )
 
-        assertTrue(result.hadInitialSeed)
-        assertEquals(0, result.firstDrawFrame)
-        assertEquals(0, result.firstPixelFrame)
-        assertEquals(0, result.blankFrames)
-        assertEquals(0, result.loadingOverlayFrames)
-        assertEquals(0, result.bubbleSpinnerFrames)
+        result.assertPhotoOnFirstDraw(earliestFrame = HELD_FRAMES)
     }
 
-    /** A warm single photo opened outside the chat list paints on frame 0 with no loading overlay. */
+    /** An already loaded single-message chat paints its cached photo immediately. */
     @Test
-    fun nonChatListSinglePhotoPaintsOnFrameZeroWithoutLoadingOverlay() {
+    fun loadedSinglePhotoPaintsOnFrameZeroWithoutLoadingOverlay() {
         val msg0 = request(0).messageIdHex
         seedL1Thumbnail(msg0, 0, Color.MAGENTA)
         val ref0 = reference(0)
         val result =
             runScenario(
-                records =
-                    listOf(
-                        timelineRecord("a1".repeat(32), 10uL, "Older text").copy(groupIdHex = GROUP),
-                        imageRecord(msg0, 100uL, listOf(ref0)),
-                    ),
+                records = listOf(imageRecord(msg0, 100uL, listOf(ref0))),
                 previewRow = chatRowWithPreview(msg0, "", ChatListAttachmentKindFfi.PHOTO, 1u),
                 chatListOpen = false,
-                holdSnapshotFrames = 6,
+                holdSnapshotFrames = 0,
                 expectedPixelColor = Color.MAGENTA,
             )
 
-        assertTrue(result.hadInitialSeed)
         assertEquals(0, result.firstDrawFrame)
-        assertEquals(0, result.firstPixelFrame)
-        assertEquals(0, result.blankFrames)
-        assertEquals(0, result.loadingOverlayFrames)
-        assertEquals(0, result.bubbleSpinnerFrames)
+        result.assertPhotoOnFirstDraw(earliestFrame = 0)
     }
 
-    /** A warm photo album opened from the chat list paints its tiles on frame 0 while the page is delayed. */
+    /** A cached photo album paints on its first authoritative draw. */
     @Test
-    fun chatListPhotoAlbumPaintsOnFrameZeroWhileAuthoritativePageIsDelayed() {
+    fun chatListPhotoAlbumPaintsOnFirstAuthoritativeDraw() {
         val msgAlbum = request(1).messageIdHex
         seedL1Thumbnail(msgAlbum, 0, Color.GREEN)
         seedL1Thumbnail(msgAlbum, 1, Color.BLUE)
@@ -174,21 +161,16 @@ class ChatOpenImageFirstFrameTest {
                     ),
                 previewRow = chatRowWithPreview(msgAlbum, "Trip photos", ChatListAttachmentKindFfi.PHOTO, 3u),
                 chatListOpen = true,
-                holdSnapshotFrames = 6,
+                holdSnapshotFrames = HELD_FRAMES,
                 expectedPixelColor = Color.GREEN,
             )
 
-        assertTrue(result.hadInitialSeed)
-        assertEquals(0, result.firstDrawFrame)
-        assertEquals(0, result.firstPixelFrame)
-        assertEquals(0, result.blankFrames)
-        assertEquals(0, result.loadingOverlayFrames)
-        assertEquals(0, result.bubbleSpinnerFrames)
+        result.assertPhotoOnFirstDraw(earliestFrame = HELD_FRAMES)
     }
 
-    /** A chat-list L2 warm of a cold photo paints real pixels on frame 0 using one native snapshot. */
+    /** Chat-list prewarming supplies real pixels on the first authoritative draw using one native snapshot. */
     @Test
-    fun coldStartChatListWarmPaintsRealPixelsOnFrameZeroWhilePageIsDelayed() {
+    fun coldStartChatListWarmSuppliesPixelsOnFirstAuthoritativeDraw() {
         val msgCold = request(10).messageIdHex
         seedL2DisplayThumbnail(10, msgCold, 0, Color.CYAN)
         val snapshotCalls = AtomicInteger()
@@ -227,24 +209,20 @@ class ChatOpenImageFirstFrameTest {
                     ),
                 previewRow = previewRow,
                 chatListOpen = true,
-                holdSnapshotFrames = 6,
+                holdSnapshotFrames = HELD_FRAMES,
                 expectedPixelColor = Color.CYAN,
             )
 
-        assertTrue(result.hadInitialSeed)
-        assertEquals(0, result.firstDrawFrame)
-        assertEquals(0, result.firstPixelFrame)
-        assertEquals(0, result.blankFrames)
-        assertEquals(0, result.loadingOverlayFrames)
-        assertEquals(0, result.bubbleSpinnerFrames)
+        result.assertPhotoOnFirstDraw(earliestFrame = HELD_FRAMES)
         assertEquals(1, snapshotCalls.get())
     }
 
-    /** A cold photo seed warms its persisted thumbnail and paints before the delayed page arrives. */
+    /** A preview starts warming the persisted thumbnail while the authoritative page is held. */
     @Test
-    fun coldSinglePhotoSeedWarmsPersistedThumbnailBeforeDelayedPageArrives() {
+    fun coldSinglePhotoWarmsPersistedThumbnailBeforeDelayedPageArrives() {
         val msgCold = request(9).messageIdHex
         seedL2DisplayThumbnail(9, msgCold, 0, Color.CYAN)
+        val key = mediaCacheKey(MediaDownloadIntegrationFixture.ACCOUNT, GROUP, msgCold, 0)
         val snapshotCalls = AtomicInteger()
         fixture.onNativeSnapshot = { snapshotCalls.incrementAndGet() }
         val ref9 = reference(9)
@@ -262,89 +240,117 @@ class ChatOpenImageFirstFrameTest {
                     ),
                 previewRow = chatRowWithPreview(msgCold, "", ChatListAttachmentKindFfi.PHOTO, 1u),
                 chatListOpen = true,
-                holdSnapshotFrames = 4,
+                holdSnapshotFrames = HELD_FRAMES,
                 expectedPixelColor = Color.CYAN,
-            )
+            ) { frame, _ ->
+                if (frame == HELD_FRAMES - 1) {
+                    composeRule.waitUntil(timeoutMillis = 5_000) {
+                        composeRule.runOnUiThread {
+                            fixture.state.cachedMediaThumbnailEntry(key, requestedMaxEdgePx = 0) != null
+                        }
+                    }
+                }
+            }
 
-        assertTrue(result.hadInitialSeed)
-        assertEquals(0, result.firstDrawFrame)
-        assertTrue(
-            "Expected seed L2 warm to paint pixels before delayed page frame 4, got ${result.firstPixelFrame}",
-            result.firstPixelFrame in 0..3,
-        )
-        assertEquals(0, result.loadingOverlayFrames)
-        assertEquals(0, result.bubbleSpinnerFrames)
+        result.assertPhotoOnFirstDraw(earliestFrame = HELD_FRAMES)
         assertEquals(1, snapshotCalls.get())
     }
 
-    /** A plain-text preview in a 16-byte MLS group seeds a painted transcript on frame 0. */
+    /** The first visible transcript shows the latest message and its neighbors from the same page. */
     @Test
-    fun plainTextPreviewWithReal16ByteOpenMlsGroupIdSeedsFrameZero() {
-        val msgText = "b9".repeat(32)
+    fun chatListFirstPaintIncludesNeighboringMessagesWhenThePageIsDelayed() {
+        val olderId = "a4".repeat(32)
+        val neighborId = "a5".repeat(32)
+        val latestId = "b9".repeat(32)
+        val latest = "Latest plain text"
         val result =
             runScenario(
                 records =
                     listOf(
-                        timelineRecord("a4".repeat(32), 10uL, "Older text").copy(groupIdHex = GROUP),
-                        timelineRecord(msgText, 100uL, "Latest plain text").copy(groupIdHex = GROUP),
-                    ),
-                previewRow = chatRowWithPreview(msgText, "Latest plain text", null, 0u),
+                        timelineRecord(olderId, 10uL, "Older text"),
+                        timelineRecord(neighborId, 20uL, "Neighboring text"),
+                        timelineRecord(latestId, 100uL, latest),
+                    ).map { it.copy(groupIdHex = GROUP) },
+                previewRow = chatRowWithPreview(latestId, latest, null, 0u),
                 chatListOpen = true,
-                holdSnapshotFrames = 6,
+                holdSnapshotFrames = HELD_FRAMES,
                 expectedPixelColor = null,
-            )
+            ) { frame, draw ->
+                if (frame < HELD_FRAMES) {
+                    assertTrue(
+                        "Transcript painted before the initial page replied on frame $frame: $draw",
+                        draw == null,
+                    )
+                    composeRule.onAllNodesWithText(latest).assertCountEquals(0)
+                }
+            }
 
-        assertTrue(result.hadInitialSeed)
-        assertEquals(0, result.firstDrawFrame)
-        assertEquals(0, result.blankFrames)
+        assertTrue("No transcript drew after the initial page replied", result.firstDrawFrame >= HELD_FRAMES)
+        assertTrue(result.firstVisibleKeys.containsAll(listOf("msg:$latestId", "msg:$neighborId", "msg:$olderId")))
         assertEquals(0, result.loadingOverlayFrames)
     }
 
-    /**
-     * A painted seed stays painted when the delayed page brings a message newer than the preview plus enough
-     * older rows to fill the viewport, and the newest row lands at the tail on that page's frame.
-     */
+    /** Opened from outside Chats, a held page shows the delayed loading indicator, never the lone preview. */
     @Test
-    fun seedStaysPaintedWhenDelayedOverflowingPageBringsNewerMessage() {
+    fun openFromOutsideChatsShowsTheLoadingIndicatorUntilThePageArrives() {
+        val ids = listOf("a7".repeat(32), "a8".repeat(32), "bb".repeat(32))
+        val latest = "Latest shared text"
+        var overlayFramesWhileHeld = 0
+        val result =
+            runScenario(
+                records =
+                    listOf("Older text", "Neighboring text", latest).mapIndexed { index, text ->
+                        timelineRecord(ids[index], (index + 1).toULong(), text).copy(groupIdHex = GROUP)
+                    },
+                previewRow = chatRowWithPreview(ids.last(), latest, null, 0u),
+                chatListOpen = false,
+                holdSnapshotFrames = HELD_FRAMES,
+                expectedPixelColor = null,
+            ) { frame, draw ->
+                if (frame < HELD_FRAMES) {
+                    assertTrue("Transcript painted before the page replied on frame $frame: $draw", draw == null)
+                    if (hasLoadingOverlay()) overlayFramesWhileHeld++
+                } else if (draw != null) {
+                    assertFalse("The indicator must leave with the first draw on frame $frame", hasLoadingOverlay())
+                }
+            }
+
+        assertTrue("The indicator must appear once its delay has passed", overlayFramesWhileHeld > 0)
+        assertTrue("No transcript drew after the initial page replied", result.firstDrawFrame >= HELD_FRAMES)
+        assertTrue(result.firstVisibleKeys.containsAll(ids.map { "msg:$it" }))
+    }
+
+    /** A delayed page whose newest message supersedes the preview first draws at its newest edge. */
+    @Test
+    fun delayedOverflowingPageDrawsAtItsNewestEdgeImmediately() {
         val msgText = "c1".repeat(32)
         val newerId = "c2".repeat(32)
         val older = (0 until 40).map { timelineRecord("%064x".format(it + 1), 10uL + it.toULong(), "Older $it") }
         val preview = timelineRecord(msgText, 100uL, "Preview text")
         val latest = listOf(preview, timelineRecord(newerId, 200uL, "Newer arrival"))
-        var pageFrame = -1
-        var newestPlacedOnPageFrame = false
-        val newestOnArrival = mutableListOf<Boolean>()
         val result =
             runScenario(
                 records = (older + latest).map { it.copy(groupIdHex = GROUP) },
                 previewRow = chatRowWithPreview(msgText, "Preview text", null, 0u),
                 chatListOpen = true,
-                holdSnapshotFrames = 4,
+                holdSnapshotFrames = HELD_FRAMES,
                 expectedPixelColor = null,
-                onFrame = { frame, draw ->
-                    if (pageFrame == -1 && draw != null && newerId in draw.messageIds) {
-                        pageFrame = frame
-                        val newer = draw.controller.timeline.single { it.record.messageIdHex == newerId }
-                        newestPlacedOnPageFrame = newer.presentationId in draw.visibleItemKeys
-                    }
-                    newestOnArrival += hasText("Newer arrival")
-                },
             )
 
-        assertTrue(result.hadInitialSeed)
-        assertEquals(0, result.firstDrawFrame)
-        assertEquals(0, result.blankFrames)
-        assertTrue("the authoritative page never drew", pageFrame >= 0)
-        assertTrue("the newest row must be placed on the page's first frame ($pageFrame)", newestPlacedOnPageFrame)
-        assertTrue(newestOnArrival.last())
+        assertTrue("No transcript drew after the initial page replied", result.firstDrawFrame >= HELD_FRAMES)
+        assertTrue(
+            "The first draw must show the newest edge",
+            result.firstVisibleKeys.containsAll(listOf("msg:$newerId", "msg:$msgText")),
+        )
+        assertEquals(result.firstDrawFrame, result.blankFrames)
     }
 
-    /** A captioned photo seed renders its caption on frame 0, before the authoritative page arrives. */
+    /** A captioned photo shows its caption on the first authoritative draw. */
     @Test
-    fun captionedPhotoSeedRendersCaptionOnFrameZero() {
+    fun captionedPhotoRendersCaptionOnFirstAuthoritativeDraw() {
         val msgCaption = request(1).messageIdHex
         seedL1Thumbnail(msgCaption, 0, Color.GREEN)
-        var captionOnFrameZero = false
+        var captionOnFirstDraw: Boolean? = null
         val result =
             runScenario(
                 records =
@@ -354,49 +360,45 @@ class ChatOpenImageFirstFrameTest {
                     ),
                 previewRow = chatRowWithPreview(msgCaption, SEED_CAPTION, ChatListAttachmentKindFfi.PHOTO, 1u),
                 chatListOpen = true,
-                holdSnapshotFrames = 6,
+                holdSnapshotFrames = HELD_FRAMES,
                 expectedPixelColor = Color.GREEN,
-                maxFrames = 2,
-            ) { frame, _ ->
-                if (frame == 0) captionOnFrameZero = hasText(SEED_CAPTION)
+            ) { _, draw ->
+                if (captionOnFirstDraw == null && draw?.visibleItemKeys?.isNotEmpty() == true) {
+                    captionOnFirstDraw = hasText(SEED_CAPTION)
+                }
             }
 
-        assertTrue(result.hadInitialSeed)
-        assertEquals(0, result.firstDrawFrame)
-        assertTrue("Seed caption must render on frame 0", captionOnFrameZero)
+        result.assertPhotoOnFirstDraw(earliestFrame = HELD_FRAMES)
+        assertEquals("The caption must be visible with the photo", true, captionOnFirstDraw)
     }
 
     /**
-     * An authoritative reference keeps sourceEpoch 0 (an imeta fallback), so only the seed flag differs from
-     * the seeded bubble; after the handoff the bubble must leave display-only mode and offer Download.
+     * An authoritative reference can legitimately have sourceEpoch 0 (an imeta fallback).
+     * It must offer Download once the page arrives, even though its matching preview did not offer it.
      */
     @Test
-    fun authoritativeEpochZeroReferenceBecomesDownloadableAfterSeedHandoff() {
+    fun authoritativeEpochZeroReferenceOffersDownloadAfterInitialPage() {
         fixture.state.setMediaAutoDownload(MediaAutoDownloadType.Image, MediaAutoDownloadNetwork.WiFi, false)
         val msg0 = request(0).messageIdHex
         val epochZeroRef = reference(0).copy(sourceEpoch = 0uL)
         assertEquals(0uL, epochZeroRef.sourceEpoch)
-        var downloadOfferedWhileSeeded = false
-        var downloadOfferedAfterHandoff = false
-        val result =
-            runScenario(
-                records =
-                    listOf(
-                        timelineRecord("a6".repeat(32), 10uL, "Older text").copy(groupIdHex = GROUP),
-                        imageRecord(msg0, 100uL, listOf(epochZeroRef)),
-                    ),
-                previewRow = chatRowWithPreview(msg0, "", ChatListAttachmentKindFfi.PHOTO, 1u),
-                chatListOpen = true,
-                holdSnapshotFrames = 3,
-                expectedPixelColor = null,
-            ) { frame, _ ->
-                if (frame == 0) downloadOfferedWhileSeeded = hasDownloadAction()
-                if (frame == DEFAULT_MAX_FRAMES - 1) downloadOfferedAfterHandoff = hasDownloadAction()
-            }
+        var downloadOffered = false
+        runScenario(
+            records =
+                listOf(
+                    timelineRecord("a6".repeat(32), 10uL, "Older text").copy(groupIdHex = GROUP),
+                    imageRecord(msg0, 100uL, listOf(epochZeroRef)),
+                ),
+            previewRow = chatRowWithPreview(msg0, "", ChatListAttachmentKindFfi.PHOTO, 1u),
+            chatListOpen = true,
+            holdSnapshotFrames = HELD_FRAMES,
+            expectedPixelColor = null,
+        ) { frame, _ ->
+            downloadOffered = hasDownloadAction()
+            if (frame < HELD_FRAMES) assertTrue("The preview must not offer Download", !downloadOffered)
+        }
 
-        assertTrue(result.hadInitialSeed)
-        assertTrue("A seeded bubble must stay display-only", !downloadOfferedWhileSeeded)
-        assertTrue("The authoritative bubble must offer Download after the handoff", downloadOfferedAfterHandoff)
+        assertTrue("The authoritative bubble must offer Download", downloadOffered)
     }
 
     /** The cached thumbhash decode returns the same bitmap synchronously after the first decode. */
@@ -568,7 +570,7 @@ class ChatOpenImageFirstFrameTest {
 
     /**
      * Opens the conversation, steps frames while the page is held, and tallies draw, pixel, overlay and spinner
-     * frames; [onFrame] runs after each frame is sampled with the transcript draw that frame painted, if any.
+     * frames. [onFrame] runs after each frame is sampled with the transcript draw that frame painted, if any.
      */
     private fun runScenario(
         records: List<TimelineMessageRecordFfi>,
@@ -576,34 +578,32 @@ class ChatOpenImageFirstFrameTest {
         chatListOpen: Boolean,
         holdSnapshotFrames: Int,
         expectedPixelColor: Int?,
-        maxFrames: Int = DEFAULT_MAX_FRAMES,
         onFrame: (Int, ConversationTranscriptDraw?) -> Unit = { _, _ -> },
     ): FirstFrameScenarioResult {
         val gate = CountDownLatch(1)
         val group = conversationTimelineTestGroup().copy(groupIdHex = GROUP, name = "Image Chat")
         val controller = scenarioController(records, previewRow, group, gate.takeIf { holdSnapshotFrames > 0 })
+        if (holdSnapshotFrames == 0) awaitConversationCondition { controller.hasPublishedAuthoritativeTimeline }
         var lastDraw: ConversationTranscriptDraw? = null
         ConversationTranscriptDrawProbe.observer = { lastDraw = it }
         composeRule.mainClock.autoAdvance = false
         val mounted = mutableStateOf(true)
-        val rootView = mountConversation(controller, previewRow, group, chatListOpen, mounted)
         val tally =
             FrameTally { bmp ->
                 expectedPixelColor != null && countMatchingPixels(bmp, expectedPixelColor) > MIN_MATCHING_PIXELS
             }
         try {
-            for (frame in 0 until maxFrames) {
+            val rootView = mountConversation(controller, previewRow, group, chatListOpen, mounted)
+            for (frame in 0 until MAX_FRAMES) {
                 if (frame > 0) advanceScenarioFrame(release = gate.takeIf { frame == holdSnapshotFrames })
+                if (holdSnapshotFrames > 0 && frame == holdSnapshotFrames - 1) {
+                    composeRule.mainClock.advanceTimeBy(LOADING_OVERLAY_DELAY_MILLIS)
+                }
                 // Reset so a frame that records no transcript draw cannot reuse the previous frame's result.
                 lastDraw = null
                 val bmp = drawRoot(rootView)
                 tally.sample(frame, bmp, lastDraw, hasLoadingOverlay(), hasBubbleSpinner())
                 onFrame(frame, lastDraw)
-                if (holdSnapshotFrames > 0 && frame == holdSnapshotFrames - 1 && !chatListOpen) {
-                    composeRule.mainClock.advanceTimeBy(LOADING_OVERLAY_DELAY_MILLIS)
-                    drawRoot(rootView)
-                    if (hasLoadingOverlay()) tally.loadingOverlayFrames++
-                }
             }
         } finally {
             gate.countDown()
@@ -611,7 +611,7 @@ class ChatOpenImageFirstFrameTest {
             composeRule.runOnIdle { mounted.value = false }
             composeRule.waitForIdle()
         }
-        return tally.result(hadInitialSeed = controller.hadInitialTimelineSeed)
+        return tally.result()
     }
 
     /** A started controller whose first page waits on [hold] when given, seeded from [previewRow]. */
@@ -622,7 +622,7 @@ class ChatOpenImageFirstFrameTest {
         hold: CountDownLatch?,
     ): ConversationController {
         val subscription = ScriptedConversationTimelineSubscription(timelinePage(*records.toTypedArray()))
-        if (hold != null) subscription.beforeSnapshotReply = { hold.await(15, TimeUnit.SECONDS) }
+        if (hold != null) subscription.beforeSnapshotReply = { hold.await() }
         val scripted = ScriptedConversationLiveSubscriptions(listOf(subscription), group)
         fixture.state.liveSubscriptionOverrides.conversation = scripted.subscriptions
         return ConversationController(
@@ -684,6 +684,7 @@ class ChatOpenImageFirstFrameTest {
         private val pixelsMatch: (Bitmap) -> Boolean,
     ) {
         var firstDrawFrame = -1
+        var firstVisibleKeys = emptyList<Any>()
         var firstPixelFrame = -1
         var loadingOverlayFrames = 0
         var bubbleSpinnerFrames = 0
@@ -699,17 +700,20 @@ class ChatOpenImageFirstFrameTest {
         ) {
             if (loadingOverlay) loadingOverlayFrames++
             if (bubbleSpinner) bubbleSpinnerFrames++
-            val painted = draw != null && draw.visibleItemKeys.isNotEmpty()
-            if (!painted) blankFrames++
-            if (firstDrawFrame == -1 && painted) firstDrawFrame = frame
+            if (draw == null || draw.visibleItemKeys.isEmpty()) {
+                blankFrames++
+            } else if (firstDrawFrame == -1) {
+                firstDrawFrame = frame
+                firstVisibleKeys = draw.visibleItemKeys
+            }
             if (firstPixelFrame == -1 && pixelsMatch(bmp)) firstPixelFrame = frame
         }
 
-        /** Snapshots the tallies, with [hadInitialSeed] from the scenario's controller. */
-        fun result(hadInitialSeed: Boolean) =
+        /** Snapshots the frame counts and initial placement. */
+        fun result() =
             FirstFrameScenarioResult(
-                hadInitialSeed = hadInitialSeed,
                 firstDrawFrame = firstDrawFrame,
+                firstVisibleKeys = firstVisibleKeys,
                 firstPixelFrame = firstPixelFrame,
                 blankFrames = blankFrames,
                 loadingOverlayFrames = loadingOverlayFrames,
@@ -719,20 +723,30 @@ class ChatOpenImageFirstFrameTest {
 
     /** Per-scenario frame tallies; frame indexes are -1 when never reached. */
     private data class FirstFrameScenarioResult(
-        val hadInitialSeed: Boolean,
         val firstDrawFrame: Int,
+        val firstVisibleKeys: List<Any>,
         val firstPixelFrame: Int,
         val blankFrames: Int,
         val loadingOverlayFrames: Int,
         val bubbleSpinnerFrames: Int,
-    )
+    ) {
+        /** Checks the first visible history already contains the cached photo. */
+        fun assertPhotoOnFirstDraw(earliestFrame: Int) {
+            assertTrue("Unexpected first transcript draw on frame $firstDrawFrame", firstDrawFrame >= earliestFrame)
+            assertEquals("Cached pixels must appear on the first visible frame", firstDrawFrame, firstPixelFrame)
+            assertEquals("The transcript must remain visible after its first draw", firstDrawFrame, blankFrames)
+            assertEquals(0, loadingOverlayFrames)
+            assertEquals(0, bubbleSpinnerFrames)
+        }
+    }
 
     /** Shared constants for captions, pixel matching and frame pacing. */
     companion object {
         private const val SEED_CAPTION = "Trip photos"
         private const val JPEG_COLOR_TOLERANCE = 24
         private const val MIN_MATCHING_PIXELS = 50
-        private const val DEFAULT_MAX_FRAMES = 12
+        private const val HELD_FRAMES = 6
+        private const val MAX_FRAMES = 16
         private const val SAMPLE_EDGE_PX = 128
         private const val FRAME_MILLIS = 16L
         private const val LOADING_OVERLAY_DELAY_MILLIS = 400L

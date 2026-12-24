@@ -73,10 +73,18 @@ internal class SignUpProfileDelivery(
 ) {
     private class Submission(
         val account: AccountSummaryFfi,
-        val draft: SignUpProfileDraft,
+        draft: SignUpProfileDraft,
         val initialProfile: UserProfileMetadataFfi,
     ) {
+        var draft = draft
+            private set
         var pictureUrl: String? = null
+
+        /** Leaves only the text to publish, also when the photo is being uploaded right now. */
+        fun dropPhoto() {
+            draft = draft.copy(photo = null)
+            pictureUrl = null
+        }
 
         val unpublished get() = draft.photo != null || draft.profileMetadata(picture = null) != initialProfile
     }
@@ -114,6 +122,13 @@ internal class SignUpProfileDelivery(
     fun retry(accountIdHex: String) {
         val (submission, failed) = submissions[key(accountIdHex)] ?: return
         if (failed) launch(submission)
+    }
+
+    /** Gives up the sign-up photo of [accountIdHex], because the user chose or removed its photo since. */
+    fun dropPhoto(accountIdHex: String) {
+        val (submission, failed) = submissions[key(accountIdHex)] ?: return
+        submission.dropPhoto()
+        if (failed && !submission.unpublished) forget(accountIdHex)
     }
 
     /** Drops what is left for [accountIdHex], because the user is done with it or the account left this device. */
@@ -178,8 +193,10 @@ internal class SignUpProfileDelivery(
                 }
         }
         if (!owns(submission)) return
-        val submitted = submission.draft.profileMetadata(submission.pictureUrl)
+        // The user can change the photo in the profile while this one uploads, and that choice is the newer one.
+        if (submission.draft.photo == null) submission.pictureUrl = null
         backend.updateProfile(submission.account) { latest ->
+            val submitted = submission.draft.profileMetadata(submission.pictureUrl)
             val current = latest ?: submission.initialProfile
             submitted.addedTo(current, submission.initialProfile).takeIf { owns(submission) && it != current }
         }
@@ -200,14 +217,15 @@ internal class SignUpProfileDelivery(
         revision++
     }
 
-    /** The preference key of [accountIdHex]. */
-    private fun key(accountIdHex: String) = KEY_PREFIX + accountIdHex.trim().lowercase(Locale.ROOT)
-
     private companion object {
-        const val KEY_PREFIX = "sign_up_profile_pending."
         val RESTART_PAUSES_MILLIS = listOf(0L, 60_000L, 5 * 60_000L, 15 * 60_000L)
     }
 }
+
+private const val KEY_PREFIX = "sign_up_profile_pending."
+
+/** The preference key of [accountIdHex]. */
+private fun key(accountIdHex: String) = KEY_PREFIX + accountIdHex.trim().lowercase(Locale.ROOT)
 
 /** Notes why a delivery ended early, and returns false as its result. */
 private fun undelivered(failure: Exception): Boolean {
@@ -240,9 +258,10 @@ internal fun UserProfileMetadataFfi.addedTo(
 internal val WhiteNoiseAppState.signUpProfileDelivery: SignUpProfileDelivery
     get() = profileSignUp.delivery
 
-/** Forgets what sign-up and group edits left for [accountIdHex] once that account signs out or is wiped. */
+/** Forgets what sign-up, group edits and declines left for [accountIdHex] once that account signs out or is wiped. */
 internal fun WhiteNoiseAppState.forgetAccountLeftovers(accountIdHex: String) {
     privateKeyReminders.forget(accountIdHex)
     signUpProfileDelivery.forget(accountIdHex)
     attachedChatList.pendingGroupEdits.forget(accountIdHex)
+    attachedChatList.inviteDeclines.forget(accountIdHex)
 }

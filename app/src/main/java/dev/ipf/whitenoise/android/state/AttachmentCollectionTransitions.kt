@@ -162,3 +162,65 @@ internal fun AttachmentCollectionOperation.replanned(
                 },
         )
     }
+
+/**
+ * Gives [firstMovedId] and the items after it in [chunkId] a message of their own right behind it, for photos that
+ * outgrew one message while they were prepared. A chunk that was already queued, or would keep nothing, stays whole.
+ */
+internal fun AttachmentCollectionOperation.withOverflowMoved(
+    chunkId: String,
+    firstMovedId: String,
+    nowMs: Long,
+): AttachmentCollectionOperation {
+    val position = chunks.indexOfFirst { it.id == chunkId && it.clientToken == null && !it.state.isSettled }
+    val split = chunks.getOrNull(position)?.itemIds?.indexOf(firstMovedId) ?: -1
+    if (split <= 0) return this
+    val chunk = chunks[position]
+    val moved = chunk.itemIds.drop(split)
+    // The index only names the timeline row, so a new one leaves every other row where it is.
+    val next = CollectionChunk(collectionChunkId(id, 0, moved), chunks.maxOf { it.index } + 1, moved, false)
+    val kept = chunk.copy(itemIds = chunk.itemIds.take(split))
+    return copy(
+        chunks = chunks.take(position) + kept + next + chunks.drop(position + 1),
+        items =
+            items.map { item ->
+                val waits = item.id in moved && !item.state.isSettled
+                if (waits) item.copy(state = CollectionItemState.QUEUED) else item
+            },
+        updatedAtMs = nowMs,
+    )
+}
+
+/** Fails [chunkId] before anything of it was queued, naming only [failed]; its other items wait with it. */
+internal fun AttachmentCollectionOperation.withFailedItems(
+    chunkId: String,
+    failed: Set<String>,
+    nowMs: Long,
+): AttachmentCollectionOperation {
+    val held = withChunkState(chunkId, CollectionChunkState.FAILED, CollectionItemState.QUEUED, nowMs)
+    return held.copy(
+        items =
+            held.items.map { item ->
+                val fails = item.id in failed && !item.state.isSettled
+                if (fails) item.copy(state = CollectionItemState.FAILED) else item
+            },
+    )
+}
+
+/**
+ * Drops what failed of [chunk]. A message that never left because some of its photos could not be prepared loses only
+ * those and is planned again; any other failed message is dropped whole.
+ */
+internal fun AttachmentCollectionOperation.withoutFailedItems(
+    chunk: CollectionChunk,
+    nowMs: Long,
+): AttachmentCollectionOperation {
+    val open = items.filter { it.id in chunk.itemIds && !it.state.isSettled }
+    val failed = open.filter { it.state == CollectionItemState.FAILED }
+    val partly = chunk.clientToken == null && failed.isNotEmpty() && failed.size < open.size
+    return if (partly) {
+        skipItems(failed.mapTo(hashSetOf()) { it.id }, nowMs).replanned(chunk.id, nowMs)
+    } else {
+        skipItems(chunk.itemIds.toSet(), nowMs)
+    }
+}

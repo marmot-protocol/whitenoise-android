@@ -12,6 +12,14 @@
         ]
       },
       {
+        "surface": "R.string.chat_create_unconfirmed_after_leaving",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/LeftCreation.kt",
+        "anchor": "R.string.chat_create_unconfirmed_after_leaving",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
         "surface": "R.string.chat_create_outcome_unknown",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/LeftCreation.kt",
         "anchor": "R.string.chat_create_outcome_unknown",

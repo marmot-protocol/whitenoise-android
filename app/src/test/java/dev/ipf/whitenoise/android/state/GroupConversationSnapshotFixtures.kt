@@ -4,6 +4,7 @@ import dev.ipf.marmotkit.AppGroupMlsStateFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.GroupConversationSnapshotFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
+import dev.ipf.marmotkit.GroupEncryptionStatusFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupManagementStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
@@ -19,6 +20,7 @@ internal fun groupConversationSnapshotFixture(
     return GroupConversationSnapshotFfi(details(group, admin), management(admin))
 }
 
+/** Details for [group] with this account as its only member, an admin when [admin]. */
 private fun details(
     group: AppGroupRecordFfi,
     admin: Boolean,
@@ -38,6 +40,7 @@ private fun details(
             disbanding = false,
             disbandingBlockers = emptyList(),
             disbandRequest = null,
+            encryptionStatus = GroupEncryptionStatusFfi.UNAVAILABLE,
         ),
 )
 

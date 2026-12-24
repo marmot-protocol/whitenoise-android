@@ -4,11 +4,13 @@ import dev.ipf.marmotkit.AccountRelayHealthFfi
 import dev.ipf.marmotkit.AccountRelayWarningFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.RelayCapabilitiesSummaryFfi
 import dev.ipf.marmotkit.RelayHealthFaultFfi
 import dev.ipf.marmotkit.RelayHealthRowFfi
 import dev.ipf.marmotkit.RelayHealthStateFfi
 import dev.ipf.marmotkit.RelayListPresenceFfi
 import dev.ipf.marmotkit.RelayLivenessFfi
+import dev.ipf.marmotkit.RelayNip11StatusFfi
 import dev.ipf.marmotkit.RelayRepairActionFfi
 import dev.ipf.marmotkit.RelayRoleFfi
 import dev.ipf.marmotkit.RelayStatusFfi
@@ -43,6 +45,17 @@ class RelayHealthTest {
         )
     }
 
+    /** MarmotKit 0.25.0's warnings title the hub; every inbox relay offline reads as unreachable. */
+    @Test fun newWarningKindsTitleTheHub() {
+        val offline = warning(RelayWarningKindFfi.ALL_INBOX_RELAYS_UNREACHABLE, RelayWarningSeverityFfi.CRITICAL)
+        val pow = warning(RelayWarningKindFfi.RELAY_REQUIRES_HIGH_POW)
+        val many = warning(RelayWarningKindFfi.TOO_MANY_RELAYS, RelayWarningSeverityFfi.NOTICE)
+        val critical = health(warnings = listOf(pow, offline))
+        assertEquals(R.string.relay_health_unreachable_title, critical.inboxWarningTitleRes())
+        assertEquals(R.string.relay_health_pow_title, health(warnings = listOf(many, pow)).inboxWarningTitleRes())
+        assertNull(health(warnings = listOf(many)).inboxWarningTitleRes())
+    }
+
     /** An in-progress check can finish without a health change event, so the prior verdict stays visible. */
     @Test fun inboxWarningSubtitleKeepsTheLastVerdictDuringARecheck() {
         val row = healthRow(state = RelayHealthStateFfi.FAILING, checkedAtUnix = CHECKED_AT, checking = true)
@@ -67,6 +80,21 @@ class RelayHealthTest {
             listOf(R.string.relay_health_connected, R.string.relay_health_checking),
             refused.copy(checking = true).statusLines(),
         )
+    }
+
+    /**
+     * A relay outside the inbox list never reads as an inbox verdict or check in the list, whatever state MDK gives
+     * it, so the row agrees with its page, which says the relay is not in the inbox list.
+     */
+    @Test fun nonInboxRowShowsNoInboxVerdict() {
+        val profileOnly = healthRow(state = RelayHealthStateFfi.HEALTHY, roles = listOf(RelayRoleFfi.WRITE))
+        assertEquals(listOf(R.string.relay_health_connected), profileOnly.statusLines())
+        assertEquals(listOf(R.string.relay_health_connected), profileOnly.copy(checking = true).statusLines())
+        assertEquals(
+            listOf(R.string.relay_health_connected),
+            profileOnly.copy(state = RelayHealthStateFfi.FAILING).statusLines(),
+        )
+        assertEquals(listOf(RelayStatusText(R.string.relay_health_delivery_not_inbox)), profileOnly.deliveryLines())
     }
 
     /** A relay this device refuses says so once: retired always, otherwise only when the address is not flagged. */
@@ -186,6 +214,21 @@ class RelayHealthTest {
             warning(actions = listOf(RelayRepairActionFfi.REMOVE_INBOX_RELAY)).offeredRepair(),
         )
         assertNull(warning(actions = emptyList()).offeredRepair())
+    }
+
+    /**
+     * Warnings about what a relay advertises stay informational: removing the only working inbox relay for its size
+     * limit could leave only one that refuses invitations, and emptying the list adds defaults the user never sees.
+     */
+    @Test fun capabilityWarningsOfferNoRepair() {
+        val removal = listOf(RelayRepairActionFfi.REMOVE_INBOX_RELAY, RelayRepairActionFfi.REMOVE_NIP65_RELAY)
+        listOf(
+            RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL,
+            RelayWarningKindFfi.RELAY_REQUIRES_HIGH_POW,
+            RelayWarningKindFfi.INBOX_RELAY_RESTRICTS_SENDERS,
+        ).forEach { kind -> assertNull("$kind", warning(kind, actions = removal).offeredRepair()) }
+        val offline = warning(RelayWarningKindFfi.INBOX_RELAY_UNREACHABLE, actions = removal.take(1))
+        assertEquals(RelayRepairActionFfi.REMOVE_INBOX_RELAY, offline.offeredRepair())
     }
 
     /** The check's answer, as MDK then reads it, replaces the shown health, and checking ends with it. */
@@ -339,6 +382,26 @@ internal fun healthRow(
         liveness = liveness,
         checkedAtUnix = checkedAtUnix,
         checking = checking,
+        lastHealthyUnix = null,
+        unhealthySinceUnix = null,
+        consecutiveFailures = 0u,
+        capabilities = UNKNOWN_CAPABILITIES,
+    )
+
+/** No NIP-11 document fetched yet, so MDK knows no limit or restriction for the relay. */
+private val UNKNOWN_CAPABILITIES =
+    RelayCapabilitiesSummaryFfi(
+        nip11Status = RelayNip11StatusFfi.UNKNOWN,
+        effectiveMaxEventBytes = null,
+        maxContentLength = null,
+        minPowDifficulty = null,
+        authRequired = false,
+        paymentRequired = false,
+        restrictedWrites = false,
+        supportsNegentropy = false,
+        name = null,
+        software = null,
+        version = null,
     )
 
 /** One inbox warning with the given repairs. */
@@ -347,7 +410,18 @@ internal fun warning(
     severity: RelayWarningSeverityFfi = RelayWarningSeverityFfi.WARNING,
     relays: List<String> = emptyList(),
     actions: List<RelayRepairActionFfi> = emptyList(),
-): AccountRelayWarningFfi = AccountRelayWarningFfi(kind = kind, severity = severity, relays = relays, actions = actions)
+): AccountRelayWarningFfi =
+    AccountRelayWarningFfi(
+        kind = kind,
+        severity = severity,
+        relays = relays,
+        actions = actions,
+        observedValue = null,
+        recommendedValue = null,
+        dismissed = false,
+        affectedRelaysFingerprint = "${kind.name}:${relays.joinToString(",")}",
+        dismissedUntilUnix = null,
+    )
 
 /** MDK's relay health for a published inbox list. */
 internal fun health(
@@ -360,6 +434,7 @@ internal fun health(
         warnings = warnings,
         highestSeverity = warnings.firstOrNull()?.severity,
         fallsBackToDefaults = false,
+        activeHighestSeverity = warnings.firstOrNull()?.severity,
     )
 
 /** One relay's liveness entry, as a snapshot from MDK's liveness stream carries it. */

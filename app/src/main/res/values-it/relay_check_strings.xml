@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="relay_health_dismiss">Nascondi</string>
+    <string name="explanation_relays_health_dismiss">Nasconde questo avviso per ora. Torna da solo se peggiora o se cambiano i suoi relay.</string>
+    <string name="explanation_relays_health_show_dismissed">Mostra di nuovo gli avvisi sui relay che hai nascosto.</string>
+    <string name="relay_check_history">Verifiche recenti</string>
+    <string name="relay_check_reachability">Raggiungibilità</string>
+    <string name="relay_check_reachable">Raggiungibile</string>
+    <string name="relay_check_reachability_unverified">Raggiungibilità non verificata</string>
+    <string name="relay_check_refused">Ha rifiutato la verifica</string>
+    <string name="relay_check_last_verified">Ultima verifica riuscita %1$s</string>
+    <string name="relay_check_last_reachable">Ultima volta raggiungibile %1$s</string>
+    <string name="relay_check_flag_inbox">Le verifiche della posta in arrivo continuano a fallire</string>
+    <string name="relay_check_flag_reachability">Nessuna risposta alle ultime verifiche</string>
+    <string name="explanation_relays_health_history">Quando questo relay ha superato l’ultima volta la verifica della posta in arrivo e quante verifiche di fila ha fallito da allora.</string>
+    <string name="explanation_relays_health_reachability">Se questo relay ha risposto all’ultima verifica di questo dispositivo, e quando. I relay fuori dalla tua lista in arrivo vengono verificati solo per una risposta.</string>
+    <plurals name="relay_health_many_count_detail">
+        <item quantity="one">Le tue liste di relay ne contengono %1$d. Meno relay si connettono più in fretta e consumano meno batteria.</item>
+        <item quantity="other">Le tue liste di relay ne contengono %1$d. Meno relay si connettono più in fretta e consumano meno batteria.</item>
+    </plurals>
+    <plurals name="relay_health_show_dismissed">
+        <item quantity="one">Mostra %1$d avviso nascosto</item>
+        <item quantity="other">Mostra %1$d avvisi nascosti</item>
+    </plurals>
+    <plurals name="relay_check_failed_in_a_row">
+        <item quantity="one">%1$d verifica fallita dal %2$s</item>
+        <item quantity="other">%1$d verifiche fallite di fila dal %2$s</item>
+    </plurals>
+</resources>

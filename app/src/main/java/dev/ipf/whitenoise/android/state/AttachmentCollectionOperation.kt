@@ -99,14 +99,22 @@ internal data class CollectionSentCaption(
     val priorReplyTarget: String? = null,
 )
 
-/** One staged occurrence: [id] is the composer's stable occurrence id, so duplicate URIs stay distinct. */
+/**
+ * One staged occurrence: [id] is the composer's stable occurrence id, so duplicate URIs stay distinct. [heldMediaType]
+ * is set once [uri] names the operation's own copy of the body, and says what that copy is.
+ */
 internal data class CollectionItem(
     val id: String,
     val uri: String,
     val kind: CollectionItemKind,
     val state: CollectionItemState = CollectionItemState.QUEUED,
     val storedDraft: CollectionStoredDraft? = null,
-)
+    val heldMediaType: String? = null,
+) {
+    /** The type to read the operation's own copy as, or null while the provider still answers for the pick. */
+    val ownedMediaType: String?
+        get() = heldMediaType ?: storedDraft?.takeIf { it.fileBacked }?.mediaType
+}
 
 /**
  * One planned message. [id] is derived from the operation and its ordered item ids, so the same plan
@@ -209,7 +217,8 @@ internal enum class CollectionOperationPhase {
 /**
  * One user-initiated send of up to [ATTACHMENT_COLLECTION_MAX_ITEMS] occurrences into one conversation.
  * Everything here is metadata: ids, provider URIs, states and MDK send tokens, never attachment bytes.
- * [unrecoverableItemIds] lists items a restored operation can no longer read and so will not send.
+ * [unrecoverableItemIds] lists items a restored operation can no longer read and so will not send. [sentEarly] says
+ * Send took photos the composer had not prepared, so only this operation can still send them.
  */
 internal data class AttachmentCollectionOperation(
     val id: String,
@@ -224,6 +233,7 @@ internal data class AttachmentCollectionOperation(
     val cancelRequested: Boolean = false,
     val cleanupOnly: Boolean = false,
     val sentCaption: CollectionSentCaption? = null,
+    val sentEarly: Boolean = false,
     /** In-memory only. Restore must leave this ID alone while the journal admits it. */
     val admitting: Boolean = false,
 ) {
@@ -293,6 +303,10 @@ internal data class AttachmentCollectionOperation(
     /** A paused native token must resolve before its stored draft can safely regain ownership. */
     val canDiscard: Boolean
         get() = !paused || !hasUnresolvedDraftToken
+
+    /** Nothing else holds the photos Send took early, so they wait until the person resumes or discards them. */
+    val outlivesExpiry: Boolean
+        get() = sentEarly && phase != CollectionOperationPhase.FINISHED
 
     /** The operation's coarse state for presentation and the runner. */
     val phase: CollectionOperationPhase

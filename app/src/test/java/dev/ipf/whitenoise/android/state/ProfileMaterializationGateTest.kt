@@ -9,7 +9,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -26,28 +25,29 @@ import java.util.concurrent.atomic.AtomicInteger
 @Config(sdk = [36])
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProfileMaterializationGateTest {
+    /** Ids past the gate wait for a permit, and every one still materializes once permits free up. */
     @Test
     fun manyConcurrentMaterializationsNeverExceedThePermitCount() =
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            val active = AtomicInteger(0)
+            val peak = AtomicInteger(0)
+            val started = AtomicInteger(0)
+            val release = CompletableDeferred<Unit>()
+            val appState =
+                appState(
+                    profileReader = {
+                        peak.accumulateAndGet(active.incrementAndGet(), ::maxOf)
+                        started.incrementAndGet()
+                        try {
+                            release.await()
+                        } finally {
+                            active.decrementAndGet()
+                        }
+                        UserProfileMetadataFfi(it, it, null, null, null, null, null)
+                    },
+                )
             try {
-                val active = AtomicInteger(0)
-                val peak = AtomicInteger(0)
-                val started = AtomicInteger(0)
-                val release = CompletableDeferred<Unit>()
-                val appState =
-                    appState(
-                        profileReader = {
-                            peak.accumulateAndGet(active.incrementAndGet(), ::maxOf)
-                            started.incrementAndGet()
-                            try {
-                                release.await()
-                            } finally {
-                                active.decrementAndGet()
-                            }
-                            UserProfileMetadataFfi(it, it, null, null, null, null, null)
-                        },
-                    )
                 val ids = (0 until GROUPS).map { "%064x".format(it + 1) }
 
                 ids.forEach(appState.profiles::ensureProfileMaterialized)
@@ -65,7 +65,7 @@ class ProfileMaterializationGateTest {
                 assertTrue("peak ${peak.get()} exceeded the gate", peak.get() <= PROFILE_MATERIALIZATION_FANOUT)
                 assertTrue(ids.all(appState.profiles::hasCachedPresentation))
             } finally {
-                Dispatchers.resetMain()
+                joinScopesAndResetMain(appState)
             }
         }
 

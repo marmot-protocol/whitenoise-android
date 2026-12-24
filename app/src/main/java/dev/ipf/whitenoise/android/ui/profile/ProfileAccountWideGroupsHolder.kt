@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.profile
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -14,6 +15,7 @@ import dev.ipf.whitenoise.android.state.ProfileGroupPickerState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.forwardTargetsRevision
 import dev.ipf.whitenoise.android.state.groupPresentationChatsController
+import dev.ipf.whitenoise.android.state.groupsInvitingProfile
 import dev.ipf.whitenoise.android.state.profileGroupPickerRevision
 import dev.ipf.whitenoise.android.state.readAccountWideForwardTargets
 import dev.ipf.whitenoise.android.state.requestProfileGroupMembers
@@ -144,7 +146,8 @@ internal typealias ProfileGroupPickerProjection =
  * Remembers one profile group picker's state for [targetAccountIdHex] through [project]. It recomputes on
  * [WhiteNoiseAppState.forwardTargetsRevision] and the roster revision rather than on the visible chat-list
  * items, because those stay frozen while the chat list is hidden behind a conversation, and group changes
- * there must still reach a picker opened from a profile or a direct chat's settings.
+ * there must still reach a picker opened from a profile or a direct chat's settings. It also recomputes when a
+ * local invite for the target starts or settles, which changes neither revision.
  */
 @Composable
 internal fun rememberProfileGroupPickerState(
@@ -155,7 +158,9 @@ internal fun rememberProfileGroupPickerState(
 ): ProfileGroupPickerState {
     val liveGroupsRevision = appState.forwardTargetsRevision
     val rosterRevision = appState.profileGroupPickerRevision
-    return remember(targetAccountIdHex, liveGroupsRevision, rosterRevision, accountWide) {
+    val operation by appState.profileGroupInvites.state.collectAsState()
+    val inviting = targetAccountIdHex?.let(appState::groupsInvitingProfile).orEmpty()
+    return remember(targetAccountIdHex, liveGroupsRevision, rosterRevision, inviting, operation, accountWide) {
         targetAccountIdHex?.let { appState.project(it, accountWide) } ?: ProfileGroupPickerState.empty()
     }
 }

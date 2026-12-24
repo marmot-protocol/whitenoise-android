@@ -209,7 +209,8 @@ private fun shouldCorrectHeadScroll(
 
 /**
  * Closes row input in the first composition that publishes a new active head
- * unless measured placement proves the change started outside the viewport.
+ * unless [rowPlacement] proves the change started outside the viewport or only
+ * filled an empty list, which has no earlier head to move (#5901).
  *
  * [ChatListActiveHeadScrollEffect] cannot provide that first-frame guarantee:
  * effects start only after composition, when keyed rows may already be moving.
@@ -227,7 +228,7 @@ internal fun rememberChatListHeadReorderGate(
     datasetKey: ChatListDatasetKey,
     isActiveList: Boolean,
     scrollCorrectionInProgress: Boolean,
-    placementStartedOutsideViewport: Boolean,
+    rowPlacement: ChatListRowPlacementStatus,
     resumeBaseline: ChatListResumeBaseline = ChatListResumeBaseline.None,
 ): Boolean {
     var datasetCompositionEstablished by
@@ -238,7 +239,8 @@ internal fun rememberChatListHeadReorderGate(
                 datasetCompositionEstablished &&
                     isActiveList &&
                     activeHeadId != null &&
-                    !placementStartedOutsideViewport &&
+                    !rowPlacement.startedOutsideViewport &&
+                    !rowPlacement.firstPopulation &&
                     !resumeBaseline.active,
             )
         }

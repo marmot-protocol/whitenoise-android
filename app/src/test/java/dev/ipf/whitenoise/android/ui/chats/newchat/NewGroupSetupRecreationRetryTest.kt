@@ -20,6 +20,7 @@ import dev.ipf.marmotkit.CreateGroupOptionsFfi
 import dev.ipf.marmotkit.CreatedGroupFfi
 import dev.ipf.marmotkit.DetailedGroupCreationResultFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
+import dev.ipf.marmotkit.GroupEncryptionStatusFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.MarmotInterface
@@ -288,6 +289,7 @@ class NewGroupSetupRecreationRetryTest {
                     disbanding = false,
                     disbandingBlockers = emptyList(),
                     disbandRequest = null,
+                    encryptionStatus = GroupEncryptionStatusFfi.UNAVAILABLE,
                 ),
             group =
                 StateRecords.groupRecord(

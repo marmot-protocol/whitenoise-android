@@ -9,6 +9,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
@@ -25,6 +27,8 @@ import dev.ipf.marmotkit.PollOptionResultFfi
 import dev.ipf.marmotkit.PollProjectionFfi
 import dev.ipf.marmotkit.PollTypeFfi
 import dev.ipf.whitenoise.android.state.POLL_FIVE_MINUTES_SECONDS
+import dev.ipf.whitenoise.android.state.PollVoteQueue
+import dev.ipf.whitenoise.android.state.PollVoteStatus
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsScaledTheme
 import dev.ipf.whitenoise.android.ui.setFeatureShotContent
@@ -39,7 +43,7 @@ class PollScreenshotTest : ShotsComposeTest() {
     /** The open card keeps the tally and both available actions together at normal text size. */
     @Test fun openPollLight() {
         setPollCard {
-            PollVotingCard(poll(), "account" to "received-poll", canVote = true, { _, _ -> }, onViewVotes = {})
+            PollVotingCard(poll(), "account" to "received-poll", canVote = true, onVote = {}, onViewVotes = {})
         }
         composeRule.onNodeWithTag(CARD_TAG).captureRoboImage("src/test/snapshots/poll_card_open_light.png")
     }
@@ -63,26 +67,31 @@ class PollScreenshotTest : ShotsComposeTest() {
     /** A voter can read the withdrawal action on a narrow dark card at double font scale in RTL. */
     @Test fun withdrawVoteDarkRtlLargeFont() {
         setPollCard(darkTheme = true, scaledLargeRtl = true, width = 320.dp) {
-            PollVotingCard(poll(), "account" to "received-poll", canVote = true, { _, _ -> }, onViewVotes = {})
+            PollVotingCard(poll(), "account" to "received-poll", canVote = true, onVote = {}, onViewVotes = {})
         }
         composeRule.onNodeWithText("Withdraw vote").assertIsDisplayed()
         composeRule.onNodeWithTag(CARD_TAG).captureRoboImage("src/test/snapshots/poll_card_withdraw_dark_rtl.png")
     }
 
-    /** The disabled withdrawal action remains visible with its spinner while the vote clears. */
+    /** A pending withdrawal keeps its spinner while the options remain actionable. */
     @Test fun pendingWithdrawalAmoled() {
+        val projection = poll()
+        val queue = PollVoteQueue()
+        queue.offer(emptyList(), projection.localSelection)
         setPollCard(darkTheme = true, amoled = true) {
-            val projection = poll()
-            PollCard(
-                optimisticPollProjection(projection, emptyList()),
-                canVote = false,
+            PollVotingCard(
+                projection,
+                "account" to "received-poll",
+                canVote = true,
                 onVote = {},
                 onViewVotes = {},
-                onWithdraw = {},
-                pendingOptions = projection.localSelection.toSet(),
-                withdrawalPending = true,
+                queue = queue,
             )
         }
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(350L)
+        composeRule.onNodeWithText("Coffee shop").assertIsEnabled()
+        composeRule.onNodeWithText("Withdraw vote").assertIsNotEnabled()
         composeRule.onNodeWithTag(CARD_TAG).captureRoboImage("src/test/snapshots/poll_card_pending_amoled.png")
     }
 
@@ -174,6 +183,15 @@ class PollScreenshotTest : ShotsComposeTest() {
     @Test fun createFormDuplicateOptionError() {
         setCreateForm(options = listOf("Cafe", "café"), issue = PollDraftIssue.DUPLICATE_OPTION)
         composeRule.onNodeWithTag(FORM_TAG).captureRoboImage("src/test/snapshots/poll_create_form_duplicate_error.png")
+    }
+
+    /** A private key in an option is explained beneath the options, with the draft still there to correct. */
+    @Test fun createFormPrivateKeyError() {
+        setCreateForm(
+            options = listOf("Coffee shop", "nsec1" + "q".repeat(58)),
+            issue = PollDraftIssue.OPTION_HAS_PRIVATE_KEY,
+        )
+        composeRule.onNodeWithTag(FORM_TAG).captureRoboImage("src/test/snapshots/poll_create_form_private_key.png")
     }
 
     /** Large text and RTL keep both choice controls reachable on a narrow window. */

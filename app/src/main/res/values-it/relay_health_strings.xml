@@ -61,4 +61,21 @@
     <string name="relay_inbox_suggestion_detail">Aggiungerli offre agli inviti un’altra strada per raggiungerti. Gli altri relay in arrivo restano.</string>
     <string name="relay_add_suggested">Aggiungi %1$s</string>
     <string name="relay_add_both_whitenoise">Aggiungi entrambi i relay di White Noise</string>
+    <string name="relay_health_many_inbox_title">Molti relay in arrivo</string>
+    <string name="relay_health_many_inbox_detail">La tua lista in arrivo ha più relay del necessario. Pochi relay affidabili consumano meno batteria, e chi ti invita potrebbe saltarne alcuni di una lista lunga.</string>
+    <string name="relay_health_many_title">Molti relay</string>
+    <string name="relay_health_many_detail">Le tue liste di relay ne contengono più del necessario. Meno relay si connettono più in fretta e consumano meno batteria.</string>
+    <string name="relay_health_offline_title">Alcuni relay in arrivo sono offline</string>
+    <string name="relay_health_offline_detail">Nessuna risposta da %1$s da 12 ore o più, quindi gli inviti inviati lì potrebbero non raggiungerti.</string>
+    <string name="relay_health_all_offline_detail">Nessuno dei tuoi relay in arrivo funziona. Nessuna risposta da %1$s da 12 ore o più.</string>
+    <string name="relay_health_posting_offline_title">Alcuni relay di “Dove pubblico” sono offline</string>
+    <string name="relay_health_posting_offline_detail">Nessuna risposta da %1$s, nella tua lista “Dove pubblico”, da 12 ore o più.</string>
+    <string name="relay_health_posting_not_allowed_title">Alcuni relay di “Dove pubblico” non sono utilizzabili</string>
+    <string name="relay_health_posting_not_allowed_detail">Questo dispositivo non usa %1$s della tua lista “Dove pubblico”. Le voci inutilizzabili rallentano la ricerca delle persone.</string>
+    <string name="relay_health_size_limit_title">Il limite di dimensione del relay è basso</string>
+    <string name="relay_health_size_limit_detail">%1$s può rifiutare eventi grandi, come le modifiche al gruppo, per un limite di dimensione.</string>
+    <string name="relay_health_restricts_title">Alcuni relay in arrivo limitano i mittenti</string>
+    <string name="relay_health_restricts_detail">%1$s può richiedere ai mittenti accesso, pagamento o approvazione, il che può impedire ad altri di invitarti.</string>
+    <string name="relay_health_pow_title">Il relay chiede lavoro extra</string>
+    <string name="relay_health_pow_detail">%1$s può richiedere lavoro antispam extra per ogni evento, rallentando o bloccando la pubblicazione da questo dispositivo.</string>
 </resources>

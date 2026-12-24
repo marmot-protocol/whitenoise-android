@@ -4,6 +4,15 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "ChatsNewMessageFabSlot",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsNewMessageFab.kt",
+        "anchor": "fun ChatsNewMessageFabSlot(",
+        "test_ids": [
+          "ONB-003",
+          "NCH-001"
+        ]
+      },
+      {
         "surface": "ChatsNewMessageFab",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsNewMessageFab.kt",
         "anchor": "fun ChatsNewMessageFab(",
@@ -77,10 +86,18 @@
       {
         "surface": "Chat FAB uses native receiving relay evidence",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsNewMessageFab.kt",
-        "anchor": "internal fun chatsFabNeedsRelays(",
+        "anchor": "missing = state == SupportRelayState.Missing",
         "test_ids": [
           "NCH-001",
           "DIC-002"
+        ]
+      },
+      {
+        "surface": "Chats keeps the account's relay warning",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsNewMessageFab.kt",
+        "anchor": "val relaysOverdue = rememberRelaysOverdue(appState)",
+        "test_ids": [
+          "ONB-003"
         ]
       }
     ]

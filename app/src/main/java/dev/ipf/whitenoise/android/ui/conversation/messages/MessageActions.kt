@@ -497,7 +497,7 @@ internal fun ForwardMessageSheet(
         deferConfirmDismiss = verifySubmit != null,
         onDismissStart = submitCoordinator::onDismissStart,
         onSelectionMutated = submitCoordinator::onSelectionMutated,
-        asyncStartFailed = submitCoordinator.startFailed,
+        startFailure = submitCoordinator.startFailure,
     ) {
         ForwardMessagePickerFullScreen(
             origin = origin,

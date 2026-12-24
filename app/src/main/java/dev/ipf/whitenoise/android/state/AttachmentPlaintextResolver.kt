@@ -20,6 +20,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Checks L1, hydrated L2, then L1 again to cover a concurrent cache publication. */
 internal suspend fun resolveAttachmentCacheAvailability(
@@ -312,6 +313,8 @@ private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
     val tapSignal = currentCoroutineContext()[AttachmentTapSignal]
     var acquiring = if (tapSignal?.joined?.invoke() == true) AttachmentDownloadPriority.Interactive else priority
     promoteActiveAttachmentAcquisition(cacheKey, request, acquiring, demandIntent, ticket)
+    val acquiredNative = AtomicBoolean(false)
+    var onOwnerFailed: () -> Unit = {}
     val acquire: suspend (AttachmentDownloadPriority) -> AttachmentAcquisitionOutcome = { asked ->
         val foreground = isForegroundAutomatic(asked, demandIntent)
         val admissible = { attachmentUserActions.admissible(cacheKey, ticket) }
@@ -324,18 +327,26 @@ private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
                     acquireNativeAttachment(qualifiedRequest, asked, demandIntent, diagnostics, ticket) {
                         downloads.acquisitionEscalated(cacheKey) || tapSignal?.joined?.invoke() == true
                     }
-                    bumpMediaCacheRevision()
+                    acquiredNative.set(true)
                 }
                 AttachmentAcquisitionOutcome.NativeRetained(qualifiedRequest)
             }
+        // Notify mounted idle tiles only after the memoized owner retires and releases its download permit.
+        owner.invokeOnCompletion { cause ->
+            if (cause == null && acquiredNative.compareAndSet(true, false)) bumpMediaCacheRevision()
+            if (cause != null) onOwnerFailed()
+        }
         owner.await()
     }
     val resolved =
-        acquireOrRecoverByTap(
-            tapped = { acquiring == AttachmentDownloadPriority.Interactive || tapSignal?.joined?.invoke() == true },
-        ) { recovering ->
-            if (recovering) acquiring = AttachmentDownloadPriority.Interactive
-            acquire(acquiring)
+        retiringFailedInPlaceDownload(request, { acquiring }, persistInteractiveIntent) { markOwnerFailed ->
+            onOwnerFailed = markOwnerFailed
+            acquireOrRecoverByTap(
+                tapped = { acquiring == AttachmentDownloadPriority.Interactive || tapSignal?.joined?.invoke() == true },
+            ) { recovering ->
+                if (recovering) acquiring = AttachmentDownloadPriority.Interactive
+                acquire(acquiring)
+            }
         }
     return materializeAttachmentAcquisition(
         outcome = resolved,
@@ -358,14 +369,16 @@ internal suspend fun WhiteNoiseAppState.promoteActiveAttachmentAcquisition(
     ticket: Long,
 ) {
     val owner = downloads.inFlightAttachmentAcquisitions.owner(cacheKey)
+    val automaticOwner = downloads.inFlightAttachmentAcquisitions.isAutomatic(cacheKey)
     val promotes = priority == AttachmentDownloadPriority.Interactive && demandIntent != AttachmentDemandIntent.Observe
-    if (!promotes || owner == null) return
+    if (!promotes || owner == null || !automaticOwner) return
     val admissible = { attachmentUserActions.admissible(cacheKey, ticket) }
     val admitted = downloads.promoteAdmittedAttachmentAcquisition(cacheKey, admissible)
     // A registered owner can still be waiting behind the bounded host gate. Promotion moves it to the front and marks
     // it escalated, so its own demand asks MDK explicitly once it owns a permit; native has nothing to escalate yet.
     if (!admitted) return
     resolveNativeAttachmentTarget(request)?.let { target ->
+        if (hasNativeAttachment(request.copy(sourceMessageIdHex = target.sourceMessageIdHex))) return@let
         try {
             // On the owner's behalf in the attachment's Cancel/Retry lane, so a Cancel of it drops or awaits this.
             attachmentUserActions.admit(cacheKey, ticket, owner) {

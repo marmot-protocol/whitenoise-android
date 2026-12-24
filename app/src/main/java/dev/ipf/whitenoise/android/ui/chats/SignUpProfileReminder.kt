@@ -51,7 +51,7 @@ internal fun SignUpProfileReminderBanner(
     val retry = notice == SignUpProfileNotice.Retry
     ChatListReminderCard(
         title = stringResource(R.string.signup_profile_incomplete_title),
-        body = stringResource(if (retry) R.string.signup_publish_failed else R.string.signup_leave_profile_detail),
+        body = stringResource(if (retry) R.string.signup_publish_failed else R.string.signup_profile_lost_detail),
         dismissLabel = stringResource(R.string.private_key_reminder_not_now),
         actionLabel = stringResource(if (retry) R.string.retry else R.string.first_run_edit_profile),
         onDismiss = onNotNow,

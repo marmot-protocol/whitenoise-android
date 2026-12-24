@@ -24,6 +24,7 @@ import dev.ipf.marmotkit.AccountKeyPackageRelayEventFfi
 import dev.ipf.marmotkit.AppGroupMlsStateFfi
 import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.DeviceSecurityStatusFfi
+import dev.ipf.marmotkit.GroupEncryptionStatusFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.KeyPackageSlotStatusFfi
 import dev.ipf.whitenoise.android.R
@@ -239,7 +240,7 @@ class QuantumSafeUiCoverageTest {
         composeRule.setUiOtherContent {
             Surface {
                 val state = mlsState(components = listOf(0x8010u, 0x8011u, 0x9999u))
-                GroupMlsDiagnosticsPanel(GroupMlsRead(state, loading = false), encryptionStatus = null)
+                GroupMlsDiagnosticsPanel(GroupMlsRead(state, loading = false), GroupEncryptionStatusFfi.CLASSICAL)
             }
         }
         composeRule.onNodeWithTag(MLS_REQUIRED_COMPONENTS_TAG).assertIsDisplayed()
@@ -252,13 +253,16 @@ class QuantumSafeUiCoverageTest {
         composeRule.onNodeWithText("32784").assertDoesNotExist()
     }
 
-    /** The encryption answer comes first and is read as one item. Listing required features never changes it. */
+    /**
+     * The encryption answer comes first and is read as one item. A classical chat that requires Identity Proof v3
+     * still reads as standard, and only a confirmed post-quantum status reads as quantum-safe.
+     */
     @Test fun mlsPanelAnswersHowTheChatIsEncryptedBeforeTechnicalDetails() {
         var mls by mutableStateOf(GroupMlsRead())
-        var status by mutableStateOf<ChatEncryptionStatus?>(null)
+        var encryption by mutableStateOf(GroupEncryptionStatusFfi.UNAVAILABLE)
         composeRule.setUiOtherContent {
             Surface {
-                GroupMlsDiagnosticsPanel(mls, status)
+                GroupMlsDiagnosticsPanel(mls, encryption)
             }
         }
         val details = composeRule.onNodeWithText(app.getString(R.string.setup_technical_details))
@@ -271,12 +275,16 @@ class QuantumSafeUiCoverageTest {
         failed.assertDoesNotExist()
         composeRule.onNodeWithText(app.getString(R.string.required_components_detail)).assertIsDisplayed()
 
-        status = ChatEncryptionStatus.QUANTUM_SAFE
+        encryption = GroupEncryptionStatusFfi.CLASSICAL
+        assertEncryptionAnswer(R.string.chat_encryption_standard)
+        composeRule.onNodeWithText("Identity Proof v3 (PQ)").assertIsDisplayed()
+
+        encryption = GroupEncryptionStatusFfi.POST_QUANTUM
         assertEncryptionAnswer(R.string.chat_encryption_quantum_safe_title)
         val answer = composeRule.onNodeWithTag(CHAT_ENCRYPTION_FACT_TAG).fetchSemanticsNode().boundsInRoot
         assertTrue(answer.bottom <= details.fetchSemanticsNode().boundsInRoot.top)
 
-        status = null
+        encryption = GroupEncryptionStatusFfi.UNAVAILABLE
         mls = GroupMlsRead(state = null, loading = false)
         assertEncryptionAnswer(R.string.chat_encryption_status_unavailable)
         failed.assertIsDisplayed()
@@ -355,6 +363,7 @@ class QuantumSafeUiCoverageTest {
         disbandingBlockers = emptyList(),
         disbandRequest = null,
         convergenceParked = false,
+        encryptionStatus = GroupEncryptionStatusFfi.UNAVAILABLE,
     )
 
     @Test fun userFacingEnglishCopyUsesQuantumSafeNotPostQuantum() {

@@ -10,6 +10,7 @@ import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
+import dev.ipf.marmotkit.GroupEncryptionStatusFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupManagementStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
@@ -51,7 +52,7 @@ import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 import kotlin.coroutines.resumeWithException
 
 /** Shared native proxy and seeded-controller fixture for the destructive composer lifecycle tests. */
-internal abstract class ComposerExpansionDestructiveLifecycleFixture {
+internal abstract class ComposerExpansionDestructiveLifecycleFixture : LifecycleMainLoopFixture() {
     protected fun dictationRequest(
         appState: WhiteNoiseAppState,
         text: String = "",
@@ -165,7 +166,7 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
                 activeAccountRef = ACCOUNT_REF,
                 messageDraftRepository = draftRepository(failDraftDelete),
                 appLockPersistenceDispatcher = Dispatchers.Unconfined,
-            )
+            ).joinedByMainLoop()
         val calls = LifecycleCalls()
         val marmot =
             lifecycleMarmot(
@@ -508,6 +509,7 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
                     disbanding = false,
                     disbandingBlockers = emptyList(),
                     disbandRequest = null,
+                    encryptionStatus = GroupEncryptionStatusFfi.UNAVAILABLE,
                 ),
         )
     }

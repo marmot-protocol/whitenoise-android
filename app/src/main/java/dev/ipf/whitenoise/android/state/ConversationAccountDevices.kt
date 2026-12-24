@@ -1,0 +1,107 @@
+package dev.ipf.whitenoise.android.state
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import dev.ipf.marmotkit.AccountDevicesReadinessFfi
+import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.marmotkit.GroupManagementStateFfi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+
+/** The account, group, runtime and role a readiness answer was given to. Another owner never sees that answer. */
+internal data class AccountDevicesReadOwner(
+    val account: String,
+    val group: String,
+    val runtime: Int,
+    val isAdmin: Boolean,
+)
+
+/** What MDK's advisory answer depends on here: it is read again whenever any part of this changes. */
+internal data class AccountDevicesReadRevision(
+    val owner: AccountDevicesReadOwner,
+    val groupRevision: Long,
+    val management: GroupManagementStateFfi?,
+    val members: List<AppGroupMemberRecordFfi>,
+    val membersVerified: Boolean,
+    val mutation: Any,
+)
+
+/** MDK's readiness answer with the group state it was read for. */
+internal class AccountDevicesAnswer(
+    val readiness: AccountDevicesReadinessFfi,
+    val revision: AccountDevicesReadRevision,
+)
+
+/**
+ * Keeps this conversation's linked-device readiness while its screens open and close, so reopening Members shows the
+ * last known status at once and joins a read that is still running.
+ */
+internal class ConversationAccountDevices(
+    private val controller: ConversationController,
+) {
+    private var settled by mutableStateOf<AccountDevicesAnswer?>(null)
+    private val requested = MutableStateFlow<AccountDevicesReadRevision?>(null)
+    private var reader: Job? = null
+
+    /** Identifies the answer the visible screen needs now, or null while this conversation may not read one. */
+    val revision: AccountDevicesReadRevision?
+        get() {
+            val account = controller.conversationAccountRef ?: return null
+            val group = controller.group.groupIdHex
+            val canRead =
+                controller.isSelfMember &&
+                    controller.ownsAccountDevicesRead() &&
+                    controller.acceptsConversationActionOwner(account, group)
+            if (!canRead) return null
+            return AccountDevicesReadRevision(
+                owner =
+                    AccountDevicesReadOwner(
+                        account,
+                        group,
+                        controller.conversationRuntimeGeneration,
+                        controller.isSelfAdmin,
+                    ),
+                groupRevision = controller.accountDevicesGroupRevision,
+                management = controller.managementState,
+                members = controller.members,
+                membersVerified = controller.membersVerified,
+                mutation =
+                    Triple(
+                        controller.mutationInFlight,
+                        controller.mutationPresentation.settledActions,
+                        controller.lastMutationError,
+                    ),
+            )
+        }
+
+    /** The last answer given to the present owner, for display while a newer read is still running. */
+    val lastAnswer: AccountDevicesAnswer? get() = settled?.takeIf { it.revision.owner == revision?.owner }
+
+    /** The answer for the group as it is now. Only this one may offer turning on linked devices. */
+    val currentReadiness: AccountDevicesReadinessFfi? get() = settled?.takeIf { it.revision == revision }?.readiness
+
+    /** Asks for a fresh answer to [wanted]. A read already running for it is reused. */
+    fun request(wanted: AccountDevicesReadRevision) {
+        requested.value = wanted
+        if (reader == null) reader = controller.controllerScope.launch { serveRequests() }
+    }
+
+    /** Reads one request at a time. A change of owner clears the answer and cancels the old owner's read. */
+    private suspend fun serveRequests() {
+        snapshotFlow { revision?.owner }.collectLatest { owner ->
+            settled = settled?.takeIf { it.revision.owner == owner }
+            requested.collect { wanted ->
+                if (wanted == null || wanted.owner != owner) return@collect
+                val readiness = controller.readAccountDevicesReadiness()
+                // A failed read keeps the last answer.
+                if (readiness != null && revision?.owner == owner) settled = AccountDevicesAnswer(readiness, wanted)
+                // Finished: the next visit reads again, even when this group state has not changed.
+                requested.compareAndSet(wanted, null)
+            }
+        }
+    }
+}

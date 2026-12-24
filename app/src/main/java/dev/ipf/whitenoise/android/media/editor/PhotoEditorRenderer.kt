@@ -140,23 +140,25 @@ internal class PhotoEditorRenderer(
     /**
      * Renders [recipe] over [sourceBytes] at [quality], inspecting and decoding in [domain]: the outgoing domain of the
      * pick's draft, edited or not. Its worker has seen only this draft's picks, so a hostile pick of the same draft
-     * could undo this edit, but nothing from another draft, conversation, account or domain reaches it.
+     * could undo this edit, but nothing from another draft, conversation, account or domain reaches it. A caller that
+     * just inspected these same bytes in [domain] passes the result as [inspected], so they are not inspected again.
      */
     suspend fun render(
         sourceBytes: ByteArray,
         recipe: PhotoEditRecipe,
         quality: MediaQuality,
         domain: MediaTrustDomain = MediaTrustDomain.Unique,
+        inspected: PhotoEditorInspectResult.Success? = null,
         outputCeiling: PhotoEditorOutputCeiling? = null,
     ): PhotoEditorRenderResult =
         withContext(renderContext(domain)) {
             processRenderMutex.withLock {
                 currentCoroutineContext().ensureActive()
-                val inspected = inspectNow(sourceBytes)
-                if (inspected is PhotoEditorInspectResult.Failure) {
-                    return@withLock PhotoEditorRenderResult.InvalidSource(inspected.reason)
+                val inspection = inspected ?: inspectNow(sourceBytes)
+                if (inspection is PhotoEditorInspectResult.Failure) {
+                    return@withLock PhotoEditorRenderResult.InvalidSource(inspection.reason)
                 }
-                val source = (inspected as PhotoEditorInspectResult.Success).source
+                val source = (inspection as PhotoEditorInspectResult.Success).source
                 val plan =
                     outputPlan(source, recipe, quality, outputCeiling)
                         ?: return@withLock PhotoEditorRenderResult.InvalidRecipe

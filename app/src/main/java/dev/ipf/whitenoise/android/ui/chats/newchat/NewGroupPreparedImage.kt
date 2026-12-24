@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
@@ -147,6 +148,23 @@ internal fun rememberNewGroupPreparedImageController(
 }
 
 /**
+ * The status of [uploadId], or null when it can't be read. Leaving the screen ends the read but not the creation,
+ * which then sends the photo with the group itself.
+ */
+@Suppress("SuspendFunSwallowedCancellation") // Rethrows real cancellation; absorbs only the closed screen's.
+private suspend fun PreparedGroupImageBackend.statusForCreate(
+    accountRef: String,
+    uploadId: String,
+): PreparedGroupImageUploadFfi? =
+    try {
+        runCatchingCancellable { status(accountRef, uploadId) }.getOrNull()
+    } catch (_: CancellationException) {
+        // Only the read lost its screen; a cancelled creation still stops here.
+        currentCoroutineContext().ensureActive()
+        null
+    }
+
+/**
  * Coordinates speculative background staging and Blossom upload of a chosen founding group picture.
  *
  * All public methods run on the Main-confined UI/mutation dispatcher; native work hops onto
@@ -227,7 +245,7 @@ internal class NewGroupPreparedImageController(
                 val expectedGeneration = generation
                 val status =
                     if (uploadId != null && sameImage(current.image, image)) {
-                        runCatchingCancellable { backend.status(accountRef, uploadId) }.getOrNull()
+                        backend.statusForCreate(accountRef, uploadId)
                     } else {
                         null
                     }

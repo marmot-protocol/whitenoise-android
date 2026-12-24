@@ -26,7 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -493,13 +493,12 @@ class ConversationDeleteForEveryoneTest {
         try {
             block(io)
         } finally {
-            val mutations = if (::state.isInitialized) state.mutationsScope.coroutineContext.job else null
-            mutations?.cancel()
+            if (::state.isInitialized) state.mutationsScope.cancel()
             heldFirstDelete?.resumeWith(Result.failure(CancellationException("Test finished")))
             io.release()
             try {
                 // The media sweep can resume from real IO after the virtual scheduler drains.
-                mutations?.join()
+                if (::state.isInitialized) state.cancelAndJoinScopes()
                 runCurrent()
             } finally {
                 Dispatchers.resetMain()

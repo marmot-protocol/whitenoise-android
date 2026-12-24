@@ -128,6 +128,13 @@ class StalenessGuardCoverageTest {
                     listOf("accountListLifetime.isCurrent", "stillCurrent = accountListIsCurrent"),
                 "AppLauncherShortcuts.kt:refreshPinnedConversationPresentation" to
                     listOf("isPublicationCurrent(publicationGeneration)", "runtimeGeneration == runtime"),
+                "AppProfileFollows.kt:confirm" to
+                    listOf(
+                        "follow.wanted != null || revision != appState.relationshipRevision",
+                        "!overtaken && appState.ownsHostPerformanceRuntimeOwner(runtime)",
+                    ),
+                "AppProfileFollows.kt:sendWanted" to
+                    listOf("!appState.ownsHostPerformanceRuntimeOwner(sending.runtime) -> Unit"),
                 "AppProfilePresentations.kt:refreshProfile" to
                     listOf("profileCacheLifetime.capture", "profileCacheLifetime.isCurrent"),
                 "AppProfilePresentations.kt:materializeProfileLocally" to
@@ -359,8 +366,6 @@ class StalenessGuardCoverageTest {
                     "lock-owned authoritative settings command with rollback",
                 // The durable attempted flag makes this a one-shot orchestration, not a refresh race.
                 "AppState.kt:enableDefaultNotificationsIfReady" to "durable one-shot orchestration",
-                // Follow/unfollow is an accepted server mutation; the revision only notifies Compose afterward.
-                "AppState.kt:setProfileFollowing" to "authoritative relationship command result",
                 // Search returns a value to its caller and does not publish shared controller state.
                 "ChatsController.kt:searchOneChat" to "pure returned search result",
                 // Both leave entry points serialize the engine mutation through the group commit lock.
@@ -428,6 +433,7 @@ class StalenessGuardCoverageTest {
         val candidates =
             asyncPublicationCandidates("AppState.kt", appState) +
                 asyncPublicationCandidates("AppProfilePresentations.kt", profilePresentations) +
+                asyncPublicationCandidates("AppProfileFollows.kt", productionSource("AppProfileFollows.kt")) +
                 asyncPublicationCandidates("AppLauncherShortcuts.kt", launcherShortcuts) +
                 asyncPublicationCandidates("AppContactDetails.kt", contactDetails) +
                 asyncPublicationCandidates("AppIdentityImport.kt", identityImport) +

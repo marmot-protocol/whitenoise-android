@@ -20,6 +20,7 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.core.twoFrameGif
 import dev.ipf.whitenoise.android.media.PreemptibleAnimation
+import dev.ipf.whitenoise.android.ui.waitUntilIdleLooper
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -66,16 +67,16 @@ class AnimatedGroupAvatarRecoveryTest {
                 )
             }
         }
-        composeRule.waitUntil { decodes == 1 }
+        composeRule.waitUntilIdleLooper { decodes == 1 }
         composeRule.runOnIdle { first.preempted.complete(Unit) }
-        composeRule.waitUntil { decodes == 2 }
+        composeRule.waitUntilIdleLooper { decodes == 2 }
         assertTrue(first.closed)
         composeRule.onNodeWithTag(ANIMATED_PROFILE_AVATAR_TAG).assertDoesNotExist()
         composeRule.runOnIdle { viewerReleased.complete(Unit) }
-        composeRule.waitUntil { second.callback != null }
+        composeRule.waitUntilIdleLooper { second.callback != null }
         assertEquals(1, reads)
         composeRule.runOnIdle { owner.registry.currentState = Lifecycle.State.CREATED }
-        composeRule.waitUntil { second.closed }
+        composeRule.waitUntilIdleLooper { second.closed }
         assertEquals(MAX_PLAYING_GROUP_AVATARS, groupAvatarAnimationPermits.availablePermits)
     }
 
@@ -106,11 +107,11 @@ class AnimatedGroupAvatarRecoveryTest {
                 )
             }
         }
-        composeRule.waitUntil { recovered.callback != null }
+        composeRule.waitUntilIdleLooper { recovered.callback != null }
         assertEquals(2, decodes)
         assertEquals(1, reads)
         composeRule.runOnIdle { owner.registry.currentState = Lifecycle.State.CREATED }
-        composeRule.waitUntil { recovered.closed }
+        composeRule.waitUntilIdleLooper { recovered.closed }
         assertEquals(MAX_PLAYING_GROUP_AVATARS, groupAvatarAnimationPermits.availablePermits)
     }
 
@@ -154,21 +155,21 @@ class AnimatedGroupAvatarRecoveryTest {
                 }
             }
         }
-        composeRule.waitUntil { oldDecodes == 1 }
+        composeRule.waitUntilIdleLooper { oldDecodes == 1 }
         composeRule.runOnIdle { first.preempted.complete(Unit) }
-        composeRule.waitUntil { oldDecodes == 2 }
+        composeRule.waitUntilIdleLooper { oldDecodes == 2 }
         composeRule.runOnIdle { key = "new" }
         // The replacement needs Robolectric's measure/layout pass before visibility can admit it.
         composeRule.waitForIdle()
         assertTrue("Replacing the owner cancels its pending decode", oldWaitCancelled)
-        composeRule.waitUntil { newDecodes == 1 }
+        composeRule.waitUntilIdleLooper { newDecodes == 1 }
         composeRule.runOnIdle { viewerReleased.complete(Unit) }
         composeRule.waitForIdle()
         assertEquals(2, oldDecodes)
         assertTrue(first.closed)
         assertTrue(replacement.callback != null)
         composeRule.runOnIdle { owner.registry.currentState = Lifecycle.State.CREATED }
-        composeRule.waitUntil { replacement.closed }
+        composeRule.waitUntilIdleLooper { replacement.closed }
     }
 
     /** Raw-pixel drawable whose explicit preemption and cleanup are observable without a native codec. */

@@ -31,6 +31,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /** Drives the exact production Compose read observer without manual mark-read calls. */
@@ -341,6 +342,84 @@ class ConversationVisibleReadObserverTest {
         }
     }
 
+    /** Back preserves a just-seen mention while the earlier read is still committing. */
+    @Test
+    fun newerVisibleMentionIsReadWhenBackingOutDuringAnEarlierRead() {
+        val firstMessage = ConversationTimelineTestIds.MESSAGE_B
+        val latestMessage = "ac".repeat(32)
+        val row = unreadMentionRow(firstMessage, latestMessage)
+        val firstReadStarted = CompletableDeferred<Unit>()
+        val latestAnchorObserved = CompletableDeferred<Unit>()
+        val releaseReads = CountDownLatch(1)
+        val fixture =
+            fixture(row) {
+                firstReadStarted.complete(Unit)
+                check(releaseReads.await(30, TimeUnit.SECONDS))
+                null
+            }
+        runBlocking { fixture.bootstrap() }
+        val state = fixture.appState
+        val subscription = installTimeline(state, latestMessage)
+        val controller = controller(state, row)
+        awaitTimeline(controller, subscription, expectedMessage = latestMessage)
+        var anchor by mutableStateOf(firstMessage)
+        var observing by mutableStateOf(true)
+        try {
+            runBeforeContent { state.setAppInForeground(true, dismissRetainedVisibleConversation = false) }
+            installObserver(
+                state,
+                controller,
+                ReadLifecycleOwner(),
+                readAnchor = {
+                    anchor.also { if (it == latestMessage) latestAnchorObserved.complete(Unit) }
+                },
+            ) { observing }
+            activate(state, row.groupIdHex)
+            awaitObserverCondition { firstReadStarted.isCompleted }
+            composeRule.runOnIdle { anchor = latestMessage }
+            awaitObserverCondition { latestAnchorObserved.isCompleted }
+            composeRule.runOnIdle {
+                state.clearActiveConversation()
+                observing = false
+            }
+            composeRule.waitForIdle()
+
+            val afterBack =
+                state.attachedChatList.projectOptimisticReadRow(
+                    ConversationTimelineTestIds.ACCOUNT_REF,
+                    state.runtimeGeneration,
+                    row,
+                )
+            assertEquals(0uL, afterBack.unreadCount)
+            assertEquals(0uL, afterBack.unreadMentionCount)
+            assertFalse(afterBack.unreadMention)
+        } finally {
+            releaseReads.countDown()
+            composeRule.runOnIdle { observing = false }
+            composeRule.waitForIdle()
+            controller.onCleared()
+            fixture.close()
+        }
+    }
+
+    /** Two unread messages follow the opening cursor, with a mention at the tail. */
+    private fun unreadMentionRow(
+        firstMessage: String,
+        latestMessage: String,
+    ): ChatListRowFfi {
+        val original = notificationChatListRow()
+        return original.copy(
+            lastMessage = checkNotNull(original.lastMessage).copy(messageIdHex = latestMessage, timelineAt = 3uL),
+            lastReadMessageIdHex = ConversationTimelineTestIds.MESSAGE_A,
+            lastReadTimelineAt = 1uL,
+            unreadCount = 2uL,
+            hasUnread = true,
+            firstUnreadMessageIdHex = firstMessage,
+            unreadMentionCount = 1uL,
+            unreadMention = true,
+        )
+    }
+
     /** While an inbound chat link resolves over the open chat, it reads nothing until the route settles (#4186). */
     @Test
     fun heldReadsWaitForTheInboundRouteToSettle() {
@@ -386,21 +465,23 @@ class ConversationVisibleReadObserverTest {
         state: WhiteNoiseAppState,
         controller: ConversationController,
         lifecycleOwner: LifecycleOwner,
+        readAnchor: () -> String = { ConversationTimelineTestIds.MESSAGE_B },
         observing: () -> Boolean,
     ) {
         composeRule.setContent {
             Text("Read observer")
             if (observing()) {
-                observeConversationVisibleReads(state, controller, lifecycleOwner) {
-                    ConversationTimelineTestIds.MESSAGE_B
-                }
+                observeConversationVisibleReads(state, controller, lifecycleOwner, readAnchor)
             }
         }
     }
 
     /** Supplies a real controller subscription path with one retained native timeline record. */
-    private fun installTimeline(state: WhiteNoiseAppState): ScriptedConversationTimelineSubscription {
-        val subscription = observerSubscription()
+    private fun installTimeline(
+        state: WhiteNoiseAppState,
+        latestMessage: String? = null,
+    ): ScriptedConversationTimelineSubscription {
+        val subscription = observerSubscription(latestMessage)
         val scripted =
             ScriptedConversationLiveSubscriptions(
                 timelineScripts = listOf(subscription),
@@ -410,8 +491,14 @@ class ConversationVisibleReadObserverTest {
         return subscription
     }
 
-    private fun observerSubscription(): ScriptedConversationTimelineSubscription {
-        val page = timelinePage(timelineRecord(ConversationTimelineTestIds.MESSAGE_B, timelineAt = 2uL))
+    private fun observerSubscription(latestMessage: String? = null): ScriptedConversationTimelineSubscription {
+        val first = timelineRecord(ConversationTimelineTestIds.MESSAGE_B, timelineAt = 2uL)
+        val page =
+            if (latestMessage == null) {
+                timelinePage(first)
+            } else {
+                timelinePage(first, timelineRecord(latestMessage, timelineAt = 3uL))
+            }
         return ScriptedConversationTimelineSubscription(page, anchorPage = page)
     }
 
@@ -419,12 +506,13 @@ class ConversationVisibleReadObserverTest {
     private fun awaitTimeline(
         controller: ConversationController,
         subscription: ScriptedConversationTimelineSubscription,
+        expectedMessage: String = ConversationTimelineTestIds.MESSAGE_B,
     ) = runBlocking {
         awaitConversationCondition {
             advanceAndroidWork()
             controller.timelineSubscription === subscription &&
                 controller.window.readySubscription === subscription &&
-                controller.retainsTimelineRecord(ConversationTimelineTestIds.MESSAGE_B)
+                controller.retainsTimelineRecord(expectedMessage)
         }
     }
 
@@ -462,15 +550,17 @@ class ConversationVisibleReadObserverTest {
         )
 
     /** Provides a native read result that clears attention while preserving the saved cursor. */
-    private fun fixture(row: ChatListRowFfi) =
-        NotificationBootstrapTestFixture(
-            context = ApplicationProvider.getApplicationContext(),
-            accounts = listOf(account()),
-            chatListRows = listOf(row),
-            chatGroups = listOf(conversationTimelineTestGroup()),
-            emitStartupNotification = false,
-            onMarkTimelineMessageRead = { row.copy(manuallyMarkedUnread = false, hasUnread = false) },
-        )
+    private fun fixture(
+        row: ChatListRowFfi,
+        onRead: () -> ChatListRowFfi? = { row.copy(manuallyMarkedUnread = false, hasUnread = false) },
+    ) = NotificationBootstrapTestFixture(
+        context = ApplicationProvider.getApplicationContext(),
+        accounts = listOf(account()),
+        chatListRows = listOf(row),
+        chatGroups = listOf(conversationTimelineTestGroup()),
+        emitStartupNotification = false,
+        onMarkTimelineMessageRead = onRead,
+    )
 
     /** Starts a controller bound to the fixture account so the observer uses a real opened timeline. */
     private fun controller(

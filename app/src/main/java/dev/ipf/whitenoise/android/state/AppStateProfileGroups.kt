@@ -30,13 +30,33 @@ internal fun WhiteNoiseAppState.chatTitle(
     return item?.let { chatListItemDisplayTitle(it, this, notificationGroupTitleCopy(appContext)) }
 }
 
-/** Add to Groups candidates for [accountIdHex], with chats beyond the window from [accountWide]. */
+/**
+ * Lowercase ids of the groups where the active account is still inviting [accountIdHex], from a group's member queue or
+ * from the running Add to groups operation.
+ */
+internal fun WhiteNoiseAppState.groupsInvitingProfile(accountIdHex: String): Set<String> {
+    val account = activeAccountRef ?: return emptySet()
+    val activation = accountSwitchHandoff.captureForAccount(account) ?: return emptySet()
+    val target = accountIdHex.trim()
+    return groupRosterChanges.groupsInviting(account, runtimeGeneration, activation, target) +
+        profileGroupInvites.groupsInviting(target)
+}
+
+/**
+ * Add to Groups candidates for [accountIdHex], with chats beyond the window from [accountWide]. A group that is
+ * still inviting this person, from its Members page or from Add to groups, is left out until that invite settles.
+ */
 internal fun WhiteNoiseAppState.profileAddableGroupsState(
     accountIdHex: String,
     accountWide: ProfileAccountWideGroups = ProfileAccountWideGroups(),
-): ProfileGroupPickerState =
-    chatsController?.profileAddableGroupsState(accountIdHex, activeAccount?.accountIdHex, accountWide)
-        ?: ProfileGroupPickerState.empty()
+): ProfileGroupPickerState {
+    val state =
+        chatsController?.profileAddableGroupsState(accountIdHex, activeAccount?.accountIdHex, accountWide)
+            ?: return ProfileGroupPickerState.empty()
+    val inviting = groupsInvitingProfile(accountIdHex)
+    if (inviting.isEmpty()) return state
+    return state.copy(groups = state.groups.filterNot { it.group.groupIdHex.lowercase() in inviting })
+}
 
 /** Promote candidates for [accountIdHex], with chats beyond the window from [accountWide]. */
 internal fun WhiteNoiseAppState.profilePromotableGroupsState(
@@ -143,6 +163,7 @@ internal fun WhiteNoiseAppState.startProfileGroupInvites(
     }
     return profileGroupInvites.start(
         account = account,
+        recipientIdHex = ref,
         recipientName = recipientName,
         targets = targets,
         stillOwned = stillOwned,

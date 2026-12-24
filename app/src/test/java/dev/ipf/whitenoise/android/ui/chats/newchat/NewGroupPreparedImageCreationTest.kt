@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -20,6 +21,7 @@ import dev.ipf.marmotkit.CreatedGroupFfi
 import dev.ipf.marmotkit.DetailedGroupCreationResultFfi
 import dev.ipf.marmotkit.GroupCreationResultFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
+import dev.ipf.marmotkit.GroupEncryptionStatusFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.MarmotInterface
@@ -52,6 +54,7 @@ import org.robolectric.shadows.ShadowLooper
 import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -62,6 +65,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class NewGroupPreparedImageCreationTest {
     @get:Rule val composeRule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
+    private lateinit var transferExecutor: ExecutorService
 
     /** Upload continues across Back to Recipient Picker, runs on transfer lane, and creates without inline upload. */
     @Test
@@ -109,7 +113,7 @@ class NewGroupPreparedImageCreationTest {
             composeRule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
             composeRule.waitForIdle()
             releaseUpload.countDown()
-            waitUntilMainIdle { recorded.uploadCompleted.get() == 1 }
+            waitUntilUploadPublished(recorded)
 
             composeRule.runOnIdle { showSetup = true }
             composeRule.waitForIdle()
@@ -155,11 +159,14 @@ class NewGroupPreparedImageCreationTest {
             }
             composeRule.runOnIdle { draft.imageDraft = PHOTO }
             composeRule.waitForIdle()
-            waitUntilMainIdle { recorded.uploadCompleted.get() == 1 }
+            waitUntilUploadPublished(recorded)
 
             composeRule.onNodeWithTag("group_setup.create").performClick()
-            waitUntilMainIdle { recorded.preparedCreateUploadIds.size == 1 }
-            composeRule.onNodeWithText(context.getString(R.string.retry)).assertExists()
+            // The fake records the attempt before its failed result reaches the screen.
+            waitUntilMainIdle {
+                composeRule.onAllNodesWithText(context.getString(R.string.retry)).fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals(listOf("upload-1"), recorded.preparedCreateUploadIds)
 
             // Retry reuses the same uploadId and recovers CreatedGroupMemberReportUnavailable via groupDetails.
             composeRule.onNodeWithTag("group_setup.create").performClick()
@@ -270,7 +277,7 @@ class NewGroupPreparedImageCreationTest {
             }
             composeRule.runOnIdle { draft.imageDraft = PHOTO }
             composeRule.waitForIdle()
-            waitUntilMainIdle { recorded.uploadCompleted.get() == 1 }
+            waitUntilUploadPublished(recorded)
 
             composeRule.onNodeWithTag("group_setup.create").performClick()
             waitUntilMainIdle { opened.isNotEmpty() }
@@ -304,7 +311,7 @@ class NewGroupPreparedImageCreationTest {
             composeRule.onNodeWithText(context.getString(R.string.find_web_image)).performClick()
             composeRule.onNodeWithTag("image_search.url").performTextReplacement("https://example.com/a.jpg")
             composeRule.onNodeWithText(context.getString(R.string.group_image_search_apply)).performClick()
-            waitUntilMainIdle { recorded.uploadCompleted.get() == 1 }
+            waitUntilUploadPublished(recorded)
 
             composeRule.runOnIdle { state.replaceActiveAccountForTest(SECOND_ACCOUNT) }
             composeRule.onNodeWithTag("group_setup.name").performTextReplacement("Second Account Group")
@@ -341,7 +348,7 @@ class NewGroupPreparedImageCreationTest {
             }
             composeRule.runOnIdle { draft.imageDraft = PHOTO }
             composeRule.waitForIdle()
-            waitUntilMainIdle { recorded.uploadCompleted.get() == 1 }
+            waitUntilUploadPublished(recorded)
 
             composeRule.onNodeWithContentDescription("${context.getString(R.string.admin)}, Bob").performClick()
             composeRule.waitForIdle()
@@ -377,7 +384,7 @@ class NewGroupPreparedImageCreationTest {
             }
             composeRule.runOnIdle { draft.imageDraft = PHOTO }
             composeRule.waitForIdle()
-            waitUntilMainIdle { recorded.uploadCompleted.get() == 1 }
+            waitUntilUploadPublished(recorded)
 
             val adminSwitch = composeRule.onNodeWithContentDescription("${context.getString(R.string.admin)}, Bob")
             adminSwitch.performClick()
@@ -438,7 +445,7 @@ class NewGroupPreparedImageCreationTest {
         block: (WhiteNoiseAppState) -> Unit,
     ) {
         val ioExecutor = Executors.newSingleThreadExecutor { Thread(it, IO_THREAD) }
-        val transferExecutor = Executors.newSingleThreadExecutor { Thread(it, TRANSFER_THREAD) }
+        transferExecutor = Executors.newSingleThreadExecutor { Thread(it, TRANSFER_THREAD) }
         try {
             val state =
                 appState(
@@ -452,6 +459,18 @@ class NewGroupPreparedImageCreationTest {
             ioExecutor.shutdownNow()
             transferExecutor.shutdownNow()
         }
+    }
+
+    /**
+     * Waits until the screen owns the finished upload. The fake counts an upload before its call returns, so a
+     * count alone can still precede the state change that lets create reuse the uploaded image.
+     */
+    private fun waitUntilUploadPublished(recorded: RecordedNativeCalls) {
+        waitUntilMainIdle { recorded.uploadCompleted.get() == 1 }
+        // The transfer lane has one thread: a later task runs only after the upload has resumed its caller.
+        transferExecutor.submit {}.get(5, TimeUnit.SECONDS)
+        ShadowLooper.idleMainLooper()
+        composeRule.waitForIdle()
     }
 
     /** Pumps Robolectric's Main looper until [condition] holds or surfaces [diagnose] on timeout. */
@@ -622,6 +641,7 @@ class NewGroupPreparedImageCreationTest {
                     disbanding = false,
                     disbandingBlockers = emptyList(),
                     disbandRequest = null,
+                    encryptionStatus = GroupEncryptionStatusFfi.UNAVAILABLE,
                 ),
             group =
                 StateRecords.groupRecord(

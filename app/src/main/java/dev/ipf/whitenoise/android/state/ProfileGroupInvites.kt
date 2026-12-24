@@ -91,16 +91,21 @@ internal class ProfileGroupInvites(
     /** Whether a background invite run is currently active for the owning account and runtime. */
     fun isRunningForCurrentOwner(): Boolean = state.value?.let { !it.isTerminal && isVisible(it.id) } == true
 
+    /** The person the running operation invites, or null when nothing runs for the current account and runtime. */
+    val runningRecipientIdHex: String?
+        get() = request?.recipientIdHex?.takeIf { isRunningForCurrentOwner() }
+
     /** Publishes the review immediately and dispatches its first destination after the caller can navigate. */
     fun start(
         account: String,
+        recipientIdHex: String,
         recipientName: String,
         targets: List<ProfileGroupInviteTarget>,
         stillOwned: () -> Boolean,
         invite: suspend (ProfileGroupInviteTarget, stillWanted: () -> Boolean) -> ProfileGroupInviteResult,
     ): Boolean {
         if (isRunningForCurrentOwner() || targets.isEmpty() || !stillOwned()) return false
-        val next = InviteRequest(stillOwned, invite)
+        val next = InviteRequest(recipientIdHex, stillOwned, invite)
         request = next
         val groups = targets.map { ProfileGroupInviteProgress(it) }
         nextId += 1
@@ -222,9 +227,24 @@ internal class ProfileGroupInvites(
     private fun owns(current: InviteRequest): Boolean = request === current && current.stillOwned()
 
     private data class InviteRequest(
+        val recipientIdHex: String,
         val stillOwned: () -> Boolean,
         val invite: suspend (ProfileGroupInviteTarget, stillWanted: () -> Boolean) -> ProfileGroupInviteResult,
     )
+}
+
+/**
+ * Lowercase ids of the groups the running operation has yet to settle for [recipientIdHex]. A group leaves the set
+ * once its own result is known, so a failed or skipped one can be chosen again.
+ */
+@MainThread
+internal fun ProfileGroupInvites.groupsInviting(recipientIdHex: String): Set<String> {
+    if (!runningRecipientIdHex.equals(recipientIdHex, ignoreCase = true)) return emptySet()
+    return state.value
+        ?.groups
+        .orEmpty()
+        .filter { it.result.isIncomplete() }
+        .mapTo(mutableSetOf()) { it.target.groupIdHex.lowercase() }
 }
 
 /** True for destinations that have not yet reached a terminal outcome. */

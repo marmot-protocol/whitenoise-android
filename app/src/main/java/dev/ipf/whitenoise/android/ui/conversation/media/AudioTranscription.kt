@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -175,6 +176,7 @@ internal fun rememberReceivedAudioTranscription(
  * row once it is ready. Turning the disc off hides it and cancels pending work. Leaving the foreground clears
  * the conversation cache and cancels work. A failed attempt stays in that cache, so the row does not run again when
  * it scrolls back; asking for the transcript, Retry or a new audio copy clears the failure and starts one attempt.
+ * A new copy does so only while the row stays on screen, since a returning row does not know which copy failed.
  * An automatic failure stays quiet and a requested one shows guidance. Transcripts never enter the message
  * store or composer. [file] is read when recognition starts, so a copy prepared or retired for playback leaves a
  * running recognition alone.
@@ -199,11 +201,11 @@ internal fun ReceivedAudioTranscription(
     val explicit = toggle.explicitlyRequested(provided)
     val cached = scope.result(attachmentKey)
     val failed = cached?.phase == AudioTranscriptPhase.FAILED
-    var pending by remember(scope, attachmentKey) { mutableStateOf<AudioTranscriptUi?>(null) }
+    val pending = remember(scope, attachmentKey) { PendingTranscript() }
     val tried = remember(scope, attachmentKey) { TriedAudioCopy() }
     var listingFailed by remember { mutableStateOf(false) }
     val failedAutomatically = shown && failed && !explicit
-    val ui = (cached ?: pending).takeIf { shown && !failedAutomatically }
+    val ui = (cached ?: pending.state).takeIf { shown && !failedAutomatically }
     val working = ui?.phase == AudioTranscriptPhase.WORKING
 
     val hasAudioSource = hasTranscriptAudioSource(file, locallyAvailable)
@@ -217,8 +219,15 @@ internal fun ReceivedAudioTranscription(
     val canRecognize = shown && cached == null && hasAudioSource && started
     val currentFile by rememberUpdatedState(file)
     val currentRematerialize by rememberUpdatedState(rematerializeForTranscription)
-    LaunchedEffect(file) { tried.retryWith(file) { scope.forgetFailure(attachmentKey) } }
-    LaunchedEffect(scope, attachmentKey, canRecognize, explicit, reconciliationChange) {
+    // A failure stored and forgotten between two compositions leaves canRecognize as it was, so the retry is counted.
+    var copyRetries by remember(scope, attachmentKey) { mutableIntStateOf(0) }
+    LaunchedEffect(file) {
+        tried.retryWith(file) {
+            scope.forgetFailure(attachmentKey)
+            copyRetries++
+        }
+    }
+    LaunchedEffect(scope, attachmentKey, canRecognize, explicit, reconciliationChange, copyRetries) {
         listingFailed = false
         if (canRecognize) {
             val source = currentFile
@@ -228,12 +237,12 @@ internal fun ReceivedAudioTranscription(
                     file = source,
                     attachmentKey = attachmentKey,
                     scope = scope,
-                    onPending = { pending = it },
+                    onPending = pending.newAttempt(),
                     load = { loadAudioTranscript(context, source, scope, explicit, currentRematerialize) },
                 )
             tried.finish(result)
         }
-        pending = null
+        pending.clear()
     }
 
     AudioTranscriptBody(
@@ -242,6 +251,26 @@ internal fun ReceivedAudioTranscription(
         onRetry = { scope.forgetFailure(attachmentKey) },
         onGetProvider = { listingFailed = !openOfflineSpeechToTextListing(context) },
     )
+}
+
+/** The progress of the latest recognition. A cancelled one can end after its replacement has started. */
+private class PendingTranscript {
+    private var latest = 0
+
+    var state by mutableStateOf<AudioTranscriptUi?>(null)
+        private set
+
+    /** Starts an attempt whose updates count only until another one starts. */
+    fun newAttempt(): (AudioTranscriptUi?) -> Unit {
+        val attempt = ++latest
+        return { update -> if (attempt == latest) state = update }
+    }
+
+    /** Shows nothing pending, and ignores whatever an earlier attempt still reports. */
+    fun clear() {
+        latest++
+        state = null
+    }
 }
 
 /** The copy the latest recognition read. A failure may lie with it, so a different one earns one new attempt. */

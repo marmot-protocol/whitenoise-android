@@ -906,7 +906,9 @@
     <string name="notification_action_unlock_required">Déverrouillez White Noise et réessayez.</string>
     <string name="notification_reply_saved_as_draft">Non envoyée. Votre réponse est enregistrée comme brouillon dans la discussion.</string>
     <string name="notification_action_device_unlock_required">Déverrouillez votre appareil et réessayez.</string>
+    <string name="notification_mark_read_device_unlock_short">Déverrouillez votre appareil</string>
     <string name="notification_mark_read_app_unlock_required">Ouvrez et déverrouillez White Noise pour marquer cette conversation comme lue.</string>
+    <string name="notification_mark_read_app_unlock_short">Déverrouillez White Noise</string>
     <string name="toast_reaction_failed">La réaction a échoué</string>
     <string name="toast_couldnt_delete_message">Échec de la suppression du message. Veuillez réessayer.</string>
     <string name="toast_couldnt_edit_message">Impossible de modifier le message</string>
@@ -974,6 +976,7 @@
     <string name="group_create_stage_creating">Création du groupe…</string>
     <string name="group_create_still_running">Ce groupe est encore en cours de création. Il apparaîtra dans vos discussions dès qu’il sera prêt.</string>
     <string name="chat_create_failed_after_leaving">Impossible de créer « %1$s »</string>
+    <string name="chat_create_unconfirmed_after_leaving">Impossible de confirmer la création de « %1$s »</string>
     <string name="chat_create_outcome_unknown">Il a peut-être tout de même été créé. Vérifiez vos discussions avant de réessayer.</string>
     <string name="toast_notification_permission_denied">Autorisation de notification refusée</string>
     <string name="toast_signed_out">Déconnexion</string>
@@ -2375,7 +2378,7 @@
     <string name="signup_publish_failed">Votre identité est créée, mais la publication du profil est inachevée. Le nouvel essai utilise la même identité.</string>
     <string name="signup_owner_changed">Vous avez changé de compte pendant l’inscription. Fermez ce formulaire et choisissez un profil pour continuer. Les profils déjà créés sont toujours là.</string>
     <string name="signup_profile_incomplete_title">Les modifications du profil sont incomplètes</string>
-    <string name="signup_leave_profile_detail">Votre identité sera conservée. Ces modifications peuvent être incomplètes ; vous pourrez modifier votre profil plus tard.</string>
+    <string name="signup_profile_lost_detail">L’application s’est fermée avant la publication complète de votre profil. Si vous aviez ajouté une photo, choisissez-la à nouveau et vérifiez vos informations.</string>
     <string name="qr_camera_access_needed">Accès à la caméra requis</string>
     <string name="qr_private_key_permission_detail">Autorisez la caméra pour scanner le code QR d’une clé privée.</string>
     <string name="qr_turn_flashlight_on">Allumer la lampe torche</string>
@@ -3034,6 +3037,10 @@
     <!-- Trusted people for automatic attachment downloads (#3375) -->
     <string name="media_download_once">Télécharger une fois</string>
     <string name="media_download_untrusted_sender">Expéditeur absent des personnes de confiance. Télécharger une fois.</string>
+    <string name="media_download_external_server">Serveur externe</string>
+    <string name="media_download_untrusted_host">Hébergé sur un serveur externe. Appuyez pour télécharger.</string>
+    <string name="media_download_large_file">Fichier volumineux</string>
+    <string name="media_download_size_limit">Le fichier dépasse la limite de téléchargement automatique. Appuyez pour télécharger.</string>
     <string name="download_sender_audience">Téléchargements automatiques depuis</string>
     <string name="download_sender_audience_all">Tous les expéditeurs</string>
     <string name="download_sender_audience_all_subtitle">Suivre vos règles de réseau et de médias pour toute personne non bloquée</string>

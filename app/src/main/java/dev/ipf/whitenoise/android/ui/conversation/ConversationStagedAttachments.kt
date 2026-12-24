@@ -172,6 +172,7 @@ internal class ConversationStagedAttachments(
             stagedDocument = null
             val sendingMedia = pendingMediaSlots
             val sendingDocuments = pendingDocumentUris
+            val unprepared = mediaDraftState.unpreparedPhotoIds(sendingMedia)
             val canSettle = mediaDraftState.captureSendSettlement()
             val sameDraftAndReply = captureDraftAndReplySettlement(owner.appState, owner.controller)
             var ownsLateDraft = false
@@ -183,6 +184,7 @@ internal class ConversationStagedAttachments(
                 preparedDocumentAttachments = mediaDraftState.preparedDocumentAttachments(),
                 keepPdfMetadata = keepPdfMetadata,
                 releasedModelChoices = releasedModelChoices,
+                unpreparedPhotoIds = unprepared,
                 admission = admission.copy(canClearLateDraft = { ownsLateDraft }),
                 onSettled = { lateSettlement ->
                     val sameShelf =
@@ -191,12 +193,12 @@ internal class ConversationStagedAttachments(
                         val canSettleLate = sameDraftAndReply() && canSettle(true) && sameShelf
                         ownsLateDraft = canSettleLate && onCaptionSettled()
                         if (ownsLateDraft) {
-                            forgetSent(sendingMedia, sendingDocuments)
+                            forgetSent(sendingMedia, sendingDocuments, unprepared)
                         }
                     } else {
                         onCaptionSettled()
                         if (canSettle(false) && sameShelf) {
-                            forgetSent(sendingMedia, sendingDocuments)
+                            forgetSent(sendingMedia, sendingDocuments, unprepared)
                         }
                     }
                 },
@@ -223,10 +225,16 @@ internal class ConversationStagedAttachments(
         return withinLimit && !captionTooLong
     }
 
+    /**
+     * Drops the accepted picks from the shelf. The send never learned about a draft row the composer went on to store
+     * for one of the [unprepared] photos, so that row is removed here or it would come back as a second copy.
+     */
     private fun forgetSent(
         sendingMedia: List<PendingMediaSlot>,
         sendingDocuments: List<Uri>,
+        unprepared: Set<String>,
     ) {
+        sendingMedia.filter { it.id in unprepared }.forEach(mediaDraftState::releasePreparedPhoto)
         val acceptedIds = sendingMedia.map { it.id }.toSet()
         mediaDraftState.forgetAcceptedAttachments(
             acceptedIds,
@@ -532,7 +540,13 @@ private fun StagedAttachmentSenderRegistration(
                     controller.editingMessageId == null && (hasMedia || imageDropImport.isImporting)
                 },
                 isBusy = {
-                    staged.sendClaim.isHeld || staged.mediaDraftState.isPreparing || imageDropImport.isImporting
+                    staged.sendClaim.isHeld ||
+                        imageDropImport.isImporting ||
+                        staged.mediaDraftState.blocksSend(
+                            staged.pendingMediaSlots,
+                            staged.pendingDocumentUris,
+                            isReply = controller.replyingTo != null,
+                        )
                 },
                 dispatch = { caption, onResult -> stagedAttachmentDispatch(caption, onResult) },
             )

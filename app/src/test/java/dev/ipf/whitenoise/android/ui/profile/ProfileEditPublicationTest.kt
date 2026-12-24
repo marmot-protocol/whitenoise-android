@@ -14,15 +14,21 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.RelayListFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.media.ImageUploadDraft
 import dev.ipf.whitenoise.android.state.AppText
+import dev.ipf.whitenoise.android.state.SignUpProfileNotice
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.signUpProfileDelivery
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.onboarding.SignUpProfileDraft
+import dev.ipf.whitenoise.android.ui.onboarding.profileMetadata
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -71,6 +77,26 @@ class ProfileEditPublicationTest {
             assertNull(app.toast?.diagnosticReport ?: "Unexpected publication error", app.toast)
             assertEquals(latest.copy(name = "Edited name", displayName = "Edited name"), requests.single()[1])
         }
+    }
+
+    /** Removing the photo also ends the one sign-up still has to publish, so that one can't come back later (#5935). */
+    @Test fun removingThePhotoEndsTheSignUpPhoto() {
+        val marmot = publicationEngine {}
+        val app = profilePortTestState(context, "alice", ACCOUNT, marmot, marmotIoDispatcher = Dispatchers.Unconfined)
+        val photo = ImageUploadDraft(byteArrayOf(1), "image/jpeg", null, null, null)
+        val account = requireNotNull(app.activeAccount)
+        // The fixture serves no relay setup, so this delivery fails and waits for Retry.
+        val draft = SignUpProfileDraft("Alice", "", photo)
+        app.signUpProfileDelivery.start(account, draft, draft.profileMetadata(picture = null))
+        composeRule.waitUntil { app.signUpProfileDelivery.notice(ACCOUNT) == SignUpProfileNotice.Retry }
+        val shown = profileEditDraft(profilePortTestMetadata("Alice").copy(picture = "https://images.example/old.jpg"))
+        val removed = shown.copy(picture = "")
+        composeRule.runOnIdle {
+            val intent = requireNotNull(app.profileSave.capture(app.profileSave.owner))
+            assertTrue(app.profileSave.submit(intent, shown, removed, removed.metadata(shown), publish = null))
+        }
+        composeRule.waitUntil { app.profileSave.presentation?.pending == false }
+        composeRule.runOnIdle { assertNull(app.signUpProfileDelivery.notice(ACCOUNT)) }
     }
 
     /** A switch during Lightning preflight keeps the active profile's edit and reports refusal. */

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_signer_error_account_bound">Dieses Konto ist auf diesem Gerät bereits mit einer anderen Signier-App verbunden.</string>
+    <string name="remote_signer_error_client_key_in_use">Diese Verbindung wird auf diesem Gerät bereits verwendet. Beginne neu mit einem neuen Link aus deiner Signier-App.</string>
+</resources>

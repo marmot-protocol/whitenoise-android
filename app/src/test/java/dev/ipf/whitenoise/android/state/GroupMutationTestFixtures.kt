@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppGroupMlsStateFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
+import dev.ipf.marmotkit.GroupEncryptionStatusFfi
 import dev.ipf.marmotkit.GroupInviteResultFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupManagementStateFfi
@@ -44,6 +45,7 @@ internal fun testGroupMutationResult(
                 false,
                 disbandingBlockers = emptyList(),
                 disbandRequest = null,
+                encryptionStatus = GroupEncryptionStatusFfi.UNAVAILABLE,
             ),
         )
     val management =

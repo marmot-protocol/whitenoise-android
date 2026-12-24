@@ -42,11 +42,13 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.consumePointerInputUn
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleLongPressPositionInWindow
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -255,6 +257,36 @@ class MarkdownLinkCopyTest {
         assertEquals(1, actions.size)
         actions.single().action()
         composeRule.runOnIdle { assertEquals(url, copiedUrl) }
+    }
+
+    /** Long-pressing a relay address in a message copies the whole address instead of opening the row's menu. */
+    @Test fun longPressingRelayAddressCopiesIt() {
+        val url = "wss://relay.example.com/inbox"
+        assertEquals(
+            LongPressResult(copiedUrl = url, parentLongPresses = 0),
+            longPress(paragraphDocument(relayAutolink(url)), visibleText = url),
+        )
+    }
+
+    /**
+     * Tapping a relay address, or activating it with TalkBack's copy action, copies it. It never asks to open the
+     * address or hands it to another app.
+     */
+    @Test fun tappingRelayAddressCopiesWithoutOpening() {
+        val copied = mutableListOf<String>()
+        val url = "ws://relay.example.com"
+        composeRule.setUiOtherContent {
+            MarkdownMessageBody(document = paragraphDocument(relayAutolink(url)), onCopyLink = { copied += it })
+        }
+        composeRule.onNodeWithText(url).performClick()
+        composeRule.onNodeWithText(string(R.string.link_confirm_title)).assertDoesNotExist()
+        val actions = composeRule.onNodeWithText(url).fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        actions.single().action()
+        composeRule.runOnIdle {
+            assertEquals(listOf(url, url), copied)
+            val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+            assertNull(shadowOf(app).nextStartedActivity)
+        }
     }
 
     /** A chat link names a chat the viewer is in, opens through the app on tap and copies its canonical link. */

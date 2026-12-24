@@ -15,8 +15,16 @@ import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.fileBackedController
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentHistoryRows
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRecordingFixtures
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentSelectorRead
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentStatus
 import dev.ipf.whitenoise.android.ui.conversation.agent.FakeAgentTimeline
+import dev.ipf.whitenoise.android.ui.conversation.agent.agentOverviews
 import dev.ipf.whitenoise.android.ui.conversation.agent.agentProjectionEvent
+import dev.ipf.whitenoise.android.ui.conversation.agent.finished
+import dev.ipf.whitenoise.android.ui.conversation.agent.readAgentSession
+import dev.ipf.whitenoise.android.ui.conversation.agent.readAgentSessionAndTurn
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -137,6 +145,104 @@ class AgentStopTargetCoverageTest {
         }
 
     /**
+     * The agent settings show the running session behind a finished or unnamed one, and a request for the shown session
+     * is sent. One for a finished, replaced or unnamed session is refused (#6056).
+     */
+    @Test
+    fun settingsShowTheRunningSessionThatRequestsReach() =
+        withOpenChat {
+            timeline.records = listOf(session, turn) + agent.messages(300, from = 3)
+            val placeholder = agent.placeholder(20_000)
+            timeline.put(placeholder)
+            assertEquals("s" to true, shownSession())
+            assertEquals("accepted", setModel("behind-placeholder"))
+            assertNull("no session to set", setModel("placeholder", placeholder))
+
+            val replacement = agent.session("s2", 20_001)
+            timeline.put(replacement)
+            assertEquals("s2" to true, shownSession())
+            assertNull("a replaced session", setModel("replaced"))
+            assertEquals("accepted", setModel("replacement", replacement))
+
+            timeline.put(replacement.finished())
+            assertEquals("s" to true, shownSession())
+            assertNull("a finished session", setModel("finished", replacement))
+            assertEquals("accepted", setModel("still-running"))
+
+            timeline.put(session.finished())
+            assertEquals("s2" to false, shownSession())
+            assertNull("no running session", setModel("all-finished"))
+        }
+
+    /**
+     * After a cold open the first read stops behind the finished item, which keeps the composer's wait short. The next
+     * one shows the running session however far back it is, and its requests are sent (#6056).
+     */
+    @Test
+    fun settingsFindARunningSessionFarBehindAFinishedItem() =
+        withOpenChat {
+            timeline.records = listOf(session, turn) + agent.messages(5_000, from = 3) + agent.placeholder(20_000)
+            val first = requireNotNull(controller.readAgentSession(agent.sender))
+            assertNull("the unnamed item", first.session?.session)
+            assertEquals(AGENT_CHECK_PAGES, timeline.olderPages())
+
+            assertEquals("s" to AgentStatus.Working, statusAfter(first))
+            assertEquals("s" to true, shownSession())
+            val older = timeline.olderPages()
+            assertEquals("accepted", setModel("far-session"))
+            assertEquals("s" to AgentStatus.Working, statusAfter(first))
+            assertEquals(older, timeline.olderPages())
+        }
+
+    /** Without an earlier read, a request for the far running session is checked against the same session. */
+    @Test
+    fun aRequestFindsItsRunningSessionFarBehindAFinishedItem() =
+        withOpenChat {
+            val placeholder = agent.placeholder(20_000)
+            timeline.records = listOf(session, turn) + agent.messages(5_000, from = 3) + placeholder
+            assertNull("no session to set", setModel("placeholder", placeholder))
+            assertEquals("accepted", setModel("far-session"))
+        }
+
+    /** A reader that leaves during the long search ends it at that page, and the next one goes on from there. */
+    @Test
+    fun aCancelledSearchStopsAtItsPageAndIsContinued() =
+        withOpenChat {
+            timeline.records = listOf(session, turn) + agent.messages(5_000, from = 3) + agent.placeholder(20_000)
+            val first = requireNotNull(controller.readAgentSession(agent.sender))
+            coroutineScope {
+                val reading = launch { controller.readAgentSessionAndTurn(agent.sender, first, serial = 1L) }
+                timeline.afterRead = { if (timeline.olderPages() == AGENT_CHECK_PAGES + 5) reading.cancel() }
+                reading.join()
+                assertTrue(reading.isCancelled)
+            }
+            timeline.afterRead = {}
+            assertEquals("no page after the cancelled one", AGENT_CHECK_PAGES + 5, timeline.olderPages())
+            assertEquals("s" to AgentStatus.Working, statusAfter(first))
+            assertEquals("no page is read twice", 25, timeline.olderPages())
+        }
+
+    /**
+     * The settings pair the running session with its own turn, so a newer session that finished with its turn does not
+     * make the agent read Idle. Once that turn ends, a running turn whose session has no row keeps its Stop (#6056).
+     */
+    @Test
+    fun aNewerFinishedSessionsTurnDoesNotHideTheRunningOne() =
+        withOpenChat {
+            val finished = listOf(agent.session("s2", 300).finished(), agent.turn("t2", "s2", 301).finished())
+            timeline.records = listOf(session, turn) + finished
+            val first = requireNotNull(controller.readAgentSession(agent.sender))
+            assertEquals("the opening read", turn.messageIdHex, first.turn?.rowId)
+            assertEquals("s" to AgentStatus.Working, statusAfter(first))
+            assertEquals("accepted", stop("running"))
+
+            val other = agent.turn("t3", "s3", 302)
+            timeline.records = listOf(session, turn.finished()) + finished + other
+            val next = requireNotNull(controller.readAgentSessionAndTurn(agent.sender, first, serial = 2L))
+            assertEquals("s" to other.messageIdHex, next.session?.session to next.turn?.rowId)
+        }
+
+    /**
      * A Stop that met a turn without a row before looks for it afresh, so the replacement refuses the old Stop as soon
      * as MDK stores it, more than a page back and unannounced (#6076).
      */
@@ -205,10 +311,30 @@ class AgentStopTargetCoverageTest {
         /** Presses the turn's Stop and returns the sent request, or null when it was refused. */
         suspend fun stop(token: String): String? = send(turn, AgentRequest.Interrupt(words = "Stop"), token)
 
-        /** Picks a model in the session's settings and returns the sent request, or null when it was refused. */
-        suspend fun setModel(token: String): String? {
+        /** Picks a model in [target]'s settings and returns the sent request, or null when it was refused. */
+        suspend fun setModel(
+            token: String,
+            target: TimelineMessageRecordFfi = session,
+        ): String? {
             val request = AgentRequest.Set("model", "gpt-5.3-codex", "Model")
-            return send(session, request, token)
+            return send(target, request, token)
+        }
+
+        /** The session the agent settings show, and whether they offer its requests, such as New session. */
+        suspend fun shownSession(): Pair<String?, Boolean> {
+            val first = requireNotNull(controller.readAgentSession(agent.sender))
+            val read = requireNotNull(controller.readAgentSessionAndTurn(agent.sender, first, serial = 1L))
+            assertEquals("both reads agree", first.session?.rowId, read.session?.rowId)
+            val overview = agentOverviews(listOfNotNull(read.session), emptyList(), viewerPubkeyHex = null).single()
+            return overview.session.session to overview.sessionCanSend
+        }
+
+        /** The session and status the agent settings show once the read after [first] lands, with no loaded items. */
+        suspend fun statusAfter(first: AgentSelectorRead): Pair<String?, AgentStatus> {
+            val read = requireNotNull(controller.readAgentSessionAndTurn(agent.sender, first, serial = 1L))
+            val turns = listOfNotNull(read.turn)
+            val overview = agentOverviews(listOfNotNull(read.session), emptyList(), null, turns).single()
+            return overview.session.session to overview.status
         }
 
         /** Sends [request] for the item shown from [row]. */

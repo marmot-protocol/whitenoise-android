@@ -28,6 +28,14 @@
         ]
       },
       {
+        "surface": "R.string.relay_health_all_offline_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
+        "anchor": "R.string.relay_health_all_offline_detail",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
         "surface": "R.string.relay_health_delivery",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
         "anchor": "R.string.relay_health_delivery",
@@ -60,6 +68,40 @@
         ]
       },
       {
+        "surface": "R.string.relay_health_many_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
+        "anchor": "R.string.relay_health_many_detail",
+        "test_ids": [
+          "SET-093",
+          "SET-127"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_many_inbox_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
+        "anchor": "R.string.relay_health_many_inbox_detail",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_many_inbox_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
+        "anchor": "R.string.relay_health_many_inbox_title",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_many_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
+        "anchor": "R.string.relay_health_many_title",
+        "test_ids": [
+          "SET-093",
+          "SET-127"
+        ]
+      },
+      {
         "surface": "R.string.relay_health_no_allowed_detail",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
         "anchor": "R.string.relay_health_no_allowed_detail",
@@ -84,9 +126,93 @@
         ]
       },
       {
+        "surface": "R.string.relay_health_offline_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
+        "anchor": "R.string.relay_health_offline_detail",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_offline_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
+        "anchor": "R.string.relay_health_offline_title",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_posting_not_allowed_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
+        "anchor": "R.string.relay_health_posting_not_allowed_detail",
+        "test_ids": [
+          "SET-093",
+          "SET-127"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_posting_not_allowed_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
+        "anchor": "R.string.relay_health_posting_not_allowed_title",
+        "test_ids": [
+          "SET-093",
+          "SET-127"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_posting_offline_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
+        "anchor": "R.string.relay_health_posting_offline_detail",
+        "test_ids": [
+          "SET-093",
+          "SET-127"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_posting_offline_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
+        "anchor": "R.string.relay_health_posting_offline_title",
+        "test_ids": [
+          "SET-093",
+          "SET-127"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_pow_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
+        "anchor": "R.string.relay_health_pow_detail",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_pow_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
+        "anchor": "R.string.relay_health_pow_title",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
         "surface": "R.string.relay_health_remove_inbox",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
         "anchor": "R.string.relay_health_remove_inbox",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_restricts_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
+        "anchor": "R.string.relay_health_restricts_detail",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_restricts_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
+        "anchor": "R.string.relay_health_restricts_title",
         "test_ids": [
           "SET-093"
         ]
@@ -103,6 +229,22 @@
         "surface": "R.string.relay_health_single_title",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
         "anchor": "R.string.relay_health_single_title",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_size_limit_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
+        "anchor": "R.string.relay_health_size_limit_detail",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_size_limit_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
+        "anchor": "R.string.relay_health_size_limit_title",
         "test_ids": [
           "SET-093"
         ]
@@ -140,7 +282,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
         "anchor": "settings.relays.warning",
         "test_ids": [
-          "SET-093"
+          "SET-093",
+          "SET-127"
         ]
       }
     ]

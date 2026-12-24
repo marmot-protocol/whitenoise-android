@@ -494,6 +494,8 @@ class LocalizationResourceTest {
                 "smart_folder_group_summary",
                 // A rule's label and value, joined by a colon that only French and Chinese write differently.
                 "smart_folder_condition_summary",
+                // A member name and translated device warning use the same locale-specific colon.
+                "group_member_device_warning_description",
                 // The mention control and its unread count, joined by a comma that only the Chinese locales change.
                 "conversation_jump_to_mention_label",
                 // The list separator for the people a group change affects; only the Chinese locales use "、".

@@ -22,6 +22,14 @@
     ],
     "source_coverage": [
       {
+        "surface": "Members drops a hidden linked-device filter in the same composition",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListControls.kt",
+        "anchor": "remember(state) { AnyDeviceStatusViewState(state) }",
+        "test_ids": [
+          "GRP-054"
+        ]
+      },
+      {
         "surface": "Members page view resets when the full page closes",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListControls.kt",
         "anchor": "if (!membersExpanded) state.value = GroupMemberListView.DEFAULT",
@@ -123,6 +131,31 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListControls.kt",
         "anchor": "R.string.member_list_sort_name_descending",
         "test_ids": [
+          "GRP-054"
+        ]
+      },
+      {
+        "surface": "R.string.group_account_devices_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListControls.kt",
+        "anchor": "R.string.group_account_devices_title",
+        "test_ids": [
+          "GRP-044"
+        ]
+      },
+      {
+        "surface": "R.string.group_member_device_filter_unavailable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListControls.kt",
+        "anchor": "R.string.group_member_device_filter_unavailable",
+        "test_ids": [
+          "GRP-044"
+        ]
+      },
+      {
+        "surface": "The linked-device filter resets once Members stops offering it",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListControls.kt",
+        "anchor": "if (!canSeePeerStatus) state.value = state.value.copy(devices = GroupMemberDeviceFilter.AnyStatus)",
+        "test_ids": [
+          "GRP-044",
           "GRP-054"
         ]
       }

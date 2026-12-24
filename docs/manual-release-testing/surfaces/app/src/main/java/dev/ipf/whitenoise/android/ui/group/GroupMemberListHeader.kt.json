@@ -45,6 +45,15 @@
         "test_ids": [
           "GRP-027"
         ]
+      },
+      {
+        "surface": "GroupMemberEmptyResult",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListHeader.kt",
+        "anchor": "fun GroupMemberEmptyResult(",
+        "test_ids": [
+          "GRP-001",
+          "GRP-054"
+        ]
       }
     ],
     "settings_controls": [
@@ -90,6 +99,14 @@
         "anchor": "R.string.search_members",
         "test_ids": [
           "GRP-001"
+        ]
+      },
+      {
+        "surface": "R.string.group_member_device_filter_unavailable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListHeader.kt",
+        "anchor": "R.string.group_member_device_filter_unavailable",
+        "test_ids": [
+          "GRP-044"
         ]
       }
     ]

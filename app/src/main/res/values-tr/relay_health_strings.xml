@@ -61,4 +61,21 @@
     <string name="relay_inbox_suggestion_detail">Eklemek, davetlere sana ulaşmak için bir yol daha açar. Diğer gelen kutusu rölelerin kalır.</string>
     <string name="relay_add_suggested">%1$s ekle</string>
     <string name="relay_add_both_whitenoise">İki White Noise rölesini de ekle</string>
+    <string name="relay_health_many_inbox_title">Çok sayıda gelen kutusu rölesi</string>
+    <string name="relay_health_many_inbox_detail">Gelen kutusu listende gerekenden fazla röle var. Birkaç güvenilir röle daha az pil harcar ve seni davet edenler uzun bir listenin bazılarını atlayabilir.</string>
+    <string name="relay_health_many_title">Çok sayıda röle</string>
+    <string name="relay_health_many_detail">Röle listelerinde gerekenden fazla röle var. Daha az röle daha hızlı bağlanır ve daha az pil harcar.</string>
+    <string name="relay_health_offline_title">Bazı gelen kutusu röleleri çevrimdışı</string>
+    <string name="relay_health_offline_detail">%1$s 12 saat veya daha uzun süredir yanıt vermiyor, bu yüzden oraya gönderilen davetler sana ulaşmayabilir.</string>
+    <string name="relay_health_all_offline_detail">Gelen kutusu rölelerinin hiçbiri çalışmıyor. %1$s 12 saat veya daha uzun süredir yanıt vermiyor.</string>
+    <string name="relay_health_posting_offline_title">Bazı “Nerede paylaşırım” röleleri çevrimdışı</string>
+    <string name="relay_health_posting_offline_detail">“Nerede paylaşırım” listendeki %1$s 12 saat veya daha uzun süredir yanıt vermiyor.</string>
+    <string name="relay_health_posting_not_allowed_title">Bazı “Nerede paylaşırım” röleleri kullanılamıyor</string>
+    <string name="relay_health_posting_not_allowed_detail">Bu cihaz “Nerede paylaşırım” listendeki %1$s rölesini kullanmıyor. Kullanılamayan girişler kişileri bulmayı yavaşlatır.</string>
+    <string name="relay_health_size_limit_title">Röle boyut sınırı küçük</string>
+    <string name="relay_health_size_limit_detail">%1$s, boyut sınırı nedeniyle grup değişiklikleri gibi büyük olayları reddedebilir.</string>
+    <string name="relay_health_restricts_title">Bazı gelen kutusu röleleri gönderenleri kısıtlıyor</string>
+    <string name="relay_health_restricts_detail">%1$s gönderenlerden oturum açma, ödeme veya onay isteyebilir, bu da başkalarının seni davet etmesini engelleyebilir.</string>
+    <string name="relay_health_pow_title">Röle ek iş istiyor</string>
+    <string name="relay_health_pow_detail">%1$s her olay için ek spam koruması işi isteyebilir, bu da bu cihazdan yayınlamayı yavaşlatır veya engeller.</string>
 </resources>

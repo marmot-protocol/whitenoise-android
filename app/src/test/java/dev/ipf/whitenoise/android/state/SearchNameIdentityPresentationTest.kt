@@ -7,13 +7,10 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
@@ -200,10 +197,8 @@ class SearchNameIdentityPresentationTest {
     /** Holds the shared identity read across cooldown and optional account-lifetime invalidation. */
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun assertSeededIdentityDuringCooldown(staleLifetime: Boolean) =
-        runTest {
-            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        runIdentityPresentationTest {
             val releaseRead = CompletableDeferred<Unit>()
-            var profileJob: Job? = null
             try {
                 val readStarted = CompletableDeferred<Unit>()
                 val identityReads = AtomicInteger()
@@ -223,7 +218,6 @@ class SearchNameIdentityPresentationTest {
                         releaseRead.await()
                         CANONICAL_NPUB
                     }
-                profileJob = profileScope(appState).coroutineContext[Job]
                 appState.applyAccountSwitchProfileSeed(accountSwitchProfileSeed(PEER, null, null))
                 coolDownProfileRefresh(appState)
                 val before = appState.settledProfileRevision
@@ -251,11 +245,6 @@ class SearchNameIdentityPresentationTest {
                 assertEquals(0, relayReads.get())
             } finally {
                 releaseRead.complete(Unit)
-                try {
-                    withContext(NonCancellable) { profileJob?.cancelAndJoin() }
-                } finally {
-                    Dispatchers.resetMain()
-                }
             }
         }
 
@@ -281,13 +270,6 @@ class SearchNameIdentityPresentationTest {
         }
     }
 
-    /** Returns the actual materialization owner so the fixture joins its children before resetting Main. */
-    private fun profileScope(appState: WhiteNoiseAppState): CoroutineScope =
-        WhiteNoiseAppState::class.java
-            .getDeclaredField("profileScope")
-            .apply { isAccessible = true }
-            .get(appState) as CoroutineScope
-
     /** Keeps relay refresh in cooldown to exercise local hydration independently of network admission. */
     private fun coolDownProfileRefresh(appState: WhiteNoiseAppState) {
         val gate =
@@ -307,7 +289,10 @@ class SearchNameIdentityPresentationTest {
             return profileRevisionForCompose
         }
 
-    /** Drives Main publication on the test scheduler and joins every created state before restoring Main. */
+    /**
+     * Drives Main publication on the test scheduler and joins every scope of each created state before restoring Main.
+     * Creating a state starts a storage read that returns to Main, and a nickname edit starts a notification refresh.
+     */
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun runIdentityPresentationTest(block: suspend TestScope.() -> Unit) =
         runTest {
@@ -316,16 +301,7 @@ class SearchNameIdentityPresentationTest {
                 block()
             } finally {
                 try {
-                    withContext(NonCancellable) {
-                        createdAppStates.forEach { appState ->
-                            val scope =
-                                WhiteNoiseAppState::class.java
-                                    .getDeclaredField("profileScope")
-                                    .apply { isAccessible = true }
-                                    .get(appState) as CoroutineScope
-                            scope.coroutineContext[Job]?.cancelAndJoin()
-                        }
-                    }
+                    withContext(NonCancellable) { createdAppStates.forEach { it.cancelAndJoinScopes() } }
                 } finally {
                     Dispatchers.resetMain()
                 }

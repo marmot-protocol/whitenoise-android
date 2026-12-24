@@ -312,7 +312,7 @@ internal suspend fun awaitAccountNetworkReady(
     } ?: throw MarmotKitException.AccountSetupRetryRequired()
 }
 
-private val RESUMABLE_SETUP = setOf(AccountSetupReadinessFfi.LOCAL_READY, AccountSetupReadinessFfi.PUBLISHING)
+internal val RESUMABLE_SETUP = setOf(AccountSetupReadinessFfi.LOCAL_READY, AccountSetupReadinessFfi.PUBLISHING)
 internal const val ACCOUNT_NETWORK_READY_TIMEOUT_MILLIS = 60_000L
 
 // Include the original 250 ms boundary so later polls don't drift past it.
