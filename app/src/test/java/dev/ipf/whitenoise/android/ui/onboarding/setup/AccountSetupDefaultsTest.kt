@@ -59,6 +59,23 @@ class AccountSetupDefaultsTest {
         )
     }
 
+    /** A restricted setup looks the account up only on White Noise relays, never on the public indexers. */
+    @Test fun restrictedDiscoveryLeavesOutThePublicIndexers() {
+        val options = setupOptions(selectedRelaysOnly = true)
+        assertEquals(dev.ipf.whitenoise.android.core.MarmotClient.bootstrapRelays, options.discoveryRelays)
+        val indexers =
+            listOf(
+                "wss://purplepag.es",
+                "wss://relay.vertexlab.io",
+                "wss://nos.lol",
+                "wss://relay.ditto.pub",
+                "wss://relay.primal.net",
+            )
+        assertEquals(emptyList<String>(), options.discoveryRelays.filter { it in indexers })
+        assertEquals(setupOptions().defaultRelays, options.defaultRelays)
+        assertEquals(setupOptions().inboxRelays, options.inboxRelays)
+    }
+
     /** Mixed, inconclusive, and unhealthy findings must not turn a missing-list hint into permission. */
     @Test fun uncertainOrUnhealthyListsNeverPublishAutomatically() =
         runTest {

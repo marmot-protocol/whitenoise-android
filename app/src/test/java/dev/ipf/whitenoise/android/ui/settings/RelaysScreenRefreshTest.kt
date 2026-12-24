@@ -28,6 +28,7 @@ import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.refreshAccountRelayLists
 import dev.ipf.whitenoise.android.state.relayListRefreshBatches
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.navigation.CHATS_ROOT
@@ -37,6 +38,7 @@ import dev.ipf.whitenoise.android.ui.navigation.ShellRoute
 import dev.ipf.whitenoise.android.ui.navigation.ShellSectionMotion
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -59,6 +61,9 @@ class RelaysScreenRefreshTest {
     val compose = createComposeRule()
     private val app = ApplicationProvider.getApplicationContext<Context>()
     private val fetches = mutableListOf<Pair<String, List<String>>>()
+
+    /** MDK's saved selected-relays-only choice for the account; null makes the read fail. */
+    private var savedSelectedRelaysOnly: Boolean? = false
     private val publishing = app.getString(R.string.relay_list_publishing)
     private val noFetch: () -> AccountRelayListsFfi = { error("Opening the relay pages does not fetch from relays") }
 
@@ -228,6 +233,21 @@ class RelaysScreenRefreshTest {
     }
 
     /**
+     * An account restricted to its selected relays, or whose choice MDK cannot read, is looked up only on White Noise
+     * relays and its own NIP-65 relays, never on the public indexers.
+     */
+    @Test fun restrictedAccountRefreshSkipsThePublicIndexers() {
+        for (saved in listOf(true, null)) {
+            savedSelectedRelaysOnly = saved
+            fetches.clear()
+            val cached = relayLists(nip65 = listOf(POST), inbox = listOf(INBOX))
+            val appState = relayAppState(native(cached = { cached }, fetched = { cached }))
+            runBlocking { appState.refreshAccountRelayLists(ACCOUNT_REF) }
+            assertEquals(listOf(ACCOUNT_ID to MarmotClient.bootstrapRelays + POST), fetches)
+        }
+    }
+
+    /**
      * A batch holds each relay MarmotKit allows once, in its spelling, even one the app's publish check refuses, and
      * leaves out the ones MarmotKit would refuse.
      */
@@ -327,6 +347,7 @@ class RelaysScreenRefreshTest {
             val args = arguments.orEmpty()
             when (method.name) {
                 "accountRelayLists" -> cached()
+                "accountSelectedRelaysOnly" -> checkNotNull(savedSelectedRelaysOnly) { "unreadable choice" }
                 "accountNip65Relays" -> cached().nip65.relays
                 "setAccountInboxRelays" -> checkNotNull(setter).hold("inbox", args)
                 "setAccountNip65Relays" -> checkNotNull(setter).hold("nip65", args)

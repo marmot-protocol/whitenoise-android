@@ -17,6 +17,7 @@ import dev.ipf.marmotkit.OnboardingOptionsFfi
 import dev.ipf.marmotkit.OnboardingSnapshotFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
 import dev.ipf.marmotkit.OnboardingSubscription
+import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerFailure
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.remoteSignerFailureFor
 import dev.ipf.whitenoise.android.ui.onboarding.setup.AccountSetupController
@@ -225,7 +226,9 @@ class RemoteSignerOnboardingTest {
                 runWithMainLooperPumping {
                     legacy.state.loginWithRemoteSigner(allocateSession(), legacy.marmot, selectedRelaysOnly = true)
                 }
-                assertEquals(setupOptions().copy(selectedRelaysOnly = true), stagedOptions.get())
+                val restricted =
+                    setupOptions().copy(discoveryRelays = MarmotClient.bootstrapRelays, selectedRelaysOnly = true)
+                assertEquals(restricted, stagedOptions.get())
                 assertEquals(true, legacy.nip46LoginArguments?.last())
             } finally {
                 runWithMainLooperPumping { staged.state.accountSetup.close() }
