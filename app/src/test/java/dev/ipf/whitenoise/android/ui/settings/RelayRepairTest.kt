@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.RelayRepairProposalFfi
 import dev.ipf.marmotkit.RelayRepairReasonFfi
 import dev.ipf.marmotkit.RelayRepairScopeFfi
 import dev.ipf.marmotkit.RelayRoleFfi
+import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.state.RelayListChange
 import dev.ipf.whitenoise.android.state.RelayListKind
 import kotlinx.coroutines.test.runTest
@@ -152,6 +153,67 @@ class RelayRepairTest {
             assertEquals(RelayRepairScopeFfi.NIP65_ONLY, repair.preview?.proposal?.scope)
         }
 
+    /** A new account's default posting relays are not offered for removal over their size limit, in any scope. */
+    @Test fun sizeLimitAloneNeverCostsPostingRelays() =
+        runTest {
+            val asked = mutableListOf<RelayRepairScopeFfi>()
+            proposals = { scope ->
+                asked += scope
+                if (scope == RelayRepairScopeFfi.INBOX_ONLY) {
+                    repairProposal(mode = RelayRepairModeFfi.NO_CHANGES, scope = scope)
+                } else {
+                    sizeLimitRepair(scope, dropped = SMALL_DEFAULTS)
+                }
+            }
+            openPreview()
+            assertEquals(RelayRepairScopeFfi.entries, asked)
+            assertNull(repair.proposal)
+            assertNull(repair.preview)
+        }
+
+    /**
+     * A real inbox fault beside the size limit still gets its repair, for the inbox alone. The wider proposal names one
+     * reason per relay, so the failing relay, which is in both lists, hides that posting loses it for its size. The
+     * wider proposal is never published, not even when the first confirmation was stale.
+     */
+    @Test fun inboxFaultBesideTheSizeLimitIsRepairedAlone() =
+        runTest {
+            val wide =
+                repairProposal(
+                    id = "wide",
+                    removing = listOf(repairEntry(BROKEN, RelayRepairReasonFfi.FAILING, EVERY_ROLE)),
+                    retaining = listOf(repairEntry(KEPT, roles = EVERY_ROLE)),
+                    nip65Changes = listOf(postingRemoval(BROKEN, RelayRepairReasonFfi.EVENT_LIMIT_TOO_SMALL)),
+                )
+            val inboxOnly =
+                repairProposal(
+                    id = "inbox",
+                    scope = RelayRepairScopeFfi.INBOX_ONLY,
+                    removing = listOf(repairEntry(BROKEN, RelayRepairReasonFfi.FAILING)),
+                    retaining = listOf(repairEntry(KEPT)),
+                )
+            proposals = { scope -> if (scope == RelayRepairScopeFfi.INBOX_ONLY) inboxOnly else wide }
+            openPreview()
+            assertEquals(RelayRepairPreview(inboxOnly), repair.preview)
+            outcome = { throw MarmotKitException.StaleRelayRepairProposal() }
+            assertEquals(RelayRepairNotice.Stale, repair.confirm(inboxOnly))
+            assertEquals(RelayRepairPreview(inboxOnly, RelayRepairNotice.Stale), repair.preview)
+            outcome = { repairOutcome(inbox = true) }
+            published = mapOf(RelayListKind.Inbox to listOf(KEPT), RelayListKind.Nip65 to listOf(KEPT, BROKEN))
+            assertNull(repair.confirm(inboxOnly))
+            assertEquals(listOf(inboxOnly, inboxOnly), applied)
+            assertEquals(listOf(RelayListChange(RelayListKind.Inbox, emptySet(), setOf(BROKEN))), edits)
+        }
+
+    /** Another fault still takes a relay out of Where I post: only the size limit is held back. */
+    @Test fun postingRelayWithAnotherFaultIsStillOffered() =
+        runTest {
+            val retired = BOTH_LISTS.copy(nip65Changes = listOf(postingRemoval(BROKEN, RelayRepairReasonFfi.RETIRED)))
+            proposals = { retired }
+            openPreview()
+            assertEquals(RelayRepairPreview(retired), repair.preview)
+        }
+
     /** Plans for an active warning and opens the preview. */
     private suspend fun openPreview() {
         repair.plan(warned = true)
@@ -162,6 +224,7 @@ class RelayRepairTest {
         const val KEPT = "wss://kept.example.com"
         const val BROKEN = "wss://broken.example.com"
         const val NEW = "wss://new.example.com"
+        val SMALL_DEFAULTS = MarmotClient.generalPurposeRelays - "wss://relay.primal.net"
         val EVERY_ROLE = listOf(RelayRoleFfi.INBOX, RelayRoleFfi.READ, RelayRoleFfi.WRITE)
         val BOTH_LISTS =
             repairProposal(

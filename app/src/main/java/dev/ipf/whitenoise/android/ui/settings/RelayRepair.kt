@@ -17,7 +17,9 @@ import dev.ipf.marmotkit.RelayRepairApplyOutcomeFfi
 import dev.ipf.marmotkit.RelayRepairEntryFfi
 import dev.ipf.marmotkit.RelayRepairModeFfi
 import dev.ipf.marmotkit.RelayRepairProposalFfi
+import dev.ipf.marmotkit.RelayRepairReasonFfi
 import dev.ipf.marmotkit.RelayRepairScopeFfi
+import dev.ipf.marmotkit.RelayRepairTagDispositionFfi
 import dev.ipf.marmotkit.RelayRoleFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.RelayListChange
@@ -55,9 +57,10 @@ internal data class RelayRepairPreview(
 )
 
 /**
- * MDK's repair for one account's relay lists. MDK alone decides what changes and why; this holds its latest
- * [proposal] and the [preview] the person is reading. The preview changes only through [open], [close] and an
- * attempt, so a confirmation always covers exactly what was on screen, and MDK refuses it once that is out of date.
+ * MDK's repair for one account's relay lists. MDK alone decides what changes and why; this holds the latest
+ * [proposal] Fix setup may offer and the [preview] the person is reading. The preview changes only through [open],
+ * [close] and an attempt, so a confirmation always covers exactly what was on screen, and MDK refuses it once that is
+ * out of date.
  */
 @Stable
 internal class RelayRepairState(
@@ -137,20 +140,36 @@ internal class RelayRepairState(
     }
 
     /**
-     * MDK's proposal for both lists. When that needs manual review, one list may still have a repair of its own, which
-     * MDK then proposes without touching the other.
+     * MDK's proposal for both lists. When that needs manual review or [costsPostingRelays], one list may still have a
+     * repair of its own, which MDK then proposes without touching the other: the inbox list first. Null when every
+     * repair costs posting relays, so none is offered.
      */
-    private suspend fun proposeAny(): RelayRepairProposalFfi {
+    private suspend fun proposeAny(): RelayRepairProposalFfi? {
         val both = propose(RelayRepairScopeFfi.ALL)
-        if (both.mode != RelayRepairModeFfi.MANUAL_REVIEW) return both
+        if (both.mode == RelayRepairModeFfi.NO_CHANGES || both.offered) return both
         return listOf(RelayRepairScopeFfi.INBOX_ONLY, RelayRepairScopeFfi.NIP65_ONLY)
-            .map { propose(it) }
-            .firstOrNull { it.mode == RelayRepairModeFfi.APPLICABLE }
-            ?: both
+            .firstNotNullOfOrNull { scope -> propose(scope).takeIf { it.offered } }
+            ?: both.takeIf { it.mode == RelayRepairModeFfi.MANUAL_REVIEW }
     }
 
     private fun applicable() = proposal?.takeIf { it.mode == RelayRepairModeFfi.APPLICABLE }
 }
+
+/** Whether Fix setup may offer this repair: MDK can apply it, and it doesn't cost posting relays. */
+private val RelayRepairProposalFfi.offered: Boolean
+    get() = mode == RelayRepairModeFfi.APPLICABLE && !costsPostingRelays
+
+/**
+ * Whether this repair takes a relay out of Where I post only for its size limit. MDK measures that limit against group
+ * events, which posting relays don't carry, so it would drop working relays, including ones new accounts start with.
+ * The list's own changes say so; [RelayRepairProposalFfi.removing] merges a relay's reasons from both lists into one.
+ */
+private val RelayRepairProposalFfi.costsPostingRelays: Boolean
+    get() =
+        nip65Changes.any {
+            it.disposition == RelayRepairTagDispositionFfi.REMOVED &&
+                it.reason == RelayRepairReasonFfi.EVENT_LIMIT_TOO_SMALL
+        }
 
 /** The published lists this entry is about, Inbox first. Reading and posting are both the Where I post list. */
 internal val RelayRepairEntryFfi.lists: List<RelayListKind>

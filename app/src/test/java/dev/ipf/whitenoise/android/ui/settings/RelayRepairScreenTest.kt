@@ -16,8 +16,11 @@ import dev.ipf.marmotkit.RelayRepairApplyOutcomeFfi
 import dev.ipf.marmotkit.RelayRepairModeFfi
 import dev.ipf.marmotkit.RelayRepairProposalFfi
 import dev.ipf.marmotkit.RelayRepairReasonFfi
+import dev.ipf.marmotkit.RelayRepairScopeFfi
 import dev.ipf.marmotkit.RelayRoleFfi
+import dev.ipf.marmotkit.RelayWarningKindFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.DraftStore
@@ -51,6 +54,7 @@ class RelayRepairScreenTest {
     private var inbox = listOf(KEPT, BROKEN)
     private var health = BROKEN_HEALTH
     private var proposal = PROPOSAL
+    private var posting = listOf(KEPT)
 
     /** Every relay in the preview names its lists, every change also its reason, and closing it publishes nothing. */
     @Test fun previewExplainsEveryChangeAndClosingPublishesNothing() {
@@ -116,6 +120,24 @@ class RelayRepairScreenTest {
         awaitCondition { shown("relays.row.$BROKEN") }
         assertEquals(0, proposed)
         assertTrue(!shown(RELAY_REPAIR_TAG))
+    }
+
+    /** A new account keeps its five default posting relays: a small size limit shows its warning without Fix setup. */
+    @Test fun newAccountIsNotOfferedToDropDefaultRelays() {
+        inbox = MarmotClient.bootstrapRelays
+        posting = MarmotClient.accountRelays
+        assertEquals(5, posting.size)
+        val small = MarmotClient.generalPurposeRelays - "wss://relay.primal.net"
+        health =
+            health(
+                rows = inbox.map { healthRow(url = it) },
+                warnings = listOf(warning(RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL, relays = small)),
+            )
+        proposal = sizeLimitRepair(RelayRepairScopeFfi.ALL, dropped = small)
+        show()
+        awaitCondition { shown("relay-warning.RELAY_EVENT_LIMIT_TOO_SMALL.WARNING") && proposed >= 3 }
+        compose.waitForIdle()
+        assertTrue(!shown(RELAY_REPAIR_TAG) && !shown(RELAY_REPAIR_MANUAL_TAG))
     }
 
     /** A repair MDK leaves to the person shows that text, without a button. */
@@ -195,8 +217,8 @@ class RelayRepairScreenTest {
         ) { proxy, method, arguments ->
             val args = arguments.orEmpty()
             when (method.name) {
-                "accountRelayLists" -> relayLists(nip65 = listOf(KEPT), inbox = inbox)
-                "accountNip65Relays" -> listOf(KEPT)
+                "accountRelayLists" -> relayLists(nip65 = posting, inbox = inbox)
+                "accountNip65Relays" -> posting
                 "accountRelayHealth" -> if (args[0] == ACCOUNT_REF) health else health()
                 "proposeRelayRepair" -> proposal.also { proposed++ }
                 "applyRelayRepair" -> {
