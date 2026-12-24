@@ -80,6 +80,26 @@ class ComposerModelHeldSendTest {
         assertEquals(listOf("hello"), sent)
     }
 
+    /**
+     * A draft released while the gate still blocks it, such as during the agent's running turn, is sent once the gate
+     * allows it, so a recovery labelled "Send with" still sends it.
+     */
+    @Test
+    fun aDraftReleasedWhileTheGateBlocksSendsOnceItAllows() {
+        showComposer()
+        composeRule.runOnIdle { assertNull(check().submission("hello")) }
+        composeRule.runOnIdle {
+            held.release(firstChoice, currentChoice)
+            choice.value = currentChoice
+        }
+        composeRule.waitForIdle()
+        assertEquals(emptyList<String>(), sent)
+
+        composeRule.runOnIdle { allowed.value = true }
+        composeRule.waitForIdle()
+        assertEquals(listOf("hello"), sent)
+    }
+
     /** A draft edited after Send was held is not the held draft, so it stays for the person to send. */
     @Test
     fun anEditedDraftStaysUnsent() {
