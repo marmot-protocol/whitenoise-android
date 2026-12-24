@@ -13,13 +13,18 @@ draft revision and insertion anchor are captured before recording.
   the automatic delivery preference for this session.
 - Send finishes recognition and sends once only after authoritative origin
   validation and a final draft check under the conversation commit lock. The
-  captured draft clears when its pending row appears and is restored if delivery
-  is not confirmed, without overwriting newer edits.
-- The first completion choice wins. Paste and Send become disabled while that
-  choice finishes; Cancel remains available until irreversible dispatch begins.
-- After dispatch begins, the controls show a pending send and cannot cancel or
-  retry it. An unconfirmed result retains the transcript with Copy and Discard,
-  never automatic insertion or retry.
+  captured draft is set aside while the send is prepared and is restored if the
+  send is taken back or its delivery is not confirmed, without overwriting newer
+  edits.
+- A chosen Send can still be taken back until its handover: the moment the pending
+  message is added, or the first native send call when the chat is not open. Until
+  then Paste and Cancel stay enabled on every surface, while translation, recipient
+  lookup, earlier sends and the group lock may still be pending. Paste inserts the
+  original transcript, and neither choice makes a native send call.
+- After the handover, the controls show a pending send and cannot cancel, paste or
+  retry it, including while a failed first attempt is retried. An unconfirmed
+  result retains the transcript with Copy and Discard, never automatic insertion
+  or retry.
 - Automatic silence completion uses the preference captured at session start.
   A provider endpointer alone does not finish manual dictation: a new recognition
   generation continues the same logical session. Repeated speech in separate
@@ -32,7 +37,7 @@ and session token. Stale notification actions cannot mutate another session.
 Notification title and body never include the transcript, account or conversation.
 Starting and processing use an indeterminate progress indicator in both app
 control surfaces and the notification; listening does not show a loading spinner.
-The status changes to pending only at the irreversible send boundary.
+The status changes to pending only at the handover.
 When app notifications or the dictation channel are disabled, an in-app notice
 offers the relevant Android settings page and refreshes on return. In-app
 dictation remains usable; the app never changes notification permissions itself.
@@ -258,6 +263,8 @@ a real contact; where no safe send target exists, report that boundary.
 5. Send only to the disposable/self target through each surface. Verify exactly
    one message and correct payload, including when Paste is the stored preference.
    Rapid repeated taps and retained old notifications cannot duplicate delivery.
+   Then tap Paste, and in another run Cancel, right after Send on each surface.
+   Verify one result only: sent, pasted or cancelled.
 6. Navigate away, press Home, lock/unlock and return during capture. Verify
    recording continuity and controls; a provider Activity opening is not a pass.
 7. Change the origin draft or remove the origin while finalization is pending.

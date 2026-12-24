@@ -181,6 +181,7 @@ internal object DictationDiagnosticSchema {
             "speech_seen",
             "same_provider",
             "acquired",
+            "reserved",
         )
     private val categories =
         setOf(
@@ -246,6 +247,9 @@ internal object DictationDiagnosticSchema {
             "durably_accepted",
             "terminal_failure",
             "rejected_before_transport",
+            "handed_over",
+            "recalled",
+            "send_prepared",
             "app_background",
             "task_removed",
             "service_destroyed",

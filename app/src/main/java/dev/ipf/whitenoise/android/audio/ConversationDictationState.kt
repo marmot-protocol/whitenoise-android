@@ -89,7 +89,12 @@ internal data class ConversationDictationSendRequest(
     val expectedDraftText: String,
     val payload: String,
     val replyToMessageIdHex: String? = null,
-    /** Called under the origin commit lock immediately before dispatch; false cancels an uncommitted send. */
+    /** Takes the captured draft out of the composer's store; a recall before [beginDispatch] puts it back. */
+    val reserveDispatch: () -> Boolean = { true },
+    /**
+     * The handover, claimed once on the main thread in the frame the pending message is added, or before the
+     * first MDK send call without a mounted chat. False means Paste, Cancel or another owner won: send nothing.
+     */
     val beginDispatch: () -> Boolean = { true },
     /** Releases a successful claim when a fresh ownership check rejects the request before transport. */
     val onDispatchRejectedBeforeTransport: () -> Unit = {},

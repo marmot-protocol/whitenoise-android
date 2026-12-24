@@ -55,7 +55,7 @@ internal data class CollectionSendRequest(
     val releasedModelChoices: AgentModelPromptChoices? = null,
     /** Photos Send took before the composer prepared them, by slot id. */
     val unpreparedPhotoIds: Set<String> = emptySet(),
-    val canQueue: () -> Boolean = { true },
+    val sendAdmission: StagedSendAdmission = StagedSendAdmission(),
 )
 
 /** The PDF sources this request still needs, so a resume asks only about those. */
@@ -158,8 +158,7 @@ internal fun ConversationMediaSender.startCollectionSend(
                     holdEarlyPhotos(context, copied, request, permit, providerReadTimeoutMs)
                 }
             // Keep Main-confined route/caption checks on Main before and after the IO journal handoff.
-            val outcome =
-                appState.admitCollectionOperation(account, sessionEpoch, operation, admission, request.canQueue)
+            val outcome = appState.admitCollectionOperation(request, operation, sessionEpoch, admission)
             if (outcome == CollectionAdmissionResult.STORAGE_FAILED) appState.present(R.string.share_import_storage)
             started = outcome == CollectionAdmissionResult.ADMITTED
             if (!started) return@launchMutation

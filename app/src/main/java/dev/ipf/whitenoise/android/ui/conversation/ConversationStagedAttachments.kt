@@ -25,6 +25,7 @@ import dev.ipf.whitenoise.android.state.ComposerAgentPrompt
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.StagedAttachmentSendClaim
 import dev.ipf.whitenoise.android.state.StagedAttachmentSender
+import dev.ipf.whitenoise.android.state.StagedSendHandover
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.captureAgentPromptRoute
 import dev.ipf.whitenoise.android.state.consumeInboundShareStreamsCapped
@@ -44,11 +45,12 @@ import java.util.concurrent.atomic.AtomicReference
 // A reply is still one message, so ConversationMediaSender keeps it to ATTACHMENT_CHUNK_MAX_ITEMS.
 internal const val MEDIA_PICKER_MAX_ITEMS = dev.ipf.whitenoise.android.state.ATTACHMENT_COLLECTION_MAX_ITEMS
 
-/** Carries the pre-transform composer caption, captured route guard, and late-draft cleanup ownership. */
+/** Carries the pre-transform composer caption, captured route guard, late-draft cleanup ownership and handover. */
 internal data class StagedSendAdmission(
     val draftCaption: String? = null,
     val canQueue: () -> Boolean = { true },
     val canClearLateDraft: () -> Boolean = { true },
+    val handover: StagedSendHandover = StagedSendHandover(),
 )
 
 /** What a conversation's staged attachments need from the screen that hosts them. */
@@ -250,12 +252,13 @@ internal class ConversationStagedAttachments(
      * staged attachments, so it asks the controller for this same send; the updated reference keeps the registered
      * sender on the newest media owner. After any PDF consent, the caption is addressed to the chat's targeted agent,
      * like a typed text send. Consent and the staged picks are rechecked after the agent model gate, just before
-     * the send claim.
+     * the send claim. [handover] lets a dictation take its caption back until the first message is published.
      */
     fun confirmAndSend(
         caption: ComposerAgentPrompt,
         onResult: (Boolean) -> Unit,
         onCaptionSettled: () -> Boolean = { true },
+        handover: StagedSendHandover = StagedSendHandover(),
     ) {
         val media = pendingMediaSlots
         val documents = pendingDocumentUris
@@ -280,6 +283,7 @@ internal class ConversationStagedAttachments(
                         StagedSendAdmission(
                             draftCaption = caption.draftText,
                             canQueue = { sameRoute() && caption.isCurrent() },
+                            handover = handover,
                         )
                     sendWithCaption(addressed, onResult, onCaptionSettled, consent, models, admission)
                 }
@@ -529,9 +533,7 @@ private fun StagedAttachmentSenderRegistration(
     imageDropImport: ComposerImageDropImport,
 ) {
     val controller = staged.owner.controller
-    val stagedAttachmentDispatch by rememberUpdatedState<(String, (Boolean) -> Unit) -> Unit> { caption, onResult ->
-        staged.confirmAndSend(ComposerAgentPrompt(caption), onResult)
-    }
+    val currentStaged by rememberUpdatedState(staged)
     DisposableEffect(controller) {
         val sender =
             StagedAttachmentSender(
@@ -548,7 +550,9 @@ private fun StagedAttachmentSenderRegistration(
                             isReply = controller.replyingTo != null,
                         )
                 },
-                dispatch = { caption, onResult -> stagedAttachmentDispatch(caption, onResult) },
+                dispatch = { caption, handover, onResult ->
+                    currentStaged.confirmAndSend(ComposerAgentPrompt(caption), onResult, handover = handover)
+                },
             )
         controller.stagedAttachmentSender = sender
         onDispose { if (controller.stagedAttachmentSender === sender) controller.stagedAttachmentSender = null }

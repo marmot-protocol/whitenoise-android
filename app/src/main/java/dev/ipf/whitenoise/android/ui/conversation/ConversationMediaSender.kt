@@ -238,7 +238,7 @@ internal class ConversationMediaSender(
                     keepPdfMetadata,
                     releasedModelChoices,
                     unpreparedPhotoIds,
-                    admission.canQueue,
+                    admission,
                 )
             return startCollectionSend(request, completion, onAfterSend, sendDrafts)
         }

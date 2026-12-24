@@ -731,7 +731,7 @@ internal class ConversationDictationController internal constructor(
     /** Discards process-memory transcript state and releases every resource held by the session. */
     fun cancel() {
         if (cancelFollowUp()) return
-        // Once MDK dispatch starts, cancellation cannot recall the message. Retain ownership until its outcome.
+        // Once the message is handed over, cancellation cannot recall it. Retain ownership until its outcome.
         if (deliveryInProgress) {
             conversationDictationDiagnostic(
                 "event=completion_action action=Cancel accepted=false " +
@@ -742,7 +742,7 @@ internal class ConversationDictationController internal constructor(
         conversationDictationDiagnostic(
             "event=completion_action action=Cancel accepted=true has_text=${accumulatedTranscript.isNotBlank()}",
         )
-        cancelSession()
+        cancelOrRecallSend()
     }
 
     /**
@@ -752,7 +752,7 @@ internal class ConversationDictationController internal constructor(
      */
     fun interruptForAudioFocusLoss() {
         sealFollowUp()
-        if (!inActiveRecognitionState || deliveryInProgress || completion.intent.committed) return
+        if (!inActiveRecognitionState || deliveryLaunched) return
         if (finishRequested && completion.intent.explicit) {
             // Another app's audio cannot change the sealed speech, so finish the user's chosen action.
             conversationDictationDiagnostic("event=audio_focus_lost_after_finish action=continued")

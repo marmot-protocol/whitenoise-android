@@ -68,11 +68,10 @@ internal interface AppConversationDictationHost {
 
     suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T
 
+    /** Sends [request] as an ordinary text message of the mounted [controller], reporting through its callbacks. */
     suspend fun sendConversationText(
         controller: ConversationController,
-        text: String,
-        onSendSettled: (durablyAccepted: Boolean) -> Unit,
-        onAccepted: () -> Unit,
+        request: ConversationDictationSendRequest,
     ): Boolean
 
     suspend fun sendDetachedDictationText(request: ConversationDictationSendRequest): Boolean
@@ -251,7 +250,8 @@ internal class AppConversationDictation(
 
     /**
      * Runs on the process mutationsScope's main dispatcher, as do composer mode changes.
-     * The draft claim is taken with origin resolution. Mounted admission rechecks the route after native reads.
+     * The draft is reserved with origin resolution. Mounted admission rechecks the route after native reads.
+     * Each transport claims [ConversationDictationSendRequest.beginDispatch] itself, right before it publishes.
      * Failed or unknown sends preserve their captured text instead of borrowing another editor's state.
      */
     internal suspend fun sendDictationTranscriptIfOriginUnchanged(request: ConversationDictationSendRequest): Boolean {
@@ -279,7 +279,7 @@ internal class AppConversationDictation(
         }
     }
 
-    /** Verifies draft revision, reply origin, and claims the dictation dispatch before any send checks run. */
+    /** Verifies draft revision, reply origin, and reserves the captured draft before any send checks run. */
     private fun canBeginDictationDispatch(request: ConversationDictationSendRequest): Boolean {
         val current = conversationDictationDraftSnapshot(request.accountRef, request.groupIdHex)
         val initialReply =
@@ -299,7 +299,7 @@ internal class AppConversationDictation(
                 is ConversationDictationReplyTargetResolution.Mounted ->
                     !initialReply.controller.agentAnswerWrites().inProgress
             }
-        return draftMatches && replyOriginAvailable && request.beginDispatch()
+        return draftMatches && replyOriginAvailable && request.reserveDispatch()
     }
 
     private suspend fun sendDetachedDictationChecked(request: ConversationDictationSendRequest): Boolean =
@@ -334,12 +334,12 @@ internal class AppConversationDictation(
             durablyAccepted =
                 host.sendConversationText(
                     controller,
-                    request.payload,
-                    onSendSettled = request.onTextSendSettled,
-                    onAccepted = {
-                        pendingShown = true
-                        request.onPendingShown()
-                    },
+                    request.copy(
+                        onPendingShown = {
+                            pendingShown = true
+                            request.onPendingShown()
+                        },
+                    ),
                 )
             if (!durablyAccepted && !pendingShown) rejectDictationDispatchBeforeTransport(request) else durablyAccepted
         } finally {
@@ -352,14 +352,14 @@ internal class AppConversationDictation(
     /**
      * Sends the dictated text together with the composer's staged attachments, as an ordinary Send would.
      *
-     * A refusal publishes nothing and releases the dispatch claim, so the transcript returns to the draft
+     * A refusal publishes nothing and releases the reserved draft, so the transcript returns to the draft
      * with the attachments still staged instead of leaving as a text-only message.
      */
     private suspend fun sendDictationWithStagedAttachments(
         staged: StagedAttachmentSender,
         request: ConversationDictationSendRequest,
     ): Boolean {
-        if (staged.sendWithCaption(request.payload, request.onPendingShown)) return true
+        if (staged.sendWithCaption(request.payload, request.beginDispatch, request.onPendingShown)) return true
         return rejectDictationDispatchBeforeTransport(request)
     }
 }

@@ -408,18 +408,11 @@ class WhiteNoiseAppState private constructor(
 
                     override suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T = this@WhiteNoiseAppState.marmotIo(block)
 
+                    /** Sends through the mounted chat, whose pending message is the handover. */
                     override suspend fun sendConversationText(
                         controller: ConversationController,
-                        text: String,
-                        onSendSettled: (durablyAccepted: Boolean) -> Unit,
-                        onAccepted: () -> Unit,
-                    ): Boolean =
-                        this@WhiteNoiseAppState.sendConversationText(
-                            controller,
-                            text,
-                            onSendSettled = onSendSettled,
-                            onAccepted = onAccepted,
-                        )
+                        request: ConversationDictationSendRequest,
+                    ): Boolean = this@WhiteNoiseAppState.sendMountedDictationText(controller, request)
 
                     override suspend fun sendDetachedDictationText(request: ConversationDictationSendRequest): Boolean =
                         this@WhiteNoiseAppState.sendDetachedDictationText(request)

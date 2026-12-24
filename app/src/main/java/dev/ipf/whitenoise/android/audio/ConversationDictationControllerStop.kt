@@ -28,7 +28,7 @@ internal fun ConversationDictationController.stopWithDeliveryMode(
     deliveryMode: ConversationDictationDeliveryMode?,
     automatic: Boolean = false,
 ) {
-    if (followUpTakesCompletion(deliveryMode, automatic)) return
+    if (followUpTakesCompletion(deliveryMode, automatic) || launchedSendTakesCompletion(deliveryMode, automatic)) return
     expireRetainedRecoveryIfDue()
     val captureGeneration = captureClosureGeneration
     val current = state
