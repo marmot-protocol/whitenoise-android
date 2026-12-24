@@ -29,6 +29,7 @@ import dev.ipf.marmotkit.MemberResolutionStatusFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
+import dev.ipf.whitenoise.android.state.CATCH_UP_WITH_ID_METHOD
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ContactPictureChange
 import dev.ipf.whitenoise.android.state.DraftStore
@@ -265,7 +266,7 @@ class NewGroupSetupRecreationRetryTest {
                     committedGroupDetails()
                 }
                 "listMedia" -> emptyList<Any>()
-                "catchUpAccounts" -> Unit
+                "catchUpAccounts", CATCH_UP_WITH_ID_METHOD, "catchUpAccountsWithId" -> 0UL
                 "toString" -> "NewGroupSetupRecreationNative"
                 "hashCode" -> 1
                 "equals" -> false

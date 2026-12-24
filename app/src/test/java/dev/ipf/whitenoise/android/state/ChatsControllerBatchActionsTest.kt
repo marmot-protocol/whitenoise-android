@@ -933,7 +933,7 @@ class ChatsControllerBatchActionsTest {
                             emptyGroupRecord(rows.getValue(id))
                         }
                         "listMedia" -> emptyList<Any>()
-                        "catchUpAccounts" -> Unit
+                        "catchUpAccounts", CATCH_UP_WITH_ID_METHOD, "catchUpAccountsWithId" -> 0UL
                         "chatListRow" -> rows[args!![1] as String]
                         "toString" -> "BatchNative"
                         else -> error("Unexpected native call ${method.name}")

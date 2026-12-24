@@ -63,12 +63,13 @@ internal suspend fun WhiteNoiseAppState.ensureNotificationActionRuntimeReady() {
     ensureNotificationRuntimeStarted()
 }
 
-/** Starts push catch-up with the drain waiter armed while holding a maintenance wake lease. */
+/** Starts push catch-up with the drain waiter armed, candidates or the catch-up's drain marker, under a wake lease. */
 internal suspend fun WhiteNoiseAppState.ensureNotificationPushDrainImpl(timeoutMs: Long): Boolean =
     withMaintenanceWakeLease {
         awaitNotificationPushDrain(
             sequenceBeforeStart = notificationDrainSequence.get(),
             notificationDrainSignals = notificationDrainSignals,
+            catchUpDrains = pushWakeRecovery.catchUpDrains,
             timeoutMs = timeoutMs,
             startRuntime = ::ensureNotificationRuntimeStarted,
             keepConnected = { backgroundConnectionEnabled },

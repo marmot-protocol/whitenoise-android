@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/CatchUpDrainMarkers.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Push wake ends at its catch-up's drain marker, with the 10 s cap as fallback",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/CatchUpDrainMarkers.kt",
+        "anchor": "awaitDrainedAfter",
+        "test_ids": [
+          "NTF-073"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

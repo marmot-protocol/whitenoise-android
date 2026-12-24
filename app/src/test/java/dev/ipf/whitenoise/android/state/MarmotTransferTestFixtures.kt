@@ -71,6 +71,7 @@ internal object MarmotTransferTestFixtures {
             "downloadGroupBlossomImage",
             "uploadProfileImage",
             "catchUpAccounts",
+            "catchUpAccountsWithId",
             "syncEmojiSets",
             "userEmojiList",
             "fetchEmojiSet",
@@ -234,7 +235,8 @@ internal object MarmotTransferTestFixtures {
                 )
             "downloadGroupBlossomImage" -> TINY_PNG
             "uploadProfileImage" -> "https://blossom.example/avatar.png"
-            "catchUpAccounts", "uninstallStickerPack" -> Unit
+            "uninstallStickerPack" -> Unit
+            "catchUpAccounts", CATCH_UP_WITH_ID_METHOD, "catchUpAccountsWithId" -> 0UL
             "syncEmojiSets" -> EmojiSetSyncResultFfi(0u, 0u, complete = true)
             "userEmojiList" -> UserEmojiListFfi(null, null, null, emptyList(), emptyList(), complete = true)
             "fetchEmojiSet" -> fixtureEmojiSet()

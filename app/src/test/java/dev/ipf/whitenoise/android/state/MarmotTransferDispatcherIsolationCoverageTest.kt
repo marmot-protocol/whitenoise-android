@@ -490,7 +490,7 @@ class MarmotTransferDispatcherIsolationCoverageTest {
             listOf(
                 "downloadMedia",
                 "uploadMedia",
-                "catchUpAccounts",
+                "catchUpAccountsWithId",
                 "downloadGroupBlossomImage",
                 "uploadProfileImage",
                 "syncEmojiSets",
@@ -538,7 +538,7 @@ class MarmotTransferDispatcherIsolationCoverageTest {
                         "downloadMedia(request.accountRef, request.groupIdHex, request.messageIdHex, reference)",
                     ),
                 "state/AppStatePushWakeRecovery.kt" to
-                    listOf("marmotTransfer(MarmotTraceSection.CATCH_UP)", "catchUpAccounts()"),
+                    listOf("marmotTransfer(MarmotTraceSection.CATCH_UP)", "catchUpAccountsWithId()"),
                 "state/GroupLocalRemoval.kt" to listOf("marmotTransfer { catchUpAccounts() }"),
                 "state/AppReviewDemoNative.kt" to
                     listOf("appState.marmotTransfer(MarmotTraceSection.CATCH_UP) { catchUpAccounts() }"),

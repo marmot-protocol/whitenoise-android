@@ -625,7 +625,10 @@ private class TestHost : PushWakeRecoveryHost {
             method,
             _,
             ->
-            if (method.name == "catchUpAccounts") Unit else error("Unexpected call: ${method.name}")
+            when (method.name) {
+                "catchUpAccounts", CATCH_UP_WITH_ID_METHOD, "catchUpAccountsWithId" -> 0UL
+                else -> error("Unexpected call: ${method.name}")
+            }
         } as MarmotInterface
 
     private val netGen: Long get() = validatedConnectivityRecoveryGeneration

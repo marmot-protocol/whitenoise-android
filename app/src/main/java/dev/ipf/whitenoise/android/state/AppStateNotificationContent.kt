@@ -1054,7 +1054,7 @@ internal suspend fun WhiteNoiseAppState.runNotificationListenerLoop(marmot: Marm
                 }
             runtimeListenerTeardownOwner.withNotificationSubscription(subscription) {
                 while (currentCoroutineContext().isActive) {
-                    val update = subscription.next() ?: break
+                    val update = subscription.nextCandidate(marmot, pushWakeRecovery.catchUpDrains) ?: break
                     backoffMillis = NOTIFICATION_RETRY_INITIAL_BACKOFF_MILLIS
                     withContext(Dispatchers.Main.immediate) {
                         processNotificationUpdate(update)

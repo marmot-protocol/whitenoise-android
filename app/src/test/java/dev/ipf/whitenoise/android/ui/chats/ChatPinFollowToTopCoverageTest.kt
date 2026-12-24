@@ -24,6 +24,7 @@ import dev.ipf.marmotkit.ChatPinStateFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
+import dev.ipf.whitenoise.android.state.CATCH_UP_WITH_ID_METHOD
 import dev.ipf.whitenoise.android.state.ChatFolderPreferences
 import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ChatsController
@@ -511,7 +512,7 @@ class ChatPinFollowToTopCoverageTest {
                     "setChatPinned" -> pinCommand(args)
                     "chatListRow" -> rows[(args!![1] as String).lowercase()]
                     "listMedia" -> emptyList<Any>()
-                    "catchUpAccounts" -> Unit
+                    "catchUpAccounts", CATCH_UP_WITH_ID_METHOD, "catchUpAccountsWithId" -> 0UL
                     "toString" -> "PinFollowNative"
                     "hashCode" -> System.identityHashCode(proxy)
                     "equals" -> proxy === args?.firstOrNull()

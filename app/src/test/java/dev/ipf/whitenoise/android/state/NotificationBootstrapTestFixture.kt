@@ -333,6 +333,8 @@ internal class NotificationBootstrapTestFixture(
                     runtimeStarted.set(true)
                 }
                 "catchUpAccounts" -> onCatchUpAccounts?.invoke() ?: unsupportedMarmot("catchUpAccounts")
+                CATCH_UP_WITH_ID_METHOD, "catchUpAccountsWithId" ->
+                    onCatchUpAccounts?.invoke()?.let { 0UL } ?: unsupportedMarmot("catchUpAccountsWithId")
                 "telemetryInstallId" -> "test-install"
                 "setRelayTelemetryRuntimeConfig" -> onPrivacyRuntimeConfig?.invoke() ?: Unit
                 "setProductAnalyticsRuntimeConfig", "setAttachmentDownloadPolicy" -> Unit
