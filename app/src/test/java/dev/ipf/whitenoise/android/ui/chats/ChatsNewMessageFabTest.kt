@@ -1,6 +1,9 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
@@ -94,6 +97,31 @@ class ChatsNewMessageFabTest {
         configured = true
         composeRule.mainClock.advanceTimeBy(10_000)
         composeRule.onNodeWithContentDescription(context.getString(R.string.new_message)).assertIsDisplayed()
+    }
+
+    /** Search and selection remove the button; it comes back with the same warning, not with another quiet minute. */
+    @Test fun theWarningSurvivesTheButtonLeavingTheScreen() {
+        var visible by mutableStateOf(true)
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                ChatsNewMessageFabSlot(
+                    app,
+                    visible,
+                    { opens++ },
+                    loadRelays = { chatOrganizationRelays(configured = false) },
+                    isPublishingSetup = { true },
+                )
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(70_000)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.chats_check_relays)).assertIsDisplayed()
+        visible = false
+        composeRule.mainClock.advanceTimeBy(2_000)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.chats_check_relays)).assertDoesNotExist()
+        visible = true
+        composeRule.mainClock.advanceTimeBy(2_000)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.chats_check_relays)).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.new_message)).assertDoesNotExist()
     }
 
     /** Setup that ends without a receiving list, or whose state needs recovery, still offers the relays. */

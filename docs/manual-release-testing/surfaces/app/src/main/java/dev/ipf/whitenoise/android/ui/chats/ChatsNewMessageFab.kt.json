@@ -4,6 +4,15 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "ChatsNewMessageFabSlot",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsNewMessageFab.kt",
+        "anchor": "fun ChatsNewMessageFabSlot(",
+        "test_ids": [
+          "ONB-003",
+          "NCH-001"
+        ]
+      },
+      {
         "surface": "ChatsNewMessageFab",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsNewMessageFab.kt",
         "anchor": "fun ChatsNewMessageFab(",

@@ -121,6 +121,21 @@ class SupportScreenTest {
         composeRule.onNodeWithTag("support.start").performScrollTo().assertIsEnabled()
     }
 
+    /** A read that fails after the warning does not hide the relays for another minute once it is retried. */
+    @Test fun retryAfterTheWarningOffersRelaysAtOnce() {
+        var failing = false
+        show(load = { if (failing) null else relayLists(emptyList(), emptyList()) }, publishingSetup = { true })
+        composeRule.mainClock.advanceTimeBy(70_000)
+        composeRule.onNodeWithTag("support.relays").assertExists()
+        failing = true
+        composeRule.mainClock.advanceTimeBy(10_000)
+        composeRule.onNodeWithTag("support.retry").performScrollTo()
+        failing = false
+        composeRule.onNodeWithTag("support.retry").performClick()
+        composeRule.onNodeWithTag("support.retry").assertDoesNotExist()
+        composeRule.onNodeWithTag("support.relays").assertExists()
+    }
+
     /** Unavailable projections have Retry, and a successful explicit retry updates only this account's state. */
     @Test fun failedReadCanRetryWithoutStartingAChat() {
         var calls = 0
