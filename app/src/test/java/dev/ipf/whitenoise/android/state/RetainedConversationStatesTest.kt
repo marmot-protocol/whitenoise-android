@@ -1,5 +1,10 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.SendAcceptDispositionFfi
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
@@ -71,6 +76,30 @@ class RetainedConversationStatesTest {
         assertNull(states.acceptedPendingTextOptimisticId(ACCOUNT, "a", "event"))
         assertNotSame(held.messages, states.optimisticMessages(ACCOUNT, "a"))
     }
+
+    /** Opening other chats keeps a conversation whose vote is still sending, and releases it afterwards. */
+    @Test
+    fun runningPollVoteKeepsItsConversationUntilItSettles() =
+        runTest {
+            val votes = states.pollVotes(ACCOUNT, "a")
+            val queue = PollVoteQueue().also { it.offer(listOf("first"), emptyList()) }
+            val outcome = CompletableDeferred<SendAcceptDispositionFfi?>()
+            val drain =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    votes.drain("poll", queue) { Result.success(outcome.await()) }
+                }
+            listOf("b", "c", "d").forEach { states.projectedMessageIds(ACCOUNT, it) }
+            assertSame(votes, states.pollVotes(ACCOUNT, "a"))
+            assertEquals(
+                setOf(RetainedConversationStates.key(ACCOUNT, "a")),
+                states.conversationsWhere { _, hasRetainedMutation -> hasRetainedMutation },
+            )
+
+            outcome.complete(SendAcceptDispositionFfi.PUBLISHED)
+            drain.join()
+            listOf("e", "f", "g").forEach { states.projectedMessageIds(ACCOUNT, it) }
+            assertNotSame(votes, states.pollVotes(ACCOUNT, "a"))
+        }
 
     /** An account wipe empties all the account's conversations hold, except which waiting sends were deleted. */
     @Test

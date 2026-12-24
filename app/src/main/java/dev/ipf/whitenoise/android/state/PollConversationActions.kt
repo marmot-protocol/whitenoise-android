@@ -6,6 +6,7 @@ import dev.ipf.marmotkit.PollTypeFfi
 import dev.ipf.marmotkit.PollVotePageFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.conversation.pollDeadlineReached
 
 internal const val MAX_POLL_OPTIONS = 10
 internal const val POLL_FIVE_MINUTES_SECONDS = 5L * 60L
@@ -76,44 +77,61 @@ internal suspend fun ConversationController.createPoll(
     }
 }
 
-/** Replace or withdraw the account’s selection and preserve native failure and cancellation handling. */
-@Suppress("TooGenericExceptionCaught")
+/** Commits one replacement and reports rejection to the caller that owns the latest vote intent. */
 internal suspend fun ConversationController.submitPollSelection(
     pollEventId: String,
     optionIds: List<String>,
-): SendAcceptDispositionFfi? {
-    val account = boundAccountRef ?: return null
-    val canVote = canSendWithSeededMembership && pollEventId.isNotBlank()
-    return if (!canVote) {
-        null
-    } else {
-        val startedAt = SystemClock.elapsedRealtime()
-        try {
+    endsAt: ULong? = null,
+    stillWanted: () -> Boolean = { true },
+): Result<SendAcceptDispositionFfi?> {
+    val account = boundAccountRef ?: return Result.success(null)
+    val groupId = group.groupIdHex
+    val startedAt = SystemClock.elapsedRealtime()
+    val result =
+        runCatchingCancellable {
             val summary =
-                appState.withGroupCommitLock(account, group.groupIdHex) {
-                    check(canSendWithSeededMembership)
+                appState.withGroupCommitLock(account, groupId) {
+                    if (!stillWanted() || !mayCommitPollSelection(pollEventId, endsAt)) return@withGroupCommitLock null
                     appState.marmotIo {
+                        if (this !== conversationMarmot) return@marmotIo null
                         if (optionIds.isEmpty()) {
-                            withdrawPollVote(account, group.groupIdHex, pollEventId)
+                            withdrawPollVote(account, groupId, pollEventId)
                         } else {
-                            castPollVote(account, group.groupIdHex, pollEventId, optionIds)
+                            castPollVote(account, groupId, pollEventId, optionIds)
                         }
                     }
                 }
-            Log.i(
-                "WNPolls",
-                "event=vote_result outcome=${summary.acceptDisposition.name} " +
-                    "elapsed_ms=${SystemClock.elapsedRealtime() - startedAt} option_count=${optionIds.size}",
-            )
-            summary.acceptDisposition
-        } catch (throwable: Throwable) {
-            rethrowIfCancellation(throwable)
-            Log.i("WNPolls", "event=vote_result outcome=failed elapsed_ms=${SystemClock.elapsedRealtime() - startedAt}")
-            appState.presentFailure(R.string.poll_vote_failed, "POLL_VOTE", throwable.withPollVoteFailureAttribution())
-            null
+            summary?.acceptDisposition
         }
-    }
+    val outcome = result.getOrNull()?.name ?: if (result.isFailure) "failed" else "skipped"
+    Log.i(
+        "WNPolls",
+        "event=vote_result outcome=$outcome " +
+            "elapsed_ms=${SystemClock.elapsedRealtime() - startedAt} option_count=${optionIds.size}",
+    )
+    return result
 }
+
+/** Revalidates the captured vote after lock contention, even when its original row or chat has closed. */
+private fun ConversationController.mayCommitPollSelection(
+    pollEventId: String,
+    endsAt: ULong?,
+): Boolean {
+    if (conversationRuntimeGeneration != appState.runtimeGeneration || isAccountTeardownRequested()) return false
+    if (pollEventId.isBlank() || pollDeadlineReached(endsAt, clockMillis())) return false
+    val latest = appState.conversationControllers.newestMatching(boundAccountRef, group.groupIdHex) ?: this
+    val maySend = latest.canSendWithSeededMembership && !latest.group.pendingConfirmation
+    return maySend && !latest.isRetainedRowGone(pollEventId)
+}
+
+/** Reports a terminal vote failure with the native reason filtered for support. */
+internal fun ConversationController.presentPollVoteFailure(throwable: Throwable) {
+    appState.presentFailure(R.string.poll_vote_failed, "POLL_VOTE", throwable.withPollVoteFailureAttribution())
+}
+
+/** The running votes shared by every controller for this account and group. */
+internal fun ConversationController.retainedPollVotes(): ConversationPollVotes =
+    appState.retainedConversationStates.pollVotes(boundAccountRef, group.groupIdHex)
 
 /**
  * Reads one page of MDK's per-voter results for [pollEventId] off the main thread. It throws when no
