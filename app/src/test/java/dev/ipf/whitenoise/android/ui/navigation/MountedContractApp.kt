@@ -2,6 +2,9 @@ package dev.ipf.whitenoise.android.ui.navigation
 
 import android.os.Looper
 import androidx.activity.ComponentActivity
+import androidx.activity.FullyDrawnReporter
+import androidx.activity.FullyDrawnReporterOwner
+import androidx.activity.compose.LocalFullyDrawnReporterOwner
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
@@ -37,17 +40,30 @@ import org.robolectric.Shadows.shadowOf
 internal class MountedContractApp(
     private val composeRule: AndroidComposeTestRule<ActivityScenarioRule<ComponentActivity>, ComponentActivity>,
 ) {
-    /** Mounts the production root on its ready surface at a single-pane width and always releases its jobs. */
+    /** How often the root told Android that the app is fully drawn. */
+    var fullyDrawnReports = 0
+        private set
+    private val fullyDrawnOwner =
+        object : FullyDrawnReporterOwner {
+            override val fullyDrawnReporter = FullyDrawnReporter({ it.run() }) { fullyDrawnReports += 1 }
+        }
+
+    /**
+     * Mounts the production root at a single-pane width and always releases its jobs. It waits for the settled chat
+     * list, unless the root starts in another [phase] than Ready, for a test that drives the start itself.
+     */
     fun withMountedApp(
         fixture: ReturnFixture = ReturnFixture(),
         onRequestAppUnlock: () -> Unit = {},
         shellLifecycle: LifecycleOwner? = null,
+        phase: AppPhase = AppPhase.Ready,
         exercise: (ReturnFixture, MainShellStateHolder) -> Unit,
     ) {
         withGlobalSnapshotApply {
             val mounted = mutableStateOf(true)
             val seededBootstrap = CompletableDeferred<Unit>()
             seedReadyStartup(fixture.appState, seededBootstrap)
+            setPhase(fixture.appState, phase)
             val holder = MainShellStateHolder(fixture.appState, SavedStateHandle())
             val controller =
                 holder.chatsController(ConversationTimelineTestIds.ACCOUNT_REF, fixture.appState.runtimeGeneration)
@@ -55,6 +71,7 @@ internal class MountedContractApp(
             composeRule.setContent {
                 if (mounted.value) {
                     CompositionLocalProvider(
+                        LocalFullyDrawnReporterOwner provides fullyDrawnOwner,
                         LocalWindowLayout provides WindowLayout.fromSize(SINGLE_PANE),
                         LocalLifecycleOwner provides (shellLifecycle ?: LocalLifecycleOwner.current),
                     ) {
@@ -71,9 +88,11 @@ internal class MountedContractApp(
                 }
             }
             try {
-                awaitCondition { controller.items.size == fixture.rows.size && !controller.isLoading }
-                composeRule.mainClock.advanceTimeBy(CHAT_LIST_HEAD_INPUT_GATE_MILLIS + 500L)
-                composeRule.waitForIdle()
+                if (phase == AppPhase.Ready) {
+                    awaitCondition { controller.items.size == fixture.rows.size && !controller.isLoading }
+                    composeRule.mainClock.advanceTimeBy(CHAT_LIST_HEAD_INPUT_GATE_MILLIS + 500L)
+                    composeRule.waitForIdle()
+                }
                 exercise(fixture, holder)
             } finally {
                 composeRule.runOnIdle {
@@ -148,11 +167,19 @@ internal class MountedContractApp(
         appState: WhiteNoiseAppState,
         attempt: CompletableDeferred<Unit>,
     ) {
+        setPhase(appState, AppPhase.Ready)
+        runBlocking { appState.accountSession.bootstrapAttempts.currentOrStart { attempt } }
+    }
+
+    /** Moves [appState] to [phase], which only the app state itself does in production. */
+    fun setPhase(
+        appState: WhiteNoiseAppState,
+        phase: AppPhase,
+    ) {
         WhiteNoiseAppState::class.java
             .getDeclaredMethod("setPhase", AppPhase::class.java)
             .apply { isAccessible = true }
-            .invoke(appState, AppPhase.Ready)
-        runBlocking { appState.accountSession.bootstrapAttempts.currentOrStart { attempt } }
+            .invoke(appState, phase)
     }
 
     companion object {

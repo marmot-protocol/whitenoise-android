@@ -9,8 +9,12 @@ import dev.ipf.whitenoise.android.ui.common.InteractionFlingProbe
 import dev.ipf.whitenoise.android.ui.common.PreparedVisibleGroupAvatarContent
 import dev.ipf.whitenoise.android.ui.common.RetainedGroupAvatarPreparation
 import dev.ipf.whitenoise.android.ui.common.chatRowCompatibilityAvatarSelection
+import dev.ipf.whitenoise.android.ui.navigation.LocalChatListRowsHeld
 
-/** Connects chat-row avatar selection and compatibility sources, and the fling probe, to the visible list. */
+/**
+ * Connects chat-row avatar selection and compatibility sources, and the fling probe, to the visible list. It leaves the
+ * list out of the frame that builds the rest of the shell at startup, see [LocalChatListRowsHeld].
+ */
 @Composable
 internal fun PreparedChatListAvatarContent(
     appState: WhiteNoiseAppState,
@@ -22,6 +26,7 @@ internal fun PreparedChatListAvatarContent(
     retainedPreparation: RetainedGroupAvatarPreparation?,
     content: @Composable () -> Unit,
 ) {
+    if (LocalChatListRowsHeld.current()) return
     appState.observeChatListAvatarLookahead(rows, listState, rowKey, accountRef, retainedPreparation)
     InteractionFlingProbe(listState, PerformanceInteraction.CHAT_LIST_FLING)
     PreparedVisibleGroupAvatarContent(

@@ -65,7 +65,6 @@ import dev.ipf.whitenoise.android.ui.common.LocalExplanationHost
 import dev.ipf.whitenoise.android.ui.common.LocalTopNoticeHost
 import dev.ipf.whitenoise.android.ui.common.RootToastSnackbarEffect
 import dev.ipf.whitenoise.android.ui.common.StartupFailureScreen
-import dev.ipf.whitenoise.android.ui.common.StartupLoadingScreen
 import dev.ipf.whitenoise.android.ui.common.StartupLocalProjectionScreen
 import dev.ipf.whitenoise.android.ui.common.TopNoticeHost
 import dev.ipf.whitenoise.android.ui.common.TopNoticeRegion
@@ -78,6 +77,7 @@ import dev.ipf.whitenoise.android.ui.common.rememberTopNoticeSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.LocalExternalOpenSettings
 import dev.ipf.whitenoise.android.ui.conversation.media.SHARED_MEDIA_MAX_AGE_MS
 import dev.ipf.whitenoise.android.ui.conversation.media.sweepStaleSharedMedia
+import dev.ipf.whitenoise.android.ui.navigation.ChatListFirstFrame
 import dev.ipf.whitenoise.android.ui.navigation.MainShell
 import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
 import dev.ipf.whitenoise.android.ui.navigation.NotificationFirstFrameWatchdog
@@ -90,6 +90,7 @@ import dev.ipf.whitenoise.android.ui.navigation.isWhiteNoiseDiagnosticsRootUnobs
 import dev.ipf.whitenoise.android.ui.navigation.rememberProtectedShellSavedState
 import dev.ipf.whitenoise.android.ui.navigation.retainAccountUi
 import dev.ipf.whitenoise.android.ui.navigation.shouldComposeProtectedMainShell
+import dev.ipf.whitenoise.android.ui.navigation.shownSurface
 import dev.ipf.whitenoise.android.ui.navigation.warmResumeFirstUsefulSurface
 import dev.ipf.whitenoise.android.ui.onboarding.ForegroundProfileSignUp
 import dev.ipf.whitenoise.android.ui.onboarding.OnboardingRoute
@@ -216,6 +217,7 @@ internal fun WhiteNoiseApp(
     val dictationState = dictation.state
     val dictationPermissionRequestId = dictation.permissionRequestId
     val dictationProviderActivityRequestId = dictation.providerActivityRequestId
+    val chatListFrame = remember { ChatListFirstFrame() }
     var firstUsefulFrameRecorded by remember(warmResumeTraceToken, warmResumeEpoch) { mutableStateOf(false) }
     val visibleShareRequest = mainShellStateHolder.visibleShareRequest
     val visibleShareDirectGroupId =
@@ -530,7 +532,7 @@ internal fun WhiteNoiseApp(
                                         warmResumeTraceToken,
                                         warmResumeEpoch,
                                         WarmResumeRenderedSurface.StartupLoading,
-                                    ) { StartupLoadingScreen() }
+                                    ) { chatListFrame.loading() }
                                 AppPhase.Onboarding ->
                                     WarmResumeFrameSurface(
                                         warmResumeTraceToken,
@@ -550,7 +552,7 @@ internal fun WhiteNoiseApp(
                                             inboundFrameCanRecord &&
                                             firstUsefulSurface != WarmResumeFirstUsefulSurface.Startup
                                         ) {
-                                            withFrameNanos { }
+                                            chatListFrame.awaitShown()
                                             WarmResumeTrace.firstUsefulFrame(
                                                 activityToken = warmResumeTraceToken,
                                                 foregroundEpoch = warmResumeEpoch,
@@ -589,22 +591,17 @@ internal fun WhiteNoiseApp(
                                             if (startupError == null && payloadShowsRootLoading) {
                                                 LoadingScreen()
                                             } else {
-                                                StartupLocalProjectionScreen(startupError) {
+                                                StartupLocalProjectionScreen(startupError, chatListFrame.loading) {
                                                     startupController?.retryLoad()
                                                 }
                                             }
                                         }
                                     } else {
-                                        val renderedSurface =
-                                            when {
-                                                visiblePickerRequest != null -> WarmResumeRenderedSurface.SharePicker
-                                                inboundRoutePending -> WarmResumeRenderedSurface.InboundRoute
-                                                mainShellStateHolder.selectedChat.value != null ->
-                                                    WarmResumeRenderedSurface.Conversation
-                                                else -> WarmResumeRenderedSurface.ChatList
-                                            }
-                                        WarmResumeFrameSurface(warmResumeTraceToken, warmResumeEpoch, renderedSurface) {
-                                            WarmResumeUsefulSurface({
+                                        val surface =
+                                            mainShellStateHolder.shownSurface(visiblePickerRequest, inboundRoutePending)
+                                        val held = chatListFrame.rememberRowsHeld(surface, mainShellStateHolder)
+                                        WarmResumeFrameSurface(warmResumeTraceToken, warmResumeEpoch, surface, held) {
+                                            chatListFrame.ShellSurface(held, {
                                                 mainShellStateHolder.notificationFirstFrame.isReportDrawnReady(
                                                     inboundRoutePending,
                                                     notificationRouteOwnsShell,
@@ -713,16 +710,19 @@ internal fun WhiteNoiseApp(
     }
 }
 
+/** Records the first drawn frame of [surface], or of the loading screen while that is [loadingAbove] it. */
 @Composable
 @Suppress("FunctionNaming")
 private fun WarmResumeFrameSurface(
     activityToken: Int,
     foregroundEpoch: Int,
     surface: WarmResumeRenderedSurface,
+    loadingAbove: () -> Boolean = { false },
     content: @Composable () -> Unit,
 ) {
     val view = LocalView.current
-    DisposableEffect(view, activityToken, foregroundEpoch, surface) {
+    val drawnSurface = if (loadingAbove()) WarmResumeRenderedSurface.StartupLoading else surface
+    DisposableEffect(view, activityToken, foregroundEpoch, drawnSurface) {
         if (foregroundEpoch <= 0) return@DisposableEffect onDispose { }
 
         val observer = view.viewTreeObserver
@@ -742,7 +742,7 @@ private fun WarmResumeFrameSurface(
                     WarmResumeTrace.renderedSurfaceFrame(
                         activityToken = activityToken,
                         foregroundEpoch = foregroundEpoch,
-                        surface = surface,
+                        surface = drawnSurface,
                     )
                     view.post(::detachListener)
                 }

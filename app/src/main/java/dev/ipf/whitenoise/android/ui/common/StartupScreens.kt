@@ -101,10 +101,11 @@ internal const val STARTUP_SHARE_TEST_TAG = "startup-share-diagnostics"
 @Composable
 internal fun StartupLocalProjectionScreen(
     error: ErrorPresentation?,
+    loading: @Composable () -> Unit = { StartupLoadingScreen() },
     onRetry: () -> Unit,
 ) {
     if (error == null) {
-        StartupLoadingScreen()
+        loading()
     } else {
         StartupFailureScreen(stringResource(R.string.white_noise_couldnt_start), error, onRetry = onRetry)
     }
