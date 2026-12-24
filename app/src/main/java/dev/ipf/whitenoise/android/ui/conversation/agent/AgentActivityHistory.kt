@@ -372,8 +372,10 @@ internal class ActivityHistoryWindow(
     /**
      * Recenters a reopened subscription on the middle row of [kept] when a stop left the sheet on an older page, so
      * the return does not jump to the newest rows. The jump retries MDK's not-ready and superseded answers the way
-     * the chat's jumps do, while [kept] stays on screen. Returns true once the recentered page is installed, and false
-     * for a newest page, a missing row, an unsupported jump or spent retries, when the caller shows the newest page.
+     * the chat's jumps do, while [kept] stays on screen. Returns false, so the caller shows the newest page, only for a
+     * newest page, a missing row or an unsupported jump. Spent retries return true and keep [kept], since MDK keeps
+     * the jump pending and later delivers the recentered page through `nextWindow()`. An Older or Newer page chosen
+     * meanwhile ends the retries, and no recentered page is installed over it.
      */
     private suspend fun recenter(
         active: ConversationTimelineSubscriptionHandle,
@@ -381,6 +383,7 @@ internal class ActivityHistoryWindow(
     ): Boolean {
         if (!kept.hasMoreAfter) return false
         val middle = kept.messages.getOrNull(kept.messages.size / 2)?.messageIdHex ?: return false
+        val keptShown = { subscription === active && page === kept }
         var landed = false
         val result =
             retryConversationWindowJump(
@@ -389,12 +392,14 @@ internal class ActivityHistoryWindow(
                 targetLoaded = { landed },
                 jumpIfActive = { handle, id -> runCatchingCancellable { handle.jumpToMessage(id) }.getOrNull() },
                 installPage = { recentered ->
-                    install(active, recentered)
-                    landed = subscription === active && page?.messages?.any { it.messageIdHex == middle } == true
+                    if (keptShown()) {
+                        install(active, recentered)
+                        landed = subscription === active && page?.messages?.any { it.messageIdHex == middle } == true
+                    }
                 },
-                isCurrent = { subscription === active },
+                isCurrent = keptShown,
             )
-        return result == ConversationWindowJumpResult.AVAILABLE
+        return result != ConversationWindowJumpResult.MISSING && result != ConversationWindowJumpResult.UNSUPPORTED
     }
 
     /** Cancels and closes the native handle even when the calling coroutine is already cancelled. */

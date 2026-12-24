@@ -166,43 +166,78 @@ class ActivityHistoryWindowTest {
 
     /**
      * A return whose jump MDK answers NOT_READY keeps the older page on screen while the jump is retried, then lands on
-     * the recentered page instead of the newest one.
+     * the recentered page instead of the newest one. When MDK stays busy through every retry, the older page still
+     * stays until MDK's own retry of the pending jump delivers the recentered page through the stream.
      */
     @Test
     fun restartRetriesANotReadyJumpOnTheKeptPage() =
         runTest {
-            val records =
-                AgentRecordingFixtures
-                    .load("codex_approval_allowed", events = 6, prompt = "Run greet.py")
-                    .mapNotNull { it.projected }
-            val olderPage = TimelinePageFfi(records.take(3), true, true)
-            val middle = records[1].messageIdHex
-            val recentered = olderPage.copy(hasMoreBefore = false)
-            val owner = StartedLifecycleOwner()
-            val history = ActivityHistoryWindow()
-            val first = TestActivitySubscription(older = olderPage)
-            val second =
-                TestActivitySubscription(
-                    TimelinePageFfi(records.takeLast(1), true, false),
-                    jumpPages = mapOf(middle to recentered),
-                    notReadyJumps = 1,
-                )
-            val handles = ArrayDeque(listOf(first, second))
-            val collect = launch { history.collectWhileStarted(owner.lifecycle) { handles.removeFirst() } }
-            runCurrent()
-            assertTrue(history.move(older = true))
-            owner.lifecycle.currentState = Lifecycle.State.CREATED
-            runUntil { first.teardown.size == 2 }
-            owner.lifecycle.currentState = Lifecycle.State.STARTED
-            runCurrent()
-            assertEquals(listOf(middle), second.jumps)
-            assertEquals(olderPage, history.page)
-
-            advanceUntilIdle()
-            assertEquals(listOf(middle, middle), second.jumps)
-            assertEquals(recentered, history.page)
-            collect.cancelAndJoin()
+            returnToOlderPage(notReadyJumps = 1) { history, handle, older, recentered ->
+                assertEquals(older, history.page)
+                advanceUntilIdle()
+                assertEquals(2, handle.jumps.size)
+                assertEquals(recentered, history.page)
+            }
+            returnToOlderPage(notReadyJumps = 4) { history, handle, older, recentered ->
+                advanceUntilIdle()
+                assertEquals(4, handle.jumps.size)
+                assertEquals(older, history.page)
+                handle.updates.send(recentered)
+                runCurrent()
+                assertEquals(recentered, history.page)
+            }
         }
+
+    /** A Newer page chosen while a return's jump waits out NOT_READY stays instead of being recentered over. */
+    @Test
+    fun pageChosenDuringARetriedReturnJumpStays() =
+        runTest {
+            returnToOlderPage(notReadyJumps = 1) { history, handle, _, _ ->
+                assertTrue(history.move(older = false))
+                assertEquals(handle.latest, history.page)
+                advanceUntilIdle()
+                assertEquals(1, handle.jumps.size)
+                assertEquals(handle.latest, history.page)
+            }
+        }
+
+    /**
+     * Leaves the sheet on an older page, stops it and starts it again on a stream whose jump to that page's middle row
+     * MDK answers NOT_READY [notReadyJumps] times, then runs [check] with the window, the new stream, the older page
+     * and the recentered page while the first jump is waiting to retry.
+     */
+    private suspend fun TestScope.returnToOlderPage(
+        notReadyJumps: Int,
+        check: suspend (ActivityHistoryWindow, TestActivitySubscription, TimelinePageFfi, TimelinePageFfi) -> Unit,
+    ) {
+        val records =
+            AgentRecordingFixtures
+                .load("codex_approval_allowed", events = 6, prompt = "Run greet.py")
+                .mapNotNull { it.projected }
+        val olderPage = TimelinePageFfi(records.take(3), true, true)
+        val middle = records[1].messageIdHex
+        val recentered = olderPage.copy(hasMoreBefore = false)
+        val owner = StartedLifecycleOwner()
+        val history = ActivityHistoryWindow()
+        val first = TestActivitySubscription(older = olderPage)
+        val second =
+            TestActivitySubscription(
+                TimelinePageFfi(records.takeLast(1), true, false),
+                jumpPages = mapOf(middle to recentered),
+                notReadyJumps = notReadyJumps,
+            )
+        val handles = ArrayDeque(listOf(first, second))
+        val collect = launch { history.collectWhileStarted(owner.lifecycle) { handles.removeFirst() } }
+        runCurrent()
+        assertTrue(history.move(older = true))
+        owner.lifecycle.currentState = Lifecycle.State.CREATED
+        runUntil { first.teardown.size == 2 }
+        owner.lifecycle.currentState = Lifecycle.State.STARTED
+        runCurrent()
+        assertEquals(listOf(middle), second.jumps)
+        check(history, second, olderPage, recentered)
+        collect.cancelAndJoin()
+    }
 
     /** An Older request that a lifecycle stop interrupts is not reported as a failed page. */
     @Test
