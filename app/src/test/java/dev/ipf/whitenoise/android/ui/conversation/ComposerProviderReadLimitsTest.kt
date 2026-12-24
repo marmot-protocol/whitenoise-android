@@ -45,7 +45,6 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -99,21 +98,18 @@ class ComposerProviderReadLimitsTest {
     fun streamThatStopsAfterStartingTimesOutAtIdleLimit() =
         runBlocking {
             val release = CountDownLatch(1)
-            val started = System.nanoTime()
             val result =
                 runBoundedProviderRead(
                     timeoutMs = IDLE_TIMEOUT_MS,
-                    firstByteTimeoutMs = IDLE_TIMEOUT_MS * FIRST_BYTE_MULTIPLE_IN_TEST,
+                    firstByteTimeoutMs = FIRST_BYTE_TIMEOUT_MS,
                 ) { handle ->
                     handle.beginOpen()
                     handle.markByteRead()
                     release.awaitUninterruptibly(WAIT_SECONDS)
                 }
-            val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
             release.countDown()
 
-            assertEquals(ProviderReadResult.TimedOut, result)
-            assertTrue("a started stream must stop at the idle limit, took $elapsedMs ms", elapsedMs < IDLE_BOUND_MS)
+            assertEquals("a started stream must stop at the idle limit", ProviderReadResult.TimedOut, result)
         }
 
     /** Before the first byte the read waits past the idle limit, and a later byte ends that longer wait. */
@@ -123,7 +119,7 @@ class ComposerProviderReadLimitsTest {
             val result =
                 runBoundedProviderRead(
                     timeoutMs = IDLE_TIMEOUT_MS,
-                    firstByteTimeoutMs = IDLE_TIMEOUT_MS * FIRST_BYTE_MULTIPLE_IN_TEST,
+                    firstByteTimeoutMs = FIRST_BYTE_TIMEOUT_MS,
                 ) { handle ->
                     handle.beginOpen()
                     Thread.sleep(SLOW_OPEN_MS)
@@ -139,17 +135,14 @@ class ComposerProviderReadLimitsTest {
     fun stalledQueryOutsideAnOpenKeepsIdleLimit() =
         runBlocking {
             val release = CountDownLatch(1)
-            val started = System.nanoTime()
             val result =
                 runBoundedProviderRead(
                     timeoutMs = IDLE_TIMEOUT_MS,
-                    firstByteTimeoutMs = IDLE_TIMEOUT_MS * FIRST_BYTE_MULTIPLE_IN_TEST,
+                    firstByteTimeoutMs = FIRST_BYTE_TIMEOUT_MS,
                 ) { release.awaitUninterruptibly(WAIT_SECONDS) }
-            val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
             release.countDown()
 
-            assertEquals(ProviderReadResult.TimedOut, result)
-            assertTrue("a stalled query must stop at the idle limit, took $elapsedMs ms", elapsedMs < IDLE_BOUND_MS)
+            assertEquals("a stalled query must stop at the idle limit", ProviderReadResult.TimedOut, result)
         }
 
     /**
@@ -257,10 +250,15 @@ class ComposerProviderReadLimitsTest {
 
     private companion object {
         const val ACCOUNT = "account"
-        const val IDLE_TIMEOUT_MS = 300L
-        const val SLOW_OPEN_MS = 900L
-        const val FIRST_BYTE_MULTIPLE_IN_TEST = 8L
-        const val IDLE_BOUND_MS = 1_500L
+
+        /** Long enough for a slow machine to finish a photo after its open, and shorter than a [WAIT_SECONDS] stall. */
+        const val IDLE_TIMEOUT_MS = PATIENT_TIMEOUT_MS
+
+        /** Longer than the idle limit, so only the first-byte limit lets the open finish. */
+        const val SLOW_OPEN_MS = 3_000L
+
+        /** Longer than a [WAIT_SECONDS] stall, so a read wrongly held to this limit completes instead of timing out. */
+        const val FIRST_BYTE_TIMEOUT_MS = 15_000L
         const val LONG_TIMEOUT_MS = 10_000L
         const val FOLLOWERS = 6
         const val SETTLE_STEPS = 30
