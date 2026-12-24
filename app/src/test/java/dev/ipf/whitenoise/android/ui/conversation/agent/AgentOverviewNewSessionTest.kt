@@ -80,8 +80,10 @@ class AgentOverviewNewSessionTest {
         assertEquals(emptyList<AgentRequest>(), sent)
     }
 
+    /** Finds a control by its label and scrolls it into view, so a tap reaches it. */
     private fun node(text: String): SemanticsNodeInteraction = composeRule.onNodeWithText(text).performScrollTo()
 
+    /** Shows the overview for [session] and [actions] and records what it sends in [sent]. */
     private fun render() {
         composeRule.setContent {
             WhiteNoiseTheme {
@@ -96,6 +98,7 @@ class AgentOverviewNewSessionTest {
         }
     }
 
+    /** A running session with one setting and one action of the agent's own; tests copy it to close it. */
     private fun sessionItem(rights: AgentSessionRights? = null): AgentItem {
         val model = AgentSessionSetting("model", "Model", "a", options = listOf("a", "b"), approve = false)
         return AgentItem(

@@ -184,12 +184,14 @@ class AgentSessionControlsRightsTest {
         assertTrue("viewerPubkeyHex = controller.conversationAccountIdHex" in actionsFn)
     }
 
+    /** Shows a running session that declares [rights], opens its controls and returns the requests it sends. */
     private fun renderAndExpandControls(
         rights: AgentSessionRights?,
         viewer: String?,
         enabled: Boolean,
     ): MutableList<AgentRequest> = renderAndExpandControls(sessionItem(rights), viewer, enabled)
 
+    /** Shows [item] as [viewer], opens its controls and returns the requests it sends. */
     private fun renderAndExpandControls(
         item: AgentItem,
         viewer: String?,
