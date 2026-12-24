@@ -6,6 +6,7 @@ import android.app.Activity
 import android.hardware.biometrics.BiometricPrompt
 import android.os.CancellationSignal
 import android.security.keystore.KeyProperties
+import android.util.Log
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -29,17 +30,33 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import javax.crypto.Cipher
 
-internal enum class CredentialOutcome {
-    Verified,
-    NoCredentialConfigured,
-    Cancelled,
-    Unavailable,
+/**
+ * How one device-linking unlock ended. Only [Verified] and [NoCredentialConfigured] allow the action. Every other
+ * outcome carries the [failureMessage] that tells the user why nothing happened and what to do next (#6219).
+ */
+internal enum class CredentialOutcome(
+    @param:StringRes val failureMessage: Int?,
+) {
+    Verified(null),
+    NoCredentialConfigured(null),
+    Cancelled(R.string.device_unlock_cancelled),
+    LockedOut(R.string.app_lock_auth_locked),
+    TimedOut(R.string.app_lock_auth_timed_out),
+    Unavailable(R.string.app_lock_auth_unavailable),
+
+    /** The prompt reported success but the Keystore key check failed, or it ended with an unexpected error. */
+    Failed(R.string.device_unlock_failed),
+
+    /** The screen stopped or the system cancelled the prompt, or a success arrived after its request changed. */
+    Interrupted(R.string.device_unlock_interrupted),
     ;
 
     /** True when the user authenticated or when no screen lock / biometric is configured on this device. */
     val allowsAction: Boolean
         get() = this == Verified || this == NoCredentialConfigured
 }
+
+private const val DEVICE_LINK_AUTH_LOG_TAG = "DeviceLinkAuth"
 
 private val DEVICE_LINK_CONSENT_CHALLENGE = "white-noise-device-link-consent".toByteArray(Charsets.UTF_8)
 
@@ -84,16 +101,18 @@ internal class DeviceLinkCredentialPrompt(
     },
 ) {
     private var active: CancellationSignal? = null
+    private var pending: ((CredentialOutcome) -> Unit)? = null
 
     /**
      * Launches a fresh CryptoObject-bound prompt when a screen lock or strong biometric is enrolled, or returns
-     * [CredentialOutcome.NoCredentialConfigured] immediately when none is configured.
+     * [CredentialOutcome.NoCredentialConfigured] immediately when none is configured. A host that is already
+     * finishing returns [CredentialOutcome.Interrupted].
      */
     fun request(onResult: (CredentialOutcome) -> Unit) {
         if (active != null) return
         val host = activity?.takeUnless { it.isFinishing || it.isDestroyed }
         when {
-            host == null -> onResult(CredentialOutcome.Cancelled)
+            host == null -> onResult(CredentialOutcome.Interrupted)
             !isDeviceSecure(host) -> onResult(CredentialOutcome.NoCredentialConfigured)
             else -> launchPrompt(host, onResult)
         }
@@ -106,30 +125,39 @@ internal class DeviceLinkCredentialPrompt(
     ) {
         val session = CancellationSignal()
         active = session
+        pending = onResult
         runCatching {
             val expectedCipher = createCipher()
             authenticate(
                 host,
                 BiometricPrompt.CryptoObject(expectedCipher),
                 session,
-                callbackFor(session, expectedCipher, onResult),
+                callbackFor(session, expectedCipher),
             )
-        }.onFailure { finish(session, CredentialOutcome.Unavailable, onResult) }
+        }.onFailure { finish(session, CredentialOutcome.Unavailable) }
     }
 
-    /** Cancels any active prompt and retires its callback synchronously. */
+    /** Cancels any active prompt and retires its callback synchronously, reporting nothing. */
     fun cancel() {
         val session = active
         active = null
+        pending = null
         session?.cancel()
+    }
+
+    /** Cancels an active prompt because its screen stopped, reporting [CredentialOutcome.Interrupted] to its caller. */
+    fun interrupt() {
+        val session = active ?: return
+        finish(session, CredentialOutcome.Interrupted)
+        session.cancel()
     }
 
     /** Bridges framework biometric callbacks to [verifyDeviceLinkConsentResult] for this exact [session]. */
     private fun callbackFor(
         session: CancellationSignal,
         expectedCipher: Cipher,
-        onResult: (CredentialOutcome) -> Unit,
     ) = object : BiometricPrompt.AuthenticationCallback() {
+        /** Reports success only when the result carries the exact cipher this prompt bound, and a failure otherwise. */
         override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
             val verified =
                 verifyDeviceLinkConsentResult(
@@ -137,39 +165,58 @@ internal class DeviceLinkCredentialPrompt(
                     result.cryptoObject?.cipher,
                     expectedCipher,
                 )
-            finish(session, if (verified) CredentialOutcome.Verified else CredentialOutcome.Cancelled, onResult)
+            finish(session, if (verified) CredentialOutcome.Verified else CredentialOutcome.Failed)
         }
 
+        /** Reports why the framework ended the prompt. */
         override fun onAuthenticationError(
             errorCode: Int,
             errString: CharSequence,
         ) {
-            finish(session, deviceLinkAuthErrorOutcome(errorCode), onResult)
+            finish(session, credentialPromptErrorOutcome(errorCode), errorCode)
         }
     }
 
-    /** Delivers only the first terminal outcome for [session]. */
+    /**
+     * Delivers only the first terminal outcome for [session], logging one that does not allow the action with the
+     * framework's [errorCode] and nothing about the account or device.
+     */
     private fun finish(
         session: CancellationSignal,
         outcome: CredentialOutcome,
-        onResult: (CredentialOutcome) -> Unit,
+        errorCode: Int? = null,
     ) {
         if (active !== session) return
+        val onResult = pending
         active = null
-        onResult(outcome)
+        pending = null
+        if (!outcome.allowsAction) {
+            Log.w(DEVICE_LINK_AUTH_LOG_TAG, "unlock_not_verified outcome=${outcome.name} code=${errorCode ?: "none"}")
+        }
+        onResult?.invoke(outcome)
     }
 }
 
 /**
- * Maps framework prompt errors to fail-closed outcomes; [CredentialOutcome.NoCredentialConfigured] is only reachable
- * from the pre-prompt `!isDeviceSecure(host)` check so a prompt error can never bypass the bound cipher.
+ * Names why the framework prompt ended with [errorCode]. Every outcome fails closed:
+ * [CredentialOutcome.NoCredentialConfigured] is only reachable from the pre-prompt `!isDeviceSecure(host)` check, so a
+ * prompt error can never bypass the bound cipher. A system cancel, as when the screen turns off, is an interruption
+ * rather than the user's choice.
  */
-private fun deviceLinkAuthErrorOutcome(errorCode: Int): CredentialOutcome =
+internal fun credentialPromptErrorOutcome(errorCode: Int): CredentialOutcome =
     when (errorCode) {
-        BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL,
+        BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED -> CredentialOutcome.Cancelled
+        BiometricPrompt.BIOMETRIC_ERROR_CANCELED -> CredentialOutcome.Interrupted
+        BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT,
+        BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT_PERMANENT,
+        -> CredentialOutcome.LockedOut
+        BiometricPrompt.BIOMETRIC_ERROR_TIMEOUT -> CredentialOutcome.TimedOut
+        BiometricPrompt.BIOMETRIC_ERROR_HW_UNAVAILABLE,
+        BiometricPrompt.BIOMETRIC_ERROR_HW_NOT_PRESENT,
         BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS,
+        BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL,
         -> CredentialOutcome.Unavailable
-        else -> CredentialOutcome.Cancelled
+        else -> CredentialOutcome.Failed
     }
 
 /**
@@ -207,13 +254,14 @@ internal fun interface DeviceLinkActionAuth {
 }
 
 /**
- * Coordinates one active [DeviceLinkCredentialPrompt] across a screen's protected device-linking actions.
- * Cancels pending challenges cleanly and drops late callbacks once [canCommit] turns false.
+ * Coordinates one active [DeviceLinkCredentialPrompt] across a screen's protected device-linking actions. Cancels
+ * pending challenges cleanly, drops late callbacks once [canCommit] turns false, and passes every unlock that does
+ * not go through to [onFailed], including one [interrupt]ed when the screen stops.
  */
 internal class DeviceLinkActionGate(
     private val createPrompt: (Int) -> DeviceLinkCredentialPrompt,
     private val canCommit: () -> Boolean,
-    private val onUnavailable: () -> Unit,
+    private val onFailed: (CredentialOutcome) -> Unit,
 ) : DeviceLinkActionAuth {
     private var active: DeviceLinkCredentialPrompt? = null
 
@@ -227,10 +275,10 @@ internal class DeviceLinkActionGate(
         prompt.request { outcome ->
             if (active !== prompt) return@request
             active = null
-            if (!canCommit()) return@request
             when {
+                !canCommit() -> Unit
                 outcome.allowsAction -> onVerified()
-                outcome == CredentialOutcome.Unavailable -> onUnavailable()
+                else -> onFailed(outcome)
             }
         }
     }
@@ -240,23 +288,31 @@ internal class DeviceLinkActionGate(
         active = null
         prompt?.cancel()
     }
+
+    /** Ends a pending prompt because the screen stopped, so the user is told why when they return. */
+    fun interrupt() {
+        val prompt = active ?: return
+        active = null
+        prompt.cancel()
+        onFailed(CredentialOutcome.Interrupted)
+    }
 }
 
 /**
- * Remembers a CryptoObject-bound biometric-or-PIN gate scoped to [ownerKey]. Pending challenges are cancelled on
- * [Lifecycle.Event.ON_STOP] and on disposal, and late results are ignored once [stillCurrent] is false or the host
- * is no longer started.
+ * Remembers a CryptoObject-bound biometric-or-PIN gate scoped to [ownerKey]. A pending challenge is interrupted on
+ * [Lifecycle.Event.ON_STOP], which [onFailed] reports, and cancelled silently on disposal. Late results are ignored
+ * once [stillCurrent] is false or the host is no longer started.
  */
 @Composable
 internal fun rememberDeviceLinkActionAuth(
     ownerKey: Any?,
     stillCurrent: () -> Boolean,
-    onUnavailable: () -> Unit,
+    onFailed: (CredentialOutcome) -> Unit,
 ): DeviceLinkActionAuth {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val latestStillCurrent by rememberUpdatedState(stillCurrent)
-    val latestOnUnavailable by rememberUpdatedState(onUnavailable)
+    val latestOnFailed by rememberUpdatedState(onFailed)
     val activity = context.findActivity()
     val gate =
         remember(activity, ownerKey) {
@@ -270,27 +326,31 @@ internal fun rememberDeviceLinkActionAuth(
                     )
                 },
                 canCommit = { lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && latestStillCurrent() },
-                onUnavailable = { latestOnUnavailable() },
+                onFailed = { latestOnFailed(it) },
             )
         }
     DisposableEffect(gate) { onDispose(gate::cancel) }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { gate.cancel() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { gate.interrupt() }
     return gate
 }
 
-/** Remembers the active account's device-linking auth gate for Settings -> Devices. */
+/**
+ * Remembers the active account's device-linking auth gate for Settings -> Devices. An unlock that does not go through
+ * is reported to [onFailed], which by default shows its reason as the app's notice.
+ */
 @Composable
 internal fun rememberLinkedDevicesAuth(
     appState: WhiteNoiseAppState,
     controller: DeviceLinkController,
     key: Pair<String, Int>,
+    onFailed: (CredentialOutcome) -> Unit = { outcome -> outcome.failureMessage?.let { appState.present(it) } },
 ): DeviceLinkActionAuth =
     rememberDeviceLinkActionAuth(
         ownerKey = key,
         stillCurrent = {
             appState.activeAccountRef == controller.accountRef && appState.runtimeGeneration == key.second
         },
-        onUnavailable = { appState.present(R.string.link_device_action_failed) },
+        onFailed = onFailed,
     )
 
 /** Gates starting a fresh link or move behind biometric-or-PIN verification when a screen lock is set. */

@@ -35,6 +35,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.SecureFlagPolicy
@@ -74,6 +77,7 @@ import kotlinx.coroutines.isActive
 internal const val DEVICE_LINK_WITH_ME_TAG = "device_link.consent.with_me"
 internal const val DEVICE_LINK_DID_NOT_START_TAG = "device_link.consent.did_not_start"
 internal const val DEVICE_LINK_SOMEONE_ASKED_TAG = "device_link.consent.someone_asked"
+internal const val DEVICE_LINK_CONSENT_FAILED_TAG = "device_link.consent.failed"
 private const val CALL_CONSENT_DELAY_MS = 10_000L
 private const val CALL_MODE_CHECK_MS = 1_000L
 
@@ -131,8 +135,10 @@ internal fun DeviceLinkConsentDialog(
 
 /**
  * Presents the anti-scam consent step before revealing the emoji comparison, requiring fresh biometric-or-PIN
- * verification when a screen lock is configured (failing closed on prompt/Keystore errors and re-locking on `ON_STOP`),
- * while allowing phones without a screen lock to proceed.
+ * verification when a screen lock is configured while allowing phones without a screen lock to proceed. An unlock
+ * that does not go through names its reason, and a stop during the prompt is an interruption. A finished unlock
+ * stays with the request and its emoji while competing requests briefly take it out of comparison. Leaving the app
+ * locks it again, and the page says so (#6219).
  */
 @Suppress("LongParameterList")
 @Composable
@@ -145,54 +151,43 @@ internal fun DeviceLinkConsentGate(
     createPrompt: (Activity?) -> DeviceLinkCredentialPrompt = ::DeviceLinkCredentialPrompt,
     content: @Composable (canApprove: () -> Boolean) -> Unit,
 ) {
-    val comparing = prompt.state as? DeviceLinkPromptStateFfi.Comparing
-    if (comparing == null) {
-        content { false }
-        return
-    }
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val activity = context.findActivity()
-    val device = remember(activity, prompt.promptId, comparing.code) { createPrompt(activity) }
+    val device = remember(activity, prompt.promptId) { createPrompt(activity) }
     DisposableEffect(device) { onDispose(device::cancel) }
-    var verified by remember(prompt.promptId, comparing.code) { mutableStateOf(false) }
-    var error by remember(prompt.promptId, comparing.code) { mutableStateOf<Int?>(null) }
+    val lock = rememberDeviceLinkConsentLock(prompt.promptId)
+    val comparing = prompt.state as? DeviceLinkPromptStateFfi.Comparing
+    val verified = comparing != null && lock.unlockedCode == comparing.code
     val audio = context.getSystemService(AudioManager::class.java)
-    var call by rememberLinkCallWarning(audio, lifecycle, verified, prompt.promptId)
+    // The call check runs only while the consent page shows.
+    var call by rememberLinkCallWarning(audio, lifecycle, verified || comparing == null, prompt.promptId)
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        device.cancel()
-        verified = false
+        device.interrupt()
+        lock.relock()
         call = LinkCallWarning(onCall = false, warnedAt = 0L, canContinue = true)
+    }
+    if (comparing == null) {
+        content { false }
+        return
     }
     val canReveal = {
         lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && stillCurrent()
     }
     if (verified) {
-        content { verified && canReveal() }
+        content { lock.unlockedCode == comparing.code && canReveal() }
     } else {
         DeviceLinkConsentPage(
             profile = profile,
             time = IdentityFormatter.clockTime(prompt.requestedAt),
             onCall = call.onCall,
             canContinue = call.canContinue,
-            error = error,
+            error = lock.message,
             onContinue = {
                 val currentCall = linkCallWarning(audio, call)
                 call = currentCall
                 if (currentCall.canContinue && canReveal()) {
-                    device.request { outcome ->
-                        if (canReveal()) {
-                            verified = outcome.allowsAction
-                            error =
-                                when (outcome) {
-                                    CredentialOutcome.Unavailable -> R.string.link_device_action_failed
-                                    CredentialOutcome.Verified,
-                                    CredentialOutcome.NoCredentialConfigured,
-                                    CredentialOutcome.Cancelled,
-                                    -> null
-                                }
-                        }
-                    }
+                    device.request { outcome -> lock.settle(outcome, comparing.code, canReveal()) }
                 }
             },
             onClose = onClose,
@@ -342,6 +337,10 @@ internal fun DeviceLinkConsentPage(
             }
             error?.let {
                 WhiteNoiseCallout(
+                    modifier =
+                        Modifier
+                            .testTag(DEVICE_LINK_CONSENT_FAILED_TAG)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
                     text = stringResource(it),
                     icon = R.drawable.ic_error,
                     isError = true,
