@@ -181,6 +181,7 @@ class AgentSecretKeyConfirmationTest {
             )
         val encrypted = "ncryptsec1" + "q".repeat(152)
 
+        /** The kind found when the two secret answers and the ordinary one hold these texts. */
         fun kind(
             first: String,
             second: String,
@@ -198,6 +199,7 @@ class AgentSecretKeyConfirmationTest {
         assertNull("the ordinary answer is refused", kind("one", "two", SAMPLE_NSEC))
     }
 
+    /** Shows the card of [item] with [actions], in a lifecycle the test controls. */
     private fun showCard() =
         composeRule.setContent {
             WhiteNoiseTheme {
@@ -207,36 +209,43 @@ class AgentSecretKeyConfirmationTest {
             }
         }
 
+    /** Types [text] into the open answer and presses Send answer. */
     private fun typeAndSend(text: String) {
         composeRule.onNode(hasSetTextAction()).performTextInput(text)
         sendButton().performClick()
     }
 
+    /** The button that sends the answer. */
     private fun sendButton() = composeRule.onNodeWithText(composeRule.activity.getString(R.string.agent_question_send))
 
+    /** The confirmation is shown, and no more than [alreadySent] answers have left. */
     private fun assertAsking(alreadySent: Int = 0) {
         val title = composeRule.activity.getString(R.string.composer_secret_send_title_nsec)
         composeRule.onNodeWithText(title).assertIsDisplayed()
         composeRule.runOnIdle { assertEquals("nothing leaves before the answer", alreadySent, sent.size) }
     }
 
+    /** The confirmation is not shown. */
     private fun assertNotAsking() {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(COMPOSER_SECRET_DIALOG_SEND_ANYWAY_TAG).assertDoesNotExist()
     }
 
+    /** The typed text of each answer sent so far. */
     private fun sentTexts(): List<String?> = composeRule.runOnIdle { sent.map { it.answers.single().text } }
 
     private class FakeLifecycleOwner : LifecycleOwner {
         private val registry = LifecycleRegistry(this).apply { currentState = Lifecycle.State.RESUMED }
         override val lifecycle: Lifecycle get() = registry
 
+        /** Sends the app to the background. */
         fun stop() = registry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
     }
 
     private companion object {
         val SAMPLE_NSEC = "nsec1" + "q".repeat(58)
 
+        /** A secret question that takes typed text, and [options] if there are any. */
         fun asked(
             id: String,
             options: List<AgentQuestionOption> = emptyList(),
@@ -250,6 +259,7 @@ class AgentSecretKeyConfirmationTest {
             secret = true,
         )
 
+        /** A waiting agent item that asks one secret question. */
         fun secretItem(options: List<AgentQuestionOption> = emptyList()) =
             AgentItem(
                 rowId = "row-secret-key",
