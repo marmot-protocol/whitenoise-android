@@ -118,17 +118,17 @@ class FriendsOnMarmotScreenshotTest : ShotsComposeTest() {
         CompositionLocalProvider(LocalReadyPeople provides readyPeople) { newMessage(rows) }
     }
 
+    /** New message with [rows] and five friends ready to chat. */
     @Composable
     private fun newMessage(rows: List<NewMessagePerson>) =
         NewMessageContent(
             TextFieldState(""),
             rows,
-            RecipientUserSearchState(),
-            resolvingIdentifier = false,
+            RecipientLookupFeedback(),
             connectQrEnabled = true,
             creatingHex = null,
             error = null,
-            actions = NewMessageActions({}, {}, {}, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, {}),
+            actions = NewMessageActions({}, {}, {}, {}, recipientLookupActions(), {}, {}, { _, _ -> }, { _, _ -> }, {}),
             isValidNpub = { true },
             friendsEntry = FriendsOnMarmotEntry(readyCount = 5),
         )

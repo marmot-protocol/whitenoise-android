@@ -8,7 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -17,7 +16,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.ChatListIdentifierSearch
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.isValidPastedNpub
 import dev.ipf.whitenoise.android.state.ChatListItem
@@ -77,17 +75,14 @@ private fun NewGroupRecipientAccountScreen(
     val queryState = rememberTextFieldState()
     val query = queryState.text.toString()
     val selectedFilter = rememberSelectedFilterState(selectedCount = selected.size, query = query)
-    var retry by remember { mutableIntStateOf(0) }
     var scannerSession by remember { mutableStateOf<Long?>(null) }
     var nextScannerSession by remember { mutableLongStateOf(0L) }
     var scanRequestToken by remember { mutableLongStateOf(0L) }
-    val resolution = rememberRecipientResolution(query, appState, retry)
-    val addressFallback =
-        ChatListIdentifierSearch.classify(query) is ChatListIdentifierSearch.Identifier.Nip05 &&
-            resolution.resolvedHex == null
+    val lookup = rememberRecipientLookup(query, appState)
+    val resolution = lookup.resolution
+    val search = lookup.search
+    val addressFallback = recipientAddressDomain(query) != null && resolution.resolvedHex == null
     val addressResultLabel = stringResource(R.string.user_search_address_result)
-    val directoryQuery = query.takeIf { resolution.resolvedHex == null }.orEmpty()
-    val search by rememberRecipientUserSearchState(directoryQuery, appState, retry)
     val activeHex = appState.accountHexForRef(account) ?: appState.activeAccount?.accountIdHex
     val candidates =
         remember(appState.chatListItems, activeHex, appState.profileRevisionForCompose) {
@@ -147,9 +142,7 @@ private fun NewGroupRecipientAccountScreen(
         listState = listState,
         selectedFilter = selectedFilter,
         startingAs = startingAccount(appState, account, runtime),
-        searching = resolution.state == RecipientPreviewState.Resolving || search.isSearching,
-        failed = search.failed,
-        incomplete = search.isIncomplete,
+        lookup = lookup.feedback,
         actions =
             NewGroupRecipientActions(
                 back = { leave(onBack) },
@@ -163,14 +156,13 @@ private fun NewGroupRecipientAccountScreen(
                 pasteRejected = {
                     if (owner.isCurrent()) appState.present(R.string.error_invalid_identity_reference)
                 },
-                retry = { if (owner.isCurrent()) retry++ },
+                lookup = lookup.actions.guardedBy { owner.isCurrent() && queryState.text.toString() == query },
                 toggle = ::toggle,
                 profile = { candidate, origin ->
                     appState.presentCandidateProfile(candidate, origin, owner::isCurrent)
                 },
             ),
         isValidNpub = { npub -> appState.accountIdHexForMention(npub) != null || isValidPastedNpub(npub) },
-        addressLookupFailed = recipientAddressLookupFailed(query, resolution.state),
     )
     val scanScope = rememberCoroutineScope()
     scannerSession?.takeIf { owner.isCurrent() }?.let { token ->
