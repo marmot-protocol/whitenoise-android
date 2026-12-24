@@ -18,6 +18,7 @@ import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.ui.chats.GlobalAttachmentBrowser
 import dev.ipf.whitenoise.android.ui.chats.GlobalAttachmentCardActions
+import dev.ipf.whitenoise.android.ui.medialibrary.rememberRelativeTimestamp
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.After
 import org.junit.Before
@@ -29,6 +30,7 @@ import org.robolectric.annotation.Config
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 import java.util.TimeZone
@@ -126,6 +128,19 @@ class DayLabelClockChangeTest {
         composeRule.onNodeWithText("Today").assertDoesNotExist()
     }
 
+    /** The time on a shared file, link or voice row becomes a date once its day is over. */
+    @Test
+    fun sharedMediaTimeFollowsTheDay() {
+        val recordedAt = hoursAgo(3)
+        composeRule.setUiOtherContent { Text("sent ${rememberRelativeTimestamp(recordedAt)}") }
+        val clockTime = DateTimeFormatter.ofPattern("h:mm", Locale.US).format(eveningTime(recordedAt))
+        val date = DateTimeFormatter.ofPattern("MMM d", Locale.US).format(eveningTime(recordedAt))
+        composeRule.onNodeWithText("sent $clockTime", substring = true).assertIsDisplayed()
+        passMidnight()
+        composeRule.onNodeWithText("sent $date", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("sent $clockTime", substring = true).assertDoesNotExist()
+    }
+
     /** Moves to the zone where the next day has begun and reports it as the system broadcast does. */
     private fun passMidnight() {
         composeRule.runOnIdle {
@@ -144,11 +159,12 @@ class DayLabelClockChangeTest {
     /** The stamp [hours] before the start of the test, in the seconds that messages carry. */
     private fun hoursAgo(hours: Long): ULong = now.minusSeconds(hours * 3_600).epochSecond.toULong()
 
+    /** The local date and time of [recordedAt] in the evening zone. */
+    private fun eveningTime(recordedAt: ULong) = Instant.ofEpochSecond(recordedAt.toLong()).atZone(evening)
+
     /** The weekday name of [recordedAt] in the evening zone. */
     private fun weekday(recordedAt: ULong): String =
-        Instant
-            .ofEpochSecond(recordedAt.toLong())
-            .atZone(evening)
+        eveningTime(recordedAt)
             .dayOfWeek
             .getDisplayName(TextStyle.FULL, Locale.US)
 

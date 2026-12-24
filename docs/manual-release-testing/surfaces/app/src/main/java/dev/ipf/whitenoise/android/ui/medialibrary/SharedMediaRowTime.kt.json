@@ -1,0 +1,28 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedMediaRowTime.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "rememberRelativeTimestamp",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedMediaRowTime.kt",
+        "anchor": "fun rememberRelativeTimestamp(",
+        "test_ids": [
+          "GRP-018"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Shared media row time follows the current day and time zone",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedMediaRowTime.kt",
+        "anchor": "val clockRevision = DateTimeFormatState.wallClockRevision",
+        "test_ids": [
+          "GRP-018"
+        ]
+      }
+    ],
+    "settings_controls": []
+  },
+  "discovery_exceptions": []
+}
