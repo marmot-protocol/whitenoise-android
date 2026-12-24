@@ -11,6 +11,16 @@
           "ACC-004"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Profile picture and banner Save outlive their viewers",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetFullScreenViewers.kt",
+        "anchor": "            appState = appState,",
+        "test_ids": [
+          "MED-108"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

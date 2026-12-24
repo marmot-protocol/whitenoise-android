@@ -1632,9 +1632,13 @@
     <string name="no_matches">Sin coincidencias</string>
     <string name="new_message">Nuevo mensaje</string>
     <string name="search_people_hint">Nombre, dirección de Nostr o npub</string>
-    <string name="user_search_searching">Buscando en la red…</string>
+    <string name="user_search_device_empty">Sin coincidencias en este dispositivo</string>
+    <string name="user_search_directory_action">Buscar en el directorio público (%1$s)</string>
+    <string name="user_search_directory_searching">Buscando en %1$s…</string>
+    <string name="user_search_address_searching">Consultando a %1$s…</string>
+    <string name="user_search_directory_failed">No se pudo buscar en %1$s. Comprueba tu conexión.</string>
+    <string name="user_search_device_failed">No se pudo buscar en este dispositivo.</string>
     <string name="user_search_incomplete">Puede que falten algunos resultados de la red.</string>
-    <string name="user_search_failed">No se pudo buscar en la red. Comprueba tu conexión e inténtalo de nuevo.</string>
     <string name="user_search_you_follow">Sigues a esta persona</string>
     <string name="user_search_result">Resultado de búsqueda</string>
     <string name="start_chat">Iniciar chat</string>

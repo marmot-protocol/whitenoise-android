@@ -76,9 +76,7 @@ internal fun StickerSheet(
     val maxHeight = with(LocalDensity.current) { (windowHeight * SHEET_HEIGHT_SHARE).toDp() }
     val library = controller.stickerLibrary
     val cache = controller.stickerAssets
-    val reportFailure: StickerFailureReporter = { title, code, throwable ->
-        appState.presentFailure(title, code, throwable, stickerFailureDetail(throwable))
-    }
+    val reportFailure = stickerFailureReporter(appState, controller.conversationAccountRef)
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val terminal =
         rememberSheetTerminalMotion(sheet, Triple(controller, appState.activeAccountRef, appState.runtimeGeneration))
@@ -124,6 +122,7 @@ internal fun StickerSheet(
                             openStickerPackAuthor(appState, current.pack.authorPubkeyHex, scope, terminal, onDismiss)
                         },
                         onSend = send,
+                        launchChange = appState::launchMutation,
                         onFailure = reportFailure,
                         onBack = back,
                         onClose = close,
@@ -132,6 +131,20 @@ internal fun StickerSheet(
         }
     }
 }
+
+/**
+ * Reports sticker failures for [account]. A pack change can outlive its sheet, so one that fails after the
+ * account signed out is not reported.
+ */
+private fun stickerFailureReporter(
+    appState: WhiteNoiseAppState,
+    account: String?,
+): StickerFailureReporter =
+    { title, code, throwable ->
+        if (account == null || appState.accounts.any { it.label == account && !it.signedOut }) {
+            appState.presentFailure(title, code, throwable, stickerFailureDetail(throwable))
+        }
+    }
 
 /** Opens the sticker pack author's profile, resolving an uncached npub off-main before dismissing the sheet. */
 private fun openStickerPackAuthor(

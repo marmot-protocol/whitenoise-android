@@ -5,7 +5,6 @@ import android.net.Uri
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.SharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.editor.InlineBodies
 import dev.ipf.whitenoise.android.media.editor.stagedPhotoAttachmentId
@@ -20,20 +19,20 @@ import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentCollections
-import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.skipItems
 import dev.ipf.whitenoise.android.state.withFailedItems
+import dev.ipf.whitenoise.android.ui.conversation.media.DEFAULT_PROVIDER_READ_TIMEOUT_MS
 import dev.ipf.whitenoise.android.ui.conversation.media.FILE_BACKED_DISK_RESERVE_BYTES
 import dev.ipf.whitenoise.android.ui.conversation.media.FileBackedSendStaging
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
+import dev.ipf.whitenoise.android.ui.conversation.media.ProviderReadHandle
+import dev.ipf.whitenoise.android.ui.conversation.media.ProviderReadResult
 import dev.ipf.whitenoise.android.ui.conversation.media.StagedUploadSource
+import dev.ipf.whitenoise.android.ui.conversation.media.openBoundedInputStream
 import dev.ipf.whitenoise.android.ui.conversation.media.prepareStagingDirectory
-import dev.ipf.whitenoise.android.ui.conversation.media.queryContentSize
 import dev.ipf.whitenoise.android.ui.conversation.media.releaseUnadoptedStagedSources
-import dev.ipf.whitenoise.android.ui.conversation.media.safeGetType
+import dev.ipf.whitenoise.android.ui.conversation.media.runBoundedProviderRead
 import dev.ipf.whitenoise.android.ui.conversation.media.usableSpaceFor
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 
@@ -72,6 +71,7 @@ internal suspend fun holdEarlyPhotos(
     operation: AttachmentCollectionOperation,
     request: CollectionSendRequest,
     permit: SharedPlaintextWrite,
+    providerReadTimeoutMs: Long = DEFAULT_PROVIDER_READ_TIMEOUT_MS,
 ): AttachmentCollectionOperation {
     if (request.unpreparedPhotoIds.isEmpty()) return operation
     val files = CollectionDraftSourceFiles(context.cacheDir)
@@ -79,7 +79,7 @@ internal suspend fun holdEarlyPhotos(
         operation.items.mapIndexed { index, item ->
             val body =
                 if (item.id in request.unpreparedPhotoIds) {
-                    readPickedPhoto(context, Uri.parse(item.uri))
+                    readPickedPhoto(context, Uri.parse(item.uri), providerReadTimeoutMs)
                 } else {
                     request.preparedImages[item.id]?.heldBody()
                 }
@@ -87,7 +87,7 @@ internal suspend fun holdEarlyPhotos(
                 item
             } else {
                 val target = files.fileFor(context, operation, index, heldSuffix(body.mediaType))
-                val uri = withSharedPlaintextWrite(permit) { body.writeTo(context, target) }
+                val uri = withSharedPlaintextWrite(permit) { body.writeTo(context, target, providerReadTimeoutMs) }
                 if (uri == null) item else item.copy(uri = uri, heldMediaType = body.mediaType)
             }
         }
@@ -193,9 +193,10 @@ private class HeldBody(
     suspend fun writeTo(
         context: Context,
         target: File,
+        providerReadTimeoutMs: Long,
     ): String? {
         val directory = checkNotNull(target.parentFile)
-        val size = bytes?.size?.toLong() ?: source?.let { queryContentSize(context.contentResolver, it) } ?: 0L
+        val size = bytes?.size?.toLong() ?: source?.let { declaredPhotoSize(context, it, providerReadTimeoutMs) } ?: 0L
         val room = usableSpaceFor(directory) - FILE_BACKED_DISK_RESERVE_BYTES
         if (!prepareStagingDirectory(directory) || room < size) {
             throw IOException("Could not retain a photo that was still being prepared")
@@ -205,7 +206,16 @@ private class HeldBody(
                 target.writeBytes(bytes)
                 true
             } else {
-                runCatchingCancellable { copySource(context, target, room) }.getOrDefault(false)
+                val copied =
+                    runBoundedProviderRead(
+                        providerReadTimeoutMs,
+                        authority = source?.authority,
+                        // A copy that finishes after its stall limit may have created the file, so it goes too.
+                        onAbandoned = { target.delete() },
+                    ) { handle ->
+                        runCatching { copySource(context, target, room, handle) }.getOrDefault(false)
+                    }
+                (copied as? ProviderReadResult.Completed)?.value == true
             }
         if (!written) target.delete()
         return target
@@ -213,14 +223,15 @@ private class HeldBody(
             ?.let { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", it).toString() }
     }
 
-    /** Streams the pick into [target], and gives up once it passes [room] bytes. */
+    /** Streams the pick into [target] on [handle]'s stall-watched worker, and gives up once it passes [room] bytes. */
     private fun copySource(
         context: Context,
         target: File,
         room: Long,
+        handle: ProviderReadHandle,
     ): Boolean {
-        val input = source?.let(context.contentResolver::openInputStream) ?: return false
-        return input.use { from ->
+        val uri = source ?: return false
+        return context.contentResolver.openBoundedInputStream(uri, handle)?.use { from ->
             target.outputStream().use { to ->
                 val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                 var copied = 0L
@@ -232,7 +243,7 @@ private class HeldBody(
                 }
                 read < 0
             }
-        }
+        } ?: false
     }
 }
 
@@ -242,24 +253,14 @@ private fun PendingAttachment.heldBody(): HeldBody? {
     return if (inMemory) HeldBody(mediaType, bytes = plaintextBytes) else null
 }
 
-/** Reads the picked photo at [uri], or null when its provider refuses it. */
+/** Reads the picked photo at [uri] within [providerReadTimeoutMs], or null when its provider refuses or stalls. */
 private suspend fun readPickedPhoto(
     context: Context,
     uri: Uri,
+    providerReadTimeoutMs: Long,
 ): HeldBody? =
-    withContext(Dispatchers.IO) {
-        runCatchingCancellable {
-            val resolver = context.contentResolver
-            val declared = safeGetType(resolver, uri)
-            resolver.openInputStream(uri)?.use { stream ->
-                val bytes = MediaPipeline.readBoundedBytes(stream, MEDIA_ALBUM_MAX_TOTAL_BYTES.toInt())
-                when {
-                    bytes == null -> HeldBody(declared, source = uri)
-                    bytes.isEmpty() -> null
-                    else -> HeldBody(MediaPipeline.sniffImageMediaType(bytes) ?: declared, bytes = bytes)
-                }
-            }
-        }.getOrNull()
+    readPickedPhotoBounded(context, uri, MEDIA_ALBUM_MAX_TOTAL_BYTES.toInt(), providerReadTimeoutMs)?.let { read ->
+        if (read.bytes == null) HeldBody(read.mediaType, source = uri) else HeldBody(read.mediaType, bytes = read.bytes)
     }
 
 /** A private copy's suffix: filesystem-safe, free of its display name, and enough for the provider to tell its type. */

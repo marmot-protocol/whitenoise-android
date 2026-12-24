@@ -1,8 +1,10 @@
 package dev.ipf.whitenoise.android.ui.chats.newchat
 
+import dev.ipf.whitenoise.android.core.RecipientSearch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -36,5 +38,27 @@ class RecipientSearchFollowsTest {
         assertEquals(0L, recipientSearchDebounceMillis("", "a"))
         assertEquals(0L, recipientSearchDebounceMillis("a", "a"))
         assertEquals(USER_SEARCH_DEBOUNCE_MILLIS, recipientSearchDebounceMillis("a", "al"))
+    }
+
+    /** A follow change re-reads the on-device rows, so they decide the follow state of a directory result. */
+    @Test fun directoryRowKeepsTheFollowStateReadOnThisDevice() {
+        val bob = RecipientSearch.Candidate("b".repeat(64), "Bob", "npub1bob")
+        val carol = RecipientSearch.Candidate("c".repeat(64), "Carol", "npub1carol", isFollowing = true)
+        val fresh = bob.copy(displayName = "Bob (new name)")
+        val rows = withDirectoryResults(listOf(bob.copy(isFollowing = true)), listOf(fresh, carol))
+        assertEquals(listOf(fresh.copy(isFollowing = true), carol.copy(isDirectoryOnly = true)), rows)
+        assertFalse(withDirectoryResults(listOf(bob), listOf(fresh.copy(isFollowing = true))).single().isFollowing)
+        assertFalse(withDirectoryResults(emptyList(), listOf(carol), followsUnchanged = false).single().isFollowing)
+    }
+
+    /** A person MDK stored during the lookup is still a directory result when this device is searched again. */
+    @Test fun storedDirectoryPersonDoesNotBecomeKnown() {
+        val bob = RecipientSearch.Candidate("b".repeat(64), "Bob", "npub1bob")
+        val carol = RecipientSearch.Candidate("c".repeat(64), "Carol", "npub1carol")
+        val rows = withDirectoryResults(listOf(carol, bob), listOf(carol), listedBefore = setOf(bob.accountIdHex))
+        assertEquals(mapOf("Carol" to true, "Bob" to false), rows.associate { it.displayName to it.isDirectoryOnly })
+        val retrying = withDirectoryResults(listOf(carol, bob), emptyList(), listedBefore = setOf(bob.accountIdHex))
+        assertEquals(listOf(carol.copy(isDirectoryOnly = true), bob), retrying)
+        assertEquals(listOf(carol, bob), withDirectoryResults(listOf(carol, bob), emptyList()))
     }
 }

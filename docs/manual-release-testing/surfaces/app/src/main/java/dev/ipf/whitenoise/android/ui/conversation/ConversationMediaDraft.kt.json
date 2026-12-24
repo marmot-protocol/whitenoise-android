@@ -58,19 +58,20 @@
         ]
       },
       {
-        "surface": "A pick too large for memory is kept in the draft as a stored file",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaDraft.kt",
-        "anchor": "readDocumentDraft(uri, toFile = true)",
-        "test_ids": [
-          "MED-067"
-        ]
-      },
-      {
         "surface": "Explicit visual attachment removal from the composer shelf",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaDraft.kt",
         "anchor": "fun releasePreparedPhoto(",
         "test_ids": [
-          "MED-067"
+          "MED-067",
+          "MED-107"
+        ]
+      },
+      {
+        "surface": "Removing a stalled document immediately cancels in-flight preparation and unlocks Send",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaDraft.kt",
+        "anchor": "fun releasePreparedDocument(",
+        "test_ids": [
+          "MED-107"
         ]
       },
       {

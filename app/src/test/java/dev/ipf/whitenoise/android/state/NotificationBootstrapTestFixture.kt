@@ -315,7 +315,7 @@ internal class NotificationBootstrapTestFixture(
     val notificationCardKey
         get() = LocalNotificationFormatter.conversationDismissalKey(update.accountRef, update.groupIdHex)
 
-    internal val marmot =
+    private val proxiedMarmot =
         Proxy.newProxyInstance(
             MarmotInterface::class.java.classLoader,
             arrayOf(MarmotInterface::class.java),
@@ -489,7 +489,6 @@ internal class NotificationBootstrapTestFixture(
                 "readAvatarAssets" ->
                     onReadAvatarAssets?.invoke(arguments.str(0), arguments.strList(1)) ?: emptyList<AvatarBytesFfi>()
                 "requestAvatarAssets" -> emptyList<AvatarAssetFfi>()
-                "timelineMessages" -> handleTimelineMessages(arguments!!)
                 "messages" -> messageRecords.also { notificationMessageHistoryCalls.incrementAndGet() }
                 "parseMarkdown" -> {
                     markdownParseCalls.incrementAndGet()
@@ -562,6 +561,8 @@ internal class NotificationBootstrapTestFixture(
                 else -> unsupportedMarmot(method.name)
             }
         } as MarmotInterface
+
+    internal val marmot = proxiedMarmot.answeringTimelineReads(::handleTimelineMessages)
 
     val appState =
         WhiteNoiseAppState(
@@ -647,14 +648,13 @@ internal class NotificationBootstrapTestFixture(
         )
     }
 
-    private fun handleTimelineMessages(arguments: Array<Any?>): TimelinePageFfi {
+    private fun handleTimelineMessages(
+        accountRef: String,
+        query: TimelineMessageQueryFfi,
+    ): TimelinePageFfi {
         notificationTimelineCalls.incrementAndGet()
-        val query = arguments[1] as TimelineMessageQueryFfi
-        return onTimelineQuery?.invoke(arguments.str(0), query)
-            ?: onTimelineMessages?.invoke(arguments.str(0), query.groupIdHex.orEmpty())
-            ?: timelinePage
-            // An exhausted empty page, so recovery probes conclude NotCommitted.
-            ?: TimelinePageFfi(messages = emptyList(), hasMoreBefore = false, hasMoreAfter = false)
+        return onTimelineQuery?.invoke(accountRef, query)
+            ?: storedPage(query, onTimelineMessages?.invoke(accountRef, query.groupIdHex.orEmpty()) ?: timelinePage)
     }
 
     /** Records each identity page and lets [onIdentityPage] hold the read before the fixture returns profiles. */

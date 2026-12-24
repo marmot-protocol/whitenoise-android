@@ -5,6 +5,10 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
+import dev.ipf.whitenoise.android.ui.conversation.media.ProviderReadHandle
+import dev.ipf.whitenoise.android.ui.conversation.media.openBoundedAssetFileDescriptor
+import dev.ipf.whitenoise.android.ui.conversation.media.openBoundedInputStream
+import dev.ipf.whitenoise.android.ui.conversation.media.queryBoundedContentSize
 import java.io.IOException
 
 /**
@@ -117,18 +121,38 @@ private fun queryDeclaredLocalSize(
     contentResolver: ContentResolver,
     uri: Uri,
 ): Long {
+    val activeHandle = ProviderReadHandle.current()
     val queried =
-        try {
-            contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
-                val index = cursor.getColumnIndex(OpenableColumns.SIZE)
-                if (index >= 0 && cursor.moveToFirst() && !cursor.isNull(index)) cursor.getLong(index) else -1L
-            } ?: -1L
-        } catch (_: RuntimeException) {
-            -1L
+        if (activeHandle != null) {
+            contentResolver.queryBoundedContentSize(uri, activeHandle)
+        } else {
+            try {
+                contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                    val index = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (index >= 0 && cursor.moveToFirst() && !cursor.isNull(index)) cursor.getLong(index) else -1L
+                } ?: -1L
+            } catch (_: RuntimeException) {
+                -1L
+            }
         }
     if (queried >= 0L) return queried
-    return try {
-        contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
+    return queryDeclaredDescriptorSize(contentResolver, uri, activeHandle)
+}
+
+/** Falls back to the asset descriptor length when the provider omits [OpenableColumns.SIZE]. */
+private fun queryDeclaredDescriptorSize(
+    contentResolver: ContentResolver,
+    uri: Uri,
+    activeHandle: ProviderReadHandle?,
+): Long =
+    try {
+        val length =
+            if (activeHandle != null) {
+                contentResolver.openBoundedAssetFileDescriptor(uri, activeHandle)?.use { it.length }
+            } else {
+                contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
+            }
+        length ?: -1L
     } catch (_: IOException) {
         -1L
     } catch (_: SecurityException) {
@@ -136,7 +160,6 @@ private fun queryDeclaredLocalSize(
     } catch (_: RuntimeException) {
         -1L
     }
-}
 
 /** Reads up to [maxBytes] from [uri] in one pass, returning null when the stream exceeds [maxBytes] or fails. */
 private fun readBoundedLocalBytes(
@@ -145,7 +168,7 @@ private fun readBoundedLocalBytes(
     maxBytes: Int,
 ): ByteArray? =
     try {
-        contentResolver.openInputStream(uri)?.use { stream ->
+        contentResolver.openBoundedInputStream(uri, ProviderReadHandle.current())?.use { stream ->
             MediaPipeline.readBoundedBytes(stream, maxBytes)
         }
     } catch (_: IOException) {

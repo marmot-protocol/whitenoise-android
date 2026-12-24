@@ -2,30 +2,62 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
 import dev.ipf.marmotkit.AgentItemStateFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.state.AgentTimelinePresentation
+import dev.ipf.whitenoise.android.state.ConversationJumpOutcome
 import dev.ipf.whitenoise.android.state.ConversationTimelineSubscriptionHandle
+import dev.ipf.whitenoise.android.state.ConversationWindowUnchangedReason
 import dev.ipf.whitenoise.android.state.TimelinePageOutcome
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ActivityHistoryWindowTest {
-    /** The window pages both ways, follows live updates and cancels then closes its handle when collection ends. */
+    /** Lifecycle collection runs on Main, so Main shares the test scheduler that runTest adopts. */
+    @Before
+    fun useTestMain() {
+        Dispatchers.setMain(StandardTestDispatcher())
+    }
+
+    /** Restores Main after runTest has finished every child coroutine. */
+    @After
+    fun resetTestMain() {
+        Dispatchers.resetMain()
+    }
+
+    /**
+     * The window pages both ways, follows live updates and cancels then closes its handle when collection is
+     * cancelled, keeping the last page for the next collection.
+     */
     @Test
     fun independentWindowPagesReceivesLiveUpdatesAndCloses() =
         runTest {
@@ -47,7 +79,215 @@ class ActivityHistoryWindowTest {
 
             collect.cancelAndJoin()
             assertEquals(listOf("cancel", "close"), subscription.teardown)
+            assertEquals(replaced, history.page)
+        }
+
+    /**
+     * Stopping the lifecycle closes the stream and keeps the page, and starting it again opens exactly one new stream
+     * while the old page stays on screen until the new one replaces it.
+     */
+    @Test
+    fun stopClosesTheStreamAndStartOpensOneWithoutALoadingState() =
+        runTest {
+            val owner = StartedLifecycleOwner()
+            val history = ActivityHistoryWindow()
+            val first = TestActivitySubscription(TimelinePageFfi(emptyList(), true, false))
+            val second = TestActivitySubscription(TimelinePageFfi(emptyList(), false, false))
+            val reopening = CompletableDeferred<ConversationTimelineSubscriptionHandle>()
+            val opens = mutableListOf<String>()
+            val collect =
+                launch {
+                    history.collectWhileStarted(owner.lifecycle) {
+                        opens += "open"
+                        if (opens.size == 1) first else reopening.await()
+                    }
+                }
+            runCurrent()
+            assertEquals(first.latest, history.page)
+
+            owner.lifecycle.currentState = Lifecycle.State.CREATED
+            runUntil { first.teardown.size == 2 }
+            assertEquals(listOf("cancel", "close"), first.teardown)
+            assertEquals(first.latest, history.page)
+            assertFalse(history.move(older = true))
+
+            owner.lifecycle.currentState = Lifecycle.State.STARTED
+            runCurrent()
+            assertEquals(listOf("open", "open"), opens)
+            assertEquals(first.latest, history.page)
+            reopening.complete(second)
+            runCurrent()
+            assertEquals(second.latest, history.page)
+            assertTrue(second.teardown.isEmpty())
+            assertFalse(history.disconnected)
+            collect.cancelAndJoin()
+        }
+
+    /**
+     * Returning after a stop on an older page recenters the new stream on that page's middle row instead of jumping to
+     * the newest page, and falls back to the newest page when that row is gone.
+     */
+    @Test
+    fun restartOnAnOlderPageRecentersOnItsMiddleRow() =
+        runTest {
+            val records =
+                AgentRecordingFixtures
+                    .load("codex_approval_allowed", events = 6, prompt = "Run greet.py")
+                    .mapNotNull { it.projected }
+            val olderPage = TimelinePageFfi(records.take(3), true, true)
+            val middle = records[1].messageIdHex
+            val recentered = olderPage.copy(hasMoreBefore = false)
+            val owner = StartedLifecycleOwner()
+            val history = ActivityHistoryWindow()
+            val first = TestActivitySubscription(older = olderPage)
+            val second = TestActivitySubscription(jumpPages = mapOf(middle to recentered))
+            val third = TestActivitySubscription(TimelinePageFfi(records.takeLast(1), true, false))
+            val handles = ArrayDeque(listOf(first, second, third))
+            val collect = launch { history.collectWhileStarted(owner.lifecycle) { handles.removeFirst() } }
+            runCurrent()
+            assertTrue(history.move(older = true))
+            assertEquals(olderPage, history.page)
+
+            owner.lifecycle.currentState = Lifecycle.State.CREATED
+            runUntil { first.teardown.size == 2 }
+            owner.lifecycle.currentState = Lifecycle.State.STARTED
+            runCurrent()
+            assertEquals(listOf(middle), second.jumps)
+            assertEquals(recentered, history.page)
+
+            owner.lifecycle.currentState = Lifecycle.State.CREATED
+            runUntil { second.teardown.size == 2 }
+            owner.lifecycle.currentState = Lifecycle.State.STARTED
+            runCurrent()
+            assertEquals(listOf(middle), third.jumps)
+            assertEquals(third.latest, history.page)
+            collect.cancelAndJoin()
+        }
+
+    /**
+     * A return whose jump MDK answers NOT_READY keeps the older page on screen while the jump is retried, then lands on
+     * the recentered page instead of the newest one. When MDK stays busy through every retry, the older page still
+     * stays until MDK's own retry of the pending jump delivers the recentered page through the stream.
+     */
+    @Test
+    fun restartRetriesANotReadyJumpOnTheKeptPage() =
+        runTest {
+            returnToOlderPage(notReadyJumps = 1) { history, handle, older, recentered ->
+                assertEquals(older, history.page)
+                advanceUntilIdle()
+                assertEquals(2, handle.jumps.size)
+                assertEquals(recentered, history.page)
+            }
+            returnToOlderPage(notReadyJumps = 4) { history, handle, older, recentered ->
+                advanceUntilIdle()
+                assertEquals(4, handle.jumps.size)
+                assertEquals(older, history.page)
+                handle.updates.send(recentered)
+                runCurrent()
+                assertEquals(recentered, history.page)
+            }
+        }
+
+    /** A Newer page chosen while a return's jump waits out NOT_READY stays instead of being recentered over. */
+    @Test
+    fun pageChosenDuringARetriedReturnJumpStays() =
+        runTest {
+            returnToOlderPage(notReadyJumps = 1) { history, handle, _, _ ->
+                assertTrue(history.move(older = false))
+                assertEquals(handle.latest, history.page)
+                advanceUntilIdle()
+                assertEquals(1, handle.jumps.size)
+                assertEquals(handle.latest, history.page)
+            }
+        }
+
+    /**
+     * Leaves the sheet on an older page, stops it and starts it again on a stream whose jump to that page's middle row
+     * MDK answers NOT_READY [notReadyJumps] times, then runs [check] with the window, the new stream, the older page
+     * and the recentered page while the first jump is waiting to retry.
+     */
+    private suspend fun TestScope.returnToOlderPage(
+        notReadyJumps: Int,
+        check: suspend (ActivityHistoryWindow, TestActivitySubscription, TimelinePageFfi, TimelinePageFfi) -> Unit,
+    ) {
+        val records =
+            AgentRecordingFixtures
+                .load("codex_approval_allowed", events = 6, prompt = "Run greet.py")
+                .mapNotNull { it.projected }
+        val olderPage = TimelinePageFfi(records.take(3), true, true)
+        val middle = records[1].messageIdHex
+        val recentered = olderPage.copy(hasMoreBefore = false)
+        val owner = StartedLifecycleOwner()
+        val history = ActivityHistoryWindow()
+        val first = TestActivitySubscription(older = olderPage)
+        val second =
+            TestActivitySubscription(
+                TimelinePageFfi(records.takeLast(1), true, false),
+                jumpPages = mapOf(middle to recentered),
+                notReadyJumps = notReadyJumps,
+            )
+        val handles = ArrayDeque(listOf(first, second))
+        val collect = launch { history.collectWhileStarted(owner.lifecycle) { handles.removeFirst() } }
+        runCurrent()
+        assertTrue(history.move(older = true))
+        owner.lifecycle.currentState = Lifecycle.State.CREATED
+        runUntil { first.teardown.size == 2 }
+        owner.lifecycle.currentState = Lifecycle.State.STARTED
+        runCurrent()
+        assertEquals(listOf(middle), second.jumps)
+        check(history, second, olderPage, recentered)
+        collect.cancelAndJoin()
+    }
+
+    /** An Older request that a lifecycle stop interrupts is not reported as a failed page. */
+    @Test
+    fun stopDuringAPageRequestIsNotAPageFailure() =
+        runTest {
+            val owner = StartedLifecycleOwner()
+            val history = ActivityHistoryWindow()
+            val subscription = TestActivitySubscription()
+            val interrupted = CompletableDeferred<TimelinePageOutcome>()
+            subscription.olderOutcome = interrupted
+            val collect = launch { history.collectWhileStarted(owner.lifecycle) { subscription } }
+            runCurrent()
+            val move = async { history.move(older = true) }
+            runCurrent()
+
+            owner.lifecycle.currentState = Lifecycle.State.CREATED
+            runUntil { subscription.teardown.size == 2 }
+            interrupted.complete(TimelinePageOutcome.Unchanged(ConversationWindowUnchangedReason.TERMINAL, null))
+            runCurrent()
+            assertTrue(move.await())
+            assertEquals(subscription.latest, history.page)
+            collect.cancelAndJoin()
+        }
+
+    /** A stream that ends clears the page and stays disconnected across a restart until the person retries. */
+    @Test
+    fun endedStreamStaysDisconnectedAcrossARestart() =
+        runTest {
+            val owner = StartedLifecycleOwner()
+            val history = ActivityHistoryWindow()
+            val subscription = TestActivitySubscription()
+            var opens = 0
+            val collect =
+                launch {
+                    history.collectWhileStarted(owner.lifecycle) {
+                        opens++
+                        subscription
+                    }
+                }
+            runCurrent()
+            subscription.updates.close()
+            runUntil { history.disconnected }
+            assertEquals(listOf("cancel", "close"), subscription.teardown)
             assertNull(history.page)
+
+            owner.lifecycle.currentState = Lifecycle.State.CREATED
+            owner.lifecycle.currentState = Lifecycle.State.STARTED
+            runCurrent()
+            assertEquals(1, opens)
+            collect.cancelAndJoin()
         }
 
     /** Cancelling while the subscription is still opening closes the handle without reading a snapshot. */
@@ -265,12 +505,53 @@ class ActivityHistoryWindowTest {
             requireNotNull(AgentItemReader.read(row.record, row.projected))
         }
 
+    /** Runs queued test work until [condition] holds, waiting for teardown that finishes on the IO dispatcher. */
+    private fun TestScope.runUntil(condition: () -> Boolean) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        runCurrent()
+        while (!condition()) {
+            check(System.nanoTime() < deadline) { "Condition not met in time" }
+            Thread.sleep(1)
+            runCurrent()
+        }
+    }
+
+    /** A lifecycle owner that starts in STARTED and lets the test move its state off the main thread. */
+    private class StartedLifecycleOwner : LifecycleOwner {
+        override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.STARTED }
+    }
+
     private class TestActivitySubscription(
         val latest: TimelinePageFfi = TimelinePageFfi(emptyList(), true, false),
+        val older: TimelinePageFfi = TimelinePageFfi(emptyList(), false, true),
+        private val jumpPages: Map<String, TimelinePageFfi> = emptyMap(),
+        private var notReadyJumps: Int = 0,
     ) : ConversationTimelineSubscriptionHandle {
-        val older = TimelinePageFfi(emptyList(), false, true)
+        val jumps = mutableListOf<String>()
+
+        /**
+         * Answers the first [notReadyJumps] jumps NOT_READY, like MDK while it prepares the window, then recenters on a
+         * row in [jumpPages], or reports the row missing like MDK does for one it no longer keeps.
+         */
+        override suspend fun jumpToMessage(messageIdHex: String): ConversationJumpOutcome {
+            jumps += messageIdHex
+            val page = jumpPages[messageIdHex]
+            return when {
+                notReadyJumps > 0 -> {
+                    notReadyJumps--
+                    val notReady = TimelinePageOutcome.Unchanged(ConversationWindowUnchangedReason.NOT_READY, null)
+                    ConversationJumpOutcome.Window(notReady)
+                }
+                page == null -> ConversationJumpOutcome.Missing
+                else -> ConversationJumpOutcome.Window(TimelinePageOutcome.Advanced(page))
+            }
+        }
+
         val updates = Channel<TimelinePageFfi>(Channel.UNLIMITED)
-        val teardown = mutableListOf<String>()
+
+        /** When set, an Older request waits for this outcome instead of advancing at once. */
+        var olderOutcome: CompletableDeferred<TimelinePageOutcome>? = null
+        val teardown = CopyOnWriteArrayList<String>()
         var snapshotReads = 0
             private set
 
@@ -283,8 +564,11 @@ class ActivityHistoryWindowTest {
         /** Delivers the pages a test sends on [updates], ending when the channel closes. */
         override suspend fun nextWindow(): TimelinePageFfi? = updates.receiveCatching().getOrNull()
 
-        /** Pages back to the fixed older page. */
-        override suspend fun paginateBackwards(count: UInt): TimelinePageOutcome = TimelinePageOutcome.Advanced(older)
+        /** Pages back to the fixed older page, or waits for [olderOutcome] when a test sets one. */
+        override suspend fun paginateBackwards(count: UInt): TimelinePageOutcome {
+            val held = olderOutcome ?: return TimelinePageOutcome.Advanced(older)
+            return held.await()
+        }
 
         /** Pages forward to the latest page. */
         override suspend fun paginateForwards(count: UInt): TimelinePageOutcome = TimelinePageOutcome.Advanced(latest)

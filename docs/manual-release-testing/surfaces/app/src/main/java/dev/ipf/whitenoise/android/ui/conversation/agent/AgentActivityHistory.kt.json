@@ -16,7 +16,8 @@
         "anchor": "fun AgentActivityHistory(",
         "test_ids": [
           "CON-060",
-          "CON-090"
+          "CON-090",
+          "CON-113"
         ]
       },
       {
@@ -24,7 +25,17 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivityHistory.kt",
         "anchor": "fun AgentActivityHistoryState(",
         "test_ids": [
-          "CON-060"
+          "CON-060",
+          "CON-113"
+        ]
+      },
+      {
+        "surface": "ActivityHistoryWindow.CollectWhileStarted",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivityHistory.kt",
+        "anchor": "fun ActivityHistoryWindow.CollectWhileStarted(",
+        "test_ids": [
+          "CON-060",
+          "CON-113"
         ]
       },
       {

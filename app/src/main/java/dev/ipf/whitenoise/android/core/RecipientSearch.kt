@@ -46,6 +46,8 @@ object RecipientSearch {
         val isFollowing: Boolean = false,
         /** False for a generated display label; published aliases still receive name tiers. */
         val displayNameIsRealName: Boolean = true,
+        /** True for someone a requested directory search added, who lists below everyone already shown. */
+        val isDirectoryOnly: Boolean = false,
     ) {
         @Volatile
         @Transient
@@ -223,7 +225,10 @@ object RecipientSearch {
             ).map { it.value }
     }
 
-    /** Enrich known people before filtering so discovery-only matches retain local chat provenance. */
+    /**
+     * Enrich known people before filtering so discovery-only matches retain local chat provenance. People only
+     * the public directory returned follow everyone else, so a requested lookup never pushes a known row down.
+     */
     fun mergeAndBrowse(
         query: String,
         known: List<Candidate>,
@@ -238,7 +243,7 @@ object RecipientSearch {
             activeAccountIdHex = activeAccountIdHex,
             excludeAccountIdHexes = excludeAccountIdHexes,
             preMatchedAccountIdHexes = discovered.mapTo(HashSet()) { it.accountIdHex.normalized() },
-        )
+        ).sortedBy { it.isDirectoryOnly }
 
     /** Maps directory matches using the selected searcher's explicit direct-follow flag. */
     fun discoveredCandidates(results: List<UserDirectorySearchResultFfi>): List<Candidate> =

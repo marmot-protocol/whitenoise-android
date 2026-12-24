@@ -303,7 +303,7 @@ private class StopRefusalReceipts {
 }
 
 /** A controllable native handle with no backing Rust object. */
-private class ScriptedStream private constructor() : MessagesSubscription(NoPointer) {
+internal class ScriptedStream private constructor() : MessagesSubscription(NoPointer) {
     private lateinit var read: () -> List<AppMessageRecordFfi>
     private var eof = false
 

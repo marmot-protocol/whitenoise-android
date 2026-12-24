@@ -17,6 +17,9 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupSetupActions
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupSetupContent
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupSetupPresentation
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessagePerson
+import dev.ipf.whitenoise.android.ui.chats.newchat.RecipientLookupFeedback
+import dev.ipf.whitenoise.android.ui.chats.newchat.RecipientSearchReach
+import dev.ipf.whitenoise.android.ui.chats.newchat.recipientLookupActions
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -29,9 +32,29 @@ class NewGroupScreenshotTest : ShotsComposeV2Test() {
     @Test fun empty() = picker("new_group_empty.png", empty = true)
 
     /** Partial discovery keeps people and exposes recovery. */
-    @Test fun partial() = picker("new_group_partial.png", partial = true)
+    @Test fun partial() =
+        picker(
+            "new_group_partial.png",
+            query = "Ada",
+            lookup = RecipientLookupFeedback(directoryIncomplete = true),
+        )
 
-    @Test fun addressFailedLight() = picker("new_group_address_failed_light.png", addressFailed = true)
+    /** A failed address lookup keeps the person already found and offers Retry. */
+    @Test fun addressFailedLight() =
+        picker(
+            "new_group_address_failed_light.png",
+            query = "ada@example.com",
+            lookup = RecipientLookupFeedback(offersDirectory = true, addressFailed = true),
+        )
+
+    /** Without matches on the device the picker offers the directory but no invitation. */
+    @Test fun deviceEmptyLight() =
+        picker(
+            "new_group_device_empty_light.png",
+            empty = true,
+            query = "Ada",
+            lookup = RecipientLookupFeedback(offersDirectory = true, finished = RecipientSearchReach.Device),
+        )
 
     /** Large RTL selected rows and field retain scrolling and native directionality. */
     @Test fun selectedLargeRtl() = picker("new_group_selected_large_rtl.png", selected = true, largeRtl = true)
@@ -110,9 +133,9 @@ class NewGroupScreenshotTest : ShotsComposeV2Test() {
         file: String,
         selected: Boolean = false,
         empty: Boolean = false,
-        partial: Boolean = false,
         largeRtl: Boolean = false,
-        addressFailed: Boolean = false,
+        query: String = "",
+        lookup: RecipientLookupFeedback = RecipientLookupFeedback(),
         copyKey: Boolean = false,
     ) {
         val npub = "npub1424242424242424242424242424242424242424242424242424qamrcaj"
@@ -120,10 +143,10 @@ class NewGroupScreenshotTest : ShotsComposeV2Test() {
         composeRule.setContent {
             ShotsTheme(darkTheme = false, fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
                 NewGroupRecipientContent(
-                    TextFieldState(if (addressFailed) "ada@example.com" else ""),
+                    TextFieldState(query),
                     when {
                         empty -> emptyList()
-                        addressFailed -> people().take(1).map { it.copy(subtitle = "Address not verified") }
+                        lookup.addressFailed -> people().take(1).map { it.copy(subtitle = "Address not verified") }
                         copyKey ->
                             people().mapIndexed { index, person ->
                                 if (index == 0) {
@@ -135,13 +158,10 @@ class NewGroupScreenshotTest : ShotsComposeV2Test() {
                         else -> people()
                     },
                     if (selected) people().take(2) else emptyList(),
-                    false,
-                    false,
-                    partial,
-                    NewGroupRecipientActions({}, {}, {}, {}, {}, {}, { _, _ -> }),
+                    lookup,
+                    NewGroupRecipientActions({}, {}, {}, {}, recipientLookupActions(), {}, { _, _ -> }),
                     isValidNpub = { true },
                     startingAs = StartingAccount("a".repeat(64), "Carol", null, "npub1carol"),
-                    addressLookupFailed = addressFailed,
                 )
             }
         }

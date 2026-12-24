@@ -202,6 +202,15 @@
         "test_ids": [
           "GRP-071"
         ]
+      },
+      {
+        "surface": "Pending members between the administration and danger groups",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+        "anchor": "groupManagementPendingInvites(inputs, pendingInvites)",
+        "test_ids": [
+          "GRP-001",
+          "GRP-055"
+        ]
       }
     ]
   },

@@ -13,6 +13,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Settling an account's Saves refuses new ones for that account only, and admits Saves again once it returns. */
 class AttachmentSaveSettlementTest {
@@ -45,6 +46,36 @@ class AttachmentSaveSettlementTest {
             }
             assertFalse(AttachmentSaveSettlement.isSettling(WIPED))
             assertEquals("saved", AttachmentSaveSettlement.track(WIPED) { "saved" })
+        }
+
+    /** A Save still fetching its file must not make the settlement wait, and must not write when the fetch returns. */
+    @Test
+    fun aSaveStillFetchingIsStoppedWithoutWaitingForItsFetch() =
+        runBlocking {
+            val fetching = CompletableDeferred<Unit>()
+            val fetched = CompletableDeferred<Unit>()
+            val wrote = AtomicBoolean()
+            val save =
+                launch(Dispatchers.Default) {
+                    runCatching {
+                        AttachmentSaveSettlement.track(WIPED) {
+                            AttachmentSaveSettlement.fetching {
+                                fetching.complete(Unit)
+                                withContext(NonCancellable) { fetched.await() }
+                            }
+                            wrote.set(true)
+                        }
+                    }
+                }
+            try {
+                fetching.await()
+                withTimeout(TIMEOUT_MS) { AttachmentSaveSettlement.holding(WIPED) {} }
+                assertTrue("the fetch goes on without the settlement", save.isActive)
+            } finally {
+                fetched.complete(Unit)
+            }
+            save.join()
+            assertFalse("a settled Save must not write once its fetch returns", wrote.get())
         }
 
     @Test

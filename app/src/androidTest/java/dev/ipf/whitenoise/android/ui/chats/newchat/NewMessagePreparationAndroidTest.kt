@@ -55,15 +55,15 @@ class NewMessagePreparationAndroidTest {
                     ).awaitCompletion()
             }
             WhiteNoiseTheme {
+                val lookup = RecipientLookupActions({}, {}, {}, {})
                 NewMessageContent(
                     queryState = TextFieldState(target.npub),
                     people = listOf(NewMessagePerson(target, target.npub, null)),
-                    search = RecipientUserSearchState(),
-                    resolvingIdentifier = false,
+                    lookup = RecipientLookupFeedback(),
                     connectQrEnabled = false,
                     creatingHex = null,
                     error = null,
-                    actions = NewMessageActions({}, {}, {}, {}, {}, {}, {}, { _, _ -> taps++ }, { _, _ -> }, {}),
+                    actions = NewMessageActions({}, {}, {}, {}, lookup, {}, {}, { _, _ -> taps++ }, { _, _ -> }, {}),
                     isValidNpub = { true },
                 )
             }

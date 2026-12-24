@@ -47,7 +47,8 @@ internal fun saveImageToGallery(
     bytes: ByteArray,
     fileName: String,
     mediaType: String,
-): Boolean = saveImageToGallery(context, fileName, mediaType) { output -> output.write(bytes) }
+    beforePublish: () -> Unit = {},
+): Boolean = saveImageToGallery(context, fileName, mediaType, beforePublish) { output -> output.write(bytes) }
 
 /**
  * Streams a received image's verified plaintext into the gallery, so an explicit Save never holds the whole image

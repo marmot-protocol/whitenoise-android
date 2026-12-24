@@ -120,6 +120,7 @@ internal fun AccountSelectorSheet(
     val add by rememberUpdatedState(onAddAccount)
     val settings by rememberUpdatedState(onSettings)
     val selectorState = rememberAccountSelectorState(appState, runtime)
+    val identities = remember(appState, runtime) { ProfileSwitcherIdentities(appState.profiles) }
     var recovery by remember(selection) { mutableStateOf<ProfileSetupRecovery?>(null) }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -155,10 +156,10 @@ internal fun AccountSelectorSheet(
     ) {
         ProfileSwitcherSheet(
             state = selectorState,
-            displayName = appState::accountDisplayNameCached,
-            shortNpub = appState::shortNpub,
-            npub = appState::npubForDisplay,
-            avatarUrl = appState::avatarUrl,
+            displayName = identities::displayName,
+            shortNpub = identities::shortNpub,
+            npub = identities::npub,
+            avatarUrl = identities::avatarUrl,
             unreadCountForAccount = appState::confirmedUnreadCountForAccount,
             hasUnreadForAccount = appState::accountShowsUnreadDot,
             actionColorsForAccount = { accountRef -> accountActionColors(appState, accountRef) },
@@ -183,11 +184,7 @@ internal fun AccountSelectorSheet(
             },
             onAddProfileOrigin = onAddAccountOrigin,
             onAddProfileContour = onAddAccountContour,
-            onAddProfile = {
-                if (!appState.profileSwitcherBlocked()) {
-                    closeWithMotion { add() }
-                }
-            },
+            onAddProfile = { if (!appState.profileSwitcherBlocked()) closeWithMotion { add() } },
             onDismiss = { closeWithMotion { dismiss() } },
             onSettings =
                 settings?.let {

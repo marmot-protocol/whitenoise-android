@@ -25,6 +25,9 @@ internal class RecordingMediaProvider(
     @Volatile var insertedValues: ContentValues? = null
         private set
 
+    @Volatile var insertCount: Int = 0
+        private set
+
     @Volatile var updatedValues: ContentValues? = null
         private set
 
@@ -58,6 +61,7 @@ internal class RecordingMediaProvider(
         uri: Uri,
         values: ContentValues?,
     ): Uri {
+        insertCount += 1
         insertedCollection = uri
         insertedValues = values?.let(::ContentValues)
         val inserted = uri.buildUpon().appendPath("1").build()

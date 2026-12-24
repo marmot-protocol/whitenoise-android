@@ -192,7 +192,7 @@ class ProfileNip05LookupCoverageTest {
                 // Chat list search, looked up only after a tap (#6093).
                 "ui/chats/IdentifierResolution.kt",
                 // An address the person typed into a recipient picker (#5761).
-                "ui/chats/newchat/RecipientResolution.kt",
+                "ui/chats/newchat/RecipientSearchSource.kt",
                 // The person's own address while editing their profile.
                 "ui/profile/ProfileEditScreen.kt",
                 // Other people's profiles, gated by the tap rule.

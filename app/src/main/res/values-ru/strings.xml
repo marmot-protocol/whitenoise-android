@@ -1723,9 +1723,13 @@
     <string name="no_matches">Совпадений нет</string>
     <string name="new_message">Новое сообщение</string>
     <string name="search_people_hint">Имя, адрес Nostr или npub</string>
-    <string name="user_search_searching">Поиск в сети…</string>
+    <string name="user_search_device_empty">На этом устройстве совпадений нет</string>
+    <string name="user_search_directory_action">Искать в публичном каталоге (%1$s)</string>
+    <string name="user_search_directory_searching">Поиск в %1$s…</string>
+    <string name="user_search_address_searching">Запрос к %1$s…</string>
+    <string name="user_search_directory_failed">Не удалось выполнить поиск в %1$s. Проверьте подключение.</string>
+    <string name="user_search_device_failed">Не удалось выполнить поиск на этом устройстве.</string>
     <string name="user_search_incomplete">Некоторые результаты сети могут отсутствовать.</string>
-    <string name="user_search_failed">Не удалось выполнить поиск в сети. Проверьте подключение и повторите попытку.</string>
     <string name="user_search_you_follow">Вы подписаны</string>
     <string name="user_search_result">Результат поиска</string>
     <string name="start_chat">Начать чат</string>

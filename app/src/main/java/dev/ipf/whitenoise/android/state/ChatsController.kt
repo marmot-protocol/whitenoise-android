@@ -197,7 +197,7 @@ internal fun logStaleChatListUnreadRejected(
 }
 
 internal const val MAX_CHAT_LIST_ACTIVITY_SEQUENCE_HISTORY = 64
-private const val CHAT_LIST_AVATAR_WARM_ROWS = 24
+internal const val CHAT_LIST_AVATAR_WARM_ROWS = 24
 
 internal const val INITIAL_MEMBER_FALLBACK_FANOUT = 8
 internal const val INITIAL_MEMBER_FALLBACK_CUTOFF_MS = 500L

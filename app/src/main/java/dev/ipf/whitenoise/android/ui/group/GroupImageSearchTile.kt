@@ -14,25 +14,70 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.ImageSearchResult
 import dev.ipf.whitenoise.android.ui.theme.Radii
 import dev.ipf.whitenoise.android.ui.theme.ScrimAlpha
+
+/** The thumbnail at [url], a spinner while it loads, or a picture icon when it can't be loaded. */
+@Composable
+private fun TileThumbnail(
+    url: String,
+    imageLoader: suspend (String) -> ImageBitmap?,
+    imageCacheLookup: (String) -> ImageBitmap?,
+) {
+    var image by remember(url) { mutableStateOf(imageCacheLookup(url)) }
+    var loading by remember(url) { mutableStateOf(image == null) }
+    LaunchedEffect(url) {
+        if (loading) {
+            image = imageLoader(url)
+            loading = false
+        }
+    }
+    val bitmap = image
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+    } else if (loading) {
+        CircularProgressIndicator(
+            modifier = Modifier.size(20.dp),
+            strokeWidth = 2.dp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    } else {
+        Icon(
+            painterResource(R.drawable.ic_image),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(28.dp),
+        )
+    }
+}
 
 /** One image search result as a selectable rounded tile, outlined in the primary colour while staged. */
 @Composable
@@ -43,13 +88,6 @@ internal fun GroupImageSearchTile(
     imageCacheLookup: (String) -> ImageBitmap?,
     onTap: () -> Unit,
 ) {
-    val thumbnailKey = hit.thumbnailUrl ?: hit.imageUrl
-    val thumbnail by produceState<ImageBitmap?>(
-        initialValue = imageCacheLookup(thumbnailKey),
-        key1 = thumbnailKey,
-    ) {
-        if (value == null) value = imageLoader(thumbnailKey)
-    }
     val borderColor =
         if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
     val resultDescription = hit.title.ifBlank { hit.sourceHost.orEmpty() }
@@ -71,21 +109,7 @@ internal fun GroupImageSearchTile(
         border = BorderStroke(if (isSelected) 2.dp else 1.dp, borderColor),
     ) {
         Box(contentAlignment = Alignment.Center) {
-            val bmp = thumbnail
-            if (bmp != null) {
-                Image(
-                    bitmap = bmp,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            TileThumbnail(hit.thumbnailUrl ?: hit.imageUrl, imageLoader, imageCacheLookup)
             // Footer strip: source host (left) and pixel dimensions (right).
             // Surfacing the host helps avoid picking trackable hotlinked
             // images by mistake; the dimensions hint at "is this big enough

@@ -23,9 +23,10 @@ import kotlinx.coroutines.withContext
 
 /**
  * Reads the chat's latest activity page and, for each agent on it or already [knownAgents], that agent's latest session
- * and turn from [ConversationAgentSessions], keeping them current as the page updates and sessions change. A turn's
- * row can sit outside the page. The overviews stay null until every agent's read has succeeded once; after that a
- * failed read keeps the last overviews while it is retried. [open] opens the page's subscription.
+ * and turn from [ConversationAgentSessions], keeping them current as the page updates and sessions change. The page's
+ * subscription stays open only while the screen is started, and the last page is kept across a stop. A turn's row can
+ * sit outside the page. The overviews stay null until every agent's read has succeeded once; after that a failed read
+ * keeps the last overviews while it is retried. [open] opens the page's subscription.
  */
 @Composable
 internal fun rememberAgentOverviews(
@@ -41,9 +42,7 @@ internal fun rememberAgentOverviews(
     val viewer = controller.conversationAccountIdHex
     var attempt by remember(controller) { mutableIntStateOf(0) }
     val history = remember(controller, attempt) { ActivityHistoryWindow() }
-    LaunchedEffect(history) {
-        history.collect { open(account) }
-    }
+    history.CollectWhileStarted { open(account) }
     val items by produceState<List<AgentItem>?>(null, history, controller) {
         val pageItems = AgentOverviewPageItems(controller.agentTimeline::itemFor)
         history.observeOverviewInputs { controller.deletedMessageIds }.collectLatest { (inputs, deleted) ->

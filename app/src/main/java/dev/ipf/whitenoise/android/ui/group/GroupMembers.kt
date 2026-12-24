@@ -37,6 +37,8 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.PeoplePickerRanking
 import dev.ipf.whitenoise.android.core.matchesFullNpubShape
+import dev.ipf.whitenoise.android.core.nameSearchNeedle
+import dev.ipf.whitenoise.android.core.withoutAccents
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.accountDisplayNameCachedOrNull
@@ -82,7 +84,7 @@ internal fun GroupMemberIdentityRows(
  * The eligible [candidates] that match [query], names before keys (#4480).
  *
  * A row matches when its display name, npub or hex key contains the query,
- * ignoring case. Matches rank by [PeoplePickerRanking]: exact name, name
+ * ignoring case, and ignoring accents in names. Matches rank by [PeoplePickerRanking]: exact name, name
  * prefix, name substring, then rows whose only hit is a key, including a key
  * shown as the fallback name. Generated labels match below authored names. Eligibility stays
  * with the caller. A blank query keeps every candidate in its input order.
@@ -96,13 +98,18 @@ internal fun rankedTransferAdminCandidates(
 ): List<AppGroupMemberRecordFfi> {
     val needle = query.trim()
     if (needle.isEmpty()) return candidates
+    val nameNeedle = nameSearchNeedle(needle)
     return PeoplePickerRanking.ranked(candidates) { member ->
         val name = displayName(member)
+        val plainName = withoutAccents(name)
         val memberNpub = npub(member.memberIdHex)
         val nameIsKey = PeoplePickerRanking.isKeyLabel(name, memberNpub, member.memberIdHex)
         val authoredName = hasRealName(member.memberIdHex) && !nameIsKey
-        PeoplePickerRanking.nameTier(needle, if (authoredName) listOf(name) else emptyList(), ignoreCase = true)
-            ?: PeoplePickerRanking.Tier.OtherMatch.takeIf { !nameIsKey && name.contains(needle, ignoreCase = true) }
+        val authoredNames = if (authoredName) listOf(plainName) else emptyList()
+        PeoplePickerRanking.nameTier(nameNeedle, authoredNames, ignoreCase = true)
+            ?: PeoplePickerRanking.Tier.OtherMatch.takeIf {
+                !nameIsKey && plainName.contains(nameNeedle, ignoreCase = true)
+            }
             ?: PeoplePickerRanking.Tier.KeyOnly.takeIf {
                 (nameIsKey && name.contains(needle, ignoreCase = true)) ||
                     memberNpub.contains(needle, ignoreCase = true) ||

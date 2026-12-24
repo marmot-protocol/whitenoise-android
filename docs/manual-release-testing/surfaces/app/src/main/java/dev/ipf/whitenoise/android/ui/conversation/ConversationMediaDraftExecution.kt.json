@@ -1,0 +1,42 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaDraftExecution.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "A pick too large for memory is kept in the draft as a stored file",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaDraftExecution.kt",
+        "anchor": "readDocumentDraftOutcome(uri, toFile = true)",
+        "test_ids": [
+          "MED-067",
+          "MED-107"
+        ]
+      },
+      {
+        "surface": "Stalled document provider read times out with an unreadable file notice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaDraftExecution.kt",
+        "anchor": "R.string.media_file_unreadable",
+        "test_ids": [
+          "MED-107"
+        ]
+      },
+      {
+        "surface": "Stalled photo provider read times out with an image preparation notice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaDraftExecution.kt",
+        "anchor": "R.string.toast_couldnt_prepare_image",
+        "test_ids": [
+          "MED-107"
+        ]
+      },
+      {
+        "surface": "Stalled video provider read times out with a video processing notice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaDraftExecution.kt",
+        "anchor": "R.string.toast_couldnt_process_video",
+        "test_ids": [
+          "MED-107"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

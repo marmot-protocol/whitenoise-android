@@ -1722,6 +1722,18 @@ internal fun ComposerPill(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 if (draftTopWidth > 0.dp && !topOnSeparateRow) draftTopAction()
+                                if (sendAccessoryContent != null && inputContentVisible) {
+                                    Box(
+                                        Modifier.layout { measurable, constraints ->
+                                            val occupied = minOf(dictationControlWidthState.value, dictationLimit)
+                                            val available = (actionRoom - occupied).coerceAtLeast(0.dp).roundToPx()
+                                            val width = minOf(constraints.maxWidth, available)
+                                            val child =
+                                                measurable.measure(constraints.copy(minWidth = 0, maxWidth = width))
+                                            layout(child.width, child.height) { child.placeRelative(0, 0) }
+                                        },
+                                    ) { sendAccessoryContent() }
+                                }
                                 if (dictationControls != null) {
                                     Row(
                                         Modifier.layout { measurable, constraints ->
@@ -1765,18 +1777,6 @@ internal fun ComposerPill(
                                             )
                                         }
                                     }
-                                }
-                                if (sendAccessoryContent != null && inputContentVisible) {
-                                    Box(
-                                        Modifier.layout { measurable, constraints ->
-                                            val occupied = minOf(dictationControlWidthState.value, dictationLimit)
-                                            val available = (actionRoom - occupied).coerceAtLeast(0.dp).roundToPx()
-                                            val width = minOf(constraints.maxWidth, available)
-                                            val child =
-                                                measurable.measure(constraints.copy(minWidth = 0, maxWidth = width))
-                                            layout(child.width, child.height) { child.placeRelative(0, 0) }
-                                        },
-                                    ) { sendAccessoryContent() }
                                 }
                                 if (expandedTrailingActionInset > 0.dp) {
                                     Spacer(

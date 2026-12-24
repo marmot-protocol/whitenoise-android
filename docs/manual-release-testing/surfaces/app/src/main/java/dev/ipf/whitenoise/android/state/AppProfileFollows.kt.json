@@ -10,6 +10,14 @@
         "test_ids": [
           "ACC-001"
         ]
+      },
+      {
+        "surface": "Waiting follow change ends when its own account is left signed out or is wiped",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppProfileFollows.kt",
+        "anchor": "private suspend fun canSend(",
+        "test_ids": [
+          "ACC-001"
+        ]
       }
     ]
   },

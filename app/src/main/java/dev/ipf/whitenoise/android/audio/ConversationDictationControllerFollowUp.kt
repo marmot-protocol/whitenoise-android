@@ -66,6 +66,7 @@ internal fun ConversationDictationController.continueDictation(): Boolean {
         target.groupIdHex,
         replyOwner.replyToMessageIdHex,
         replyOwner.outgoingTranslation,
+        replyOwner.editingMessageId,
     )
 }
 
@@ -79,6 +80,7 @@ internal fun ConversationDictationController.queueDictation(
     groupIdHex: String,
     replyToMessageIdHex: String?,
     outgoingTranslation: ConversationDictationTranslationChoice? = null,
+    editingMessageId: String? = null,
 ): Boolean {
     val previous = followUp.pending?.target ?: state.target
     if (previous == null || !canQueueDictation(accountRef, groupIdHex)) return rejectFollowUp()
@@ -88,6 +90,7 @@ internal fun ConversationDictationController.queueDictation(
             groupIdHex = groupIdHex,
             replyToMessageIdHex = replyToMessageIdHex,
             outgoingTranslation = outgoingTranslation,
+            editingMessageId = editingMessageId,
         )
     if (followUp.queue.isEmpty()) {
         followUp.resetChain()
@@ -128,8 +131,9 @@ internal fun ConversationDictationController.armFollowUpCapture() {
 }
 
 /** Ends follow-up recording and keeps what was said; a recording that never opened is dropped. */
-internal fun ConversationDictationController.sealFollowUp(mode: ConversationDictationDeliveryMode? = null) {
+internal fun ConversationDictationController.sealFollowUp(requested: ConversationDictationDeliveryMode? = null) {
     val pending = followUp.pending ?: return
+    val mode = pending.target.deliveryMode(requested)
     when (pending.phase) {
         Phase.Sealed -> Unit
         Phase.Arming -> followUp.removeNewest()

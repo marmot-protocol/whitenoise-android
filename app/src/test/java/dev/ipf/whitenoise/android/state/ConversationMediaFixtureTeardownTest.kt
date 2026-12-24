@@ -104,11 +104,11 @@ class ConversationMediaFixtureTeardownTest {
         }
 
     /**
-     * The live mirrors and voice notes keep their own scopes. They are named here, so a teardown that forgets one
-     * fails instead of shrinking the list it is checked against. A real voice-note owner also loads its drafts.
+     * The owners the state holds keep their own scopes. They are named here, so a teardown that forgets one fails
+     * instead of shrinking the list it is checked against. A real voice-note owner also loads its drafts.
      */
     @Test
-    fun everyTeardownWaitsForOffMainWorkInMirrorsAndVoiceNotes() =
+    fun everyTeardownWaitsForOffMainWorkInEachOwner() =
         runTest {
             val owners =
                 mapOf<String, (WhiteNoiseAppState) -> Any>(
@@ -116,6 +116,10 @@ class ConversationMediaFixtureTeardownTest {
                     "block list" to { it.runtimeMirrors.blocks },
                     "trusted fetch" to { it.runtimeMirrors.trustedFetch },
                     "voice notes" to { it.voiceNotes },
+                    "network recovery" to { it.network },
+                    "read-aloud history" to { it.readAloudOwner("ttsHistorySession").value },
+                    "auto-read continuation" to { it.readAloudOwner("ttsAutoReadContinuation").value },
+                    "stickers" to { it.stickersFor("another-account") },
                 )
             val teardowns =
                 mapOf<String, suspend (ConversationController) -> Unit>(

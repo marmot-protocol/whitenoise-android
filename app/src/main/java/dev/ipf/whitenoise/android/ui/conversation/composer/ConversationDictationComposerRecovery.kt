@@ -22,6 +22,7 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationKey
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslation
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslationBinding
 import dev.ipf.whitenoise.android.audio.queueDictation
+import dev.ipf.whitenoise.android.audio.requestFreshComposerStart
 
 /** Dictate starts a fresh attempt after safe local settlement, with no recovery decision pop-ups. */
 @Composable
@@ -32,11 +33,16 @@ internal fun rememberComposerDictationAction(
     groupIdHex: String,
     draft: () -> TextFieldValue,
     replyToMessageIdHex: String?,
+    editingMessageId: String? = null,
     translation: () -> ConversationDictationTranslation? = { null },
 ): () -> Unit {
     val binding = remember(controller, accountRef, groupIdHex) { ConversationDictationPanelBinding() }
     val currentTranslation = rememberUpdatedState(translation)
-    DisposableEffect(binding) {
+    DisposableEffect(binding) { onDispose(binding::dispose) }
+    // An edit is dictated as spoken, and opening one must not look like a changed choice to a dictation for the draft.
+    val translates = editingMessageId == null
+    DisposableEffect(binding, translates) {
+        if (!translates) return@DisposableEffect onDispose {}
         val origin = ConversationDictationKey.from(accountRef, groupIdHex)
         val translationBinding = ConversationDictationTranslationBinding(origin) { currentTranslation.value() }
         controller.composerTranslationBinding = translationBinding
@@ -44,20 +50,22 @@ internal fun rememberComposerDictationAction(
             if (controller.composerTranslationBinding === translationBinding) {
                 controller.composerTranslationBinding = null
             }
-            binding.dispose()
         }
     }
     return {
+        val reply = replyToMessageIdHex.takeIf { translates }
+        val choice = if (translates) currentTranslation.value()?.choice else null
         if (binding.active && controller.queuesFromComposer(accountRef, groupIdHex)) {
             // Another chat's dictation is still being transcribed; this recording waits its turn.
-            controller.queueDictation(accountRef, groupIdHex, replyToMessageIdHex, currentTranslation.value()?.choice)
+            controller.queueDictation(accountRef, groupIdHex, reply, choice, editingMessageId)
         } else if (binding.active) {
             controller.requestFreshComposerStart(
                 accountRef,
                 groupIdHex,
                 draft(),
-                replyToMessageIdHex,
-                outgoingTranslation = currentTranslation.value()?.choice,
+                reply,
+                outgoingTranslation = choice,
+                editingMessageId = editingMessageId,
             )
         }
     }

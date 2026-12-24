@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.audio
 
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.ipf.whitenoise.android.state.ConversationUnsavedEdits
 import kotlinx.coroutines.CoroutineScope
 import org.junit.Assert.assertTrue
 
@@ -75,6 +76,7 @@ open class ConversationDictationControllerHarness {
         allowDraftWrite: () -> Boolean = { true },
         appLocked: () -> Boolean = { false },
         appUnlockEvaluationPending: () -> Boolean = { false },
+        mountedEdits: () -> ConversationUnsavedEdits? = { null },
     ): Fixture {
         val scheduler = FakeTimeoutScheduler()
         val drafts = mutableMapOf(key() to draft)
@@ -109,6 +111,7 @@ open class ConversationDictationControllerHarness {
                             ?: ConversationDictationDraftWrite.Refused
                     }
                 },
+                mountedEdits = { _, _ -> mountedEdits() },
                 targetAvailable = { _, _ -> targetAvailable() },
                 targetReplyAvailable = { _, _, replyToMessageIdHex -> targetReplyAvailable(replyToMessageIdHex) },
                 targetValidator = targetValidator,

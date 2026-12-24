@@ -3,6 +3,48 @@ package dev.ipf.whitenoise.android.audio
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.audio.ConversationDictationState.Failed
 
+/** An explicit fresh Dictate gesture never opens a retained-audio decision dialog. */
+internal fun ConversationDictationController.requestFreshComposerStart(
+    accountRef: String,
+    groupIdHex: String,
+    draft: TextFieldValue,
+    replyToMessageIdHex: String?,
+    outgoingTranslation: ConversationDictationTranslationChoice? = null,
+    editingMessageId: String? = null,
+): ConversationDictationComposerAccess {
+    if (!targetAvailableOrFalse(accountRef, groupIdHex)) {
+        return composerAccess(accountRef, groupIdHex).copy(
+            phase = ConversationDictationComposerPhase.TargetUnavailable,
+        )
+    }
+    val previousRevision = completionRevision(accountRef, groupIdHex)
+    (state as? ConversationDictationState.Failed)
+        ?.takeIf { it.target.matchesConversation(accountRef, groupIdHex) }
+        ?.let { finishFailedToDraft(it.sessionId) }
+    val startingDraft =
+        if (editingMessageId != null || completionRevision(accountRef, groupIdHex) != previousRevision) {
+            runCatching { readOriginDraft(accountRef, groupIdHex, editingMessageId)?.value }.getOrNull()
+        } else {
+            draft
+        }
+    return startingDraft?.let { value ->
+        if (state is ConversationDictationState.Idle && !foregroundMicrophoneRequired) {
+            val key = ConversationDictationKey.from(accountRef, groupIdHex)
+            parkedRecoveries[key]?.let { parked ->
+                if (runCatching { parked.audio.discard() }.isSuccess) parkedRecoveries.remove(key)
+            }
+        }
+        requestComposerStart(
+            accountRef,
+            groupIdHex,
+            value,
+            replyToMessageIdHex,
+            outgoingTranslation,
+            editingMessageId,
+        )
+    } ?: composerAccess(accountRef, groupIdHex)
+}
+
 /** No queued restart: resolution only makes the next explicit Dictate gesture eligible. */
 internal fun ConversationDictationController.requestComposerStart(
     accountRef: String,
@@ -10,11 +52,13 @@ internal fun ConversationDictationController.requestComposerStart(
     draft: TextFieldValue,
     replyToMessageIdHex: String?,
     outgoingTranslation: ConversationDictationTranslationChoice? = null,
+    editingMessageId: String? = null,
 ): ConversationDictationComposerAccess {
     expireRetainedRecoveryIfDue()
     val access = composerAccess(accountRef, groupIdHex)
     if (access.phase != ConversationDictationComposerPhase.Ready) return access
-    val started = requestStart(accountRef, groupIdHex, draft, replyToMessageIdHex, outgoingTranslation)
+    val started =
+        requestStart(accountRef, groupIdHex, draft, replyToMessageIdHex, outgoingTranslation, editingMessageId)
     val rejected = composerAccess(accountRef, groupIdHex)
     return when {
         started -> access

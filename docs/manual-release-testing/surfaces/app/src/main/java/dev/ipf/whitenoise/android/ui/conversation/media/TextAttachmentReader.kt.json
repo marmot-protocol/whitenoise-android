@@ -226,6 +226,14 @@
         "test_ids": [
           "MED-010"
         ]
+      },
+      {
+        "surface": "Text reader Save finishes after the reader closes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/TextAttachmentReader.kt",
+        "anchor": "actions::save",
+        "test_ids": [
+          "MED-108"
+        ]
       }
     ]
   },

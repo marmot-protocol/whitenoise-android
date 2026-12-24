@@ -37,6 +37,14 @@
         ]
       },
       {
+        "surface": "GroupHeaderEditIcon",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsHeader.kt",
+        "anchor": "fun GroupHeaderEditIcon(",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
         "surface": "GroupHeaderMetadata",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsHeader.kt",
         "anchor": "fun GroupHeaderMetadata(",
@@ -102,6 +110,14 @@
         "anchor": "R.string.explanation_chat_info_copy_peer_public_key",
         "test_ids": [
           "GRP-042"
+        ]
+      },
+      {
+        "surface": "Group picture Save outlives the picture viewer",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsHeader.kt",
+        "anchor": "            appState = appState,",
+        "test_ids": [
+          "MED-108"
         ]
       }
     ]
