@@ -294,3 +294,9 @@ dev.ipf.whitenoise.android.media.sandbox.MediaAvPerformanceDeviceTest#measurePro
 dev.ipf.whitenoise.android.amber.SignerCertificatePinDeviceTest#savedPinMatchesIndependentPackageManagerDigestAndIsStable
 dev.ipf.whitenoise.android.amber.SignerCertificatePinDeviceTest#bindingRecordedForAnotherPackagesCertificateIsRefused
 dev.ipf.whitenoise.android.amber.SignerCertificatePinDeviceTest#missingPackageFailsClosed
+
+# Sign-in, link request and changed key questions show their answers on a real screen and send only the chosen one.
+dev.ipf.whitenoise.android.ui.devices.LinkedDeviceQuestionsDeviceTest#linkingElsewhereWithdrawsTheRejection
+dev.ipf.whitenoise.android.ui.devices.LinkedDeviceQuestionsDeviceTest#recognizingASignInSaysHowToLinkIt
+dev.ipf.whitenoise.android.ui.devices.LinkedDeviceQuestionsDeviceTest#repeatedLinkRequestOffersReviewAndNeverLink
+dev.ipf.whitenoise.android.ui.devices.LinkedDeviceQuestionsDeviceTest#hidingAChangedKeyAsksFirst
