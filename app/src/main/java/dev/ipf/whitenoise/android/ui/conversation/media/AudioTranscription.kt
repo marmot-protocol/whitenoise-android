@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -175,6 +176,7 @@ internal fun rememberReceivedAudioTranscription(
  * row once it is ready. Turning the disc off hides it and cancels pending work. Leaving the foreground clears
  * the conversation cache and cancels work. A failed attempt stays in that cache, so the row does not run again when
  * it scrolls back; asking for the transcript, Retry or a new audio copy clears the failure and starts one attempt.
+ * A new copy does so only while the row stays on screen, since a returning row does not know which copy failed.
  * An automatic failure stays quiet and a requested one shows guidance. Transcripts never enter the message
  * store or composer. [file] is read when recognition starts, so a copy prepared or retired for playback leaves a
  * running recognition alone.
@@ -217,8 +219,15 @@ internal fun ReceivedAudioTranscription(
     val canRecognize = shown && cached == null && hasAudioSource && started
     val currentFile by rememberUpdatedState(file)
     val currentRematerialize by rememberUpdatedState(rematerializeForTranscription)
-    LaunchedEffect(file) { tried.retryWith(file) { scope.forgetFailure(attachmentKey) } }
-    LaunchedEffect(scope, attachmentKey, canRecognize, explicit, reconciliationChange) {
+    // A failure stored and forgotten between two compositions leaves canRecognize as it was, so the retry is counted.
+    var copyRetries by remember(scope, attachmentKey) { mutableIntStateOf(0) }
+    LaunchedEffect(file) {
+        tried.retryWith(file) {
+            scope.forgetFailure(attachmentKey)
+            copyRetries++
+        }
+    }
+    LaunchedEffect(scope, attachmentKey, canRecognize, explicit, reconciliationChange, copyRetries) {
         listingFailed = false
         if (canRecognize) {
             val source = currentFile
