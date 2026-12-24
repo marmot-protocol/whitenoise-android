@@ -99,7 +99,7 @@ class RelayOperationStateTest {
                     edits = edits,
                     operations = state,
                     launcher = launcher,
-                    isCurrent = { true },
+                    mayPublish = { true },
                 ) { _, _ -> error("Not published") }
             assertFalse(offer(RelayListSession(null)))
             assertFalse(state.busy)
@@ -110,26 +110,52 @@ class RelayOperationStateTest {
             coroutineContext.cancelChildren()
         }
 
-    /** Once the account session ends, the running change is the last: nothing still waiting is published. */
-    @Test fun waitingRoleChangesEndWithTheirSession() =
+    /** Once changes may no longer publish, the running one is the last: nothing still waiting is published. */
+    @Test fun waitingRoleChangesEndWhenTheyMayNoLongerPublish() =
         runTest {
             val state = RelayOperationState()
             val session = loadedSession()
             val reply = CompletableDeferred<Unit>()
-            var attached = true
+            var signedIn = true
             var writes = 0
             val edits = listOf(A, B).map { RelayRoleEdit(AccountRelayRole.Inbox, it, present = false) }
-            session.enqueue(edits, state, { launch { it() } }, { attached }) { _, confirmed ->
+            session.enqueue(edits, state, { launch { it() } }, { signedIn }) { _, confirmed ->
                 writes++
                 reply.await()
                 confirmed
             }
             runCurrent()
-            attached = false
+            signedIn = false
             reply.complete(Unit)
             advanceUntilIdle()
             assertEquals(1, writes)
             assertFalse(state.busy || session.editing)
+        }
+
+    /** Each change answers the page that queued it, also one that joined a queue another page started. */
+    @Test fun everyRoleChangeReportsToItsOwnCaller() =
+        runTest {
+            val state = RelayOperationState()
+            val session = loadedSession()
+            val answers = mutableListOf<Pair<String, String>>()
+
+            /** Queues the removal of [url] for the page called [caller]. */
+            fun queue(
+                caller: String,
+                url: String,
+            ) = session.enqueue(
+                listOf(RelayRoleEdit(AccountRelayRole.Inbox, url, present = false)),
+                state,
+                { launch { it() } },
+                { true },
+            ) { edit, _ ->
+                answers += caller to edit.url
+                null
+            }
+            assertTrue(queue("closed", A))
+            assertTrue(queue("open", B))
+            advanceUntilIdle()
+            assertEquals(listOf("closed" to A, "open" to B), answers)
         }
 
     /** Claiming publication prevents add and restore until its deferred native work finishes. */

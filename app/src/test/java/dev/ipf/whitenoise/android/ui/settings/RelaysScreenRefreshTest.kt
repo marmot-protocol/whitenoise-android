@@ -48,8 +48,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 import java.lang.reflect.Proxy
-import kotlin.coroutines.Continuation
-import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 
 /**
  * Refresh published lists reads the account’s relay lists from relays without writing new lists (#3818).
@@ -63,30 +61,6 @@ class RelaysScreenRefreshTest {
     private val fetches = mutableListOf<Pair<String, List<String>>>()
     private val publishing = app.getString(R.string.relay_list_publishing)
     private val noFetch: () -> AccountRelayListsFfi = { error("Opening the relay pages does not fetch from relays") }
-
-    /** Records each list written to MarmotKit and holds its reply until the test releases it. */
-    private class HeldSetter {
-        val writes = mutableListOf<Pair<String, List<String>>>()
-        private var reply: Continuation<AccountRelayListsFfi>? = null
-
-        /** Suspends one native setter call after recording what it publishes. */
-        fun hold(
-            list: String,
-            args: Array<out Any?>,
-        ): Any {
-            @Suppress("UNCHECKED_CAST")
-            reply = args.last() as Continuation<AccountRelayListsFfi>
-            writes += list to (args[1] as List<*>).map { it as String }
-            return COROUTINE_SUSPENDED
-        }
-
-        /** Answers the held call. */
-        fun release(result: Result<AccountRelayListsFfi>) {
-            val held = checkNotNull(reply)
-            reply = null
-            held.resumeWith(result)
-        }
-    }
 
     /** The list row of the relay at [url]. */
     private fun row(url: String) = "relays.row.$url"
@@ -104,7 +78,7 @@ class RelaysScreenRefreshTest {
 
     /** Back from a relay finds the list drawn and its rows open while that relay's removal is still publishing. */
     @Test fun listAndOtherRelaysStayUsableDuringARemoval() {
-        val setter = HeldSetter()
+        val setter = HeldRelaySetter()
         var stored = relayLists(nip65 = listOf(POST), inbox = listOf(INBOX, POST))
         val stack = mutableStateOf(relaysStack)
         showShellSettings(relayAppState(native({ stored }, noFetch, setter)), stack)
@@ -130,7 +104,7 @@ class RelaysScreenRefreshTest {
 
     /** Two quick switches both show their wanted state, publish in tap order, and a failure returns only its own. */
     @Test fun quickSwitchesQueueAndAFailureRestoresOnlyItsOwn() {
-        val setter = HeldSetter()
+        val setter = HeldRelaySetter()
         var stored = relayLists(nip65 = listOf(POST, INBOX), inbox = listOf(INBOX, POST))
         showShellSettings(relayAppState(native({ stored }, noFetch, setter)), mutableStateOf(relaysStack))
         openRelay(INBOX)
@@ -344,7 +318,7 @@ class RelaysScreenRefreshTest {
     private fun native(
         cached: () -> AccountRelayListsFfi,
         fetched: () -> AccountRelayListsFfi,
-        setter: HeldSetter? = null,
+        setter: HeldRelaySetter? = null,
     ): MarmotInterface =
         Proxy.newProxyInstance(
             MarmotInterface::class.java.classLoader,

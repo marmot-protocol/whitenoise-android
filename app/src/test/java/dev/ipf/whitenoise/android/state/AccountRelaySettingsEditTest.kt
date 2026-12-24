@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.ui.settings.AccountRelayRole
 import dev.ipf.whitenoise.android.ui.settings.RelayListSession
 import dev.ipf.whitenoise.android.ui.settings.RelayOperationState
 import dev.ipf.whitenoise.android.ui.settings.RelayRoleEdit
+import dev.ipf.whitenoise.android.ui.settings.relayListSession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.job
@@ -52,9 +53,8 @@ class AccountRelaySettingsEditTest {
                 listOf(RelayRoleEdit(AccountRelayRole.Profile, url, present)),
                 gate,
                 launcher = { launch { it() } },
-                isCurrent = { true },
-                publish = editor::setQueued,
-            )
+                mayPublish = { true },
+            ) { edit, confirmed -> editor.setQueued(edit, confirmed, session) }
             assertTrue(switch(POSTING, present = false))
             assertTrue(switch(ADDED, present = true))
             testScheduler.advanceUntilIdle()
@@ -66,16 +66,26 @@ class AccountRelaySettingsEditTest {
             assertEquals(listOf(OTHER_POSTING, ADDED), session.projected?.nip65?.relays)
         }
 
-    /** A removal queued behind a failed addition cannot take the last usable relay or fall back to other relays. */
+    /**
+     * A removal queued behind a failed addition cannot take the last usable relay or fall back to other relays. The
+     * refusal is shown on its own account, and never on the one that replaced it.
+     */
     @Test
     fun queuedRemovalKeepsTheLastUsableRelay() =
         runTest {
-            val fixture = RelayFixture(inbox = listOf(INBOX))
+            val fixture = RelayFixture(inbox = listOf(INBOX), activeAccountRef = ACCOUNT)
+            val session = fixture.app.relayListSession()
             val removal = RelayRoleEdit(AccountRelayRole.Inbox, INBOX, present = false)
             val editor = AccountRelayEditor(fixture.app, ACCOUNT, RelayOperationState())
-            assertNull(editor.setQueued(removal, fixture.lists))
-            assertEquals(emptyList<Set<String>>(), fixture.inboxWrites)
+            assertNull(editor.setQueued(removal, fixture.lists, session))
             assertEquals(AppText.Resource(R.string.toast_relay_update_failed), fixture.app.toast?.title)
+            fixture.app.clearToast()
+            fixture.app.accountSession.handoff
+                .beginRequest(OTHER_ACCOUNT)
+            fixture.app.switchMediaSessionForTest(OTHER_ACCOUNT)
+            assertNull(editor.setQueued(removal, fixture.lists, session))
+            assertNull(fixture.app.toast)
+            assertEquals(emptyList<Set<String>>(), fixture.inboxWrites)
         }
 
     /** Turning Profile on and quickly off again for a read-only relay leaves its read-only entry published. */
@@ -85,7 +95,7 @@ class AccountRelaySettingsEditTest {
             val fixture = RelayFixture()
             val removal = RelayRoleEdit(AccountRelayRole.Profile, READ_ONLY, present = false)
             val editor = AccountRelayEditor(fixture.app, ACCOUNT, RelayOperationState())
-            assertEquals(fixture.lists, editor.setQueued(removal, fixture.lists))
+            assertEquals(fixture.lists, editor.setQueued(removal, fixture.lists, RelayListSession(null)))
             assertEquals(emptyList<Set<String>>(), fixture.nip65Writes)
         }
 
