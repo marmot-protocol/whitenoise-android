@@ -44,6 +44,14 @@ class TransferAdminRankingTest {
         assertEquals(listOf(nora, noraLee, annora), rank("NORA", listOf(annora, noraLee, nora)))
     }
 
+    /** Accents matter neither in the query nor in the name, and the order by match quality stays (#6200). */
+    @Test fun accentsDoNotHideOrDemoteAName() {
+        val jose = member("ee", "José", body = "r")
+        val josefa = member("ff", "Josefa", body = "s")
+        assertEquals(listOf(jose, josefa), rank("jose", listOf(josefa, jose, bob)))
+        assertEquals(listOf(jose, josefa), rank("JOSÉ", listOf(josefa, jose, bob)))
+    }
+
     /** A short npub shown as the fallback name ranks as a key, below a name substring. */
     @Test fun fallbackKeyLabelRanksAsAKey() {
         val npub = "npub1" + "n".repeat(58)
