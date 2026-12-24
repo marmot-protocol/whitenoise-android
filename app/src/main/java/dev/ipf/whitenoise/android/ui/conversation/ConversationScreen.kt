@@ -2400,9 +2400,7 @@ internal fun ConversationScreen(
                 // Confirm waits, visibly disabled, while another change runs or the invitation is still resolving.
                 busy = controller.mutationInFlight || controller.inviteAcceptanceResolutionPending,
                 onConfirm = {
-                    appState.launchMutation {
-                        if (controller.confirmInviteDeclineStepDown()) exitConversation()
-                    }
+                    appState.launchMutation { controller.confirmInviteDeclineStepDown(close = exitConversation) }
                 },
                 onDismiss = controller::cancelInviteDeclineStepDown,
             )

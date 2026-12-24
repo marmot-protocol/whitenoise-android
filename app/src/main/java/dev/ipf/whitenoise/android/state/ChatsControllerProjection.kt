@@ -248,12 +248,15 @@ internal fun ChatsController.projectionAccountIdHex(): String? = boundAccountIdH
 /** Trace slice for one full retained-window projection, the main-thread cost hidden updates must not pay. */
 internal const val CHAT_LIST_PROJECTION_TRACE = "WhiteNoise.chatList.projection"
 
-/** Projects the existing backing rows without retaining another presentation snapshot. */
+/** Projects the existing backing rows, except invitations being declined, without retaining another snapshot. */
 internal fun ChatsController.currentProjectedItems(activeAccountIdHex: String? = projectionAccountIdHex()): List<ChatListItem> {
     Trace.beginSection(CHAT_LIST_PROJECTION_TRACE)
     try {
         val projector = rowProjector(activeAccountIdHex)
-        return chatRows.map(projector::retained)
+        val declines = appState.attachedChatList.inviteDeclines
+        return chatRows
+            .filterNot { declines.hides(activeAccountIdHex, it.groupIdHex, groupRecordsById[it.groupIdHex]) }
+            .map(projector::retained)
     } finally {
         Trace.endSection()
     }

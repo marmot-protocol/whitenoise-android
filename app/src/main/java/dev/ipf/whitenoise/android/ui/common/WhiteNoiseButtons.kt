@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.ui.common
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +22,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.stringResource
@@ -49,34 +52,48 @@ fun WhiteNoiseButton(
     content: @Composable RowScope.() -> Unit,
 ) {
     require(!loading || !loadingLabel.isNullOrBlank()) { "A loading primary button needs a visible progress label." }
-    val inProgressDescription = stringResource(R.string.button_in_progress)
     Button(
         onClick = onClick,
-        modifier =
-            modifier
-                .heightIn(min = WhiteNoiseButtonDefaults.TaskHeight)
-                .semantics {
-                    if (loading) {
-                        stateDescription = inProgressDescription
-                        liveRegion = LiveRegionMode.Polite
-                    }
-                },
+        modifier = modifier.heightIn(min = WhiteNoiseButtonDefaults.TaskHeight).announcedProgress(loading),
         enabled = enabled && !loading,
         colors = WhiteNoiseButtonDefaults.colors(loading),
         border = amoledOutlineBorder(enabled || loading),
         contentPadding = WhiteNoiseButtonDefaults.TaskContentPadding,
     ) {
+        if (loading) LoadingContent(checkNotNull(loadingLabel)) else content()
+    }
+}
+
+/** Tells a screen reader, politely, that the button's own action is under way. */
+@Composable
+private fun Modifier.announcedProgress(loading: Boolean): Modifier {
+    val inProgressDescription = stringResource(R.string.button_in_progress)
+    return semantics {
         if (loading) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(WhiteNoiseButtonDefaults.LoadingIndicatorSize).clearAndSetSemantics { },
-                color = LocalContentColor.current,
-                strokeWidth = 2.dp,
-            )
-            Spacer(Modifier.width(WhiteNoiseButtonDefaults.LoadingContentSpacing))
-            Text(checkNotNull(loadingLabel))
-        } else {
-            content()
+            stateDescription = inProgressDescription
+            liveRegion = LiveRegionMode.Polite
         }
+    }
+}
+
+/**
+ * The spinner and [label] a button shows in place of its content while its action is under way. Where both do not
+ * fit on one line, as with large text in a narrow button, the label moves below the spinner instead of breaking.
+ */
+@Composable
+private fun LoadingContent(label: String) {
+    FlowRow(horizontalArrangement = Arrangement.Center) {
+        CircularProgressIndicator(
+            modifier =
+                Modifier
+                    .align(Alignment.CenterVertically)
+                    .size(WhiteNoiseButtonDefaults.LoadingIndicatorSize)
+                    .clearAndSetSemantics { },
+            color = LocalContentColor.current,
+            strokeWidth = 2.dp,
+        )
+        Spacer(Modifier.width(WhiteNoiseButtonDefaults.LoadingContentSpacing))
+        Text(label, modifier = Modifier.align(Alignment.CenterVertically))
     }
 }
 
@@ -108,21 +125,33 @@ object WhiteNoiseButtonDefaults {
         }
 }
 
-/** Secondary task button with the same 56 dp metrics. */
+/** Secondary task button with the same 56 dp metrics and the same optional in-progress state. */
 @Composable
 fun WhiteNoiseOutlinedButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    loading: Boolean = false,
+    loadingLabel: String? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
+    require(!loading || !loadingLabel.isNullOrBlank()) { "A loading button needs a visible progress label." }
+    val colors =
+        if (loading) {
+            ButtonDefaults.outlinedButtonColors(disabledContentColor = MaterialTheme.colorScheme.onSurface)
+        } else {
+            ButtonDefaults.outlinedButtonColors()
+        }
     OutlinedButton(
         onClick = onClick,
-        modifier = modifier.heightIn(min = WhiteNoiseButtonDefaults.TaskHeight),
-        enabled = enabled,
+        modifier = modifier.heightIn(min = WhiteNoiseButtonDefaults.TaskHeight).announcedProgress(loading),
+        enabled = enabled && !loading,
+        colors = colors,
+        border = ButtonDefaults.outlinedButtonBorder(enabled || loading),
         contentPadding = WhiteNoiseButtonDefaults.TaskContentPadding,
-        content = content,
-    )
+    ) {
+        if (loading) LoadingContent(checkNotNull(loadingLabel)) else content()
+    }
 }
 
 /** Tonal task button with the same 56 dp metrics and the AMOLED outline. */
