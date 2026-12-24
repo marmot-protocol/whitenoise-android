@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.ui.conversation.agent.AgentHistoryRows
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRecordingFixtures.GROUP_ID
 import dev.ipf.whitenoise.android.ui.conversation.agent.FakeAgentTimeline
 import dev.ipf.whitenoise.android.ui.conversation.agent.agentProjectionEvent
+import dev.ipf.whitenoise.android.ui.conversation.agent.finished
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
@@ -339,6 +340,90 @@ class AgentRowLookupTest {
         assertEquals(older, native.olderPages())
     }
 
+    /**
+     * The current session is the newest open one, whatever finished or unnamed rows follow it, for display, a request
+     * and a prompt alike. Only when none is open is it the newest row (#6056).
+     */
+    @Test
+    fun theCurrentSessionIsTheNewestOpenOne() {
+        val placeholder = rows.placeholder(600)
+        native.records = listOf(rows.session("s1", 1)) + rows.messages(500, from = 2) + placeholder
+        assertCurrent("s1")
+
+        put(rows.session("s2", 550), index = 501)
+        assertCurrent("s2")
+        put(rows.session("s2", 550, version = 2).finished())
+        assertCurrent("s1")
+        put(rows.session("s1", 1, version = 2).finished())
+        assertCurrent(null)
+        assertEquals(placeholder.messageIdHex, look { currentSession() }?.messageIdHex)
+
+        put(rows.session("s1", 1, version = 3))
+        assertCurrent("s1")
+    }
+
+    /** A chat with only the unnamed row shows it, even when another agent has an open session there. */
+    @Test
+    fun aPlaceholderAloneIsTheCurrentSession() {
+        val placeholder = rows.placeholder(5)
+        native.records = listOf(AgentHistoryRows("ab".repeat(32)).session("other", 1), placeholder)
+        repeat(2) { assertEquals(placeholder.messageIdHex, look { currentSession() }?.messageIdHex) }
+        assertCurrent(null)
+
+        native.records = native.records.take(1)
+        assertEquals(null, look { currentSession() })
+    }
+
+    /** Deleted and invalidated rows are never the current session, open or not. */
+    @Test
+    fun deletedAndInvalidatedSessionsAreNotCurrent() {
+        val invalidated = rows.session("invalidated", 4).copy(invalidationStatus = "stale")
+        val deleted = rows.session("deleted", 3).copy(deleted = true)
+        native.records =
+            listOf(rows.session("s0", 1), rows.session("s1", 2), deleted, invalidated, rows.placeholder(5))
+        assertCurrent("s1")
+
+        put(rows.session("s1", 2, version = 2).copy(deleted = true))
+        assertCurrent("s0")
+        put(rows.placeholder(5).copy(deleted = true))
+        put(rows.session("s0", 1, version = 2).copy(invalidationStatus = "stale"))
+        assertCurrent(null)
+        assertEquals(null, look { currentSession() })
+    }
+
+    /** An open session is found behind pages of finished ones, which later looks do not read again. */
+    @Test
+    fun anOpenSessionIsFoundBehindManyFinishedOnes() {
+        native.records = listOf(rows.session("s", 1)) + List(1_000) { rows.session("done-$it", 2 + it).finished() }
+        assertCurrent("s")
+        native.queries.clear()
+        assertEquals("s", look { currentSession() }?.agentItem?.session)
+        assertEquals("new messages, the newest session and the open one", 3, native.queries.size)
+    }
+
+    /** Without an open session nearby the look stops after a fixed number of pages, and later looks read none. */
+    @Test
+    fun theSearchForAnOpenSessionIsBounded() {
+        val placeholder = rows.placeholder(9_000)
+        native.records = listOf(rows.session("s", 1)) + rows.messages(5_000, from = 2) + placeholder
+        assertEquals(placeholder.messageIdHex, look { currentSession() }?.messageIdHex)
+        assertEquals(AGENT_CHECK_PAGES, native.olderPages())
+        repeat(3) { assertEquals(placeholder.messageIdHex, look { currentSession() }?.messageIdHex) }
+        assertEquals(AGENT_CHECK_PAGES, native.olderPages())
+    }
+
+    /** A stored session that replaced the open one is found before a request although a finished row is newer. */
+    @Test
+    fun confirmingFindsAReplacementOlderThanAFinishedRow() {
+        native.records =
+            listOf(rows.session("s1", 1)) + List(300) { rows.output("t2", "s2", 100 + it) } + rows.placeholder(500) +
+            rows.output("t2", "s2", 501)
+        assertCurrent("s1")
+
+        native.put(rows.session("s2", 99), index = 1)
+        assertCurrent("s2", unconfirmed = "s1")
+    }
+
     /** Lookups are kept while any stream of the chat is open, one per agent, and dropped with the last stream. */
     @Test
     fun lookupsLastAsLongAsAStreamIsOpen() {
@@ -379,6 +464,21 @@ class AgentRowLookupTest {
 
     /** The newest usable session row. */
     private fun session() = look { newest(AGENT_SESSION_ITEM) }
+
+    /** Checks that display, unless it still shows [unconfirmed], a request and a prompt all find [session] current. */
+    private fun assertCurrent(
+        session: String?,
+        unconfirmed: String? = session,
+    ) {
+        assertEquals("shown", unconfirmed, look { currentSession() }?.agentItem?.session)
+        val requested =
+            look {
+                confirm(AGENT_SESSION_ITEM)
+                currentSession()
+            }
+        assertEquals("requested", session, requested?.agentItem?.session)
+        assertEquals("prompted", session, look { modelSession() }?.session)
+    }
 
     /** The names of the newest session and turn. */
     private fun names(): Pair<String?, String?> = look { newestNames() }

@@ -18,6 +18,14 @@
         "test_ids": [
           "CON-059"
         ]
+      },
+      {
+        "surface": "isCurrentAgentSession",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerAgentRequests.kt",
+        "anchor": "fun WhiteNoiseAppState.isCurrentAgentSession(",
+        "test_ids": [
+          "CON-064"
+        ]
       }
     ]
   },

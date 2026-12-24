@@ -166,7 +166,7 @@ private suspend fun WhiteNoiseAppState.isCurrentAgentSession(
     val currentSession =
         lookUpAgent(native, account, group, target.agent) {
             confirm(AGENT_SESSION_ITEM)
-            newest(AGENT_SESSION_ITEM)
+            currentSession()
         }
     val item = currentSession?.agentItem
     return currentSession?.messageIdHex == target.rowId && item?.isOpen == true && !item.session.isNullOrBlank()
@@ -190,7 +190,7 @@ internal fun AgentRowLookup.Look.isCurrentTurn(shown: AgentItem): Boolean {
 }
 
 /** Running and waiting items still accept their controls. */
-private val AgentItemFfi.isOpen: Boolean
+internal val AgentItemFfi.isOpen: Boolean
     get() = state == AgentItemStateFfi.RUNNING || state == AgentItemStateFfi.WAITING
 
 /** True for session items that are neither deleted nor invalidated. */
