@@ -986,8 +986,8 @@ internal fun ChatsScreen(
             pinnedBoundaryIndex = pinnedBoundary.takeUnless { searchActive },
             leadingItemCount = leadingChatListItemCount.takeUnless { searchActive } ?: 0,
             placementDurationMillis = rowPlacementDurationMillis,
-            accountRef = viewportOwner.accountRef,
-            runtimeGeneration = viewportOwner.runtimeGeneration,
+            datasetKey = chatListDatasetKey,
+            searchActive = searchActive,
             resumeEpoch = resumeBaseline.epoch,
             listState = chatListState,
         )
@@ -997,7 +997,7 @@ internal fun ChatsScreen(
             datasetKey = chatListDatasetKey,
             isActiveList = ordinaryActiveList,
             scrollCorrectionInProgress = headScrollCorrectionInProgress,
-            placementStartedOutsideViewport = rowPlacement.startedOutsideViewport,
+            rowPlacement = rowPlacement,
             resumeBaseline = resumeBaseline,
         )
     SideEffect { pinFollow.scopeSource = { ChatPinFollowScope(chatListDatasetKey, gestureGeneration.longValue) } }

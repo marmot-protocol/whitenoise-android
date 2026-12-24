@@ -192,22 +192,53 @@ private fun List<IntRange>.mergePlacementRanges(): List<IntRange> {
     return merged
 }
 
+/** What one account's list has shown so far, committed with each composition. */
 private class ChatListPlacementGateHistory {
     var previous: ChatListPlacementGate? = null
+        private set
+    private var datasetKey: ChatListDatasetKey? = null
+    private var rowsShown = false
+
+    /**
+     * True when [rows] are the first this account shows and they fill a list that was already
+     * empty. No earlier row could be under the finger, so nothing can move out from beneath a tap.
+     * A change of folder, archive or query in the same composition keeps its guard.
+     */
+    fun isFirstPopulation(
+        rows: ChatListPlacementRows,
+        datasetKey: ChatListDatasetKey,
+    ): Boolean = previous != null && !rowsShown && rows.ids.isNotEmpty() && datasetKey == this.datasetKey
+
+    /** Search results are rows on screen too, although their ids are not part of [gate]. */
+    fun commit(
+        gate: ChatListPlacementGate,
+        datasetKey: ChatListDatasetKey,
+        searchActive: Boolean,
+    ) {
+        previous = gate
+        this.datasetKey = datasetKey
+        rowsShown = rowsShown || searchActive || gate.rows.ids.isNotEmpty()
+    }
 }
 
 private class ChatListPlacementGate(
     val rows: ChatListPlacementRows,
     val resumeEpoch: Int,
     val offscreenChanges: List<IntRange>?,
+    val firstPopulation: Boolean,
     initiallyPending: Boolean,
 ) {
     var pending by mutableStateOf(initiallyPending)
 }
 
+/**
+ * Placement state shared by the row and head input guards. [firstPopulation] marks rows that
+ * filled an empty list, which neither guard treats as movement (#5901).
+ */
 internal data class ChatListRowPlacementStatus(
     val inProgress: Boolean,
     val startedOutsideViewport: Boolean,
+    val firstPopulation: Boolean,
 )
 
 /**
@@ -215,8 +246,10 @@ internal data class ChatListRowPlacementStatus(
  * An unchanged measured range leaves input open until the viewport approaches
  * the moving rows. Shape changes and unverified layouts keep the full guard.
  * A zero duration places rows without motion, so input stays open.
- * The first layout for a different account or runtime has no previous rows to move.
+ * The first layout for a different account or runtime has no previous rows to move,
+ * and neither do the first rows to fill that account's empty list (#5901).
  * Keep gating changes of folder, search or archive within the same account.
+ * [orderedRowIds] is empty while [searchActive], when search results are on screen instead.
  * A new [resumeEpoch] replaces a gate closed before the app was hidden (#3780).
  */
 @Composable
@@ -224,13 +257,13 @@ internal fun rememberChatListRowPlacementGate(
     orderedRowIds: List<String>,
     pinnedBoundaryIndex: Int?,
     leadingItemCount: Int,
+    datasetKey: ChatListDatasetKey,
+    searchActive: Boolean,
     placementDurationMillis: Int = CHAT_LIST_ROW_PLACEMENT_MILLIS,
     resumeEpoch: Int = 0,
-    accountRef: String? = null,
-    runtimeGeneration: Int = 0,
     listState: LazyListState? = null,
 ): ChatListRowPlacementStatus {
-    val history = remember(accountRef, runtimeGeneration) { ChatListPlacementGateHistory() }
+    val history = remember(datasetKey.accountRef, datasetKey.runtimeGeneration) { ChatListPlacementGateHistory() }
     val rows =
         remember(orderedRowIds, pinnedBoundaryIndex, leadingItemCount) {
             ChatListPlacementRows(orderedRowIds, pinnedBoundaryIndex, leadingItemCount)
@@ -238,6 +271,7 @@ internal fun rememberChatListRowPlacementGate(
     val gate =
         remember(history, rows, resumeEpoch) {
             val previous = history.previous
+            val firstPopulation = history.isFirstPopulation(rows, datasetKey)
             val offscreenChanges =
                 Snapshot.withoutReadObservation {
                     if (previous == null || listState == null) return@withoutReadObservation null
@@ -253,10 +287,12 @@ internal fun rememberChatListRowPlacementGate(
                 rows,
                 resumeEpoch,
                 offscreenChanges,
-                initiallyPending = previous != null && rows.ids.isNotEmpty() && placementDurationMillis > 0,
+                firstPopulation,
+                initiallyPending =
+                    previous != null && !firstPopulation && rows.ids.isNotEmpty() && placementDurationMillis > 0,
             )
         }
-    SideEffect { history.previous = gate }
+    SideEffect { history.commit(gate, datasetKey, searchActive) }
     LaunchedEffect(gate) {
         if (!gate.pending) return@LaunchedEffect
         delay(placementDurationMillis.toLong())
@@ -271,7 +307,7 @@ internal fun rememberChatListRowPlacementGate(
                 offscreenChanges.any(layout::overlapsPlacement)
             }
         }.value
-    return ChatListRowPlacementStatus(inProgress, startedOutsideViewport = gate.offscreenChanges != null)
+    return ChatListRowPlacementStatus(inProgress, gate.offscreenChanges != null, gate.firstPopulation)
 }
 
 /**

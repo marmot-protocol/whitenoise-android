@@ -365,6 +365,8 @@ private fun ProductionChatListPlacementHarness(
             orderedRowIds = itemIds,
             pinnedBoundaryIndex = null,
             leadingItemCount = 0,
+            datasetKey = ChatListDatasetKey(false, null, ""),
+            searchActive = false,
         ).inProgress
     LazyColumn(modifier = Modifier.cancelPointersAcrossChatListMotion(interactionsEnabled = !placementInProgress)) {
         itemIds.forEachIndexed { targetIndex, id ->
