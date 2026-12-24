@@ -61,6 +61,14 @@
         "test_ids": [
           "GRP-034"
         ]
+      },
+      {
+        "surface": "Pending invites leave their group out of Add to groups",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateProfileGroups.kt",
+        "anchor": "fun WhiteNoiseAppState.groupsInvitingProfile(",
+        "test_ids": [
+          "GRP-055"
+        ]
       }
     ]
   },

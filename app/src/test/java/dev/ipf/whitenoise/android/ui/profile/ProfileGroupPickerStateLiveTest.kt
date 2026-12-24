@@ -2,6 +2,9 @@ package dev.ipf.whitenoise.android.ui.profile
 
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import dev.ipf.whitenoise.android.state.ChatsController
+import dev.ipf.whitenoise.android.state.GroupRosterChangeResult
+import dev.ipf.whitenoise.android.state.GroupRosterQueueOwner
+import dev.ipf.whitenoise.android.state.OptimisticGroupRosterMutation
 import dev.ipf.whitenoise.android.state.ProfileAccountWideGroups
 import dev.ipf.whitenoise.android.state.ProfileGroupPickerState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -14,6 +17,10 @@ import dev.ipf.whitenoise.android.ui.share.PEER_B
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.share.group
 import dev.ipf.whitenoise.android.ui.share.member
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -60,6 +67,89 @@ class ProfileGroupPickerStateLiveTest {
             assertEquals(frozen, controller.items)
         }
     }
+
+    /** A group whose invite for this person is still pending is offered again only once that invite is cancelled. */
+    @Test fun aPendingInviteHidesTheGroupUntilItIsCancelled() {
+        val appState = emptyAppState()
+        val state = openPicker(appState)
+        val owner = rosterOwner(appState)
+        val blocker = CompletableDeferred<Unit>()
+        val scope = CoroutineScope(Dispatchers.Unconfined)
+        composeRule.runOnIdle {
+            assertEquals(listOf(GROUP), offered(state))
+            scope.launch {
+                appState.groupRosterChanges.submit(owner, OptimisticGroupRosterMutation.Remove(THIRD)) { _, _ ->
+                    blocker.await()
+                    GroupRosterChangeResult(listOf(true))
+                }
+            }
+            scope.launch {
+                val invite = OptimisticGroupRosterMutation.Invite(listOf(PEER_A.uppercase()))
+                appState.groupRosterChanges.submit(owner, invite) { _, _ -> error("a cancelled invite ran") }
+            }
+        }
+        composeRule.runOnIdle {
+            assertTrue(offered(state).isEmpty())
+            assertTrue(appState.groupRosterChanges.cancelPendingInvite(owner, PEER_A))
+        }
+        composeRule.runOnIdle { assertEquals(listOf(GROUP), offered(state)) }
+        composeRule.runOnIdle { blocker.complete(Unit) }
+    }
+
+    /** A failed invite makes the group available again, so the person can be invited from their profile. */
+    @Test fun aFailedInviteOffersTheGroupAgain() {
+        val appState = emptyAppState()
+        val state = openPicker(appState)
+        val release = CompletableDeferred<Unit>()
+        composeRule.runOnIdle {
+            CoroutineScope(Dispatchers.Unconfined).launch {
+                val invite = OptimisticGroupRosterMutation.Invite(listOf(PEER_A))
+                appState.groupRosterChanges.submit(rosterOwner(appState), invite) { _, _ ->
+                    release.await()
+                    GroupRosterChangeResult(listOf(false))
+                }
+            }
+        }
+        composeRule.runOnIdle {
+            assertTrue(offered(state).isEmpty())
+            release.complete(Unit)
+        }
+        composeRule.runOnIdle { assertEquals(listOf(GROUP), offered(state)) }
+    }
+
+    /** Composes the Add to Groups picker for [PEER_A] over one group the active account administers. */
+    private fun openPicker(appState: WhiteNoiseAppState): () -> ProfileGroupPickerState {
+        val controller = ChatsController(appState, ACCOUNT_REF) { _, _ -> emptyList() }
+        appState.attachChatsController(controller)
+        controller.applyChatListRow(chatRow(GROUP))
+        controller.applyLocalGroupDetails(
+            group(GROUP).copy(name = "Group", admins = listOf(ACCOUNT_HEX)),
+            listOf(member(ACCOUNT_HEX, local = true), member(PEER_B, local = false), member(THIRD, local = false)),
+        )
+        lateinit var state: ProfileGroupPickerState
+        composeRule.setContent {
+            state =
+                rememberProfileGroupPickerState(
+                    appState,
+                    PEER_A,
+                    ProfileAccountWideGroups(),
+                    WhiteNoiseAppState::profileAddableGroupsState,
+                )
+        }
+        return { state }
+    }
+
+    /** The queue owner the Members page of [GROUP] uses for the current account activation. */
+    private fun rosterOwner(appState: WhiteNoiseAppState) =
+        GroupRosterQueueOwner(
+            ACCOUNT_REF,
+            GROUP,
+            appState.runtimeGeneration,
+            requireNotNull(appState.accountSwitchHandoff.captureForAccount(ACCOUNT_REF)),
+        )
+
+    /** Ids of the groups the picker currently offers. */
+    private fun offered(state: () -> ProfileGroupPickerState): List<String> = state().groups.map { it.group.groupIdHex }
 
     private companion object {
         val GROUP = "f1".repeat(32)
