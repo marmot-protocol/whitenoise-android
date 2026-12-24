@@ -8,9 +8,16 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.AppText
+import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
@@ -113,6 +120,55 @@ class KeyActionUnlockCoverageTest {
         assertEquals(R.string.app_lock_auth_locked, ui.exportUnlockFailure)
     }
 
+    /**
+     * Home can end the prompt just before the screen stops, while an export dialog is open. The stop closes that
+     * dialog, so the reason it showed is told as the app's notice instead, and the user still sees it on return.
+     */
+    @Test
+    fun anExportDialogsReasonOutlivesTheStopThatClosesIt() {
+        val activity = composeRule.activity
+        val appState =
+            WhiteNoiseAppState(
+                context = activity,
+                draftStore = DraftStore.forContext(activity),
+                accountIdHexResolver = { null },
+                accounts = emptyList(),
+                activeAccountRef = "acct-a",
+            )
+        val ui = ProfileKeysUiState().apply { openRawExport() }
+        val screen = composeRule.runOnUiThread { ScreenLifecycle() }
+        composeRule.setContent {
+            ProfileKeysEffects(ui, screen.lifecycle, {}, hasLocalKey = true, appState = appState)
+        }
+
+        composeRule.runOnIdle { ui.reportUnlockFailure(R.string.device_unlock_interrupted) { appState.present(it) } }
+        composeRule.runOnIdle { screen.stop() }
+
+        composeRule.runOnIdle {
+            assertFalse(ui.rawExportDialog)
+            assertEquals(AppText.Resource(R.string.device_unlock_interrupted), appState.toast?.title)
+        }
+    }
+
+    /**
+     * Asking again clears the export dialog's last reason, so a second failure with the same reason sets it anew and
+     * TalkBack announces it again.
+     */
+    @Test
+    fun askingAgainClearsTheExportDialogsLastReason() {
+        val ui = ProfileKeysUiState().apply { openRawExport() }
+        val reasonsWhenAsked = mutableListOf<Int?>()
+        val authentication = RawKeyExportAuthentication { reasonsWhenAsked += ui.exportUnlockFailure }
+        val export = authentication.gateExport(ui, canDeliverSecret = { true }) { _, _ -> }
+
+        ui.reportUnlockFailure(R.string.device_unlock_cancelled) {}
+        export(false, KeyExportDestination.File)
+        ui.reportUnlockFailure(R.string.device_unlock_cancelled) {}
+
+        assertEquals(listOf<Int?>(null), reasonsWhenAsked)
+        assertEquals(R.string.device_unlock_cancelled, ui.exportUnlockFailure)
+    }
+
     /** The open export dialog announces the unlock failure politely with its title. */
     @Test
     fun anExportDialogAnnouncesTheUnlockFailure() {
@@ -173,6 +229,17 @@ class KeyActionUnlockCoverageTest {
                     .apply { isAccessible = true }
                     .newInstance(crypto, BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL),
             )
+        }
+    }
+
+    /** A screen lifecycle the test stops without destroying the composition. */
+    private class ScreenLifecycle : LifecycleOwner {
+        private val registry = LifecycleRegistry(this).apply { currentState = Lifecycle.State.RESUMED }
+        override val lifecycle: Lifecycle get() = registry
+
+        /** Delivers ON_PAUSE and ON_STOP, as pressing Home does. */
+        fun stop() {
+            registry.currentState = Lifecycle.State.CREATED
         }
     }
 

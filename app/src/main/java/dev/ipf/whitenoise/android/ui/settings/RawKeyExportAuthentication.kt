@@ -241,7 +241,8 @@ internal fun ProfileKeysUiState.openEncryptedExport() {
 
 /**
  * Every export, raw or encrypted, waits for a fresh challenge and starts preparation only while its own dialog and the
- * same screen can still deliver account secrets.
+ * same screen can still deliver account secrets. Asking again clears the dialog's last unlock failure, so a repeated
+ * reason is set anew and announced again.
  */
 internal fun RawKeyExportAuthentication.gateExport(
     ui: ProfileKeysUiState,
@@ -249,6 +250,7 @@ internal fun RawKeyExportAuthentication.gateExport(
     beginExport: (Boolean, KeyExportDestination) -> Unit,
 ): (Boolean, KeyExportDestination) -> Unit =
     { encrypted, destination ->
+        ui.exportUnlockFailure = null
         val dialogReady = {
             if (encrypted) {
                 ui.passwordDialog &&
@@ -278,7 +280,9 @@ internal fun RawKeyExportAuthentication.authorize(
 
 /**
  * Reveal loading and expiry, copied-glyph reset, teardown cleanup, and hiding everything sensitive on stop. A
- * pending unlock is interrupted on stop, after the dialogs close, so its reason shows as the app's notice.
+ * pending unlock is interrupted on stop, after the dialogs close, so its reason shows as the app's notice. A reason an
+ * open export dialog already shows, such as one from Home ending the prompt just before the stop, moves to the app's
+ * notice as the dialog closes.
  */
 @Composable
 internal fun ProfileKeysEffects(
@@ -314,7 +318,9 @@ internal fun ProfileKeysEffects(
         val observer =
             LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_STOP) {
+                    val reason = ui.exportUnlockFailure
                     ui.stopSensitiveOperations()
+                    reason?.let { appState.present(it) }
                     interruptAuthentication()
                 }
             }
