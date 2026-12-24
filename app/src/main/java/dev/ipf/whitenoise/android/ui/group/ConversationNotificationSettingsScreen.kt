@@ -44,6 +44,7 @@ import dev.ipf.whitenoise.android.state.ChatNotifyMode
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.captureConversationChannelWriteGuard
 import dev.ipf.whitenoise.android.state.conversationAlertPreferences
+import dev.ipf.whitenoise.android.state.saveAlertChoice
 import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
 import dev.ipf.whitenoise.android.ui.common.observeLifecycleEvent
 import dev.ipf.whitenoise.android.ui.settings.SettingsExplainer
@@ -362,10 +363,8 @@ private fun LoadedNotificationCategories(
                 pendingChannel = setting.channel
                 coroutineScope.launch {
                     try {
-                        val saved =
-                            withContext(Dispatchers.IO) {
-                                preferences.setEnabled(accountRef, groupIdHex, setting.channel, enabled)
-                            }
+                        val channel = setting.channel
+                        val saved = appState.saveAlertChoice(accountRef, groupIdHex, channel, enabled, legacyMode)
                         if (!saved && appState.activeAccountRef == accountRef) {
                             appState.present(R.string.toast_notification_scope_update_failed)
                         }

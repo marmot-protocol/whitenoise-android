@@ -663,7 +663,7 @@ class ConversationTopBarSemanticsTest {
         muted = false,
         mutedUntilMs = null,
         pending = pending,
-        restoreMode = ChatNotifyMode.ALL,
+        notifyMode = ChatNotifyMode.ALL,
         dialogOpen = dialogOpen,
         isCurrent = isCurrent,
     )

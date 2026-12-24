@@ -112,7 +112,7 @@ class DetailsSurfacePolishScreenshotTest : ShotsComposeV2Test() {
                 muted = false,
                 mutedUntilMs = null,
                 pending = false,
-                restoreMode = ChatNotifyMode.ALL,
+                notifyMode = ChatNotifyMode.ALL,
                 dialogOpen = mutableStateOf(false),
                 isCurrent = { true },
             )

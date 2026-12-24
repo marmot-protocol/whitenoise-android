@@ -113,7 +113,7 @@ internal fun GroupDetailsSheets(
                 isMuted = muteControl.muted,
                 muteCommandPending = muteControl.pending,
                 muteExpiryMillis = muteControl.mutedUntilMs,
-                notifyForMode = muteControl.restoreMode,
+                notifyForMode = muteControl.notifyMode,
                 vibrationPattern = conversationVibrationPattern,
                 onBack = subScreens::close,
                 onToggleMute = { turnOn ->

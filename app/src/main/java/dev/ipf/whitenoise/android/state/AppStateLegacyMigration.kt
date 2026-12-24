@@ -4,7 +4,13 @@ import dev.ipf.whitenoise.android.media.editor.MessageDraftMutationResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** Moves legacy mutes, then every stored All/Only-mentions choice (including a mute's restore mode), into MDK. */
 internal suspend fun WhiteNoiseAppState.migrateLegacyMutePreferences() {
+    migrateLegacyMutes()
+    migrateLegacyNotifyModes()
+}
+
+private suspend fun WhiteNoiseAppState.migrateLegacyMutes() {
     chatMutePreferences.legacyMuteEntries().forEach { legacy ->
         val authoritative =
             chatMuteRepository.settings(legacy.accountRef, legacy.groupIdHex).getOrNull()

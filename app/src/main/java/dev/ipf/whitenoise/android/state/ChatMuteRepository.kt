@@ -1,11 +1,16 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.ChatNotificationModeFfi
 import dev.ipf.marmotkit.ChatNotificationSettingsFfi
 import dev.ipf.marmotkit.MarmotInterface
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -25,6 +30,13 @@ internal interface ChatMuteGateway {
     fun unmute(
         accountRef: String,
         groupIdHex: String,
+    ): ChatNotificationSettingsFfi
+
+    /** Sets which messages in one chat notify (mdk#4318), leaving the mute unchanged. */
+    fun setMode(
+        accountRef: String,
+        groupIdHex: String,
+        mode: ChatNotificationModeFfi,
     ): ChatNotificationSettingsFfi
 }
 
@@ -46,6 +58,13 @@ internal class MarmotChatMuteGateway(
         accountRef: String,
         groupIdHex: String,
     ): ChatNotificationSettingsFfi = marmot().clearChatMuted(accountRef, groupIdHex)
+
+    /** Writes the chat's notification mode to MDK. */
+    override fun setMode(
+        accountRef: String,
+        groupIdHex: String,
+        mode: ChatNotificationModeFfi,
+    ): ChatNotificationSettingsFfi = marmot().setChatNotificationMode(accountRef, groupIdHex, mode)
 }
 
 /** Serialized, off-main command boundary for MDK-owned chat mute state. */
@@ -57,6 +76,10 @@ internal class ChatMuteRepository(
     private val lockTable = mutableMapOf<Key, Entry>()
     private val commandQueueGuard = Any()
     private val commandTails = mutableMapOf<Key, CompletableDeferred<Unit>>()
+    private val _modeRevision = MutableStateFlow(0L)
+
+    /** Advances after every confirmed mode write, so screens showing the mode read MDK again. */
+    val modeRevision: StateFlow<Long> = _modeRevision.asStateFlow()
 
     suspend fun settings(
         accountRef: String,
@@ -91,6 +114,20 @@ internal class ChatMuteRepository(
                 matches = { !it.muted },
             ) { gateway.unmute(accountRef, groupIdHex) }
         }
+
+    /** Writes [mode] to MDK, an ambiguous failure succeeds only when MDK already reports [mode]. */
+    suspend fun setMode(
+        accountRef: String,
+        groupIdHex: String,
+        mode: ChatNotificationModeFfi,
+    ): Result<ChatNotificationSettingsFfi> =
+        command(accountRef, groupIdHex) {
+            resolveAmbiguous(
+                accountRef = accountRef,
+                groupIdHex = groupIdHex,
+                matches = { it.mode == mode },
+            ) { gateway.setMode(accountRef, groupIdHex, mode) }
+        }.onSuccess { _modeRevision.update { it + 1 } }
 
     private suspend fun command(
         accountRef: String,

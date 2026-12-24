@@ -41,7 +41,6 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupRosterLoadState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.cancelBlockedLeave
-import dev.ipf.whitenoise.android.state.conversationNotifyMode
 import dev.ipf.whitenoise.android.state.conversationVibrationPattern
 import dev.ipf.whitenoise.android.state.isRetired
 import dev.ipf.whitenoise.android.state.offersLocalAbandonment
@@ -457,13 +456,7 @@ internal fun GroupDetailsScreen(
         LaunchedEffect(canShowEditAction) {
             if (!canShowEditAction) showEditGroup = false
         }
-        val chatNotificationState by appState.chatMutePreferences.state.collectAsState()
         val vibrationSelections by appState.conversationVibrationPreferences.state.collectAsState()
-        val notificationModes = chatNotificationState.notificationModes
-        val conversationNotifyMode =
-            remember(appState.activeAccountRef, controller.group.groupIdHex, notificationModes) {
-                appState.conversationNotifyMode(controller.group.groupIdHex)
-            }
         val conversationVibrationPattern =
             remember(appState.activeAccountRef, controller.group.groupIdHex, vibrationSelections) {
                 appState.conversationVibrationPattern(controller.group.groupIdHex)
@@ -727,7 +720,7 @@ internal fun GroupDetailsScreen(
                 sharedAttachmentHistory = sharedAttachmentHistory,
                 groupTitleCopy = groupTitleCopy,
                 folderAccountRef = folderAccountRef,
-                conversationNotifyMode = conversationNotifyMode,
+                conversationNotifyMode = muteControl.notifyMode,
                 ownIdentity = ownIdentity,
                 clipboard = clipboard,
                 leaveBlockedNotice = leaveBlockedNotice,

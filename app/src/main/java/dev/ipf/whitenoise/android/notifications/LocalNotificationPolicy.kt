@@ -61,7 +61,10 @@ object LocalNotificationPolicy {
         )
     }
 
-    /** MDK mute admits direct mentions; otherwise the saved host mode decides. */
+    /**
+     * MDK mute admits direct mentions. MDK applies its own per-chat mode before an update arrives, so
+     * [conversationNotifyMode] only matters for a choice still waiting to move to MDK (#5283).
+     */
     private fun conversationMuteAllowsUpdate(
         update: NotificationUpdateFfi,
         engineMuted: Boolean,

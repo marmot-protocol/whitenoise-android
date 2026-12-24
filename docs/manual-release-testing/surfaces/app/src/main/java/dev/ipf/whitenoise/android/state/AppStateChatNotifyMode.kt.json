@@ -1,0 +1,26 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateChatNotifyMode.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "One-time move of stored All/Only-mentions choices into MDK's per-chat mode",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateChatNotifyMode.kt",
+        "anchor": "migrateLegacyNotifyModes",
+        "test_ids": [
+          "NTF-012",
+          "NTF-072"
+        ]
+      },
+      {
+        "surface": "Turning on a category in a mentions-only chat moves MDK to All",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateChatNotifyMode.kt",
+        "anchor": "saveAlertChoice",
+        "test_ids": [
+          "NTF-072"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

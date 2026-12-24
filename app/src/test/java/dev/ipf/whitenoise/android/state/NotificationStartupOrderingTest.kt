@@ -194,11 +194,14 @@ class NotificationStartupOrderingTest {
             }
         }
 
+    /** A mentions-only choice saved while a late correction waits at its final write keeps that correction out. */
     @Test
     fun notificationPolicyChangeAtTheFinalWriteBoundaryRejectsLateCorrection() =
         runBlocking {
             assertLateCorrectionRejected {
-                it.appState.setConversationNotifyForMode(it.update.groupIdHex, ChatNotifyMode.MENTIONS_ONLY)
+                val update = it.update
+                val mode = ChatNotifyMode.MENTIONS_ONLY
+                it.appState.chatMutePreferences.setNotifyForMode(update.accountRef, update.groupIdHex, mode)
             }
         }
 
@@ -596,7 +599,9 @@ class NotificationStartupOrderingTest {
                     preloadPolicy = AccountSwitchPreloadPolicy.TARGET_CONVERSATION_FIRST,
                 )
             }
-            fixture.appState.setConversationNotifyForMode(fixture.update.groupIdHex, ChatNotifyMode.ALL)
+            val update = fixture.update
+            val modes = fixture.appState.chatMutePreferences
+            modes.setNotifyForMode(update.accountRef, update.groupIdHex, ChatNotifyMode.ALL)
             fixture.close()
         }
     }
