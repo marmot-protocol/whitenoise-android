@@ -27,6 +27,37 @@ internal class MessageHideSecureStore private constructor(
     @Synchronized
     fun readHiddenIds(key: String): Set<String> = readHiddenIdsOrNull(key).orEmpty()
 
+    /** The hide lists for [keys] from one open, throwing [GeneralSecurityException] when the store stays shut. */
+    @Synchronized
+    fun openHiddenIds(keys: Set<String>): Map<String, Set<String>> {
+        migrateLegacyLocked()
+        val stored = secureStore.readAll()
+        return keys.associateWith { decodeIds(stored[it]) }
+    }
+
+    /**
+     * Discards a store that cannot be opened and returns whether it is usable afterwards. A store that opens after all
+     * is kept, so one that recovered while the person was deciding loses nothing. Hides still waiting in the legacy
+     * preferences go too, as the next read would import them and hide again what the person asked to see.
+     */
+    @Synchronized
+    fun discardUnreadable(): Boolean =
+        try {
+            openHiddenIds(emptySet())
+            true
+        } catch (_: GeneralSecurityException) {
+            discardLegacyLocked() && secureStore.clearDurably()
+        }
+
+    /** Drops every hide the encrypted store has not imported yet, returning whether the removal is durable. */
+    private fun discardLegacyLocked(): Boolean {
+        val edit = legacyPreferences.edit()
+        legacyPreferences.all.keys
+            .filter { it.startsWith(MessageHidePreferences.KEY_PREFIX) }
+            .forEach(edit::remove)
+        return edit.commit()
+    }
+
     @Synchronized
     fun writeHiddenIds(
         key: String,

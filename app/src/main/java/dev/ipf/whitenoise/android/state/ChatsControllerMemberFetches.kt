@@ -115,6 +115,22 @@ internal class ChatListMemberFetches(
     }
 
     /**
+     * Waits the first retry delay for those of [groupIds] whose last read returned only this account, then
+     * returns the ones still without a roster, whose next read is final. Their mark is renewed because
+     * [retainOnly] drops it for chats without a row. Empty when no group waits or the account changed.
+     */
+    suspend fun awaitSelfOnlyDirectConfirmation(groupIds: Set<String>): Set<String> {
+        val epoch = host.bindEpoch
+        val selfOnly = groupIds.filter { isSelfOnlyDirectGraceElapsed(it) && host.memberSnapshotNeedsFetch(it) }
+        if (selfOnly.isEmpty()) return emptySet()
+        delay(memberSnapshotRetryDelay(0))
+        if (!host.isActiveBindEpoch(epoch)) return emptySet()
+        return selfOnly
+            .filterTo(linkedSetOf(), host::memberSnapshotNeedsFetch)
+            .also { selfOnlyDirectGraceRetryGroups.addAll(it) }
+    }
+
+    /**
      * Claims [groupIds] for a roster read started outside the scheduler, such as the initial member load.
      * The caller must release each claim with [finishInFlight] once that read publishes or fails.
      */

@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.media.ImageSearchResult
+import dev.ipf.whitenoise.android.state.AppFontScale
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
@@ -113,7 +114,17 @@ class GroupImageSearchTileTest {
         assertTrue("${size.left - source.right} unused beside the source", size.left - source.right <= 7.dp)
     }
 
-    /** At the app's 200% text size in RTL, the source and even a long size are complete and inside the tile. */
+    /** At the app's Large text size in RTL, the source and even a long size are complete and inside the tile. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun largeTextFooterIsReadable() = assertFooterReadable(AppFontScale.Large.factor, systemScale = 1f)
+
+    /** The same holds at Extra large, the largest text size the app offers. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun extraLargeTextFooterIsReadable() = assertFooterReadable(AppFontScale.ExtraLarge.factor, systemScale = 1f)
+
+    /** At twice the normal text size in RTL, the source and even a long size are complete and inside the tile. */
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun largeAppTextKeepsTheSourceAndSizeReadableInRtl() = assertFooterReadable(appScale = 2f, systemScale = 1f)

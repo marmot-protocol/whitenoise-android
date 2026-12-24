@@ -97,6 +97,7 @@ class SentenceCaseStringsTest {
                 "explanation_message_action_share",
                 "explanation_settings_profile_row",
                 "group_image_search_preview_subtitle_ready",
+                "hidden_list_clear_title",
                 "key_export_expired_body",
                 "learn_open_setting",
                 "learn_screen_marmot_help",
