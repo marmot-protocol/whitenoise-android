@@ -389,6 +389,20 @@ class AccountRelaySettingsEditTest {
             assertEquals(AppText.Resource(R.string.relay_list_read_failed_kept), fixture.app.toast?.detail)
         }
 
+    /** A cache that cannot be read stops the edit, even when the edit's own read of it would then succeed. */
+    @Test
+    fun failedCacheReadBeforeAnUnseenListEditPublishesNothing() =
+        runTest {
+            for (kind in RelayListKind.entries) {
+                val unseen = listOf(MissingRelayListKindFfi.NIP65, MissingRelayListKindFfi.INBOX)
+                val fixture = RelayFixture(unseen = unseen, activeAccountRef = ACCOUNT, failedCacheReads = 1) { true }
+                assertNull(fixture.app.addAccountRelay(ACCOUNT, kind, ADDED))
+                assertEquals(0, fixture.fetches)
+                assertEquals(emptyList<Set<String>>(), fixture.inboxWrites + fixture.nip65Writes)
+                assertEquals(AppText.Resource(R.string.relay_list_read_failed_kept), fixture.app.toast?.detail)
+            }
+        }
+
     /** A read that finds no list publishes nothing for a caller that cannot ask the person first. */
     @Test
     fun unseenListNotFoundIsNotPublishedWithoutConfirmation() =
@@ -451,7 +465,7 @@ class AccountRelaySettingsEditTest {
      * successful setter call replaces them, the way MarmotKit keeps [READ_ONLY] read-only, and [retired]
      * endpoints classify as RETIRED. The [unseen] lists are published on relays but not cached here, and a relay
      * fetch asks [onFetch] whether the relays return them. Fetching otherwise fails, so a test of a cached list
-     * also proves that its edit does not read from relays.
+     * also proves that its edit does not read from relays. The first [failedCacheReads] cache reads fail.
      */
     private class RelayFixture(
         failFullRead: Boolean = false,
@@ -463,6 +477,7 @@ class AccountRelaySettingsEditTest {
         onPublishRelayLists: () -> Unit = {},
         onSetInbox: () -> Unit = {},
         unseen: List<MissingRelayListKindFfi> = emptyList(),
+        private var failedCacheReads: Int = 0,
         onFetch: () -> Boolean = { error("Unexpected relay fetch") },
     ) {
         private val published =
@@ -508,7 +523,10 @@ class AccountRelaySettingsEditTest {
                 arrayOf(MarmotInterface::class.java),
             ) { _, method, args ->
                 when (method.name) {
-                    "accountRelayLists" -> lists
+                    "accountRelayLists" -> {
+                        check(failedCacheReads-- <= 0) { "Cache unavailable" }
+                        lists
+                    }
                     "accountNip65Relays" -> {
                         check(!failFullRead) { "Full list unavailable" }
                         declared
