@@ -157,7 +157,7 @@ private suspend fun WhiteNoiseAppState.reconcileConversationCards(
     marmot: MarmotInterface? = null,
 ) {
     val snapshotStartedMs = System.currentTimeMillis()
-    val entryIds = cards.filter { it.isMessageCard }.flatMap { it.entryMessageIds }.filterNotNull()
+    val entryIds = cards.filter { it.isMessageCard || it.isMentionCard }.flatMap { it.entryMessageIds }.filterNotNull()
     val state = readNotificationReconciliationState(accountRef, groupIdHex, entryIds, marmot)
     val reconcile = { cancelReactions: Boolean, valid: (String?, Long) -> Boolean ->
         localNotificationPresenter.reconcileConversationContent(accountRef, groupIdHex, cancelReactions, valid)

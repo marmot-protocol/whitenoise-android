@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.AgentFailureRegistry
 import dev.ipf.whitenoise.android.notifications.AgentSenderRegistry
 import dev.ipf.whitenoise.android.notifications.ConversationCardPostSynchronizer
+import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.LocalNotificationPresenter
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
 import dev.ipf.whitenoise.android.notifications.NotificationPreviewMode
@@ -225,6 +226,29 @@ internal class AgentFailureNotificationTest : NotificationContentRetractionTestB
             awaitCardGone()
         }
 
+    /** A failed turn that mentions the user sits on the mention card and stays there until the chat is read. */
+    @Test
+    fun reconciliationKeepsAFailureOnTheMentionCard() =
+        withFixture(subscribe = false) { fixture ->
+            // Cleanup keeps any card shown within the last second, so these cards have to be older than that.
+            val shownAtMs = System.currentTimeMillis() - 60_000L
+            val presenter = LocalNotificationPresenter(context, nowMillis = { shownAtMs })
+            val mention = failure(fixture).copy(previewText = failureText, isMention = true)
+            assertTrue(presenter.show(mention, shortNpub = { "sender" }))
+            // A read message on the ordinary card shows when the cleanup has run.
+            assertTrue(presenter.show(failure(fixture, NEWEST_ID), shortNpub = { "sender" }))
+            assertTrue(mentionCardActive())
+            fixture.bootstrap()
+            fixture.awaitRuntimeEventSubscription()
+            awaitCardGone()
+            pumpFor(NO_POST_WINDOW_MS)
+            assertTrue("the user has not seen the failure", mentionCardActive())
+
+            marker.set(readRow("ee".repeat(32)))
+            fixture.emitRuntimeEvent(readStateChanged())
+            awaitMainLooper { !mentionCardActive() }
+        }
+
     /** The kept entry's rule for each later change, with and without this process's receipt. */
     @Test
     fun aShownFailureLeavesOnceSeenHiddenOrOver() {
@@ -355,6 +379,12 @@ internal class AgentFailureNotificationTest : NotificationContentRetractionTestB
             .apply { isAccessible = true }
             .invoke(fixture.appState.appLock, visible)
         Unit
+    }
+
+    /** Whether the chat's mention card is in the tray. */
+    private fun mentionCardActive(): Boolean {
+        val key = LocalNotificationFormatter.mentionDismissalKey(ACCOUNT_REF, GROUP_ID)
+        return manager().activeNotifications.any { it.tag == key.tag && it.id == key.id }
     }
 
     /** The card shows the fixed sentence and nothing the agent wrote. */
