@@ -298,8 +298,8 @@ internal fun GroupDetailsMembersPage(
         val appState = inputs.sheets.appState
         val visibleMembers = lists?.visible
         val memberKeys = remember(visibleMembers) { visibleMembers?.let(::groupMemberRowKeys).orEmpty() }
-        val pendingInvites = rememberGroupPendingInvites(lists, controller, sections.inviteDeliveries)
-        val (localInvites, waitingInvites) = remember(pendingInvites) { pendingInvites.partition { !it.queued } }
+        val pending = rememberGroupPendingInvites(lists?.withInvites == true, controller, sections.inviteDeliveries)
+        val (localInvites, waitingInvites) = remember(pending) { pending.partition { !it.queued } }
         val localInviteCount = localInvites.size
         val roster = rememberMembersPageRoster(detailsMorph, membersExpanded, listState, memberCount, localInviteCount)
         val expiredInvites = if (lists?.withInvites == true) sections.expiredInvites().belowRoster else emptyList()
@@ -341,15 +341,14 @@ internal fun GroupDetailsMembersPage(
     }
 }
 
-/** Memoizes the pending invite rows [lists] leaves room for. A roster that is not loaded has none. */
+/** Memoizes the people [controller]'s group still waits on while [shown], for every surface that lists them. */
 @Composable
-private fun rememberGroupPendingInvites(
-    lists: GroupMemberRosterLists?,
+internal fun rememberGroupPendingInvites(
+    shown: Boolean,
     controller: dev.ipf.whitenoise.android.state.ConversationController,
     inviteDeliveries: GroupInviteDeliveries?,
-): List<GroupPendingInvite> {
-    val shown = lists?.withInvites == true
-    return remember(
+): List<GroupPendingInvite> =
+    remember(
         shown,
         controller.members,
         controller.pendingInviteMemberRefs,
@@ -359,7 +358,6 @@ private fun rememberGroupPendingInvites(
     ) {
         if (shown) groupPendingInvites(controller, inviteDeliveries) else emptyList()
     }
-}
 
 /**
  * Full roster destination: the Members title over a plain back arrow, with no top-bar actions and no

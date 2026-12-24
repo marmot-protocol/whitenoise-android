@@ -147,7 +147,8 @@ internal typealias ProfileGroupPickerProjection =
  * [WhiteNoiseAppState.forwardTargetsRevision] and the roster revision rather than on the visible chat-list
  * items, because those stay frozen while the chat list is hidden behind a conversation, and group changes
  * there must still reach a picker opened from a profile or a direct chat's settings. It also recomputes when a
- * local invite for the target starts or settles, which changes neither revision.
+ * local invite for the target starts or settles, which changes neither revision. An invite for someone else only
+ * recomposes the caller.
  */
 @Composable
 internal fun rememberProfileGroupPickerState(
@@ -158,9 +159,12 @@ internal fun rememberProfileGroupPickerState(
 ): ProfileGroupPickerState {
     val liveGroupsRevision = appState.forwardTargetsRevision
     val rosterRevision = appState.profileGroupPickerRevision
-    val operation by appState.profileGroupInvites.state.collectAsState()
+    // Read only to recompose when the operation changes; the groups it still invites this target to are the key.
+    appState.profileGroupInvites.state
+        .collectAsState()
+        .value
     val inviting = targetAccountIdHex?.let(appState::groupsInvitingProfile).orEmpty()
-    return remember(targetAccountIdHex, liveGroupsRevision, rosterRevision, inviting, operation, accountWide) {
+    return remember(targetAccountIdHex, liveGroupsRevision, rosterRevision, inviting, accountWide) {
         targetAccountIdHex?.let { appState.project(it, accountWide) } ?: ProfileGroupPickerState.empty()
     }
 }

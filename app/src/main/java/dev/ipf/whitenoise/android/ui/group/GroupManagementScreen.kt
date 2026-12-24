@@ -61,6 +61,7 @@ internal fun GroupManagementScreen(
             management.disbandingEnabled &&
             management.canDisband
     val showResetDanger = controller.group.offersLocalAbandonment()
+    val pendingInvites = rememberManagementPendingInvites(inputs)
     val titleRes = if (showAdminSection) R.string.group_management_title else R.string.group_policy_section
     SettingsScaffold(
         title = stringResource(titleRes),
@@ -78,6 +79,7 @@ internal fun GroupManagementScreen(
             if (showAdminSection) {
                 item(key = "admin_group") { GroupAdministrationSectionGroup(inputs, actions, selfMember) }
             }
+            groupManagementPendingInvites(inputs, pendingInvites)
             if (showResetDanger || showDisbandDanger) {
                 item(key = "management_danger") {
                     GroupManagementDangerGroup(

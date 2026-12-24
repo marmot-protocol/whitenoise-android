@@ -62,7 +62,8 @@ private const val INVITE_PLAN_ACTIVE_POLL_MS = 5_000L
 /**
  * Binds the controller's shared invite-plan holder to this composition. While started it reads once, re-reads on this
  * group's state and invitation delivery events, and polls every five seconds only while a plan is active, all in one
- * lifecycle scope. Overview, Members and Add members never compose together, so only one binding runs at a time.
+ * lifecycle scope. Only one binding observes at a time: a member profile above Members shares the same holder and
+ * waits its turn.
  * While the controller's account is not the active one or is being torn down, it returns nothing and opens nothing.
  */
 @Composable
