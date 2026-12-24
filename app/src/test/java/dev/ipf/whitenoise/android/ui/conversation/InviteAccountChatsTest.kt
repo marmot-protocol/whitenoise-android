@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
@@ -141,6 +142,8 @@ class InviteAccountChatsTest {
         secondRead.complete(roster(PEER_A))
         composeRule.waitUntil(WAIT_MS) {
             ShadowLooper.idleMainLooper() // The controller publishes a loaded chat's member list on the main thread.
+            // Delivers that change here, because Compose's own delivery stays stuck if an earlier test left one queued.
+            Snapshot.sendApplyNotifications()
             latest.sharedGroupCount == 2
         }
     }
