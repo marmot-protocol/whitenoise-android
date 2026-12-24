@@ -5,11 +5,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.Closeable
 
 /** Usage polling while attachments move between storage layouts, and while freed space is returned. */
@@ -100,6 +101,7 @@ internal class ManageStorageController(
 ) : Closeable {
     private val mutable = MutableStateFlow(ManageStorageUiState(available = access != null))
     val state = mutable.asStateFlow()
+    private val visible = MutableStateFlow(false)
     private var closed = false
     private var chatCursor: StorageCursor? = null
     private var loadJob: Job? = null
@@ -183,6 +185,11 @@ internal class ManageStorageController(
         }
     }
 
+    /** Tells whether the page is on screen. Hiding it pauses only the polling, a load or an action still finishes. */
+    fun setVisible(value: Boolean) {
+        visible.value = value
+    }
+
     /** Forgets the announced outcome once the screen has shown it. */
     fun outcomeShown() {
         mutable.value = state.value.copy(outcome = null)
@@ -236,7 +243,10 @@ internal class ManageStorageController(
             )
     }
 
-    /** Polls usage while a storage migration runs, so its progress and the freed space stay current. */
+    /**
+     * Polls usage while a storage migration runs, so its progress and the freed space stay current. A hidden page
+     * reads nothing, and showing it again reads at once.
+     */
     private fun schedulePoll(migration: StorageMigration?) {
         pollJob?.cancel()
         val wait =
@@ -247,7 +257,8 @@ internal class ManageStorageController(
             }
         pollJob =
             scope.launch {
-                delay(wait)
+                withTimeoutOrNull(wait) { visible.first { !it } }
+                visible.first { it }
                 reloadUsage()
             }
     }

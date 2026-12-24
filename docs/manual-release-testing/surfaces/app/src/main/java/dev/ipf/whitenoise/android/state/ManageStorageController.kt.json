@@ -10,6 +10,14 @@
         "test_ids": [
           "SET-047"
         ]
+      },
+      {
+        "surface": "Storage reads during a move pause while the page is hidden.",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ManageStorageController.kt",
+        "anchor": "fun setVisible(",
+        "test_ids": [
+          "SET-047"
+        ]
       }
     ]
   },
