@@ -488,6 +488,7 @@ internal fun ProfileMakeAdminContent(
                         avatar.pictureUrl,
                         avatar.image,
                         groupAnimation = avatar.groupAnimation,
+                        colorSeed = group.avatarColorSeed,
                     ),
                 ),
             members = listOf(target),

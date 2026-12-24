@@ -138,6 +138,20 @@ object GroupProjector {
             }
 
     /**
+     * Seed of the color behind an open conversation's initials, matching its chat row: [avatarAccount], else MDK's
+     * [selectedPeer] while the members of an unnamed direct chat are still loading, else the group.
+     */
+    fun avatarColorSeed(
+        group: AppGroupRecordFfi,
+        avatarAccount: String?,
+        selectedPeer: String?,
+        memberCount: Int,
+    ): String =
+        avatarAccount
+            ?: selectedPeer?.takeIf { it.isNotBlank() && lendsPeerAvatar(group, memberCount) }
+            ?: group.groupIdHex
+
+    /**
      * Whether a member's own picture may stand in for this conversation's
      * avatar. MDK selects a peer profile image for two-person conversations,
      * but a named group must keep its own avatar (or its monogram) exactly as

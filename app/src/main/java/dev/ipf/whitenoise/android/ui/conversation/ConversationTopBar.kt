@@ -292,7 +292,13 @@ internal fun ConversationTopBar(
                                         appState = appState,
                                         group = avatarGroup,
                                         title = presentedTitle,
-                                        seed = presentedAvatarAccount ?: presentedGroup.groupIdHex,
+                                        seed =
+                                            GroupProjector.avatarColorSeed(
+                                                presentedGroup,
+                                                presentedAvatarAccount,
+                                                avatarSource?.peerId,
+                                                presentedMemberCount,
+                                            ),
                                         size = if (compactHeight) 28.dp else 40.dp,
                                         fallbackPictureUrl =
                                             privatePeer ?: presentedAvatarAccount
