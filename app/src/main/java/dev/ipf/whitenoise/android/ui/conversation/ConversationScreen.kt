@@ -2290,7 +2290,7 @@ internal fun ConversationScreen(
         )
     ComposerSendMotionMediaGate(composerSendMotion, mediaViewerSessionState, sendMotionEnabled)
 
-    CompositionLocalProvider(LocalRecentEmojiRecentsOwner provides recentEmojiRecentsOwner) {
+    CompositionLocalProvider(LocalRecentEmojiRecentsOwner provides recentEmojiRecentsOwner, emojiArtFor(controller)) {
         ConversationMotionHost(composerSendMotion, controller, surfaceMotionEnabled, settingsMotion, chrome) {
             FocusedMessageScaffold(
                 modifier =
