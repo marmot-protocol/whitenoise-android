@@ -40,7 +40,8 @@ internal fun memberListViewChipTag(choice: Enum<*>): String = "chat_info.member_
 /**
  * The Members page's sort and role filter for one group and account. It survives recreation, starts at the default
  * for another group or account, and resets when the full page closes so the next visit opens in the default order.
- * The linked-device choice also resets once the viewer may no longer see other members' status.
+ * The linked-device choice also resets once the page stops offering it: the viewer may no longer see other members'
+ * status, or the group already has linked devices or can never have them.
  */
 @Composable
 internal fun rememberGroupMemberListViewState(
@@ -157,7 +158,7 @@ internal fun GroupMemberListViewButton(
     }
 }
 
-/** The sort, role and, for admins, linked-device choices, then Clear all while any of them is active. */
+/** The sort, role and, where the page offers them, linked-device choices, then Clear all while any is active. */
 @Composable
 private fun memberListViewMenuItems(
     view: GroupMemberListView,
