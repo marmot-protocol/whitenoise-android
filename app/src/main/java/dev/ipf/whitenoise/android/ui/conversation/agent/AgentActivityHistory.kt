@@ -21,6 +21,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.marmotkit.ConversationOpenModeFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.TimelineMessageChangeFfi
@@ -67,9 +70,7 @@ internal fun AgentActivityHistory(
     var attempt by remember(controller) { mutableIntStateOf(0) }
     val history = remember(controller, attempt) { ActivityHistoryWindow() }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(history) {
-        history.collect { openLatestAgentActivity(appState, controller, account) }
-    }
+    history.CollectWhileStarted { openLatestAgentActivity(appState, controller, account) }
 
     val page = history.page
     val subagentTask = rememberSubagentThreadTask(controller, page, threadTaskId)
@@ -115,6 +116,15 @@ internal fun AgentActivityHistory(
                 }
             }
         }
+    }
+}
+
+/** Keeps this window collecting through [open] while the screen is started, from the first composition's [open]. */
+@Composable
+internal fun ActivityHistoryWindow.CollectWhileStarted(open: suspend () -> ConversationTimelineSubscriptionHandle) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(this, lifecycle) {
+        collectWhileStarted(lifecycle, open)
     }
 }
 
@@ -315,8 +325,23 @@ internal class ActivityHistoryWindow(
         private set
 
     /**
+     * Collects through [collect] only while [lifecycle] is at least STARTED, so a hidden sheet holds no native stream.
+     * Each return to STARTED opens exactly one new subscription and keeps the last page on screen until it replaces it.
+     * After the stream fails or ends, the window stays disconnected until the person retries with a new window.
+     */
+    suspend fun collectWhileStarted(
+        lifecycle: Lifecycle,
+        open: suspend () -> ConversationTimelineSubscriptionHandle,
+    ) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            if (!disconnected) collect(open)
+        }
+    }
+
+    /**
      * Opens the subscription and installs each window it emits until the stream ends or the caller is cancelled, then
-     * releases the handle and marks the window disconnected.
+     * releases the handle. A cancelled collection, such as a lifecycle stop, keeps the last page for the next one. A
+     * stream that fails or ends clears the page and marks the window disconnected.
      */
     suspend fun collect(open: suspend () -> ConversationTimelineSubscriptionHandle) {
         runCatchingCancellable {
@@ -332,10 +357,10 @@ internal class ActivityHistoryWindow(
                 }
             } finally {
                 subscription = null
-                page = null
                 release(active)
             }
         }
+        page = null
         disconnected = true
     }
 

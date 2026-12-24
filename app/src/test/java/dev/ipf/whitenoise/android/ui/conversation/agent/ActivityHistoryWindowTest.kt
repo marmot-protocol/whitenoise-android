@@ -2,6 +2,9 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
 import dev.ipf.marmotkit.AgentItemStateFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
@@ -10,22 +13,47 @@ import dev.ipf.whitenoise.android.state.AgentTimelinePresentation
 import dev.ipf.whitenoise.android.state.ConversationTimelineSubscriptionHandle
 import dev.ipf.whitenoise.android.state.TimelinePageOutcome
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ActivityHistoryWindowTest {
-    /** The window pages both ways, follows live updates and cancels then closes its handle when collection ends. */
+    /** Lifecycle collection runs on Main, so Main shares the test scheduler that runTest adopts. */
+    @Before
+    fun useTestMain() {
+        Dispatchers.setMain(StandardTestDispatcher())
+    }
+
+    /** Restores Main after runTest has finished every child coroutine. */
+    @After
+    fun resetTestMain() {
+        Dispatchers.resetMain()
+    }
+
+    /**
+     * The window pages both ways, follows live updates and cancels then closes its handle when collection is
+     * cancelled, keeping the last page for the next collection.
+     */
     @Test
     fun independentWindowPagesReceivesLiveUpdatesAndCloses() =
         runTest {
@@ -47,7 +75,76 @@ class ActivityHistoryWindowTest {
 
             collect.cancelAndJoin()
             assertEquals(listOf("cancel", "close"), subscription.teardown)
+            assertEquals(replaced, history.page)
+        }
+
+    /**
+     * Stopping the lifecycle closes the stream and keeps the page, and starting it again opens exactly one new stream
+     * while the old page stays on screen until the new one replaces it.
+     */
+    @Test
+    fun stopClosesTheStreamAndStartOpensOneWithoutALoadingState() =
+        runTest {
+            val owner = StartedLifecycleOwner()
+            val history = ActivityHistoryWindow()
+            val first = TestActivitySubscription(TimelinePageFfi(emptyList(), true, false))
+            val second = TestActivitySubscription(TimelinePageFfi(emptyList(), false, false))
+            val reopening = CompletableDeferred<ConversationTimelineSubscriptionHandle>()
+            val opens = mutableListOf<String>()
+            val collect =
+                launch {
+                    history.collectWhileStarted(owner.lifecycle) {
+                        opens += "open"
+                        if (opens.size == 1) first else reopening.await()
+                    }
+                }
+            runCurrent()
+            assertEquals(first.latest, history.page)
+
+            owner.lifecycle.currentState = Lifecycle.State.CREATED
+            runUntil { first.teardown.size == 2 }
+            assertEquals(listOf("cancel", "close"), first.teardown)
+            assertEquals(first.latest, history.page)
+            assertFalse(history.move(older = true))
+
+            owner.lifecycle.currentState = Lifecycle.State.STARTED
+            runCurrent()
+            assertEquals(listOf("open", "open"), opens)
+            assertEquals(first.latest, history.page)
+            reopening.complete(second)
+            runCurrent()
+            assertEquals(second.latest, history.page)
+            assertTrue(second.teardown.isEmpty())
+            assertFalse(history.disconnected)
+            collect.cancelAndJoin()
+        }
+
+    /** A stream that ends clears the page and stays disconnected across a restart until the person retries. */
+    @Test
+    fun endedStreamStaysDisconnectedAcrossARestart() =
+        runTest {
+            val owner = StartedLifecycleOwner()
+            val history = ActivityHistoryWindow()
+            val subscription = TestActivitySubscription()
+            var opens = 0
+            val collect =
+                launch {
+                    history.collectWhileStarted(owner.lifecycle) {
+                        opens++
+                        subscription
+                    }
+                }
+            runCurrent()
+            subscription.updates.close()
+            runUntil { history.disconnected }
+            assertEquals(listOf("cancel", "close"), subscription.teardown)
             assertNull(history.page)
+
+            owner.lifecycle.currentState = Lifecycle.State.CREATED
+            owner.lifecycle.currentState = Lifecycle.State.STARTED
+            runCurrent()
+            assertEquals(1, opens)
+            collect.cancelAndJoin()
         }
 
     /** Cancelling while the subscription is still opening closes the handle without reading a snapshot. */
@@ -265,12 +362,28 @@ class ActivityHistoryWindowTest {
             requireNotNull(AgentItemReader.read(row.record, row.projected))
         }
 
+    /** Runs queued test work until [condition] holds, waiting for teardown that finishes on the IO dispatcher. */
+    private fun TestScope.runUntil(condition: () -> Boolean) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        runCurrent()
+        while (!condition()) {
+            check(System.nanoTime() < deadline) { "Condition not met in time" }
+            Thread.sleep(1)
+            runCurrent()
+        }
+    }
+
+    /** A lifecycle owner that starts in STARTED and lets the test move its state off the main thread. */
+    private class StartedLifecycleOwner : LifecycleOwner {
+        override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.STARTED }
+    }
+
     private class TestActivitySubscription(
         val latest: TimelinePageFfi = TimelinePageFfi(emptyList(), true, false),
     ) : ConversationTimelineSubscriptionHandle {
         val older = TimelinePageFfi(emptyList(), false, true)
         val updates = Channel<TimelinePageFfi>(Channel.UNLIMITED)
-        val teardown = mutableListOf<String>()
+        val teardown = CopyOnWriteArrayList<String>()
         var snapshotReads = 0
             private set
 
