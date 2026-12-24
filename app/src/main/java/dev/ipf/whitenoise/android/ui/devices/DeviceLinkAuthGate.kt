@@ -56,7 +56,18 @@ internal enum class CredentialOutcome(
         get() = this == Verified || this == NoCredentialConfigured
 }
 
-private const val DEVICE_LINK_AUTH_LOG_TAG = "DeviceLinkAuth"
+private const val UNLOCK_LOG_TAG = "DeviceUnlock"
+
+/**
+ * Logs an unlock that did not allow its action, with the [outcome] and the framework's [errorCode] only, so a
+ * diagnostics upload can name the reason without any account or device detail.
+ */
+internal fun logUnlockNotVerified(
+    outcome: CredentialOutcome,
+    errorCode: Int? = null,
+) {
+    Log.w(UNLOCK_LOG_TAG, "unlock_not_verified outcome=${outcome.name} code=${errorCode ?: "none"}")
+}
 
 private val DEVICE_LINK_CONSENT_CHALLENGE = "white-noise-device-link-consent".toByteArray(Charsets.UTF_8)
 
@@ -112,7 +123,10 @@ internal class DeviceLinkCredentialPrompt(
         if (active != null) return
         val host = activity?.takeUnless { it.isFinishing || it.isDestroyed }
         when {
-            host == null -> onResult(CredentialOutcome.Interrupted)
+            host == null -> {
+                logUnlockNotVerified(CredentialOutcome.Interrupted)
+                onResult(CredentialOutcome.Interrupted)
+            }
             !isDeviceSecure(host) -> onResult(CredentialOutcome.NoCredentialConfigured)
             else -> launchPrompt(host, onResult)
         }
@@ -191,7 +205,7 @@ internal class DeviceLinkCredentialPrompt(
         active = null
         pending = null
         if (!outcome.allowsAction) {
-            Log.w(DEVICE_LINK_AUTH_LOG_TAG, "unlock_not_verified outcome=${outcome.name} code=${errorCode ?: "none"}")
+            logUnlockNotVerified(outcome, errorCode)
         }
         onResult?.invoke(outcome)
     }
@@ -294,6 +308,7 @@ internal class DeviceLinkActionGate(
         val prompt = active ?: return
         active = null
         prompt.cancel()
+        logUnlockNotVerified(CredentialOutcome.Interrupted)
         onFailed(CredentialOutcome.Interrupted)
     }
 }
