@@ -4,6 +4,10 @@
     <string name="group_linked_devices_block_update">Возможно, на одном из устройств нужно обновить White Noise и открыть этот чат.</string>
     <string name="group_linked_devices_block_rejoin">Одному из устройств нужно снова присоединиться к этому чату.</string>
     <string name="group_linked_devices_block_limit">У этого аккаунта слишком много связанных устройств в этом чате.</string>
+    <string name="group_member_device_warning_description">%1$s: %2$s</string>
+    <string name="group_member_device_filter_ready">Готовы к работе со связанными устройствами</string>
+    <string name="group_member_device_filter_update">Требуется синхронизация или обновление</string>
+    <string name="group_member_device_filter_unavailable">Статус связанных устройств недоступен</string>
     <string name="group_account_devices_waiting_for">Ожидание: %1$s.</string>
     <plurals name="group_account_devices_waiting_others">
         <item quantity="one">ещё %d участник</item>
