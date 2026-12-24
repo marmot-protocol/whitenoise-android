@@ -129,11 +129,11 @@ internal class MarmotAccountSetupClient(
         }
     }
 
-    /** Runs native preflight away from the UI dispatcher. */
+    /** Runs native preflight away from the UI dispatcher, off the public indexers for a restricted account. */
     override suspend fun run(): OnboardingSnapshotFfi =
         checkNotNull(
             withLifetime {
-                withContext(Dispatchers.IO) { defaults.advance(marmot.runOnboarding(account)) }
+                withContext(Dispatchers.IO) { defaults.advance(marmot.runSetupChecks(account)) }
             },
         )
 

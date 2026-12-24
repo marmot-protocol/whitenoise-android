@@ -40,23 +40,16 @@ class AccountSetupDefaultsTest {
             }
         }
 
-    /** Imported identities use public discovery sources as well as messaging relays. */
-    @Test fun discoveryIncludesIndexers() {
+    /**
+     * Imported identities name only the messaging relays as discovery sources. MDK adds the public indexers itself
+     * while the account allows them, so a saved setup cannot keep asking them after the account is restricted.
+     */
+    @Test fun discoveryNamesOnlyMessagingRelays() {
         val options = setupOptions()
         val messagingRelays = dev.ipf.whitenoise.android.core.MarmotClient.bootstrapRelays
         assertEquals(dev.ipf.whitenoise.android.core.MarmotClient.accountRelays, options.defaultRelays)
         assertEquals(messagingRelays, options.inboxRelays)
-        assertEquals(
-            messagingRelays +
-                listOf(
-                    "wss://purplepag.es",
-                    "wss://relay.vertexlab.io",
-                    "wss://nos.lol",
-                    "wss://relay.ditto.pub",
-                    "wss://relay.primal.net",
-                ),
-            options.discoveryRelays,
-        )
+        assertEquals(messagingRelays, options.discoveryRelays)
     }
 
     /** A restricted setup looks the account up only on White Noise relays, never on the public indexers. */

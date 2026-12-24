@@ -225,13 +225,13 @@ class MarmotAccountSetupClientTest {
             }
         }
 
-    /** Both identity mechanisms share the same published native preflight boundary. */
+    /** Both identity mechanisms share the same published native preflight boundary, after reading the saved choice. */
     @Test fun preflightReturnsTheFirstConsequentialDecision() =
         runTest {
             val calls = mutableListOf<String>()
             val client = MarmotAccountSetupClient(nativeBoundary { name, _ -> calls += name }, SETUP_TEST_ACCOUNT) {}
             client.run()
-            assertEquals(listOf("runOnboarding"), calls)
+            assertEquals(listOf("accountSelectedRelaysOnly", "runOnboarding"), calls)
         }
 
     /** Discarding a relay draft must not immediately run an automatic publication policy. */
@@ -283,7 +283,11 @@ class MarmotAccountSetupClientTest {
         return Proxy.newProxyInstance(nativeType.classLoader, arrayOf(nativeType)) { _, method, arguments ->
             val name = method.name.substringBefore('-')
             onCall(name, arguments.orEmpty())
-            if (name == "listAccounts") accounts() else snapshot
+            when (name) {
+                "listAccounts" -> accounts()
+                "accountSelectedRelaysOnly" -> false
+                else -> snapshot
+            }
         } as MarmotInterface
     }
 }

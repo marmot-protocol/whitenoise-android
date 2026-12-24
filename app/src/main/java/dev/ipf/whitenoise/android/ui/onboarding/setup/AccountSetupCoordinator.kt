@@ -14,7 +14,6 @@ import dev.ipf.whitenoise.android.state.HistoryBackupScheduleSignals
 import dev.ipf.whitenoise.android.state.PendingAmberReconnectSelection
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.appStateDebug
-import dev.ipf.whitenoise.android.state.discoveryRelaysFor
 import dev.ipf.whitenoise.android.state.foundOtherInstallation
 import dev.ipf.whitenoise.android.state.markRemoteSignerPairingEndedIfPresent
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
@@ -377,14 +376,14 @@ internal fun WhiteNoiseAppState.recordAccountSetupBackground() {
 }
 
 /**
- * Discover existing Nostr lists beyond our messaging relays before offering additive defaults. [selectedRelaysOnly]
- * limits setup to the White Noise relays and the account's own, and MDK never lifts a saved restriction for a later
- * `false`.
+ * Discover existing Nostr lists from our messaging relays, the account's own and, unless [selectedRelaysOnly] keeps
+ * the account off them, the public indexers MDK adds, before offering additive defaults. MDK never lifts a saved
+ * restriction for a later `false`.
  */
 internal fun setupOptions(selectedRelaysOnly: Boolean = false) =
     OnboardingOptionsFfi(
         defaultRelays = whiteNoiseNip65Relays,
-        discoveryRelays = discoveryRelaysFor(selectedRelaysOnly),
+        discoveryRelays = setupDiscoveryRelays,
         inboxRelays = whiteNoiseInboxRelays,
         selectedRelaysOnly = selectedRelaysOnly,
     )
