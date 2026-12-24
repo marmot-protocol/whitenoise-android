@@ -10,18 +10,23 @@ import dev.ipf.marmotkit.AttachmentTransferStateFfi
 internal suspend fun WhiteNoiseAppState.nativeAttachmentParkedForStorage(request: AttachmentTransferRequest): Boolean =
     nativeAttachmentState(request) == AttachmentTransferStateFfi.STORAGE_BLOCKED
 
-/** [request]'s native transfer state, read once without requesting or watching it; null when it cannot be read. */
-internal suspend fun WhiteNoiseAppState.nativeAttachmentState(request: AttachmentTransferRequest) =
+/** [request]'s native transfer state and policy-block reason, read once without requesting or watching it. */
+internal suspend fun WhiteNoiseAppState.nativeAttachmentOutcome(request: AttachmentTransferRequest) =
     request.nativeTarget()?.let { target ->
         runCatchingCancellable {
             marmotIo {
                 attachmentTransferSnapshot(request.accountRef, request.groupIdHex, listOf(target.toFfi()))
                     .items
                     .singleOrNull()
-                    ?.state
+                    ?.let { NativeTransferOutcome(it.state, it.policyBlockReason) }
             }
         }.getOrNull()
     }
+
+/** [request]'s native transfer state, read once without requesting or watching it; null when it cannot be read. */
+internal suspend fun WhiteNoiseAppState.nativeAttachmentState(request: AttachmentTransferRequest) =
+    nativeAttachmentOutcome(request)
+        ?.state
 
 /** The reader-facing identity of an attachment, the same however its native source is resolved. */
 private fun AttachmentTransferRequest.parkKey(): String = "$accountRef|$groupIdHex|$messageIdHex|$attachmentIndex"

@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -143,7 +144,7 @@ class NotificationPreviewRestartTest {
 
             val card = manager.activeNotifications.single().notification
             assertTrue(card.extras.getBoolean(NotificationPreviewPreferences.EXTRA_HIDDEN))
-            val instruction = context.getString(R.string.app_lock_prompt_title)
+            val instruction = context.getString(R.string.notification_mark_read_app_unlock_short)
             val hiddenText = context.getString(R.string.notification_hidden_content)
             assertEquals(listOf("[$instruction] $hiddenText"), messageTexts(card))
             assertEquals(hiddenText, card.publicVersion.extras.getString(Notification.EXTRA_TEXT))
@@ -154,7 +155,7 @@ class NotificationPreviewRestartTest {
     @Test
     fun successorRetainsExactOriginalMessageWithoutTheMarkReadInstruction() =
         runBlocking {
-            val instruction = context.getString(R.string.app_lock_prompt_title)
+            val instruction = context.getString(R.string.notification_mark_read_app_unlock_short)
             val userText = "[$instruction] said the message, with emoji 🐈 and a second line.\nStill my message."
             val first = update().copy(previewText = userText)
             val beforeRestart = presenter(context)
@@ -174,6 +175,74 @@ class NotificationPreviewRestartTest {
             assertNull(NotificationMarkReadNotice.read(successor))
             assertRichReply(successor)
         }
+
+    /** Redrawing the blocked message with corrected text keeps one instruction, on the card and the lock screen. */
+    @Test
+    fun correctedMessageKeepsItsMarkReadInstruction() =
+        runBlocking {
+            assertTrue(presenter(context).show(update(), shortNpub = { "sender" }))
+            val original = manager.activeNotifications.single()
+            val action = markReadAction(original.tag, original.id)
+            assertTrue(postMarkReadNotice(context, action, NotificationMarkReadNotice.DEVICE_LOCK))
+
+            repeat(2) { assertTrue(showCorrection(freshProcess(), "Corrected text")) }
+
+            val corrected = manager.activeNotifications.single().notification
+            val instruction = context.getString(R.string.notification_mark_read_device_unlock_short)
+            assertEquals(listOf("[$instruction] Corrected text"), messageTexts(corrected))
+            val publicInstruction = context.getString(R.string.notification_action_device_unlock_required)
+            assertEquals(publicInstruction, publicText(corrected))
+            assertRichReply(corrected)
+        }
+
+    /** A hidden card redrawn for the same message keeps the instruction and still shows no private text. */
+    @Test
+    fun correctedHiddenMessageKeepsItsMarkReadInstruction() =
+        runBlocking {
+            assertTrue(NotificationPreviewPreferences.setEnabled(context, false, scrub = { true }))
+            assertTrue(presenter(context).show(update(), shortNpub = { "sender" }))
+            val original = manager.activeNotifications.single()
+            val action = markReadAction(original.tag, original.id)
+            assertTrue(postMarkReadNotice(context, action, NotificationMarkReadNotice.APP_LOCK))
+
+            assertTrue(showCorrection(context, "Corrected text"))
+
+            val corrected = manager.activeNotifications.single().notification
+            assertTrue(corrected.extras.getBoolean(NotificationPreviewPreferences.EXTRA_HIDDEN))
+            val instruction = context.getString(R.string.notification_mark_read_app_unlock_short)
+            val hiddenText = context.getString(R.string.notification_hidden_content)
+            assertEquals(listOf("[$instruction] $hiddenText"), messageTexts(corrected))
+            assertEquals(hiddenText, publicText(corrected))
+        }
+
+    /** Removing the blocked message takes its instruction off the card and off a lock screen that hides content. */
+    @Test
+    fun removingTheBlockedMessageClearsItsInstructionEverywhere() =
+        runBlocking {
+            val presenter = presenter(context)
+            assertTrue(presenter.show(update(), shortNpub = { "sender" }))
+            assertTrue(presenter.show(update().copy(messageIdHex = "second"), shortNpub = { "sender" }))
+            val original = manager.activeNotifications.single()
+            val action = markReadAction(original.tag, original.id, messageIdHex = "second")
+            assertTrue(postMarkReadNotice(context, action, NotificationMarkReadNotice.DEVICE_LOCK))
+            assertEquals(
+                context.getString(R.string.notification_action_device_unlock_required),
+                publicText(manager.activeNotifications.single().notification),
+            )
+
+            assertTrue(presenter.reconcileConversationContent("account-a", "group-a", true) { id, _ -> id == "msg-a" })
+
+            val kept = manager.activeNotifications.single().notification
+            assertEquals(listOf("Private text"), messageTexts(kept))
+            assertNull(NotificationMarkReadNotice.read(kept))
+            assertEquals(context.getString(R.string.notification_hidden_content), publicText(kept))
+        }
+
+    /** The prompt title is a button-like label in several languages, so the card needs its own sentence. */
+    @Test
+    fun appLockInstructionIsNotTheUnlockPromptTitle() {
+        assertNotEquals(R.string.app_lock_prompt_title, NotificationMarkReadNotice.APP_LOCK.cardMessage)
+    }
 
     /** A card must never inherit the failure of an action for another scope or a superseded message. */
     @Test
@@ -200,12 +269,13 @@ class NotificationPreviewRestartTest {
     private fun markReadAction(
         tag: String,
         id: Int,
+        messageIdHex: String = "msg-a",
     ): NotificationAction =
         testNotificationAction(
             NotificationActionKind.MARK_READ,
             "account-a",
             "group-a",
-            "msg-a",
+            messageIdHex,
             tag,
             id,
         )
@@ -246,6 +316,21 @@ class NotificationPreviewRestartTest {
         assertTrue(card.actions.orEmpty().any { !it.remoteInputs.isNullOrEmpty() })
         assertTrue(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(card) != null)
     }
+
+    /** Silently redraws the current message with [text], as a late text correction does. */
+    private suspend fun showCorrection(
+        context: Context,
+        text: String,
+    ): Boolean =
+        presenter(context).show(
+            update().copy(previewText = text),
+            silentUpdate = true,
+            replaceCurrentMessage = true,
+            shortNpub = { "sender" },
+        )
+
+    /** Reads the text shown by a lock screen that hides notification content. */
+    private fun publicText(card: Notification): String? = card.publicVersion.extras.getString(Notification.EXTRA_TEXT)
 
     /** Reads the message texts that the card's conversation style draws. */
     private fun messageTexts(card: Notification): List<String> =

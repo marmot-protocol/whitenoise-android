@@ -906,6 +906,7 @@
     <string name="notification_action_device_unlock_required">Entsperre dein Gerät und versuche es erneut.</string>
     <string name="notification_mark_read_device_unlock_short">Entsperre dein Gerät</string>
     <string name="notification_mark_read_app_unlock_required">Öffne und entsperre White Noise, um diesen Chat als gelesen zu markieren.</string>
+    <string name="notification_mark_read_app_unlock_short">Entsperre White Noise</string>
     <string name="toast_reaction_failed">Reaktion fehlgeschlagen</string>
     <string name="toast_couldnt_delete_message">Nachricht konnte nicht gelöscht werden. Bitte erneut versuchen.</string>
     <string name="toast_couldnt_edit_message">Nachricht konnte nicht bearbeitet werden</string>
@@ -3046,6 +3047,10 @@
     <!-- Trusted people for automatic attachment downloads (#3375) -->
     <string name="media_download_once">Einmal herunterladen</string>
     <string name="media_download_untrusted_sender">Absender nicht in vertrauenswürdigen Personen. Einmal herunterladen.</string>
+    <string name="media_download_external_server">Externer Server</string>
+    <string name="media_download_untrusted_host">Auf einem externen Server gehostet. Zum Herunterladen tippen.</string>
+    <string name="media_download_large_file">Große Datei</string>
+    <string name="media_download_size_limit">Datei überschreitet das Limit für automatische Downloads. Zum Herunterladen tippen.</string>
     <string name="download_sender_audience">Automatische Downloads von</string>
     <string name="download_sender_audience_all">Allen Absendern</string>
     <string name="download_sender_audience_all_subtitle">Netzwerk- und Medienregeln für alle nicht blockierten Personen anwenden</string>

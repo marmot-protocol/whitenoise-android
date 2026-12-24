@@ -118,7 +118,7 @@
       {
         "surface": "Failed silent rewrite restores a clean card",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/LocalNotificationPresenter.kt",
-        "anchor": "val cleanNotification = buildSettled(plan, afterOwnCancel = true)",
+        "anchor": "messageActions?.fallbackToTextChoices?.invoke()",
         "test_ids": [
           "NTF-010"
         ]

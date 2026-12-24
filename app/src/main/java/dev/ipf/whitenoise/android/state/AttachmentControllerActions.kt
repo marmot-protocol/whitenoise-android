@@ -47,6 +47,7 @@ internal fun ConversationController.retryAttachmentTransfer(
     val token = appState.attachmentOpens.beginUserAction()
     // A Retry changes the native phase, so the card reads it again; replaced rather than removed, see the read.
     nativeAttachmentStateReads["$messageIdHex#$attachmentIndex"] = SUPERSEDED_STATE_READ to NOT_REQUESTED
+    attachmentTransfers.supersedeNativeOutcomeRead("$messageIdHex#$attachmentIndex")
     forgiveRetriedAttachment(messageIdHex, attachmentIndex)
     return appState.retryAttachmentDownload(
         request,
@@ -165,7 +166,13 @@ internal fun ConversationController.performAttachmentUserAction(
                 onAccepted()
                 true
             },
-        ) { onFailure() }
+        ) { failure ->
+            attachmentTransfers.recordExplicitRetryFailure(
+                attachmentTransferKey(messageIdHex, attachmentIndex),
+                failure.failedTransferState(automatic = false),
+            )
+            onFailure()
+        }
     } else {
         onAccepted()
     }
@@ -207,11 +214,16 @@ internal fun attachmentFilePresentationState(
                     native.retryAt,
                 ).toPresentationState()
                 .let { projected ->
-                    if (host == AttachmentTransferState.NotRetained && projected == AttachmentTransferState.Remote) {
-                        host
-                    } else {
-                        projected
-                    }
+                    val preserveNotRetained =
+                        host == AttachmentTransferState.NotRetained && projected == AttachmentTransferState.Remote
+                    val preserveExplicitFailure =
+                        host == AttachmentTransferState.Failed &&
+                            projected == AttachmentTransferState.Remote &&
+                            (
+                                native.phase == dev.ipf.marmotkit.AttachmentTransferStateFfi.POLICY_BLOCKED ||
+                                    native.phase == dev.ipf.marmotkit.AttachmentTransferStateFfi.NOT_REQUESTED
+                            )
+                    if (preserveNotRetained || preserveExplicitFailure) host else projected
                 }
     }
 

@@ -6,7 +6,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentRequest
 /**
  * Whether a private key sits in text the person typed for an agent: a session setting, an answer to a question that
  * did not ask for a secret, or the plain words every member reads. An answer to a secret question may hold a key: the
- * person was asked for one, and it goes only to a chat of the viewer and the asking agent.
+ * question card confirms it with the person first, and it goes only to a chat of the viewer and the asking agent.
  */
 internal fun AgentRequest.containsAccidentalSecret(): Boolean {
     val typed =

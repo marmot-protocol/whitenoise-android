@@ -113,7 +113,8 @@ func testSigner() error {
 			cmd.Env = append(cmd.Env, name+"="+value)
 		}
 	}
-	cmd.Env = append(cmd.Env, "SIGN_WITH="+connection, "XDG_CONFIG_HOME="+config, "RELAYS="+strings.Replace(catalog.URL, "http://", "ws://", 1))
+	// ZSP gets one processor, see offlinePublisherEnvironment in rehearse-zsp.go.
+	cmd.Env = append(cmd.Env, "GOMAXPROCS=1", "SIGN_WITH="+connection, "XDG_CONFIG_HOME="+config, "RELAYS="+strings.Replace(catalog.URL, "http://", "ws://", 1))
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {

@@ -28,6 +28,7 @@ import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MessageDraftRevisionFfi
 import dev.ipf.marmotkit.NoPointer
+import dev.ipf.marmotkit.PolicyBlockReasonFfi
 import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelinePageFfi
@@ -102,15 +103,23 @@ internal class MediaDownloadIntegrationFixture(
 
     /** Chunk reads of retained plaintext, each of which the host writes into a lease file. */
     private val nativePhases = ConcurrentHashMap<String, AttachmentTransferStateFfi>()
+    private val nativePolicyBlockReasons = ConcurrentHashMap<String, PolicyBlockReasonFfi>()
 
-    /** Simulates MDK's hourly cleanup or a later reacquisition without changing Android policy. */
+    /** Simulates MDK's hourly cleanup, persisted policy block, or reacquisition without changing Android policy. */
     fun setNativePhase(
         index: Int,
         phase: AttachmentTransferStateFfi,
+        policyBlockReason: PolicyBlockReasonFfi? = null,
     ) {
         val request = qualifiedRequest(index)
         val target = AttachmentLocalTargetFfi(request.messageIdHex, checkNotNull(request.sourceMessageIdHex), 0u)
-        nativePhases[key(request.accountRef, request.groupIdHex, target)] = phase
+        val entryKey = key(request.accountRef, request.groupIdHex, target)
+        nativePhases[entryKey] = phase
+        if (policyBlockReason != null) {
+            nativePolicyBlockReasons[entryKey] = policyBlockReason
+        } else {
+            nativePolicyBlockReasons.remove(entryKey)
+        }
     }
 
     /** Removes MDK's retained local asset for [index] so the attachment becomes genuinely remote again. */
@@ -120,6 +129,7 @@ internal class MediaDownloadIntegrationFixture(
         val entryKey = key(request.accountRef, request.groupIdHex, target)
         jobs.remove(entryKey)
         nativePhases.remove(entryKey)
+        nativePolicyBlockReasons.remove(entryKey)
         jobAdmissions.update { it + 1L }
     }
 
@@ -181,6 +191,9 @@ internal class MediaDownloadIntegrationFixture(
 
     /** The state those refused automatic requests report: policy-blocked, or never admitted. */
     @Volatile var automaticRefusal = AttachmentTransferStateFfi.POLICY_BLOCKED
+
+    /** Optional typed policy-block reason returned alongside [automaticRefusal] when MDK refuses automatic demand. */
+    @Volatile var automaticPolicyBlockReason: PolicyBlockReasonFfi? = null
 
     /** Runs as each policy-blocked refusal is returned, so a test can move the host's approval meanwhile. */
     @Volatile var onAutomaticPolicyBlock: () -> Unit = {}
@@ -410,16 +423,39 @@ internal class MediaDownloadIntegrationFixture(
                         if (denied || automaticPolicyBlocks.getAndUpdate { maxOf(0, it - 1) } > 0) {
                             onAutomaticPolicyBlock()
                             val blocked = if (denied) AttachmentTransferStateFfi.POLICY_BLOCKED else automaticRefusal
+                            val reason =
+                                if (blocked == AttachmentTransferStateFfi.POLICY_BLOCKED) {
+                                    if (denied) PolicyBlockReasonFfi.NETWORK_OR_CATEGORY else automaticPolicyBlockReason
+                                } else {
+                                    null
+                                }
+                            if (
+                                blocked == AttachmentTransferStateFfi.POLICY_BLOCKED &&
+                                (
+                                    reason == PolicyBlockReasonFfi.SIZE_LIMIT ||
+                                        reason == PolicyBlockReasonFfi.UNTRUSTED_HOST
+                                )
+                            ) {
+                                nativePhases[key] = blocked
+                                nativePolicyBlockReasons[key] = reason
+                            }
                             return@newProxyInstance AutomaticAttachmentRequestFfi(
-                                AttachmentTransferStatusFfi(null, blocked, null, 0u, 0u, null, null),
+                                AttachmentTransferStatusFfi(null, blocked, reason, 0u, 0u, null, null),
                                 false,
                             )
                         }
+                        nativePhases.remove(key)
+                        nativePolicyBlockReasons.remove(key)
                     } else if (retry) {
                         retryDemands.incrementAndGet()
+                        nativePhases.remove(key)
+                        nativePolicyBlockReasons.remove(key)
                     } else {
                         explicitDemands.incrementAndGet()
                         onExplicitDemand()
+                        // As in MarmotKit 0.25.0, explicit promotion also admits an automatic SIZE_LIMIT block.
+                        nativePhases.remove(key)
+                        nativePolicyBlockReasons.remove(key)
                     }
                     if (!automatic && jobs[key] != null) explicitDemandFailure?.let { throw it }
                     admit(args, key, explicit = retry)
@@ -559,7 +595,15 @@ internal class MediaDownloadIntegrationFixture(
                     call.paused -> call.heldState
                     else -> AttachmentTransferStateFfi.DOWNLOADING
                 }
-        return AttachmentTransferStatusFfi(if (call == null) null else key, state, null, 0u, 0u, null, null)
+        return AttachmentTransferStatusFfi(
+            if (call == null) null else key,
+            state,
+            nativePolicyBlockReasons[key],
+            0u,
+            0u,
+            null,
+            null,
+        )
     }
 
     /** Emits the DOWNLOADING snapshot when a subscription opened before the job was admitted (off by default). */
@@ -813,6 +857,20 @@ internal class MediaDownloadIntegrationFixture(
     /** Marks the account list as successfully loaded, as an account read that returned no accounts does. */
     fun markAccountListLoaded() {
         state.accountListLoaded = true
+    }
+
+    /** Marks [accountRef]/[groupIdHex] as the active foreground conversation so Retry callbacks can deliver. */
+    fun markConversationVisible(
+        accountRef: String = ACCOUNT,
+        groupIdHex: String = GROUP,
+    ) {
+        field("suppression").set(
+            state,
+            NotificationSuppression().onForeground().onActiveConversation(groupIdHex, accountRef),
+        )
+        state.attachmentOpens.setDestination(
+            AttachmentOpenDestination(accountRef = accountRef, groupIdHex = groupIdHex, navigationGeneration = 1L),
+        )
     }
 
     companion object {

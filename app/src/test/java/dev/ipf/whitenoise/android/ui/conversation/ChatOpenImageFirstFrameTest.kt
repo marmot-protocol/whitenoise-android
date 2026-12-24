@@ -52,6 +52,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -287,6 +288,36 @@ class ChatOpenImageFirstFrameTest {
         assertTrue("No transcript drew after the initial page replied", result.firstDrawFrame >= HELD_FRAMES)
         assertTrue(result.firstVisibleKeys.containsAll(listOf("msg:$latestId", "msg:$neighborId", "msg:$olderId")))
         assertEquals(0, result.loadingOverlayFrames)
+    }
+
+    /** Opened from outside Chats, a held page shows the delayed loading indicator, never the lone preview. */
+    @Test
+    fun openFromOutsideChatsShowsTheLoadingIndicatorUntilThePageArrives() {
+        val ids = listOf("a7".repeat(32), "a8".repeat(32), "bb".repeat(32))
+        val latest = "Latest shared text"
+        var overlayFramesWhileHeld = 0
+        val result =
+            runScenario(
+                records =
+                    listOf("Older text", "Neighboring text", latest).mapIndexed { index, text ->
+                        timelineRecord(ids[index], (index + 1).toULong(), text).copy(groupIdHex = GROUP)
+                    },
+                previewRow = chatRowWithPreview(ids.last(), latest, null, 0u),
+                chatListOpen = false,
+                holdSnapshotFrames = HELD_FRAMES,
+                expectedPixelColor = null,
+            ) { frame, draw ->
+                if (frame < HELD_FRAMES) {
+                    assertTrue("Transcript painted before the page replied on frame $frame: $draw", draw == null)
+                    if (hasLoadingOverlay()) overlayFramesWhileHeld++
+                } else if (draw != null) {
+                    assertFalse("The indicator must leave with the first draw on frame $frame", hasLoadingOverlay())
+                }
+            }
+
+        assertTrue("The indicator must appear once its delay has passed", overlayFramesWhileHeld > 0)
+        assertTrue("No transcript drew after the initial page replied", result.firstDrawFrame >= HELD_FRAMES)
+        assertTrue(result.firstVisibleKeys.containsAll(ids.map { "msg:$it" }))
     }
 
     /** A delayed page whose newest message supersedes the preview first draws at its newest edge. */

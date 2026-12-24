@@ -138,7 +138,7 @@ internal fun ChatListItemAvatar(
         appState = appState,
         group = item.group,
         title = title,
-        seed = item.selectedAvatarSeed ?: avatarAccount ?: item.group.groupIdHex,
+        seed = item.avatarColorSeed,
         size = size,
         // A group without its own image shows its monogram, never a
         // member's photo; only direct chats borrow the peer's picture.

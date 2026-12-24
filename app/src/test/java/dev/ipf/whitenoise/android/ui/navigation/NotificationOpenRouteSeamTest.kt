@@ -496,10 +496,8 @@ class NotificationOpenRouteSeamTest {
         assertEquals(0L, firstFrame.earlyOpenRequestId(appState.runtimeGeneration))
         activationHold.read(0).release.countDown()
         awaitCondition("held activation never finished") { retiredWork.all(Job::isCompleted) }
-        repeat(SETTLE_POLLS) {
-            ShadowLooper.idleMainLooper()
-            Thread.sleep(POLL_MILLIS)
-        }
+        // The retired work is the complete set the switch launched, so one drain runs every callback it posted.
+        ShadowLooper.idleMainLooper()
         assertEquals(
             "abandoned early open must not hijack active account when activation finishes",
             NotificationRouteHarness.SOURCE_ACCOUNT,
@@ -564,8 +562,9 @@ class NotificationOpenRouteSeamTest {
     }
 
     /**
-     * Releases the held activation read, failing it when asked, waits until the retired switch's [retiredWork]
-     * has run to completion, so its reconciliation is known to have happened, and checks it changed nothing.
+     * Releases the held activation read, failing it when asked, checks the route stays unchanged on every
+     * main-looper pump until the retired switch's [retiredWork] has run to completion, then once more after
+     * a final drain, so its reconciliation is known to have happened and to have changed nothing.
      */
     private fun releaseRetiredActivationAndAssertUnchanged(
         retiredWork: List<Job>,
@@ -574,9 +573,16 @@ class NotificationOpenRouteSeamTest {
     ) {
         val read = activationHold.read(0)
         read.fails = fails
-        assertUnchangedAfter(completed = { retiredWork.all { it.isCompleted } }, live = live) {
-            read.release.countDown()
+        val before = snapshot(live)
+        read.release.countDown()
+        awaitCondition("the retired work never completed") {
+            assertEquals("a retired callback changed the newer route", before, snapshot(live))
+            retiredWork.all { it.isCompleted }
         }
+        // [retiredWork] is every mutation the retired switch launched, so once it has completed a final
+        // main-looper drain runs the last callback it could have posted, with no wall-clock settle window.
+        ShadowLooper.idleMainLooper()
+        assertEquals("a retired callback changed the newer route", before, snapshot(live))
         assertTrue("the retired switch failed instead of standing down", retiredWork.none { it.isCancelled })
     }
 

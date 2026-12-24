@@ -18,6 +18,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** A profile picture warmed for one account decodes in that account's public-profile worker. */
 @RunWith(RobolectricTestRunner::class)
@@ -34,6 +36,7 @@ class ProfileAvatarPreWarmDomainTest {
             ProfilePresentation(displayName = null, avatarUrl = PICTURE_URL),
         )
         val decoded = CopyOnWriteArrayList<MediaTrustDomain>()
+        val firstDecode = CountDownLatch(1)
         IsolatedMediaDecoder.installTestTransport(
             object : MediaDecodeTransport by TestMediaDecodeTransport {
                 /** Records the domain each decode declares, then decodes in process. */
@@ -44,6 +47,7 @@ class ProfileAvatarPreWarmDomainTest {
                     operation: Int,
                 ): Bitmap? {
                     decoded += MediaTrustScope.current()
+                    firstDecode.countDown()
                     return TestMediaDecodeTransport.decode(bytes, edge, oriented, operation)
                 }
             },
@@ -52,9 +56,7 @@ class ProfileAvatarPreWarmDomainTest {
         try {
             val owner = MediaTrustDomain.publicProfiles(OWNER_ACCOUNT)
             app.preWarmProfileAvatar(PROFILE_ID, owner)
-            val until = System.nanoTime() + WAIT_NANOS
-            while (decoded.isEmpty() && System.nanoTime() < until) Thread.sleep(POLL_MS)
-            assertTrue("the warm decoded the picture", decoded.isNotEmpty())
+            assertTrue("the warm decoded the picture", firstDecode.await(WAIT_SECONDS, TimeUnit.SECONDS))
             assertEquals(setOf(owner), decoded.toSet())
         } finally {
             AvatarImageLoader.resetProfileImageFetcherForTests()
@@ -67,8 +69,7 @@ class ProfileAvatarPreWarmDomainTest {
         const val OWNER_ACCOUNT = "account-a"
         const val PROFILE_ID = "c3c3c3"
         const val PICTURE_URL = "https://profiles.example/prewarm-domain.png"
-        const val WAIT_NANOS = 5_000_000_000L
-        const val POLL_MS = 10L
+        const val WAIT_SECONDS = 5L
         const val ONE_PIXEL_PNG_BASE64 =
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
     }

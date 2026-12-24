@@ -63,7 +63,8 @@ import java.util.concurrent.CountDownLatch
 /**
  * Opens chats whose list row carries a preview of the newest message while the first page is held (#5880). The
  * preview alone never paints: the first visible transcript is the positioned page, or the chat's empty or failed
- * state, and the title bar and composer work throughout the wait.
+ * state, and the title bar and composer work throughout the wait. A message sent during the wait is accepted at once
+ * and appears together with that page.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -114,6 +115,22 @@ class ChatOpenFirstHistoryTest {
         open.release()
         assertEquals(keys(0..2), firstDraw(open).messageKeys())
         checkNotNull(firstDrawBitmap).captureRoboImage("src/test/snapshots/chat_open_first_history_frame.png")
+    }
+
+    /** A draw that lands between the page's arrival and its first composed frame still shows nothing. */
+    @Test
+    fun drawBeforeTheArrivedPageIsComposedShowsNoMessage() {
+        val open = heldOpen(history(3))
+        mount(open)
+        assertNothingDrawnWhileHeld(open)
+
+        composeRule.mainClock.autoAdvance = false
+        open.release()
+        awaitConversationCondition { open.controller.hasPublishedAuthoritativeTimeline }
+        drawRoot()
+        composeRule.mainClock.autoAdvance = true
+        assertTrue("the preview must not paint once its page is in: $draws", draws.isEmpty())
+        assertEquals(keys(0..2), firstDraw(open).messageKeys())
     }
 
     /** A chat that really holds one message shows it once its page confirms that. */
@@ -198,29 +215,89 @@ class ChatOpenFirstHistoryTest {
         assertTrue("the abandoned chat must never draw", draws.none { it.controller === abandoned.controller })
     }
 
-    /** A message sent during the wait is accepted and shown at once, then the page fills in above it. */
+    /** A message sent during the wait appears in the same first draw as the whole page, below its newest message. */
     @Test
-    fun sendAcceptedWhileThePageIsHeldAppearsAndStaysNewest() {
+    fun sendAcceptedWhileThePageIsHeldAppearsWithTheWholePage() {
         val open = heldOpen(history(3))
         mount(open)
         assertNothingDrawnWhileHeld(open)
 
-        composeRule.onNode(hasSetTextAction()).performTextInput(SENT_TEXT)
-        composeRule.onNodeWithContentDescription(context.getString(R.string.send)).performClick()
-        settleUntil { draws.isNotEmpty() }
-        assertFalse("the page is still held", open.controller.hasPublishedAuthoritativeTimeline)
-        composeRule.onNodeWithText(SENT_TEXT, useUnmergedTree = true).assertIsDisplayed()
-
+        val sent = sendWhileHeld(open)
         open.release()
-        settleUntil { draws.last().messageKeys().containsAll(keys(0..2)) }
+        assertEquals((keys(0..2) + sent).sorted(), firstDraw(open).messageKeys())
         composeRule.onNodeWithText(SENT_TEXT, useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText(body(2), useUnmergedTree = true).assertIsDisplayed()
+        assertTrue("the sent message must sit below the page", topOf(SENT_TEXT) > topOf(body(2)))
     }
 
-    /** Builds a started chat whose list row previews [preview] and whose first page waits for [HeldOpen.release]. */
+    /** A message sent before an unread chat's page keeps the newest edge instead of jumping to the unread line. */
+    @Test
+    fun sendWhileAnUnreadPageIsHeldFirstAppearsAtTheNewestEdge() {
+        val open = heldOpen(history(60), firstUnread = 20)
+        mount(open)
+        assertNothingDrawnWhileHeld(open)
+        assertSendOpensAtTheNewestEdge(open)
+    }
+
+    /** Without a list preview the sent row is the only one held in memory, and it still waits for its page. */
+    @Test
+    fun sendWhileAnUnreadPageWithoutAPreviewIsHeldWaitsForThePage() {
+        val open = heldOpen(history(60), preview = null, firstUnread = 20)
+        mount(open)
+        assertNothingDrawnWhileHeld(open)
+        assertSendOpensAtTheNewestEdge(open)
+    }
+
+    /** A first load that fails after a send keeps the sent message, without the stale preview, and offers a retry. */
+    @Test
+    fun failedFirstLoadAfterASendKeepsTheSentMessage() {
+        val open = heldOpen(history(3), failure = IllegalStateException("scripted page failure"))
+        mount(open)
+        assertNothingDrawnWhileHeld(open)
+
+        val sent = sendWhileHeld(open)
+        open.release()
+        assertEquals(listOf(sent), firstDraw(open).messageKeys())
+        settleUntil { isShown(R.string.retry) }
+        composeRule.onNodeWithText(SENT_TEXT, useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onAllNodesWithText(body(2), useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    /** Sends into the held [open], then checks that its page first draws, and stays, at the sent message. */
+    private fun assertSendOpensAtTheNewestEdge(open: HeldOpen) {
+        val sent = sendWhileHeld(open)
+        open.release()
+        firstDraw(open)
+        repeat(HELD_STEPS) {
+            composeRule.mainClock.advanceTimeBy(HELD_STEP_MILLIS)
+            composeRule.waitForIdle()
+            drawRoot()
+        }
+        val misplaced = draws.map { it.messageKeys() }.filterNot { it.containsAll(listOf(key(58), key(59), sent)) }
+        assertTrue("every draw must hold the sent message and its neighbors: $misplaced", misplaced.isEmpty())
+        composeRule.onNodeWithText(SENT_TEXT, useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    /** Sends from the composer, checks that nothing paints while the page is held, and returns the sent row's key. */
+    private fun sendWhileHeld(open: HeldOpen): String {
+        composeRule.onNode(hasSetTextAction()).performTextInput(SENT_TEXT)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.send)).performClick()
+        awaitConversationCondition { open.sentRow() != null }
+        assertNothingDrawnWhileHeld(open)
+        return checkNotNull(open.sentRow()).presentationId
+    }
+
+    /** The top edge of the row that shows [text]. */
+    private fun topOf(text: String): Float =
+        composeRule
+            .onNodeWithText(text, useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .boundsInRoot.top
+
+    /** Builds a started chat whose list row previews [preview], if any, and whose page waits for [HeldOpen.release]. */
     private fun heldOpen(
         records: List<TimelineMessageRecordFfi>,
-        preview: TimelineMessageRecordFfi = records.last(),
+        preview: TimelineMessageRecordFfi? = records.last(),
         firstUnread: Int? = null,
         failure: Throwable? = null,
     ) = HeldOpen(records, preview, firstUnread, failure).also { opens += it }
@@ -324,7 +401,7 @@ class ChatOpenFirstHistoryTest {
     /** One chat-list open: its app state, row, and a controller whose first page waits on [gate]. */
     private inner class HeldOpen(
         records: List<TimelineMessageRecordFfi>,
-        preview: TimelineMessageRecordFfi,
+        preview: TimelineMessageRecordFfi?,
         firstUnread: Int?,
         failure: Throwable?,
     ) {
@@ -338,12 +415,14 @@ class ChatOpenFirstHistoryTest {
                     lastReadMessageIdHex = firstUnread?.let { messageId(it - 1) },
                 ).copy(
                     lastMessage =
-                        StateRecords.chatListPreview(
-                            messageIdHex = preview.messageIdHex,
-                            sender = preview.sender,
-                            plaintext = preview.plaintext,
-                            timelineAt = preview.timelineAt,
-                        ),
+                        preview?.let {
+                            StateRecords.chatListPreview(
+                                messageIdHex = it.messageIdHex,
+                                sender = it.sender,
+                                plaintext = it.plaintext,
+                                timelineAt = it.timelineAt,
+                            )
+                        },
                 )
         private val timeline =
             ScriptedConversationTimelineSubscription(timelinePage(*records.toTypedArray())).apply {
@@ -385,6 +464,9 @@ class ChatOpenFirstHistoryTest {
                     )
                 },
             )
+
+        /** The row of the message sent during the wait, once the send is accepted. */
+        fun sentRow() = controller.timeline.singleOrNull { it.record.plaintext == SENT_TEXT }
 
         /** Lets the first page reply. */
         fun release() = gate.countDown()

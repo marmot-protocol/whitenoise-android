@@ -41,10 +41,6 @@ internal object AttachmentCachePublication {
     @Volatile
     var renameFileForTests: ((File, File) -> Boolean)? = null
 
-    @VisibleForTesting
-    @Volatile
-    var deleteFileForTests: ((File) -> Boolean)? = null
-
     data class Permit(
         val wipeGeneration: Long,
         val stripeGeneration: Long,
@@ -324,7 +320,7 @@ internal object AttachmentCachePublication {
         // exists()/delete() race where a concurrent removal makes delete() fail.
         val deleted =
             try {
-                (deleteFileForTests?.invoke(finalFile) ?: finalFile.delete()) || !finalFile.exists()
+                finalFile.delete() || !finalFile.exists()
             } catch (throwable: Throwable) {
                 throw IOException("failed to delete corrupt attachment cache ${finalFile.absolutePath}", throwable)
             }

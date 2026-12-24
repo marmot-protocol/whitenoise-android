@@ -11,6 +11,14 @@
           "GRP-017",
           "MSG-008"
         ]
+      },
+      {
+        "surface": "A failed playback copy is deleted before the attachment downloads again",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/media/AttachmentCachePublication.kt",
+        "anchor": "suspend fun invalidateAttachmentCache(",
+        "test_ids": [
+          "MED-086"
+        ]
       }
     ]
   },

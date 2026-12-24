@@ -61,15 +61,12 @@ internal data class PendingSecretSend(
 )
 
 /**
- * Coordinates the inline composer secret warning and send-time confirmation dialog for one
- * conversation draft. Never logs or retains the matched secret text.
+ * Holds one send back until the person confirms that it may carry a private key. [ownerKey] names what is being sent,
+ * so its dialog is withdrawn when that changes. Never logs or retains the matched secret text.
  */
 @Stable
-internal class ComposerSecretGuard(
+internal open class SecretSendConfirmation(
     internal val ownerKey: Any?,
-    private val textState: ComposerTextState,
-    private val isEditing: () -> Boolean,
-    private val onDraftChange: (TextFieldValue, Boolean) -> Unit,
 ) {
     var pendingSend by mutableStateOf<PendingSecretSend?>(null)
         private set
@@ -84,9 +81,14 @@ internal class ComposerSecretGuard(
         if (kind == null) {
             onProceed()
         } else {
-            pendingSend?.onCancel?.invoke()
-            pendingSend = PendingSecretSend(kind = kind, onConfirm = onProceed, onCancel = onCancel)
+            holdSend(PendingSecretSend(kind = kind, onConfirm = onProceed, onCancel = onCancel))
         }
+    }
+
+    /** Asks about [pending], cancelling an earlier send that still waited for its answer. */
+    fun holdSend(pending: PendingSecretSend) {
+        pendingSend?.onCancel?.invoke()
+        pendingSend = pending
     }
 
     /** Clears the pending confirmation and dispatches the intercepted send anyway. */
@@ -102,7 +104,16 @@ internal class ComposerSecretGuard(
         pendingSend = null
         pending.onCancel()
     }
+}
 
+/** Coordinates the inline composer secret warning and send-time confirmation dialog for one conversation draft. */
+@Stable
+internal class ComposerSecretGuard(
+    ownerKey: Any?,
+    private val textState: ComposerTextState,
+    private val isEditing: () -> Boolean,
+    private val onDraftChange: (TextFieldValue, Boolean) -> Unit,
+) : SecretSendConfirmation(ownerKey) {
     /** Cancels any pending send and strips detected secret keys from the active draft. */
     fun removeKeyFromDraft() {
         dismissPendingSend()
@@ -183,15 +194,23 @@ internal fun ComposerSecretWarningHost(
             modifier = modifier,
         )
     }
-    guard.pendingSend?.let { pending ->
-        ComposerSecretSendDialog(
-            kind = pending.kind,
-            ownerKey = guard.ownerKey,
-            onRemoveKey = guard::removeKeyFromDraft,
-            onSendAnyway = guard::confirmPendingSend,
-            onDismiss = guard::dismissPendingSend,
-        )
-    }
+    SecretSendConfirmationDialog(guard, onRemoveKey = guard::removeKeyFromDraft)
+}
+
+/** Asks about the send [confirmation] holds back, or shows nothing while none waits. */
+@Composable
+internal fun SecretSendConfirmationDialog(
+    confirmation: SecretSendConfirmation,
+    onRemoveKey: () -> Unit,
+) {
+    val pending = confirmation.pendingSend ?: return
+    ComposerSecretSendDialog(
+        kind = pending.kind,
+        ownerKey = confirmation.ownerKey,
+        onRemoveKey = onRemoveKey,
+        onSendAnyway = confirmation::confirmPendingSend,
+        onDismiss = confirmation::dismissPendingSend,
+    )
 }
 
 /** Inline warning shown above the composer whenever the active draft contains a private key. */

@@ -1155,6 +1155,7 @@
     <string name="notification_action_device_unlock_required">Avaa laitteen lukitus ja yritä uudelleen.</string>
     <string name="notification_mark_read_device_unlock_short">Avaa laitteen lukitus</string>
     <string name="notification_mark_read_app_unlock_required">Avaa White Noise ja poista sen lukitus, jotta voit merkitä tämän keskustelun luetuksi.</string>
+    <string name="notification_mark_read_app_unlock_short">Avaa White Noisen lukitus</string>
     <string name="toast_send_failed">Lähetys epäonnistui</string>
     <string name="toast_message_too_long">Viesti on liian pitkä. Lyhennä viestiä ja lähetä se uudelleen.</string>
     <string name="toast_send_storage_full">Tallennustila ei riitä lähettämiseen. Vapauta tilaa ja yritä uudelleen.</string>
@@ -3116,6 +3117,10 @@
     <!-- Trusted people for automatic attachment downloads (#3375) -->
     <string name="media_download_once">Lataa kerran</string>
     <string name="media_download_untrusted_sender">Lähettäjä ei ole luotetuissa henkilöissä. Lataa kerran.</string>
+    <string name="media_download_external_server">Ulkoinen palvelin</string>
+    <string name="media_download_untrusted_host">Tallennettu ulkoiselle palvelimelle. Lataa napauttamalla.</string>
+    <string name="media_download_large_file">Suuri tiedosto</string>
+    <string name="media_download_size_limit">Tiedosto ylittää automaattisen latauksen kokorajan. Lataa napauttamalla.</string>
     <string name="download_sender_audience">Automaattiset lataukset lähettäjiltä</string>
     <string name="download_sender_audience_all">Kaikki lähettäjät</string>
     <string name="download_sender_audience_all_subtitle">Noudata verkko- ja mediasääntöjä kaikille estämättömille lähettäjille</string>

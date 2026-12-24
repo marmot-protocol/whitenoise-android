@@ -888,6 +888,7 @@
     <string name="notification_action_device_unlock_required">请解锁设备后重试。</string>
     <string name="notification_mark_read_device_unlock_short">请解锁设备</string>
     <string name="notification_mark_read_app_unlock_required">请打开并解锁 White Noise，将此聊天标记为已读。</string>
+    <string name="notification_mark_read_app_unlock_short">请解锁 White Noise</string>
     <string name="toast_reaction_failed">反应失败</string>
     <string name="toast_couldnt_delete_message">删除消息失败。请重试。</string>
     <string name="toast_couldnt_edit_message">无法编辑消息</string>
@@ -2967,6 +2968,10 @@
     <!-- Trusted people for automatic attachment downloads (#3375) -->
     <string name="media_download_once">仅下载一次</string>
     <string name="media_download_untrusted_sender">发送者不在受信任联系人中。仅下载一次。</string>
+    <string name="media_download_external_server">外部服务器</string>
+    <string name="media_download_untrusted_host">托管在外部服务器上。点按下载。</string>
+    <string name="media_download_large_file">大文件</string>
+    <string name="media_download_size_limit">文件超过自动下载大小限制。点按下载。</string>
     <string name="download_sender_audience">自动下载来源</string>
     <string name="download_sender_audience_all">所有发送者</string>
     <string name="download_sender_audience_all_subtitle">对所有未被拉黑的发送者应用你的网络和媒体规则</string>

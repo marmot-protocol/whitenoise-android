@@ -108,6 +108,14 @@
         "test_ids": [
           "GRP-057"
         ]
+      },
+      {
+        "surface": "R.string.chat_encryption_standard",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
+        "anchor": "R.string.chat_encryption_standard",
+        "test_ids": [
+          "GRP-057"
+        ]
       }
     ]
   },

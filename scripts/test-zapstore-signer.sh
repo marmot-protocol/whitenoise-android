@@ -37,7 +37,9 @@ keytool -genkeypair -alias fixture -keystore "$temporary_dir/fixture.jks" \
 )
 export EXPECTED_PUBLISHER
 EXPECTED_PUBLISHER="$(release_property ZAPSTORE_PUBLISHER_PUBKEY)"
-"$temporary_dir/test-signer" "$temporary_dir/zsp" "$temporary_dir/fixture.apk"
+# One processor avoids a go-nostr race that hangs and crashes bunker requests.
+# See offlinePublisherEnvironment in rehearse-zsp.go.
+GOMAXPROCS=1 "$temporary_dir/test-signer" "$temporary_dir/zsp" "$temporary_dir/fixture.apk"
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
   printf 'Verified pinned ZSP v2 read-only check and synthetic signatures for kinds 3063, 30063, 32267; verified a separate expired kind 24242 upload-auth signature. Persistent CI client reused. No files uploaded and no release events published.\n' >> "$GITHUB_STEP_SUMMARY"
 fi
