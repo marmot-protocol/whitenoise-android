@@ -60,7 +60,6 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -88,8 +87,8 @@ class VisibleMentionReadBackDeviceTest {
             }
             awaitRead(fixture.latestRead)
 
-            val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-            assertTrue(device.pressBack())
+            // pressBack() also returns false when no accessibility event follows in time, so wait for its effect.
+            UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressBack()
             rule.waitUntil(TIMEOUT_MS) {
                 rule.onAllNodes(hasTestTag(CONVERSATION_TOP_BAR_TAG)).fetchSemanticsNodes().isEmpty()
             }
@@ -156,12 +155,17 @@ class VisibleMentionReadBackDeviceTest {
         badge(CONTROL_GROUP_ID, mentionLabel()).assertIsDisplayed()
     }
 
-    /** Scopes each badge to the actual row so a marker in another conversation cannot satisfy the assertion. */
+    /**
+     * Scopes each badge to the actual row so a marker in another conversation cannot satisfy the assertion.
+     * The unmerged tree also holds the badge inside its labeled wrapper; only the wrapper reaches TalkBack.
+     */
     private fun badge(
         groupId: String,
         description: String,
     ) = rule.onNode(
-        hasContentDescription(description) and hasAnyAncestor(hasTestTag(rowTag(groupId))),
+        hasContentDescription(description) and
+            hasAnyAncestor(hasTestTag(rowTag(groupId))) and
+            !hasAnyAncestor(hasContentDescription(description)),
         useUnmergedTree = true,
     )
 
