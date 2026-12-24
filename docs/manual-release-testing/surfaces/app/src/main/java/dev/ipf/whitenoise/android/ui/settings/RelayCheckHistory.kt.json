@@ -1,0 +1,123 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayCheckHistory.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "settings_controls": [
+      {
+        "surface": "R.string.relay_check_flag_inbox",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayCheckHistory.kt",
+        "anchor": "R.string.relay_check_flag_inbox",
+        "test_ids": [
+          "SET-128"
+        ]
+      },
+      {
+        "surface": "R.string.relay_check_flag_reachability",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayCheckHistory.kt",
+        "anchor": "R.string.relay_check_flag_reachability",
+        "test_ids": [
+          "SET-128"
+        ]
+      },
+      {
+        "surface": "R.string.relay_check_last_reachable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayCheckHistory.kt",
+        "anchor": "R.string.relay_check_last_reachable",
+        "test_ids": [
+          "SET-128"
+        ]
+      },
+      {
+        "surface": "R.string.relay_check_last_verified",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayCheckHistory.kt",
+        "anchor": "R.string.relay_check_last_verified",
+        "test_ids": [
+          "SET-128"
+        ]
+      },
+      {
+        "surface": "R.string.relay_check_reachable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayCheckHistory.kt",
+        "anchor": "R.string.relay_check_reachable",
+        "test_ids": [
+          "SET-128"
+        ]
+      },
+      {
+        "surface": "R.string.relay_check_reachability_unverified",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayCheckHistory.kt",
+        "anchor": "R.string.relay_check_reachability_unverified",
+        "test_ids": [
+          "SET-128"
+        ]
+      },
+      {
+        "surface": "R.string.relay_check_refused",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayCheckHistory.kt",
+        "anchor": "R.string.relay_check_refused",
+        "test_ids": [
+          "SET-128"
+        ]
+      },
+      {
+        "surface": "R.string.relay_check_reachability",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayCheckHistory.kt",
+        "anchor": "R.string.relay_check_reachability",
+        "test_ids": [
+          "SET-128"
+        ]
+      },
+      {
+        "surface": "R.string.relay_check_history",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayCheckHistory.kt",
+        "anchor": "R.string.relay_check_history",
+        "test_ids": [
+          "SET-128"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_relays_health_reachability",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayCheckHistory.kt",
+        "anchor": "R.string.explanation_relays_health_reachability",
+        "test_ids": [
+          "SET-128"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_relays_health_history",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayCheckHistory.kt",
+        "anchor": "R.string.explanation_relays_health_history",
+        "test_ids": [
+          "SET-128"
+        ]
+      },
+      {
+        "surface": "R.plurals.relay_check_failed_in_a_row",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayCheckHistory.kt",
+        "anchor": "R.plurals.relay_check_failed_in_a_row",
+        "test_ids": [
+          "SET-128"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Relay page check results row",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayCheckHistory.kt",
+        "anchor": "fun SettingsGroupScope.relayCheckStatusRows(",
+        "test_ids": [
+          "SET-128"
+        ]
+      },
+      {
+        "surface": "Relay row flag for persistent check failures",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayCheckHistory.kt",
+        "anchor": "fun AccountRelayHealthFfi.persistentFailureFlagRes(",
+        "test_ids": [
+          "SET-128"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

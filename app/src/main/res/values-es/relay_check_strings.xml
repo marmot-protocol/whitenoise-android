@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="relay_health_dismiss">Ocultar</string>
+    <string name="explanation_relays_health_dismiss">Oculta este aviso por ahora. Vuelve solo si empeora o si cambian sus relés.</string>
+    <string name="explanation_relays_health_show_dismissed">Vuelve a mostrar los avisos de relés que ocultaste.</string>
+    <string name="relay_check_history">Comprobaciones recientes</string>
+    <string name="relay_check_reachability">Accesibilidad</string>
+    <string name="relay_check_reachable">Accesible</string>
+    <string name="relay_check_reachability_unverified">Accesibilidad sin verificar</string>
+    <string name="relay_check_refused">Rechazó la comprobación</string>
+    <string name="relay_check_last_verified">Verificado por última vez %1$s</string>
+    <string name="relay_check_last_reachable">Accesible por última vez %1$s</string>
+    <string name="relay_check_flag_inbox">Las comprobaciones de bandeja siguen fallando</string>
+    <string name="relay_check_flag_reachability">Sin respuesta a las últimas comprobaciones</string>
+    <string name="explanation_relays_health_history">Cuándo superó este relé la comprobación de bandeja por última vez y cuántas comprobaciones seguidas ha fallado desde entonces.</string>
+    <string name="explanation_relays_health_reachability">Si este relé respondió a la última comprobación de este dispositivo, y cuándo. Los relés fuera de tu lista de entrada solo se comprueban para ver si responden.</string>
+    <plurals name="relay_health_many_count_detail">
+        <item quantity="one">Tus listas de relés incluyen %1$d relé. Menos relés se conectan antes y gastan menos batería.</item>
+        <item quantity="other">Tus listas de relés incluyen %1$d relés. Menos relés se conectan antes y gastan menos batería.</item>
+    </plurals>
+    <plurals name="relay_health_show_dismissed">
+        <item quantity="one">Mostrar %1$d aviso oculto</item>
+        <item quantity="other">Mostrar %1$d avisos ocultos</item>
+    </plurals>
+    <plurals name="relay_check_failed_in_a_row">
+        <item quantity="one">%1$d comprobación fallida desde %2$s</item>
+        <item quantity="other">%1$d comprobaciones fallidas seguidas desde %2$s</item>
+    </plurals>
+</resources>

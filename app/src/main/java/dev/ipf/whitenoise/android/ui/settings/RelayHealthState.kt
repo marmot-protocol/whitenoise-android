@@ -14,6 +14,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.marmotkit.AccountRelayHealthFfi
 import dev.ipf.marmotkit.AccountRelayListsFfi
+import dev.ipf.marmotkit.AccountRelayWarningFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.RelayHealthRowFfi
@@ -24,9 +25,11 @@ import dev.ipf.whitenoise.android.state.canonicalRelayForHealth
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.devices.followEventsWhileStarted
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** How often Relays re-reads health while a check it did not start is running; that check may end without an event. */
@@ -38,12 +41,15 @@ private const val LIVENESS_RETRY_MS = 2_000L
 /**
  * MDK's relay health for one account while Relays shows it: a status per relay and warnings about the inbox list.
  * [read] is MDK's local answer and never dials; [inboxCheck] asks the inbox relays and returns the answer after it.
+ * [dismissWarning] and [restoreWarnings] change which warnings MDK reports as dismissed and return its new answer.
  */
 @Stable
 internal class AccountRelayHealthState(
     val account: String,
     private val read: suspend () -> AccountRelayHealthFfi,
     private val inboxCheck: suspend () -> AccountRelayHealthFfi,
+    private val dismissWarning: suspend (AccountRelayWarningFfi) -> AccountRelayHealthFfi = { read() },
+    private val restoreWarnings: suspend () -> AccountRelayHealthFfi = { read() },
 ) {
     var health by mutableStateOf<AccountRelayHealthFfi?>(null)
         private set
@@ -82,6 +88,24 @@ internal class AccountRelayHealthState(
             if (activeRefresh === gate) activeRefresh = null
             gate.complete(Unit)
         }
+    }
+
+    /**
+     * Dismisses [warning] in MDK, which keeps it dismissed until its snooze ends, its severity rises or its relays
+     * change. A refused or stale dismissal re-reads, so the screen shows what MDK reports now.
+     */
+    suspend fun dismiss(warning: AccountRelayWarningFfi) = answerWith { dismissWarning(warning) }
+
+    /** Brings back every warning dismissed for this account; a failure re-reads what MDK reports now. */
+    suspend fun restoreDismissed() = answerWith { restoreWarnings() }
+
+    /** Shows the health [call] returns over any read still in flight; a failed call re-reads instead. */
+    private suspend fun answerWith(call: suspend () -> AccountRelayHealthFfi) {
+        runCatchingCancellable { call() }
+            .onSuccess {
+                answer++
+                health = it
+            }.onFailure { refresh(forceNew = true) }
     }
 
     /** Re-reads when MDK says this account's relay health changed. */
@@ -137,6 +161,28 @@ internal class AccountRelayHealthState(
 }
 
 /**
+ * What the Relays list renders from this state, with its check, dismissals and the repairs [onAddInbox] and
+ * [onRemoveInbox] run on [scope]; null until MDK's first answer.
+ */
+internal fun AccountRelayHealthState.view(
+    scope: CoroutineScope,
+    onAddInbox: () -> Unit,
+    onRemoveInbox: (List<String>) -> Unit,
+): RelayHealthView? =
+    health?.let { health ->
+        RelayHealthView(
+            health = health,
+            checking = checking,
+            checkFailed = checkFailed,
+            onCheck = { scope.launch { check() } },
+            onAddInbox = onAddInbox,
+            onRemoveInbox = onRemoveInbox,
+            onDismissWarning = { warning -> scope.launch { dismiss(warning) } },
+            onRestoreWarnings = { scope.launch { restoreDismissed() } },
+        )
+    }
+
+/**
  * The active account's relay health, made anew for each account or runtime. Reads native state and follows its
  * change events while started. This observer never checks relays over the network.
  */
@@ -152,6 +198,12 @@ internal fun rememberRelayHealthEvents(
                     account = ref,
                     read = { appState.marmotIo { accountRelayHealth(ref) } },
                     inboxCheck = { appState.marmotIo { checkAccountRelays(ref) } },
+                    dismissWarning = { warning ->
+                        appState.marmotIo {
+                            dismissRelayWarning(ref, warning.kind, warning.affectedRelaysFingerprint)
+                        }
+                    },
+                    restoreWarnings = { appState.marmotIo { clearDismissedRelayWarnings(ref) } },
                 )
             }
         }
@@ -231,6 +283,8 @@ internal data class RelayHealthView(
     val onCheck: () -> Unit = {},
     val onAddInbox: () -> Unit = {},
     val onRemoveInbox: (List<String>) -> Unit = {},
+    val onDismissWarning: (AccountRelayWarningFfi) -> Unit = {},
+    val onRestoreWarnings: () -> Unit = {},
 )
 
 /** MDK's row for [url], matched on the canonical address so a differently spelled list entry still finds it. */

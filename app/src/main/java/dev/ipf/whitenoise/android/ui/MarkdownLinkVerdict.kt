@@ -48,7 +48,10 @@ internal fun confirmedLinkAnnotation(
     return LinkAnnotation.Clickable(CONFIRM_LINK_TAG_PREFIX + destination, styles, action)
 }
 
-/** Only image alt links lack a verdict. Never fall back to the source URL of a rejected or unsupported link. */
+/**
+ * Only image alt links lack a verdict. Never fall back to the source URL of a rejected or unsupported link. A link MDK
+ * keeps inert stays text, except a relay address, which becomes a copy-only link.
+ */
 internal fun markdownLabeledLinkAnnotation(
     source: String,
     classification: MarkdownLinkDestinationKindFfi,
@@ -58,6 +61,9 @@ internal fun markdownLabeledLinkAnnotation(
     listener: LinkInteractionListener?,
 ): LinkAnnotation? {
     val styles = TextLinkStyles(style = style)
+    if (verdict == MarkdownLinkVerdictFfi.Inert) {
+        return markdownRelayAddress(source, classification)?.let { relayLinkAnnotation(it, style, listener) }
+    }
     val appLink =
         if (verdict == null) {
             classifiedInAppMarkdownLink(source, classification)

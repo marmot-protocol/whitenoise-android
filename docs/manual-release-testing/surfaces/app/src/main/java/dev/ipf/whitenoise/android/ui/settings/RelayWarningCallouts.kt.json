@@ -1,0 +1,78 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "RelayWarningCallout",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
+        "anchor": "fun RelayWarningCallout(",
+        "test_ids": [
+          "SET-093",
+          "SET-127"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "R.string.relay_health_dismiss",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
+        "anchor": "R.string.relay_health_dismiss",
+        "test_ids": [
+          "SET-127"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_relays_health_dismiss",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
+        "anchor": "R.string.explanation_relays_health_dismiss",
+        "test_ids": [
+          "SET-127"
+        ]
+      },
+      {
+        "surface": "R.plurals.relay_health_many_count_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
+        "anchor": "R.plurals.relay_health_many_count_detail",
+        "test_ids": [
+          "SET-127"
+        ]
+      },
+      {
+        "surface": "R.plurals.relay_health_show_dismissed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
+        "anchor": "R.plurals.relay_health_show_dismissed",
+        "test_ids": [
+          "SET-127"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_relays_health_show_dismissed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
+        "anchor": "R.string.explanation_relays_health_show_dismissed",
+        "test_ids": [
+          "SET-127"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Account-wide relay warnings lead Account relays",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
+        "anchor": "ACCOUNT_WIDE_WARNING_KINDS",
+        "test_ids": [
+          "SET-127"
+        ]
+      },
+      {
+        "surface": "Dismissed relay warnings stay hidden",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
+        "anchor": "warnings.filterNot { it.dismissed }",
+        "test_ids": [
+          "SET-127"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
