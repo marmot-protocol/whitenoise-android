@@ -30,20 +30,21 @@ private suspend fun ConversationController.commitQueuedAdminChange(
     change: SetAdmin,
     refresh: Boolean,
 ): GroupRosterChangeResult =
-    appState.withGroupCommitLock(owner.accountRef, owner.groupIdHex) {
+    appState.withMemberChangeLock(owner.accountRef, owner.groupIdHex) {
         var invoked = false
         try {
             withRosterChangeAuthority(owner, refresh, null, retrySuperseded = refresh) {
                 val refusal = adminChangeRefusal(change)
                 if (refusal != null) {
-                    return@withRosterChangeAuthority GroupRosterChangeResult(
-                        listOf(presentAdminCommitOutcome(refusal, adminAdded = change.admin)),
-                    )
+                    this@commitQueuedAdminChange.presentAdminRefusal(owner, refusal, change.admin)
+                    return@withRosterChangeAuthority GroupRosterChangeResult(listOf(false))
                 }
                 val result = invokeQueuedAdminChange(this@commitQueuedAdminChange, owner, change) { invoked = true }
                 if (applyConfirmedAdminChange(owner, change, result)) {
-                    val confirmed = presentAdminCommitOutcome(GroupAdministrationCommitOutcome.COMMITTED, change.admin)
-                    GroupRosterChangeResult(listOf(confirmed))
+                    if (ownsRosterChange(owner)) {
+                        presentAdminCommitOutcome(GroupAdministrationCommitOutcome.COMMITTED, change.admin)
+                    }
+                    GroupRosterChangeResult(listOf(true))
                 } else {
                     this@commitQueuedAdminChange.reconcileAdminChange(owner, change)
                 }
@@ -51,6 +52,7 @@ private suspend fun ConversationController.commitQueuedAdminChange(
         } catch (_: QueuedRosterChangedException) {
             refusedAdminChange(owner)
         } catch (_: GroupChangeDeclinedException) {
+            reportUnconsentedRosterChange(owner, R.string.toast_couldnt_update_admin)
             GroupRosterChangeResult(listOf(false))
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -59,13 +61,13 @@ private suspend fun ConversationController.commitQueuedAdminChange(
         }
     }
 
-/** Applies the response for the current owner and checks that it establishes the reviewed role. */
+/** Applies the response while its change is still wanted and checks that it establishes the reviewed role. */
 private fun ConversationController.applyConfirmedAdminChange(
     owner: GroupRosterQueueOwner,
     change: SetAdmin,
     result: GroupMutationResultFfi,
 ): Boolean =
-    ownsRosterChange(owner) &&
+    maySendRosterChange(owner) &&
         applyMutationDetails(owner.accountRef, result.details) &&
         result.summary.acceptDisposition != SendAcceptDispositionFfi.COMPLETION_UNKNOWN &&
         authoritativeAdminRoleMatches(change)
@@ -101,7 +103,7 @@ private suspend fun ConversationController.invokeQueuedAdminChange(
 
 /** Checks the originating owner at the first native call, before an acknowledged retry is admitted. */
 private suspend fun ConversationController.requireAdminChangeOwner(owner: GroupRosterQueueOwner) {
-    if (!isAdmittedGroupChange() && !ownsRosterChange(owner)) {
+    if (!isAdmittedGroupChange() && !maySendRosterChange(owner)) {
         throw CancellationException("Group roster owner changed")
     }
 }
@@ -121,10 +123,18 @@ private fun ConversationController.adminChangeRefusal(change: SetAdmin): GroupAd
 
 /** Reports a refusal before any role change was sent. */
 private fun ConversationController.refusedAdminChange(owner: GroupRosterQueueOwner): GroupRosterChangeResult {
-    if (ownsRosterChange(owner)) {
-        presentRosterChanged(R.string.toast_couldnt_update_admin)
-    }
+    presentAdminRefusal(owner, GroupAdministrationCommitOutcome.ROSTER_CHANGED, adminAdded = false)
     return GroupRosterChangeResult(listOf(false), authorityUncertain = true)
+}
+
+/** Explains a refused role change. One that already matches the roster needs no notice. */
+private fun ConversationController.presentAdminRefusal(
+    owner: GroupRosterQueueOwner,
+    refusal: GroupAdministrationCommitOutcome,
+    adminAdded: Boolean,
+) {
+    if (refusal == GroupAdministrationCommitOutcome.NO_CHANGE) return
+    reportRosterFailure(owner, R.string.toast_couldnt_update_admin) { presentAdminCommitOutcome(refusal, adminAdded) }
 }
 
 /** Steps this account down as admin while another admin remains, asking first if MDK holds it back. */

@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.annotation.StringRes
 import dev.ipf.whitenoise.android.R
 
 /** Runs one admitted action while the app-owned roster queue retains its intent. */
@@ -30,17 +31,47 @@ internal fun ConversationController.rosterAdmissionOwner(title: Int): GroupRoste
 @Suppress("TooGenericExceptionCaught")
 internal class QueuedRosterChangedException : IllegalStateException("Roster authority changed after consent")
 
-/** Repeated caution attempts reuse the exact reviewed targets; only a current owner sees a late refusal. */
+/** Reports a failure through [inConversation] while its account is in view, otherwise app-wide with its group named. */
+internal fun ConversationController.reportRosterFailure(
+    owner: GroupRosterQueueOwner,
+    @StringRes title: Int,
+    inConversation: () -> Unit,
+) {
+    if (ownsRosterChange(owner)) {
+        inConversation()
+    } else if (maySendRosterChange(owner)) {
+        val name = this.title(notificationGroupTitleCopy(appState.appContext))
+        appState.presentHiddenMemberChangeFailure(owner.accountRef, title, listOf(name))
+    }
+}
+
+/**
+ * Reports a change that ended at MDK's consent question. In view the user chose to wait, which needs no notice. Out of
+ * view the question was withdrawn before the change was made.
+ */
+internal fun ConversationController.reportUnconsentedRosterChange(
+    owner: GroupRosterQueueOwner,
+    @StringRes title: Int,
+) = reportRosterFailure(owner, title) {}
+
+/** Repeated caution attempts reuse the exact reviewed targets, and never acknowledge once the account left view. */
 internal suspend fun ConversationController.recheckQueuedRosterConsent(
     owner: GroupRosterQueueOwner,
     valid: suspend ConversationController.() -> Boolean,
 ): Boolean {
-    val stillValid = withRosterChangeAuthority(owner, refresh = true, unavailable = false, block = valid)
+    val stillValid =
+        ownsRosterChange(owner) &&
+            withRosterChangeAuthority(owner, refresh = true, unavailable = false, block = valid) &&
+            ownsRosterChange(owner)
     if (!stillValid && ownsRosterChange(owner)) throw QueuedRosterChangedException()
     return stillValid
 }
 
-/** Supplies current group authority under the commit lock, including after the originating route closes. */
+/** Whether this controller can no longer read its group: its route closed or its account left view. */
+internal val ConversationController.rosterAuthorityClosed: Boolean
+    get() = controllerCleared || isAccountTeardownRequested()
+
+/** Supplies current group authority under the commit lock, including after the route closes or the account changes. */
 internal suspend fun <T> ConversationController.withRosterChangeAuthority(
     owner: GroupRosterQueueOwner,
     refresh: Boolean,
@@ -48,11 +79,11 @@ internal suspend fun <T> ConversationController.withRosterChangeAuthority(
     retrySuperseded: Boolean = false,
     block: suspend ConversationController.() -> T,
 ): T {
-    val stillWanted = { ownsRosterChange(owner) }
+    val stillWanted = { maySendRosterChange(owner) }
     return when {
         !stillWanted() -> unavailable
-        !controllerCleared && refreshRemovalAuthority(refresh, stillWanted, retrySuperseded) -> block()
-        controllerCleared && stillWanted() ->
+        !rosterAuthorityClosed && refreshRemovalAuthority(refresh, stillWanted, retrySuperseded) -> block()
+        rosterAuthorityClosed && stillWanted() ->
             withReplacementRosterAuthority(owner, stillWanted, unavailable, retrySuperseded, block)
         else -> unavailable
     }
@@ -68,10 +99,10 @@ private suspend fun <T> ConversationController.withReplacementRosterAuthority(
 ): T {
     val mounted =
         appState.conversationControllers.newestMatching(owner.accountRef, group.groupIdHex)?.takeIf {
-            it !== this && !it.controllerCleared && it.ownsRosterChange(owner)
+            it !== this && !it.rosterAuthorityClosed && it.maySendRosterChange(owner)
         }
     if (mounted != null && mounted.refreshRemovalAuthority(true, stillWanted, retrySuperseded)) return mounted.block()
-    return if (mounted != null && !mounted.controllerCleared) {
+    return if (mounted != null && !mounted.rosterAuthorityClosed) {
         unavailable
     } else {
         withDetachedRosterAuthority(owner, stillWanted, unavailable, retrySuperseded, block)

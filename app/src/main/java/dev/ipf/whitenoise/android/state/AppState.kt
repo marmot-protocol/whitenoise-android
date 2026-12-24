@@ -1590,7 +1590,7 @@ class WhiteNoiseAppState private constructor(
             stateDispatcher = Dispatchers.Main.immediate,
             listenerTeardown = { runtimeListenerTeardownOwner },
             activation = AccountSessionActivation(),
-            handoff = AccountSwitchLocalSnapshotHandoff(onRequestStarted = profileGroupInvites::clear),
+            handoff = AccountSwitchLocalSnapshotHandoff(),
         )
     }
     internal val maintenanceLifecycle =
@@ -2135,7 +2135,7 @@ class WhiteNoiseAppState private constructor(
     /** Retires observation tickets whenever destructive recovery replaces the runtime generation. */
     private fun applyDestructiveWipeRuntimeState(state: DestructiveAccountWipeRuntimeState) {
         if (runtimeGeneration != state.runtimeGeneration) {
-            clearTransientProfileAndRosterActions()
+            profileSave.clear()
             AvatarImageLoader.clearStoredAvatars()
             shortcutSwitchWarmCache.clear()
             actionColors.clear()
@@ -3288,7 +3288,7 @@ class WhiteNoiseAppState private constructor(
      */
     internal fun clearCrossAccountCaches(interactiveSwitch: Boolean = false) {
         assertMainThread { "clearCrossAccountCaches" }
-        clearTransientProfileAndRosterActions()
+        profileSave.clear()
         dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
             .resetForAccount()
         // Revoke decrypted speech and voice playback before another identity can use controls.

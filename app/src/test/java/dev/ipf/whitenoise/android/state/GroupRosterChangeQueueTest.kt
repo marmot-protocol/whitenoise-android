@@ -10,7 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GroupRosterChangeQueueTest {
-    private val owner = GroupRosterQueueOwner("alice", "group", runtimeGeneration = 1, activationGeneration = 1)
+    private val owner = GroupRosterQueueOwner("alice", "group", memberChanges = 1)
 
     /** Checks that adjacent removals share a native call while each original caller receives its own outcome. */
     @Test
@@ -69,9 +69,9 @@ class GroupRosterChangeQueueTest {
             assertTrue(queue.pending(owner).isEmpty())
         }
 
-    /** A person counts as being invited only in the asking activation's groups, and only until the invite settles. */
+    /** A person counts as being invited only in the asking account's groups, and only until the invite settles. */
     @Test
-    fun groupsInvitingIsScopedToTheMemberAndActivation() =
+    fun groupsInvitingIsScopedToTheMemberAndAccountLifetime() =
         runBlocking {
             val queue = GroupRosterChangeQueue()
             val release = CompletableDeferred<Unit>()
@@ -80,8 +80,7 @@ class GroupRosterChangeQueueTest {
                 listOf(
                     owner.copy(groupIdHex = "GROUP"),
                     owner.copy(accountRef = "carol", groupIdHex = "other-account"),
-                    owner.copy(runtimeGeneration = 2, groupIdHex = "other-runtime"),
-                    owner.copy(activationGeneration = 2, groupIdHex = "other-activation"),
+                    owner.copy(memberChanges = 2, groupIdHex = "other-lifetime"),
                 )
             val running =
                 lanes.map { lane ->
@@ -93,13 +92,13 @@ class GroupRosterChangeQueueTest {
                     }
                 }
             try {
-                assertEquals(setOf("group"), queue.groupsInviting("alice", 1, 1, "bob"))
-                assertTrue(queue.groupsInviting("alice", 1, 1, "dee").isEmpty())
+                assertEquals(setOf("group"), queue.groupsInviting("alice", 1, "bob"))
+                assertTrue(queue.groupsInviting("alice", 1, "dee").isEmpty())
             } finally {
                 release.complete(Unit)
             }
             running.forEach { assertTrue(it.await()) }
-            assertTrue(queue.groupsInviting("alice", 1, 1, "bob").isEmpty())
+            assertTrue(queue.groupsInviting("alice", 1, "bob").isEmpty())
         }
 
     /** Cancels a waiting recipient without changing the handed-off or retained recipients. */
@@ -137,14 +136,15 @@ class GroupRosterChangeQueueTest {
             assertTrue(second.await())
         }
 
-    /** Releases the old executor after starting the new activation and checks that old results stay isolated. */
+    /** Ends one account's work and checks that its old results stay isolated and other accounts keep theirs. */
     @Test
-    fun clearingAnActivationDropsWaitingWorkAndCannotSettleTheNewActivation() =
+    fun clearingAnAccountDropsItsWaitingWorkAndCannotSettleItsNextLifetime() =
         runBlocking {
             val queue = GroupRosterChangeQueue()
             val release = CompletableDeferred<Unit>()
             val bob = OptimisticGroupRosterMutation.Remove("bob")
             val carol = OptimisticGroupRosterMutation.Remove("carol")
+            val other = owner.copy(accountRef = "zoe")
             val first =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     queue.submit(owner, bob, onAdmitted = {}) { _, _ ->
@@ -154,13 +154,25 @@ class GroupRosterChangeQueueTest {
                 }
             val second =
                 async(start = CoroutineStart.UNDISPATCHED) {
-                    queue.submit(owner, carol, onAdmitted = {}) { _, _ -> error("old activation ran") }
+                    queue.submit(owner, carol, onAdmitted = {}) { _, _ -> error("ended account's change ran") }
                 }
-            val newOwner = owner.copy(activationGeneration = 3)
+            val otherFirst =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    queue.submit(other, bob, onAdmitted = {}) { _, _ ->
+                        release.await()
+                        GroupRosterChangeResult(listOf(true))
+                    }
+                }
+            val otherSecond =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    queue.submit(other, carol, onAdmitted = {}) { _, _ -> GroupRosterChangeResult(listOf(true)) }
+                }
+            val newOwner = owner.copy(memberChanges = 3)
             try {
-                queue.clear()
+                queue.clear("alice")
                 assertFalse(second.await())
                 assertTrue(queue.pending(owner).isEmpty())
+                assertEquals(listOf(bob, carol), queue.pending(other))
                 val confirmed =
                     queue.submit(newOwner, carol, onAdmitted = {}) { _, waited ->
                         GroupRosterChangeResult(listOf(!waited))
@@ -171,5 +183,7 @@ class GroupRosterChangeQueueTest {
             }
             assertTrue(first.await())
             assertTrue(queue.pending(newOwner).isEmpty())
+            assertTrue(otherFirst.await())
+            assertTrue(otherSecond.await())
         }
 }

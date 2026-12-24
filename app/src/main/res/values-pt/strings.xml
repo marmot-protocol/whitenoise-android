@@ -947,6 +947,7 @@
     <string name="toast_group_roster_changed">Os membros do grupo mudaram. Verifique o grupo e tente novamente.</string>
     <string name="toast_group_member_changes_busy">Espere que uma alteração nos membros termine.</string>
     <string name="toast_group_member_change_unconfirmed">Alteração por confirmar. Atualize a lista de membros antes de tentar novamente.</string>
+    <string name="toast_member_change_check_group">Verifique %1$s na conta %2$s antes de tentar novamente.</string>
     <string name="toast_keep_one_admin">Mantenha um administrador</string>
     <string name="toast_promote_before_removing_admin">Promova outro membro antes de remover este administrador.</string>
     <string name="toast_admin_added">Administrador adicionado</string>

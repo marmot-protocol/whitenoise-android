@@ -43,7 +43,7 @@ suspend fun ConversationController.inviteMembers(
         val refs = if (onAdmitted != null) unrosteredInviteRefs(requested) else requested
         if (refs.isEmpty()) {
             diagnostic.record(DmCreationPhase.RECIPIENTS, DmCreationOutcome.SUCCESS)
-            return@traceInvitation inviteRosterChanged(diagnostic)
+            return@traceInvitation inviteRosterChanged(owner, diagnostic)
         }
         val localInvite = OptimisticGroupRosterMutation.Invite(refs, memberLabels)
         submitRosterChange(owner, localInvite, onAdmitted ?: {}) { turn, refreshAuthority ->
@@ -130,7 +130,7 @@ private suspend fun ConversationController.commitQueuedInvite(
 ): GroupRosterChangeResult {
     val owner = reviewed.owner
     val account = owner.accountRef
-    val runtimeGeneration = owner.runtimeGeneration
+    val runtimeGeneration = conversationRuntimeGeneration
     val activityId = pendingMembershipActivity?.id
     val progress = InviteCommitProgress(turn.pendingInvite()?.memberRefs.orEmpty())
     val diagnostic = reviewed.diagnostic
@@ -142,13 +142,13 @@ private suspend fun ConversationController.commitQueuedInvite(
         try {
             check(reviewed.adminsFromSelection) { "Initial admin selection contains an unselected recipient" }
             val reply =
-                appState.withGroupCommitLock(account, owner.groupIdHex) {
+                appState.withMemberChangeLock(account, owner.groupIdHex) {
                     withRosterChangeAuthority(owner, refreshAuthority, null, retrySuperseded = refreshAuthority) {
                         invokeQueuedInvite(this@commitQueuedInvite, reviewed, turn, progress)
                     }
                 }
             if (reply == null) {
-                if (ownsRosterChange(owner) && turn.pendingInvite() != null) inviteRosterChanged(diagnostic)
+                if (turn.pendingInvite() != null) inviteRosterChanged(owner, diagnostic)
                 GroupRosterChangeResult(listOf(false), authorityUncertain = refreshAuthority)
             } else {
                 refreshPlanInvitePresentation(account, runtimeGeneration, reply, diagnostic)
@@ -163,12 +163,13 @@ private suspend fun ConversationController.commitQueuedInvite(
             }
         } catch (declined: GroupChangeDeclinedException) {
             diagnostic.failed(progress.failurePhase, declined)
+            reportUnconsentedRosterChange(owner, R.string.toast_couldnt_add_members)
             GroupRosterChangeResult(listOf(false))
         }
     }.getOrElse { failure ->
         diagnostic.failed(progress.failurePhase, failure)
         if (failure is QueuedRosterChangedException) {
-            if (ownsRosterChange(owner)) inviteRosterChanged(diagnostic)
+            inviteRosterChanged(owner, diagnostic)
             GroupRosterChangeResult(listOf(false), authorityUncertain = true)
         } else {
             reconcileQueuedInviteFailure(reviewed, progress, failure)
@@ -186,7 +187,7 @@ private suspend fun ConversationController.invokeQueuedInvite(
     if (turn.pendingInvite() == null) return null
     reviewed.onCommitReserved()
     val owner = reviewed.owner
-    val stillAuthorized = { origin.ownsRosterChange(owner) && canAdministerMembersFromAuthoritativeRoster() }
+    val stillAuthorized = { origin.maySendRosterChange(owner) && canAdministerMembersFromAuthoritativeRoster() }
     return if (stillAuthorized()) {
         progress.preExistingPlanIds = snapshotExistingPlanIds()
         val pending = if (stillAuthorized()) turn.pendingInvite() else null
@@ -215,7 +216,10 @@ private suspend fun ConversationController.writeQueuedInvite(
     progress.memberLabels = pending.memberLabels
     progress.absentBefore = unrosteredInviteRefs(refs).size == refs.size
     val admission =
-        GroupPlanInviteAdmission({ origin.ownsRosterChange(owner) }) {
+        GroupPlanInviteAdmission(
+            stillWanted = { origin.ownsRosterChange(owner) },
+            maySend = { origin.maySendRosterChange(owner) },
+        ) {
             origin.recheckQueuedRosterConsent(owner) {
                 canAdministerMembersFromAuthoritativeRoster() && unrosteredInviteRefs(refs).size == refs.size
             }
@@ -241,7 +245,7 @@ private suspend fun ConversationController.reconcileQueuedInviteFailure(
     failure: Throwable,
 ): GroupRosterChangeResult {
     val owner = reviewed.owner
-    if (!ownsRosterChange(owner)) return GroupRosterChangeResult(listOf(false))
+    if (!maySendRosterChange(owner)) return GroupRosterChangeResult(listOf(false))
     val reconcilable = canReconcileInviteReply(progress.nativeInvoked, progress.absentBefore, failure)
     val context =
         InviteFailureContext(
@@ -262,8 +266,13 @@ private fun ConversationController.unrosteredInviteRefs(refs: List<String>): Lis
     refs.filterNot { ref -> members.any { it.memberIdHex.equals(ref, ignoreCase = true) } }
 
 /** Reports an invitation stopped by a roster change inside the commit lock. Always false: nothing was committed. */
-private fun ConversationController.inviteRosterChanged(diagnostic: DmCreationAttempt): Boolean {
+private fun ConversationController.inviteRosterChanged(
+    owner: GroupRosterQueueOwner,
+    diagnostic: DmCreationAttempt,
+): Boolean {
     diagnostic.record(DmCreationPhase.ROSTER, DmCreationOutcome.FAILURE, DmCreationFailure.UNKNOWN)
-    presentRosterChanged(R.string.toast_couldnt_add_members)
+    reportRosterFailure(owner, R.string.toast_couldnt_add_members) {
+        presentRosterChanged(R.string.toast_couldnt_add_members)
+    }
     return false
 }

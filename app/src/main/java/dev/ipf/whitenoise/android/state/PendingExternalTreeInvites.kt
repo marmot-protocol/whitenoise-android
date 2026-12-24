@@ -278,11 +278,15 @@ internal fun WhiteNoiseAppState.externalTreeInviteOwners(): PendingExternalTreeI
         externalTreeInviteOwners.getOrPut(this) { PendingExternalTreeInviteOwners() }
     }
 
-/** Forgets an ended account's group-sync mirror and unfinished agent answers, and closes its pending invite holders. */
+/**
+ * Forgets an ended account's group-sync mirror, unfinished agent answers and waiting member changes, and closes its
+ * pending invite holders.
+ */
 internal fun WhiteNoiseAppState.forgetAccountRuntimeMirrors(accountRef: String) {
     runtimeMirrors.groupSync.forgetAccount(accountRef)
     retainedConversationStates.questionDrafts.forgetAccount(accountRef)
     externalTreeInviteOwners().forgetAccount(accountRef)
+    endAccountMemberChanges(accountRef)
 }
 
 // Runtime publication also occurs on IO; the signal does not retain either the runtime or its app owner.

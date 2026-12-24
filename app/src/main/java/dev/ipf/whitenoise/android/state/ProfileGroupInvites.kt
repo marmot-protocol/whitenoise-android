@@ -85,27 +85,35 @@ internal class ProfileGroupInvites(
     private var request: InviteRequest? = null
     private var nextId = 0L
 
-    /** Hides previous-account or runtime progress as soon as its activation changes. */
-    fun isVisible(id: Long): Boolean = state.value?.id == id && request?.let(::owns) == true
+    /** Shows an operation only while its own account is in view. Switching away hides it and leaves it running. */
+    fun isVisible(id: Long): Boolean = state.value?.id == id && request?.let { owns(it) && it.isShown() } == true
 
-    /** Whether a background invite run is currently active for the owning account and runtime. */
-    fun isRunningForCurrentOwner(): Boolean = state.value?.let { !it.isTerminal && isVisible(it.id) } == true
+    /** Whether an operation still has work to do, in view or not. Only one runs at a time, whatever its account. */
+    val isRunning: Boolean
+        get() = state.value?.isTerminal == false && request?.let(::owns) == true
 
-    /** The person the running operation invites, or null when nothing runs for the current account and runtime. */
+    /** The person the running operation invites, or null when nothing runs for the account in view. */
     val runningRecipientIdHex: String?
-        get() = request?.recipientIdHex?.takeIf { isRunningForCurrentOwner() }
+        get() = request?.recipientIdHex?.takeIf { isRunning && request?.isShown?.invoke() == true }
 
-    /** Publishes the review immediately and dispatches its first destination after the caller can navigate. */
+    /**
+     * Publishes the review immediately and dispatches its first destination after the caller can navigate. The
+     * operation runs for as long as [stillOwned] holds. [isShown] says whether [account] is in view; when it is not,
+     * [reportHidden] gets the destinations that failed once the operation settles.
+     */
+    @Suppress("LongParameterList")
     fun start(
         account: String,
         recipientIdHex: String,
         recipientName: String,
         targets: List<ProfileGroupInviteTarget>,
         stillOwned: () -> Boolean,
+        isShown: () -> Boolean = { true },
+        reportHidden: (failed: List<ProfileGroupInviteTarget>) -> Unit = {},
         invite: suspend (ProfileGroupInviteTarget, stillWanted: () -> Boolean) -> ProfileGroupInviteResult,
     ): Boolean {
-        if (isRunningForCurrentOwner() || targets.isEmpty() || !stillOwned()) return false
-        val next = InviteRequest(recipientIdHex, stillOwned, invite)
+        if (isRunning || targets.isEmpty() || !stillOwned()) return false
+        val next = InviteRequest(recipientIdHex, stillOwned, isShown, reportHidden, invite)
         request = next
         val groups = targets.map { ProfileGroupInviteProgress(it) }
         nextId += 1
@@ -215,6 +223,8 @@ internal class ProfileGroupInvites(
         val cancelled = groups.any { it.result == ProfileGroupInviteResult.Cancelled }
         val phase = if (cancelled) ProfileGroupInvitePhase.Cancelled else ProfileGroupInvitePhase.Finished
         snapshots.value = current.copy(groups = groups, phase = phase)
+        val failed = groups.filter { it.result is ProfileGroupInviteResult.Failed }.map { it.target }
+        if (failed.isNotEmpty() && !request.isShown()) request.reportHidden(failed)
     }
 
     /** Drops both the visible snapshot and its retained retry handler. */
@@ -223,12 +233,19 @@ internal class ProfileGroupInvites(
         snapshots.value = null
     }
 
-    /** True only while [current] is still the latest request and its account/runtime still owns it. */
+    /** Drops [account]'s operation, leaving another account's in place. */
+    fun clear(account: String) {
+        if (state.value?.account == account) clear()
+    }
+
+    /** True only while [current] is still the latest request and its account and runtime still allow it. */
     private fun owns(current: InviteRequest): Boolean = request === current && current.stillOwned()
 
     private data class InviteRequest(
         val recipientIdHex: String,
         val stillOwned: () -> Boolean,
+        val isShown: () -> Boolean,
+        val reportHidden: (failed: List<ProfileGroupInviteTarget>) -> Unit,
         val invite: suspend (ProfileGroupInviteTarget, stillWanted: () -> Boolean) -> ProfileGroupInviteResult,
     )
 }

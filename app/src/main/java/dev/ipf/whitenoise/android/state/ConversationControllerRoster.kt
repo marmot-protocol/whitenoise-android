@@ -15,25 +15,24 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Pins each confirmation to its own account request, so a failed switch cannot retire this controller. */
+/** Pins each confirmation to its account until that account signs out or is wiped, so a switch keeps it. */
 internal fun ConversationController.currentRosterChangeOwner(): GroupRosterQueueOwner? {
     val account = conversationAccountRef ?: return null
-    val generation = appState.accountSwitchHandoff.captureForAccount(account) ?: return null
-    return GroupRosterQueueOwner(account, group.groupIdHex, conversationRuntimeGeneration, generation)
+    return GroupRosterQueueOwner(account, group.groupIdHex, appState.captureMemberChanges(account))
         .takeIf(this::ownsRosterChange)
 }
 
-/** A queued intent may execute only for the activation that admitted it. */
-internal fun ConversationController.ownsRosterChange(owner: GroupRosterQueueOwner): Boolean =
+/** Whether a confirmed change may still be sent for its own account, in view or not. */
+internal fun ConversationController.maySendRosterChange(owner: GroupRosterQueueOwner): Boolean =
     conversationAccountRef == owner.accountRef &&
         group.groupIdHex == owner.groupIdHex &&
-        appState.activeAccountRef == owner.accountRef &&
-        appState.runtimeGeneration == owner.runtimeGeneration &&
-        owner.runtimeGeneration == conversationRuntimeGeneration &&
-        appState.marmotOrNull() === conversationMarmot &&
-        appState.accountSwitchHandoff.isCurrent(owner.activationGeneration) &&
-        !appState.signOutInProgress &&
-        !appState.wipeInProgress
+        appState.mayStillChangeMembers(owner.accountRef, owner.memberChanges, conversationMarmot)
+
+/** Whether [owner]'s account is also in view, so its change may be confirmed, shown and asked about here. */
+internal fun ConversationController.ownsRosterChange(owner: GroupRosterQueueOwner): Boolean =
+    maySendRosterChange(owner) &&
+        appState.runtimeGeneration == conversationRuntimeGeneration &&
+        appState.mayAskAboutMemberChange(owner.accountRef)
 
 /** Pending overlays for the currently owned account, runtime and group. */
 internal val ConversationController.queuedRosterChanges: List<OptimisticGroupRosterMutation>

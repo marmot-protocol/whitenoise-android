@@ -141,11 +141,11 @@ internal class GroupChangeConfirmations {
  * again before the acknowledgement, so no other change can spend that one-attempt acknowledgement before the retry.
  * MDK checks the retried change against the group as it is then.
  *
- * The question belongs to [accountRef] in the current runtime. When that account is not the active one, or when
- * [askUser] is false for a change the user never asked for, nothing is shown and the refusal is reported as an
- * ordinary failure. The question is withdrawn as soon as its account, runtime or [stillWanted] no longer holds, and
- * all three are checked again just before acknowledging, so an answer given after switching accounts, or after the
- * change stopped applying, never acknowledges anything.
+ * The question belongs to [accountRef] in the current runtime. When that account is not the active one, when
+ * a switch away from it is under way, or when [askUser] is false for a change the user never asked for, nothing is
+ * shown and the refusal is reported as an ordinary failure. The question is withdrawn as soon as its account,
+ * runtime or [stillWanted] no longer holds, and all three are checked again just before acknowledging, so an answer
+ * given after switching accounts, or after the change stopped applying, never acknowledges anything.
  */
 internal suspend fun <T> WhiteNoiseAppState.runGroupChange(
     accountRef: String,
@@ -185,7 +185,7 @@ internal suspend fun <T> WhiteNoiseAppState.runGroupChange(
                         chatItem(accountRef, groupIdHex)?.avatarColorSeed ?: groupIdHex,
                     )
                 when {
-                    !askUser || !ownsGroupChange(target) -> GroupChangeAnswer.Unavailable
+                    !askUser || !mayAskAbout(target) -> GroupChangeAnswer.Unavailable
                     !wanted() -> GroupChangeAnswer.Wait
                     !outsideGroupCommitLock(accountRef, groupIdHex) {
                         askWhileWanted(wanted) { groupChangeConfirmations.askAll(cautions, invite, target) }

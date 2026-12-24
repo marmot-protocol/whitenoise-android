@@ -168,6 +168,9 @@ internal class AppAccountSessionCoordinator(
     /** Outdates work begun for an account's copy once that copy is removed from this device. */
     val copyLifetimes = AccountCopyLifetimes()
 
+    /** Outdates member changes confirmed for an account once it signs out or its copy is removed. */
+    val memberChangeLifetimes = AccountCopyLifetimes()
+
     /** Scopes teardown retry suppression to the departing account(s) without affecting other accounts. */
     val teardownSuppression = AccountTeardownSuppression()
 
