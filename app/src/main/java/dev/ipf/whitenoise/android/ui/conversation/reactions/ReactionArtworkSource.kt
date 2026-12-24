@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.conversation.reactions
 
-import android.util.LruCache
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -13,6 +12,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.whitenoise.android.media.MediaReferenceSupport
+import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
@@ -25,9 +25,12 @@ import dev.ipf.whitenoise.android.ui.EmojiArt
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import dev.ipf.whitenoise.android.ui.LocalCustomEmoji
 import dev.ipf.whitenoise.android.ui.ReceivedEmoji
+import dev.ipf.whitenoise.android.ui.conversation.EmojiArtKey
+import dev.ipf.whitenoise.android.ui.conversation.ReceivedEmojiArtCache
 import dev.ipf.whitenoise.android.ui.conversation.media.automaticAttachmentDownloadsPaused
 import dev.ipf.whitenoise.android.ui.conversation.media.imageAttachmentBytes
 import dev.ipf.whitenoise.android.ui.conversation.messages.reactionArtworkAutoDownloadAllowed
+import dev.ipf.whitenoise.android.ui.conversation.receivedEmojiArtCache
 import dev.ipf.whitenoise.android.ui.decodeEmojiImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -36,6 +39,9 @@ import kotlinx.coroutines.withContext
 internal interface ReactionArtworkSource {
     /** Whether artwork may be fetched now. Read during composition, so turning downloads on retries missing art. */
     fun allowNetwork(): Boolean
+
+    /** The artwork of the reaction [reactionMessageIdHex] when it is already decoded, for the first frame, or null. */
+    fun decoded(reactionMessageIdHex: String): EmojiArt? = null
 
     /** The decoded artwork of the reaction [reactionMessageIdHex], fetched only when [allowNetwork], or null. */
     suspend fun load(
@@ -59,8 +65,11 @@ internal fun rememberReactionArtwork(
     val source = LocalReactionArtworkSource.current
     val allowNetwork = source?.allowNetwork() == true
     val shortcode = emoji?.takeIf { it.length > 2 && it.startsWith(':') && it.endsWith(':') }
-    // Keyed by the reaction's identity, so a new reaction in the same pill starts empty in the same frame.
-    val art = remember(source, shortcode, reactionMessageIdHex) { mutableStateOf<EmojiArt?>(null) }
+    // Keyed by the reaction's identity, so a new reaction in the same pill starts from its own art in the same frame.
+    val art =
+        remember(source, shortcode, reactionMessageIdHex) {
+            mutableStateOf(reactionMessageIdHex?.takeIf { shortcode != null }?.let { source?.decoded(it) })
+        }
     LaunchedEffect(art, allowNetwork) {
         if (source != null && shortcode != null && reactionMessageIdHex != null) {
             source.load(reactionMessageIdHex, allowNetwork)?.let { art.value = it }
@@ -104,15 +113,16 @@ internal fun ReactionDetailsEmoji(
 /**
  * Reaction artwork for [controller]'s chat. MDK resolves the reaction's own encrypted image without starting a
  * download, the bytes are fetched only under the automatic-download policy for someone else's media, and decoded
- * images are reused while the conversation stays open.
+ * images are reused from [cache] while the conversation stays open.
  */
 internal fun conversationReactionArtwork(
     appState: WhiteNoiseAppState,
     controller: ConversationController,
+    cache: ReceivedEmojiArtCache = ReceivedEmojiArtCache(controller),
 ): ReactionArtworkSource =
     object : ReactionArtworkSource {
-        // A reaction's attachment never changes, so its decoded art is reused while the conversation stays open.
-        private val decoded = LruCache<String, EmojiArt>(REACTION_ARTWORK_CACHE_ENTRIES)
+        /** A reaction's attachment never changes, so its id in this chat names its artwork. */
+        private fun key(reactionMessageIdHex: String) = EmojiArtKey(controller.mediaTrustDomain, reactionMessageIdHex)
 
         override fun allowNetwork(): Boolean =
             reactionArtworkAutoDownloadAllowed(
@@ -120,26 +130,39 @@ internal fun conversationReactionArtwork(
                 automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused(),
             )
 
+        override fun decoded(reactionMessageIdHex: String): EmojiArt? = cache.picture(key(reactionMessageIdHex))
+
         override suspend fun load(
             reactionMessageIdHex: String,
             allowNetwork: Boolean,
-        ): EmojiArt? =
-            decoded.get(reactionMessageIdHex)
-                ?: loadReactionArtwork(controller, reactionMessageIdHex, allowNetwork)?.also {
-                    decoded.put(reactionMessageIdHex, it)
-                }
+        ): EmojiArt? {
+            val key = key(reactionMessageIdHex)
+            return cache.pictureOrLoad(key) {
+                loadReactionArtwork(controller, reactionMessageIdHex, key.domain, allowNetwork)
+            }
+        }
     }
 
-/** Decoded reaction images kept per open conversation, enough for a screenful of busy reaction rows. */
-private const val REACTION_ARTWORK_CACHE_ENTRIES = 64
+/** Reaction artwork for [controller]'s open chat, sharing the pictures its messages and quotes already decoded. */
+@Composable
+internal fun rememberConversationReactionArtwork(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+): ReactionArtworkSource {
+    val cache = receivedEmojiArtCache(controller)
+    return remember(appState, controller, cache) {
+        conversationReactionArtwork(appState, controller, cache ?: ReceivedEmojiArtCache(controller))
+    }
+}
 
 /**
  * Reads and decodes the image reaction [reactionId] carries, fetching it only when [allowNetwork], or null when it
- * has none or it cannot be read.
+ * has none or it cannot be read. The decoding worker serves only [domain].
  */
 private suspend fun loadReactionArtwork(
     controller: ConversationController,
     reactionId: String,
+    domain: MediaTrustDomain,
     allowNetwork: Boolean,
 ): EmojiArt? {
     val entry = controller.reactionAttachment(reactionId)
@@ -162,6 +185,6 @@ private suspend fun loadReactionArtwork(
             )
         }.getOrNull()
     return bytes
-        ?.let { withContext(Dispatchers.Default) { decodeEmojiImage(it, controller.mediaTrustDomain) } }
+        ?.let { withContext(Dispatchers.Default) { decodeEmojiImage(it, domain) } }
         ?.let(EmojiArt::Decoded)
 }
