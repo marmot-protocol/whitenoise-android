@@ -221,6 +221,7 @@ class DraftProviderStallCoverageTest {
         val sends = stripKotlinCommentsAndStrings(appModuleSource(EARLY_SENDS_PATH))
         assertFalse("EarlyPhotoSends must not call bare openInputStream", "openInputStream(" in sends)
         assertFalse("EarlyPhotoSends must not call bare safeGetType", "safeGetType(" in sends)
+        assertFalse("EarlyPhotoSends must not call bare queryContentSize", "queryContentSize(" in sends)
         assertTrue(
             "HeldBody.writeTo must stream the pick on a watchdog",
             allCallsBoundedByWatchdog(sends.functionBody("writeTo"), "copySource"),
@@ -314,6 +315,31 @@ class DraftProviderStallCoverageTest {
         assertTrue("DraftPreparationTracker separates documentReadPermits", "documentReadPermits" in preparation)
         assertTrue("DraftPreparationTracker bounds uncommitted heap", "PendingCommitByteBudget" in preparation)
         assertTrue("DraftPreparationTracker cleans up when start() is false", "!launched.start()" in preparation)
+    }
+
+    /**
+     * Composer photo reads hold a byte reservation until commit, and composer opens wait a first-byte limit while a
+     * started stream keeps the idle limit.
+     */
+    @Test
+    fun composerPhotoReadsReserveBytesAndOpensWaitForFirstByte() {
+        val execution = stripKotlinCommentsAndStrings(appModuleSource(EXECUTION_PATH))
+        val stagePhoto = execution.functionBody("stagePhotoSlot")
+        assertTrue("stagePhotoSlot reads through the byte-reserving gate", "prep.photoSourceGate" in stagePhoto)
+        assertTrue("stagePhotoSlot releases its reservation after the stage", "reservation?.release()" in stagePhoto)
+        assertFalse("stagePhotoSlot must not read under permits alone", "readPermits" in stagePhoto)
+        val preparation = stripKotlinCommentsAndStrings(appModuleSource(PREPARATION_PATH))
+        val gate = preparation.functionBody("photoSourceGate")
+        assertTrue("photoSourceGate reads under withBoundedRead", "withBoundedRead" in gate)
+        assertTrue("photoSourceGate sizes the reservation to the source", "update(" in gate)
+
+        val watchdog = stripKotlinCommentsAndStrings(appModuleSource(WATCHDOG_PATH))
+        assertTrue("every bounded open starts a first-byte wait", "handle.beginOpen()" in watchdog)
+        assertTrue("watchdog limits by phase", "idleNanos(handle.isAwaitingFirstByte())" in watchdog)
+        val draft = stripKotlinCommentsAndStrings(appModuleSource(DRAFT_PATH))
+        val stagerLimit = "providerFirstByteTimeoutMs = providerFirstByteTimeoutMs"
+        assertTrue("composer stager gets the first-byte limit", stagerLimit in draft)
+        assertTrue("composer reader gets the first-byte limit", "composerAttachmentReader(" in draft)
     }
 
     private companion object {

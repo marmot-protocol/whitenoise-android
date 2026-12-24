@@ -344,6 +344,7 @@ class ConversationDraftProviderStallRegressionTest {
                     backgroundScope,
                     PhotoEditorMessages("", "", "", ""),
                     providerReadTimeoutMs = SHORT_TIMEOUT_MS,
+                    providerFirstByteTimeoutMs = SHORT_TIMEOUT_MS,
                 )
             try {
                 val ids = mapOf(stalledUri.toString() to attachmentId)
@@ -448,6 +449,7 @@ class ConversationDraftProviderStallRegressionTest {
                 backgroundScope,
                 PhotoEditorMessages("", "", "", ""),
                 providerReadTimeoutMs = timeoutMs,
+                providerFirstByteTimeoutMs = timeoutMs,
             )
         try {
             block(app, controller, gateway, owner)

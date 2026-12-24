@@ -50,6 +50,8 @@ internal class ConversationMediaDraftState(
     private val messages: PhotoEditorMessages,
     private val pendingCameraFiles: PendingCameraCaptureFiles? = null,
     internal val providerReadTimeoutMs: Long = DEFAULT_PROVIDER_READ_TIMEOUT_MS,
+    internal val providerFirstByteTimeoutMs: Long = composerFirstByteTimeoutMs(providerReadTimeoutMs),
+    maxPendingCommitBytes: Long = MAX_PENDING_COMMIT_BYTES,
 ) {
     // Every inspection, preview and render names its pick's draft's outgoing domain per call.
     private val renderer = PhotoEditorRenderer()
@@ -70,16 +72,11 @@ internal class ConversationMediaDraftState(
             outgoingDomain = controller::outgoingMediaTrustDomain,
             alternateAttachmentId = ::legacyImportedDocumentId,
             providerReadTimeoutMs = providerReadTimeoutMs,
+            providerFirstByteTimeoutMs = providerFirstByteTimeoutMs,
             commitMutex = preparationMutex,
         )
     private val committer = PhotoEditorCommitter(appState.editorSourceStore, renderer, appState.messageDraftRepository)
-    internal val attachmentReader =
-        ConversationAttachmentReader(
-            appState,
-            context,
-            domain = controller::outgoingMediaTrustDomain,
-            providerReadTimeoutMs = providerReadTimeoutMs,
-        )
+    internal val attachmentReader = composerAttachmentReader(controller::outgoingMediaTrustDomain)
     internal var currentSlots: List<PendingMediaSlot> = emptyList()
         private set
     internal var currentDocumentUris: List<Uri> = emptyList()
@@ -122,7 +119,8 @@ internal class ConversationMediaDraftState(
         private set
     var timedOutUris by mutableStateOf<Set<Uri>>(emptySet())
         private set
-    internal val preparations = DraftPreparationTracker(appState, { preparingSlotIds = it }, { timedOutUris = it })
+    internal val preparations =
+        DraftPreparationTracker(appState, { preparingSlotIds = it }, { timedOutUris = it }, maxPendingCommitBytes)
     var nonEditableDescriptions by mutableStateOf<Map<String, String>>(emptyMap())
         private set
     var activeEditor by mutableStateOf<ActivePhotoEditor?>(null)

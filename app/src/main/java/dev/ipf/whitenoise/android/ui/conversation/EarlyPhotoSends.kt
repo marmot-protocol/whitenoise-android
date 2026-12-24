@@ -30,7 +30,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.ProviderReadResult
 import dev.ipf.whitenoise.android.ui.conversation.media.StagedUploadSource
 import dev.ipf.whitenoise.android.ui.conversation.media.openBoundedInputStream
 import dev.ipf.whitenoise.android.ui.conversation.media.prepareStagingDirectory
-import dev.ipf.whitenoise.android.ui.conversation.media.queryContentSize
 import dev.ipf.whitenoise.android.ui.conversation.media.releaseUnadoptedStagedSources
 import dev.ipf.whitenoise.android.ui.conversation.media.runBoundedProviderRead
 import dev.ipf.whitenoise.android.ui.conversation.media.usableSpaceFor
@@ -197,7 +196,7 @@ private class HeldBody(
         providerReadTimeoutMs: Long,
     ): String? {
         val directory = checkNotNull(target.parentFile)
-        val size = bytes?.size?.toLong() ?: source?.let { queryContentSize(context.contentResolver, it) } ?: 0L
+        val size = bytes?.size?.toLong() ?: source?.let { declaredPhotoSize(context, it, providerReadTimeoutMs) } ?: 0L
         val room = usableSpaceFor(directory) - FILE_BACKED_DISK_RESERVE_BYTES
         if (!prepareStagingDirectory(directory) || room < size) {
             throw IOException("Could not retain a photo that was still being prepared")
@@ -208,7 +207,12 @@ private class HeldBody(
                 true
             } else {
                 val copied =
-                    runBoundedProviderRead(providerReadTimeoutMs, authority = source?.authority) { handle ->
+                    runBoundedProviderRead(
+                        providerReadTimeoutMs,
+                        authority = source?.authority,
+                        // A copy that finishes after its stall limit may have created the file, so it goes too.
+                        onAbandoned = { target.delete() },
+                    ) { handle ->
                         runCatching { copySource(context, target, room, handle) }.getOrDefault(false)
                     }
                 (copied as? ProviderReadResult.Completed)?.value == true

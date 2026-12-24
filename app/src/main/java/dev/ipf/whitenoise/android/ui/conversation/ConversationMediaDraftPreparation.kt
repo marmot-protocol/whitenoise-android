@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 import android.content.Context
 import android.net.Uri
 import androidx.annotation.StringRes
+import dev.ipf.whitenoise.android.media.editor.PhotoSourceReadGate
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -98,6 +99,21 @@ internal class DraftPreparationContext(
             if (step is BoundedReadStep.Ran) return step.value
         }
     }
+
+    /**
+     * A photo source gate that reads under [withBoundedRead] and sizes the reservation to the stored source bytes.
+     * [onReserved] receives the reservation, which the caller releases once the photo committed or failed.
+     */
+    fun photoSourceGate(onReserved: (CommitByteReservation) -> Unit) =
+        PhotoSourceReadGate { read ->
+            withBoundedRead { held ->
+                onReserved(held)
+                read().also { result ->
+                    val source = (result as? ProviderReadResult.Completed)?.value
+                    held.update(source?.sourceBytes?.size?.toLong() ?: 0L)
+                }
+            }
+        }
 
     /** Waits for earlier items in this lane to finish committing without holding any read permit. */
     suspend fun awaitCommitTurn() = awaitCommitTurn(priorTurns, bypass)
@@ -382,6 +398,7 @@ internal fun ProviderReadHandle.progressCheck(): () -> Unit =
 internal suspend fun runGuardedDraftRead(
     timeoutMs: Long,
     authority: String? = null,
+    firstByteTimeoutMs: Long = timeoutMs,
     block: (ProviderReadHandle, FileBackedSendStaging) -> PendingAttachment?,
 ): DraftProviderReadOutcome {
     val guarded = GuardedProviderStaging()
@@ -395,6 +412,7 @@ internal suspend fun runGuardedDraftRead(
                     guarded.discardAll()
                     late?.closeSourceOffMain()
                 },
+                firstByteTimeoutMs = firstByteTimeoutMs,
             ) { handle ->
                 block(handle, guarded.workerStaging(handle))
             }

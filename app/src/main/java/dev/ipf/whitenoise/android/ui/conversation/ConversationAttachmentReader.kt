@@ -52,6 +52,8 @@ internal class ConversationAttachmentReader(
         dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique
     },
     private val providerReadTimeoutMs: Long = DEFAULT_PROVIDER_READ_TIMEOUT_MS,
+    /** How long a composer draft read waits for its open and first byte; a send keeps [providerReadTimeoutMs]. */
+    private val draftFirstByteTimeoutMs: Long = providerReadTimeoutMs,
 ) {
     /**
      * The file-backed budget of one outgoing message, staging under the private upload directory and
@@ -427,7 +429,7 @@ internal class ConversationAttachmentReader(
         pick: String? = null,
         toFile: Boolean = false,
     ): DraftProviderReadOutcome =
-        runGuardedDraftRead(providerReadTimeoutMs, uri.authority) { handle, staging ->
+        runGuardedDraftRead(providerReadTimeoutMs, uri.authority, draftFirstByteTimeoutMs) { handle, staging ->
             val fileBacked = if (toFile) fileBackedBudget(staging) else null
             readVisualAttachment(uri, MEDIA_ALBUM_MAX_TOTAL_BYTES, fileBacked, handle, pick).attachment
         }
@@ -444,7 +446,7 @@ internal class ConversationAttachmentReader(
         uri: android.net.Uri,
         toFile: Boolean = false,
     ): DraftProviderReadOutcome =
-        runGuardedDraftRead(providerReadTimeoutMs, uri.authority) { handle, staging ->
+        runGuardedDraftRead(providerReadTimeoutMs, uri.authority, draftFirstByteTimeoutMs) { handle, staging ->
             val state =
                 DocumentReadAccumulator(
                     checkCancellation = handle.progressCheck(),

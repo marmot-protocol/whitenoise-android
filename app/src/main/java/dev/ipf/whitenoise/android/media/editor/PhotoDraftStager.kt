@@ -19,7 +19,6 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicReference
@@ -108,8 +107,11 @@ internal class PhotoDraftStager(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val alternateAttachmentId: (String, String, String, Uri) -> String? = { _, _, _, _ -> null },
     private val providerReadTimeoutMs: Long = DEFAULT_PROVIDER_READ_TIMEOUT_MS,
+    private val providerFirstByteTimeoutMs: Long = providerReadTimeoutMs,
     private val commitMutex: Mutex? = null,
 ) {
+    private val readLimits = ProviderReadLimits(providerReadTimeoutMs, providerFirstByteTimeoutMs)
+
     /**
      * Stages the photo at [uri] into [attachmentSlotId]'s draft entry, recovering an entry the draft already holds.
      * A new pick stores its source once and is prepared from the bytes just stored, never from a decrypted reread.
@@ -127,7 +129,7 @@ internal class PhotoDraftStager(
         canCommit: () -> Boolean = { true },
         onLockedResult: (suspend (PhotoDraftStageResult) -> Unit)? = null,
         beforeCommit: suspend () -> Unit = {},
-        readPermits: Semaphore? = null,
+        readGate: PhotoSourceReadGate? = null,
     ): PhotoDraftStageResult {
         val attachmentId = stagedPhotoAttachmentId(accountRef, groupIdHex, attachmentSlotId)
         val candidateIds =
@@ -147,8 +149,7 @@ internal class PhotoDraftStager(
         val owned = AtomicReference<String?>(null)
         var handedOff = false
         try {
-            val read =
-                acquirePermittedUriSource(contentResolver, sources, uri, providerReadTimeoutMs, owned, readPermits)
+            val read = acquirePermittedUriSource(contentResolver, sources, uri, readLimits, owned, readGate)
             val staged =
                 when (read) {
                     ProviderReadResult.TimedOut,

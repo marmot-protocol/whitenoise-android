@@ -100,19 +100,25 @@ private suspend fun ConversationMediaDraftState.stagePhotoSlot(
     prep: DraftPreparationContext,
 ) {
     var openedPhoto: DraftBackedPhoto? = null
+    var reservation: CommitByteReservation? = null
     val staged =
-        stager.stage(
-            slot.uri,
-            slot.id,
-            accountRef,
-            groupIdHex,
-            appState.mediaQuality,
-            occurrence,
-            canCommit = { canPreparePhoto(slot, accountRef) },
-            onLockedResult = { result -> openedPhoto = handleLockedStageResult(slot, accountRef, result) },
-            beforeCommit = prep::awaitCommitTurn,
-            readPermits = prep.readPermits,
-        )
+        try {
+            stager.stage(
+                slot.uri,
+                slot.id,
+                accountRef,
+                groupIdHex,
+                appState.mediaQuality,
+                occurrence,
+                canCommit = { canPreparePhoto(slot, accountRef) },
+                onLockedResult = { result -> openedPhoto = handleLockedStageResult(slot, accountRef, result) },
+                beforeCommit = prep::awaitCommitTurn,
+                readGate = prep.photoSourceGate { reservation = it },
+            )
+        } finally {
+            // The source bytes stay counted until the photo committed or failed, never just until its read ended.
+            reservation?.release()
+        }
     when (staged) {
         is PhotoDraftStageResult.Success -> openedPhoto?.let { openPhotoEditor(slot, accountRef, it) }
         is PhotoDraftStageResult.NotEditable ->

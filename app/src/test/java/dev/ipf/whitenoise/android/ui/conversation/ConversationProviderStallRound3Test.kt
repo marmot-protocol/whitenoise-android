@@ -470,6 +470,7 @@ class ConversationProviderStallRound3Test {
                 backgroundScope,
                 PhotoEditorMessages("", "", "", ""),
                 providerReadTimeoutMs = timeoutMs,
+                providerFirstByteTimeoutMs = timeoutMs,
             )
         try {
             block(app, controller, gateway, owner)

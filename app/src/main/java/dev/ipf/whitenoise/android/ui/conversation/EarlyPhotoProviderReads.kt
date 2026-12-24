@@ -8,6 +8,7 @@ import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.ui.conversation.media.DEFAULT_PROVIDER_READ_TIMEOUT_MS
 import dev.ipf.whitenoise.android.ui.conversation.media.ProviderReadResult
 import dev.ipf.whitenoise.android.ui.conversation.media.openBoundedInputStream
+import dev.ipf.whitenoise.android.ui.conversation.media.queryBoundedContentSize
 import dev.ipf.whitenoise.android.ui.conversation.media.runBoundedProviderRead
 import dev.ipf.whitenoise.android.ui.conversation.media.safeGetType
 import kotlinx.coroutines.async
@@ -93,6 +94,19 @@ internal suspend fun readPickedPhotoBounded(
             }.getOrNull()
         }
     return (read as? ProviderReadResult.Completed)?.value
+}
+
+/** The size [uri]'s provider declares, or 0 when it stalls or does not say; the copy still stops at the free space. */
+internal suspend fun declaredPhotoSize(
+    context: Context,
+    uri: Uri,
+    providerReadTimeoutMs: Long,
+): Long {
+    val read =
+        runBoundedProviderRead(providerReadTimeoutMs, authority = uri.authority) { handle ->
+            context.contentResolver.queryBoundedContentSize(uri, handle)
+        }
+    return ((read as? ProviderReadResult.Completed)?.value ?: 0L).coerceAtLeast(0L)
 }
 
 /** One bounded read of a picked photo: its [mediaType], and its [bytes] unless it was too large to hold in memory. */

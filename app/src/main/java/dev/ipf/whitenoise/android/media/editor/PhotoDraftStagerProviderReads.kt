@@ -11,9 +11,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicReference
 
@@ -82,20 +80,38 @@ internal suspend inline fun <T> Mutex?.withOptionalLock(block: () -> T): T {
     return if (mutex == null) block() else mutex.withLock { block() }
 }
 
-/** Acquires a bounded URI source while holding [readPermits] strictly for the untrusted provider read. */
-@Suppress("LongParameterList") // Resolver, store, URI, timeout, ownership ref, and optional lane semaphore.
+/** A photo read's idle limit once bytes flow, [idleMs], and its wait for the open and first byte, [firstByteMs]. */
+internal data class ProviderReadLimits(
+    val idleMs: Long,
+    val firstByteMs: Long,
+)
+
+/**
+ * Gates one photo's provider read. A composer gate holds a lane permit only for the read, and keeps a byte reservation
+ * sized to the source until the photo commits, so photos waiting for their commit turn cannot fill the heap.
+ */
+internal fun interface PhotoSourceReadGate {
+    /** Runs [read] once under the gate and returns its result. */
+    suspend fun read(read: suspend () -> PhotoSourceRead): PhotoSourceRead
+}
+
+/** One photo source read: the staged source, null when unreadable, or a timeout. */
+internal typealias PhotoSourceRead = ProviderReadResult<EditorSourceStageResult.Success?>
+
+/** Acquires a bounded URI source, running the untrusted provider read inside [readGate] when one is given. */
+@Suppress("LongParameterList") // Resolver, store, URI, timeout, ownership ref, and optional lane gate.
 internal suspend fun acquirePermittedUriSource(
     contentResolver: ContentResolver,
     sources: EditorSourceStore,
     uri: Uri,
-    timeoutMs: Long,
+    limits: ProviderReadLimits,
     owned: AtomicReference<String?>,
-    readPermits: Semaphore?,
+    readGate: PhotoSourceReadGate?,
 ): ProviderReadResult<EditorSourceStageResult.Success?> =
-    if (readPermits != null) {
-        readPermits.withPermit { acquireBoundedUriSource(contentResolver, sources, uri, timeoutMs, owned) }
+    if (readGate != null) {
+        readGate.read { acquireBoundedUriSource(contentResolver, sources, uri, limits, owned) }
     } else {
-        acquireBoundedUriSource(contentResolver, sources, uri, timeoutMs, owned)
+        acquireBoundedUriSource(contentResolver, sources, uri, limits, owned)
     }
 
 /** Reads [uri] behind a stall watchdog, recording its lease in [owned] or releasing late abandoned leases. */
@@ -104,13 +120,14 @@ private suspend fun acquireBoundedUriSource(
     contentResolver: ContentResolver,
     sources: EditorSourceStore,
     uri: Uri,
-    timeoutMs: Long,
+    limits: ProviderReadLimits,
     owned: AtomicReference<String?>,
 ): ProviderReadResult<EditorSourceStageResult.Success?> =
     runCatchingException {
         runBoundedProviderRead(
-            timeoutMs = timeoutMs,
+            timeoutMs = limits.idleMs,
             authority = uri.authority,
+            firstByteTimeoutMs = limits.firstByteMs,
             onAbandoned = { late ->
                 if (late is EditorSourceStageResult.Success) {
                     runCatching { sources.release(late.lease.id) }
