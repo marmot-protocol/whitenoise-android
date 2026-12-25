@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.unit.LayoutDirection
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.GroupRosterFfi
+import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationLiveSubscriptions
@@ -39,15 +40,17 @@ internal class DirectNotificationConversationHarness(
 ) {
     /**
      * Builds a real controller/screen fixture around a caller-supplied subscription boundary. [row] is the
-     * chat-list projection the open starts from, which decides the entry unread snapshot.
+     * chat-list projection the open starts from, which decides the entry unread snapshot. A test that answers native
+     * calls, such as a read marker, passes its [marmotRuntime].
      */
     fun create(
         liveSubscriptions: ConversationLiveSubscriptions,
         row: ChatListRowFfi = notificationChatListRow(),
         groupRosterReader: suspend (String, String) -> GroupRosterFfi = { _, _ -> conversationTimelineGroupRoster() },
+        marmotRuntime: AppMarmotRuntime? = null,
     ): DirectNotificationConversationFixture {
         val group = conversationTimelineTestGroup()
-        val appState = conversationTimelineTestAppState(liveSubscriptions)
+        val appState = conversationTimelineTestAppState(liveSubscriptions, marmotRuntime = marmotRuntime)
         val memberSnapshot = conversationTimelineMemberSnapshot()
         val controller =
             ConversationController(
