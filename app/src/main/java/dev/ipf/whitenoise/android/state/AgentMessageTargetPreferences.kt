@@ -4,7 +4,6 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
-import java.util.WeakHashMap
 
 /** Local per-chat choice of which agent's mention the composer prepends to typed group messages. */
 internal class AgentMessageTargetPreferences(
@@ -102,13 +101,9 @@ internal class AgentMessageTargetPreferences(
     }
 }
 
-private val agentMessageTargetHolders = WeakHashMap<WhiteNoiseAppState, AgentMessageTargetPreferences>()
-
+/** This app state's saved agent targets. */
 internal val WhiteNoiseAppState.agentMessageTargetPreferences: AgentMessageTargetPreferences
-    get() =
-        synchronized(agentMessageTargetHolders) {
-            agentMessageTargetHolders.getOrPut(this) { AgentMessageTargetPreferences(preferences) }
-        }
+    get() = runtimeMirrors.agentMessageTargets
 
 /**
  * Saves or clears the toolbar at [at] and retires hidden Agent targets in the same commit, so a restart or failure
