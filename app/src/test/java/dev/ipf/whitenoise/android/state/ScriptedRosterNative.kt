@@ -1,0 +1,104 @@
+package dev.ipf.whitenoise.android.state
+
+import androidx.compose.runtime.MutableState
+import dev.ipf.marmotkit.GroupConversationSnapshotFfi
+import dev.ipf.marmotkit.GroupMutationResultFfi
+import dev.ipf.marmotkit.InviteMembersWithPlanResultFfi
+import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.SendAcceptDispositionFfi
+import java.util.concurrent.CopyOnWriteArrayList
+
+/**
+ * A native group whose roster, rights and removal reply each test sets. Every removal call is recorded. [self] is the
+ * account's member id and [accountRef] its account.
+ */
+internal class ScriptedRosterNative(
+    @Volatile var roster: List<String>,
+    private val self: String = "alice",
+    private val accountRef: String = "alice",
+) {
+    @Volatile var admins = listOf(self)
+
+    @Volatile var readable = true
+
+    @Volatile var reads = 0
+    val calls = CopyOnWriteArrayList<List<String>>()
+    val invited = CopyOnWriteArrayList<List<String>>()
+
+    @Volatile var onRemove: suspend (List<String>) -> GroupMutationResultFfi = { remove(it) }
+
+    /** Takes [ids] off the roster and replies with what is left. */
+    fun remove(
+        ids: List<String>,
+        disposition: SendAcceptDispositionFfi = SendAcceptDispositionFfi.PUBLISHED,
+    ): GroupMutationResultFfi {
+        roster = roster - ids.toSet()
+        return state().also { it.summary = it.summary.copy(acceptDisposition = disposition) }
+    }
+
+    /** The current roster and rights as one native reply. */
+    fun state(): GroupMutationResultFfi =
+        testGroupMutationResult(roster, admins, self, accountRef).also {
+            it.details.group = memberAdministrationTestGroup(admins)
+            it.details.mlsState = it.details.mlsState.copy(groupIdHex = "group")
+        }
+
+    /** Wraps this script in the runtime the controller calls. */
+    fun runtime(): AppMarmotRuntime {
+        val delegated = invitationFailureRuntime(IllegalStateException("synthetic"), mutableListOf()).marmot
+        val native =
+            object : MarmotInterface by delegated {
+                /** A member row opens a profile, and so can be held, only once the person's public key is known. */
+                override fun npub(accountIdHex: String): String = "npub1$accountIdHex"
+
+                override suspend fun removeMembersDetailed(
+                    accountRef: String,
+                    groupIdHex: String,
+                    memberRefs: List<String>,
+                ): GroupMutationResultFfi {
+                    calls += memberRefs.toList()
+                    return onRemove(memberRefs)
+                }
+
+                override suspend fun groupConversationSnapshot(
+                    accountRef: String,
+                    groupIdHex: String,
+                ): GroupConversationSnapshotFfi {
+                    reads += 1
+                    if (!readable) throw MarmotKitException.Runtime("unreadable")
+                    return state().let { GroupConversationSnapshotFfi(it.details, it.managementState) }
+                }
+
+                override suspend fun inviteMembersWithPlan(
+                    accountRef: String,
+                    groupIdHex: String,
+                    memberRefs: List<String>,
+                    initialAdminRefs: List<String>,
+                ): InviteMembersWithPlanResultFfi {
+                    invited += memberRefs.toList()
+                    roster = roster + memberRefs
+                    return state().asTestPlanInviteResult(memberRefs)
+                }
+
+                override suspend fun acknowledgeGroupCatchingUp(
+                    accountRef: String,
+                    groupIdHex: String,
+                ) = true
+
+                override suspend fun groupCommitDelivery(
+                    accountRef: String,
+                    groupIdHex: String,
+                ) = null
+            }
+        return AppMarmotRuntime("scripted-roster-test", native)
+    }
+}
+
+/** Moves the active account the way a switch does, without the rest of the switch. */
+@Suppress("UNCHECKED_CAST")
+internal fun WhiteNoiseAppState.switchActiveAccountForTest(accountRef: String) {
+    val field = WhiteNoiseAppState::class.java.getDeclaredField("activeAccountRef\$delegate")
+    field.isAccessible = true
+    (field.get(this) as MutableState<String?>).value = accountRef
+}

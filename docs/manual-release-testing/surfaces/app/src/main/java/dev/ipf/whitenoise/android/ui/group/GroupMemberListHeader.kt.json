@@ -9,7 +9,8 @@
         "anchor": "fun GroupMemberListHeader(",
         "test_ids": [
           "GRP-001",
-          "GRP-054"
+          "GRP-054",
+          "GRP-072"
         ]
       },
       {

@@ -45,6 +45,7 @@ import dev.ipf.whitenoise.android.ui.theme.Dimens
  * The members heading with its search toggle and field, then the search status. On the full Members page
  * ([membersExpanded]) the heading also carries the sort and filter menu, and the active choices show as removable
  * chips under the field. An empty result from a query or a filter says so; the chips keep the reset beside it.
+ * There an admin also gets Select, until [selection] is open.
  */
 @Suppress("FunctionNaming")
 @Composable
@@ -54,6 +55,7 @@ internal fun GroupMemberListHeader(
     membersExpanded: Boolean,
     visibleMembers: List<AppGroupMemberRecordFfi>,
     deviceStatus: GroupMemberDeviceStatus,
+    selection: GroupMemberSelection,
 ) {
     var memberSearchOpen by inputs.searchOpenState
     var memberQuery by inputs.queryState
@@ -67,7 +69,10 @@ internal fun GroupMemberListHeader(
         Box(Modifier.weight(1f)) {
             SettingsSection(stringResource(R.string.members))
         }
-        if (membersExpanded) GroupMemberListViewButton(viewState, deviceStatus)
+        if (membersExpanded) {
+            GroupMemberSelectButton(selection)
+            GroupMemberListViewButton(viewState, deviceStatus)
+        }
         IconButton(
             onClick = {
                 memberSearchOpen = !memberSearchOpen

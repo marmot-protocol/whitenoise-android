@@ -428,6 +428,11 @@
     <string name="remove_member">Rimuovi dal gruppo</string>
     <string name="confirm_remove_member_title">Rimuovere il membro?</string>
     <string name="confirm_remove_member_message">%1$s perderà l\'accesso a questa chat. Non riceverà notifiche.</string>
+    <plurals name="confirm_remove_members_title">
+        <item quantity="one">Rimuovere %1$d membro?</item>
+        <item quantity="other">Rimuovere %1$d membri?</item>
+    </plurals>
+    <string name="confirm_remove_members_message">Queste persone perderanno l’accesso a questa chat. Non riceveranno notifiche.</string>
     <string name="confirm_step_down_admin_message">Perderai i diritti di amministratore per questo gruppo. Un altro amministratore potrà aggiungerti di nuovo più tardi.</string>
     <string name="confirm_leave_title">Lasciare la chat?</string>
     <string name="confirm_leave_message">Verrai rimosso da questo gruppo. Avrai bisogno di un nuovo invito per rientrare.</string>
@@ -948,6 +953,11 @@
     <string name="toast_couldnt_add_member_duplicate_detail">Impossibile aggiungere %1$s. È già un membro oppure la sua chiave di firma è in conflitto con quella di un membro esistente.</string>
     <string name="toast_member_removed">Membro rimosso</string>
     <string name="toast_couldnt_remove_member">Impossibile rimuovere il membro. Riprova.</string>
+    <plurals name="toast_members_removed">
+        <item quantity="one">%1$d membro rimosso</item>
+        <item quantity="other">%1$d membri rimossi</item>
+    </plurals>
+    <string name="toast_couldnt_remove_people">Impossibile rimuovere %1$s</string>
     <string name="toast_group_roster_changed">I membri del gruppo sono cambiati. Controlla il gruppo e riprova.</string>
     <string name="toast_group_member_changes_busy">Attendi il completamento di una modifica ai membri.</string>
     <string name="toast_group_member_change_unconfirmed">Modifica non confermata. Aggiorna la lista dei membri prima di riprovare.</string>

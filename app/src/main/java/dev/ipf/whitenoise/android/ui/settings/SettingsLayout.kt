@@ -56,6 +56,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBarNavigation
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.motionBoundsOnScreen
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
@@ -87,6 +88,7 @@ internal fun SettingsScaffold(
     topBarActions: @Composable RowScope.() -> Unit = {},
     titleContent: (@Composable () -> Unit)? = null,
     topBarModifier: Modifier = Modifier,
+    navigation: WhiteNoiseTopBarNavigation = WhiteNoiseTopBarNavigation.Back,
     bottomBar: @Composable () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
@@ -98,6 +100,7 @@ internal fun SettingsScaffold(
                 title = title,
                 modifier = topBarModifier,
                 titleContent = titleContent,
+                navigation = navigation,
                 onBack = onBack,
                 titleStyle =
                     if (prominentTitle) {

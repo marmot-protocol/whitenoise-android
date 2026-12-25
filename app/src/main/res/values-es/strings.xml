@@ -428,6 +428,11 @@
     <string name="remove_member">Eliminar del grupo</string>
     <string name="confirm_remove_member_title">¿Eliminar miembro?</string>
     <string name="confirm_remove_member_message">%1$s perderá el acceso a este chat. No se le notificará.</string>
+    <plurals name="confirm_remove_members_title">
+        <item quantity="one">¿Eliminar a %1$d miembro?</item>
+        <item quantity="other">¿Eliminar a %1$d miembros?</item>
+    </plurals>
+    <string name="confirm_remove_members_message">Perderán el acceso a este chat. No se les notificará.</string>
     <string name="confirm_step_down_admin_message">Perderás los permisos de administrador de este grupo. Otro administrador puede volver a agregarte más tarde.</string>
     <string name="confirm_leave_title">¿Salir del chat?</string>
     <string name="confirm_leave_message">Serás eliminado de este grupo. Necesitarás una nueva invitación para volver a unirte.</string>
@@ -948,6 +953,11 @@
     <string name="toast_couldnt_add_member_duplicate_detail">No se pudo añadir a %1$s. Ya es miembro o su clave de firma entra en conflicto con la de un miembro existente.</string>
     <string name="toast_member_removed">Miembro eliminado</string>
     <string name="toast_couldnt_remove_member">No se pudo eliminar al miembro. Inténtalo de nuevo.</string>
+    <plurals name="toast_members_removed">
+        <item quantity="one">%1$d miembro eliminado</item>
+        <item quantity="other">%1$d miembros eliminados</item>
+    </plurals>
+    <string name="toast_couldnt_remove_people">No se pudo eliminar a %1$s</string>
     <string name="toast_group_roster_changed">La membresía del grupo ha cambiado. Revisa el grupo e inténtalo de nuevo.</string>
     <string name="toast_group_member_changes_busy">Espera a que termine un cambio en el grupo.</string>
     <string name="toast_group_member_change_unconfirmed">Cambio sin confirmar. Actualiza la lista de miembros antes de volver a intentarlo.</string>

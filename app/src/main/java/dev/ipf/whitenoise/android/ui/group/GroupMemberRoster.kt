@@ -13,6 +13,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AccountDevicesBlockFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
@@ -212,7 +215,10 @@ internal fun PinnedWhile(
     Column(content = content)
 }
 
-/** One roster card: row taps open the profile sheet, which carries the admin actions (#444/#635 scope rules). */
+/**
+ * One roster card: row taps open the profile sheet, which carries the admin actions (#444/#635 scope rules). While
+ * [selection] is open a tap ticks the person instead.
+ */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun GroupMemberRosterRow(
@@ -230,6 +236,7 @@ internal fun GroupMemberRosterRow(
     onCopy: (String) -> Unit = {},
     inviteNotices: GroupInviteNotices? = null,
     onDismissExpired: (String) -> Unit = {},
+    selection: GroupMemberRowSelection? = null,
 ) {
     val deliveries = inviteDeliveries?.deliveries.orEmpty()
     val notice =
@@ -271,6 +278,7 @@ internal fun GroupMemberRosterRow(
                 mutationPending,
                 statusLine,
                 deviceBlock,
+                selection,
             )
             invitationNote?.inboxRelayInstructionsRes()?.let { instructionsRes ->
                 MemberInboxInstructionsAction(member.memberIdHex, instructionsRes, onCopy)
@@ -283,8 +291,8 @@ internal fun GroupMemberRosterRow(
     }
 }
 
-/** Whether the viewer's member menu offers Remove for [member], gating the remove-and-reinvite prompt. */
-private fun ConversationController.canRemoveRosterMember(
+/** Whether the viewer's member menu offers Remove for [member], gating the remove-and-reinvite prompt and selection. */
+internal fun ConversationController.canRemoveRosterMember(
     member: AppGroupMemberRecordFfi,
     isSelfRow: Boolean,
 ): Boolean =
@@ -296,7 +304,10 @@ private fun ConversationController.canRemoveRosterMember(
             targetIsAdmin = isAuthoritativeAdmin(member),
         )
 
-/** Renders the member's profile entry and trailing device warning within its roster card. */
+/**
+ * Renders the member's profile entry and trailing device warning within its roster card. For an admin, holding the row
+ * or its Select action opens [selection]; from then on the row is a checkbox, and plain where nobody can be removed.
+ */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun GroupMemberPersonRow(
@@ -308,7 +319,10 @@ private fun GroupMemberPersonRow(
     mutationPending: Boolean,
     secondary: (@Composable () -> Unit)?,
     deviceBlock: AccountDevicesBlockFfi?,
+    selection: GroupMemberRowSelection?,
 ) {
+    val open = selection?.takeIf { it.selecting }
+    val start = selection?.onSelect?.takeIf { open == null }
     // Only another member with a presentable identity has a profile to
     // open, so self and unresolved rows stay inert and chevron-free.
     val profileNpub = if (isSelfRow) "" else appState.npubForDisplay(member.memberIdHex)
@@ -343,26 +357,48 @@ private fun GroupMemberPersonRow(
         officialAccount = member.memberIdHex,
         agentAccount = member.memberIdHex.takeUnless { isSelfRow },
         modifier =
-            if (index == 0) {
-                profileLaunch.first.performanceTestTag(PerformanceTestTags.MEMBER_LIST)
-            } else {
-                profileLaunch.first
-            },
-        onClick = if (opensProfile) profileLaunch.second else null,
-        trailing =
-            when {
-                deviceBlock != null -> {
-                    {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            GroupMemberDeviceWarning(memberTitle, deviceBlock)
-                            if (opensProfile) ChatInfoRowChevron()
-                        }
-                    }
-                }
-                opensProfile -> ({ ChatInfoRowChevron() })
-                else -> null
-            },
+            profileLaunch.first
+                .then(if (index == 0) Modifier.performanceTestTag(PerformanceTestTags.MEMBER_LIST) else Modifier)
+                .memberSelectAction(stringResource(R.string.select), start),
+        selectionState = open?.ticked,
+        publicKeyCopyEnabled = open == null,
+        onClick = if (open == null) profileLaunch.second.takeIf { opensProfile } else open.onSelect,
+        onLongClick = start,
+        trailing = memberRowTrailing(memberTitle, deviceBlock, chevron = opensProfile && open == null),
         avatarDomain = AvatarImageLoader.publicProfiles(),
         allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(member.memberIdHex),
     )
 }
+
+/** Offers TalkBack the Select action that a long press gives, so starting a selection never needs a gesture. */
+private fun Modifier.memberSelectAction(
+    label: String,
+    onSelect: (() -> Unit)?,
+): Modifier {
+    if (onSelect == null) return this
+    val select =
+        CustomAccessibilityAction(label) {
+            onSelect()
+            true
+        }
+    return semantics { customActions = listOf(select) }
+}
+
+/** The row's device warning and, where a tap opens the profile, its [chevron]. Null when it has neither. */
+private fun memberRowTrailing(
+    memberTitle: String,
+    deviceBlock: AccountDevicesBlockFfi?,
+    chevron: Boolean,
+): (@Composable () -> Unit)? =
+    when {
+        deviceBlock != null -> {
+            {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    GroupMemberDeviceWarning(memberTitle, deviceBlock)
+                    if (chevron) ChatInfoRowChevron()
+                }
+            }
+        }
+        chevron -> ({ ChatInfoRowChevron() })
+        else -> null
+    }
