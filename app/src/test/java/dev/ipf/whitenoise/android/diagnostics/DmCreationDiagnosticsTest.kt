@@ -182,6 +182,10 @@ class DmCreationDiagnosticsTest {
             DmCreationFailure.LOOKUP_UNAVAILABLE,
             dmCreationFailure(MarmotKitException.DirectoryLookupIncomplete(PRIVATE)),
         )
+        assertEquals(
+            DmCreationFailure.INVITE_UPLOAD,
+            dmCreationFailure(MarmotKitException.RatchetTreeBlobUploadFailed()),
+        )
     }
 
     /** Calls the production lookup/create/projection machine while preparation is genuinely overlapping. */

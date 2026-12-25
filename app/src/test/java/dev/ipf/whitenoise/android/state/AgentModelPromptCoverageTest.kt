@@ -322,6 +322,150 @@ class AgentModelPromptCoverageTest {
         assertTrue(emoji.indexOf("checkModel?.let") in 0 until emoji.indexOf("publish()"))
     }
 
+    /**
+     * The recovery that accepts an agent's current model says it sends only while a Send is held for that exact choice
+     * and the draft still owns it. Accepting the model then releases that Send once.
+     */
+    @Test
+    fun onlyAHeldSendMakesTheModelRecoverySendAndItSaysSo() {
+        val progress = AgentRequestProgress()
+        val change = selection()
+        progress.beginModelChange(change)
+        progress.observeModelSession(change, null, now = 0L)
+        val unconfirmed = requireNotNull(progress.modelChange(AGENT))
+        val held = progress.heldSend
+        val composer = Any()
+        val draft = AgentModelPromptChoices(setOf(AGENT), listOf(unconfirmed))
+        held.showOutgoing(composer, "hello", draft)
+        assertFalse("nothing was sent, so recovery only accepts the model", held.sends(unconfirmed, composer))
+
+        var draftOwnsSend = true
+        held.captureRefusal("hello", composer) { draftOwnsSend }(draft)
+        assertTrue(held.sends(unconfirmed, composer))
+        draftOwnsSend = false
+        assertFalse("an edited or retargeted draft is never sent by recovery", held.sends(unconfirmed, composer))
+        draftOwnsSend = true
+        val retried = AgentModelPromptChoices(setOf(AGENT), listOf(unconfirmed.copy(token = "retry")))
+        held.showOutgoing(composer, "hello", retried)
+        assertFalse("a Send held for an older choice is not sent", held.sends(unconfirmed, composer))
+        held.showOutgoing(composer, "hola", draft)
+        assertFalse("a Send held for other outgoing text is not sent", held.sends(unconfirmed, composer))
+        held.showOutgoing(composer, null, draft)
+        assertFalse("a composer with nothing to send now sends nothing", held.sends(unconfirmed, composer))
+        held.release(unconfirmed, unconfirmed.copy(value = "current-model"))
+        assertEquals("a release the label called Use drops the Send, so it never sends later", 0L, held.releases)
+
+        held.showOutgoing(composer, "hello", draft)
+        held.captureRefusal("hello", composer) { true }(draft)
+        assertTrue(held.sends(unconfirmed, composer))
+        progress.useCurrentModel(unconfirmed, currentSession().copy(model = "current-model"))
+        assertEquals(1L, held.releases)
+        assertFalse(held.sends(unconfirmed, composer))
+
+        val notice = appModuleSource("$MAIN/ui/conversation/agent/AgentModelComposerNotice.kt")
+        val status = notice.functionBody("ComposerAgentModelStatus")
+        assertTrue("progress.recoverySends(selected, textState, recipients)" in status)
+        assertTrue("progress.useCurrentModel(selected, session)" in status)
+        val recovery = appModuleSource("$MAIN/ui/conversation/agent/AgentModelRecoverySend.kt")
+        assertTrue("heldSend.sends(selected, composer)" in recovery.functionBody("recoverySends"))
+        // The label, the release and the claim share one check, so they can't drift apart.
+        val heldSend = appModuleSource("$MAIN/state/AgentModelHeldSend.kt")
+        assertTrue("goesOut(prompt, now?.text, now?.choices)" in heldSend.functionBody("sends"))
+        assertTrue("goesOut(prompt, now?.text, now?.choices)" in heldSend.functionBody("release"))
+        assertTrue("goesOut(it, outgoing, choices)" in heldSend.functionBody("take"))
+        assertTrue("prompt.sendsAs(prompt.composer, text, choices)" in heldSend)
+        // The composer that sends a released draft publishes the text and choices the label and the release compare.
+        val composerCheck = appModuleSource("$MAIN/ui/conversation/composer/ComposerModelSendCheck.kt")
+        val release = composerCheck.functionBody("SendReleasedDraft")
+        assertTrue("held.showOutgoing(composer, sendable, choices)" in release)
+        assertTrue("held.take(sendable, readChoices(), composer)" in release)
+        // A pending translation leaves nothing to send, as Send itself decides.
+        val observer = composerCheck.functionBody("ComposerModelSendObserver")
+        assertTrue("translation.outgoingForSubmission(textState.valueState.value.text, null)" in observer)
+        val actions = notice.functionBody("AgentModelNoticeActions")
+        assertTrue("R.string.agent_model_send_with_current" in actions)
+    }
+
+    /**
+     * Every input the held Send's owner, its recovery label, the release and the claim read is Compose snapshot state,
+     * so a change the composition cannot see never leaves "Send with" on a draft the release would not send. A new
+     * owner field fails here until its backing state is checked below.
+     */
+    @Test
+    fun everyHeldSendInputIsSnapshotState() {
+        val chrome = appModuleSource("$MAIN/ui/conversation/agent/ComposerAgentChrome.kt")
+        val ownerFields =
+            Regex("""^\s+val (\w+):""", RegexOption.MULTILINE)
+                .findAll(chrome.substringAfter("data class ComposerModelSendOwner(").substringBefore("\n)"))
+                .map { it.groupValues[1] }
+                .toList()
+        val expectedFields =
+            listOf("account", "group", "runtime", "draftRevision", "replyVersion", "target", "roster", "direct")
+        assertEquals(expectedFields + "sendWaits", ownerFields)
+        val owner = chrome.functionBody("modelSendOwner")
+        val reads =
+            listOf(
+                "account = boundAccountRef",
+                "group = group.groupIdHex",
+                "runtime = appState.runtimeGeneration",
+                "draftRevision = textState.contentGeneration",
+                "replyVersion = replySelectionVersion",
+                "target = appState.currentControllerTargetHex(this)",
+                "direct = isDirectConversation",
+                "textState.agentAnswerPending",
+                "conversationDictation.requiresComposerCompletion(",
+            )
+        reads.forEach { assertTrue("the owner reads $it", it in owner) }
+        heldSendInputBacking().forEach { (file, declarations) ->
+            val source = appModuleSource("$MAIN/$file")
+            declarations.forEach { assertTrue("$file keeps $it", it in source) }
+        }
+        val targets = appModuleSource("$MAIN/state/AgentMessageTargetPreferences.kt")
+        assertTrue(Regex("""\n\s+revision\n""").containsMatchIn(targets.functionBody("targetPubkeyHex")))
+        assertTrue("revision += 1L" in targets.functionBody("updateTarget"))
+        assertTrue("revision += 1L" in targets.functionBody("moveGroup"))
+        // The timeline's cleared and teardown flags stay plain: they only turn true, which ends the owner for good, and
+        // the release and the claim read them live.
+        val heldSend = appModuleSource("$MAIN/state/AgentModelHeldSend.kt")
+        val plainFields = Regex("""\bvar \w+(: [^=\n]+)? =""").findAll(heldSend).map { it.value }.toList()
+        assertEquals("the held Send keeps every field in snapshot state", emptyList<String>(), plainFields)
+    }
+
+    /**
+     * The state behind each held-Send owner field, including the shelf part of the owner, as source declarations that
+     * must stay Compose snapshot state, keyed by file under the app's main source.
+     */
+    private fun heldSendInputBacking(): Map<String, List<String>> =
+        mapOf(
+            "state/ConversationController.kt" to
+                listOf(
+                    "var group by mutableStateOf(",
+                    "var members by mutableStateOf<",
+                    "var membersVerified by mutableStateOf(",
+                    "var replySelectionVersion by mutableLongStateOf(",
+                    "latestConversationKind: ChatConversationKindFfi? by derivedStateOf",
+                    "val memberCount: Int by derivedStateOf",
+                    "var editingMessageId by unsavedEdits::messageId",
+                ),
+            "state/ConversationUnsavedEdits.kt" to listOf("editedMessageId by mutableStateOf"),
+            "state/AppState.kt" to
+                listOf("var activeAccountRef by mutableStateOf(", "var runtimeGeneration by mutableIntStateOf("),
+            "ui/conversation/composer/ComposerTextState.kt" to
+                listOf("contentRevision by mutableLongStateOf(", "contentGeneration: Long get() = contentRevision"),
+            "state/AgentAnswerWrites.kt" to listOf("pending by mutableIntStateOf("),
+            "audio/ConversationDictationController.kt" to
+                listOf("observedState: ConversationDictationState by mutableStateOf("),
+            "state/AgentMessageTargetPreferences.kt" to listOf("revision by mutableLongStateOf("),
+            "state/ScopedSettingsStore.kt" to listOf("composeView by mutableStateOf("),
+            "state/BlockList.kt" to listOf("composeSnapshot by mutableStateOf("),
+            "ui/conversation/ConversationMediaDraft.kt" to
+                listOf(
+                    "inputsRevision by mutableStateOf(",
+                    "editsRevision by mutableStateOf(",
+                    "currentAccountRef: String? by mutableStateOf(",
+                ),
+        )
+
     /** Creates a pending change with a fixed timeout relative to the test clock. */
     private fun selection(): AgentModelChange =
         AgentModelChange(

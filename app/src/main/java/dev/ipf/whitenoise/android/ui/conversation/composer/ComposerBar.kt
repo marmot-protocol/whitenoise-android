@@ -648,7 +648,7 @@ internal fun ComposerBar(
     // onAccepted, so the pre-edit composer is restored instead.
     val sendMotion = dev.ipf.whitenoise.android.ui.conversation.LocalComposerSendMotion.current
     var attachmentSendInFlight by remember(draftKey) { mutableStateOf(false) }
-    val attachmentSendEnabled = !attachmentsPreparing && !attachmentSendInFlight && onSendAttachments != null
+    val attachmentSendEnabled = { !attachmentsPreparing && !attachmentSendInFlight && onSendAttachments != null }
 
     /** Rechecks dictation ownership and pending completion before ordinary Send. */
     fun dictationMustFinish() = dictationController.requiresComposerCompletion(dictationAccountRef, dictationGroupIdHex)
@@ -671,27 +671,27 @@ internal fun ComposerBar(
         val outgoing = translation.outgoingForSubmission(acceptanceToken.text, released?.outgoing) ?: return@submit
         val recipientPreview = modelCheck.recipientPreview
         if (!recipientPreview.allowsSubmission(outgoing)) return@submit
+        val sendsAttachments = hasPendingAttachments && editingMessageId == null
+        if (!composerSendGoesOut(acceptanceToken.text, sendsAttachments, attachmentSendEnabled())) return@submit
         val prompt =
             modelCheck.submissionFor(outgoing, released, acceptanceToken.text, recipientPreview)
                 ?: return@submit
-        if (hasPendingAttachments && editingMessageId == null) {
-            if (!attachmentsPreparing && !attachmentSendInFlight && onSendAttachments != null) {
-                attachmentSendInFlight = true
-                var dispatched = false
-                try {
-                    onSendAttachments(prompt) { accepted ->
-                        attachmentSendInFlight = false
-                        if (accepted) {
-                            textState.clearAccepted(acceptanceToken)
-                            onAfterSend()
-                        }
+        if (sendsAttachments && onSendAttachments != null) {
+            attachmentSendInFlight = true
+            var dispatched = false
+            try {
+                onSendAttachments(prompt) { accepted ->
+                    attachmentSendInFlight = false
+                    if (accepted) {
+                        textState.clearAccepted(acceptanceToken)
+                        onAfterSend()
                     }
-                    dispatched = true
-                } finally {
-                    if (!dispatched) attachmentSendInFlight = false
                 }
+                dispatched = true
+            } finally {
+                if (!dispatched) attachmentSendInFlight = false
             }
-        } else if (acceptanceToken.text.isNotBlank()) {
+        } else if (!sendsAttachments) {
             val sendingEdit = editingMessageId != null
             val visual = if (!sendingEdit && replyingTo == null) sendMotion?.capture(outgoing) else null
             val accepted: (String?) -> Unit = { presentationId ->
@@ -1315,7 +1315,7 @@ internal fun ComposerBar(
                     modelCheck.allowed &&
                         !sendPaused &&
                         (!showMicButton || !draftBlank || hasPendingAttachments) &&
-                        (!hasPendingAttachments || editingMessageId != null || attachmentSendEnabled) &&
+                        (!hasPendingAttachments || editingMessageId != null || attachmentSendEnabled()) &&
                         translationReady
                 // Send renders in the action row, or in its own row when the mic overlays a toolbar slot.
                 val sendAction: @Composable () -> Unit = {

@@ -120,7 +120,7 @@
     <string name="device_action_link_pending">暂时无法移除设备</string>
     <string name="device_link_pending_approver_here">请保持 White Noise 打开并让设备在线。此关联由当前设备批准。</string>
     <string name="device_link_pending_approver_named">请在批准此关联的 %1$s 上打开 White Noise 并保持在线。</string>
-    <string name="device_link_pending_approver_unknown">批准此关联的设备未知。关联完成后，请移除正在关联的设备。</string>
+    <string name="device_link_pending_approver_unknown">批准此关联的设备未知或正在被移除。关联完成后，请移除正在关联的设备。</string>
     <string name="device_link_pending_cleanup_window">未完成的关联可能在开始约一小时后自动清除。</string>
     <string name="device_link_pending_next_step">关联完成后，请移除正在关联的设备。如果关联被清除，请重新关联该设备。</string>
     <string name="device_repair_busy">你的设备仍在应用之前的更改。请晚些时候再试。</string>

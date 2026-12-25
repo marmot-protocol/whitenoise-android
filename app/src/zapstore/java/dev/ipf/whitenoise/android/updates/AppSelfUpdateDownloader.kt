@@ -31,7 +31,9 @@ import kotlin.coroutines.coroutineContext
 
 class AppSelfUpdateDownloader(
     private val httpClient: OkHttpClient = defaultHttpClient(),
-    private val progressWindowMillis: Long = TimeUnit.SECONDS.toMillis(PROGRESS_WINDOW_SECONDS),
+    private val awaitProgressWindow: suspend () -> Unit = {
+        delay(TimeUnit.SECONDS.toMillis(PROGRESS_WINDOW_SECONDS))
+    },
     private val minimumBytesPerWindow: Long = MINIMUM_BYTES_PER_WINDOW,
 ) {
     private val downloadClient: OkHttpClient =
@@ -109,7 +111,7 @@ class AppSelfUpdateDownloader(
                 // Fall through to a clean full download below.
             }
         }
-        AppSelfUpdatePartialDownload.beginFresh(target.partial, target.asset)
+        writingPart { AppSelfUpdatePartialDownload.beginFresh(target.partial, target.asset) }
         downloadWithValidatedRedirects(initialUrl, target, 0L, onVerificationStarted, onProgress)
     }
 
@@ -167,9 +169,10 @@ class AppSelfUpdateDownloader(
 
     /**
      * Runs [block] for [call] while a watchdog cancels the call when fewer than [minimumBytesPerWindow] body
-     * bytes arrive in any [progressWindowMillis] window, waiting for headers included. This replaces a total
-     * time limit, so a slow download with steady progress may take as long as it needs, while a server that
-     * trickles almost nothing is still cut off. The per-read timeout separately stops a silent server.
+     * bytes arrive in any window that [awaitProgressWindow] waits out, waiting for headers included. This
+     * replaces a total time limit, so a slow download with steady progress may take as long as it needs, while
+     * a server that trickles almost nothing is still cut off. The per-read timeout separately stops a silent
+     * server.
      */
     private suspend fun <T> withMinimumProgress(
         call: Call,
@@ -182,7 +185,7 @@ class AppSelfUpdateDownloader(
                 launch {
                     var counted = 0L
                     while (true) {
-                        delay(progressWindowMillis)
+                        awaitProgressWindow()
                         val now = received.get()
                         if (now - counted < minimumBytesPerWindow) {
                             stalled.set(true)
@@ -256,7 +259,7 @@ class AppSelfUpdateDownloader(
         }
         coroutineContext.ensureActive()
         if (!target.partial.renameTo(target.destination)) {
-            target.partial.copyTo(target.destination, overwrite = true)
+            writingPart { target.partial.copyTo(target.destination, overwrite = true) }
             AppSelfUpdateStorage.deleteFile(target.partial)
         }
         AppSelfUpdatePartialDownload.discard(target.partial)
@@ -317,7 +320,7 @@ class AppSelfUpdateDownloader(
         onProgress: suspend (bytesRead: Long, totalBytes: Long?) -> Unit,
     ) {
         body.byteStream().use { input ->
-            openPart(target.partial, append = offset > 0L).use { output ->
+            openPart(target.partial, offset > 0L).use { output ->
                 val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                 var downloaded = offset
                 while (true) {
@@ -327,7 +330,7 @@ class AppSelfUpdateDownloader(
                     downloaded = checkedDownloadedApkBytes(downloaded, read.toLong(), target.maximumBytes)
                     received.addAndGet(read.toLong())
                     digest.update(buffer, 0, read)
-                    writePart(output, buffer, read)
+                    writingPart { output.write(buffer, 0, read) }
                     onProgress(downloaded, totalBytes)
                 }
                 if (target.asset.sizeBytes != null && downloaded != target.asset.sizeBytes) {
@@ -417,18 +420,13 @@ class AppSelfUpdateDownloader(
                 throw PartWriteException(error)
             }
 
-        /** Writes downloaded bytes to the part, so a full disk deletes the part instead of keeping it. */
-        private fun writePart(
-            output: FileOutputStream,
-            buffer: ByteArray,
-            length: Int,
-        ) {
+        /** Runs one local write of the update, so a full disk is never taken for a lost connection. */
+        private inline fun <T> writingPart(write: () -> T): T =
             try {
-                output.write(buffer, 0, length)
+                write()
             } catch (error: IOException) {
                 throw PartWriteException(error)
             }
-        }
 
         /** Reject a declared response length that is invalid or longer than the bytes still expected. */
         private fun requireResponseLengthWithin(
