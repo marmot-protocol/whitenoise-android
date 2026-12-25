@@ -31,14 +31,14 @@ internal class ShortcutRefillQueue(
 
     /**
      * Starts [accountRef]'s gap: a read of its whole chat list begins now, whether or not the result is kept. The read
-     * covers every change so far, so a refill requested while it waited for its turn is dropped.
+     * covers every change so far, so a refill requested while it waited for its turn is dropped. Returns whether one
+     * was, because a read that keeps nothing then has to request it again.
      */
-    fun noteRead(accountRef: String) {
+    fun noteRead(accountRef: String): Boolean =
         synchronized(lock) {
             lastReadMs[accountRef] = nowMs()
-            dueMs.remove(accountRef)
+            dueMs.remove(accountRef) != null
         }
-    }
 
     /**
      * How long a refill for a change in [accountRef] waits: [idleDelayMs], or longer while the account's last read

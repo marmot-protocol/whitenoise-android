@@ -5,6 +5,7 @@ import android.os.Looper
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
+import dev.ipf.whitenoise.android.notifications.NotificationScenario
 import dev.ipf.whitenoise.android.state.AccountSwitchPreloadPolicy.INTERACTIVE_LOCAL_ROWS
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -209,6 +210,42 @@ class ShortcutAccountSwitchRefillTest {
                 fail.set(false)
                 app.receiveChange(row, unreadCount = 2uL)
                 passTime(READ_GAP_MS)
+                assertEquals(1, app.shortcutSwitchWarmCache.sizeForTest())
+                assertEquals(2uL, fixture.unreadCountAfterSwitch())
+            }
+        }
+
+    /** A failed read that took over a waiting refill is tried once more after the gap, without a new message. */
+    @Test
+    fun aFailedReadThatCoveredAWaitingRefillIsReadAgainAfterTheGap() =
+        runBlocking {
+            val row = AtomicReference(presentedRow(GROUP_B))
+            val reads = AtomicInteger()
+            val failNext = AtomicBoolean()
+            fixture {
+                reads.incrementAndGet()
+                check(!failNext.getAndSet(false)) { "read failed" }
+                row.get()
+            }.use { fixture ->
+                val app = warmShortcut(fixture)
+                passTime(READ_GAP_MS)
+                val beforeChanges = reads.get()
+                val target = NotificationScenario.target(accountRef = ACCOUNT_B, groupIdHex = GROUP_B)
+                app.notificationOpenPriority.beginRoute(requestId = 1L, target = target, stageColdStart = false)
+                app.receiveChange(row, unreadCount = 1uL)
+                passTime(1_600L)
+                app.receiveChange(row, unreadCount = 2uL)
+                passTime(100L)
+                assertEquals("reads while the notification opens", beforeChanges, reads.get())
+
+                failNext.set(true)
+                app.notificationOpenPriority.releaseRoute(requestId = 1L)
+                passTime(READ_GAP_MS / 2)
+                assertEquals("the failed read", beforeChanges + 1, reads.get())
+                assertEquals(0, app.shortcutSwitchWarmCache.sizeForTest())
+
+                passTime(READ_GAP_MS)
+                assertEquals("one more read", beforeChanges + 2, reads.get())
                 assertEquals(1, app.shortcutSwitchWarmCache.sizeForTest())
                 assertEquals(2uL, fixture.unreadCountAfterSwitch())
             }
