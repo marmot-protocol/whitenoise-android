@@ -124,7 +124,7 @@ class AgentRequestProgressTest {
         progress.completeAdmission("question", AgentRequestAdmission("answer", recordedAt = 1uL))
         assertTrue(progress.noResponse("question"))
         assertTrue(progress.hasPendingDeliveries)
-        assertEquals(setOf("request"), progress.requestReplay().recentOnly)
+        assertEquals(setOf("request", "answer"), progress.requestReplay().recentOnly)
 
         progress.observeModelSettlements(chat.receipt.agentModelSettlements())
         progress.confirm(chat.agent, sequenceOf("request"))
@@ -181,6 +181,7 @@ class AgentRequestProgressTest {
     /** A visible session with a request, a backdated edit and a more recent generic acknowledgement. */
     internal class ModelChat(
         withAcknowledgement: Boolean = false,
+        val progress: AgentRequestProgress = AgentRequestProgress(),
     ) {
         val row = AgentRecordingFixtures.load("codex_approval_allowed", events = 1).single()
         private val session = requireNotNull(row.projected)
@@ -189,7 +190,6 @@ class AgentRequestProgressTest {
         val agent = session.sender
         val target = AgentRequestTarget(session.messageIdHex, agent, isSession = true)
         val limits = mutableListOf<UInt>()
-        val progress = AgentRequestProgress()
         val request =
             row.record.copy(
                 messageIdHex = "request",

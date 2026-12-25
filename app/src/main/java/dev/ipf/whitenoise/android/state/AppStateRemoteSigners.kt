@@ -103,7 +103,6 @@ private suspend fun WhiteNoiseAppState.adoptRemoteSignerSession(
             // A runtime replaced while login ran owns its own handles; this session belongs to the old one.
             if (marmotOrNull() === runtime) {
                 remoteSigners.adopt(runtime, accountIdHex, session)
-                HistoryBackupScheduleSignals.invalidate()
                 true
             } else {
                 false

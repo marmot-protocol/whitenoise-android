@@ -75,7 +75,6 @@ import dev.ipf.whitenoise.android.share.presentOutboundShareFailure
 import dev.ipf.whitenoise.android.state.BubbleSide
 import dev.ipf.whitenoise.android.state.BubbleTheme
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.ConversationNoticeDestination
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.QUICK_REACTION_SETTING
 import dev.ipf.whitenoise.android.state.SwipeAction
@@ -1261,14 +1260,7 @@ internal fun MessageBubble(
                                     mine = mine,
                                     documentSaveFallback = documentSaveFallback,
                                 )
-                            appState.presentAttachmentSaveOutcome(
-                                context = context,
-                                summary = summary,
-                                conversation =
-                                    controller.boundAccountRef?.let { accountRef ->
-                                        ConversationNoticeDestination(accountRef, controller.group.groupIdHex)
-                                    },
-                            )
+                            appState.presentAttachmentSaveOutcome(context = context, summary = summary)
                         } finally {
                             surfaces.attachmentSaveInFlight = false
                         }

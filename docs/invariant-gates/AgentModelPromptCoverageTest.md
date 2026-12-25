@@ -4,7 +4,7 @@
 
 ## Invariant
 
-The composer checks the outgoing recipient preview before model admission. Typed, keyboard and plain dictation sends keep the draft until the addressed agent settles the exact model request in its current session. Only an explicit choice steers a matching active turn.
+The composer checks the outgoing recipient preview before model admission. Typed, keyboard and plain dictation sends keep the draft until the addressed agent settles the exact model request in its current session. Only an explicit choice steers a matching active turn. A request sent while the chat listens for agent replies, such as an unanswered Stop, keeps the history read that confirms a model to the newest page. After a stream gap or a reopen, that request goes back to the full read.
 
 Accepting the agent's current model sends a held draft only when Send was held for that exact choice and the draft, recipients, reply and attachments are unchanged. The button reads "Send with" and the model exactly when its tap leads to that send: the held Send still goes out from the same composer with the same outgoing text and choices, and no other agent on the draft still needs its own recovery. The label, the release and the claim share one check, so a release the label called "Use" drops the held Send and it can never go out later on its own. The outgoing text is what Send would deliver now, so a pending translation counts as none. Otherwise it reads "Use" and the model.
 

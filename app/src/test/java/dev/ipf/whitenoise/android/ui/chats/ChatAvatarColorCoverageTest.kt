@@ -296,6 +296,8 @@ class ChatAvatarColorCoverageTest {
         composeRule.waitForIdle()
         val node =
             if (surfaceTag == null) {
+                // Leaving reads the members off the main thread first, which waitForIdle does not wait for.
+                composeRule.waitUntil(5_000) { composeRule.onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty() }
                 composeRule.onNode(isDialog())
             } else {
                 composeRule.onNodeWithTag(surfaceTag, useUnmergedTree = true)

@@ -6,10 +6,8 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppText
-import dev.ipf.whitenoise.android.state.ConversationNoticeDestination
 import dev.ipf.whitenoise.android.state.NoticeTier
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.isForConversation
 import dev.ipf.whitenoise.android.ui.common.snackbarShowsCopyAffordance
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.conversationAppState
 import org.junit.Assert.assertEquals
@@ -27,18 +25,17 @@ import java.io.IOException
 @Config(sdk = [36])
 class MediaSavePresentationTest {
     @Test
-    fun completeAttachmentSaveUsesConversationConfirmationSurface() {
+    fun completeAttachmentSaveInAnOpenChatUsesGlobalConfirmationSurface() {
         val state = appState()
         state.switchMediaSessionForTest("account-a")
         state.setActiveConversationFromUi("account-a", "group-a", dismissOpened = false)
         state.presentAttachmentSaveOutcome(
             context = context(),
             summary = MessageAttachmentSaveSummary(savedCount = 2, totalCount = 2),
-            conversation = ConversationNoticeDestination("account-a", "group-a"),
         )
         assertNull(state.toast)
         assertEquals(AppText.Resource(R.string.shared_media_saved), state.transientNotice?.title)
-        assertTrue(state.transientNotice?.isForConversation("account-a", "group-a") == true)
+        assertNull(state.transientNotice?.conversation)
     }
 
     @Test
@@ -52,7 +49,6 @@ class MediaSavePresentationTest {
                     totalCount = 2,
                     firstFailure = IOException("private-name.png"),
                 ),
-            conversation = ConversationNoticeDestination("account-a", "group-a"),
         )
         assertNull(state.toast)
         assertEquals(AppText.Resource(R.string.shared_media_saved), state.transientNotice?.title)
