@@ -5,8 +5,11 @@ import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
 import android.content.pm.ProviderInfo
+import android.content.res.AssetFileDescriptor
 import android.database.Cursor
 import android.net.Uri
+import android.os.Bundle
+import android.os.CancellationSignal
 import android.os.ParcelFileDescriptor
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
@@ -22,12 +25,13 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowContentResolver
 import org.robolectric.shadows.ShadowSystemClock
 import java.io.File
-import java.io.FileInputStream
+import java.io.FileDescriptor
 import java.io.RandomAccessFile
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 /** Invariant gate: a photo provider that stops answering costs only its own photo (#6337). */
 @RunWith(RobolectricTestRunner::class)
@@ -60,7 +64,7 @@ class SilentPhotoProviderCoverageTest {
         startSilentRead()
 
         assertEquals(listOf("first", "second"), listOf(read("first"), read("second")))
-        awaitOwnTimer()
+        awaitTrue("the read of the unopened photo is cancelled") { provider.silentSignal?.isCanceled == true }
         finishSilentReads()
         assertEquals(listOf(null), results.toList())
     }
@@ -68,27 +72,29 @@ class SilentPhotoProviderCoverageTest {
     /** The same holds for a photo whose stream stops after its first bytes, which closing it does not end. */
     @Test
     fun aStreamThatStopsHalfWayDoesNotRefuseTheOthers() {
+        provider.prepareHalfPhoto()
         startSilentRead("stalled")
-        awaitTrue("the first byte is read") { provider.stalled?.let { FileInputStream(it.fd).available() } == 0 }
+        awaitTrue("the first half is read") { provider.halfTaken }
 
         assertEquals(listOf("first", "second"), listOf(read("first"), read("second")))
-        awaitOwnTimer()
+        // The timer closes the file right after it cancels the read, and an opened file no longer passes the signal on.
+        awaitTrue("the read of the half photo is given up") { provider.halfPhoto?.valid() == false }
         finishSilentReads()
-        assertEquals("half a photo is not a photo", listOf(null), results.toList())
+        assertEquals("half a photo is not a photo", listOf(null), results.map { it?.length })
     }
 
     /** A late end is refused even when the timer that should have cancelled the read never ran. */
     @Test
     fun aStreamThatEndsLateIsRefusedWithoutItsTimer() {
+        provider.prepareHalfPhoto()
         startSilentRead("stalled", deadlineMs = WAIT_MS)
-        awaitTrue("the first byte is read") { provider.stalled?.let { FileInputStream(it.fd).available() } == 0 }
-        // Lets the read take its start time, which it does right after the first byte.
-        Thread.sleep(DEADLINE_MS)
+        // The copy has set its deadline by the time it has taken this much, so the clock moves after that.
+        awaitTrue("the first half is read") { provider.halfTaken }
 
         ShadowSystemClock.advanceBy(Duration.ofMillis(WAIT_MS + 1))
         finishSilentReads()
 
-        assertEquals(listOf(null), results.toList())
+        assertEquals("half a photo is not a photo", listOf(null), results.map { it?.length })
     }
 
     /** Given-up reads keep a thread each, so only a few may exist, and reading works again when they return. */
@@ -156,9 +162,6 @@ class SilentPhotoProviderCoverageTest {
         assertTrue(what, condition())
     }
 
-    /** Gives a silent read's own timer time to cancel it, which may happen a little after the hand-over. */
-    private fun awaitOwnTimer() = Thread.sleep(DEADLINE_MS)
-
     /** Lets the provider answer at last and waits for the abandoned reads to end. */
     private fun finishSilentReads() {
         assertTrue("the silent reads are still out", threads.all { it.isAlive })
@@ -170,10 +173,30 @@ class SilentPhotoProviderCoverageTest {
     /** Serves a photo's name as its content, except for one photo it never opens and one that stops half-way. */
     class SilentProvider : ContentProvider() {
         val opened = CopyOnWriteArrayList<String>()
+
         val release = CountDownLatch(1)
 
-        /** The provider's end of the stream that stops half-way. */
-        @Volatile var stalled: RandomAccessFile? = null
+        /** Cancelled when the read of "silent" is given up. */
+        @Volatile var silentSignal: CancellationSignal? = null
+
+        private val halfPhotoPipe by lazy { File(checkNotNull(context).cacheDir, "stalled-photo") }
+
+        /** Whether the reader has taken most of what "stalled" delivers. */
+        @Volatile var halfTaken = false
+
+        /** The file the reader was given for "stalled", which stops being valid once it is closed. */
+        @Volatile var halfPhoto: FileDescriptor? = null
+
+        /** Keeps the reader's [signal], which the default version drops, then opens the photo. */
+        override fun openTypedAssetFile(
+            uri: Uri,
+            mimeTypeFilter: String,
+            opts: Bundle?,
+            signal: CancellationSignal?,
+        ): AssetFileDescriptor? {
+            if (uri.lastPathSegment == "silent") silentSignal = signal
+            return openTypedAssetFile(uri, mimeTypeFilter, opts)
+        }
 
         /** Blocks inside the open of "silent" until [release]. */
         override fun openFile(
@@ -183,23 +206,33 @@ class SilentPhotoProviderCoverageTest {
             val name = checkNotNull(uri.lastPathSegment)
             opened += name
             if (name == "silent") release.await(WAIT_MS, TimeUnit.MILLISECONDS)
-            if (name == "stalled") return stalledStream()
+            if (name == "stalled") return openHalfPhoto()
             val file = File.createTempFile("photo", ".jpg", checkNotNull(context).cacheDir).apply { writeText(name) }
             return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
         }
 
-        /** A stream that delivers one byte and then nothing until [release]. */
-        private fun stalledStream(): ParcelFileDescriptor {
-            val pipe = File(checkNotNull(context).cacheDir, "stalled-photo").apply { delete() }
-            assertEquals(0, ProcessBuilder("mkfifo", pipe.path).start().waitFor())
+        /**
+         * Sets up a stream that delivers half a photo and then nothing until [release]. The half is larger than a
+         * pipe can hold, so writing it ends only after the reader has taken a part of it.
+         */
+        fun prepareHalfPhoto() {
+            assertEquals(0, ProcessBuilder("mkfifo", halfPhotoPipe.path).start().waitFor())
             // Opened for both directions, so that neither end waits for the other to be opened.
-            val writer = RandomAccessFile(pipe, "rw").apply { write(1) }.also { stalled = it }
-            Thread {
-                release.await(WAIT_MS, TimeUnit.MILLISECONDS)
-                writer.close()
-            }.start()
-            return ParcelFileDescriptor.open(pipe, ParcelFileDescriptor.MODE_READ_ONLY)
+            val writer = RandomAccessFile(halfPhotoPipe, "rw")
+            thread(isDaemon = true) {
+                writer.use {
+                    it.write(ByteArray(HALF_PHOTO_BYTES))
+                    halfTaken = true
+                    release.await(WAIT_MS, TimeUnit.MILLISECONDS)
+                }
+            }
         }
+
+        /** Opens the stream of [prepareHalfPhoto] for the reader. */
+        private fun openHalfPhoto(): ParcelFileDescriptor =
+            ParcelFileDescriptor
+                .open(halfPhotoPipe, ParcelFileDescriptor.MODE_READ_ONLY)
+                .also { halfPhoto = it.fileDescriptor }
 
         /** The provider needs no set-up. */
         override fun onCreate() = true
@@ -242,6 +275,9 @@ class SilentPhotoProviderCoverageTest {
         const val DEADLINE_MS = 400L
         const val SHORT_READ_MS = 20L
         const val WAIT_MS = 10_000L
+
+        /** Four times what a pipe holds on Linux and macOS. */
+        const val HALF_PHOTO_BYTES = 256 * 1024
 
         /** The running read and the three given-up ones. */
         const val MOST_READS = 4
