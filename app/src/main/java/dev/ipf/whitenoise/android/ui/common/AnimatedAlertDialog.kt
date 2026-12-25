@@ -378,10 +378,10 @@ private fun sourceWindowIsCurrent(
 /** Material's widest dialog surface. */
 private val DialogMaxWidth = 560.dp
 
-/** The gap kept to each edge of the app window: content that fills its width leaves a 312 dp surface at 360 dp. */
-private val DialogMinSideMargin = WhiteNoiseSpacing.Section
+/** The gap kept to each edge of the app window: content that fills its width leaves a 328 dp surface at 360 dp. */
+private val DialogMinSideMargin = WhiteNoiseSpacing.CompactScreenMargin
 
-/** The widest a dialog surface may be over an app window [windowWidth] wide: 560 dp, and 24 dp clear of each edge. */
+/** The widest a dialog surface may be over an app window [windowWidth] wide: 560 dp, and 16 dp clear of each edge. */
 internal fun dialogMaxWidth(windowWidth: Dp): Dp {
     val insetWidth = (windowWidth - DialogMinSideMargin * 2).coerceAtLeast(0.dp)
     return minOf(DialogMaxWidth, insetWidth)

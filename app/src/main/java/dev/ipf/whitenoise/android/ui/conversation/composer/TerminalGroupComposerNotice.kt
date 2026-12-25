@@ -60,6 +60,9 @@ internal fun UpgradeComposerNotice(
         }
     ComposerNotice(
         text = stringResource(message),
+        title =
+            stringResource(R.string.group_upgrade_missing_title)
+                .takeIf { status == ReInitSuccessorStatusFfi.NOT_RECEIVED },
         modifier = Modifier.testTag("conversation.upgrade_notice"),
     ) {
         if (status == ReInitSuccessorStatusFfi.NOT_RECEIVED) {

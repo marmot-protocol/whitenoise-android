@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="group_upgrade_event">Bu sohbet yükseltildi</string>
-    <string name="group_upgrade_history">Bu sohbet yükseltildi. Geçmiş mesajları burada okumaya devam edebilirsiniz.</string>
-    <string name="group_upgrade_pending">Bu sohbet yükseltiliyor. Yeni sürümünün gelmesi bekleniyor.</string>
-    <string name="group_upgrade_missing">Yükseltilmiş sohbet henüz gelmedi. Geçmiş mesajlarınız burada.</string>
+    <string name="group_upgrade_history">Bu eski sohbet salt okunurdur. Bir üyeden sizi yeni sohbete eklemesini isteyin.</string>
+    <string name="group_upgrade_pending">Sohbet şifrelemesi güncelleniyor. Gönderme kısa süreliğine duraklatıldı.</string>
+    <string name="group_upgrade_missing_title">Sohbet daha yeni şifrelemeye geçti</string>
+    <string name="group_upgrade_missing">Davetiniz henüz gelmedi. Bir üyeden sizi yeni sohbete davet etmesini isteyin.</string>
     <string name="group_upgrade_dismiss_title">Bu sohbeti beklemekten vazgeçilsin mi?</string>
     <string name="group_upgrade_dismiss_message">Yükseltilmiş sohbete katılmak için yeni bir davete ihtiyacınız olacak. Geçmiş mesajlarınız burada kalır.</string>
     <string name="group_upgrade_stop_waiting">Beklemekten vazgeç</string>

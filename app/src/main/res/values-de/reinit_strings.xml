@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="group_upgrade_event">Dieser Chat wurde aktualisiert</string>
-    <string name="group_upgrade_history">Dieser Chat wurde umgestellt. Frühere Nachrichten kannst du hier weiterhin lesen.</string>
-    <string name="group_upgrade_pending">Dieser Chat wird umgestellt. Warten auf die neue Version.</string>
-    <string name="group_upgrade_missing">Der umgestellte Chat ist noch nicht angekommen. Deine früheren Nachrichten sind hier.</string>
+    <string name="group_upgrade_history">Dieser alte Chat ist schreibgeschützt. Bitte ein Mitglied, dich zum neuen Chat hinzuzufügen.</string>
+    <string name="group_upgrade_pending">Chat-Verschlüsselung wird aktualisiert. Das Senden ist kurz pausiert.</string>
+    <string name="group_upgrade_missing_title">Chat nutzt jetzt neuere Verschlüsselung</string>
+    <string name="group_upgrade_missing">Deine Einladung ist noch nicht angekommen. Bitte ein Mitglied, dich in den neuen Chat einzuladen.</string>
     <string name="group_upgrade_dismiss_title">Nicht mehr auf diesen Chat warten?</string>
     <string name="group_upgrade_dismiss_message">Du brauchst eine neue Einladung, um dem umgestellten Chat beizutreten. Deine früheren Nachrichten bleiben hier.</string>
     <string name="group_upgrade_stop_waiting">Nicht mehr warten</string>

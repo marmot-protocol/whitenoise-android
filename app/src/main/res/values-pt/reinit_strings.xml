@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="group_upgrade_event">Esta conversa foi atualizada</string>
-    <string name="group_upgrade_history">Esta conversa foi atualizada. Você ainda pode ler as mensagens anteriores aqui.</string>
-    <string name="group_upgrade_pending">Esta conversa está sendo atualizada. Aguardando a chegada da nova versão.</string>
-    <string name="group_upgrade_missing">A conversa atualizada ainda não chegou. Suas mensagens anteriores estão aqui.</string>
+    <string name="group_upgrade_history">Esta conversa antiga é somente leitura. Peça a um membro para adicionar você à nova conversa.</string>
+    <string name="group_upgrade_pending">Atualizando a criptografia da conversa. O envio está pausado por um momento.</string>
+    <string name="group_upgrade_missing_title">A conversa mudou para criptografia mais recente</string>
+    <string name="group_upgrade_missing">Seu convite ainda não chegou. Peça a um membro para convidar você para a nova conversa.</string>
     <string name="group_upgrade_dismiss_title">Parar de aguardar esta conversa?</string>
     <string name="group_upgrade_dismiss_message">Você precisará de um novo convite para entrar na conversa atualizada. Suas mensagens anteriores ficam aqui.</string>
     <string name="group_upgrade_stop_waiting">Parar de aguardar</string>

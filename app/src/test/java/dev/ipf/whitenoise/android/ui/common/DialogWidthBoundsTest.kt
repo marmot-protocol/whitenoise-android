@@ -29,13 +29,13 @@ import org.robolectric.annotation.GraphicsMode
 class DialogWidthBoundsTest {
     @get:Rule val rule = createComposeRule()
 
-    /** Content that fills its width stops 24 dp short of each edge of a 360 dp phone. */
-    @Test fun fillingContentKeepsSideMarginsOnAPhone() = assertSurfaceWidth(fill = true, expected = 312.dp)
+    /** Content that fills its width stops 16 dp short of each edge of a 360 dp phone. */
+    @Test fun fillingContentKeepsSideMarginsOnAPhone() = assertSurfaceWidth(fill = true, expected = 328.dp)
 
-    /** On a 320 dp window the side margins win over Material's 280 dp minimum width. */
+    /** On a 320 dp window the side margins leave a 288 dp surface. */
     @Test
     @Config(qualifiers = "w320dp-h640dp-mdpi")
-    fun marginsWinOverTheMinimumOnTheNarrowestWindow() = assertSurfaceWidth(fill = true, expected = 272.dp)
+    fun marginsWinOverTheMinimumOnTheNarrowestWindow() = assertSurfaceWidth(fill = true, expected = 288.dp)
 
     /** A wide window still caps a filling dialog at Material's 560 dp maximum. */
     @Test
