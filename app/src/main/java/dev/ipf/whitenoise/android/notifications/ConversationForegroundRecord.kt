@@ -273,6 +273,7 @@ internal class ConversationForegroundRecord(
             return
         }
         connectionServiceType = 0
+        connectionStalled = false
         try {
             if (voice.notification != null) {
                 publishForeground(foregroundNotification(), microphoneServiceType)

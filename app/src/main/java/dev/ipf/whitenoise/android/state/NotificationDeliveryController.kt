@@ -570,6 +570,7 @@ internal class NotificationDeliveryController(
 
     private fun updateBackgroundConnectionPreference(enabled: Boolean) {
         if (!enabled) nativePushFallback.invalidateAll()
+        if (backgroundConnectionEnabled != enabled) forgetReplacedPush()
         backgroundConnectionEnabled = enabled
         BackgroundConnectionPreferences.setEnabled(appContext, enabled)
         appStateDebug { "background connection enabled=$enabled" }

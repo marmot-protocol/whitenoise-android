@@ -30,11 +30,15 @@ internal class PushFallbackReturnCoverageTest : NotificationDeliveryModeTestBase
                 fixture.bootstrap()
                 loseCapability(fixture, platform)
                 assertDelivery(fixture, NotificationDeliveryMode.Local)
+                assertEquals(setOf(ACCOUNT_A), replacedPush())
+                fixture.appState.notificationDelivery.connectionStalled = true
 
                 capability = NativePushCapability.Available
                 assertTrue(fixture.reconcile())
 
                 assertDelivery(fixture, NotificationDeliveryMode.Fcm)
+                assertTrue("the fallback is over", replacedPush().isEmpty())
+                assertFalse(fixture.appState.notificationDelivery.connectionStalled)
                 assertEquals("Push must be registered before it takes over", 1, fixture.upsertedPushRegistrations.size)
             }
         }
@@ -102,6 +106,45 @@ internal class PushFallbackReturnCoverageTest : NotificationDeliveryModeTestBase
             }
         }
 
+    /** The fallback of an account that is signed out does not move another account's own connection to Push. */
+    @Test
+    fun aSignedOutAccountsFallbackIsNotInherited() =
+        runBlocking {
+            BackgroundConnectionPreferences.setEnabledDurably(context, true)
+            BackgroundConnectionPreferences.setReplacedPushAccounts(context, setOf(ACCOUNT_B))
+            val platform = RecordingNativePushFallbackPlatform(context)
+            pushFixture(platform, nativeEnabled = false).use { fixture ->
+                fixture.bootstrap()
+                assertTrue(fixture.answeringStarts(platform) { fixture.reconcile() })
+                assertDelivery(fixture, NotificationDeliveryMode.Local)
+            }
+        }
+
+    /** A change of transport while Push works is not a fallback, so it is not undone on the next app return. */
+    @Test
+    fun aChangeWhilePushWorksIsNotAFallback() =
+        runBlocking {
+            BackgroundConnectionPreferences.setEnabledDurably(context, false)
+            pushFixture(RecordingNativePushFallbackPlatform(context), nativeEnabled = true).use { fixture ->
+                fixture.bootstrap()
+                val delivery = fixture.appState.notificationDelivery
+                val runtime = checkNotNull(delivery.marmotRuntime)
+                BackgroundConnectionPreferences.setReplacedPushAccounts(context, setOf(ACCOUNT_A))
+
+                delivery.rememberPushBeforeFallback(runtime, listOf(ACCOUNT_A)) { true }
+
+                assertTrue(replacedPush().isEmpty())
+            }
+        }
+
+    /** An account removed from the device leaves nothing behind, and the others keep their fallback. */
+    @Test
+    fun removingAnAccountForgetsOnlyItsFallback() {
+        BackgroundConnectionPreferences.setReplacedPushAccounts(context, setOf(ACCOUNT_A, ACCOUNT_B))
+        BackgroundConnectionPreferences.removeAccounts(context) { it == ACCOUNT_B }
+        assertEquals(setOf(ACCOUNT_A), replacedPush())
+    }
+
     /** While Push cannot register yet, the working connection keeps running and Push is tried again later. */
     @Test
     fun aFailedReturnKeepsTheWorkingConnection() =
@@ -121,6 +164,8 @@ internal class PushFallbackReturnCoverageTest : NotificationDeliveryModeTestBase
                 assertDelivery(fixture, NotificationDeliveryMode.Fcm)
             }
         }
+
+    private fun replacedPush() = BackgroundConnectionPreferences.replacedPushAccounts(context)
 
     /** Reconciles while Play services is unavailable, which starts the fallback connection. */
     private suspend fun loseCapability(

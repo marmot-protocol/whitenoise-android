@@ -15,20 +15,33 @@ private data class BackgroundConnectionWriteIntent(
 object BackgroundConnectionPreferences {
     private const val PREFERENCES_NAME = "whitenoise"
     private const val KEY_ENABLED = "background_connection_enabled"
-    private const val KEY_REPLACES_PUSH = "background_connection_replaces_push"
+    private const val KEY_REPLACED_PUSH_ACCOUNTS = "background_connection_replaced_push_accounts"
     private val writeIntentLock = Any()
     private val latestWrite = AtomicReference(BackgroundConnectionWriteIntent(0L, true))
 
     fun isEnabled(context: Context): Boolean = preferences(context).getBoolean(KEY_ENABLED, true)
 
-    /** True while the connection only stands in for Push, which the user chose and which stopped working (#6352). */
-    fun replacesPush(context: Context): Boolean = preferences(context).getBoolean(KEY_REPLACES_PUSH, false)
+    /** The accounts that were on Push when it stopped working and the connection took over (#6352). */
+    fun replacedPushAccounts(context: Context): Set<String> {
+        val stored = preferences(context).getStringSet(KEY_REPLACED_PUSH_ACCOUNTS, null)
+        return stored.orEmpty().toSet()
+    }
 
-    /** Records whether the connection stands in for Push. Choosing it in settings records false. */
-    fun setReplacesPush(
+    /** Records the accounts whose Push the connection stands in for. A connection the user chose has none. */
+    fun setReplacedPushAccounts(
         context: Context,
-        replacesPush: Boolean,
-    ) = preferences(context).edit().putBoolean(KEY_REPLACES_PUSH, replacesPush).apply()
+        accountRefs: Set<String>,
+    ) = preferences(context).edit().putStringSet(KEY_REPLACED_PUSH_ACCOUNTS, accountRefs.ifEmpty { null }).apply()
+
+    /** Forgets the accounts that left the device. */
+    fun removeAccounts(
+        context: Context,
+        remove: (String) -> Boolean,
+    ) {
+        val replaced = replacedPushAccounts(context)
+        val kept = replaced.filterNotTo(mutableSetOf(), remove)
+        if (kept != replaced) setReplacedPushAccounts(context, kept)
+    }
 
     fun setEnabled(
         context: Context,

@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.NotificationSettingsFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.notifications.BackgroundConnectionPreferences
 import dev.ipf.whitenoise.android.notifications.PushServerConfig
 import dev.ipf.whitenoise.android.notifications.pendingNativePushOff
 import kotlinx.coroutines.CancellationException
@@ -38,7 +37,7 @@ internal suspend fun NotificationDeliveryController.applyMode(
                 NotificationDeliveryMode.Fcm -> selectFcmDelivery(owner, explicit = true)
                 NotificationDeliveryMode.Local -> {
                     if (enableRendering) {
-                        BackgroundConnectionPreferences.setReplacesPush(appContext, false)
+                        forgetReplacedPush()
                     } else {
                         rememberPushBeforeFallback(owner.runtime, owner.accountRefs) {
                             ownsNotificationDeliveryMode(owner)
@@ -157,6 +156,7 @@ private suspend fun NotificationDeliveryController.selectFcmTransport(
             settleFailedFcmDelivery(owner, previousPersistent, previous, persistentStopAttempted.get())
             false
         } else {
+            forgetReplacedPush()
             true
         }
     } catch (cancelled: CancellationException) {

@@ -4,14 +4,16 @@ import dev.ipf.whitenoise.android.notifications.BackgroundConnectionPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** True when an automatic fallback, not the user, turned on the background connection (#6352). */
+/** True when an automatic fallback from Push of a signed-in account turned on the background connection (#6352). */
 internal val NotificationDeliveryController.connectionReplacesPush: Boolean
-    get() = backgroundConnectionEnabled && BackgroundConnectionPreferences.replacesPush(appContext)
+    get() =
+        backgroundConnectionEnabled &&
+            BackgroundConnectionPreferences.replacedPushAccounts(appContext).any { it in host.nativePushAccountRefs() }
 
 /**
- * Remembers that the user is on Push right before an automatic change to the background connection, so
- * delivery can return to Push once it works again. Does nothing when no account of [accountRefs] uses Push
- * or the connection is already on. [isCurrent] rejects a result that a newer choice overtook during the read.
+ * Remembers which of [accountRefs] are on Push right before an automatic change to the background connection, so
+ * delivery can return to Push once it works again. A change made while Push works is no fallback and remembers none.
+ * Does nothing when the connection is already on. [isCurrent] rejects a result that a newer choice overtook.
  */
 internal suspend fun NotificationDeliveryController.rememberPushBeforeFallback(
     runtime: AppMarmotRuntime,
@@ -19,12 +21,19 @@ internal suspend fun NotificationDeliveryController.rememberPushBeforeFallback(
     isCurrent: () -> Boolean,
 ) {
     if (backgroundConnectionEnabled) return
-    val usesPush =
+    val onPush =
         withContext(Dispatchers.IO) {
-            accountRefs.any { account ->
-                runCatchingCancellable { runtime.marmot.notificationSettings(account).nativePushEnabled }
-                    .getOrDefault(false)
+            accountRefs.filterTo(mutableSetOf()) { account ->
+                !nativePushCapability().isAvailable &&
+                    runCatchingCancellable { runtime.marmot.notificationSettings(account).nativePushEnabled }
+                        .getOrDefault(false)
             }
         }
-    if (usesPush && isCurrent()) BackgroundConnectionPreferences.setReplacesPush(appContext, true)
+    if (isCurrent()) BackgroundConnectionPreferences.setReplacedPushAccounts(appContext, onPush)
+}
+
+/** Ends an earlier fallback and its warning, because the user chose the connection or Push took over again. */
+internal fun NotificationDeliveryController.forgetReplacedPush() {
+    BackgroundConnectionPreferences.setReplacedPushAccounts(appContext, emptySet())
+    connectionStalled = false
 }
