@@ -140,7 +140,10 @@ private fun rememberTimelineActions(
         )
     return AgentItemActions(
         agentName = agentName,
-        enabled = !context.readOnly && !senderBlocked,
+        enabled =
+            !context.readOnly &&
+                !senderBlocked &&
+                !controller.agentTimeline.sessionReads.mayHideRunningSession(agentItem),
         status = requests.status,
         noResponse = requests.noResponse,
         onSend = requests::send,

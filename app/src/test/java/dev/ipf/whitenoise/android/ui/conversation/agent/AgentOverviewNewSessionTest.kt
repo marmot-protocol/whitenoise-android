@@ -92,26 +92,86 @@ class AgentOverviewNewSessionTest {
     @Test
     fun theChatsAgentSettingsOfferItAfterTheSessionCloses() =
         assertOnlyNewSessionOffered { state, controller, readOnly ->
-            AgentOverviews(
-                overviews = listOf(AgentOverview(session, session.body as AgentItemBody.Session, AgentStatus.Idle)),
-                appState = state,
-                controller = controller,
-                readOnly = readOnly,
-                onOpenActivity = {},
-            )
+            AgentSettings(state, controller, readOnly)
         }
 
     /** The activity log's row offers New session for a closed session, unless the chat is read-only. */
     @Test
     fun theActivityLogOffersItAfterTheSessionCloses() =
         assertOnlyNewSessionOffered(expand = true) { state, controller, readOnly ->
-            AgentItemTimelineRow(
-                agentItem = session,
-                controller = controller,
-                appState = state,
-                context = AgentItemRowContext(showSenderName = false, readOnly = readOnly, sessionControls = true),
-            )
+            ActivityLogRow(state, controller, readOnly)
         }
+
+    /**
+     * A chat's first read looks only nearby, so a running session can lie behind the closed one it shows. Neither
+     * surface offers New session until a read that looks everywhere has confirmed the closed one.
+     */
+    @Test
+    fun itWaitsForTheReadThatLooksEverywhere() {
+        val harness = AgentTranscriptHarness()
+        val state = harness.appState("Codex")
+        val controller = harness.controller(state, group = false)
+        val reads = controller.agentTimeline.sessionReads
+        session = sessionItem().copy(state = AgentItemState.Done)
+        reads.finish(session.agentPubkeyHex, AgentSelectorRead(session, turn = null, activity = 0uL))
+        var log by mutableStateOf(false)
+        try {
+            composeRule.setContent {
+                WhiteNoiseTheme {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        if (log) ActivityLogRow(state, controller) else AgentSettings(state, controller)
+                    }
+                }
+            }
+            node("New session").assertIsNotEnabled()
+            log = true
+            composeRule.waitForIdle()
+            node(composeRule.activity.getString(R.string.agent_session_controls)).performClick()
+            node("New session").assertIsNotEnabled()
+
+            // A failed read keeps the nearby one.
+            reads.finish(session.agentPubkeyHex, null)
+            composeRule.waitForIdle()
+            node("New session").assertIsNotEnabled()
+
+            val full = AgentSelectorRead(session, turn = null, activity = 0uL, serial = reads.begin())
+            reads.finish(session.agentPubkeyHex, full)
+            composeRule.waitForIdle()
+            node("New session").assertIsEnabled()
+            log = false
+            composeRule.waitForIdle()
+            node("New session").assertIsEnabled()
+        } finally {
+            controller.onCleared()
+        }
+    }
+
+    /** The agent settings the chat opens, showing [session]. */
+    @Composable
+    private fun AgentSettings(
+        state: WhiteNoiseAppState,
+        controller: ConversationController,
+        readOnly: Boolean = false,
+    ) = AgentOverviews(
+        overviews = listOf(AgentOverview(session, session.body as AgentItemBody.Session, AgentStatus.Idle)),
+        appState = state,
+        controller = controller,
+        readOnly = readOnly,
+        onOpenActivity = {},
+    )
+
+    /** The activity log's row for [session]. */
+    @Composable
+    private fun ActivityLogRow(
+        state: WhiteNoiseAppState,
+        controller: ConversationController,
+        readOnly: Boolean = false,
+    ) = AgentItemTimelineRow(
+        agentItem = session,
+        controller = controller,
+        appState = state,
+        context = AgentItemRowContext(showSenderName = false, readOnly = readOnly, sessionControls = true),
+    )
 
     /** Shows a closed session in [content], opening its controls first with [expand], and checks what it offers. */
     private fun assertOnlyNewSessionOffered(

@@ -135,7 +135,9 @@ internal fun AgentOverviews(
                     val actions =
                         AgentItemActions(
                             agentName = agentName,
-                            enabled = !readOnly,
+                            enabled =
+                                !readOnly &&
+                                    !controller.agentTimeline.sessionReads.mayHideRunningSession(overview.session),
                             status = requests.status,
                             onSend = requests::send,
                             noResponse = requests.noResponse,
