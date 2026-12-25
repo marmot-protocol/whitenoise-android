@@ -1,0 +1,115 @@
+package dev.ipf.whitenoise.android.ui.conversation.stickers
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTextReplacement
+import dev.ipf.whitenoise.android.state.StickerLibrary
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Sticker search reads the packs on this device sooner while its reads are quick. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class StickerBrowserTypingPauseTest {
+    @get:Rule val composeRule = createComposeRule()
+
+    private val searches = mutableListOf<String>()
+    private var open by mutableStateOf(true)
+    private var release = CompletableDeferred(Unit)
+    private var relaySyncs = 0
+    private val library =
+        StickerLibrary(
+            packs = { installedOnly, search ->
+                if (!installedOnly && !search.isNullOrBlank()) {
+                    searches += search
+                    withContext(NonCancellable) { release.await() }
+                }
+                emptyList()
+            },
+            syncPacks = { relaySyncs++ },
+            fetchPack = { error("unused") },
+            installPack = { error("unused") },
+            uninstallPack = { error("unused") },
+        )
+
+    /** The first letter reads at once, the next one after the short wait. */
+    @Test fun quickReadsShortenTheWait() {
+        show()
+        type("c")
+        assertEquals(listOf("c"), searches)
+        type("ca")
+        assertEquals("the letter waits first", listOf("c"), searches)
+        advance(SOONER_MILLIS)
+        assertEquals(listOf("c", "ca"), searches)
+    }
+
+    /** A read that cannot be stopped is never overlapped; afterwards only the last text is read, without a sync. */
+    @Test fun aSlowReadIsNeverOverlapped() {
+        release = CompletableDeferred()
+        show()
+        val syncs = relaySyncs
+        for (text in listOf("c", "ca", "cat")) {
+            type(text)
+            advance(LONG_AFTER_MILLIS)
+        }
+        assertEquals(listOf("c"), searches)
+        release.complete(Unit)
+        advance(LONG_AFTER_MILLIS)
+        assertEquals(listOf("c", "cat"), searches)
+        assertEquals("typing asks no relay", syncs, relaySyncs)
+    }
+
+    /** Closing the browser while a letter waits drops its read. */
+    @Test fun closingDropsAWaitingRead() {
+        show()
+        type("c")
+        type("ca")
+        composeRule.runOnIdle { open = false }
+        composeRule.waitForIdle()
+        advance(LONG_AFTER_MILLIS)
+        assertEquals(listOf("c"), searches)
+    }
+
+    /** Shows the browser until it is closed, holding time still between the steps of a test. */
+    private fun show() {
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                if (open) {
+                    Column { StickerBrowserPage(library, { _, _, _ -> }, onOpen = {}, onBack = {}, onClose = {}) }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+    }
+
+    /** Replaces the typed text and shows a few frames, far less than the wait before a read. */
+    private fun type(text: String) {
+        composeRule.onNodeWithTag("sticker.search").performTextReplacement(text)
+        advance(FRAMES_MILLIS)
+    }
+
+    /** Lets [millis] of typing time pass. */
+    private fun advance(millis: Long) {
+        composeRule.mainClock.advanceTimeBy(millis)
+        composeRule.waitForIdle()
+    }
+
+    private companion object {
+        const val FRAMES_MILLIS = 48L
+        const val SOONER_MILLIS = 210L
+        const val LONG_AFTER_MILLIS = 1_000L
+    }
+}

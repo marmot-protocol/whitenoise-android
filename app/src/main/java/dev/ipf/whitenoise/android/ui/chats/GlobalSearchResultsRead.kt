@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.chats
 
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.whitenoise.android.ui.common.SearchTypingPause
 
 /** Reads what [request] asks for and returns the transition that applies it to the then-current state. */
 internal suspend fun GlobalSearchTimelineReader.completeGlobalSearchRequest(
@@ -26,6 +27,38 @@ internal suspend fun GlobalSearchTimelineReader.completeGlobalSearchRequest(
             GlobalSearchResultsReducer.applyBatch(it, request, batch)
         }
         apply
+    }
+}
+
+/**
+ * This reader for one search of typed [searched] text. It tells [typingPause] how long each page takes, the part a
+ * newer keystroke cannot interrupt, and holds back every page that shows nothing sooner until the text has settled:
+ * older pages, and attachment names where [showsTextMatchesFirst] or older text matches are still to be read.
+ *
+ * Only a first page that went through the whole history can shorten the wait. A full page stops early, so it sets the
+ * wait only while no time is known; if later text is slow, that costs one read, whose time then counts. Where chats
+ * are read one by one, no single page stands for the search, so none shortens the wait. Attachment-name pages are not
+ * timed. A link search has none, and its pages carry no text, so after one slow read it can keep the longer wait.
+ */
+internal fun GlobalSearchTimelineReader.pacedBy(
+    typingPause: SearchTypingPause,
+    searched: GlobalSearchResultsQuery,
+    showsTextMatchesFirst: Boolean,
+): GlobalSearchTimelineReader {
+    if (searched.needle.isBlank()) return this
+    var moreText = false
+    return GlobalSearchTimelineReader { query ->
+        val attachmentNames = searched.searchesAttachmentNames && query.search == null
+        val canWait = query.before != null || (attachmentNames && (showsTextMatchesFirst || moreText))
+        if (canWait) typingPause.untilSettled()
+        if (attachmentNames) {
+            page(query)
+        } else {
+            val newestOfAll = query.before == null && searched.fanOutGroups == null
+            typingPause
+                .measure({ newestOfAll && (!it.hasMoreBefore || !typingPause.knowsReadTime) }) { page(query) }
+                .also { moreText = it.hasMoreBefore }
+        }
     }
 }
 

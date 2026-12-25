@@ -55,6 +55,7 @@ import dev.ipf.whitenoise.android.state.StickerAssetCache
 import dev.ipf.whitenoise.android.state.StickerLibrary
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.sonarStickerLink
+import dev.ipf.whitenoise.android.ui.common.SearchTypingPause
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactSearchField
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
@@ -66,7 +67,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private const val SEARCH_DEBOUNCE_MS = 250L
+private const val SEARCH_LONGEST_PAUSE_MS = 250L
 
 /** The browser's last discovery read: its packs, the query they answer and whether the latest read failed. */
 internal class DiscoveryResults {
@@ -75,6 +76,17 @@ internal class DiscoveryResults {
     var failed by mutableStateOf(false)
         private set
     private var search: String? = null
+    private val typingPause = SearchTypingPause(firstTextSettles = false)
+
+    /** Reads [query] once typing pauses; without a query it reads at once. */
+    suspend fun readAfterPause(
+        library: StickerLibrary,
+        query: String,
+    ) {
+        val pauseMillis = typingPause.millisBefore(query, SEARCH_LONGEST_PAUSE_MS)
+        if (query.isNotBlank()) delay(pauseMillis)
+        typingPause.measure { read(library, query) }
+    }
 
     /**
      * Reads [query]; a failed read keeps this query's last results, minus packs installed since, but never shows
@@ -149,8 +161,7 @@ internal fun StickerBrowserPage(
         discoveryReads++
     }
     LaunchedEffect(search, library.installed, discoveryReads) {
-        if (search.isNotBlank()) delay(SEARCH_DEBOUNCE_MS)
-        discovery.read(library, search)
+        discovery.readAfterPause(library, search)
     }
     StickerBrowserTopBar(
         linkOpen = linkOpen,

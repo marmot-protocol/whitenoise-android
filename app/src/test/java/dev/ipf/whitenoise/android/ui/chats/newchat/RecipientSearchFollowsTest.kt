@@ -1,12 +1,16 @@
 package dev.ipf.whitenoise.android.ui.chats.newchat
 
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.ui.common.SearchTypingPause
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.time.Duration
+import kotlin.time.measureTime
 
 class RecipientSearchFollowsTest {
     /** Several keystrokes share one follow read, which starts before the first of them awaits it. */
@@ -33,12 +37,18 @@ class RecipientSearchFollowsTest {
             assertTrue(follows.await().isEmpty())
         }
 
-    /** The first query and the first character wait for nothing; a changed query waits out the debounce. */
-    @Test fun onlyChangedQueriesDebounce() {
-        assertEquals(0L, recipientSearchDebounceMillis("", "a"))
-        assertEquals(0L, recipientSearchDebounceMillis("a", "a"))
-        assertEquals(USER_SEARCH_DEBOUNCE_MILLIS, recipientSearchDebounceMillis("a", "al"))
-    }
+    /** The first letter and a repeated query wait for nothing; a changed query waits what the typing pause decides. */
+    @Test fun onlyChangedQueriesWait() =
+        runTest {
+            val clock = testScheduler.timeSource
+            val pause = SearchTypingPause(clock)
+            assertEquals(0L, pause.recipientMillisBefore("a"))
+            assertEquals(0L, pause.recipientMillisBefore("a"))
+            assertEquals(USER_SEARCH_LONGEST_PAUSE_MILLIS, pause.recipientMillisBefore("al"))
+            delay(USER_SEARCH_LONGEST_PAUSE_MILLIS)
+            assertEquals(0L, pause.recipientMillisBefore("al"))
+            assertEquals(Duration.ZERO, clock.measureTime { pause.measure { } })
+        }
 
     /** A follow change re-reads the on-device rows, so they decide the follow state of a directory result. */
     @Test fun directoryRowKeepsTheFollowStateReadOnThisDevice() {

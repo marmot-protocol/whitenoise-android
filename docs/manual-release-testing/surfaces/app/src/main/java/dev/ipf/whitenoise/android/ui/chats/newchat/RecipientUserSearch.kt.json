@@ -11,6 +11,14 @@
           "NCH-001",
           "NCH-016"
         ]
+      },
+      {
+        "surface": "People search measures only its on-device read.",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientUserSearch.kt",
+        "anchor": "typingPause.measure {",
+        "test_ids": [
+          "FIND-028"
+        ]
       }
     ]
   },

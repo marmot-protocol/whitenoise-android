@@ -16,6 +16,7 @@ import dev.ipf.whitenoise.android.ui.chats.GlobalSearchLookupResult
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchState
 import dev.ipf.whitenoise.android.ui.chats.messageSearchConstraintsFor
 import dev.ipf.whitenoise.android.ui.chats.rememberGlobalSearchLookup
+import dev.ipf.whitenoise.android.ui.common.SearchTypingPause
 
 /**
  * The in-chat search match set the toolbar counts and steps through: [matches] in timeline order, their [matchIds],
@@ -132,11 +133,12 @@ private fun rememberConversationHistoryScan(
             hiddenIds,
             hideListRecoveries,
         ) { Any() }
+    val typingPause = remember(controller) { SearchTypingPause(firstTextSettles = false) }
     return rememberGlobalSearchLookup(
         historySearchRequest,
         navigationState.searchOpen && hasSearchRequest,
         "CONVERSATION_FILTER_SEARCH",
-        debounceMillis = HISTORY_SEARCH_DEBOUNCE_MILLIS,
+        pauseMillis = { typingPause.millisBefore(navigationState.searchQuery, HISTORY_SEARCH_LONGEST_PAUSE_MILLIS) },
     ) {
         if (!searchControls.includesConversation) {
             emptyList()
@@ -147,6 +149,7 @@ private fun rememberConversationHistoryScan(
                 groupIdHex = controller.group.groupIdHex,
                 query = conversationSearchState.query,
                 constraints = searchConstraints,
+                typingPause = typingPause,
             )
         }
     }

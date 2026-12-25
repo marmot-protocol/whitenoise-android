@@ -14,7 +14,9 @@ import dev.ipf.whitenoise.android.state.searchableTimelineRecord
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchCursor
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchResultsQuery
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTimelineReader
+import dev.ipf.whitenoise.android.ui.chats.pacedBy
 import dev.ipf.whitenoise.android.ui.chats.searchTimelinePages
+import dev.ipf.whitenoise.android.ui.common.SearchTypingPause
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -25,9 +27,9 @@ import kotlinx.coroutines.withContext
 // share per native read to keep cancellation prompt.
 internal const val HISTORY_SEARCH_PAGE_SIZE = 200u
 
-// Keystroke debounce before an exhaustive scan fires; superseded keystrokes
-// cancel the effect (and any in-flight scan) outright.
-internal const val HISTORY_SEARCH_DEBOUNCE_MILLIS = 350L
+// Longest wait after a keystroke before an exhaustive scan fires; quick reads wait less (SearchTypingPause).
+// Superseded keystrokes cancel the effect (and any in-flight scan) outright.
+internal const val HISTORY_SEARCH_LONGEST_PAUSE_MILLIS = 350L
 
 /**
  * Whether the in-chat match set is authoritative (#2873): still loading the
@@ -65,6 +67,7 @@ internal fun ConversationSearchScanStatus.allowsSearchSteps(matchCount: Int): Bo
  * timeline order). Uses the same local filename, body and content filters as general search.
  * Returns null on a failed page read so callers can fall back to loaded matches. [accountRef]
  * is the conversation's bound account, including when a notification opens it during an account switch.
+ * [typingPause] learns how long the text reads take, and holds back pages beyond the first until the text settles.
  */
 internal suspend fun searchConversationHistoryMatches(
     appState: WhiteNoiseAppState,
@@ -72,6 +75,7 @@ internal suspend fun searchConversationHistoryMatches(
     groupIdHex: String,
     query: String,
     constraints: MessageSearchConstraints? = null,
+    typingPause: SearchTypingPause = SearchTypingPause(),
     readPage: HistoryPageReader = { account, pageQuery ->
         appState.marmotIo { messageSearchNativeGate.read { timelineMessages(account, pageQuery) } }
     },
@@ -80,12 +84,16 @@ internal suspend fun searchConversationHistoryMatches(
     return when {
         accountRef == null -> null
         needle.isEmpty() && constraints?.isActive != true -> emptyList()
-        else ->
+        else -> {
+            val search = GlobalSearchResultsQuery(needle, groups = setOf(groupIdHex), constraints = constraints)
             scanHistoryForNeedle(
-                GlobalSearchResultsQuery(needle, groups = setOf(groupIdHex), constraints = constraints),
-                reader = { readPage(accountRef, it) },
+                search,
+                reader =
+                    GlobalSearchTimelineReader { readPage(accountRef, it) }
+                        .pacedBy(typingPause, search, showsTextMatchesFirst = false),
                 hiddenIds = { appState.hiddenMessageIdsInGroupOrNull(accountRef, it) },
             )
+        }
     }
 }
 
