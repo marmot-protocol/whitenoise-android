@@ -53,6 +53,17 @@ internal fun ComposerModelSendHolder.admitsTap(
     return false
 }
 
+/** Sends a [sendable] tap unless its draft changed since that frame. An end the person did not cause is reported. */
+private fun ComposerWaitingTap.finish(
+    sendable: Boolean,
+    submit: () -> Unit,
+) {
+    when {
+        sendable && isCurrent() -> submit()
+        targetLost() -> onUnresolved()
+    }
+}
+
 /**
  * Sends the waiting tap when [recipients] settle for the same draft, and drops it when the draft moves on. A tap that
  * ends for a reason the person did not cause is reported.
@@ -72,10 +83,7 @@ internal fun ComposerModelSendHolder.SendWaitingTap(
             if (waitingTap !== tap) return@LaunchedEffect
             if (sameDraft && !ready && current) return@LaunchedEffect
             waitingTap = null
-            when {
-                ready && current && tap.isCurrent() -> currentSubmit()
-                tap.targetLost() -> tap.onUnresolved()
-            }
+            tap.finish(sendable = ready && current, submit = currentSubmit)
         }
         LaunchedEffect(Unit) {
             delay(COMPOSER_WAITING_TAP_MS)
