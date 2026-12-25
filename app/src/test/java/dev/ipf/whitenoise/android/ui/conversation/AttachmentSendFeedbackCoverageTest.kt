@@ -34,6 +34,7 @@ import dev.ipf.whitenoise.android.state.chatListItemFromProjection
 import dev.ipf.whitenoise.android.state.fakeFileTransferControl
 import dev.ipf.whitenoise.android.state.finishMediaFixture
 import dev.ipf.whitenoise.android.state.notificationChatListRow
+import dev.ipf.whitenoise.android.state.refuseAgentModelPrompt
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerPdfState
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import kotlinx.coroutines.Dispatchers
@@ -166,6 +167,18 @@ class AttachmentSendFeedbackCoverageTest {
                 assertEquals(AppText.Resource(R.string.media_reply_draft_conflict), shelf.state.toast?.title)
             }
             assertEquals(listOf(false, false), shelf.results)
+        }
+
+    /** A send refused because the agent hasn't confirmed its model keeps that notice, not a generic failure. */
+    @Test
+    fun aModelRefusalKeepsItsOwnNotice() =
+        eachDocument { shelf ->
+            val attempt =
+                AttachmentSendAttempt(shelf.state, shelf.claim, ComposerAgentPrompt("")) { shelf.results += it }
+            shelf.state.refuseAgentModelPrompt()
+            attempt.settle(false)
+            assertEquals(AppText.Resource(R.string.agent_model_send_wait), shelf.state.toast?.title)
+            assertEquals(listOf(false), shelf.results)
         }
 
     /** Choosing not to send a PDF that keeps its metadata is the person's own answer and needs no notice. */
