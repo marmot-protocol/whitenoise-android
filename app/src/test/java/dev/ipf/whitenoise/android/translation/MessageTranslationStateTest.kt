@@ -748,7 +748,6 @@ internal fun conversationController(clockMillis: () -> Long = System::currentTim
     )
 }
 
-
 /** A session whose trusted local translator sends each requested text to [translate]. */
 internal fun translationTestSession(
     scope: CoroutineScope,

@@ -306,7 +306,7 @@ class MessageTranslationToggleTest {
     private fun shownTranslations(): Map<String?, String> =
         buildMap {
             session.shownBodyTranslation(parts)?.let { put(null, it) }
-            putAll(session.shownTranscriptTranslations(parts))
+            putAll(session.translatedTranscripts(parts))
         }
 
     @Test

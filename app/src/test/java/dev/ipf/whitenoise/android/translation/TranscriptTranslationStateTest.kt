@@ -87,11 +87,11 @@ class TranscriptTranslationStateTest {
             runCurrent()
             val parts = listOf(source, late)
             assertNull(session.shownBodyTranslation(parts))
-            assertTrue(session.shownTranscriptTranslations(parts).isEmpty())
+            assertTrue(session.translatedTranscripts(parts).isEmpty())
             assertEquals("EN:original", session.shownBodyTranslation(listOf(otherMessage)))
 
             session.translateMessage(parts)
             assertEquals("EN:original", session.shownBodyTranslation(parts))
-            assertEquals(mapOf("message#0#1" to "EN:late"), session.shownTranscriptTranslations(parts))
+            assertEquals(mapOf("message#0#1" to "EN:late"), session.translatedTranscripts(parts))
         }
 }

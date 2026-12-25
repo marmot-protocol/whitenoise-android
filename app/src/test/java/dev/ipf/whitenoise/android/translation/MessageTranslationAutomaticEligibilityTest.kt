@@ -177,7 +177,7 @@ class MessageTranslationAutomaticEligibilityTest {
         assertEquals(listOf("Bonjour", "Secret ephemere"), requested)
         assertEquals(
             mapOf("disappearing#0#1" to "EN:Secret ephemere"),
-            session.shownTranscriptTranslations(sources.getValue("disappearing")),
+            session.translatedTranscripts(sources.getValue("disappearing")),
         )
     }
 

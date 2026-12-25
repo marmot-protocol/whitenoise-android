@@ -318,8 +318,7 @@ private class PendingTranscript {
     }
 
     /** Whether the recording failed, from the [cached] result or an uncached refusal of the latest attempt. */
-    fun failed(cached: AudioTranscriptUi?): Boolean =
-        if (cached == null) refused else cached.phase == AudioTranscriptPhase.FAILED
+    fun failed(cached: AudioTranscriptUi?): Boolean = cached?.let { it.phase == AudioTranscriptPhase.FAILED } ?: refused
 
     /** Shows nothing pending, and ignores whatever an earlier attempt still reports. */
     fun clear() {

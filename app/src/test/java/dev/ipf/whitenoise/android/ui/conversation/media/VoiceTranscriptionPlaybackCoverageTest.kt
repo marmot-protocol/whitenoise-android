@@ -84,6 +84,10 @@ class VoiceTranscriptionPlaybackCoverageTest {
     private val dictationTarget =
         ConversationDictationTarget("alice", "group", TextFieldValue(), 0L, ConversationDictationMode.InApp)
 
+    /** A dictation that ended without text and still shows why. */
+    private val failedDictation =
+        ConversationDictationState.Failed(1L, dictationTarget, ConversationDictationFailure.NoSpeech)
+
     /** The copy the voice row holds for playback, or none while it has not been played. */
     private var rowFile by mutableStateOf<File?>(null)
     private var rowMounted by mutableStateOf(true)
@@ -414,7 +418,7 @@ class VoiceTranscriptionPlaybackCoverageTest {
         useAppTranscripts("alice")
         rowMounted = false
         showTranscription()
-        listOf(ConversationDictationState.Idle, failedDictation()).forEachIndexed { finished, end ->
+        listOf(ConversationDictationState.Idle, failedDictation).forEachIndexed { finished, end ->
             composeRule.runOnIdle {
                 rowMounted = false
                 scope.forgetFailure(ATTACHMENT)
@@ -456,7 +460,7 @@ class VoiceTranscriptionPlaybackCoverageTest {
     fun aFollowUpStillRecordingCountsAsDictation() {
         val dictation = fixture.state.conversationDictation
         assertFalse(fixture.state.dictatingInApp)
-        dictation.state = failedDictation()
+        dictation.state = failedDictation
         assertFalse(fixture.state.dictatingInApp)
         dictation.followUp.queue =
             listOf(
@@ -546,10 +550,6 @@ class VoiceTranscriptionPlaybackCoverageTest {
         composeRule.runOnIdle { fixture.state.conversationDictation.state = state }
         settle()
     }
-
-    /** A dictation that ended without text and still shows why. */
-    private fun failedDictation() =
-        ConversationDictationState.Failed(1L, dictationTarget, ConversationDictationFailure.NoSpeech)
 
     /** Chooses Transcribe from the message menu. */
     private fun requestFromMenu() {

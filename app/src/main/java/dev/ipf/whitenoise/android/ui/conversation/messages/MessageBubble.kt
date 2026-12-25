@@ -90,8 +90,8 @@ import dev.ipf.whitenoise.android.translation.MessageSideDiscSpacing
 import dev.ipf.whitenoise.android.translation.MessageTranslationToggle
 import dev.ipf.whitenoise.android.translation.MessageTranslationToggleSlotWidth
 import dev.ipf.whitenoise.android.translation.shownBodyTranslation
-import dev.ipf.whitenoise.android.translation.shownTranscriptTranslations
 import dev.ipf.whitenoise.android.translation.translateMessage
+import dev.ipf.whitenoise.android.translation.translatedTranscripts
 import dev.ipf.whitenoise.android.translation.translationSourceRevision
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import dev.ipf.whitenoise.android.ui.LocalCustomEmoji
@@ -472,7 +472,7 @@ internal fun MessageBubble(
     }
     val visibleTranslation = translationSession?.shownBodyTranslation(translationSources)
     audioTranscription?.translations =
-        translationSession?.shownTranscriptTranslations(translationSources).orEmpty()
+        translationSession?.translatedTranscripts(translationSources).orEmpty()
     val displayedBody =
         remember(item, deleted, messageTextCopy, deletedBodyText, invalidatedBodyText, editState) {
             messageBubbleDisplayedBody(

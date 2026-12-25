@@ -34,19 +34,19 @@ private fun ConversationTranslationSession.translatedParts(source: TranslationSo
 internal fun ConversationTranslationSession.shownBodyTranslation(sources: List<TranslationSource>): String? =
     sources.firstOrNull { it.recording == null }?.let(::shownTranslation)
 
-/** The translations that replace finished transcripts among [sources], by attachment key. */
-internal fun ConversationTranslationSession.shownTranscriptTranslations(
-    sources: List<TranslationSource>,
-): Map<String, String> {
-    if (sources.none { it.recording != null }) return emptyMap()
+/** The translations shown instead of finished transcripts among a message's [parts], by attachment key. */
+internal fun ConversationTranslationSession.translatedTranscripts(parts: List<TranslationSource>): Map<String, String> {
+    if (parts.none { it.recording != null }) return emptyMap()
     return buildMap {
-        sources.forEach { source ->
-            val recording = source.recording ?: return@forEach
-            shownTranslation(source)?.let { put(recording, it) }
+        parts.forEach { part ->
+            val recording = part.recording ?: return@forEach
+            shownTranslation(part)?.let { put(recording, it) }
         }
     }
 }
 
 /** This part's translation while its message shows it. */
-private fun ConversationTranslationSession.shownTranslation(source: TranslationSource): String? =
-    renditions[source]?.takeIf { it.showTranslation }?.text
+private fun ConversationTranslationSession.shownTranslation(source: TranslationSource): String? {
+    val rendition = renditions[source] ?: return null
+    return rendition.text.takeIf { rendition.showTranslation }
+}
