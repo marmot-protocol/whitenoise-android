@@ -127,6 +127,81 @@ class AvStreamSourceOwnershipTest {
         exercise(staged = true, fails = true)
     }
 
+    /** The test clock never advances, so the retry that a device would run cannot release the stream here. */
+    @Test
+    fun aSourceCleanupThatEndsLastStillReleasesTheStream() {
+        val admissions = admissions()
+        val finishCleanup = CountDownLatch(1)
+        val owner = AtomicReference<IsolatedAvStream>()
+        val context =
+            object : ContextWrapper(ApplicationProvider.getApplicationContext<Context>()) {
+                /** Keeps this fixture as the context that the stream stores. */
+                override fun getApplicationContext(): Context = this
+            }
+        val provider =
+            object : EmptyProvider() {
+                /** Holds the cleanup thread, then fails the open. */
+                override fun openAssetFile(
+                    uri: Uri,
+                    mode: String,
+                ): AssetFileDescriptor {
+                    val stream = checkNotNull(admissions.current(AvStreamLane.Analysis, admissions.epoch()))
+                    owner.set(stream)
+                    // The source's own cleanup runs on this one thread, so it waits behind this task.
+                    sourceTimer(stream).execute { finishCleanup.await(10, TimeUnit.SECONDS) }
+                    throw FileNotFoundException("Synthetic missing source")
+                }
+            }
+        val authority = "stream.source.late.cleanup"
+        provider.attachInfo(
+            context,
+            android.content.pm
+                .ProviderInfo()
+                .apply { this.authority = authority },
+        )
+        ShadowContentResolver.registerProviderInternal(authority, provider)
+        val failure = AtomicReference<Throwable?>()
+        val uri = Uri.parse("content://$authority/source")
+        val call =
+            launch(failure) { IsolatedAvStream.openUri(context, uri, false, true, 1, AvStreamLane.Analysis) }
+        try {
+            call.join(5000)
+            assertTrue(failure.get()?.stackTraceToString(), failure.get() is FileNotFoundException)
+            // Every release check that the failed open asked for has now run and found the cleanup unfinished.
+            val checked = CountDownLatch(1)
+            (field(owner.get(), "callbackHandler") as android.os.Handler).post { checked.countDown() }
+            assertTrue(checked.await(5, TimeUnit.SECONDS))
+            assertFalse(awaitRetired(owner.get(), 0))
+            finishCleanup.countDown()
+            assertTrue(awaitRetired(owner.get(), 5000))
+        } finally {
+            finishCleanup.countDown()
+            call.join(5000)
+            owner.get()?.let { stream ->
+                if (admissions.current(AvStreamLane.Analysis, admissions.epoch()) === stream) {
+                    admissions.release(AvStreamLane.Analysis, stream)
+                }
+            }
+        }
+    }
+
+    /** Waits off the main thread, as the production check requires. */
+    private fun awaitRetired(
+        stream: IsolatedAvStream,
+        timeoutMs: Long,
+    ): Boolean {
+        val wait = FutureTask { stream.awaitRetired(timeoutMs) }
+        Thread(wait).start()
+        return wait.get(10, TimeUnit.SECONDS)
+    }
+
+    /** The single thread that runs [stream]'s source cleanup. */
+    private fun sourceTimer(stream: IsolatedAvStream): Executor {
+        val sources = field(stream, "sources") as MediaSourceAccess
+        val timer = MediaSourceAccess::class.java.getDeclaredField("sourceTimer").apply { isAccessible = true }
+        return (timer.get(sources) as Lazy<*>).value as Executor
+    }
+
     // Source acquisition, account retirement and synthetic capability teardown share one fixture.
     @Suppress("LongMethod", "CyclomaticComplexMethod")
     private fun exercise(

@@ -68,7 +68,7 @@ internal class IsolatedAvStream private constructor(
     private val lifetime = AvStreamLifetime()
     private val processWitness = KernelProcessWitness()
     private val parentResources = MediaParentResources()
-    private val sources = MediaSourceAccess(context, parentResources)
+    private val sources = MediaSourceAccess(context, parentResources, onCleanupFinished = ::finishIfPossible)
     private val descriptorCleanupStarted = AtomicBoolean()
     private val observationScheduled = AtomicBoolean()
     private var observationPolls = 0

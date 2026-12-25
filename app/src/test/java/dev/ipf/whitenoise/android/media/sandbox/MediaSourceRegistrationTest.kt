@@ -10,6 +10,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -128,6 +132,69 @@ class MediaSourceRegistrationTest {
             operation.interrupt()
             operation.join(2000)
             if (timer.isInitialized()) (timer.value as java.util.concurrent.ExecutorService).shutdownNow()
+        }
+    }
+
+    /** A provider timeout that is still closing its source when the caller leaves reports once its credit is back. */
+    @Test
+    fun aTimeoutThatOutlastsItsCallerReportsCleanupAfterReturningItsCredit() {
+        val resources = MediaParentResources()
+        val availableAtCallback = LinkedBlockingQueue<Boolean>()
+        val source =
+            MediaSourceAccess(ApplicationProvider.getApplicationContext<Context>(), resources) {
+                availableAtCallback.put(resources.available())
+            }
+        val opened = CountDownLatch(1)
+        val closing = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        // Expires the deadline as soon as the provider has opened its source, instead of after the real wait.
+        val scheduler =
+            object : ScheduledThreadPoolExecutor(1) {
+                override fun schedule(
+                    command: Runnable,
+                    delay: Long,
+                    unit: TimeUnit,
+                ): ScheduledFuture<*> =
+                    super.schedule(
+                        Runnable {
+                            check(opened.await(5, TimeUnit.SECONDS))
+                            command.run()
+                        },
+                        0,
+                        unit,
+                    )
+            }
+        MediaSourceAccess::class.java
+            .getDeclaredField("sourceTimer")
+            .apply { isAccessible = true }
+            .set(source, lazyOf(scheduler))
+        try {
+            val result =
+                source.withProviderDeadline { _, capability ->
+                    capability.set(
+                        AutoCloseable {
+                            closing.countDown()
+                            release.await(10, TimeUnit.SECONDS)
+                        },
+                    )
+                    opened.countDown()
+                    closing.await(5, TimeUnit.SECONDS)
+                }
+            assertEquals("The timeout must be closing the source when the caller leaves", true, result)
+            assertFalse("The running timeout keeps its credit", resources.available())
+            assertNull("Nothing is reported while the timeout runs", availableAtCallback.peek())
+
+            release.countDown()
+
+            assertEquals(
+                "The timeout must report its cleanup, with its credit already returned",
+                true,
+                availableAtCallback.poll(5, TimeUnit.SECONDS),
+            )
+        } finally {
+            release.countDown()
+            source.close()
+            scheduler.shutdownNow()
         }
     }
 }
