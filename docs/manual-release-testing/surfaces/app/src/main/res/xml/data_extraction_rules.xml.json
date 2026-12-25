@@ -8,7 +8,7 @@
         "source": "app/src/main/res/xml/data_extraction_rules.xml",
         "anchor": "<device-transfer>",
         "test_ids": [
-          "SET-073"
+          "INT-014"
         ]
       }
     ]

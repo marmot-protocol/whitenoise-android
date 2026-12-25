@@ -64,7 +64,7 @@ internal class OfflineSpeechExplanation(
         waiting?.also { waiting = null }?.invoke(failure)
     }
 
-    /** Calls [onFailure] now when the answer is in, or as soon as it arrives. */
+    /** Calls [onFailure] now when the answer is in, or as soon as it arrives, in place of any earlier waiter. */
     fun whenSettled(onFailure: (ConversationDictationFailure) -> Unit) {
         val failure = settled
         if (failure == null) waiting = onFailure else onFailure(failure)

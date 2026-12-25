@@ -120,7 +120,7 @@
     <string name="device_action_link_pending">Non puoi ancora rimuovere il dispositivo</string>
     <string name="device_link_pending_approver_here">Tieni White Noise aperto e resta online. Questo dispositivo ha approvato il collegamento.</string>
     <string name="device_link_pending_approver_named">Apri White Noise e resta online su %1$s, che ha approvato il collegamento.</string>
-    <string name="device_link_pending_approver_unknown">Non si sa quale dispositivo abbia approvato il collegamento. Al termine, rimuovi il dispositivo in sospeso.</string>
+    <string name="device_link_pending_approver_unknown">Il dispositivo che ha approvato il collegamento è sconosciuto o in fase di rimozione. Al termine, rimuovi il dispositivo in sospeso.</string>
     <string name="device_link_pending_cleanup_window">I collegamenti incompleti possono essere cancellati circa un\'ora dopo l\'avvio.</string>
     <string name="device_link_pending_next_step">Al termine del collegamento, rimuovi il dispositivo che stai collegando. Se il collegamento viene cancellato, collega di nuovo il dispositivo.</string>
     <string name="device_repair_busy">I tuoi dispositivi stanno ancora applicando una modifica precedente. Riprova più tardi.</string>

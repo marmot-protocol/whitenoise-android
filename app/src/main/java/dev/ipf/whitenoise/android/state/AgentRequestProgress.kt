@@ -30,6 +30,8 @@ internal class AgentRequestProgress(
         val deadline: Long? = null,
         val noResponse: Boolean = false,
         val retryOf: AgentRequestAdmission? = null,
+        // Sent while the settlement stream covered it, so its reply arrives live or on the newest page.
+        val recent: Boolean = false,
     ) {
         // A pending retry hides the note but still accepts a receipt for the previous attempt.
         val expired: AgentRequestAdmission? get() = if (noResponse) admission else retryOf
@@ -48,7 +50,7 @@ internal class AgentRequestProgress(
         mountedObservers++
         return {
             mountedObservers--
-            if (mountedObservers == 0) recoverMissedModelReceipts()
+            if (mountedObservers == 0) recoverMissedReceipts()
         }
     }
 
@@ -58,7 +60,7 @@ internal class AgentRequestProgress(
         runCatchingCancellable { subscribe() }
         if (settlementObservers == 0) {
             streamFailed = true
-            recoverMissedModelReceipts()
+            recoverMissedReceipts()
         }
     }
 
@@ -73,8 +75,11 @@ internal class AgentRequestProgress(
     }
 
     /** A stream gap or chat exit makes older receipts eligible for recovery, including during admission. */
-    private fun recoverMissedModelReceipts() {
+    private fun recoverMissedReceipts() {
         recentModelTokens.clear()
+        pending.toMap().forEach { (rowId, request) ->
+            if (request.recent) pending[rowId] = request.copy(recent = false)
+        }
     }
 
     /** A full snapshot can omit an older settlement even while it still contains the request. */
@@ -85,8 +90,14 @@ internal class AgentRequestProgress(
         val models = modelChanges.values.filter { it.eventId in opening && it.status == AgentModelChangeStatus.Pending }
         val modelIds = models.mapNotNullTo(mutableSetOf()) { it.eventId }
         val missingModels = models.filter { it.eventId !in visible }
-        val unsettledOtherRequest = pending.values.any { it.trackedId in opening && it.trackedId !in modelIds }
-        // Keep the existing recent-model guard. Generic receipts can predate visible requests.
+        pending.toMap().forEach { (rowId, request) ->
+            val missing = request.trackedId in opening && request.trackedId !in visible
+            if (request.recent && missing) pending[rowId] = request.copy(recent = false)
+        }
+        val unsettledOtherRequest =
+            pending.values.any { !it.recent && it.trackedId in opening && it.trackedId !in modelIds }
+        // A request sent while the stream listened has its receipt on this page or live, like a recent model. Any
+        // other generic receipt can predate a visible request.
         if (unsettledOtherRequest || missingModels.any { !isRecentModel(it) }) recoveryRevision += 1L
         missingModels.forEach { recentModelTokens.remove(it.target.agent.lowercase()) }
     }
@@ -98,10 +109,17 @@ internal class AgentRequestProgress(
                 .filter { it.status == AgentModelChangeStatus.Pending }
                 .mapNotNull { change -> change.eventId?.let { it to change } }
                 .toMap()
+        // A pending model choice keeps its own recency. Any other request sent while the stream listened, such as an
+        // unanswered Stop, needs only the newest page, so it cannot hold up a model receipt behind a deep read.
+        val recentRequests =
+            pending.values
+                .filter { it.recent }
+                .mapNotNull { it.admission?.eventId }
+                .filterNot(models::containsKey)
         return AgentRequestReplay(
             admittedIds = admittedEventIds,
             models = models,
-            recentOnly = models.filterValues(::isRecentModel).keys,
+            recentOnly = models.filterValues(::isRecentModel).keys + recentRequests,
             finishedIds = confirmedModelAdmissions.values.toSet() + retiredModelAdmissions.values,
         )
     }
@@ -147,8 +165,7 @@ internal class AgentRequestProgress(
         answersUnaddressed: Boolean = false,
     ) {
         val agent = change.target.agent.lowercase()
-        // The next admission starts a subscription when the last one has settled.
-        if (!hasAdmittedRequests || !streamFailed) recentModelTokens[agent] = change.token
+        if (streamCoversNextAdmission) recentModelTokens[agent] = change.token
         unaddressedAnswerAgents[agent] = answersUnaddressed
         modelChanges[agent] = change
     }
@@ -325,8 +342,11 @@ internal class AgentRequestProgress(
         agent: String,
     ) {
         val previous = pending[rowId]?.takeIf { it.agent == agent }
-        pending[rowId] = Pending(agent, retryOf = previous?.expired)
+        pending[rowId] = Pending(agent, retryOf = previous?.expired, recent = streamCoversNextAdmission)
     }
+
+    /** The next admission starts a subscription when the last one has settled, or joins the one still listening. */
+    private val streamCoversNextAdmission: Boolean get() = !hasAdmittedRequests || !streamFailed
 
     /** A failed retry restores the previous unanswered event unless a late receipt already cleared it. */
     fun completeAdmission(
@@ -337,7 +357,7 @@ internal class AgentRequestProgress(
         when {
             admission != null -> {
                 request.retryOf?.let { replaced[rowId] = replaced[rowId].orEmpty() + it.eventId }
-                pending[rowId] = admitted(rowId, request.agent, admission)
+                pending[rowId] = admitted(rowId, request.agent, admission).copy(recent = request.recent)
             }
             request.retryOf != null -> {
                 pending[rowId] = Pending(request.agent, request.retryOf, noResponse = true)

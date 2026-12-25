@@ -110,7 +110,7 @@ internal fun GlobalSearchResultRow(
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             GlobalSearchResultOrigin(presentation)
-            GlobalSearchResultSnippet(resolvedSnippet, mentionRelabeled = resolvedSnippet != result.snippet)
+            GlobalSearchResultSnippet(resolvedSnippet)
             result.attachment?.let { GlobalSearchResultAttachmentLine(it) }
         }
     }

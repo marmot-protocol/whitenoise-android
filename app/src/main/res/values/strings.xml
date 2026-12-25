@@ -1041,6 +1041,10 @@
     <string name="relay_list_refreshing">Refreshing…</string>
     <string name="relay_list_publishing">Publishing…</string>
     <string name="relay_list_refresh_failed">Couldn’t refresh relay lists. Showing last known status.</string>
+    <string name="relay_list_read_failed_kept">Couldn’t read your published relay lists, so nothing was published. Your settings were kept.</string>
+    <string name="relay_list_not_found_kept">No published list was found, so nothing was published. To start a new list, use Add relay.</string>
+    <string name="relay_new_list_title">Publish a new relay list?</string>
+    <string name="relay_new_list_detail">No published list was found. Adding the relay publishes a new one, which replaces any list on relays this device couldn’t reach.</string>
     <string name="relay_lists_published_help">Your relay lists are published.</string>
     <string name="relay_lists_missing_help">Refresh to look for published lists.</string>
     <string name="relay_lists_unavailable_help">Relay list status unavailable. Showing your saved settings.</string>

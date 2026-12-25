@@ -75,7 +75,6 @@ import dev.ipf.whitenoise.android.share.presentOutboundShareFailure
 import dev.ipf.whitenoise.android.state.BubbleSide
 import dev.ipf.whitenoise.android.state.BubbleTheme
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.ConversationNoticeDestination
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.QUICK_REACTION_SETTING
 import dev.ipf.whitenoise.android.state.SwipeAction
@@ -261,8 +260,8 @@ internal fun MessageBubble(
             }
         }
     val mine = controller.isMessageMine(record)
-    val deleted =
-        item.projected?.deleted == true || MessageProjector.isDeleted(record.messageIdHex, controller.deletedMessageIds)
+    val live = rememberMessageBubbleLiveState(controller, record.messageIdHex)
+    val deleted = item.projected?.deleted == true || live.deletedHere
     // The same capability model the controller re-validates on the mutation
     // path; the UI only decides what to OFFER from it, never what to permit.
     val deleteCapability =
@@ -404,7 +403,7 @@ internal fun MessageBubble(
     // The prototype speaks in the first person whenever this account is
     // responsible for the removal — because it authored the message, or because
     // it hid the message locally — and in the passive voice otherwise.
-    val deletedByMe = mine || MessageProjector.isDeleted(record.messageIdHex, controller.deletedMessageIds)
+    val deletedByMe = mine || live.deletedHere
     // An admin removal outranks authorship: the engine carries who actually removed the message, so a
     // message of this account's own that an admin took down must not read as "You deleted this message".
     // A tombstone with no evidence stays UNKNOWN and keeps the passive voice it has always had.
@@ -433,7 +432,7 @@ internal fun MessageBubble(
     // edit is present for this message's id, prefer the latest edited text
     // over the original projection. Keyed on editState so a fresh edit
     // recomposes the bubble in place.
-    val editState = controller.editsByTarget[record.messageIdHex]
+    val editState = live.edit
     val audioTranscription = rememberReceivedAudioTranscription(record.messageIdHex, mine)
     val voiceTranscription = LocalVoiceTranscription.current
     val translationSources =
@@ -571,7 +570,7 @@ internal fun MessageBubble(
         }
     }
     val reserveSenderAvatarSlot = controller.reservesTranscriptSenderAvatarSlot(appState, mine)
-    val tallies = controller.reactions[record.messageIdHex].orEmpty()
+    val tallies = live.reactions
     val reactionTallies = if (deleted) emptyList() else tallies
     val showReactionSummary = reactionTallies.isNotEmpty()
     val reactionVisibilityState =
@@ -1261,14 +1260,7 @@ internal fun MessageBubble(
                                     mine = mine,
                                     documentSaveFallback = documentSaveFallback,
                                 )
-                            appState.presentAttachmentSaveOutcome(
-                                context = context,
-                                summary = summary,
-                                conversation =
-                                    controller.boundAccountRef?.let { accountRef ->
-                                        ConversationNoticeDestination(accountRef, controller.group.groupIdHex)
-                                    },
-                            )
+                            appState.presentAttachmentSaveOutcome(context = context, summary = summary)
                         } finally {
                             surfaces.attachmentSaveInFlight = false
                         }

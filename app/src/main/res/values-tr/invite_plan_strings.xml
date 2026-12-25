@@ -29,6 +29,7 @@
     <string name="group_invite_plan_failed_welcome_too_large">%1$s — davet röleleri için çok büyük</string>
     <string name="group_invite_plan_failed_event_too_large">%1$s — grup değişikliği röleler için çok büyük</string>
     <string name="group_invite_plan_failed_upload">%1$s — davet verileri yüklenemedi</string>
+    <string name="error_invite_upload_failed">Davet verileri yüklenemedi, bu yüzden davet gönderilmedi. Daha sonra tekrar deneyin.</string>
     <string name="group_invite_plan_failed_no_relay">%1$s — kullanılabilir röle yok</string>
     <string name="group_invite_plan_failed_not_admin">%1$s — yönetici izni gerekiyor</string>
     <string name="group_invite_plan_failed_group_unavailable">%1$s — grup artık kullanılamıyor</string>

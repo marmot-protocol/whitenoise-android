@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -8,6 +10,7 @@ import dev.ipf.marmotkit.RelayHealthFaultFfi
 import dev.ipf.marmotkit.RelayHealthRowFfi
 import dev.ipf.marmotkit.RelayHealthStateFfi
 import dev.ipf.marmotkit.RelayRepairActionFfi
+import dev.ipf.marmotkit.RelayRepairModeFfi
 import dev.ipf.marmotkit.RelayRoleFfi
 import dev.ipf.marmotkit.RelayWarningKindFfi
 import dev.ipf.marmotkit.RelayWarningSeverityFfi
@@ -16,6 +19,9 @@ import dev.ipf.whitenoise.android.state.RelayListKind
 import dev.ipf.whitenoise.android.ui.settings.AccountRelay
 import dev.ipf.whitenoise.android.ui.settings.AccountRelayRole
 import dev.ipf.whitenoise.android.ui.settings.RELAY_COUNT_GUIDANCE_TAG
+import dev.ipf.whitenoise.android.ui.settings.RELAY_REPAIR_HELD_BACK_TAG
+import dev.ipf.whitenoise.android.ui.settings.RELAY_REPAIR_MANUAL_TAG
+import dev.ipf.whitenoise.android.ui.settings.RELAY_REPAIR_TAG
 import dev.ipf.whitenoise.android.ui.settings.RelayDetailsScreen
 import dev.ipf.whitenoise.android.ui.settings.RelayHealthView
 import dev.ipf.whitenoise.android.ui.settings.RelaysContent
@@ -29,14 +35,14 @@ import org.junit.Test
 import org.robolectric.annotation.Config
 
 /**
- * Relays with MDK's relay health: inbox warnings with their repairs and the check, row statuses, and a relay's
+ * Relays with MDK's relay health: inbox warnings with Fix setup and the check, row statuses, and a relay's
  * connection and invitation delivery.
  */
 @Config(qualifiers = "en-w360dp-h1300dp-mdpi")
 class RelayHealthScreenshotTest : ShotsComposeTest() {
     @get:Rule val clock = ShotsClockRule()
 
-    /** A refused inbox relay beside a working one: its warning, Remove, and each row's status, in light. */
+    /** A refused inbox relay beside a working one: its warning, Fix setup, and each row's status, in light. */
     @Test fun warningsLight() = captureList(name = "relay_health_warnings_light.png")
 
     /** Four displayed relays, one in both lists, with the total above and guidance below the list. */
@@ -48,19 +54,39 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
     fun relayCountGuidanceRtlLargeFont() = captureCount("relay_count_guidance_rtl_large_font.png", ShotsLook.LargeRtl)
 
     /**
-     * MarmotKit 0.25.0's warnings: an offline inbox relay with its removal, both size-limit tiers at once, and kinds
-     * whose list trims Android does not offer. Size-limit warnings stay informational, with no removal.
+     * MarmotKit 0.25.0's warnings: an offline inbox relay, both size-limit tiers at once, and warnings about the
+     * account's relays as a whole. One Fix setup, below the inbox warnings, stands for all of them.
      */
     @Test fun newWarningKindsLight() {
         captureList(name = "relay_health_new_warning_kinds_light.png", view = NEW_KINDS_VIEW)
         composeRule.onNodeWithTag("relay-warning.RELAY_EVENT_LIMIT_TOO_SMALL.WARNING").assertExists()
         composeRule.onNodeWithTag("relay-warning.RELAY_EVENT_LIMIT_TOO_SMALL.NOTICE").assertExists()
-        composeRule.onNodeWithTag("relay-warning.RELAY_EVENT_LIMIT_TOO_SMALL.WARNING.repair").assertDoesNotExist()
-        composeRule.onNodeWithTag("relay-warning.RELAY_EVENT_LIMIT_TOO_SMALL.NOTICE.repair").assertDoesNotExist()
-        composeRule.onNodeWithTag("relay-warning.INBOX_RELAY_UNREACHABLE.repair").assertExists()
+        composeRule.onAllNodesWithTag(RELAY_REPAIR_TAG).assertCountEquals(1)
     }
 
-    /** No inbox relay works: the critical warning offers Add, and the check row shows its progress. */
+    /** MDK leaves the repair to the person: a text says so where Fix setup would be. */
+    @Test fun manualReviewLight() {
+        captureList(
+            name = "relay_health_manual_review_light.png",
+            view = DEFAULT_VIEW.copy(repair = RelayRepairModeFfi.MANUAL_REVIEW),
+        )
+        composeRule.onNodeWithTag(RELAY_REPAIR_MANUAL_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(RELAY_REPAIR_TAG).assertDoesNotExist()
+    }
+
+    /** The only repair would drop working posting relays: a text says so where Fix setup would be. */
+    @Test fun heldBackRepairLight() {
+        val small = warning(RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL, relays = listOf(WORKING))
+        val health = health(rows = listOf(healthRow(url = WORKING)), warnings = listOf(small))
+        captureList(
+            name = "relay_health_held_back_light.png",
+            view = RelayHealthView(health = health, repairHeldBack = true),
+        )
+        composeRule.onNodeWithTag(RELAY_REPAIR_HELD_BACK_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(RELAY_REPAIR_TAG).assertDoesNotExist()
+    }
+
+    /** No inbox relay works: the critical warning leads to Fix setup, and the check row shows its progress. */
     @Test fun unreachableWhileChecking() =
         captureList(
             name = "relay_health_unreachable_checking_light.png",
@@ -92,6 +118,7 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
                                 ),
                         ),
                     checking = true,
+                    repair = RelayRepairModeFfi.APPLICABLE,
                 ),
             inbox = listOf(FAILING),
         )
@@ -125,7 +152,7 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag("relays.restore").assertDoesNotExist()
     }
 
-    /** One healthy inbox relay: Add backup inbox relay is the primary action. */
+    /** One healthy inbox relay: a notice, with Fix setup to add another. */
     @Test fun oneHealthyRelay() =
         captureList(
             name = "relay_health_one_healthy_light.png",
@@ -143,11 +170,12 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
                                 ),
                             ),
                     ),
+                    repair = RelayRepairModeFfi.APPLICABLE,
                 ),
             inbox = listOf(WORKING),
         )
 
-    /** A relay that refuses invitations beside two working ones: the removal names the relay it takes out. */
+    /** A relay that refuses invitations beside two working ones: the warning names it above Fix setup. */
     @Test fun refusingRelay() =
         captureList(
             name = "relay_health_refusing_light.png",
@@ -168,6 +196,7 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
                                 ),
                             ),
                     ),
+                    repair = RelayRepairModeFfi.APPLICABLE,
                 ),
             inbox = listOf(WORKING, BACKUP, FAILING),
         )
@@ -376,6 +405,7 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
                             ),
                         ),
                 ),
+                repair = RelayRepairModeFfi.APPLICABLE,
             )
         val DEFAULT_VIEW =
             RelayHealthView(
@@ -399,6 +429,7 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
                             ),
                         ),
                 ),
+                repair = RelayRepairModeFfi.APPLICABLE,
             )
     }
 }

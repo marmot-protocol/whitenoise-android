@@ -46,7 +46,6 @@ internal fun AddRelaySheet(
     onDismiss: () -> Unit,
     onAdd: (List<String>, Set<AccountRelayRole>, () -> Unit) -> Unit,
     ownerKey: Any? = Unit,
-    initialRoles: Set<AccountRelayRole> = AccountRelayRole.entries.toSet(),
     suggestedInboxRelays: List<String> = emptyList(),
     suggestionError: String? = null,
     onAddSuggested: (List<String>, () -> Unit) -> Unit = { urls, close ->
@@ -54,7 +53,7 @@ internal fun AddRelaySheet(
     },
 ) {
     val value: TextFieldState = rememberTextFieldState()
-    var roles by rememberSaveable { mutableStateOf(initialRoles) }
+    var roles by rememberSaveable { mutableStateOf(AccountRelayRole.entries.toSet()) }
     val currentValue = value.text.toString().trim()
     val attention = relayAddressAttention(currentValue)
     val onion = attention == RelayAddressAttention.OnionRequiresTor
@@ -172,5 +171,23 @@ private fun InboxSuggestionWarning(
         closeOnConfirm = false,
         confirmTag = "relay.add.suggested",
         emojiLabels = false,
+    )
+}
+
+/**
+ * Asks before an addition publishes a relay list that a read of the published lists did not find (#3818). The new
+ * list would replace one on relays this device could not reach.
+ */
+@Composable
+internal fun NewRelayListConfirmDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ConfirmDialog(
+        title = stringResource(R.string.relay_new_list_title),
+        message = stringResource(R.string.relay_new_list_detail),
+        confirmLabel = stringResource(R.string.add_relay),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
     )
 }

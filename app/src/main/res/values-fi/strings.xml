@@ -972,6 +972,10 @@
     <string name="relay_list_refreshing">Päivitetään…</string>
     <string name="relay_list_publishing">Julkaistaan…</string>
     <string name="relay_list_refresh_failed">Relelistoja ei voitu päivittää. Näytetään viimeisin tunnettu tila.</string>
+    <string name="relay_list_read_failed_kept">Julkaistuja relelistojasi ei voitu lukea, joten mitään ei julkaistu. Asetuksesi säilytettiin.</string>
+    <string name="relay_list_not_found_kept">Julkaistua listaa ei löytynyt, joten mitään ei julkaistu. Aloita uusi lista valitsemalla Lisää rele.</string>
+    <string name="relay_new_list_title">Julkaistaanko uusi relelista?</string>
+    <string name="relay_new_list_detail">Julkaistua listaa ei löytynyt. Releen lisääminen julkaisee uuden listan, joka korvaa kaikki listat releillä, joihin tämä laite ei saanut yhteyttä.</string>
     <string name="relay_lists_published_help">Relelistasi on julkaistu.</string>
     <string name="relay_lists_missing_help">Etsi julkaistuja listoja päivittämällä tila.</string>
     <string name="relay_lists_unavailable_help">Relelistojen tila ei ole saatavilla. Näytetään tallennetut asetuksesi.</string>

@@ -717,6 +717,10 @@
     <string name="relay_list_refreshing">Aggiornamento…</string>
     <string name="relay_list_publishing">Pubblicazione…</string>
     <string name="relay_list_refresh_failed">Impossibile aggiornare gli elenchi di relay. Viene mostrato l’ultimo stato noto.</string>
+    <string name="relay_list_read_failed_kept">Impossibile leggere gli elenchi di relay pubblicati, quindi non è stato pubblicato nulla. Le impostazioni sono state mantenute.</string>
+    <string name="relay_list_not_found_kept">Nessun elenco pubblicato trovato, quindi non è stato pubblicato nulla. Per iniziare un nuovo elenco, usa Aggiungi Relay.</string>
+    <string name="relay_new_list_title">Pubblicare un nuovo elenco di relay?</string>
+    <string name="relay_new_list_detail">Nessun elenco pubblicato trovato. Aggiungendo il relay se ne pubblica uno nuovo, che sostituisce qualsiasi elenco sui relay che questo dispositivo non è riuscito a raggiungere.</string>
     <string name="relay_lists_published_help">I tuoi elenchi di relay sono pubblicati.</string>
     <string name="relay_lists_missing_help">Aggiorna lo stato per cercare gli elenchi pubblicati.</string>
     <string name="relay_lists_unavailable_help">Stato degli elenchi di relay non disponibile. Vengono mostrate le impostazioni salvate.</string>

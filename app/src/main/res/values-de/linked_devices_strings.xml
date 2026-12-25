@@ -120,7 +120,7 @@
     <string name="device_action_link_pending">Gerät kann noch nicht entfernt werden</string>
     <string name="device_link_pending_approver_here">Lass White Noise offen und bleib online. Dieses Gerät hat die Verknüpfung freigegeben.</string>
     <string name="device_link_pending_approver_named">%1$s hat die Verknüpfung freigegeben. Öffne dort White Noise und bleib online.</string>
-    <string name="device_link_pending_approver_unknown">Das freigebende Gerät ist unbekannt. Entferne das ausstehende Gerät nach der Verknüpfung.</string>
+    <string name="device_link_pending_approver_unknown">Das freigebende Gerät ist unbekannt oder wird gerade entfernt. Entferne das ausstehende Gerät nach der Verknüpfung.</string>
     <string name="device_link_pending_cleanup_window">Unvollständige Verknüpfungen können etwa eine Stunde nach Beginn gelöscht werden.</string>
     <string name="device_link_pending_next_step">Sobald die Verknüpfung abgeschlossen ist, entferne das zu verknüpfende Gerät. Wird sie gelöscht, verknüpfe es erneut.</string>
     <string name="device_repair_busy">Deine Geräte wenden noch eine frühere Änderung an. Versuche es später erneut.</string>

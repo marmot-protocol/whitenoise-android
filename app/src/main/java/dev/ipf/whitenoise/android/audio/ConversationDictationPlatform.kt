@@ -67,6 +67,14 @@ internal interface ConversationDictationRecognitionSession {
         onAudioCaptureFinished()
     }
 
+    /**
+     * Hands a failure the provider already reported, but which this generation has not delivered yet, to [onFailure].
+     *
+     * It replaces the ordinary delivery. [onFailure] runs once on the main thread, now or when the lookup for the
+     * cause ends, and not at all after [destroy]. Returns false when the provider has reported no failure.
+     */
+    fun takeReportedFailure(onFailure: (ConversationDictationFailure) -> Unit): Boolean = false
+
     /** Releases the exact caller-audio chunk only after this generation's final was accepted. */
     fun acknowledgeCallerAudio(): Boolean = false
 

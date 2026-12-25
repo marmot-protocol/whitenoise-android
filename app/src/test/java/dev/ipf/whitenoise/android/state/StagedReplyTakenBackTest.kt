@@ -10,7 +10,10 @@ import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.replyApp
 import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.replyController
 import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.replyRecord
 import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.stagedComposer
+import dev.ipf.whitenoise.android.ui.conversation.ComposerImageDropImport
 import dev.ipf.whitenoise.android.ui.conversation.ConversationStagedAttachments
+import dev.ipf.whitenoise.android.ui.conversation.registeredSender
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -36,7 +39,7 @@ class StagedReplyTakenBackTest {
     fun aRefusedHandoverRestoresTheStoredDraft() =
         stagedReply { boundary, controller, staged ->
             val events = mutableListOf<String>()
-            staged.sendSpoken(events, claim = false)
+            staged.dictate(backgroundScope, events, claim = false)
             joinMutations(controller.appState)
 
             assertEquals(listOf("claimed", "accepted false"), events)
@@ -48,6 +51,7 @@ class StagedReplyTakenBackTest {
             assertEquals(TARGET, controller.replyingTo?.messageIdHex)
             assertEquals(1, staged.pendingDocumentUris.size)
             assertEquals(0, controller.timeline.size)
+            assertNull("the dictation reports its own outcome", controller.appState.toast)
         }
 
     /** The dictation controls are released with the visible reply, before its document has uploaded. */
@@ -56,27 +60,26 @@ class StagedReplyTakenBackTest {
         stagedReply { boundary, controller, staged ->
             val events = mutableListOf<String>()
             boundary.onUploadStarted = { events += "upload" }
-            staged.sendSpoken(events, claim = true)
+            staged.dictate(backgroundScope, events, claim = true)
             joinMutations(controller.appState)
 
             assertEquals(listOf("claimed", "published", "upload", "accepted true"), events)
             assertEquals("spoken", boundary.admittedCaption)
         }
 
-    /** Sends the staged document the way a dictation does, noting when its owner is asked and told. */
-    private fun ConversationStagedAttachments.sendSpoken(
+    /** Dictates over the staged document through the sender it registers, noting when its owner is asked and told. */
+    private suspend fun ConversationStagedAttachments.dictate(
+        scope: CoroutineScope,
         events: MutableList<String>,
         claim: Boolean,
     ) {
-        val handover =
-            StagedSendHandover(
-                claimHandover = {
-                    events += "claimed"
-                    claim
-                },
-                onPublished = { events += "published" },
-            )
-        confirmAndSend(ComposerAgentPrompt("spoken"), { events += "accepted $it" }, handover = handover)
+        val drops = ComposerImageDropImport(scope, { "" }, { uri, _ -> uri }, {})
+        val claimHandover = {
+            events += "claimed"
+            claim
+        }
+        val accepted = registeredSender(drops).sendWithCaption("spoken", claimHandover) { events += "published" }
+        events += "accepted $accepted"
     }
 
     /** Runs [block] on a mounted reply whose text and one prepared document are already the stored draft. */
