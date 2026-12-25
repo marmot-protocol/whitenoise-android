@@ -232,21 +232,25 @@ class ComposerModelHeldSendTest {
     @Test
     fun recoverySaysItSendsOnlyWhileTheUnchangedDraftIsHeld() {
         var label = ""
-        composeRule.setContent { label = if (held.sends(firstChoice, draftChoices())) "send" else "use" }
+        composeRule.setContent {
+            check().SendReleasedDraft({ true }) {}
+            label = if (held.sends(firstChoice, composer, draftChoices())) "send" else "use"
+        }
         composeRule.runOnIdle { assertEquals("use", label) }
 
         composeRule.runOnIdle { assertNull(check().submission("hello")) }
         composeRule.runOnIdle { assertEquals("send", label) }
         val newerRequest = firstChoice.copy(token = "newer-request")
-        assertFalse("another request owns no held Send", held.sends(newerRequest, draftChoices()))
+        assertFalse("another request owns no held Send", held.sends(newerRequest, composer, draftChoices()))
 
         reply = "reply-b"
-        assertFalse("a changed reply needs a new Send", held.sends(firstChoice, draftChoices()))
+        assertFalse("a changed reply needs a new Send", held.sends(firstChoice, composer, draftChoices()))
         reply = "reply-a"
-        assertTrue(held.sends(firstChoice, draftChoices()))
+        assertTrue(held.sends(firstChoice, composer, draftChoices()))
 
         held.release(firstChoice, currentChoice)
-        assertFalse("a released Send is no longer waiting on this choice", held.sends(firstChoice, draftChoices()))
+        val waiting = held.sends(firstChoice, composer, draftChoices())
+        assertFalse("a released Send is no longer waiting on this choice", waiting)
         held.hold(null)
         composeRule.runOnIdle { assertEquals("use", label) }
     }
@@ -256,14 +260,39 @@ class ComposerModelHeldSendTest {
     fun theSecondRecipientsRecoveryStillSendsAfterTheFirstRecovered() {
         val second = firstChoice.copy(target = AgentRequestTarget("row-b", "agent-b", true), token = "b")
         otherChoice.value = second
+        showComposer()
         assertNull(check().submission("hello"))
-        assertTrue(held.sends(firstChoice, draftChoices()))
-        assertTrue(held.sends(second, draftChoices()))
+        assertTrue(held.sends(firstChoice, composer, draftChoices()))
+        assertTrue(held.sends(second, composer, draftChoices()))
 
         held.release(firstChoice, currentChoice)
         choice.value = currentChoice
-        assertFalse(held.sends(firstChoice, draftChoices()))
-        assertTrue(held.sends(second, draftChoices()))
+        assertFalse(held.sends(firstChoice, composer, draftChoices()))
+        assertTrue(held.sends(second, composer, draftChoices()))
+    }
+
+    /**
+     * Turning translation off or changing its language after the hold changes the text Send would go out with, though
+     * the draft itself is unchanged. The release would not send it, so the label says "Use" too.
+     */
+    @Test
+    fun aChangedOutgoingTextMakesTheRecoveryOnlyAccept() {
+        var label = ""
+        composeRule.setContent {
+            val check = check()
+            check.SendReleasedDraft({ true }) { released ->
+                check.submission(released.outgoing, released)?.let { sent += it.text }
+            }
+            label = if (held.sends(firstChoice, composer, draftChoices())) "send" else "use"
+        }
+        composeRule.runOnIdle { assertNull(check().submission("hello")) }
+        composeRule.runOnIdle { assertEquals("send", label) }
+
+        composeRule.runOnIdle { draft.value = "hola" }
+        composeRule.runOnIdle { assertEquals("use", label) }
+        assertFalse("another composer never sends this draft", held.sends(firstChoice, Any(), draftChoices()))
+        release()
+        assertEquals(emptyList<String>(), sent)
     }
 
     /** A slow model refusal cannot replace a newer Send that already holds another prompt. */

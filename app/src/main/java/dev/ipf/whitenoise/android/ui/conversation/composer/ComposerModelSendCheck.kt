@@ -168,7 +168,8 @@ internal fun composerSendGoesOut(
 
 /**
  * Sends the held draft through [submit] once it is released, if it is still this composition's draft. [submit] checks
- * the model again, so a choice that still blocks holds the draft again.
+ * the model again, so a choice that still blocks holds the draft again. It also publishes the text this composer would
+ * send, so the recovery label compares the same text the release does.
  */
 @Composable
 internal fun ComposerModelSendCheck.SendReleasedDraft(
@@ -182,6 +183,7 @@ internal fun ComposerModelSendCheck.SendReleasedDraft(
         if (recipientsReady()) held.take(outgoing, readChoices(), composer)?.let(submit)
     }
     val ready = allowed && readChoices() != null && recipientsReady()
+    SideEffect { held.showOutgoing(composer, outgoing) }
     LaunchedEffect(held, releases, ready) {
         // Each recovery can settle one recipient. Leave the send held until all its choices are ready.
         if (releases > opened && ready) dispatch()

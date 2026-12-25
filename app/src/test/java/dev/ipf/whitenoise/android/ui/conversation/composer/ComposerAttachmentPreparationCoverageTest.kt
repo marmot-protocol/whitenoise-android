@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
@@ -236,11 +237,11 @@ class ComposerAttachmentPreparationCoverageTest {
         }
         composeRule.onNode(hasSetTextAction()).performImeAction()
         composeRule.runOnIdle {
-            assertFalse("a Send that can't go out yet is not held", held.sends(UNCONFIRMED, DRAFT))
+            assertFalse("a Send that can't go out yet is not held", held.sends(UNCONFIRMED, composer, DRAFT))
             preparing = false
         }
         composeRule.onNode(hasSetTextAction()).performImeAction()
-        composeRule.runOnIdle { assertTrue(held.sends(UNCONFIRMED, DRAFT)) }
+        composeRule.runOnIdle { assertTrue(held.sends(UNCONFIRMED, composer, DRAFT)) }
     }
 
     /** Keyboard Send on an empty draft holds nothing for an unconfirmed model, since that Send could never go out. */
@@ -258,7 +259,42 @@ class ComposerAttachmentPreparationCoverageTest {
             }
         }
         composeRule.onNode(hasSetTextAction()).performImeAction()
-        composeRule.runOnIdle { assertFalse(held.sends(UNCONFIRMED, DRAFT)) }
+        composeRule.runOnIdle { assertFalse(held.sends(UNCONFIRMED, composer, DRAFT)) }
+    }
+
+    /**
+     * Two keyboard Sends with no frame between them dispatch the attachments once. The second must see the first in
+     * flight, or its losing claim reports false and brings Send back while the first is still sending.
+     */
+    @Test
+    fun twoSendsBeforeTheNextFrameDispatchOnce() {
+        val results = mutableListOf<(Boolean) -> Unit>()
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                ComposerBar(
+                    replyingTo = null,
+                    messageTextCopy = MessageTextCopy.Default,
+                    onCancelReply = {},
+                    onSend = { _, _ -> error("Expected an attachment") },
+                    initialDraft = TextFieldValue("Photo caption"),
+                    hasPendingAttachments = true,
+                    onSendAttachments = { _, accepted ->
+                        // A second dispatch loses the staged-attachment claim and answers at once.
+                        if (results.isNotEmpty()) accepted(false)
+                        results += accepted
+                    },
+                )
+            }
+        }
+        val config = composeRule.onNode(hasSetTextAction()).fetchSemanticsNode().config
+        val imeSend = checkNotNull(config[SemanticsActions.OnImeAction].action)
+        composeRule.runOnIdle {
+            imeSend()
+            imeSend()
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { assertEquals(1, results.size) }
+        composeRule.onNodeWithContentDescription(context.getString(R.string.send)).assertIsNotEnabled()
     }
 
     /** A model check for an agent whose choice is unconfirmed, so it holds the Send it refuses. */

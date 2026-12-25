@@ -25,17 +25,31 @@ internal data class HeldAgentModelPrompt(
     val isCurrent: () -> Boolean,
 ) {
     /**
-     * True while this Send still goes to the draft whose recipients and model choices are [draft], and its composer,
-     * draft text, reply and attachments still own it. Both [AgentModelHeldSend.take] and the recovery label use it.
+     * True while releasing this Send would send it: [composer] would go out with the same [outgoing] text to the same
+     * recipients and model choices as [draft], and its draft, reply, attachments and dictation still own it. Both
+     * [AgentModelHeldSend.take] and the recovery label use it.
      */
-    fun belongsTo(draft: AgentModelPromptChoices): Boolean = choices.matches(draft) && isCurrent()
+    fun sendsAs(
+        composer: Any,
+        outgoing: String,
+        draft: AgentModelPromptChoices,
+    ): Boolean = this.composer === composer && this.outgoing == outgoing && choices.matches(draft) && isCurrent()
 }
+
+/** The text a composer would send now, which only the composer knows once translation applies. */
+private data class ComposerOutgoing(
+    val composer: Any,
+    val text: String,
+)
 
 /** Lets a model recovery resume the exact send that choice held, once. */
 @Stable
 internal class AgentModelHeldSend {
     // Snapshot state, so the model notice can say whether its recovery sends as soon as a Send is held or cleared.
     private var held by mutableStateOf<HeldAgentModelPrompt?>(null)
+
+    // What the composer would send now, published after each composition so the label compares what [take] compares.
+    private var published by mutableStateOf<ComposerOutgoing?>(null)
     private var released = false
     private var attempt = 0L
 
@@ -64,16 +78,26 @@ internal class AgentModelHeldSend {
         }
     }
 
+    /** Publishes the text [composer] would send now. Its model check calls this after each composition. */
+    fun showOutgoing(
+        composer: Any,
+        text: String,
+    ) {
+        published = ComposerOutgoing(composer, text)
+    }
+
     /**
-     * True when a Send is held for [change] and still [HeldAgentModelPrompt.belongsTo] the draft's current [draft]
-     * choices, the same check [take] makes, so accepting a replacement for [change] can lead to that Send going out.
+     * True when a Send is held for [change] and [HeldAgentModelPrompt.sendsAs] holds for [composer]'s current text and
+     * the draft's [draft] choices, the same check [take] makes, so accepting a replacement for [change] can send it.
      */
     fun sends(
         change: AgentModelChange,
+        composer: Any,
         draft: AgentModelPromptChoices,
     ): Boolean {
         val prompt = held?.takeIf { it.choices.models.any(change::samePromptChoice) } ?: return false
-        return prompt.belongsTo(draft)
+        val text = published?.takeIf { it.composer === composer }?.text ?: return false
+        return prompt.sendsAs(composer, text, draft)
     }
 
     /** Releases a matching prompt after the person accepted this specific model replacement. */
@@ -101,12 +125,13 @@ internal class AgentModelHeldSend {
         if (!released || choices == null) return null
         val prompt = held
         hold(null)
-        return prompt?.takeIf { it.composer === composer && it.outgoing == outgoing && it.belongsTo(choices) }
+        return prompt?.takeIf { it.sendsAs(composer, outgoing, choices) }
     }
 
     /** A closed composer cannot release a stale send or keep its draft and shelf alive. */
     fun clearComposer(composer: Any) {
         if (held?.composer === composer) hold(null)
+        if (published?.composer === composer) published = null
     }
 
     /** Finishing one choice cannot clear a send held for another agent. */

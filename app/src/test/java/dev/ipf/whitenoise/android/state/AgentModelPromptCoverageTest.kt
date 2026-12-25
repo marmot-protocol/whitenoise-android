@@ -285,32 +285,40 @@ class AgentModelPromptCoverageTest {
         progress.observeModelSession(change, null, now = 0L)
         val unconfirmed = requireNotNull(progress.modelChange(AGENT))
         val held = progress.heldSend
+        val composer = Any()
+        held.showOutgoing(composer, "hello")
         val draft = AgentModelPromptChoices(setOf(AGENT), listOf(unconfirmed))
-        assertFalse("nothing was sent, so recovery only accepts the model", held.sends(unconfirmed, draft))
+        assertFalse("nothing was sent, so recovery only accepts the model", held.sends(unconfirmed, composer, draft))
 
         var draftOwnsSend = true
-        held.captureRefusal("hello", Any()) { draftOwnsSend }(draft)
-        assertTrue(held.sends(unconfirmed, draft))
+        held.captureRefusal("hello", composer) { draftOwnsSend }(draft)
+        assertTrue(held.sends(unconfirmed, composer, draft))
         draftOwnsSend = false
-        assertFalse("an edited or retargeted draft is never sent by recovery", held.sends(unconfirmed, draft))
+        assertFalse("an edited or retargeted draft is never sent by recovery", held.sends(unconfirmed, composer, draft))
         draftOwnsSend = true
         val retried = AgentModelPromptChoices(setOf(AGENT), listOf(unconfirmed.copy(token = "retry")))
-        assertFalse("a Send held for an older choice no longer belongs to the draft", held.sends(unconfirmed, retried))
+        assertFalse("a Send held for an older choice is not sent", held.sends(unconfirmed, composer, retried))
+        held.showOutgoing(composer, "hola")
+        assertFalse("a Send held for other outgoing text is not sent", held.sends(unconfirmed, composer, draft))
+        held.showOutgoing(composer, "hello")
 
         progress.useCurrentModel(unconfirmed, currentSession().copy(model = "current-model"))
         assertEquals(1L, held.releases)
-        assertFalse(held.sends(unconfirmed, draft))
+        assertFalse(held.sends(unconfirmed, composer, draft))
 
         val notice = appModuleSource("$MAIN/ui/conversation/agent/AgentModelComposerNotice.kt")
         val status = notice.functionBody("ComposerAgentModelStatus")
-        assertTrue("progress.recoverySends(selected, mentionedAgents, recipients)" in status)
+        assertTrue("progress.recoverySends(selected, textState, mentionedAgents, recipients)" in status)
         assertTrue("progress.useCurrentModel(selected, session)" in status)
         val recovery = appModuleSource("$MAIN/ui/conversation/agent/AgentModelRecoverySend.kt")
-        assertTrue("heldSend.sends(selected, draft)" in recovery.functionBody("recoverySends"))
-        // The label and the send that a release leads to share one ownership check, so they can't drift apart.
+        assertTrue("heldSend.sends(selected, composer, draft)" in recovery.functionBody("recoverySends"))
+        // The label and the send that a release leads to share one check, so they can't drift apart.
         val heldSend = appModuleSource("$MAIN/state/AgentModelHeldSend.kt")
-        assertTrue("belongsTo(draft)" in heldSend.functionBody("sends"))
-        assertTrue("belongsTo(choices)" in heldSend.functionBody("take"))
+        assertTrue("prompt.sendsAs(composer, text, draft)" in heldSend.functionBody("sends"))
+        assertTrue("it.sendsAs(composer, outgoing, choices)" in heldSend.functionBody("take"))
+        // The composer that sends a released draft publishes the text the label compares.
+        val composerCheck = appModuleSource("$MAIN/ui/conversation/composer/ComposerModelSendCheck.kt")
+        assertTrue("held.showOutgoing(composer, outgoing)" in composerCheck.functionBody("SendReleasedDraft"))
         val actions = notice.functionBody("AgentModelNoticeActions")
         assertTrue("R.string.agent_model_send_with_current" in actions)
     }
