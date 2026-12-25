@@ -36,6 +36,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import java.time.ZoneId
 
 /** Starts fresh native reads after resume, keeping only the loaded extent for this chat and account. */
 @Composable
@@ -105,22 +106,27 @@ internal data class GroupAttachmentProjection(
             (state.initialized && sourceEntries != state.entries)
 }
 
-/** Keeps the existing projection during append and drops it when the pager invalidates its rows. */
+/**
+ * Keeps the existing projection during append and drops it when the pager invalidates its rows. A new time zone groups
+ * the same entries again: the earlier months stay until the new ones are ready, and a slower earlier grouping is
+ * cancelled.
+ */
 @Composable
 internal fun rememberGroupAttachmentTiles(
     state: GroupAttachmentState,
     accountId: String?,
-    project: suspend (List<AttachmentEntryFfi>, String?) -> SharedMediaTiles = { entries, id ->
-        withContext(Dispatchers.Default) { attachmentLibraryTiles(entries, id) }
+    project: suspend (List<AttachmentEntryFfi>, String?, ZoneId) -> SharedMediaTiles = { entries, id, zone ->
+        withContext(Dispatchers.Default) { attachmentLibraryTiles(entries, id, zone) }
     },
 ): State<GroupAttachmentProjection> {
     if (!state.initialized && state.failed) {
         return rememberUpdatedState(GroupAttachmentProjection(emptySharedMediaTiles()))
     }
     val entries = state.entries.takeIf { state.initialized && !state.resuming }
+    val zone = rememberSharedMediaZone()
     return key(state.projectionGeneration, state.initialized, accountId) {
-        produceState(GroupAttachmentProjection(emptySharedMediaTiles().copy(isLoading = true)), entries) {
-            if (entries != null) value = GroupAttachmentProjection(project(entries, accountId), entries)
+        produceState(GroupAttachmentProjection(emptySharedMediaTiles().copy(isLoading = true)), entries, zone) {
+            if (entries != null) value = GroupAttachmentProjection(project(entries, accountId, zone), entries)
         }
     }
 }
@@ -253,10 +259,12 @@ internal fun attachmentProjectionTouched(
 /**
  * Displays native shared slots, retaining MDK order, authored indexes and source time. Inline emoji
  * artwork stays in the pager's collection so filtering never changes native continuation or refresh.
+ * The month sections follow [zone].
  */
 internal fun attachmentLibraryTiles(
     entries: List<AttachmentEntryFfi>,
     accountId: String?,
+    zone: ZoneId = ZoneId.systemDefault(),
 ): SharedMediaTiles {
     val visuals = mutableListOf<SharedMediaTile>()
     val voice = mutableListOf<SharedMediaRow>()
@@ -292,13 +300,13 @@ internal fun attachmentLibraryTiles(
         voice,
         files,
         emptyList(),
-        canonicalMediaSections(images) { it.recordedAt },
-        canonicalMediaSections(videos) { it.recordedAt },
-        canonicalMediaSections(voice) { it.recordedAt },
-        canonicalMediaSections(files) { it.recordedAt },
+        canonicalMediaSections(images, zone) { it.recordedAt },
+        canonicalMediaSections(videos, zone) { it.recordedAt },
+        canonicalMediaSections(voice, zone) { it.recordedAt },
+        canonicalMediaSections(files, zone) { it.recordedAt },
         emptyList(),
         voice.isNotEmpty() || files.isNotEmpty(),
-        visualSections = canonicalMediaSections(visuals) { it.recordedAt },
+        visualSections = canonicalMediaSections(visuals, zone) { it.recordedAt },
     )
 }
 
@@ -308,18 +316,19 @@ private fun AttachmentEntryFfi.libraryRow(
     mine: Boolean,
 ) = SharedMediaRow(messageIdHex, attachment.attachmentIndex.toInt(), attachment.reference, mine, timelineAt, sender)
 
-/** Consecutive month runs preserve native order even when canonical order and display time disagree. */
+/** Consecutive month runs in [zone] preserve native order even when canonical order and display time disagree. */
 private fun <T> canonicalMediaSections(
     items: List<T>,
+    zone: ZoneId,
     timestamp: (T) -> ULong,
 ): List<MediaMonthSection<T>> {
     val sections = mutableListOf<MediaMonthSection<T>>()
     var start = 0
     while (start < items.size) {
-        val month = monthKeyForMedia(timestamp(items[start]))
+        val month = monthKeyForMedia(timestamp(items[start]), zone)
         var end = start + 1
-        while (end < items.size && monthKeyForMedia(timestamp(items[end])) == month) end++
-        sections += MediaMonthSection(month, items.subList(start, end), "$month-$start")
+        while (end < items.size && monthKeyForMedia(timestamp(items[end]), zone) == month) end++
+        sections += MediaMonthSection(month, items.subList(start, end), zone, "$month-$start")
         start = end
     }
     return sections
