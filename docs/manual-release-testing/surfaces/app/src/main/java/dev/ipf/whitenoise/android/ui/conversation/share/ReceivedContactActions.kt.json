@@ -58,6 +58,14 @@
         "test_ids": [
           "MED-029"
         ]
+      },
+      {
+        "surface": "Received contact cannot be read because storage is full",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/ReceivedContactActions.kt",
+        "anchor": "R.string.error_storage_full",
+        "test_ids": [
+          "MED-111"
+        ]
       }
     ],
     "source_coverage": [
