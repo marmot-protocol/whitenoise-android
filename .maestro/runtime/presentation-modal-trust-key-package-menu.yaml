@@ -1,0 +1,14 @@
+appId: dev.ipf.whitenoise.android.maestrolab
+name: presentation-modal-trust-key-package-menu
+---
+- runFlow: ../fixtures/emulator-interruption.yaml
+- assertVisible:
+    id: "key_packages.slot.more"
+- tapOn:
+    id: "key_packages.slot.more"
+- assertVisible:
+    text: "^Delete key package$"
+- tapOn:
+    text: "^Delete key package$"
+- assertVisible:
+    id: "presentation.complete"

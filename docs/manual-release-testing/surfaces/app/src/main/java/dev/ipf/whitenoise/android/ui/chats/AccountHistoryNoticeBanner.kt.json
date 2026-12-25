@@ -1,0 +1,65 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/AccountHistoryNoticeBanner.kt",
+  "legacy_sha256": "6aff1d76901f7d64c169b62ec20d7cb5918fd352010ee18c764c0ce6492d49c1",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "AccountHistoryNoticeBanner",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/AccountHistoryNoticeBanner.kt",
+        "anchor": "fun AccountHistoryNoticeBanner(",
+        "test_ids": [
+          "CHL-018"
+        ]
+      },
+      {
+        "surface": "AccountHistoryNoticeBody",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/AccountHistoryNoticeBanner.kt",
+        "anchor": "fun AccountHistoryNoticeBody(",
+        "test_ids": [
+          "CHL-018"
+        ]
+      },
+      {
+        "surface": "AccountHistoryNoticeCopy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/AccountHistoryNoticeBanner.kt",
+        "anchor": "fun AccountHistoryNoticeCopy(",
+        "test_ids": [
+          "CHL-018"
+        ]
+      },
+      {
+        "surface": "Account history incomplete notice title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/AccountHistoryNoticeBanner.kt",
+        "anchor": "R.string.account_history_may_be_incomplete_title",
+        "test_ids": [
+          "CHL-018"
+        ]
+      },
+      {
+        "surface": "Account history incomplete notice text",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/AccountHistoryNoticeBanner.kt",
+        "anchor": "R.string.account_history_may_be_incomplete",
+        "test_ids": [
+          "CHL-018"
+        ]
+      },
+      {
+        "surface": "Account history notice dismiss action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/AccountHistoryNoticeBanner.kt",
+        "anchor": "R.string.dismiss",
+        "test_ids": [
+          "CHL-018"
+        ]
+      },
+      {
+        "surface": "Account history notice dismiss failure",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/AccountHistoryNoticeBanner.kt",
+        "anchor": "R.string.history_notice_dismiss_failed",
+        "test_ids": [
+          "CHL-018"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

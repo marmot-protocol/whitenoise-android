@@ -144,7 +144,7 @@ internal fun PeerKeyChangedConfirmDialog(
 
 /** Dispatches to the missing-key or held-changed-key review dialog for [notice]. */
 @Composable
-internal fun PeerKeyCardReviewDialog(
+internal fun PeerKeyCardReview(
     notice: PeerKeyNotice,
     npub: String,
     contactName: String?,

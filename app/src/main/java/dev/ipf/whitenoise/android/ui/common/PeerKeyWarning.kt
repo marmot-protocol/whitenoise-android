@@ -326,7 +326,7 @@ internal fun PeerKeyCard(
         }
     }
     if (reviewOpen) {
-        PeerKeyCardReviewDialog(
+        PeerKeyCardReview(
             notice = notice,
             npub = npub,
             contactName = contactName,
