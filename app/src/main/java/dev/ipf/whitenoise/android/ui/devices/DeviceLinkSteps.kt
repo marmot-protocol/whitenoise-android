@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -48,10 +49,12 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.DeviceLinkCommand
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBarNavigation
 import dev.ipf.whitenoise.android.ui.common.boundedIntrinsicHeight
 import dev.ipf.whitenoise.android.ui.settings.SettingsCallout
 import dev.ipf.whitenoise.android.ui.settings.SettingsList
-import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 internal const val DEVICE_LINK_CODE_TAG = "device_link.code"
@@ -136,6 +139,7 @@ internal data class DeviceLinkStep(
     val code: List<DeviceLinkEmojiFfi> = emptyList(),
     val primary: DeviceLinkAction? = null,
     val secondary: DeviceLinkAction? = null,
+    val inProgress: Boolean = false,
 )
 
 /**
@@ -150,6 +154,7 @@ internal fun newDeviceLinkStep(state: NewDeviceLinkStateFfi): DeviceLinkStep =
                 title = R.string.link_device_waiting_title,
                 detail = R.string.link_device_waiting_detail,
                 secondary = DeviceLinkAction.Cancel,
+                inProgress = true,
             )
         is NewDeviceLinkStateFfi.Comparing ->
             DeviceLinkStep(
@@ -164,12 +169,14 @@ internal fun newDeviceLinkStep(state: NewDeviceLinkStateFfi): DeviceLinkStep =
                 title = R.string.link_device_waiting_other_title,
                 detail = R.string.link_device_waiting_other_detail,
                 secondary = DeviceLinkAction.Cancel,
+                inProgress = true,
             )
         NewDeviceLinkStateFfi.Joining ->
             DeviceLinkStep(
                 title = R.string.link_device_joining_title,
                 detail = R.string.link_device_joining_detail,
                 secondary = DeviceLinkAction.Cancel,
+                inProgress = true,
             )
         NewDeviceLinkStateFfi.Linked ->
             DeviceLinkStep(
@@ -296,6 +303,7 @@ private fun DeviceLinkEmojiCell(
  * there is one, any extra [content], then the step's actions. While a command runs the main action shows progress
  * and a second tap submits nothing. [failureMessage] explains a refusal on the step itself.
  */
+@Suppress("LongParameterList")
 @Composable
 internal fun DeviceLinkStepLayout(
     screenTitle: String,
@@ -306,61 +314,91 @@ internal fun DeviceLinkStepLayout(
     primaryEnabled: Boolean = true,
     failureMessage: Int? = null,
     onCodeVisible: (() -> Unit)? = null,
-    content: @Composable () -> Unit = {},
+    closeNavigation: Boolean = false,
+    content: (@Composable () -> Unit)? = null,
 ) {
-    SettingsScaffold(title = screenTitle, onBack = onBack) {
+    val nav = if (closeNavigation) WhiteNoiseTopBarNavigation.Close else WhiteNoiseTopBarNavigation.Back
+    WhiteNoiseScaffold(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        topBar = {
+            WhiteNoiseTopBar(
+                title = screenTitle,
+                onBack = onBack,
+                navigation = nav,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+            )
+        },
+    ) { padding ->
         SettingsList(
-            modifier = Modifier.testTag(DEVICE_LINK_STEP_TAG),
+            modifier = Modifier.padding(padding).testTag(DEVICE_LINK_STEP_TAG),
             verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField),
         ) {
-            val text = Modifier.padding(horizontal = WhiteNoiseSpacing.SettingsSectionInset)
-            val block = Modifier.padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
-            item(key = "title") {
-                Text(
-                    stringResource(step.title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    modifier = text.semantics { heading() },
-                )
-            }
-            item(key = "detail") {
-                Text(
-                    stringResource(step.detail, *step.detailArgs.toTypedArray()),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = text.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-            }
-            if (step.code.isNotEmpty()) {
-                item(key = "code") {
-                    val reportVisibility =
-                        if (onCodeVisible == null) {
-                            Modifier
-                        } else {
-                            Modifier.onGloballyPositioned {
-                                val bounds = it.boundsInWindow()
-                                if (bounds.width > 0f && bounds.height > 0f) onCodeVisible()
-                            }
-                        }
-                    DeviceLinkCode(step.code, block.then(reportVisibility))
+            deviceLinkStepItems(step, running, primaryEnabled, failureMessage, onCodeVisible, onAction, content)
+        }
+    }
+}
+
+@Suppress("LongParameterList")
+private fun androidx.compose.foundation.lazy.LazyListScope.deviceLinkStepItems(
+    step: DeviceLinkStep,
+    running: DeviceLinkCommand?,
+    primaryEnabled: Boolean,
+    failureMessage: Int?,
+    onCodeVisible: (() -> Unit)?,
+    onAction: (DeviceLinkAction) -> Unit,
+    content: (@Composable () -> Unit)?,
+) {
+    val block = Modifier.padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
+    item(key = "title") {
+        Text(
+            stringResource(step.title),
+            style = MaterialTheme.typography.headlineSmall,
+            modifier = block.semantics { heading() },
+        )
+    }
+    item(key = "detail") {
+        Text(
+            stringResource(step.detail, *step.detailArgs.toTypedArray()),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = block.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
+    if (step.inProgress && failureMessage == null) {
+        item(key = "progress") { LinearProgressIndicator(modifier = block.fillMaxWidth()) }
+    }
+    if (step.code.isNotEmpty()) {
+        item(key = "code") {
+            val reportVisibility =
+                if (onCodeVisible == null) {
+                    Modifier
+                } else {
+                    Modifier.onGloballyPositioned {
+                        val bounds = it.boundsInWindow()
+                        if (bounds.width > 0f && bounds.height > 0f) onCodeVisible()
+                    }
                 }
-            }
-            item(key = "content") {
-                Column(verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField)) { content() }
-            }
-            if (failureMessage != null) {
-                val polite = LiveRegionMode.Polite
-                item(key = "failed") {
-                    SettingsCallout(
-                        text = stringResource(failureMessage),
-                        isError = true,
-                        modifier = Modifier.testTag(DEVICE_LINK_FAILED_TAG).semantics { liveRegion = polite },
-                    )
-                }
-            }
-            item(key = "actions") {
-                Column(block, verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
-                    DeviceLinkStepActions(step, running, primaryEnabled, onAction)
-                }
-            }
+            DeviceLinkCode(step.code, block.then(reportVisibility))
+        }
+    }
+    if (content != null) {
+        item(key = "content") {
+            Column(verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField)) { content() }
+        }
+    }
+    if (failureMessage != null) {
+        val polite = LiveRegionMode.Polite
+        item(key = "failed") {
+            SettingsCallout(
+                text = stringResource(failureMessage),
+                isError = true,
+                modifier = Modifier.testTag(DEVICE_LINK_FAILED_TAG).semantics { liveRegion = polite },
+            )
+        }
+    }
+    item(key = "actions") {
+        Column(block, verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
+            DeviceLinkStepActions(step, running, primaryEnabled, onAction)
         }
     }
 }

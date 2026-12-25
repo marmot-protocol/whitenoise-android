@@ -22,25 +22,17 @@
     ],
     "settings_controls": [
       {
-        "surface": "R.string.key_refresh_open_devices",
+        "surface": "R.string.devices_key_refresh_notice_detail",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/KeyRefreshChatNotice.kt",
-        "anchor": "R.string.key_refresh_open_devices",
+        "anchor": "R.string.devices_key_refresh_notice_detail",
         "test_ids": [
           "SET-091"
         ]
       },
       {
-        "surface": "R.string.key_refresh_overdue_detail",
+        "surface": "R.string.devices_key_refresh_notice_title",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/KeyRefreshChatNotice.kt",
-        "anchor": "R.string.key_refresh_overdue_detail",
-        "test_ids": [
-          "SET-091"
-        ]
-      },
-      {
-        "surface": "R.string.key_refresh_overdue_title",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/KeyRefreshChatNotice.kt",
-        "anchor": "R.string.key_refresh_overdue_title",
+        "anchor": "R.string.devices_key_refresh_notice_title",
         "test_ids": [
           "SET-091"
         ]

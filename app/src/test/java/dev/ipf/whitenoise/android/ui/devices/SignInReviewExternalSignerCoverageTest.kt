@@ -155,6 +155,7 @@ class SignInReviewExternalSignerCoverageTest {
                 }
             }
         }
+        compose.onNodeWithTag(SIGN_INS_REVIEW_ROW_TAG).performClick()
         return ExternalSignerFixture(alerts, notifications, native, signIns).also(ExternalSignerFixture::publish)
     }
 

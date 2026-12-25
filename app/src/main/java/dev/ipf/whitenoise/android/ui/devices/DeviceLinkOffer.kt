@@ -108,6 +108,7 @@ private fun DeviceLinkOfferSteps(
                 onClose = offers::closeLinking,
                 failureMessage = failureMessage,
                 externalSigner = appState.signsExternally(controller.accountRef),
+                closeNavigation = true,
                 onStartNewLink = { authorizeDeviceLinkStart(scope, controller, auth) },
             )
         }
@@ -167,11 +168,19 @@ internal fun DeviceLinkOfferDialog(
         title = { Text(stringResource(R.string.link_offer_title)) },
         text = { Text(stringResource(R.string.link_offer_detail)) },
         confirmButton = {
-            TextButton(onClick = onLink, modifier = Modifier.testTag(DEVICE_LINK_OFFER_LINK_TAG)) {
+            TextButton(
+                onClick = { closeNow(onLink) },
+                enabled = acceptsInput,
+                modifier = Modifier.testTag(DEVICE_LINK_OFFER_LINK_TAG),
+            ) {
                 Text(stringResource(R.string.link_device_this_title))
             }
         },
-        dismissButton = { TextButton(onClick = onNotNow) { Text(stringResource(R.string.link_request_not_now)) } },
+        dismissButton = {
+            TextButton(onClick = dismiss, enabled = acceptsInput) {
+                Text(stringResource(R.string.link_request_not_now))
+            }
+        },
     )
 }
 

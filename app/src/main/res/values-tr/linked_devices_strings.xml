@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="linked_devices">Cihazlar</string>
     <string name="settings_search_alias_linked_devices">bağlı cihazlar|cihaz bağla|cihazı bağla</string>
@@ -11,7 +11,7 @@
     <string name="linked_devices_linked_on">%1$s tarihinde bağlandı</string>
     <string name="linked_devices_last_active">Son etkinlik: %1$s</string>
     <string name="linked_devices_no_activity_seen">Henüz etkinlik görülmedi</string>
-    <string name="linked_devices_status_inactive">Etkin değil olarak işaretlendi</string>
+    <string name="linked_devices_status_inactive">Etkin değil</string>
     <string name="linked_devices_status_leaving">Oturum kapatılıyor</string>
     <string name="linked_devices_status_moved">Başka bir cihaz kümesine taşındı</string>
     <string name="linked_devices_judged_inactive">30 gündür etkinlik yok</string>
@@ -33,7 +33,7 @@
     <string name="group_account_devices_need_replacement">Önce bu sohbetteki bir cihazın yeniden katılması gerekiyor.</string>
     <string name="group_account_devices_limit">Birinin bu sohbette çok fazla cihazı var.</string>
     <string name="toast_couldnt_enable_account_devices">Bağlı cihazlara izin verilemedi</string>
-    <string name="device_unlinked_title">Bu cihazın bağlantısı kaldırıldı</string>
+    <string name="device_unlinked_title">Cihazın bağlantısı kesildi</string>
     <string name="device_unlinked_detail">Başka bir cihazınız bu cihazın %1$s ile bağlantısını kaldırdı. Hesabı burada yeniden kullanmak için önce bu cihazdan kaldırın, ardından oturum açıp cihazı bağlayın.</string>
     <string name="device_unlinked_wiped_detail">Başka bir cihazınız bu cihazın %1$s ile bağlantısını kesti; bu yüzden hesabın sohbetleri ve verileri bu cihazdan silindi.</string>
     <string name="device_unlinked_wiped_partial_detail">Başka bir cihazınız bu cihazın %1$s ile bağlantısını kesti; bu yüzden hesabın sohbetleri bu cihazdan silindi, ancak temizliğin bir kısmı tamamlanamadı.</string>
@@ -110,9 +110,10 @@
     <string name="device_detail_rename">Yeniden adlandır</string>
     <string name="device_detail_rename_detail">Bu cihaz için tüm cihazlarınızda gösterilen ad.</string>
     <string name="device_detail_keep">Etkin değilken tut</string>
-    <string name="device_detail_keep_detail">Cihazlarınız bu cihazı etkin olmadığı için otomatik olarak kaldırmaz. Yine de kendiniz kaldırabilirsiniz ve cihaz oturumu kapatabilir.</string>
-    <string name="device_detail_add_to_chats_detail">Cihazlarınız bu cihazı hesabın bulunduğu sohbetlere ekleyebilir. Bunu kapatmak, zaten katıldığı sohbetlerden çıkarmaz.</string>
-    <string name="device_detail_bring_history_detail">Bu cihazın bundan sonra eklendiği sohbetler için geçerlidir. Zaten katıldığı sohbetlerin geçmişini göndermez.</string>
+    <string name="device_detail_keep_detail">Etkin olmadığında bu cihazı otomatik olarak kaldırma.</string>
+    <string name="device_detail_keep_explanation">Cihazlarınız bu cihazı etkin olmadığı için otomatik olarak kaldırmaz. Yine de kendiniz kaldırabilirsiniz ve cihaz oturumu kapatabilir.</string>
+    <string name="device_detail_add_to_chats_detail">Bunu kapatmak cihazı zaten katıldığı sohbetlerden çıkarmaz.</string>
+    <string name="device_detail_bring_history_detail">Bu cihazın sonradan katıldığı sohbetler için geçmiş mesajları paylaşın.</string>
     <string name="device_detail_remove">Cihazı kaldır</string>
     <string name="device_detail_remove_detail">Bu cihazı bağlı cihazlarınızdan ve tüm sohbetlerden kaldırır. Hesap o cihazda oturumu kapatır.</string>
     <string name="device_detail_remove_confirm">%1$s kaldırılsın mı? Cihazın bağlantısı kesilecek ve oturumu kapatılacak. Diğer cihazlarınız mümkün olduğunda bu cihazı sohbetlerden kaldıracak.</string>
@@ -130,12 +131,14 @@
     <string name="devices_leftover_chats">Kaldırılmış bir cihazı hâlâ içeren sohbetler: %1$d</string>
     <string name="devices_leftover_chats_detail">Bir sohbet yöneticisinin cihazı oradan kaldırması gerekiyor.</string>
     <string name="devices_key_refresh_overdue">Başkalarının bu cihazı yeni sohbetlere eklemeye devam edebilmesi için White Noise’u açık ve çevrimiçi tutun.</string>
+    <string name="devices_key_refresh_notice_title">White Noise’u açık ve çevrimiçi tutun</string>
     <string name="devices_stalled">Bu cihaz diğer cihazlarınızla eşitlenmeyi bıraktı. Bunu düzeltmek için cihazı yeniden bağlayın.</string>
     <string name="device_repair_confirm_again">Ayarlar’da “Cihazlar”ı açın ve “Bu cihazı yeniden bağla” seçeneğine dokunun.</string>
     <string name="device_repair_try_link_again">Bağlantı sıfırlandı. Onarımı tamamlamak için cihazı tekrar bağlamayı deneyin.</string>
     <string name="devices_repair">Bu cihazı yeniden bağla</string>
     <string name="devices_repair_confirm">Sohbetleriniz ve mesajlarınız burada kalır. Mevcut bağlantı kalıcı olarak kaldırılır, bu yüzden ardından bağlamayı yeniden tamamlayın.</string>
     <string name="sign_ins_section">İncelenecek oturum açmalar</string>
+    <string name="sign_ins_status_checking">Kontrol ediliyor…</string>
     <string name="sign_ins_check">Oturum açmaları denetle</string>
     <string name="sign_ins_check_detail">Bu hesaba yapılan diğer oturum açmaları şimdi arar.</string>
     <string name="sign_ins_check_failed">Oturum açmalar denetlenemedi. Aşağıdaki liste güncel olmayabilir.</string>
@@ -147,7 +150,7 @@
     <string name="sign_in_question_before">Bu cihaz sizin mi?</string>
     <string name="sign_in_reject_title">Başka biri mi oturum açtı?</string>
     <string name="sign_in_link_there">Bağlamak için yalnızca o cihazda başlatın. Android’de Ayarlar → Profil → Cihazlar bölümünü açın ve “Bu cihazı bağla” seçeneğine dokunun. iPhone’da Ayarlar → Cihazlar bölümünü açın ve “Başka Bir Cihaza Bağla” seçeneğine dokunun. Bilgisayarda Account &amp; devices → Linked devices → Link to another device → Start linking bölümünü açın. Burada Sohbetler ekranını açık tutun, ardından onaylamak için emojileri burada karşılaştırın.</string>
-    <string name="sign_in_link_here">Bağlamak için yukarıdaki “Bu cihazı bağla” seçeneğine dokunun.</string>
+    <string name="sign_in_link_here">Bağlamak için Bağlı cihazlar’ı açın ve “Bu cihazı bağla” seçeneğine dokunun.</string>
     <string name="sign_in_previously_linked">Daha önce burada bağlanmıştı.</string>
     <string name="sign_in_reject">Bu ben değildim</string>
     <string name="sign_in_linked_elsewhere">Başka bir cihazda bağlandı</string>
@@ -167,20 +170,20 @@
     <string name="device_move_made">Bu cihaz diğer cihazlara taşındı</string>
     <string name="device_move_failed">Taşıma tamamlanmadı. Bu cihaz hâlâ önceki cihazlarına güveniyor.</string>
     <string name="device_move_title">Bu cihazı taşı</string>
-    <string name="device_move_detail">Bu cihazı aynı hesaptaki başka bir bağlı cihaz grubuna taşıyın. Cihazdaki sohbetler korunur.</string>
+    <string name="device_move_detail">Başka bir cihaz grubuna geçin. Sohbetler burada kalır.</string>
     <string name="device_move_old_sibling">%1$s hâlâ önceki kümenizde. Onu da getirmek için o cihazdan bağlayın.</string>
     <string name="device_move_old_sibling_unnamed">Bir cihaz hâlâ önceki kümenizde. Onu da getirmek için o cihazdan bağlayın.</string>
     <string name="device_move_dismiss">Hatırlatıcıyı kapat</string>
     <string name="device_move_dismiss_detail">Bu hatırlatıcıyı gizler. Cihazı bağlamaz veya kaldırmaz.</string>
     <string name="device_move_overridden">Reddettiğiniz bazı cihazlar orada zaten bağlıydı, bu yüzden bağlı kalıyor.</string>
     <string name="link_offer_title">Bu cihaz bağlansın mı?</string>
-    <string name="link_offer_detail">Bu hesabı başka bir cihazda kullanıyorsanız sohbetlerinizi burada görmek için bu cihazı bağlayın. İki cihazdaki emojileri karşılaştıracaksınız.</string>
+    <string name="link_offer_detail">Bu hesabı başka bir cihazda kullanıyorsanız sohbetlerinizi ikisinde de kullanmak için şimdi bağlayın.</string>
     <string name="link_offer_reminder">Diğer cihazlarınızdaki sohbetleri görmek için bu cihazı bağlayın.</string>
     <string name="link_request_default_label">Yeni cihaz</string>
     <string name="device_move_advanced">Gelişmiş</string>
     <string name="setup_device_link_next">Oturum açtıktan sonra diğer cihazlarınızdaki sohbetleri almak için bu cihazı bağlayabilirsiniz.</string>
     <string name="unlinked_account_remove_for">%1$s hesabını bu cihazdan kaldır</string>
-    <string name="unlinked_account_remove_detail">Bu cihazın bağlantısı kesildi. Hesabı kaldırırsanız sohbetleri ve verileri yalnızca bu cihazdan silinir. Diğer cihazlarınızdaki veriler korunur. Bu cihazı bağlamak için yeniden oturum açın.</string>
+    <string name="unlinked_account_remove_detail">Bu hesabı kaldırın, ardından bağlamak için tekrar oturum açın. Yerel sohbetler buradan silinir; diğer cihazlarınız güvende kalır.</string>
     <string name="unlinked_account_remove_confirm">Bu cihazdan kaldır</string>
     <string name="unlinked_account_remove_failed">Hesap bu cihazdan kaldırılamadı. Yeniden deneyin.</string>
     <string name="unlinked_account_removed">Hesap bu cihazdan kaldırıldı</string>
@@ -217,10 +220,11 @@
     </plurals>
     <string name="link_request_expired_attempt">Bir cihaz %1$s tarihinde bağlanmayı denedi.</string>
     <string name="link_consent_requested_at">İstek zamanı: %1$s</string>
-    <string name="link_consent_access">Yeni cihaz eski ve yeni mesajlarınızı okuyabilir ve adınıza mesaj gönderebilir.</string>
-    <string name="link_consent_scam">White Noise, bir cihaz bağlamanızı veya emojileri kontrol etmenizi istemek için sizinle asla iletişime geçmez. Biri sizden bunu istediyse bu bir dolandırıcılıktır.</string>
+    <string name="link_consent_access">Yeni cihaz sohbetlerinizi okuyabilir ve sizin adınıza mesaj gönderebilir.</string>
+    <string name="link_consent_scam">Bunu yapmanızı biri mi istedi? Reddedin. Bu bir dolandırıcılıktır. Yalnızca elinizde tuttuğunuz bir cihazı bağlayın.</string>
     <string name="link_consent_on_call">Şu anda bir görüşmedesiniz. Dolandırıcılar cihaz bağlamanız için sizi telefonda yönlendirebilir.</string>
     <string name="link_consent_with_me">Yeni cihaz yanımda</string>
+    <string name="link_consent_wait_seconds">%1$d sn bekleyin…</string>
     <string name="link_consent_did_not_start">Bunu ben başlatmadım</string>
     <string name="link_consent_someone_asked">Biri benden bunu yapmamı istedi</string>
     <string name="link_consent_unlock">Emojileri karşılaştırmak için bu telefonun kilidini açın</string>
@@ -250,4 +254,39 @@
     <string name="link_request_blocked_if_yours">Bu sizin cihazınızsa o cihazdaki White Noise’dan bu profili ve sohbetlerini kaldırın. Yalnızca oturumu kapatmak yeterli değildir. Ardından cihazı bağlamak için yeniden oturum açın.</string>
     <string name="link_request_blocked_if_not">Sizin değilse gizli anahtarınız başka birinde olabilir.</string>
     <string name="link_activity_ended_link_failed">Bağlama tamamlanmadı</string>
+    <string name="linked_devices_title">Bağlı cihazlar</string>
+    <string name="linked_devices_your_devices">Cihazlarınız</string>
+    <string name="linked_devices_active_on">Etkin %1$s</string>
+    <string name="devices_key_refresh_notice_detail">Aksi halde yeni sohbetler bu cihaza ulaşmayabilir.</string>
+    <string name="devices_stalled_strip">Bu cihaz eşitlemeyi durdurdu</string>
+    <string name="devices_stalled_action">Yeniden bağla</string>
+    <string name="device_repair_confirm_in_screen">Onarımı tamamlamak için Yeniden bağla seçeneğine dokunun.</string>
+    <string name="devices_repair_detail">Bu cihazın bağlantısını sıfırlar. Sohbetler burada kalır.</string>
+    <string name="compromise_strip_title">Gizli anahtarınız ele geçirilmiş olabilir</string>
+    <string name="compromise_strip_action">Adımları gör</string>
+    <string name="compromise_dialog_title">Hesabınızı koruyun</string>
+    <string name="compromise_dialog_hide_disclaimer">Bunu gizlemek anahtarınızı güvenceye almaz.</string>
+    <string name="compromise_dialog_keep">Uyarıyı tut</string>
+    <string name="compromise_dialog_hide">Uyarıyı gizle</string>
+    <string name="devices_chats_not_on_linked">Bağlı cihazlarda olmayan sohbetler</string>
+    <string name="sign_ins_status_none">Bulunamadı</string>
+    <string name="sign_ins_status_check_failed">Kontrol edilemedi · Yeniden dene</string>
+    <string name="link_consent_title">Cihaz bağlantısı onaylansın mı?</string>
+    <string name="link_consent_decline">Reddet</string>
+    <plurals name="devices_count_to_check">
+        <item quantity="one">Kontrol edilecek %1$d sohbet</item>
+        <item quantity="other">Kontrol edilecek %1$d sohbet</item>
+    </plurals>
+    <plurals name="devices_leftover_chats_strip">
+        <item quantity="one">Kaldırılan cihaz hâlâ %1$d sohbette</item>
+        <item quantity="other">Kaldırılan cihaz hâlâ %1$d sohbette</item>
+    </plurals>
+    <plurals name="sign_ins_status_count">
+        <item quantity="one">İncelenecek %1$d oturum açma</item>
+        <item quantity="other">İncelenecek %1$d oturum açma</item>
+    </plurals>
+    <plurals name="sign_ins_status_count_refresh_failed">
+        <item quantity="one">İncelenecek %1$d oturum açma · Yenilenemedi</item>
+        <item quantity="other">İncelenecek %1$d oturum açma · Yenilenemedi</item>
+    </plurals>
 </resources>

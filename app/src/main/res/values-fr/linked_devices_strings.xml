@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="linked_devices">Appareils</string>
     <string name="settings_search_alias_linked_devices">appareils associés|appareils liés|associer un appareil|associer l’appareil</string>
@@ -11,7 +11,7 @@
     <string name="linked_devices_linked_on">Associé le %1$s</string>
     <string name="linked_devices_last_active">Dernière activité : %1$s</string>
     <string name="linked_devices_no_activity_seen">Aucune activité observée pour l’instant</string>
-    <string name="linked_devices_status_inactive">Marqué comme inactif</string>
+    <string name="linked_devices_status_inactive">Inactif</string>
     <string name="linked_devices_status_leaving">Déconnexion en cours</string>
     <string name="linked_devices_status_moved">Déplacé vers un autre ensemble d’appareils</string>
     <string name="linked_devices_judged_inactive">Aucune activité depuis 30 jours</string>
@@ -33,7 +33,7 @@
     <string name="group_account_devices_need_replacement">Un appareil dans cette discussion doit d’abord la rejoindre de nouveau.</string>
     <string name="group_account_devices_limit">Une personne a trop d’appareils dans cette discussion.</string>
     <string name="toast_couldnt_enable_account_devices">Impossible d’autoriser les appareils associés</string>
-    <string name="device_unlinked_title">Cet appareil a été dissocié</string>
+    <string name="device_unlinked_title">Appareil dissocié</string>
     <string name="device_unlinked_detail">Un autre de vos appareils a dissocié celui-ci de %1$s. Pour réutiliser le compte ici, retirez-le de cet appareil, puis reconnectez-vous et associez l’appareil.</string>
     <string name="device_unlinked_wiped_detail">Un autre de vos appareils a dissocié celui-ci de %1$s : ses discussions et données ont donc été supprimées de cet appareil.</string>
     <string name="device_unlinked_wiped_partial_detail">Un autre de vos appareils a dissocié celui-ci de %1$s : ses discussions ont donc été supprimées de cet appareil, mais une partie du nettoyage n’a pas abouti.</string>
@@ -110,9 +110,10 @@
     <string name="device_detail_rename">Renommer</string>
     <string name="device_detail_rename_detail">Le nom affiché pour cet appareil sur tous vos appareils.</string>
     <string name="device_detail_keep">Conserver même s’il est inactif</string>
-    <string name="device_detail_keep_detail">Vos appareils ne supprimeront pas celui-ci automatiquement pour inactivité. Vous pouvez toujours le supprimer vous-même, et il peut toujours se déconnecter.</string>
-    <string name="device_detail_add_to_chats_detail">Vos appareils peuvent ajouter celui-ci aux discussions de ce compte. Désactiver cette option ne le retire pas des discussions qu’il a déjà rejointes.</string>
-    <string name="device_detail_bring_history_detail">S’applique aux discussions auxquelles cet appareil est ajouté à partir de maintenant. L’historique des discussions déjà rejointes n’est pas envoyé.</string>
+    <string name="device_detail_keep_detail">Ne pas retirer cet appareil automatiquement en cas d’inactivité.</string>
+    <string name="device_detail_keep_explanation">Vos appareils ne supprimeront pas celui-ci automatiquement pour inactivité. Vous pouvez toujours le supprimer vous-même, et il peut toujours se déconnecter.</string>
+    <string name="device_detail_add_to_chats_detail">Désactiver cette option ne le retirera pas des discussions déjà rejointes.</string>
+    <string name="device_detail_bring_history_detail">Partage les anciens messages avec cet appareil pour les discussions qu’il rejoindra ensuite.</string>
     <string name="device_detail_remove">Supprimer l’appareil</string>
     <string name="device_detail_remove_detail">Supprime cet appareil de vos appareils associés et de toutes les discussions. Le compte y est déconnecté.</string>
     <string name="device_detail_remove_confirm">Retirer %1$s ? Cet appareil sera dissocié et déconnecté du compte. Vos autres appareils le retireront des discussions lorsque ce sera possible.</string>
@@ -130,12 +131,14 @@
     <string name="devices_leftover_chats">Discussions incluant encore un appareil supprimé : %1$d</string>
     <string name="devices_leftover_chats_detail">Un administrateur de la discussion doit y supprimer l’appareil.</string>
     <string name="devices_key_refresh_overdue">Gardez White Noise ouvert et en ligne pour que l’on puisse continuer à ajouter cet appareil à de nouvelles discussions.</string>
+    <string name="devices_key_refresh_notice_title">Gardez White Noise ouvert et en ligne</string>
     <string name="devices_stalled">Cet appareil ne se synchronise plus avec vos autres appareils. Associez-le à nouveau pour résoudre le problème.</string>
     <string name="device_repair_confirm_again">Ouvrez « Appareils » dans « Paramètres » et touchez « Associer à nouveau cet appareil ».</string>
     <string name="device_repair_try_link_again">Le lien a été réinitialisé. Réessayez de lier cet appareil pour terminer la réparation.</string>
     <string name="devices_repair">Associer à nouveau cet appareil</string>
     <string name="devices_repair_confirm">Vos discussions et vos messages restent ici. L’association actuelle est supprimée définitivement, pensez donc à terminer la nouvelle association ensuite.</string>
     <string name="sign_ins_section">Connexions à examiner</string>
+    <string name="sign_ins_status_checking">Vérification…</string>
     <string name="sign_ins_check">Rechercher des connexions</string>
     <string name="sign_ins_check_detail">Recherche maintenant d’autres connexions à ce compte.</string>
     <string name="sign_ins_check_failed">Impossible de vérifier les connexions. La liste ci-dessous peut être obsolète.</string>
@@ -147,7 +150,7 @@
     <string name="sign_in_question_before">Cet appareil est-il à vous ?</string>
     <string name="sign_in_reject_title">Quelqu’un d’autre s’est connecté ?</string>
     <string name="sign_in_link_there">Pour l’associer, commencez uniquement sur l’appareil concerné. Sur Android, ouvrez Paramètres → Profil → Appareils et touchez « Associer cet appareil ». Sur un iPhone, ouvrez Paramètres → Appareils et touchez « Associer à un autre appareil ». Sur un ordinateur, ouvrez Account &amp; devices → Linked devices → Link to another device → Start linking. Gardez l’écran Discussions ouvert ici, puis comparez les emoji ici pour approuver l’association.</string>
-    <string name="sign_in_link_here">Pour l’associer, touchez « Associer cet appareil » ci-dessus.</string>
+    <string name="sign_in_link_here">Pour l’associer, ouvrez Appareils associés puis touchez « Associer cet appareil ».</string>
     <string name="sign_in_previously_linked">Il a déjà été associé ici.</string>
     <string name="sign_in_reject">Ce n’était pas moi</string>
     <string name="sign_in_linked_elsewhere">Associé depuis un autre appareil</string>
@@ -167,20 +170,20 @@
     <string name="device_move_made">Cet appareil a rejoint les autres appareils</string>
     <string name="device_move_failed">Le déplacement ne s’est pas terminé. Cet appareil fait toujours confiance à ses appareils précédents.</string>
     <string name="device_move_title">Déplacer cet appareil</string>
-    <string name="device_move_detail">Faites passer cet appareil dans un autre ensemble d’appareils associés à ce compte. Il conservera ses discussions.</string>
+    <string name="device_move_detail">Basculer vers un autre groupe d’appareils. Les discussions restent ici.</string>
     <string name="device_move_old_sibling">%1$s est toujours dans votre ensemble précédent. Pour l’amener dans le nouvel ensemble, associez-le depuis cet appareil-là.</string>
     <string name="device_move_old_sibling_unnamed">Un appareil est toujours dans votre ensemble précédent. Pour l’amener dans le nouvel ensemble, associez-le depuis cet appareil-là.</string>
     <string name="device_move_dismiss">Ignorer le rappel</string>
     <string name="device_move_dismiss_detail">Masque ce rappel. Cela n’associe ni ne supprime l’appareil.</string>
     <string name="device_move_overridden">Certains appareils que vous aviez refusés y étaient déjà associés ; ils le restent.</string>
     <string name="link_offer_title">Associer cet appareil ?</string>
-    <string name="link_offer_detail">Si vous utilisez ce compte sur un autre appareil, associez celui-ci pour y retrouver vos discussions. Vous comparerez les émojis sur les deux appareils.</string>
+    <string name="link_offer_detail">Si vous utilisez ce compte sur un autre appareil, associez-le maintenant pour retrouver vos discussions sur les deux.</string>
     <string name="link_offer_reminder">Associez cet appareil pour voir les discussions de vos autres appareils.</string>
     <string name="link_request_default_label">Nouvel appareil</string>
     <string name="device_move_advanced">Avancé</string>
     <string name="setup_device_link_next">Après la connexion, vous pourrez associer cet appareil pour y retrouver les discussions de vos autres appareils.</string>
     <string name="unlinked_account_remove_for">Retirer %1$s de cet appareil</string>
-    <string name="unlinked_account_remove_detail">Cet appareil a été dissocié. Retirer le compte supprime ses discussions et ses données uniquement sur cet appareil. Vos autres appareils conservent leurs données. Reconnectez-vous pour associer cet appareil.</string>
+    <string name="unlinked_account_remove_detail">Supprimez ce compte, puis reconnectez-vous pour l’associer. Les discussions locales sont supprimées ici ; vos autres appareils restent en sécurité.</string>
     <string name="unlinked_account_remove_confirm">Retirer de cet appareil</string>
     <string name="unlinked_account_remove_failed">Impossible de retirer le compte de cet appareil. Réessayez.</string>
     <string name="unlinked_account_removed">Compte retiré de cet appareil</string>
@@ -218,10 +221,11 @@
     </plurals>
     <string name="link_request_expired_attempt">Un appareil a tenté de se lier le %1$s.</string>
     <string name="link_consent_requested_at">Demande à %1$s</string>
-    <string name="link_consent_access">Le nouvel appareil pourra lire vos messages, même anciens, et en envoyer en votre nom.</string>
-    <string name="link_consent_scam">White Noise ne vous contactera jamais pour vous demander d’associer un appareil ou de vérifier des émojis. Si quelqu’un vous l’a demandé, c’est une arnaque.</string>
+    <string name="link_consent_access">Le nouvel appareil pourra lire vos discussions et envoyer des messages en votre nom.</string>
+    <string name="link_consent_scam">Quelqu’un vous a demandé de faire cela ? Refusez. C’est une arnaque. N’associez qu’un appareil que vous tenez en main.</string>
     <string name="link_consent_on_call">Vous êtes en communication. Les escrocs guident souvent les victimes par téléphone pour associer un appareil.</string>
     <string name="link_consent_with_me">Le nouvel appareil est avec moi</string>
+    <string name="link_consent_wait_seconds">Patientez %1$d s…</string>
     <string name="link_consent_did_not_start">Je n’ai pas lancé cette demande</string>
     <string name="link_consent_someone_asked">Quelqu’un m’a demandé de le faire</string>
     <string name="link_consent_unlock">Déverrouillez ce téléphone pour comparer les émojis</string>
@@ -251,4 +255,39 @@
     <string name="link_request_blocked_if_yours">Si c’est votre appareil, supprimez-y ce profil et ses discussions de White Noise. Se déconnecter ne suffit pas. Reconnectez-vous ensuite pour l’associer.</string>
     <string name="link_request_blocked_if_not">Si ce n’est pas le vôtre, quelqu’un a peut-être votre clé secrète.</string>
     <string name="link_activity_ended_link_failed">L’association n’a pas abouti</string>
+    <string name="linked_devices_title">Appareils associés</string>
+    <string name="linked_devices_your_devices">Vos appareils</string>
+    <string name="linked_devices_active_on">Actif %1$s</string>
+    <string name="devices_key_refresh_notice_detail">Sinon, les nouvelles discussions risquent de ne plus atteindre cet appareil.</string>
+    <string name="devices_stalled_strip">Cet appareil a cessé de se synchroniser</string>
+    <string name="devices_stalled_action">Associer à nouveau</string>
+    <string name="device_repair_confirm_in_screen">Appuyez sur Associer à nouveau pour terminer la réparation.</string>
+    <string name="devices_repair_detail">Réinitialise l’association de cet appareil. Les discussions restent ici.</string>
+    <string name="compromise_strip_title">Votre clé secrète est peut-être compromise</string>
+    <string name="compromise_strip_action">Voir les étapes</string>
+    <string name="compromise_dialog_title">Protégez votre compte</string>
+    <string name="compromise_dialog_hide_disclaimer">Masquer cet avertissement ne sécurise pas votre clé.</string>
+    <string name="compromise_dialog_keep">Garder l’avertissement</string>
+    <string name="compromise_dialog_hide">Masquer l’avertissement</string>
+    <string name="devices_chats_not_on_linked">Discussions absentes des appareils associés</string>
+    <string name="sign_ins_status_none">Aucune trouvée</string>
+    <string name="sign_ins_status_check_failed">Vérification impossible · Réessayer</string>
+    <string name="link_consent_title">Approuver l’association de l’appareil ?</string>
+    <string name="link_consent_decline">Refuser</string>
+    <plurals name="devices_count_to_check">
+        <item quantity="one">%1$d à vérifier</item>
+        <item quantity="other">%1$d à vérifier</item>
+    </plurals>
+    <plurals name="devices_leftover_chats_strip">
+        <item quantity="one">Appareil retiré encore dans %1$d discussion</item>
+        <item quantity="other">Appareil retiré encore dans %1$d discussions</item>
+    </plurals>
+    <plurals name="sign_ins_status_count">
+        <item quantity="one">%1$d à examiner</item>
+        <item quantity="other">%1$d à examiner</item>
+    </plurals>
+    <plurals name="sign_ins_status_count_refresh_failed">
+        <item quantity="one">%1$d à examiner · Actualisation impossible</item>
+        <item quantity="other">%1$d à examiner · Actualisation impossible</item>
+    </plurals>
 </resources>

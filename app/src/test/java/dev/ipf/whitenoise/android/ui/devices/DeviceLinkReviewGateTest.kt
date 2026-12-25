@@ -21,6 +21,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -87,6 +88,32 @@ class DeviceLinkReviewGateTest {
         active = "b"
         showRequestOnB()
         compose.onNodeWithText(COMPARISON).assertExists()
+    }
+
+    /** If switching profiles fails, the other-profile dialog stays mounted and actionable instead of vanishing. */
+    @Test fun failedProfileSwitchKeepsOtherProfileDialogActionable() {
+        runBlocking { watcher.refresh(accounts) }
+        watcher.open(watcher.queue.notice!!)
+        var reviewTaps = 0
+        compose.setContent {
+            val request = watcher.queue.presented ?: return@setContent
+            WhiteNoiseTheme {
+                DeviceLinkRequestPresentation(
+                    watcher = watcher,
+                    request = request,
+                    activeAccountRef = active,
+                    blocked = false,
+                    profileName = "Work",
+                    onReview = { reviewTaps++ },
+                ) { Text(COMPARISON) }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag(DEVICE_LINK_REVIEW_TAG).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(DEVICE_LINK_REVIEW_TAG).assertExists()
+        compose.onNodeWithText(COMPARISON).assertDoesNotExist()
+        assertEquals(1, reviewTaps)
     }
 
     /** Reads both profiles, opens the notice for profile "b"'s request and shows it while [active] picks the branch. */

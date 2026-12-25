@@ -72,12 +72,13 @@ class LinkedDevicesContentTest {
         compose.onNodeWithTag(LINKED_DEVICES_RETRY_TAG).assertIsNotEnabled()
     }
 
-    /** This device, other devices and pending removals each get their own group. */
-    @Test fun devicesAreGroupedByRole() {
+    /** All devices are listed in one clean Your devices group with compact 2-line subtitles. */
+    @Test fun devicesAreGroupedUnderYourDevices() {
         content(fixtureRosterState())
-        compose.onNodeWithTag("linked_devices.group.this").assertIsDisplayed()
-        compose.onNodeWithTag("linked_devices.group.others").assertIsDisplayed()
-        compose.onNodeWithTag("linked_devices.group.removing").assertIsDisplayed()
+        compose.onNodeWithTag("linked_devices.group.devices").assertIsDisplayed()
+        compose.onNodeWithTag("linked_devices.device.self").assertIsDisplayed()
+        compose.onNodeWithTag("linked_devices.device.tablet").assertIsDisplayed()
+        compose.onNodeWithTag("linked_devices.device.old").assertIsDisplayed()
         compose.onNodeWithTag(LINKED_DEVICES_EMPTY_TAG).assertDoesNotExist()
     }
 
@@ -97,11 +98,11 @@ class LinkedDevicesContentTest {
         compose.onNodeWithText(adding, substring = true).assertExists()
     }
 
-    @Test fun aRosterWithOnlyThisDeviceSaysNoOthersAreLinked() {
+    @Test fun aRosterWithOnlyThisDeviceListsOnlyThisDevice() {
         val onlySelf = LinkedDeviceRoster(fixtureDevice("self", isThisDevice = true), emptyList(), emptyList())
         content(LinkedDeviceRosterState(roster = onlySelf))
-        compose.onNodeWithText(context.getString(R.string.linked_devices_no_others)).assertIsDisplayed()
-        compose.onNodeWithTag("linked_devices.group.others").assertDoesNotExist()
+        compose.onNodeWithTag("linked_devices.device.self").assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.linked_devices_no_others)).assertDoesNotExist()
     }
 
     /** A device without a name gets the fallback name rather than a blank title. */
@@ -129,26 +130,24 @@ class LinkedDevicesContentTest {
         }
     }
 
-    /** The roster row leaves out when and by whom a device was linked, which the device's own page still says. */
+    /** The hub row stays compact 2-line while the detail summary includes link history and client. */
     @Test fun theRosterLeavesLinkHistoryToTheDevicePage() {
-        lateinit var row: List<String>
+        lateinit var rowSubtitle: String
         lateinit var page: List<String>
         val device = fixtureDevice("named", linkedByLabel = "Phone", lastActiveAtSeconds = FIXTURE_LINKED_AT)
         compose.setContent {
-            row = linkedDeviceSummary(device, linkHistory = false)
+            rowSubtitle = linkedDeviceRowSubtitle(device)
             page = linkedDeviceSummary(device)
         }
         val linkedBy = context.getString(R.string.linked_devices_linked_by, "Phone")
         val linkedOnPrefix = context.getString(R.string.linked_devices_linked_on, "").trim()
-        val lastActivePrefix = context.getString(R.string.linked_devices_last_active, "").trim()
+        val activePrefix = context.getString(R.string.linked_devices_active_on, "").trim()
         compose.runOnIdle {
-            val history = page - row.toSet()
-            assertEquals(2, history.size)
-            assertEquals(true, history[0].startsWith(linkedOnPrefix) && "2026" in history[0])
-            assertEquals(linkedBy, history[1])
-            assertEquals(row, page - history.toSet())
-            assertEquals(false, row.any { it.startsWith(linkedOnPrefix) })
-            assertEquals(true, row.any { it.startsWith(lastActivePrefix) })
+            assertEquals(true, page.any { it.startsWith(linkedOnPrefix) && "2026" in it })
+            assertEquals(true, linkedBy in page)
+            assertEquals(true, page.any { it.startsWith(activePrefix) })
+            assertEquals(false, linkedOnPrefix in rowSubtitle)
+            assertEquals(true, rowSubtitle.startsWith(activePrefix))
         }
     }
 
@@ -162,23 +161,34 @@ class LinkedDevicesContentTest {
         assertEquals(R.drawable.ic_device_desktop, linkedDeviceIcon("Windows"))
     }
 
-    /** A sibling with no counted heartbeat says so, and this device never shows a last-active line. */
+    /** Hub row subtitles drop "No activity seen yet" and format This device, Active, Inactive, and Removal cleanly. */
     @Test fun heartbeatLinesFollowWhatMdkObserved() {
-        lateinit var self: List<String>
-        lateinit var silent: List<String>
-        lateinit var seen: List<String>
+        lateinit var selfRow: String
+        lateinit var silentRow: String
+        lateinit var seenRow: String
+        lateinit var inactiveRow: String
+        lateinit var removingRow: String
+        lateinit var selfDetail: List<String>
         compose.setContent {
-            self = linkedDeviceSummary(fixtureDevice("self", isThisDevice = true))
-            silent = linkedDeviceSummary(fixtureDevice("silent"))
-            seen = linkedDeviceSummary(fixtureDevice("seen", lastActiveAtSeconds = FIXTURE_LINKED_AT))
+            selfRow = linkedDeviceRowSubtitle(fixtureDevice("self", isThisDevice = true))
+            silentRow = linkedDeviceRowSubtitle(fixtureDevice("silent"))
+            seenRow = linkedDeviceRowSubtitle(fixtureDevice("seen", lastActiveAtSeconds = FIXTURE_LINKED_AT))
+            inactiveRow =
+                linkedDeviceRowSubtitle(
+                    fixtureDevice("inactive", platform = "Linux", status = LinkedDeviceStatusFfi.INACTIVE),
+                )
+            removingRow = linkedDeviceRowSubtitle(fixtureDevice("rem", removalPending = true))
+            selfDetail = linkedDeviceSummary(fixtureDevice("self", isThisDevice = true))
         }
-        val noActivity = context.getString(R.string.linked_devices_no_activity_seen)
-        val lastActivePrefix = context.getString(R.string.linked_devices_last_active, "").trim()
+        val activePrefix = context.getString(R.string.linked_devices_active_on, "").trim()
         compose.runOnIdle {
-            assertEquals(false, self.any { it == noActivity || it.startsWith(lastActivePrefix) })
-            assertEquals(true, noActivity in silent)
-            assertEquals(true, seen.any { it.startsWith(lastActivePrefix) })
-            assertEquals("White Noise · Android", self.first())
+            assertEquals("This device · Android", selfRow)
+            assertEquals("Android", silentRow)
+            assertEquals(true, seenRow.startsWith(activePrefix))
+            assertEquals("Inactive", inactiveRow)
+            assertEquals("Removal in progress", removingRow)
+            assertEquals(false, selfDetail.any { it.startsWith(activePrefix) })
+            assertEquals("White Noise", selfDetail.first())
         }
     }
 

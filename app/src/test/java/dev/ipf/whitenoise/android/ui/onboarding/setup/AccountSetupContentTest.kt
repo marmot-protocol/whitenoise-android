@@ -475,7 +475,7 @@ class AccountSetupContentTest {
         composeRule.onNodeWithTag("setup-details").assertDoesNotExist()
         composeRule
             .onNodeWithTag("setup-stage-progress")
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "6 of 6 stages complete"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "5 of 5 stages complete"))
     }
 
     /** Default entry exposes the exact relay findings and Retry without entering a detail destination. */
@@ -504,7 +504,7 @@ class AccountSetupContentTest {
             .assert(
                 SemanticsMatcher.expectValue(
                     SemanticsProperties.StateDescription,
-                    "2 of 6 stages complete. Stage 3 of 6 · Read and write relays. Needs attention",
+                    "2 of 5 stages complete. Stage 3 of 5 · Read and write relays. Needs attention",
                 ),
             )
         composeRule.onNodeWithText("wss://retired.example").assertExists()
@@ -538,7 +538,7 @@ class AccountSetupContentTest {
         composeRule.onNodeWithTag("setup-stage-progress").assert(
             SemanticsMatcher.expectValue(
                 SemanticsProperties.StateDescription,
-                "2 of 6 stages complete. Stage 3 of 6 · Read and write relays. Try again",
+                "2 of 5 stages complete. Stage 3 of 5 · Read and write relays. Try again",
             ),
         )
         composeRule.onNodeWithText(endpoint).assertDoesNotExist()
@@ -601,7 +601,7 @@ class AccountSetupContentTest {
             .assert(
                 SemanticsMatcher.expectValue(
                     SemanticsProperties.StateDescription,
-                    "2 of 6 stages complete. Stage 3 of 6 · Read and write relays. Needs attention",
+                    "2 of 5 stages complete. Stage 3 of 5 · Read and write relays. Needs attention",
                 ),
             )
         composeRule.onNodeWithTag("setup-open-chats").assertDoesNotExist()

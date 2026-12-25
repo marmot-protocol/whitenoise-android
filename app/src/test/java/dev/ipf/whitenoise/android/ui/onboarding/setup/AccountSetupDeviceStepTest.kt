@@ -63,9 +63,17 @@ class AccountSetupDeviceStepTest {
         composeRule.onAllNodesWithText(UNCHECKED_NOTE).assertCountEquals(1)
     }
 
-    /** On the routine step, found keys are stated once and explained as a device that can be linked after sign-in. */
-    @Test fun foundKeysAreStatedOnceOnTheRoutineStep() {
-        show(AccountSetupState(snapshot = foundSignInsSnapshot()))
+    /** Routine completed single-device step shows progress while auto-acknowledgement is in flight. */
+    @Test fun completedRoutineDeviceStepShowsProgressInsteadOfBlocking() {
+        show(AccountSetupState(snapshot = foundSignInsSnapshot(), busy = true))
+        composeRule.onNodeWithText("Connecting your account…").assertIsDisplayed()
+        composeRule.onAllNodesWithText(FOUND_NOTE).assertCountEquals(0)
+    }
+
+    /** When discovery is incomplete, found keys are stated once and explained without auto-acknowledging. */
+    @Test fun foundKeysAreStatedOnceWhenDiscoveryIsIncomplete() {
+        val snapshot = foundSignInsSnapshot(discoveryComplete = false)
+        show(AccountSetupState(snapshot = snapshot))
         composeRule.onAllNodesWithText(FOUND_NOTE).assertCountEquals(1)
         composeRule.onNodeWithText(LINK_NEXT_HELP).performScrollTo().assertIsDisplayed()
     }
@@ -76,13 +84,14 @@ class AccountSetupDeviceStepTest {
         composeRule.onAllNodesWithText(FOUND_NOTE).assertCountEquals(1)
     }
 
-    /** A dated record gives the same sign-in finding as an undated record. */
+    /** A dated record gives the same sign-in finding as an undated record when discovery is incomplete. */
     @Test fun datedRecordsDoNotDateTheSignIn() {
         val snapshot = setupSnapshot(OnboardingStepFfi.SINGLE_DEVICE, listOf(OnboardingActionFfi.CONTINUE_ANYWAY))
         snapshot.singleDeviceNotice =
             setupDeviceNotice(
                 OnboardingDeviceDiscoveryFfi.OTHER_INSTALLATION_POSSIBLE,
                 publishedAt = listOf(NOON_UTC_2025_11_02, NOON_UTC_2026_03_15),
+                discoveryComplete = false,
             )
         show(AccountSetupState(snapshot = snapshot))
         composeRule.onAllNodesWithText("2026", substring = true).assertCountEquals(0)
@@ -112,9 +121,13 @@ class AccountSetupDeviceStepTest {
     }
 
     /** A device step whose discovery and native finding both report other sign-ins. */
-    private fun foundSignInsSnapshot() =
+    private fun foundSignInsSnapshot(discoveryComplete: Boolean = true) =
         setupSnapshot(OnboardingStepFfi.SINGLE_DEVICE, listOf(OnboardingActionFfi.CONTINUE_ANYWAY)).also { snapshot ->
-            snapshot.singleDeviceNotice = setupDeviceNotice(OnboardingDeviceDiscoveryFfi.OTHER_INSTALLATION_POSSIBLE)
+            snapshot.singleDeviceNotice =
+                setupDeviceNotice(
+                    OnboardingDeviceDiscoveryFfi.OTHER_INSTALLATION_POSSIBLE,
+                    discoveryComplete = discoveryComplete,
+                )
             snapshot.steps.first { it.step == OnboardingStepFfi.SINGLE_DEVICE }.findings =
                 listOf(setupFinding(OnboardingIssueFfi.OTHER_INSTALLATION_POSSIBLE, null))
         }

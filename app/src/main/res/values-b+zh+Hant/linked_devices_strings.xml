@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="linked_devices">裝置</string>
     <string name="settings_search_alias_linked_devices">已連結裝置|連結裝置</string>
@@ -11,7 +11,7 @@
     <string name="linked_devices_linked_on">連結於 %1$s</string>
     <string name="linked_devices_last_active">上次活動：%1$s</string>
     <string name="linked_devices_no_activity_seen">尚未看到活動</string>
-    <string name="linked_devices_status_inactive">已標記為不活躍</string>
+    <string name="linked_devices_status_inactive">不活躍</string>
     <string name="linked_devices_status_leaving">正在登出</string>
     <string name="linked_devices_status_moved">已移至另一組裝置</string>
     <string name="linked_devices_judged_inactive">30 天沒有活動</string>
@@ -33,7 +33,7 @@
     <string name="group_account_devices_need_replacement">此聊天中有一部裝置需要先重新加入。</string>
     <string name="group_account_devices_limit">有人在此聊天中的裝置過多。</string>
     <string name="toast_couldnt_enable_account_devices">無法允許已連結裝置</string>
-    <string name="device_unlinked_title">此裝置已被取消連結</string>
+    <string name="device_unlinked_title">裝置已解除連結</string>
     <string name="device_unlinked_detail">你的另一部裝置已解除此裝置與 %1$s 的連結。若要在這裡再次使用此帳號，請先從此裝置移除該帳號，再登入並連結。</string>
     <string name="device_unlinked_wiped_detail">你的另一部裝置已解除這部裝置與 %1$s 的連結，因此該帳號的聊天和資料已從這部裝置刪除。</string>
     <string name="device_unlinked_wiped_partial_detail">你的另一部裝置已解除這部裝置與 %1$s 的連結，因此該帳號的聊天已從這部裝置刪除，但部分清理未完成。</string>
@@ -110,9 +110,10 @@
     <string name="device_detail_rename">重新命名</string>
     <string name="device_detail_rename_detail">此裝置在你所有裝置上顯示的名稱。</string>
     <string name="device_detail_keep">不活躍時保留</string>
-    <string name="device_detail_keep_detail">你的裝置不會因其不活躍而自動移除它。你仍可手動移除它，它也仍可登出。</string>
-    <string name="device_detail_add_to_chats_detail">你的裝置可以把此裝置加入此帳號所在的聊天。關閉後，它不會退出已加入的聊天。</string>
-    <string name="device_detail_bring_history_detail">適用於此裝置今後被加入的聊天。不會為已加入的聊天傳送記錄。</string>
+    <string name="device_detail_keep_detail">不活躍時不要自動移除此裝置。</string>
+    <string name="device_detail_keep_explanation">你的裝置不會因其不活躍而自動移除它。你仍可手動移除它，它也仍可登出。</string>
+    <string name="device_detail_add_to_chats_detail">關閉此選項不會將它從已加入的對話中移除。</string>
+    <string name="device_detail_bring_history_detail">為此裝置之後加入的對話分享過去的訊息。</string>
     <string name="device_detail_remove">移除裝置</string>
     <string name="device_detail_remove_detail">將此裝置從你的已連結裝置和所有聊天中移除。該裝置上的帳號會登出。</string>
     <string name="device_detail_remove_confirm">要移除 %1$s 嗎？它將解除連結並登出帳號。你的其他裝置會盡可能將它從聊天中移除。</string>
@@ -130,12 +131,14 @@
     <string name="devices_leftover_chats">仍包含已移除裝置的聊天：%1$d</string>
     <string name="devices_leftover_chats_detail">需要由聊天管理員在這些聊天中移除該裝置。</string>
     <string name="devices_key_refresh_overdue">請讓 White Noise 保持開啟並連線，以便他人能繼續將此裝置加入新聊天。</string>
+    <string name="devices_key_refresh_notice_title">保持 White Noise 開啟並連線</string>
     <string name="devices_stalled">此裝置已停止與你的其他裝置同步。重新連結此裝置即可解決。</string>
     <string name="device_repair_confirm_again">開啟「設定」中的「裝置」，然後點按「重新連結此裝置」。</string>
     <string name="device_repair_try_link_again">連結已重設。請嘗試重新連結裝置以完成修復。</string>
     <string name="devices_repair">重新連結此裝置</string>
     <string name="devices_repair_confirm">你的聊天和訊息會留在這裡。目前的連結將永久移除，因此之後請完成重新連結。</string>
     <string name="sign_ins_section">待確認的登入</string>
+    <string name="sign_ins_status_checking">檢查中…</string>
     <string name="sign_ins_check">檢查登入</string>
     <string name="sign_ins_check_detail">立即尋找此帳號的其他登入。</string>
     <string name="sign_ins_check_failed">無法檢查登入。下方清單可能已過時。</string>
@@ -147,7 +150,7 @@
     <string name="sign_in_question_before">這部裝置是你的嗎？</string>
     <string name="sign_in_reject_title">是其他人登入的嗎？</string>
     <string name="sign_in_link_there">若要連結，只在該裝置上開始。若是 Android 裝置，請開啟「設定 → 個人檔案 → 裝置」，然後點按「連結此裝置」。若是 iPhone，請開啟「設定 → 裝置」，然後點按「連結到另一台裝置」。若是電腦，請開啟「Account &amp; devices → Linked devices → Link to another device → Start linking」。在這裡停留在「聊天」，然後在這裡比較表情符號來核准。</string>
-    <string name="sign_in_link_here">若要連結該裝置，請點按上方的「連結此裝置」。</string>
+    <string name="sign_in_link_here">若要連結，請開啟「已連結裝置」並點按「連結此裝置」。</string>
     <string name="sign_in_previously_linked">該裝置以前在這裡連結過。</string>
     <string name="sign_in_reject">不是我本人</string>
     <string name="sign_in_linked_elsewhere">已在另一部裝置上連結</string>
@@ -167,20 +170,20 @@
     <string name="device_move_made">此裝置已移至其他裝置</string>
     <string name="device_move_failed">移動未完成。此裝置仍信任先前的裝置。</string>
     <string name="device_move_title">移動此裝置</string>
-    <string name="device_move_detail">將這部裝置切換至這個帳號下的另一組連結裝置。裝置上的聊天會保留。</string>
+    <string name="device_move_detail">切換到另一個裝置群組。對話會保留在此。</string>
     <string name="device_move_old_sibling">%1$s 仍在你先前的那組裝置中。要把它帶過來，請從那部裝置發起連結。</string>
     <string name="device_move_old_sibling_unnamed">有一部裝置仍在你先前的那組裝置中。要把它帶過來，請從那部裝置發起連結。</string>
     <string name="device_move_dismiss">關閉提醒</string>
     <string name="device_move_dismiss_detail">隱藏此提醒，不會連結或移除該裝置。</string>
     <string name="device_move_overridden">你曾拒絕的部分裝置在那裡已經連結，因此仍保持連結。</string>
     <string name="link_offer_title">要連結此裝置嗎？</string>
-    <string name="link_offer_detail">如果你在其他裝置使用這個帳號，可以連結這部裝置，在這裡查看你的聊天。你需要比對兩部裝置上的表情符號。</string>
+    <string name="link_offer_detail">如果你在另一部裝置上使用此帳號，立即連結即可在兩部裝置上使用你的對話。</string>
     <string name="link_offer_reminder">連結此裝置，即可看到你其他裝置上的聊天。</string>
     <string name="link_request_default_label">新裝置</string>
     <string name="device_move_advanced">進階</string>
     <string name="setup_device_link_next">登入後，你可以連結這部裝置，接收其他裝置上的聊天。</string>
     <string name="unlinked_account_remove_for">從此裝置移除 %1$s</string>
-    <string name="unlinked_account_remove_detail">這部裝置已解除連結。移除帳號只會刪除此帳號在這部裝置上的聊天和資料。其他裝置的資料會保留。請重新登入以連結這部裝置。</string>
+    <string name="unlinked_account_remove_detail">移除此帳號，然後再次登入以重新連結。本機對話會在此刪除；你的其他裝置不受影響。</string>
     <string name="unlinked_account_remove_confirm">從此裝置移除</string>
     <string name="unlinked_account_remove_failed">無法將該帳號從此裝置移除。請再試一次。</string>
     <string name="unlinked_account_removed">已將該帳號從此裝置移除</string>
@@ -216,10 +219,11 @@
     </plurals>
     <string name="link_request_expired_attempt">%1$s 有裝置嘗試連結。</string>
     <string name="link_consent_requested_at">要求時間：%1$s</string>
-    <string name="link_consent_access">新裝置可以讀取新舊訊息，並以你的名義傳送訊息。</string>
-    <string name="link_consent_scam">White Noise 不會聯絡你要求連結裝置或核對表情符號。如果有人要求你這麼做，那是詐騙。</string>
+    <string name="link_consent_access">新裝置可以閱讀你的對話並以你的名義傳送訊息。</string>
+    <string name="link_consent_scam">有人要求你這樣做嗎？請拒絕。這是詐騙。請只連結你拿在手上的裝置。</string>
     <string name="link_consent_on_call">你正在通話。詐騙者常在電話中指導受害者連結裝置。</string>
     <string name="link_consent_with_me">新裝置就在我手邊</string>
+    <string name="link_consent_wait_seconds">請稍候 %1$d 秒…</string>
     <string name="link_consent_did_not_start">這不是我發起的</string>
     <string name="link_consent_someone_asked">有人要求我這麼做</string>
     <string name="link_consent_unlock">解鎖這部手機以核對表情符號</string>
@@ -249,4 +253,35 @@
     <string name="link_request_blocked_if_yours">如果這是你的裝置，請在該裝置的 White Noise 中移除此個人檔案及其聊天。僅登出是不夠的。然後重新登入即可連結。</string>
     <string name="link_request_blocked_if_not">如果不是你的裝置，可能有人持有你的私鑰。</string>
     <string name="link_activity_ended_link_failed">連結未完成</string>
+    <string name="linked_devices_title">已連結裝置</string>
+    <string name="linked_devices_your_devices">你的裝置</string>
+    <string name="linked_devices_active_on">活躍於 %1$s</string>
+    <string name="devices_key_refresh_notice_detail">否則，新對話可能會無法傳送到此裝置。</string>
+    <string name="devices_stalled_strip">此裝置已停止同步</string>
+    <string name="devices_stalled_action">重新連結</string>
+    <string name="device_repair_confirm_in_screen">點選「重新連結」以完成修復。</string>
+    <string name="devices_repair_detail">重設此裝置的連結。對話會保留在此。</string>
+    <string name="compromise_strip_title">你的私鑰可能已外洩</string>
+    <string name="compromise_strip_action">查看步驟</string>
+    <string name="compromise_dialog_title">保護你的帳號</string>
+    <string name="compromise_dialog_hide_disclaimer">隱藏此警告並不會保護你的私鑰。</string>
+    <string name="compromise_dialog_keep">保留警告</string>
+    <string name="compromise_dialog_hide">隱藏警告</string>
+    <string name="devices_chats_not_on_linked">未同步到已連結裝置的對話</string>
+    <string name="sign_ins_status_none">未發現</string>
+    <string name="sign_ins_status_check_failed">無法檢查 · 重試</string>
+    <string name="link_consent_title">核准裝置連結？</string>
+    <string name="link_consent_decline">拒絕</string>
+    <plurals name="devices_count_to_check">
+        <item quantity="other">%1$d 項待檢查</item>
+    </plurals>
+    <plurals name="devices_leftover_chats_strip">
+        <item quantity="other">已移除的裝置仍在 %1$d 個對話中</item>
+    </plurals>
+    <plurals name="sign_ins_status_count">
+        <item quantity="other">%1$d 筆待確認</item>
+    </plurals>
+    <plurals name="sign_ins_status_count_refresh_failed">
+        <item quantity="other">%1$d 筆待確認 · 無法重新整理</item>
+    </plurals>
 </resources>

@@ -20,9 +20,25 @@
         ]
       },
       {
-        "surface": "Linked devices: R.string.linked_devices_detail",
+        "surface": "Linked devices: R.string.linked_devices_title",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesScreen.kt",
-        "anchor": "R.string.linked_devices_detail",
+        "anchor": "R.string.linked_devices_title",
+        "test_ids": [
+          "SET-060"
+        ]
+      },
+      {
+        "surface": "Linked devices: R.string.linked_devices_your_devices",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesScreen.kt",
+        "anchor": "R.string.linked_devices_your_devices",
+        "test_ids": [
+          "SET-060"
+        ]
+      },
+      {
+        "surface": "Linked devices: R.string.linked_devices_active_on",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesScreen.kt",
+        "anchor": "R.string.linked_devices_active_on",
         "test_ids": [
           "SET-060"
         ]
@@ -39,14 +55,6 @@
         "surface": "Linked devices: R.string.linked_devices_judged_inactive",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesScreen.kt",
         "anchor": "R.string.linked_devices_judged_inactive",
-        "test_ids": [
-          "SET-060"
-        ]
-      },
-      {
-        "surface": "Linked devices: R.string.linked_devices_last_active",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesScreen.kt",
-        "anchor": "R.string.linked_devices_last_active",
         "test_ids": [
           "SET-060"
         ]
@@ -84,41 +92,9 @@
         ]
       },
       {
-        "surface": "Linked devices: R.string.linked_devices_no_activity_seen",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesScreen.kt",
-        "anchor": "R.string.linked_devices_no_activity_seen",
-        "test_ids": [
-          "SET-060"
-        ]
-      },
-      {
-        "surface": "Linked devices: R.string.linked_devices_no_others",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesScreen.kt",
-        "anchor": "R.string.linked_devices_no_others",
-        "test_ids": [
-          "SET-060"
-        ]
-      },
-      {
-        "surface": "Linked devices: R.string.linked_devices_other_devices",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesScreen.kt",
-        "anchor": "R.string.linked_devices_other_devices",
-        "test_ids": [
-          "SET-060"
-        ]
-      },
-      {
         "surface": "Linked devices: R.string.linked_devices_removal_pending",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesScreen.kt",
         "anchor": "R.string.linked_devices_removal_pending",
-        "test_ids": [
-          "SET-060"
-        ]
-      },
-      {
-        "surface": "Linked devices: R.string.linked_devices_removing",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesScreen.kt",
-        "anchor": "R.string.linked_devices_removing",
         "test_ids": [
           "SET-060"
         ]
@@ -181,6 +157,15 @@
         ]
       },
       {
+        "surface": "LinkedDevicesHubOverlays",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesScreen.kt",
+        "anchor": "fun LinkedDevicesHubOverlays(",
+        "test_ids": [
+          "SET-060",
+          "SET-065"
+        ]
+      },
+      {
         "surface": "Linked devices: R.string.link_device_adding_chats",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesScreen.kt",
         "anchor": "R.string.link_device_adding_chats",
@@ -197,19 +182,19 @@
         ]
       },
       {
-        "surface": "Missed device link attempts",
+        "surface": "Linked devices: R.string.sign_ins_section",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesScreen.kt",
-        "anchor": "R.string.link_request_expired_attempt",
+        "anchor": "R.string.sign_ins_section",
         "test_ids": [
-          "SET-077"
+          "SET-065"
         ]
       }
     ],
     "settings_controls": [
       {
-        "surface": "R.string.linked_chat_sync_title_not_syncing",
+        "surface": "R.string.devices_chats_not_on_linked",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesScreen.kt",
-        "anchor": "R.string.linked_chat_sync_title_not_syncing",
+        "anchor": "R.string.devices_chats_not_on_linked",
         "test_ids": [
           "SET-091"
         ]

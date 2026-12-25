@@ -5,21 +5,7 @@ package dev.ipf.whitenoise.android.ui.devices
 import android.app.Activity
 import android.media.AudioManager
 import android.os.SystemClock
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -29,14 +15,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -45,7 +25,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.marmotkit.DeviceLinkPromptFfi
 import dev.ipf.marmotkit.DeviceLinkPromptStateFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.state.DeviceLinkRequest
 import dev.ipf.whitenoise.android.state.DeviceLinkRequestWatcher
@@ -53,27 +32,16 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.signInAlerts
-import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.ProtectDialogInput
 import dev.ipf.whitenoise.android.ui.common.SecretSurfaceProtection
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBarNavigation
-import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.findActivity
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
-import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 
 internal const val DEVICE_LINK_WITH_ME_TAG = "device_link.consent.with_me"
-internal const val DEVICE_LINK_DID_NOT_START_TAG = "device_link.consent.did_not_start"
-internal const val DEVICE_LINK_SOMEONE_ASKED_TAG = "device_link.consent.someone_asked"
+internal const val DEVICE_LINK_DECLINE_TAG = "device_link.consent.decline"
 private const val CALL_CONSENT_DELAY_MS = 10_000L
 private const val CALL_MODE_CHECK_MS = 1_000L
 
@@ -175,6 +143,7 @@ internal fun DeviceLinkConsentGate(
             time = IdentityFormatter.clockTime(prompt.requestedAt),
             onCall = call.onCall,
             canContinue = call.canContinue,
+            countdownSeconds = call.remainingSeconds,
             error = error,
             onContinue = {
                 val currentCall = linkCallWarning(audio, call)
@@ -292,153 +261,11 @@ private suspend fun WhiteNoiseAppState.awaitLinkReportVisibility(
         }
     }.filterNotNull().first()
 
-/** Full-screen consent step shown before emoji comparison: profile card, access summary, scam callout, and actions. */
-@Suppress("LongParameterList")
-@Composable
-internal fun DeviceLinkConsentPage(
-    profile: DeviceLinkConsentProfile,
-    time: String,
-    onCall: Boolean,
-    canContinue: Boolean,
-    error: Int?,
-    onContinue: () -> Unit,
-    onClose: () -> Unit,
-    onReport: () -> Unit,
-) {
-    WhiteNoiseScaffold(
-        topBar = {
-            WhiteNoiseTopBar(
-                title = stringResource(R.string.link_request_title),
-                onBack = onClose,
-                navigation = WhiteNoiseTopBarNavigation.Close,
-            )
-        },
-    ) { padding ->
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .whiteNoiseVerticalScroll()
-                    .padding(WhiteNoiseSpacing.CompactScreenMargin),
-            verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Section),
-        ) {
-            DeviceLinkConsentProfileCard(profile = profile, time = time)
-            Text(
-                text = stringResource(R.string.link_consent_access),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            WhiteNoiseCallout(
-                text = stringResource(R.string.link_consent_scam),
-                icon = R.drawable.ic_warning,
-            )
-            if (onCall) {
-                WhiteNoiseCallout(
-                    text = stringResource(R.string.link_consent_on_call),
-                    icon = R.drawable.ic_warning,
-                    isError = true,
-                )
-            }
-            error?.let {
-                WhiteNoiseCallout(
-                    text = stringResource(it),
-                    icon = R.drawable.ic_error,
-                    isError = true,
-                )
-            }
-            DeviceLinkConsentActions(
-                canContinue = canContinue,
-                onContinue = onContinue,
-                onReport = onReport,
-            )
-        }
-    }
-}
-
-/** Summarizes the profile and request timestamp on a quiet card at the top of consent. */
-@Composable
-private fun DeviceLinkConsentProfileCard(
-    profile: DeviceLinkConsentProfile,
-    time: String,
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = amoledOutlineBorder(),
-        shape = MaterialTheme.shapes.large,
-    ) {
-        Row(
-            modifier = Modifier.padding(WhiteNoiseSpacing.CompactScreenMargin),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Avatar(
-                title = profile.name,
-                seed = profile.seed,
-                size = 44.dp,
-                pictureUrl = profile.avatarUrl,
-                pictureDomain = AvatarImageLoader.publicProfiles(),
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(profile.name, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    stringResource(R.string.link_consent_requested_at, time),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
-
-/** Primary proceed action above the two anti-scam report actions. */
-@Composable
-private fun DeviceLinkConsentActions(
-    canContinue: Boolean,
-    onContinue: () -> Unit,
-    onReport: () -> Unit,
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        WhiteNoiseButton(
-            onClick = onContinue,
-            enabled = canContinue,
-            modifier = Modifier.fillMaxWidth().testTag(DEVICE_LINK_WITH_ME_TAG),
-        ) { Text(stringResource(R.string.link_consent_with_me), textAlign = TextAlign.Center) }
-        WhiteNoiseOutlinedButton(
-            onClick = onReport,
-            modifier = Modifier.fillMaxWidth().testTag(DEVICE_LINK_DID_NOT_START_TAG),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_block),
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-            Text(stringResource(R.string.link_consent_did_not_start), textAlign = TextAlign.Center)
-        }
-        WhiteNoiseOutlinedButton(
-            onClick = onReport,
-            modifier = Modifier.fillMaxWidth().testTag(DEVICE_LINK_SOMEONE_ASKED_TAG),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_record_voice_over),
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-            Text(stringResource(R.string.link_consent_someone_asked), textAlign = TextAlign.Center)
-        }
-    }
-}
-
 private data class LinkCallWarning(
     val onCall: Boolean,
     val warnedAt: Long,
     val canContinue: Boolean,
+    val remainingSeconds: Int = 0,
 )
 
 private fun linkCallWarning(
@@ -448,7 +275,9 @@ private fun linkCallWarning(
     val onCall = audio.isInCall()
     val now = SystemClock.elapsedRealtime()
     val warnedAt = previous?.takeIf { onCall && it.onCall }?.warnedAt ?: now
-    return LinkCallWarning(onCall, warnedAt, !onCall || now - warnedAt >= CALL_CONSENT_DELAY_MS)
+    val remainingMs = if (onCall) (CALL_CONSENT_DELAY_MS - (now - warnedAt)).coerceAtLeast(0L) else 0L
+    val remainingSeconds = if (remainingMs > 0L) ((remainingMs + 999L) / 1_000L).toInt() else 0
+    return LinkCallWarning(onCall, warnedAt, !onCall || remainingMs == 0L, remainingSeconds)
 }
 
 /** Reports whether the device is currently in a voice or VoIP call. */

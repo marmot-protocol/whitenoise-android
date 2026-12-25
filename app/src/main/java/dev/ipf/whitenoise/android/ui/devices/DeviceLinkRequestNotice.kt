@@ -47,8 +47,12 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isOpen
 import dev.ipf.whitenoise.android.ui.theme.Dimens
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
+import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 import kotlinx.coroutines.delay
+
+private val NoticeIconSize = 20.dp
 
 internal const val DEVICE_LINK_REQUEST_NOTICE_TAG = "device_link.request_notice"
 internal const val DEVICE_LINK_REQUEST_NOTICE_REVIEW_TAG = "device_link.request_notice.review"
@@ -125,46 +129,86 @@ internal fun DeviceLinkNoticeBanner(
     @DrawableRes icon: Int? = null,
     announce: Boolean = false,
     detail: String? = null,
-    actions: @Composable () -> Unit,
+    actions: (@Composable () -> Unit)? = null,
 ) {
+    val containerColor =
+        if (isAmoledSurfaceTheme()) {
+            MaterialTheme.colorScheme.surface
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        }
+    val border = amoledOutlineBorder()
+    val outerModifier =
+        modifier
+            .fillMaxWidth()
+            .padding(
+                horizontal = WhiteNoiseSpacing.NoticeHorizontalInset,
+                vertical = WhiteNoiseSpacing.NoticeVerticalInset,
+            )
     Surface(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = outerModifier,
+        color = containerColor,
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = MaterialTheme.shapes.medium,
-        border = amoledOutlineBorder(),
+        border = border,
     ) {
-        Column(Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp, end = 4.dp, bottom = 4.dp)) {
-            val textModifier = if (announce) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (icon != null) {
-                    Icon(
-                        painterResource(icon),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                if (detail == null) {
-                    Text(text, style = MaterialTheme.typography.bodyMedium, modifier = textModifier)
-                } else {
-                    Column(
-                        textModifier.padding(end = Dimens.spaceMd),
-                        verticalArrangement = Arrangement.spacedBy(Dimens.spaceXxs),
-                    ) {
-                        Text(text, style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            detail,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+        val columnPadding =
+            if (actions != null) {
+                Modifier.padding(
+                    start = WhiteNoiseSpacing.CompactScreenMargin,
+                    top = Dimens.spaceMd,
+                    end = Dimens.spaceXs,
+                    bottom = Dimens.spaceXs,
+                )
+            } else {
+                Modifier.padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin, vertical = Dimens.spaceMd)
             }
-            FlowRow(
-                modifier = Modifier.align(Alignment.End),
-                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
-            ) { actions() }
+        Column(Modifier.fillMaxWidth().then(columnPadding)) {
+            DeviceLinkNoticeBody(text, detail, icon, announce, hasActions = actions != null)
+            if (actions != null) {
+                FlowRow(
+                    modifier = Modifier.align(Alignment.End),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.spaceXs, Alignment.End),
+                ) { actions() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeviceLinkNoticeBody(
+    text: String,
+    detail: String?,
+    @DrawableRes icon: Int?,
+    announce: Boolean,
+    hasActions: Boolean,
+) {
+    val textModifier = if (announce) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier
+    val rowModifier = if (hasActions) Modifier.fillMaxWidth().padding(end = Dimens.spaceMd) else Modifier.fillMaxWidth()
+    Row(
+        modifier = rowModifier,
+        horizontalArrangement = Arrangement.spacedBy(Dimens.spaceMd),
+        verticalAlignment = Alignment.Top,
+    ) {
+        if (icon != null) {
+            Icon(
+                painterResource(icon),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(NoticeIconSize),
+            )
+        }
+        if (detail == null) {
+            Text(text, style = MaterialTheme.typography.bodyMedium, modifier = textModifier)
+        } else {
+            Column(textModifier, verticalArrangement = Arrangement.spacedBy(Dimens.spaceXxs)) {
+                Text(text, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    detail,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

@@ -297,6 +297,17 @@ internal class AccountSetupCoordinator(
                         // Only new recoveries count; the current generation is the network this screen opened on.
                         connectivityRestored = app.validatedConnectivityRecoveryGeneration.drop(1),
                         automaticRetryAllowed = { app.appLock.foregroundWorkAllowed },
+                        onBeforeAutoAcknowledgeSingleDevice = { notice ->
+                            if (!linkedDevicesAvailable()) {
+                                true
+                            } else {
+                                withContext(Dispatchers.IO) {
+                                    DeviceLinkOffers
+                                        .shared(app.appContext)
+                                        .recordSignInSync(account, foundOtherInstallation(notice))
+                                }
+                            }
+                        },
                     ).apply { signerApproval = SetupSignerApprovalPort(app, runtime, account, isMountCurrent) }
                 if (app.phase == AppPhase.Bootstrapping) onPhaseChange(AppPhase.Onboarding)
             }
@@ -392,8 +403,11 @@ private suspend fun recordDeviceLinkOffer(
     account: String,
 ) {
     if (!linkedDevicesAvailable()) return
-    val notice = runCatchingCancellable { client.snapshot() }.getOrNull()?.singleDeviceNotice
-    DeviceLinkOffers.shared(app.appContext).recordSignIn(account, foundOtherInstallation(notice))
+    val notice = runCatchingCancellable { client.snapshot() }.getOrNull()?.singleDeviceNotice ?: return
+    val offers = DeviceLinkOffers.shared(app.appContext)
+    val found = foundOtherInstallation(notice)
+    if (!found && offers.stage(account) != null) return
+    withContext(Dispatchers.IO) { offers.recordSignInSync(account, found) }
 }
 
 /** A cancelled or unfinished checkpoint can never certify chat readiness. */

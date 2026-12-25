@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.devices
 
 import android.content.Context
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -67,8 +68,16 @@ class DeviceLinkOfferTest {
     @Test fun notNowAndBackPostpone() {
         var links = 0
         var postponed = 0
-        compose.setContent { WhiteNoiseTheme { DeviceLinkOfferDialog({ links++ }, { postponed++ }) } }
+        val open = mutableStateOf(true)
+        compose.setContent {
+            WhiteNoiseTheme {
+                if (open.value) DeviceLinkOfferDialog({ links++ }, { postponed++ })
+            }
+        }
         compose.onNodeWithText(context.getString(R.string.link_request_not_now)).performClick()
+        compose.runOnIdle { open.value = false }
+        compose.runOnIdle { open.value = true }
+        compose.onNodeWithTag(DEVICE_LINK_OFFER_TAG).assertIsDisplayed()
         Espresso.pressBack()
         compose.runOnIdle { assertEquals(0 to 2, links to postponed) }
     }

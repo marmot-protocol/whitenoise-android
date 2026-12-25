@@ -106,6 +106,8 @@ internal fun DeviceLinkRequestHost(
             appState.launchMutation {
                 if (appState.setActiveAccount(request.accountRef)) {
                     watcher.refresh(currentAccounts.value)
+                } else {
+                    watcher.close()
                 }
             }
         },
@@ -329,7 +331,11 @@ internal fun DeviceLinkReviewPendingDialog(onNotNow: () -> Unit) {
         modifier = Modifier.testTag(DEVICE_LINK_REVIEW_PENDING_TAG),
         title = { Text(stringResource(R.string.link_request_title)) },
         text = { Text(stringResource(R.string.link_request_preparing)) },
-        confirmButton = { TextButton(onClick = onNotNow) { Text(stringResource(R.string.link_request_not_now)) } },
+        confirmButton = {
+            TextButton(onClick = dismiss, enabled = acceptsInput) {
+                Text(stringResource(R.string.link_request_not_now))
+            }
+        },
     )
 }
 
@@ -349,10 +355,18 @@ internal fun DeviceLinkOtherProfileDialog(
         title = { Text(stringResource(R.string.link_request_title)) },
         text = { Text(stringResource(R.string.link_request_other_profile, profileName)) },
         confirmButton = {
-            TextButton(onClick = onReview, modifier = Modifier.testTag(DEVICE_LINK_REVIEW_TAG)) {
+            TextButton(
+                onClick = onReview,
+                enabled = acceptsInput,
+                modifier = Modifier.testTag(DEVICE_LINK_REVIEW_TAG),
+            ) {
                 Text(stringResource(R.string.link_request_review))
             }
         },
-        dismissButton = { TextButton(onClick = onNotNow) { Text(stringResource(R.string.link_request_not_now)) } },
+        dismissButton = {
+            TextButton(onClick = dismiss, enabled = acceptsInput) {
+                Text(stringResource(R.string.link_request_not_now))
+            }
+        },
     )
 }

@@ -74,6 +74,17 @@ class DeviceLinkRequestPresentationCoverageTest {
         assertTrue(decline.indexOf("watcher.refuse(request)") in 0 until decline.indexOf("controller.decline("))
     }
 
+    /** A failed profile switch from another-profile Review never strands the dialog closed without releasing it. */
+    @Test
+    fun failedProfileSwitchClosesWatcherAndDoesNotPreCloseDialog() {
+        val otherDialog = appModuleSource(HOST).functionBody("DeviceLinkOtherProfileDialog")
+        assertTrue("closeNow(onReview)" !in otherDialog)
+        val host = appModuleSource(HOST).functionBody("DeviceLinkRequestHost")
+        val checkIdx = host.indexOf("if (appState.setActiveAccount(request.accountRef))")
+        val closeIdx = host.indexOf("watcher.close()", startIndex = checkIdx.coerceAtLeast(0))
+        assertTrue(checkIdx >= 0 && closeIdx > checkIdx)
+    }
+
     /** The main source files whose text matches [call], relative to the app module. */
     private fun mainSourcesCalling(call: Regex): Set<String> {
         val root = appModuleFile("src/main/java")

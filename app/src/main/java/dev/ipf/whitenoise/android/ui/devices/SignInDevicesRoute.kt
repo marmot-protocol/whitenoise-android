@@ -29,6 +29,24 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 internal const val DEVICES_ROW_BADGE_TAG = "settings.account.linked_devices.badge"
 
+/** One-shot hint to push straight into Sign-in review when Devices opens from a review banner or link report. */
+internal object PendingSignInReviewEntry {
+    @Volatile
+    private var accountRef: String? = null
+
+    fun request(account: String) {
+        accountRef = account
+    }
+
+    fun consume(account: String): Boolean =
+        if (accountRef == account) {
+            accountRef = null
+            true
+        } else {
+            false
+        }
+}
+
 /**
  * Carries a request to open an account's Devices screen (from an alert, notification tap or link report) to
  * Settings → Account. A request for another account switches to it first, and the app moves
@@ -78,6 +96,10 @@ internal fun SignInDevicesRequestEffect(
         if (request?.accountOpened != true || request.accountRef != appState.activeAccountRef) return@LaunchedEffect
         if (!appState.canRouteDevices(request) || !appState.devicesAccountEligible(request)) return@LaunchedEffect
         if (request.isStaleLinkReport(appState.activeAccountRef, appState.runtimeGeneration)) return@LaunchedEffect
+        val openReview =
+            request.linkReportGeneration != null ||
+                appState.signInAlerts.snapshot(request.accountRef)?.tier == SignInAlertTier.Review
+        if (openReview) PendingSignInReviewEntry.request(request.accountRef)
         appState.deviceLinkRequests.close()
         onOpen()
         appState.signInAlerts.updateDevicesRequest(request)
