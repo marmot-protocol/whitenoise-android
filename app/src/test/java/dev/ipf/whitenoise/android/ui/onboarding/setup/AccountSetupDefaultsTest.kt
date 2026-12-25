@@ -40,23 +40,45 @@ class AccountSetupDefaultsTest {
             }
         }
 
-    /** Imported identities use public discovery sources as well as messaging relays. */
-    @Test fun discoveryIncludesIndexers() {
+    /**
+     * Default setups keep the public indexers in discovery relays so MDK also publishes approved relay lists to them
+     * (ONB-026), letting other Nostr apps find the account's lists.
+     */
+    @Test fun defaultSetupHandsMdkThePublicIndexersForPublication() {
         val options = setupOptions()
-        val messagingRelays = dev.ipf.whitenoise.android.core.MarmotClient.bootstrapRelays
         assertEquals(dev.ipf.whitenoise.android.core.MarmotClient.accountRelays, options.defaultRelays)
-        assertEquals(messagingRelays, options.inboxRelays)
-        assertEquals(
-            messagingRelays +
-                listOf(
-                    "wss://purplepag.es",
-                    "wss://relay.vertexlab.io",
-                    "wss://nos.lol",
-                    "wss://relay.ditto.pub",
-                    "wss://relay.primal.net",
-                ),
-            options.discoveryRelays,
-        )
+        assertEquals(dev.ipf.whitenoise.android.core.MarmotClient.bootstrapRelays, options.inboxRelays)
+        assertEquals(dev.ipf.whitenoise.android.core.MarmotClient.discoveryRelays, options.discoveryRelays)
+        val indexers =
+            listOf(
+                "wss://purplepag.es",
+                "wss://relay.vertexlab.io",
+                "wss://nos.lol",
+                "wss://relay.ditto.pub",
+                "wss://relay.primal.net",
+            )
+        assertEquals(indexers, indexers.filter { it in options.discoveryRelays })
+    }
+
+    /** A restricted setup — requested or saved by MDK — looks the account up only on White Noise relays. */
+    @Test fun restrictedDiscoveryLeavesOutThePublicIndexers() {
+        val indexers =
+            listOf(
+                "wss://purplepag.es",
+                "wss://relay.vertexlab.io",
+                "wss://nos.lol",
+                "wss://relay.ditto.pub",
+                "wss://relay.primal.net",
+            )
+        for (options in listOf(
+            setupOptions(selectedRelaysOnly = true),
+            setupOptions(selectedRelaysOnly = false, restrictDiscovery = true),
+        )) {
+            assertEquals(dev.ipf.whitenoise.android.core.MarmotClient.bootstrapRelays, options.discoveryRelays)
+            assertEquals(emptyList<String>(), options.discoveryRelays.filter { it in indexers })
+            assertEquals(setupOptions().defaultRelays, options.defaultRelays)
+            assertEquals(setupOptions().inboxRelays, options.inboxRelays)
+        }
     }
 
     /** Mixed, inconclusive, and unhealthy findings must not turn a missing-list hint into permission. */

@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.AttachmentDownloadPolicyFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.NoPointer
+import dev.ipf.marmotkit.OnboardingOptionsFfi
 import dev.ipf.marmotkit.OnboardingSnapshotFfi
 import dev.ipf.marmotkit.OnboardingSubscription
 import dev.ipf.whitenoise.android.R
@@ -15,6 +16,7 @@ import dev.ipf.whitenoise.android.amber.AMBER_CERT
 import dev.ipf.whitenoise.android.amber.AmberPublicKeyResult
 import dev.ipf.whitenoise.android.amber.Nip55
 import dev.ipf.whitenoise.android.amber.installSigner
+import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.ui.onboarding.setup.setupSnapshot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -33,6 +35,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 import java.time.Duration
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.Continuation
@@ -263,6 +266,69 @@ class ImportedIdentitySetupRoutingTest {
             }
         }
 
+    /** A restricted sign-in carries the choice to every native setup call on the nsec, recovery and signer paths. */
+    @Test
+    fun restrictedSignInCarriesTheChoiceToEveryNativeSetupCall() =
+        runBlocking {
+            val identity = "nsec1" + "q".repeat(58)
+            val legacyRefusal = MarmotKitException.OnboardingActionUnavailable()
+            val nsec = Fixture(false, false, nsecSetupFailure = legacyRefusal)
+            val recovery = Fixture(false, false, nsecSetupFailure = legacyRefusal)
+            val amber = Fixture(true, false)
+            try {
+                runWithMainLooperPumping {
+                    nsec.state.identityImport.importIdentity(identity, selectedRelaysOnly = true)
+                }
+                runWithMainLooperPumping {
+                    recovery.state.identityImport.recoverIncompleteIdentitySetup(identity, selectedRelaysOnly = true)
+                }
+                runWithMainLooperPumping { amber.state.identityImport.loginWithAmber(selectedRelaysOnly = true) }
+                val stagedOptions = nsec.callArguments.getValue("beginOnboarding")[1] as OnboardingOptionsFfi
+                assertTrue(stagedOptions.selectedRelaysOnly)
+                assertEquals(true, nsec.callArguments.getValue("login")[4])
+                assertEquals(true, recovery.callArguments.getValue("loginRecoveringIncompleteSetup")[5])
+                val signerOptions = amber.callArguments.getValue("beginExternalSignerOnboarding")[2]
+                assertTrue((signerOptions as OnboardingOptionsFfi).selectedRelaysOnly)
+                assertEquals(true, amber.callArguments.getValue("loginExternalSigner")[5])
+            } finally {
+                listOf(nsec, recovery, amber).forEach { runWithMainLooperPumping { it.state.accountSetup.close() } }
+            }
+        }
+
+    /**
+     * A sign-in that turns the choice on replaces the saved discovery list, on the nsec and Amber paths. A default
+     * sign-in to an account MDK already keeps restricted, whose checks have started, runs the saved setup and keeps any
+     * relay the person entered. A fresh attempt for such an account is narrowed instead (SetupDiscoverySignInTest).
+     */
+    @Test
+    fun onlyARestrictedSignInReplacesTheSavedDiscoveryList() =
+        runBlocking {
+            val identity = "nsec1" + "q".repeat(58)
+            for (restricted in listOf(true, false)) {
+                val nsec = Fixture(false, false, acceptNsecSetup = true)
+                val amber = Fixture(true, false, acceptAmberSetup = true)
+                try {
+                    runWithMainLooperPumping {
+                        nsec.state.identityImport.importIdentity(identity, selectedRelaysOnly = restricted)
+                    }
+                    runWithMainLooperPumping {
+                        amber.state.identityImport.loginWithAmber(selectedRelaysOnly = restricted)
+                    }
+                    for (fixture in listOf(nsec, amber)) {
+                        fixture.awaitSetupRun()
+                        val replaced = fixture.calls.contains("setOnboardingDiscoveryRelays")
+                        assertEquals("sign-in with selectedRelaysOnly=$restricted", restricted, replaced)
+                        if (restricted) {
+                            val arguments = fixture.callArguments.getValue("setOnboardingDiscoveryRelays")
+                            assertEquals(MarmotClient.bootstrapRelays, arguments[1])
+                        }
+                    }
+                } finally {
+                    listOf(nsec, amber).forEach { runWithMainLooperPumping { it.state.accountSetup.close() } }
+                }
+            }
+        }
+
     /** Exercises the real import/Amber facade and the setup gate before any activation receipt exists. */
     private fun assertPendingImport(
         amber: Boolean,
@@ -353,8 +419,13 @@ class ImportedIdentitySetupRoutingTest {
         private val acceptAmberSetup: Boolean = false,
         // Runs nsec import through production setup, whose beginOnboarding fails with this, instead of the seam.
         private val nsecSetupFailure: MarmotKitException? = null,
+        // Runs nsec import through production setup, whose beginOnboarding answers the pending checkpoint.
+        private val acceptNsecSetup: Boolean = false,
     ) {
         val calls = ConcurrentLinkedQueue<String>()
+
+        // Each native call's latest arguments, a suspend call's continuation last.
+        val callArguments = ConcurrentHashMap<String, List<Any?>>()
         val profileRequests = ConcurrentLinkedQueue<String>()
         val openedSubscriptions = AtomicInteger()
         val closedSubscriptions = AtomicInteger()
@@ -374,12 +445,16 @@ class ImportedIdentitySetupRoutingTest {
                 arrayOf(MarmotInterface::class.java),
             ) { proxy, method, arguments ->
                 val name = method.name.substringBefore('-')
+                // Arguments first, so a test that sees the call name can always read them.
+                arguments?.let { callArguments[name] = it.toList() }
                 calls += name
                 when (name) {
                     "accountIdHex" -> imported.accountIdHex
                     "beginExternalSignerOnboarding" -> if (acceptAmberSetup) pending else failSuspendedCall(arguments)
-                    "beginOnboarding" -> failSuspendedCall(arguments, checkNotNull(nsecSetupFailure))
+                    "beginOnboarding" ->
+                        if (acceptNsecSetup) pending else failSuspendedCall(arguments, checkNotNull(nsecSetupFailure))
                     "login" -> imported
+                    "loginRecoveringIncompleteSetup" -> imported
                     "loginExternalSigner" -> imported
                     "registerExternalSigner" -> {
                         val signer = arguments?.get(1) as dev.ipf.marmotkit.ExternalAccountSignerFfi
@@ -410,7 +485,9 @@ class ImportedIdentitySetupRoutingTest {
                     "onboardingRecoveryRequired" -> arguments?.firstOrNull() == imported.label && recoveryRequired
                     "onboardingSnapshot" -> pending.takeIf { arguments?.firstOrNull() == imported.label }
                     "subscribeOnboarding" -> subscription()
-                    "runOnboarding" -> pending
+                    "runOnboarding", "setOnboardingDiscoveryRelays" -> pending
+                    // MDK keeps the account restricted, as after an earlier restricted sign-in.
+                    "accountSelectedRelaysOnly" -> true
                     "toString" -> "ImportedIdentitySetupMarmotFake"
                     "hashCode" -> System.identityHashCode(proxy)
                     "equals" -> proxy === arguments?.firstOrNull()
@@ -434,7 +511,7 @@ class ImportedIdentitySetupRoutingTest {
                     initialMarmotRuntime = AppMarmotRuntime("test", marmot),
                     profileReader = { null },
                     profileRefreshRequest = { profileRequests += it },
-                    identityLoginCalls = loginCalls().takeIf { nsecSetupFailure == null },
+                    identityLoginCalls = loginCalls().takeIf { nsecSetupFailure == null && !acceptNsecSetup },
                     // Setup-ready activation waits for the receiver barrier, which this fake never satisfies.
                     notificationReceiverTimeoutMillis = { RECEIVER_TIMEOUT_MILLIS },
                 )
@@ -442,6 +519,15 @@ class ImportedIdentitySetupRoutingTest {
             state.amberPublicKeyRequest = { AmberPublicKeyResult("npub1reported", Nip55.AMBER_PACKAGE) }
             setPhase(AppPhase.Ready)
         }
+
+        /** Waits until the mounted setup has run its checks once, by either native call. */
+        suspend fun awaitSetupRun() =
+            withTimeout(3_000) {
+                while (!calls.contains("runOnboarding") && !calls.contains("setOnboardingDiscoveryRelays")) {
+                    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1L))
+                    delay(1L)
+                }
+            }
 
         /** Sets the app phase through its private setter, as the shell would have left it. */
         fun setPhase(phase: AppPhase) {
@@ -459,6 +545,7 @@ class ImportedIdentitySetupRoutingTest {
                     nsec: String,
                     relays: List<String>,
                     keyPackageRelays: List<String>,
+                    selectedRelaysOnly: Boolean,
                 ): AccountSummaryFfi {
                     calls += "login"
                     onLegacyLogin?.invoke()
@@ -471,6 +558,7 @@ class ImportedIdentitySetupRoutingTest {
                     relays: List<String>,
                     keyPackageRelays: List<String>,
                     acknowledgePossibleKeyPackageOrphan: Boolean,
+                    selectedRelaysOnly: Boolean,
                 ): AccountSummaryFfi {
                     calls += "loginRecoveringIncompleteSetup"
                     checkNotNull(onLegacyLogin) { "unexpected destructive recovery" }.invoke()
