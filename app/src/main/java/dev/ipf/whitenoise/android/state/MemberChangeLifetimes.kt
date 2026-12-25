@@ -62,12 +62,23 @@ internal fun WhiteNoiseAppState.mayAskAboutMemberChange(accountRef: String): Boo
 }
 
 /**
- * Whether MDK's question about a change of [accountRef] may stay open, and its answer still be used. A sign-out or wipe
- * closes the question but may still fail, so it throws [MemberChangePausedException]: the change waits for the end and
- * is asked about again. This comes before every other check, as a wipe clears the account in view before it can fail.
+ * Returns the check for whether MDK's question about one attempt at a change of [accountRef] may stay open, and its
+ * answer still be used. It is false once the account has left view. A sign-out or wipe closes the question but may
+ * still fail, so while one runs the check throws [MemberChangePausedException]: the change waits for the end and is
+ * asked about again. It throws too when the account is back in view after a switch, sign-out or wipe that came and
+ * went between two checks, as an answer from before that is not used. The teardown comes before every other condition,
+ * because a wipe clears the account in view before it can fail.
  */
-internal fun WhiteNoiseAppState.mayKeepAskingAboutMemberChange(accountRef: String): Boolean =
-    if (teardownRunning(accountRef)) throw MemberChangePausedException() else staysInView(accountRef)
+internal fun WhiteNoiseAppState.memberChangeQuestionCheck(accountRef: String): () -> Boolean {
+    val generation = runtimeGeneration
+    val selection = accountSwitchHandoff.capture()
+    return {
+        val inView = staysInView(accountRef)
+        val sameView = runtimeGeneration == generation && accountSwitchHandoff.isCurrent(selection)
+        if (teardownRunning(accountRef) || (inView && !sameView)) throw MemberChangePausedException()
+        inView
+    }
+}
 
 /** Whether [accountRef] is in view with no switch taking it away, even while a sign-out or wipe is running. */
 internal fun WhiteNoiseAppState.staysInView(accountRef: String): Boolean =

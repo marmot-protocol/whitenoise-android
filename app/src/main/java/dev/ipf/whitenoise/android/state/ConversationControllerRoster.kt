@@ -45,9 +45,11 @@ internal fun ConversationController.ownsRosterChange(owner: GroupRosterQueueOwne
         appState.runtimeGeneration == conversationRuntimeGeneration &&
         appState.mayAskAboutMemberChange(owner.accountRef)
 
-/** Whether MDK's question about a confirmed change may stay open. See [mayKeepAskingAboutMemberChange]. */
-internal fun ConversationController.mayKeepAskingAboutRosterChange(owner: GroupRosterQueueOwner): Boolean =
-    appState.mayKeepAskingAboutMemberChange(owner.accountRef) && keepsRosterChange(owner)
+/** The [memberChangeQuestionCheck] of one attempt at [owner]'s change. */
+internal fun ConversationController.rosterQuestionCheck(owner: GroupRosterQueueOwner): () -> Boolean {
+    val mayAsk = appState.memberChangeQuestionCheck(owner.accountRef)
+    return { mayAsk() && keepsRosterChange(owner) }
+}
 
 /** Pending overlays for the currently owned account, runtime and group. */
 internal val ConversationController.queuedRosterChanges: List<OptimisticGroupRosterMutation>

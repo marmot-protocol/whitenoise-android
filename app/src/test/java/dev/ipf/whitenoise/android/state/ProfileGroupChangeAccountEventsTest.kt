@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -270,6 +271,59 @@ class ProfileGroupChangeAccountEventsTest {
         }
     }
 
+    /** An answer waiting for the group's lock is not used once its account has left view, even if it is back. */
+    @Test
+    fun aDepartureAfterTheAnswerAsksAgain() {
+        for (depart in PASSING_DEPARTURES) {
+            forEachChange(MarmotKitException.GroupCatchingUp(GROUP_A)) {
+                val question = openQuestion()
+                val reopen = holdLock()
+                question.answer(proceed = true)
+                settle()
+                state.depart(ACCOUNT, OTHER)
+                reopen.complete(Unit)
+                assertAskedAgainThenSentOnce()
+            }
+        }
+    }
+
+    /** A question closed by a switch opens again if the account is back before its change can end. */
+    @Test
+    fun aQuestionClosedByASwitchOpensAgainOnTheWayBack() =
+        forEachChange(MarmotKitException.GroupCatchingUp(GROUP_A)) {
+            openQuestion()
+            val reopen = holdLock()
+            state.switchTo(OTHER)
+            awaitIdle { state.groupChangeConfirmations.pending == null }
+            state.switchTo(ACCOUNT)
+            reopen.complete(Unit)
+            assertAskedAgainThenSentOnce()
+        }
+
+    /** Switching away right after choosing to wait does not turn that choice into a failure. */
+    @Test
+    fun aSwitchAfterChoosingToWaitStaysQuiet() =
+        withWaiting(Change.Promote, MarmotKitException.GroupCatchingUp(GROUP_A)) {
+            openQuestion().answer(proceed = false)
+            state.switchTo(OTHER)
+            finish()
+            assertEquals(allSent, sent.toList())
+            assertNull(state.toast)
+        }
+
+    /** In view too, a promotion whose completion MDK does not know is not confirmed, and nothing sends it again. */
+    @Test
+    fun anUnknownPromotionInViewIsNotReportedAsMade() =
+        withWaiting(Change.Promote, failure = null) {
+            disposition = SendAcceptDispositionFfi.COMPLETION_UNKNOWN
+            finish()
+            assertNull(state.transientNotice)
+            assertNull(checkNotNull(promotion).await())
+            assertEquals(AppText.Resource(R.string.toast_couldnt_update_admin), state.toast?.title)
+            assertEquals(AppText.Resource(R.string.toast_group_member_change_unconfirmed), state.toast?.detail)
+            assertEquals(allSent, sent.toList())
+        }
+
     /** Add to groups gives no notice for the same event: its strip still lists the group after switching back. */
     @Test
     fun aSwitchWithTheQuestionOpenKeepsTheGroupInTheStrip() =
@@ -419,17 +473,11 @@ class ProfileGroupChangeAccountEventsTest {
                 Change.Promote -> listOf(ACCOUNT to GROUP_A)
             }
         private val scope = CoroutineScope(Job() + Dispatchers.Main)
-        private var promotion: Job? = null
+        var promotion: Deferred<TransientNotice?>? = null
+            private set
 
         suspend fun start() {
-            val held = CompletableDeferred<Unit>()
-            scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                state.withGroupCommitLock(ACCOUNT, GROUP_A) {
-                    held.complete(Unit)
-                    release.await()
-                }
-            }
-            held.await()
+            holdLock(release)
             if (change == Change.Add) {
                 assertTrue(state.startProfileGroupInvites(PERSON, "Alex", listOf(TARGET_A, TARGET_B)))
                 awaitIdle {
@@ -442,6 +490,32 @@ class ProfileGroupChangeAccountEventsTest {
                         state.promoteProfileInGroup(PERSON, GROUP_A, TARGET_A.title)
                     }
             }
+        }
+
+        /** Holds group A's lock until [release] completes, as another change to that group does. */
+        suspend fun holdLock(release: CompletableDeferred<Unit> = CompletableDeferred()): CompletableDeferred<Unit> {
+            val held = CompletableDeferred<Unit>()
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                state.withGroupCommitLock(ACCOUNT, GROUP_A) {
+                    held.complete(Unit)
+                    release.await()
+                }
+            }
+            held.await()
+            return release
+        }
+
+        /** Checks that a new question opens before anything is acknowledged, and that continuing sends group A once. */
+        suspend fun assertAskedAgainThenSentOnce() {
+            val again = openQuestion()
+            assertEquals(0, acknowledgements.size)
+            assertEquals(List(2) { ACCOUNT to GROUP_A }, sent.toList())
+            failure = null
+            again.answer(proceed = true)
+            finish()
+            assertEquals(List(2) { ACCOUNT to GROUP_A } + allSent, sent.toList())
+            assertEquals(1, acknowledgements.size)
+            assertNull(state.toast)
         }
 
         /** Opens the lock and waits until MDK's question about group A is on screen. */

@@ -19,6 +19,25 @@ internal fun WhiteNoiseAppState.switchTo(
     handoff.finishRequest(request)
 }
 
+/** Things that take the account in view away and give it back, after which an earlier answer no longer counts. */
+internal val PASSING_DEPARTURES: List<WhiteNoiseAppState.(account: String, other: String) -> Unit> =
+    listOf(
+        { account, other ->
+            switchTo(other)
+            switchTo(account)
+        },
+        { _, _ ->
+            signOutInProgress = true
+            accountSession.retireSelectionsForSignOut()
+            signOutInProgress = false
+        },
+        { account, _ ->
+            wipeInProgress = true
+            wipeRuntimeState(restored = account)
+            wipeInProgress = false
+        },
+    )
+
 /** How a sign-out and a wipe show that they are running, which the app does before the teardown itself begins. */
 internal val TEARDOWN_FLAGS: List<WhiteNoiseAppState.(running: Boolean) -> Unit> =
     listOf({ signOutInProgress = it }, { wipeInProgress = it })

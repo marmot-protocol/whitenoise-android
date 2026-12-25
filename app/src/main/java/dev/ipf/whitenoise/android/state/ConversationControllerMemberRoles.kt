@@ -61,8 +61,8 @@ private suspend fun ConversationController.commitQueuedAdminChange(
             } ?: refusedAdminChange(owner)
         } catch (_: QueuedRosterChangedException) {
             refusedAdminChange(owner)
-        } catch (_: GroupChangeDeclinedException) {
-            reportUnconsentedRosterChange(owner, R.string.toast_couldnt_update_admin)
+        } catch (declined: GroupChangeDeclinedException) {
+            reportUnconsentedRosterChange(owner, R.string.toast_couldnt_update_admin, declined)
             GroupRosterChangeResult(listOf(false))
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -87,15 +87,16 @@ private suspend fun ConversationController.invokeQueuedAdminChange(
     owner: GroupRosterQueueOwner,
     change: SetAdmin,
     onInvoked: () -> Unit,
-): GroupMutationResultFfi =
-    appState.runGroupChange(
+): GroupMutationResultFfi {
+    val mayAsk = origin.rosterQuestionCheck(owner)
+    return appState.runGroupChange(
         owner.accountRef,
         owner.groupIdHex,
-        stillWanted = { origin.mayKeepAskingAboutRosterChange(owner) },
+        stillWanted = mayAsk,
         actionLabel = if (change.admin) R.string.make_admin else R.string.remove_admin,
         affectedMemberIds = listOf(change.memberIdHex),
         recheckBeforeAcknowledgement = {
-            origin.recheckQueuedRosterConsent(owner) { adminChangeRefusal(change) == null }
+            origin.recheckQueuedRosterConsent(owner, mayAsk) { adminChangeRefusal(change) == null }
         },
     ) {
         val trace = if (change.admin) MarmotTraceSection.PROMOTE_ADMIN else MarmotTraceSection.DEMOTE_ADMIN
@@ -109,6 +110,7 @@ private suspend fun ConversationController.invokeQueuedAdminChange(
             }
         }
     }
+}
 
 /** Checks the originating owner at the first native call, before an acknowledged retry is admitted. */
 private suspend fun ConversationController.requireAdminChangeOwner(owner: GroupRosterQueueOwner) {

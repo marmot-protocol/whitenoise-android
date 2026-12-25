@@ -166,7 +166,7 @@ private suspend fun ConversationController.commitQueuedInvite(
             }
         } catch (declined: GroupChangeDeclinedException) {
             diagnostic.failed(progress.failurePhase, declined)
-            reportUnconsentedRosterChange(owner, R.string.toast_couldnt_add_members)
+            reportUnconsentedRosterChange(owner, R.string.toast_couldnt_add_members, declined)
             GroupRosterChangeResult(listOf(false))
         }
     }.getOrElse { failure ->
@@ -218,12 +218,13 @@ private suspend fun ConversationController.writeQueuedInvite(
     progress.adminTargets = reviewed.adminTargets.filter { admin -> refs.any { it.equals(admin, ignoreCase = true) } }
     progress.memberLabels = pending.memberLabels
     progress.absentBefore = unrosteredInviteRefs(refs).size == refs.size
+    val mayAsk = origin.rosterQuestionCheck(owner)
     val admission =
         GroupPlanInviteAdmission(
-            stillWanted = { origin.mayKeepAskingAboutRosterChange(owner) },
+            stillWanted = mayAsk,
             maySend = { origin.mayStartRosterChange(owner) },
         ) {
-            origin.recheckQueuedRosterConsent(owner) {
+            origin.recheckQueuedRosterConsent(owner, mayAsk) {
                 canAdministerMembersFromAuthoritativeRoster() && unrosteredInviteRefs(refs).size == refs.size
             }
         }

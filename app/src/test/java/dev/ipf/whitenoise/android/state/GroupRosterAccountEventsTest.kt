@@ -447,6 +447,86 @@ class GroupRosterAccountEventsTest {
             assertGivenUp(R.string.toast_couldnt_remove_member)
         }
 
+    /** A departure can start and end during that read. The account is back, so the change is asked about again. */
+    @Test
+    fun aDepartureThatEndsWhileConsentIsRecheckedAsksAgain() {
+        for (change in EVERY_CHANGE.values) {
+            for (depart in PASSING_DEPARTURES) {
+                withHeldRemoval(MarmotKitException.GroupCatchingUp("group"), change) { second ->
+                    val releaseReading = continueUntilRosterRead()
+                    appState.depart(ACCOUNT, OTHER)
+                    beforeSnapshot = {}
+                    releaseReading.complete(Unit)
+                    assertAskedAgainThenMadeOnce(second)
+                }
+            }
+        }
+    }
+
+    /** A closed chat no longer shows its group, so a failure names it although its account is in view. */
+    @Test
+    fun aFailureAfterItsChatClosesNamesTheGroup() {
+        for ((title, change) in EVERY_CHANGE) {
+            withHeldRemoval(IllegalStateException("synthetic"), change) { second ->
+                controller.onCleared()
+                assertFalse(finish(second))
+                assertEquals(1, refusals.size)
+                assertEquals(hiddenFailure(title), appState.toast)
+            }
+        }
+    }
+
+    /** Opening the same chat again puts the group back on screen, where the failure needs no name. */
+    @Test
+    fun aFailureWithTheSameChatOpenAgainIsReportedThere() =
+        withHeldRemoval(IllegalStateException("synthetic")) { second ->
+            controller.onCleared()
+            val reopened = ConversationController(appState, controller.group)
+            appState.attachConversationController(reopened)
+            try {
+                assertFalse(finish(second))
+                assertEquals(AppText.Resource(R.string.toast_couldnt_remove_member), appState.toast?.title)
+                assertEquals(AppText.Resource(R.string.error_try_again), appState.toast?.detail)
+            } finally {
+                appState.detachConversationController(reopened)
+                reopened.onCleared()
+            }
+        }
+
+    /** A refused wipe leaves the open chat with an older runtime generation. Waiting is still the user's own answer. */
+    @Test
+    fun choosingToWaitAfterARefusedWipeStaysQuiet() {
+        for (change in EVERY_CHANGE.values) {
+            withHeldRemoval(MarmotKitException.GroupCatchingUp("group"), change) { second ->
+                openQuestion()
+                appState.wipeInProgress = true
+                awaitQuestionClosed()
+                appState.wipeRuntimeState(restored = ACCOUNT)
+                appState.wipeInProgress = false
+                Snapshot.sendApplyNotifications()
+                openQuestion().answer(proceed = false)
+                assertFalse(finish(second))
+                assertEquals(2, refusals.size)
+                assertEquals(0, acknowledgements.size)
+                assertNull(appState.toast)
+            }
+        }
+    }
+
+    /** Switching away right after choosing to wait does not turn that choice into a failure. */
+    @Test
+    fun aSwitchAfterChoosingToWaitStaysQuiet() {
+        for (change in EVERY_CHANGE.values) {
+            withHeldRemoval(MarmotKitException.GroupCatchingUp("group"), change) { second ->
+                openQuestion().answer(proceed = false)
+                appState.switchTo(OTHER)
+                assertFalse(finish(second))
+                assertEquals(1, refusals.size)
+                assertNull(appState.toast)
+            }
+        }
+    }
+
     /** Choosing to wait while the account is in view is the user's own answer and needs no notice. */
     @Test
     fun choosingToWaitInViewStaysQuiet() =
@@ -707,15 +787,28 @@ class GroupRosterAccountEventsTest {
             if (completes) appState.finishSignOut(ACCOUNT)
             teardown.complete(Unit)
             if (!completes) {
-                val again = openQuestion()
-                assertEquals(0, acknowledgements.size)
-                again.answer(proceed = true)
+                assertAskedAgainThenMadeOnce(second)
+                return
             }
-            assertEquals(!completes, finish(second))
+            assertFalse(finish(second))
             settleMain()
-            assertEquals(if (completes) 1 else 2, refusals.size)
-            assertEquals(if (completes) 0 else 1, acknowledgements.size)
-            assertEquals(if (completes) 0 else 1, secondAccepted)
+            assertEquals(1, refusals.size)
+            assertEquals(0, acknowledgements.size)
+            assertEquals(0, secondAccepted)
+            assertNull(appState.groupChangeConfirmations.pending)
+            assertNull(appState.toast)
+        }
+
+        /** Checks that a second question opens before any acknowledgement, and that continuing sends one change. */
+        suspend fun assertAskedAgainThenMadeOnce(second: Deferred<Boolean>) {
+            val again = openQuestion()
+            assertEquals(0, acknowledgements.size)
+            again.answer(proceed = true)
+            assertTrue(finish(second))
+            settleMain()
+            assertEquals(2, refusals.size)
+            assertEquals(1, acknowledgements.size)
+            assertEquals(1, secondAccepted)
             assertNull(appState.groupChangeConfirmations.pending)
             assertNull(appState.toast)
         }

@@ -31,13 +31,17 @@ internal fun ConversationController.rosterAdmissionOwner(title: Int): GroupRoste
 @Suppress("TooGenericExceptionCaught")
 internal class QueuedRosterChangedException : IllegalStateException("Roster authority changed after consent")
 
-/** Reports a failure through [inConversation] while its account is in view, otherwise app-wide with its group named. */
+/**
+ * Reports a failure through [inConversation] while its account and group are in view, otherwise app-wide with its group
+ * named. A closed chat leaves nothing on screen to say which group failed, unless the same group is open again.
+ */
 internal fun ConversationController.reportRosterFailure(
     owner: GroupRosterQueueOwner,
     @StringRes title: Int,
     inConversation: () -> Unit,
 ) {
-    if (ownsRosterChange(owner)) inConversation() else reportHiddenRosterFailure(owner, title)
+    val groupInView = !rosterAuthorityClosed || mountedSuccessor(owner) != null
+    if (ownsRosterChange(owner) && groupInView) inConversation() else reportHiddenRosterFailure(owner, title)
 }
 
 /** Reports a failure app-wide with its group and account named, as neither has to be on screen. */
@@ -50,33 +54,43 @@ internal fun ConversationController.reportHiddenRosterFailure(
 }
 
 /**
- * Reports a change that ended at MDK's consent question. In view the user chose to wait, which needs no notice. Out of
- * view the question was withdrawn before the change was made.
+ * Reports a change that ended at MDK's consent question. The user's own choice to wait needs no notice, whatever
+ * happened to the account since. A question withdrawn before the user could decide does.
  */
 internal fun ConversationController.reportUnconsentedRosterChange(
     owner: GroupRosterQueueOwner,
     @StringRes title: Int,
-) = reportRosterFailure(owner, title) {}
+    declined: GroupChangeDeclinedException,
+) {
+    if (declined.withdrawn) reportHiddenRosterFailure(owner, title)
+}
 
 /**
- * Repeated caution attempts reuse the exact reviewed targets, and never acknowledge once the account left view. A
- * teardown that begins meanwhile pauses the change.
+ * Repeated caution attempts reuse the exact reviewed targets, and never acknowledge once [mayAsk] says that the account
+ * left view. A teardown or switch that interrupts the recheck makes [mayAsk] pause the change.
  */
 internal suspend fun ConversationController.recheckQueuedRosterConsent(
     owner: GroupRosterQueueOwner,
+    mayAsk: () -> Boolean,
     valid: suspend ConversationController.() -> Boolean,
 ): Boolean {
     val stillValid =
-        mayKeepAskingAboutRosterChange(owner) &&
+        mayAsk() &&
             withRosterChangeAuthority(owner, refresh = true, unavailable = false, block = valid) &&
-            mayKeepAskingAboutRosterChange(owner)
-    if (!stillValid && mayKeepAskingAboutRosterChange(owner)) throw QueuedRosterChangedException()
+            mayAsk()
+    if (!stillValid && mayAsk()) throw QueuedRosterChangedException()
     return stillValid
 }
 
 /** Whether this controller can no longer read its group: its route closed or its account left view. */
 internal val ConversationController.rosterAuthorityClosed: Boolean
     get() = controllerCleared || isAccountTeardownRequested()
+
+/** Another mounted controller of [owner]'s group that can still read it, or null. */
+private fun ConversationController.mountedSuccessor(owner: GroupRosterQueueOwner): ConversationController? =
+    appState.conversationControllers.newestMatching(owner.accountRef, group.groupIdHex)?.takeIf {
+        it !== this && !it.rosterAuthorityClosed && it.maySendRosterChange(owner)
+    }
 
 /** Supplies current group authority under the commit lock, including after the route closes or the account changes. */
 internal suspend fun <T> ConversationController.withRosterChangeAuthority(
@@ -122,10 +136,7 @@ private suspend fun <T> ConversationController.withReplacementRosterAuthority(
     retrySuperseded: Boolean,
     block: suspend ConversationController.() -> T,
 ): T {
-    val mounted =
-        appState.conversationControllers.newestMatching(owner.accountRef, group.groupIdHex)?.takeIf {
-            it !== this && !it.rosterAuthorityClosed && it.maySendRosterChange(owner)
-        }
+    val mounted = mountedSuccessor(owner)
     if (mounted != null && mounted.refreshRemovalAuthority(true, stillWanted, retrySuperseded)) return mounted.block()
     return if (mounted != null && !mounted.rosterAuthorityClosed) {
         unavailable

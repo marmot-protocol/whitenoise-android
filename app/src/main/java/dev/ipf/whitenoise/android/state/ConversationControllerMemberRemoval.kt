@@ -69,8 +69,8 @@ private suspend fun ConversationController.removeQueuedMembers(
                     presentRemovalFailure(owner, authorityUncertain = false)
                 }
             }.getOrElse { failure -> handleRemovalFailure(owner, targets, attempted, failure) }
-        } catch (_: GroupChangeDeclinedException) {
-            reportUnconsentedRosterChange(owner, R.string.toast_couldnt_remove_member)
+        } catch (declined: GroupChangeDeclinedException) {
+            reportUnconsentedRosterChange(owner, R.string.toast_couldnt_remove_member, declined)
             rejectedRemovals(targets)
         }
     }
@@ -104,15 +104,16 @@ private suspend fun ConversationController.invokeQueuedRemovals(
     owner: GroupRosterQueueOwner,
     selected: List<String>,
     onInvoked: () -> Unit,
-): GroupMutationResultFfi =
-    appState.runGroupChange(
+): GroupMutationResultFfi {
+    val mayAsk = origin.rosterQuestionCheck(owner)
+    return appState.runGroupChange(
         owner.accountRef,
         owner.groupIdHex,
-        stillWanted = { origin.mayKeepAskingAboutRosterChange(owner) },
+        stillWanted = mayAsk,
         actionLabel = R.string.remove_member,
         affectedMemberIds = selected,
         recheckBeforeAcknowledgement = {
-            origin.recheckQueuedRosterConsent(owner) {
+            origin.recheckQueuedRosterConsent(owner, mayAsk) {
                 selected.all { authoritativeAdministrationTarget(it) != null }
             }
         },
@@ -125,6 +126,7 @@ private suspend fun ConversationController.invokeQueuedRemovals(
             removeMembersDetailed(owner.accountRef, owner.groupIdHex, selected)
         }
     }
+}
 
 /** Read back a possible partial removal before reporting failure to the user. */
 private suspend fun ConversationController.reconcileRemovalFailure(

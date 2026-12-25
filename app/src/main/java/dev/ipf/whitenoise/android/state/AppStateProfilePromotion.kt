@@ -39,12 +39,12 @@ suspend fun WhiteNoiseAppState.promoteProfileInGroup(
                 try {
                     if (mayStart()) commitProfilePromotion(account, groupId, target, mayStart, maySend) else null
                 } catch (declined: GroupChangeDeclinedException) {
-                    // The user's own choice to wait ends it quietly. A question withdrawn as the account left does not.
-                    if (!mayAskAboutMemberChange(account)) reportHidden()
+                    // The user's own choice to wait ends it quietly. A question withdrawn before that does not.
+                    if (declined.withdrawn) reportHidden()
                     throw declined
                 }
             }
-        val promoted = isPromotionSettled(account, reply, maySend, reportHidden)
+        val promoted = isPromotionConfirmed(account, reply, maySend, reportHidden)
         if (promoted && maySend() && activeAccountRef == account) {
             presentConversationTransient(
                 accountRef = account,
@@ -64,19 +64,23 @@ suspend fun WhiteNoiseAppState.promoteProfileInGroup(
 }
 
 /**
- * Whether [reply] ends the promotion as sent; null means that it was not. An unknown completion goes to [reportHidden]
- * instead when [account] is out of view or a teardown of it has ended [maySend].
+ * Whether [reply] confirms the promotion; null means that it was not sent. An unknown completion is not a confirmation:
+ * it says so in view, and goes to [reportHidden] when [account] is out of view or a teardown of it has ended [maySend].
  */
-private fun WhiteNoiseAppState.isPromotionSettled(
+private fun WhiteNoiseAppState.isPromotionConfirmed(
     account: String,
     reply: SendAcceptDispositionFfi?,
     maySend: () -> Boolean,
     reportHidden: () -> Unit,
 ): Boolean {
-    val inView = maySend() && mayAskAboutMemberChange(account)
-    val unseen = reply == SendAcceptDispositionFfi.COMPLETION_UNKNOWN && !inView
-    if (unseen) reportHidden()
-    return reply != null && !unseen
+    val unknown = reply == SendAcceptDispositionFfi.COMPLETION_UNKNOWN
+    when {
+        !unknown -> Unit
+        maySend() && mayAskAboutMemberChange(account) ->
+            present(R.string.toast_couldnt_update_admin, R.string.toast_group_member_change_unconfirmed)
+        else -> reportHidden()
+    }
+    return reply != null && !unknown
 }
 
 /**
@@ -89,11 +93,12 @@ private suspend fun WhiteNoiseAppState.commitProfilePromotion(
     target: String,
     mayStart: () -> Boolean,
     mayShow: () -> Boolean,
-): SendAcceptDispositionFfi? =
-    runGroupChange(
+): SendAcceptDispositionFfi? {
+    val mayAsk = memberChangeQuestionCheck(account)
+    return runGroupChange(
         account,
         groupId,
-        stillWanted = { mayKeepAskingAboutMemberChange(account) && mayStart() },
+        stillWanted = { mayAsk() && mayStart() },
         actionLabel = R.string.make_admin,
         affectedMemberIds = listOf(target),
     ) {
@@ -108,3 +113,4 @@ private suspend fun WhiteNoiseAppState.commitProfilePromotion(
         }
         result.summary.acceptDisposition
     }
+}

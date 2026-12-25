@@ -30,6 +30,14 @@
         ]
       },
       {
+        "surface": "Profile promotion whose completion is unknown: toast_group_member_change_unconfirmed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateProfilePromotion.kt",
+        "anchor": "R.string.toast_group_member_change_unconfirmed",
+        "test_ids": [
+          "GRP-070"
+        ]
+      },
+      {
         "surface": "Profile promotion failure without a known group title: unknown",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateProfilePromotion.kt",
         "anchor": "R.string.unknown",

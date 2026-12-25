@@ -173,11 +173,12 @@ private suspend fun WhiteNoiseAppState.inviteProfileToGroup(
                 if (!stillWanted()) return@withMemberChangeLock null
                 val members = listOf(ref)
                 val admins = members.takeIf { makeAdmin }.orEmpty()
+                val mayAsk = memberChangeQuestionCheck(account)
                 runGroupChange(
                     account,
                     groupIdHex,
                     invite = true,
-                    stillWanted = { mayKeepAskingAboutMemberChange(account) && stillWanted() },
+                    stillWanted = { mayAsk() && stillWanted() },
                     actionLabel = R.string.group_action_add_members,
                     affectedMemberIds = members,
                     initialAdminIds = admins.toSet(),
