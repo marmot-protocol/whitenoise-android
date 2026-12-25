@@ -25,6 +25,7 @@ internal abstract class NotificationDeliveryModeTestBase {
     protected val context: Context
         get() = RuntimeEnvironment.getApplication().applicationContext
 
+    /** Starts each test without a stored delivery choice. */
     @Before
     fun resetDeliveryState() {
         BackgroundConnectionPreferences.setEnabledDurably(context, false)

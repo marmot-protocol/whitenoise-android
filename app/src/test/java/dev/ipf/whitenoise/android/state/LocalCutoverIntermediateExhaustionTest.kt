@@ -186,8 +186,10 @@ internal class LocalCutoverIntermediateExhaustionTest : NotificationDeliveryMode
             generations.forEach(appState::onNativePushFallbackRuntimeUnavailable)
         }
 
+        /** These cases do not look at the stalled state. */
         override fun onConnectionStalled(stalled: Boolean) = Unit
 
+        /** No further start command arrives in these cases. */
         override suspend fun awaitNextStart() = awaitCancellation()
 
         override fun recordPendingPushWakeCatchUp() = Unit
@@ -254,8 +256,10 @@ internal class LocalCutoverIntermediateExhaustionTest : NotificationDeliveryMode
             handoffInvalidated.complete(Unit)
         }
 
+        /** These cases do not look at the stalled state. */
         override fun onConnectionStalled(stalled: Boolean) = Unit
 
+        /** No further start command arrives in these cases. */
         override suspend fun awaitNextStart() = awaitCancellation()
 
         override fun recordPendingPushWakeCatchUp() = Unit

@@ -500,10 +500,12 @@ class NotificationBootstrapCoordinatorTest {
             fallbackUnavailable += generations
         }
 
+        /** Records each report, so a test can check when the connection counts as stalled. */
         override fun onConnectionStalled(stalled: Boolean) {
             stalledReports += stalled
         }
 
+        /** Waits until the test delivers a start command. */
         override suspend fun awaitNextStart() = nextStart.receive()
 
         /** Delivers another start command, as the service does. */

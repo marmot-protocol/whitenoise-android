@@ -165,6 +165,7 @@ internal class PushFallbackReturnCoverageTest : NotificationDeliveryModeTestBase
             }
         }
 
+    /** The accounts White Noise remembers moving from Push. */
     private fun replacedPush() = BackgroundConnectionPreferences.replacedPushAccounts(context)
 
     /** Reconciles while Play services is unavailable, which starts the fallback connection. */

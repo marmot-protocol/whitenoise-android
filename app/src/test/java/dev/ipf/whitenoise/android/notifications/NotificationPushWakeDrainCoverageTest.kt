@@ -276,8 +276,10 @@ class NotificationPushWakeDrainCoverageTest {
                         unavailable += generations
                     }
 
+                    /** These cases do not look at the stalled state. */
                     override fun onConnectionStalled(stalled: Boolean) = Unit
 
+                    /** No further start command arrives in these cases. */
                     override suspend fun awaitNextStart() = awaitCancellation()
 
                     override fun recordPendingPushWakeCatchUp() = Unit

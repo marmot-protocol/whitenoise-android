@@ -412,8 +412,10 @@ class PushWakeRecoveryCoordinatorTest {
 
         override fun onCapabilityFallbackUnavailable(generations: Set<Long>) = Unit
 
+        /** These cases do not look at the stalled state. */
         override fun onConnectionStalled(stalled: Boolean) = Unit
 
+        /** No further start command arrives in these cases. */
         override suspend fun awaitNextStart() = awaitCancellation()
 
         override fun recordPendingPushWakeCatchUp() = Unit
@@ -521,8 +523,10 @@ class PushWakeRecoveryCoordinatorTest {
             fallbackUnavailable += generations
         }
 
+        /** These cases do not look at the stalled state. */
         override fun onConnectionStalled(stalled: Boolean) = Unit
 
+        /** No further start command arrives in these cases. */
         override suspend fun awaitNextStart() = awaitCancellation()
 
         override fun recordPendingPushWakeCatchUp() = Unit

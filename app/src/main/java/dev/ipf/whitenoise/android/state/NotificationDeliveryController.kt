@@ -568,6 +568,7 @@ internal class NotificationDeliveryController(
         }
     }
 
+    /** Stores the setting. A changed one is the person's own choice, so it ends the memory of replaced Push. */
     private fun updateBackgroundConnectionPreference(enabled: Boolean) {
         if (!enabled) nativePushFallback.invalidateAll()
         if (backgroundConnectionEnabled != enabled) forgetReplacedPush()

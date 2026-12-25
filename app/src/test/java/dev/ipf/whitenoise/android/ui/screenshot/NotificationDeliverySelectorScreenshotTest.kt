@@ -86,6 +86,7 @@ class NotificationDeliverySelectorScreenshotTest : ShotsComposeV2Test() {
         }
     }
 
+    /** Shows the selector in one state and theme. */
     private fun render(
         selectedMode: NotificationDeliveryMode,
         capability: NativePushCapability,

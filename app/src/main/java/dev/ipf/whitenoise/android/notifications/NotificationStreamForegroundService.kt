@@ -92,7 +92,7 @@ class NotificationStreamForegroundService : AppLanguageService() {
             nextStart.trySend(Unit)
         }
 
-    // Route capture commands before connection bootstrap.
+    /** Routes capture commands before connection bootstrap. */
     @Suppress("CyclomaticComplexMethod", "LongMethod", "ReturnCount")
     override fun onStartCommand(
         intent: Intent?,
