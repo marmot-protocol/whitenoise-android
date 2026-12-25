@@ -456,10 +456,10 @@ internal fun AudioTranscriptBody(
 ) {
     val actions = AudioTranscriptActions(onRetry, onGetProvider, onOpenProvider)
     val visible = state?.takeIf { it.phase != AudioTranscriptPhase.WORKING }
-    // The last result stays composed while the body collapses away.
-    val retained = remember { arrayOfNulls<AudioTranscriptUi>(1) }
-    if (visible != null) retained[0] = visible
     val motionEnabled = rememberConversationMotionEnabled()
+    // The last result stays composed while the body collapses away, and no longer than that.
+    val retained = remember { arrayOfNulls<AudioTranscriptUi>(1) }
+    if (visible != null || !motionEnabled) retained[0] = visible
     if (motionEnabled) {
         AnimatedVisibility(
             visible = visible != null,
@@ -474,6 +474,7 @@ internal fun AudioTranscriptBody(
                     shrinkTowards = Alignment.Top,
                 ) + fadeOut(tween(APP_MOTION_CLOSE_MILLIS, easing = AppMotionCloseEasing)),
         ) {
+            DisposableEffect(Unit) { onDispose { retained[0] = null } }
             val shown = retained[0] ?: return@AnimatedVisibility
             AudioTranscriptBodyContent(shown, listingError, actions, modifier)
         }
