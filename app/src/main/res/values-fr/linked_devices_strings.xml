@@ -50,7 +50,7 @@
     <string name="link_device_this_title">Associer cet appareil</string>
     <string name="link_device_this_detail">Rejoignez les appareils déjà associés à ce compte.</string>
     <string name="link_device_add_title">Ajouter un nouvel appareil</string>
-    <string name="link_device_add_steps">Sur le nouvel appareil, connectez-vous et touchez « Associer cet appareil ». Comparez ensuite les emoji ici. Gardez White Noise ouvert sur les deux appareils.</string>
+    <string name="link_device_add_steps">Lancez l’association uniquement sur le nouvel appareil. Connectez-vous-y. Sur Android, ouvrez Paramètres → Profil → Appareils et touchez « Associer cet appareil ». Sur un iPhone, ouvrez Paramètres → Appareils et touchez « Associer à un autre appareil ». Sur un ordinateur, ouvrez Account &amp; devices → Linked devices → Link to another device → Start linking. Gardez White Noise ouvert sur les deux appareils, avec l’écran Discussions affiché ici. Quand la demande apparaît ici, comparez les emoji pour l’approuver.</string>
     <string name="link_device_signer_approves">Votre application de signature vous demandera d’approuver.</string>
     <string name="link_device_waiting_title">Ouvrez White Noise sur un autre appareil</string>
     <string name="link_device_waiting_detail">Ouvrez White Noise sur un autre appareil connecté à ce compte. Cherchez-y la demande d’association et gardez les deux applications ouvertes.</string>
@@ -146,7 +146,7 @@
     <string name="sign_in_question_new">Était-ce vous ?</string>
     <string name="sign_in_question_before">Cet appareil est-il à vous ?</string>
     <string name="sign_in_reject_title">Quelqu’un d’autre s’est connecté ?</string>
-    <string name="sign_in_link_there">Pour l’associer, ouvrez Paramètres → Profil → Appareils sur l’appareil concerné et touchez « Associer cet appareil ».</string>
+    <string name="sign_in_link_there">Pour l’associer, commencez uniquement sur l’appareil concerné. Sur Android, ouvrez Paramètres → Profil → Appareils et touchez « Associer cet appareil ». Sur un iPhone, ouvrez Paramètres → Appareils et touchez « Associer à un autre appareil ». Sur un ordinateur, ouvrez Account &amp; devices → Linked devices → Link to another device → Start linking. Gardez l’écran Discussions ouvert ici, puis comparez les emoji ici pour approuver l’association.</string>
     <string name="sign_in_link_here">Pour l’associer, touchez « Associer cet appareil » ci-dessus.</string>
     <string name="sign_in_previously_linked">Il a déjà été associé ici.</string>
     <string name="sign_in_reject">Ce n’était pas moi</string>

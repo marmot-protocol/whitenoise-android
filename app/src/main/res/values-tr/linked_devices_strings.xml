@@ -50,7 +50,7 @@
     <string name="link_device_this_title">Bu cihazı bağla</string>
     <string name="link_device_this_detail">Bu hesaba zaten bağlı cihazlara katılın.</string>
     <string name="link_device_add_title">Yeni cihaz ekle</string>
-    <string name="link_device_add_steps">Yeni cihazda oturum açın ve “Bu cihazı bağla” seçeneğine dokunun. Ardından emojileri burada karşılaştırın. White Noise’u iki cihazda da açık tutun.</string>
+    <string name="link_device_add_steps">Bağlamayı yalnızca yeni cihazda başlatın. O cihazda oturum açın. Android’de Ayarlar → Profil → Cihazlar bölümünü açın ve “Bu cihazı bağla” seçeneğine dokunun. iPhone’da Ayarlar → Cihazlar bölümünü açın ve “Başka Bir Cihaza Bağla” seçeneğine dokunun. Bilgisayarda Account &amp; devices → Linked devices → Link to another device → Start linking bölümünü açın. White Noise’u iki cihazda da açık tutun, burada Sohbetler ekranı görünsün. İstek burada göründüğünde onaylamak için emojileri karşılaştırın.</string>
     <string name="link_device_signer_approves">İmzalama uygulaman onaylamanı isteyecek.</string>
     <string name="link_device_waiting_title">White Noise uygulamasını başka bir cihazda açın</string>
     <string name="link_device_waiting_detail">Bu hesapta oturum açtığınız başka bir cihazda White Noise’u açın. Bağlama isteğini o cihazda bulun ve her iki uygulamayı da açık tutun.</string>
@@ -146,7 +146,7 @@
     <string name="sign_in_question_new">Bu siz miydiniz?</string>
     <string name="sign_in_question_before">Bu cihaz sizin mi?</string>
     <string name="sign_in_reject_title">Başka biri mi oturum açtı?</string>
-    <string name="sign_in_link_there">Bağlamak için o cihazda Ayarlar → Profil → Cihazlar bölümünü açın ve “Bu cihazı bağla” seçeneğine dokunun.</string>
+    <string name="sign_in_link_there">Bağlamak için yalnızca o cihazda başlatın. Android’de Ayarlar → Profil → Cihazlar bölümünü açın ve “Bu cihazı bağla” seçeneğine dokunun. iPhone’da Ayarlar → Cihazlar bölümünü açın ve “Başka Bir Cihaza Bağla” seçeneğine dokunun. Bilgisayarda Account &amp; devices → Linked devices → Link to another device → Start linking bölümünü açın. Burada Sohbetler ekranını açık tutun, ardından onaylamak için emojileri burada karşılaştırın.</string>
     <string name="sign_in_link_here">Bağlamak için yukarıdaki “Bu cihazı bağla” seçeneğine dokunun.</string>
     <string name="sign_in_previously_linked">Daha önce burada bağlanmıştı.</string>
     <string name="sign_in_reject">Bu ben değildim</string>
