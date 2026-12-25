@@ -254,16 +254,7 @@ internal fun ConversationScreen(
     val entryProjectionAvailable = entryRow != null
     val projectedUnreadCount = (entryRow?.unreadCount ?: 0uL).coerceAtMost(Int.MAX_VALUE.toULong()).toInt()
     val entryUnreadSnapshot =
-        rememberConversationEntryUnreadSnapshot(
-            controllerIdentity = entryUnreadSessionIdentity,
-            projectionUnread = projectedUnreadCount,
-            projectionFirstUnreadMessageId = entryRow?.firstUnreadMessageIdHex,
-            projectionAvailable = entryProjectionAvailable,
-            // A one-row chat-list seed cannot establish the authoritative unread
-            // boundary. Freeze only after MDK's first real page replaces it.
-            timeline = if (controller.initialTimelineSeedActive) emptyList() else controller.timeline,
-            readAnchorMessageId = entryRow?.lastReadMessageIdHex,
-        )
+        rememberControllerEntryUnreadSnapshot(controller, entryUnreadSessionIdentity, entryRow, projectedUnreadCount)
     val entryUnreadCount = entryUnreadSnapshot.count
     val entryFirstUnreadMessageId = entryUnreadSnapshot.firstUnreadMessageId
 
