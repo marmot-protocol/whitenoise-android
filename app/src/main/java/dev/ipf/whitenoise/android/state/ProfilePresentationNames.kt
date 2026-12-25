@@ -10,6 +10,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
+import dev.ipf.whitenoise.android.core.createStateForRunningScreens
 import java.lang.ref.ReferenceQueue
 import java.lang.ref.WeakReference
 import java.util.Locale
@@ -141,7 +142,7 @@ internal class ProfileAccountRevisions(
             state =
                 bumpedStates.remove(normalized)
                     ?: observedStates.remove(normalized)?.get()
-                    ?: mutableIntStateOf(0).also { hasUnpublishedState = true }
+                    ?: createStateForRunningScreens { mutableIntStateOf(0) }.also { hasUnpublishedState = true }
             bumpedStates[normalized] = state
             evictedState = evictOldestIfOverCapacityLocked()
             shouldNotifyInitialized = hasUnpublishedState
@@ -179,7 +180,7 @@ internal class ProfileAccountRevisions(
             drainClearedObservedLocked()
             bumpedStates[normalized]
                 ?: observedStates[normalized]?.get()
-                ?: mutableIntStateOf(0).also { created ->
+                ?: createStateForRunningScreens { mutableIntStateOf(0) }.also { created ->
                     observedStates[normalized] = ObservedStateRef(normalized, created, observedQueue)
                     hasUnpublishedState = true
                 }

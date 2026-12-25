@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import dev.ipf.whitenoise.android.core.stateForRunningScreens
 import dev.ipf.whitenoise.android.media.isAuthenticationFailure
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -161,7 +162,7 @@ private fun WhiteNoiseAppState.hasMountedHideListReader(recovery: HiddenMessageS
 private suspend fun WhiteNoiseAppState.publishRecoveredHideLists(keys: Set<String>) =
     hiddenMessageMutationMutex.withLock {
         val lists = withContext(Dispatchers.IO) { hiddenMessagesStore.openHiddenIds(keys) }
-        lists.forEach { (key, ids) -> hiddenMessageIdsByAccountGroup.getOrPut(key) { mutableStateOf(ids) } }
+        lists.forEach { (key, ids) -> hiddenMessageIdsByAccountGroup.getOrPut(key) { stateForRunningScreens(ids) } }
     }
 
 /** Republishes every mounted conversation whose hide list just became readable, so a quiet chat recovers too. */

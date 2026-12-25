@@ -86,8 +86,9 @@ internal object MdkReferenceDecoder {
     private val inFlight = LinkedHashSet<ReferenceCacheKey>()
     private val overflowBuckets = LinkedHashSet<Int>()
     private var overflowProse = false
-    private val revisionBuckets = Array(REVISION_BUCKETS) { mutableIntStateOf(0) }
-    private val proseRevision = mutableIntStateOf(0)
+    private val revisionBuckets =
+        createStateForRunningScreens { Array(REVISION_BUCKETS) { mutableIntStateOf(0) } }
+    private val proseRevision = createStateForRunningScreens { mutableIntStateOf(0) }
     private val warmGate = Semaphore(WARM_FANOUT)
     private val warmScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val generation = AtomicLong(0L)

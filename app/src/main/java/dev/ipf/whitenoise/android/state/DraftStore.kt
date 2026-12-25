@@ -3,9 +3,9 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.ipf.whitenoise.android.core.stateForRunningScreens
 import java.lang.ref.ReferenceQueue
 import java.lang.ref.WeakReference
 import java.util.concurrent.CountDownLatch
@@ -64,7 +64,7 @@ class DraftStore internal constructor(
 
     init {
         persistence.read().forEach { (k, value) ->
-            drafts[k] = mutableStateOf(value)
+            drafts[k] = stateForRunningScreens(value)
             // Restore the persisted drafted-at so a draft written before a
             // process restart still promotes its chat. v1/legacy blobs carry
             // none; those get stamped on the next edit (see set).
@@ -88,7 +88,7 @@ class DraftStore internal constructor(
     private fun stateForLocked(k: String): MutableState<String?> {
         drainCollectedEvictedDraftStatesLocked()
         drafts[k]?.let { return it }
-        val state = evictedDraftStates.remove(k)?.get() ?: mutableStateOf(evictedDraftValues[k])
+        val state = evictedDraftStates.remove(k)?.get() ?: stateForRunningScreens(evictedDraftValues[k])
         evictedDraftValues.remove(k)
         drafts[k] = state
         return state

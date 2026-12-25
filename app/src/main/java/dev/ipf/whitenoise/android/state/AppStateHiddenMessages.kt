@@ -2,7 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import android.content.SharedPreferences
-import androidx.compose.runtime.mutableStateOf
+import dev.ipf.whitenoise.android.core.stateForRunningScreens
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -91,7 +91,7 @@ suspend fun WhiteNoiseAppState.hideMessageForMe(
                         MessageHidePreferences.hideMessage(hiddenMessagesStore, accountRef, groupIdHex, messageIdHex)
                     } ?: return@withContext false
                 if (mayPublish()) {
-                    hiddenMessageIdsByAccountGroup.getOrPut(key) { mutableStateOf(updated) }.value = updated
+                    hiddenMessageIdsByAccountGroup.getOrPut(key) { stateForRunningScreens(updated) }.value = updated
                 }
                 true
             }
@@ -150,7 +150,7 @@ internal suspend fun WhiteNoiseAppState.moveHiddenMessagesForGroup(
                     }
                 if (merged != null) {
                     hiddenMessageIdsByAccountGroup.remove(oldKey)
-                    hiddenMessageIdsByAccountGroup.getOrPut(newKey) { mutableStateOf(merged) }.value = merged
+                    hiddenMessageIdsByAccountGroup.getOrPut(newKey) { stateForRunningScreens(merged) }.value = merged
                     true
                 } else {
                     false

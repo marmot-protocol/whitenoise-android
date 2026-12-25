@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.core
 
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -52,7 +51,7 @@ object AvatarImageLoader {
 
     private val cacheLifetime = StalenessGuard()
     private var publicProfileLifetime = cacheLifetime.capture()
-    private val observedCacheLifetime = mutableLongStateOf(cacheLifetime.capture())
+    private val observedCacheLifetime = stateForRunningScreens(cacheLifetime.capture())
     private val requestLifetime = StalenessGuard()
 
     /** Adapts in-memory image fixtures that do not use an account or open a network connection. */
@@ -494,7 +493,7 @@ object AvatarImageLoader {
         dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
             .resetForAccount()
         synchronized(lock) {
-            observedCacheLifetime.longValue = cacheLifetime.advance()
+            observedCacheLifetime.value = cacheLifetime.advance()
             publicProfileLifetime = cacheLifetime.capture()
             cache.evictAll()
             animatedSources.clear()
@@ -513,7 +512,7 @@ object AvatarImageLoader {
     ) {
         val retired = { key: String -> isStoredAvatarKey(key) && key.startsWith(keyPrefix) }
         synchronized(lock) {
-            observedCacheLifetime.longValue = cacheLifetime.advance()
+            observedCacheLifetime.value = cacheLifetime.advance()
             if (retirePublicProfileLifetime) publicProfileLifetime = cacheLifetime.capture()
             cache.evictStoredAvatars(retired)
             animatedSources.keysSnapshot().filter(retired).forEach(animatedSources::remove)
@@ -597,14 +596,14 @@ object AvatarImageLoader {
 
     /** Only for reusing public pixels. Async reads must still use [currentCacheLifetime]. */
     internal fun currentPublicProfileLifetime(): Long {
-        observedCacheLifetime.longValue
+        observedCacheLifetime.value
         return synchronized(lock) { publicProfileLifetime }
     }
 
     /** The cache lifetime a durable read must capture before it suspends; [clear] makes it stale. */
     internal fun currentCacheLifetime(): Long {
         // Subscribe Compose to invalidation, but discarded snapshots cannot rewind the async guard.
-        observedCacheLifetime.longValue
+        observedCacheLifetime.value
         return synchronized(lock) { cacheLifetime.capture() }
     }
 
