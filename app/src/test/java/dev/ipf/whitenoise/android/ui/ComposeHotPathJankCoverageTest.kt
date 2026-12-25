@@ -246,7 +246,7 @@ class ComposeHotPathJankCoverageTest {
                 hostCompositions += 1
                 val textState = rememberComposerTextState("jank-5401-prod-gate", TextFieldValue(""))
                 val chrome =
-                    rememberComposerAgentChrome(controller, null, textState, false) {}
+                    rememberComposerAgentChrome(controller, null, textState, false, { { true } }) {}
                 latestGate = chrome.modelGate
                 Column {
                     chrome.status()

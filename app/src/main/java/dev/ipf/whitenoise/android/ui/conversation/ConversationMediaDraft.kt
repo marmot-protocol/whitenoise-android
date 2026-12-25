@@ -82,7 +82,7 @@ internal class ConversationMediaDraftState(
     internal var currentDocumentUris: List<Uri> = emptyList()
         private set
     private var currentDocumentIds: Map<String, String> = emptyMap()
-    internal var currentAccountRef: String? = null
+    internal var currentAccountRef: String? by mutableStateOf(null)
         private set
     internal var isDisposed: Boolean = false
         private set
@@ -102,8 +102,8 @@ internal class ConversationMediaDraftState(
 
     private var restoredDraftRevision: DraftRestorationVersion? = null
     internal val hasRestoredDraft: Boolean get() = restoredDraftRevision != null
-    private var inputsRevision = 0L
-    private var editsRevision = 0L
+    private var inputsRevision by mutableStateOf(0L) // Snapshot state, so a waiting Send sees new picks
+    private var editsRevision by mutableStateOf(0L) // and a saved crop, quality change or removal at once.
     private val visualRemovals = ConversationVisualDraftRemovals(appState, groupIdHex, stager, preparationMutex)
     internal val documentOwnerFence = DraftDocumentOwnerFence()
     internal var documentRemovalFence = DraftDocumentRemovalFence()

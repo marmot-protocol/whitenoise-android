@@ -32,16 +32,22 @@ internal fun rememberComposerAgentChrome(
         activity = activity,
         textState = textState,
         hasPendingAttachments = attachments.hasPending,
+        captureAttachmentOwner = attachments::captureWaitingSendOwner,
         onReviewAgentItem = onReviewAgentItem,
     )
 
-/** Supplies the agent status and draft-isolated model gate for one visible conversation composer. */
+/**
+ * Supplies the agent status and draft-isolated model gate for one visible conversation composer. A Send that waits for
+ * its recipients ends once [captureAttachmentOwner]'s result turns false.
+ */
 @Composable
+@Suppress("LongParameterList")
 internal fun rememberComposerAgentChrome(
     controller: ConversationController,
     activity: ConversationAgentActivity?,
     textState: ComposerTextState,
     hasPendingAttachments: Boolean,
+    captureAttachmentOwner: () -> () -> Boolean,
     onReviewAgentItem: (String) -> Unit,
 ): ComposerAgentChrome {
     val working = rememberWorkingAgentTurns(controller, controller.appState)

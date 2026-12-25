@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,10 +33,12 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.InMemoryDraftPersistence
+import dev.ipf.whitenoise.android.state.KnownAgentAccounts
 import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.agentMessageTargetPreferences
 import dev.ipf.whitenoise.android.state.currentControllerTargetHex
+import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
 import dev.ipf.whitenoise.android.ui.conversation.agent.ComposerAgentRecipientPreview
 import dev.ipf.whitenoise.android.ui.conversation.agent.captureTap
 import dev.ipf.whitenoise.android.ui.conversation.agent.captureTargetLost
@@ -273,6 +276,29 @@ class ComposerWaitingTapCoverageTest {
             assertTrue(targetChanged())
         }
 
+    /**
+     * A reply cleared without any visible change, as a location share does, still refreshes the recipients of a group
+     * with a known agent. The next Send goes out at once instead of starting a new recipient read.
+     */
+    @Test
+    fun aReplyClearedWithoutAVisibleChangeKeepsTheRecipientsCurrent() =
+        withController { _, controller ->
+            show(attachments = false, knownAgents = KnownAgentAccounts.of(listOf(AGENT_A))) { draft ->
+                val read = rememberComposerAgentRecipientPreviewSlot(controller, null) { { true } }(draft)
+                read?.copy(
+                    refresh = {
+                        refreshes++
+                        read.refresh()
+                    },
+                )
+            }
+            composeRule.runOnIdle { controller.replyingTo = null }
+            composeRule.waitForIdle()
+            tap()
+            assertEquals(listOf(CAPTION), sent)
+            assertEquals("the tap needed no new recipient read", 0, refreshes)
+        }
+
     /** The ring appears after a short delay and leaves when the message goes out. */
     @Test
     fun aTapWaitingForItsRecipientsShowsProgress() {
@@ -414,34 +440,50 @@ class ComposerWaitingTapCoverageTest {
         }
     }
 
-    /** Shows the production composer. By default the test controls the recipient preview. */
+    /**
+     * Shows the production composer. By default the test controls the recipient preview, and [knownAgents] marks the
+     * agent accounts a real preview finds in the member list.
+     */
     private fun show(
         attachments: Boolean,
         clearOnSend: Boolean = true,
+        knownAgents: KnownAgentAccounts = KnownAgentAccounts.None,
         recipients: @Composable (String) -> ComposerAgentRecipientPreview? = { draft -> preview(draft, settled) },
     ) = composeRule.setContent {
         WhiteNoiseTheme {
-            Surface(Modifier.width(360.dp)) {
-                ComposerBar(
-                    replyingTo = null,
-                    messageTextCopy = MessageTextCopy.Default,
-                    onCancelReply = {},
-                    onSend = { text, onAccepted ->
-                        sent += text
-                        if (clearOnSend) onAccepted()
-                    },
-                    textState = textState,
-                    hasPendingAttachments = attachments,
-                    attachmentsPreparing = preparing,
-                    onSendAttachments = { prompt, onResult ->
-                        sent += prompt.text
-                        answer = onResult
-                        if (answerNow) onResult(true)
-                    },
-                    agentRecipientPreview = recipients,
-                )
-                AfterComposer(settled)
+            CompositionLocalProvider(LocalKnownAgentAccounts provides knownAgents) {
+                Composer(attachments, clearOnSend, recipients)
             }
+        }
+    }
+
+    /** The production composer that [show] places, with the test's send callbacks. */
+    @Composable
+    private fun Composer(
+        attachments: Boolean,
+        clearOnSend: Boolean,
+        recipients: @Composable (String) -> ComposerAgentRecipientPreview?,
+    ) {
+        Surface(Modifier.width(360.dp)) {
+            ComposerBar(
+                replyingTo = null,
+                messageTextCopy = MessageTextCopy.Default,
+                onCancelReply = {},
+                onSend = { text, onAccepted ->
+                    sent += text
+                    if (clearOnSend) onAccepted()
+                },
+                textState = textState,
+                hasPendingAttachments = attachments,
+                attachmentsPreparing = preparing,
+                onSendAttachments = { prompt, onResult ->
+                    sent += prompt.text
+                    answer = onResult
+                    if (answerNow) onResult(true)
+                },
+                agentRecipientPreview = recipients,
+            )
+            AfterComposer(settled)
         }
     }
 
