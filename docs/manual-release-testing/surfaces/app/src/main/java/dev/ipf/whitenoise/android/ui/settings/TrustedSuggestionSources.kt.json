@@ -1,0 +1,45 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedSuggestionSources.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "TrustedSuggestionsErrorCard",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedSuggestionSources.kt",
+        "anchor": "fun TrustedSuggestionsErrorCard(",
+        "test_ids": [
+          "SET-101"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "setting:trusted_people_suggestions_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedSuggestionSources.kt",
+        "anchor": "R.string.trusted_people_suggestions_failed",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "Read missing suggestions again",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedSuggestionSources.kt",
+        "anchor": "R.string.retry",
+        "test_ids": [
+          "SET-101"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Suggestions from every direct chat",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedSuggestionSources.kt",
+        "anchor": "fun rememberTrustedSuggestionSources(",
+        "test_ids": [
+          "SET-101"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

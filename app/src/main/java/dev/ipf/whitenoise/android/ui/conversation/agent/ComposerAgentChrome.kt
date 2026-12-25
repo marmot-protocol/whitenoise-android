@@ -16,6 +16,7 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerModelGate
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerModelSendCheck
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerStopAction
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
+import dev.ipf.whitenoise.android.ui.conversation.composer.requiresComposerCompletion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.isActive
 
@@ -174,6 +175,8 @@ private data class ComposerModelSendOwner(
     val target: String?,
     val roster: Set<String>,
     val direct: Boolean,
+    // App dictation and a tapped agent answer leave the draft text alone until they finish, but Send waits for them.
+    val sendWaits: Boolean,
 )
 
 /** Reads the actual routing state, including changes made before the composer recomposes. */
@@ -189,5 +192,8 @@ private fun ConversationController.modelSendOwner(textState: ComposerTextState):
         target = appState.currentControllerTargetHex(this)?.lowercase(),
         roster = roster,
         direct = isDirectConversation,
+        sendWaits =
+            textState.agentAnswerPending ||
+                appState.conversationDictation.requiresComposerCompletion(boundAccountRef, group.groupIdHex),
     )
 }

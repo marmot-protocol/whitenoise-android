@@ -82,8 +82,10 @@ class ForwardMessageSheetCoverageTest {
             assertFalse("$path must not draw chats as person rows", "PersonRow(" in source)
         }
         listOf(
-            Triple("ui/settings/ChatFolderEditScreen.kt", "chatPickerItem(", 2),
-            Triple("ui/settings/NotificationProfileEditScreen.kt", "chatPickerItem(", 1),
+            Triple("ui/settings/SettingsAllChats.kt", "chatPickerItem(", 1),
+            Triple("ui/settings/ChatFolderEditScreen.kt", "chatPickerItem(", 1),
+            Triple("ui/settings/ChatFolderChatSelection.kt", "rememberChatPickerRows(", 2),
+            Triple("ui/settings/NotificationProfileEditScreen.kt", "rememberChatPickerRows(", 1),
             Triple("ui/chats/GlobalSearchExecution.kt", "chat = item,", 1),
         ).forEach { (path, marker, chatLists) ->
             val count = sourceFile(path).readText().windowed(marker.length).count { it == marker }

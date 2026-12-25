@@ -120,7 +120,7 @@
     <string name="device_action_link_pending">Impossible de supprimer l’appareil pour l’instant</string>
     <string name="device_link_pending_approver_here">Laissez White Noise ouvert et restez en ligne. Cet appareil a approuvé l’association.</string>
     <string name="device_link_pending_approver_named">Ouvrez White Noise et restez en ligne sur %1$s, qui a approuvé l’association.</string>
-    <string name="device_link_pending_approver_unknown">L’appareil qui a approuvé l’association est inconnu. Supprimez l’appareil en attente une fois associé.</string>
+    <string name="device_link_pending_approver_unknown">L’appareil qui a approuvé l’association est inconnu ou en cours de suppression. Supprimez l’appareil en attente une fois associé.</string>
     <string name="device_link_pending_cleanup_window">Une association inachevée peut s’effacer environ une heure après le début.</string>
     <string name="device_link_pending_next_step">Une fois l’association terminée, supprimez l’appareil en cours d’association. Si l’association est effacée, associez-le à nouveau.</string>
     <string name="device_repair_busy">Vos appareils appliquent encore une modification précédente. Réessayez plus tard.</string>

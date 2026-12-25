@@ -674,7 +674,6 @@ class WhiteNoiseAppState private constructor(
         StartupDiagnostics.bindNative(runtime.marmot)
         hostPerformance.publishEmitter(runtime, runtimeGeneration, runtimeHostPerformanceEmitter(runtime))
         attachmentPermissionRefresh.invalidateRuntime(runtime)
-        HistoryBackupConditions.attach(appContext, runtime.marmot) { historyBackupFacts() }
         mutationsScope.launch {
             if (marmotRuntime === runtime) refreshNativeAttachmentPermissions()
         }
@@ -686,7 +685,6 @@ class WhiteNoiseAppState private constructor(
         clearTransientProfileAndRosterActions()
         chatMuteOwner.upgrades.endBootstrap()
         StartupDiagnostics.unbindNative(runtime.marmot)
-        HistoryBackupConditions.detach(runtime.marmot)
         AvatarImageLoader.clearStoredAvatars()
         hostPerformance.clearEmitter(runtime)
         publishExternalTreeInviteRuntime { marmotRuntime = null }
@@ -906,7 +904,7 @@ class WhiteNoiseAppState private constructor(
     internal val shortcutSwitchWarmCache = ShortcutAccountSwitchWarmCache()
     internal val wipeJournalIndex = AccountWipeJournalIndex()
     internal val accountUnreadStore = AccountUnreadStore(::invalidateShortcutWarmCacheForAccountChange)
-    internal val runtimeMirrors = RuntimeMirrors(currentRuntimeGeneration = { runtimeGeneration })
+    internal val runtimeMirrors = RuntimeMirrors(preferences, currentRuntimeGeneration = { runtimeGeneration })
     internal val freshGroupCreations = FreshGroupCreationRegistry()
 
     var activeAccountRef by mutableStateOf(initialActiveAccountRef ?: preferences.getString(ACTIVE_ACCOUNT_KEY, null))

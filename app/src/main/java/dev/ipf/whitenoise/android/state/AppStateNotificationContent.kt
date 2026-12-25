@@ -626,38 +626,6 @@ private suspend fun WhiteNoiseAppState.refreshLateNotificationIdentity(
     )
 }
 
-/** Posts one eligible update. Returns whether a card was written that late content may still enrich. */
-private suspend fun WhiteNoiseAppState.postInitialNotificationUpdate(
-    update: NotificationUpdateFfi,
-    firstPost: NotificationFirstPost,
-    receivedAtElapsedMs: Long,
-): Boolean {
-    appStateDebug {
-        "notification eligibility outcome=${if (firstPost.shouldPost) "post" else "skip"} " +
-            "trigger=${update.trigger} app_lock=${appLock.screenVisible} engine_muted=${firstPost.engineMuted}"
-    }
-    val gateStartedAt = SystemClock.elapsedRealtime()
-    val candidateState =
-        if (firstPost.shouldPost) {
-            notificationCandidateGate.measuredPostState(update)
-        } else {
-            NotificationCandidateState.Unknown
-        }
-    recordNotificationFirstPostTiming(
-        stage = NotificationFirstPostTimingStage.CandidateGateComplete,
-        receivedAtElapsedMs = receivedAtElapsedMs,
-        stageStartedAtElapsedMs = gateStartedAt,
-        outcome = candidateState.logValue,
-    )
-    when (candidateState) {
-        NotificationCandidateState.Unread -> return writeInitialNotification(update, firstPost, receivedAtElapsedMs)
-        is NotificationCandidateState.AgentFailure ->
-            postAgentFailure(update, firstPost, receivedAtElapsedMs, candidateState)
-        else -> PushWakeDiagnostics.event(PushWakeEvent.Suppressed)
-    }
-    return false
-}
-
 /** Writes either the resolved first-draw value or the safe fallback, calling [onWritten] once a card is shown. */
 internal suspend fun WhiteNoiseAppState.writeInitialNotification(
     update: NotificationUpdateFfi,
@@ -784,7 +752,7 @@ private fun WhiteNoiseAppState.rememberPostedGroupInvite(
 }
 
 /** Schedules generation-fenced late content or avatar correction work. */
-private fun WhiteNoiseAppState.scheduleNotificationEnrichment(
+internal fun WhiteNoiseAppState.scheduleNotificationEnrichment(
     update: NotificationUpdateFfi,
     firstPost: NotificationFirstPost,
     receivedAtElapsedMs: Long,
@@ -839,7 +807,9 @@ private fun WhiteNoiseAppState.scheduleIncomingAttachmentDownloadMaintenance(upd
     }
 }
 
-private fun WhiteNoiseAppState.signalNotificationDrain() {
+/** Ends a push wake's drain once no unreadable candidate still waits for its retry. */
+internal fun WhiteNoiseAppState.signalNotificationDrain() {
+    if (notificationCandidateGate.retries.hasPending) return
     notificationDrainSignals.tryEmit(notificationDrainSequence.incrementAndGet())
 }
 
@@ -1270,7 +1240,7 @@ internal fun WhiteNoiseAppState.notificationChatListItem(update: NotificationUpd
         }
 
 /** Publishes one fixed-label timing event without notification identity or content. */
-private fun WhiteNoiseAppState.recordNotificationFirstPostTiming(
+internal fun WhiteNoiseAppState.recordNotificationFirstPostTiming(
     stage: NotificationFirstPostTimingStage,
     receivedAtElapsedMs: Long,
     stageStartedAtElapsedMs: Long? = null,

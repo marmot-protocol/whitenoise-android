@@ -20,6 +20,15 @@
           "NTF-025",
           "NTF-042"
         ]
+      },
+      {
+        "surface": "A chat's first card posts without waiting while card updates stay under Android's rate limit",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationCardPublisher.kt",
+        "anchor": "suspend fun takePostSlot(",
+        "test_ids": [
+          "NTF-020",
+          "NTF-075"
+        ]
       }
     ]
   },

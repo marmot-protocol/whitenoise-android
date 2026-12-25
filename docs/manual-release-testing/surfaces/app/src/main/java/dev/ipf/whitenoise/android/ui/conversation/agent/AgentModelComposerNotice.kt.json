@@ -94,6 +94,14 @@
         ]
       },
       {
+        "surface": "R.string.agent_model_send_with_current",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentModelComposerNotice.kt",
+        "anchor": "R.string.agent_model_send_with_current",
+        "test_ids": [
+          "CON-072"
+        ]
+      },
+      {
         "surface": "R.string.cancel",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentModelComposerNotice.kt",
         "anchor": "R.string.cancel",

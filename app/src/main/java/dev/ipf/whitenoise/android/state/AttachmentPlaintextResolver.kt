@@ -122,7 +122,10 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
                 }
             },
             cacheMemory = { bytes ->
-                withContext(Dispatchers.Main.immediate) { cacheMediaPlaintext(cacheKey, bytes, bodyToken) }
+                // A Save only copies the bytes out and can outlive an account switch, so it leaves none here.
+                if (!AttachmentSaveSettlement.isSaving()) {
+                    withContext(Dispatchers.Main.immediate) { cacheMediaPlaintext(cacheKey, bytes, bodyToken) }
+                }
             },
             clearInteractiveIntent = {
                 clearInteractiveAttachmentIntentAfterSuccess(request, priority, persistInteractiveIntent)

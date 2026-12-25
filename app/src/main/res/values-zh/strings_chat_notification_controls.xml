@@ -2,7 +2,7 @@
 <resources>
     <string name="notification_alerts_on_device">此设备上的提醒</string>
     <string name="notification_system_blocked">已在 Android 设置中屏蔽</string>
-    <string name="notification_alerts_detail">选择此设备的提醒。暂停普通提醒后，已启用的提及仍可提醒。群组成员变动通知使用单独设置。</string>
-    <string name="notification_pause_ordinary_alerts">暂停普通提醒</string>
+    <string name="notification_alerts_detail">选择此设备的提醒。将此聊天静音后，提及也不会提醒。如果只想收到提及提醒，请不要静音，并只开启“提及”。群组成员变动通知使用单独设置。</string>
+    <string name="notification_pause_ordinary_alerts">将此聊天静音</string>
     <string name="notification_alert_paused">此聊天静音时暂停</string>
 </resources>

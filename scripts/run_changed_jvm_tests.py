@@ -1,14 +1,44 @@
 #!/usr/bin/env python3
-"""Verify the changed JVM test classes for one Android distribution."""
+"""Verify the changed JVM test classes, and those that the change is most likely to break, for one distribution."""
 
 import argparse
 import os
 from pathlib import Path
+import re
 import subprocess
 import time
 
+from scripts.affected_jvm_tests import rank_tests, touched_lines
 from scripts.check_ci_changes import changed_jvm_tests, complete_diff, supplemental_campaigns_diff
 from scripts.check_instrumented_required_cases import case_outcomes
+
+
+AFFECTED_FLAVOR = 'Zapstore'
+AFFECTED_CLASS_LIMIT = 25
+AFFECTED_SOURCES = ('app/src/main/', 'app/src/zapstore/')
+PACKAGE = re.compile(r'^package ([\w.]+)', re.MULTILINE)
+
+
+def affected_classes(raw, base, head, edited, root=Path('.')):
+    """Name the test classes outside `edited` with the strongest link to the changed production Kotlin."""
+    changed = {}
+    for path in (source.decode('utf-8') for source in raw.split(b'\0')[1::2]):
+        source = root / path
+        if path.startswith(AFFECTED_SOURCES) and path.endswith('.kt') and source.is_file():
+            changed[path] = (source.read_text(encoding='utf-8'), touched_lines(base, head, path, root))
+    if not changed:
+        return []
+    tests = {str(path.relative_to(root)): path.read_text(encoding='utf-8')
+             for source_set in ('test', 'testZapstore')
+             for path in (root / 'app/src' / source_set).rglob('*Test.kt')
+             if not path.name.endswith('ScreenshotTest.kt')}  # The screenshot precheck runs these.
+    classes = []
+    for path in rank_tests(changed, tests):
+        name = Path(path).stem
+        package = PACKAGE.search(tests[path])
+        if package and re.search(rf'^(?:internal )?class {name}\b', tests[path], re.MULTILINE):
+            classes.append(f'{package[1]}.{name}')
+    return [name for name in classes if name not in edited][:AFFECTED_CLASS_LIMIT]
 
 
 def unverified_classes(classes, outcomes):
@@ -32,13 +62,19 @@ def main():
     if selected is None:
         parser.error('changed JVM inputs require full validation')
     classes = sorted(selected[args.flavor])
-    if not classes:
-        print(f'No changed JVM test classes for {args.flavor}')
+    affected = []
+    if args.flavor == AFFECTED_FLAVOR:
+        affected = affected_classes(raw, args.base, head, classes)
+    if not classes and not affected:
+        print(f'No changed or affected JVM test classes for {args.flavor}')
         return
 
     variant = f'Dev{args.flavor}DebugUnitTest'
-    filters = [item for name in classes for item in ('--tests', name)]
-    print(f'Verifying {len(classes)} changed JVM classes for {args.flavor}', flush=True)
+    filters = [item for name in classes + affected for item in ('--tests', name)]
+    print(f'Verifying {len(classes)} changed and {len(affected)} affected JVM classes for {args.flavor}', flush=True)
+    if affected:
+        print('Affected classes that this PR did not edit. A failure here can also come from develop:\n  '
+              + '\n  '.join(affected), flush=True)
     deadline = time.monotonic() + 16 * 60
     subprocess.run(['./scripts/prefetch-robolectric-android-all.sh'], check=True, timeout=300)
     subprocess.run([

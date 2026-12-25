@@ -120,7 +120,7 @@
     <string name="device_action_link_pending">暫時無法移除裝置</string>
     <string name="device_link_pending_approver_here">請保持 White Noise 開啟並維持連線。此連結由這部裝置核准。</string>
     <string name="device_link_pending_approver_named">請在核准此連結的 %1$s 上開啟 White Noise 並維持連線。</string>
-    <string name="device_link_pending_approver_unknown">核准此連結的裝置未知。連結完成後，請移除正在連結的裝置。</string>
+    <string name="device_link_pending_approver_unknown">核准此連結的裝置未知或正在被移除。連結完成後，請移除正在連結的裝置。</string>
     <string name="device_link_pending_cleanup_window">未完成的連結可能在開始約一小時後自動清除。</string>
     <string name="device_link_pending_next_step">連結完成後，請移除正在連結的裝置。如果連結被清除，請重新連結該裝置。</string>
     <string name="device_repair_busy">你的裝置仍在套用先前的變更。請之後再試一次。</string>

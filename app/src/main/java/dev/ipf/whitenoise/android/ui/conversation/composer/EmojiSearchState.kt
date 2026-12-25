@@ -3,6 +3,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
@@ -145,6 +146,8 @@ internal fun EmojiSearchField(
                 .then(fieldModifier),
         outlined = true,
         clearDescription = stringResource(R.string.emoji_search_clear),
+        // Hiding the keyboard closes this search and clears the query, so its Search key does nothing.
+        keyboardActions = KeyboardActions.Default,
         leadingIcon = {
             IconButton(
                 onClick = {

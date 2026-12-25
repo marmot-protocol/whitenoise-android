@@ -25,9 +25,13 @@ internal fun WhiteNoiseAppState.endMediaSessionSends(
     retainedConversationStates.clearAllExcept(kept)
 }
 
-/** A wipe of an account no longer in view ends only that account's media sends and their retained state. */
+/**
+ * A wipe of an account no longer in view ends only that account's media sends and their retained state, and the fetch
+ * a Save kept running after the switch away from it.
+ */
 internal fun WhiteNoiseAppState.endAccountMediaSends(accountRef: String) {
     val ended = { key: String -> RetainedConversationStates.isForAccount(key, accountRef) }
+    downloads.cancelAccount(accountRef)
     inFlightMediaUploads.cancelWhere(ended)
     retainedConversationStates.clearAllExcept(retainedConversationStates.conversationsWhere { key, _ -> !ended(key) })
 }

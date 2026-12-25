@@ -485,7 +485,6 @@ private class BackgroundInviteRuntimeFixture(
                 "listGroupChats",
                 "listChats",
                 "timelineMessages",
-                "backupHistoryAvailability",
                 -> emptyList<Any>()
                 "sharedMediaCounts",
                 "groupDisappearingTimer",

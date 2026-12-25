@@ -81,12 +81,14 @@ class PushWakeWorkManagerTest {
         manager = WorkManager.getInstance(context)
     }
 
-    /** Ensures a failed assertion cannot leave a held worker alive for the next scenario. */
+    /**
+     * Ensures a failed assertion cannot leave a held worker alive for the next scenario. The database stays open:
+     * WorkManager is static, and a closed one cancels the callers of later tests in the same process.
+     */
     @After
     fun tearDown() {
         release.complete(Unit)
         manager.cancelAllWork().result.get()
-        WorkManagerTestInitHelper.closeWorkDatabase()
     }
 
     /** A real RUNNING prerequisite has at most one BLOCKED successor across 100 callbacks. */

@@ -400,6 +400,10 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn('time.monotonic() + 25 * 60', step)
         self.assertLess(step.index('UNIT_TEST_DEADLINE_MONOTONIC='),
                         step.index('python3 scripts/run_unit_tests_with_diagnostics.py --'))
+        # Without this export the supervisor never records a slow compile.
+        self.assertIn('export SLOW_BUILD_RECORD_AFTER_SECONDS=900', step)
+        self.assertLess(step.index('export SLOW_BUILD_RECORD_AFTER_SECONDS='),
+                        step.index('python3 scripts/run_unit_tests_with_diagnostics.py --'))
         self.assertIn('python3 scripts/run_unit_tests_with_diagnostics.py --', step)
         self.assertIn('-I scripts/compile-task-timings.init.gradle', step)
         init_script = (ROOT / 'scripts/compile-task-timings.init.gradle').read_text()

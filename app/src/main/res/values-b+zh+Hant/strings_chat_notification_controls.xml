@@ -2,7 +2,7 @@
 <resources>
     <string name="notification_alerts_on_device">此裝置上的提醒</string>
     <string name="notification_system_blocked">已在 Android 設定中封鎖</string>
-    <string name="notification_alerts_detail">選擇此裝置的提醒。暫停一般提醒後，已啟用的提及仍可提醒。群組成員變動通知使用個別設定。</string>
-    <string name="notification_pause_ordinary_alerts">暫停一般提醒</string>
+    <string name="notification_alerts_detail">選擇此裝置的提醒。將此聊天靜音後，提及也不會提醒。如果只想收到提及提醒，請不要靜音，並只開啟「提及」。群組成員變動通知使用個別設定。</string>
+    <string name="notification_pause_ordinary_alerts">將此聊天靜音</string>
     <string name="notification_alert_paused">此聊天靜音時暫停</string>
 </resources>

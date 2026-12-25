@@ -33,6 +33,7 @@
     <string name="group_invite_plan_failed_welcome_too_large">%1$s — convite grande demais para os relays</string>
     <string name="group_invite_plan_failed_event_too_large">%1$s — alteração do grupo grande demais para os relays</string>
     <string name="group_invite_plan_failed_upload">%1$s — não foi possível carregar os dados do convite</string>
+    <string name="error_invite_upload_failed">Não foi possível carregar os dados do convite, por isso nenhum convite foi enviado. Tente novamente mais tarde.</string>
     <string name="group_invite_plan_failed_no_relay">%1$s — sem relay utilizável</string>
     <string name="group_invite_plan_failed_not_admin">%1$s — permissão de administrador necessária</string>
     <string name="group_invite_plan_failed_group_unavailable">%1$s — grupo não está mais disponível</string>

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
@@ -18,13 +19,21 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MessageTextCopy
+import dev.ipf.whitenoise.android.state.AgentModelChange
+import dev.ipf.whitenoise.android.state.AgentModelChangeStatus
+import dev.ipf.whitenoise.android.state.AgentModelHeldSend
+import dev.ipf.whitenoise.android.state.AgentModelPromptChoices
+import dev.ipf.whitenoise.android.state.AgentRequestTarget
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentAnswerRecipient
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentDraftInsert
+import dev.ipf.whitenoise.android.ui.conversation.agent.ComposerAgentRecipientPreview
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentDraftInsert
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaPreviewSendBar
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,6 +48,8 @@ import org.robolectric.annotation.GraphicsMode
 class ComposerAttachmentPreparationCoverageTest {
     @get:Rule val composeRule = createComposeRule()
     private val context: Context = ApplicationProvider.getApplicationContext()
+    private val held = AgentModelHeldSend()
+    private val composer = Any()
 
     /** Neither a tap nor IME Send may capture a caption before the agent answer finishes addressing it. */
     @Test
@@ -201,5 +212,112 @@ class ComposerAttachmentPreparationCoverageTest {
         }
         composeRule.onNodeWithContentDescription(context.getString(R.string.send)).assertIsEnabled().performClick()
         composeRule.runOnIdle { assertEquals(1, edits) }
+    }
+
+    /**
+     * Keyboard Send while attachments are being prepared holds nothing for an unconfirmed model, so its recovery only
+     * accepts the model and never strands the draft. Once they are ready, the same Send is held.
+     */
+    @Test
+    fun preparationHoldsNoSendForTheModelRecovery() {
+        var preparing by mutableStateOf(true)
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                ComposerBar(
+                    replyingTo = null,
+                    messageTextCopy = MessageTextCopy.Default,
+                    onCancelReply = {},
+                    onSend = { _, _ -> error("Expected an attachment") },
+                    initialDraft = TextFieldValue("Video caption"),
+                    hasPendingAttachments = true,
+                    attachmentsPreparing = preparing,
+                    onSendAttachments = { _, _ -> error("The unconfirmed model holds this Send") },
+                    agentModelGate = { outgoing -> blockedModelCheck(outgoing) },
+                    agentRecipientPreview = { outgoing -> settledPreview(outgoing) },
+                )
+            }
+        }
+        composeRule.onNode(hasSetTextAction()).performImeAction()
+        composeRule.runOnIdle {
+            assertFalse("a Send that can't go out yet is not held", held.sends(UNCONFIRMED, composer))
+            preparing = false
+        }
+        composeRule.onNode(hasSetTextAction()).performImeAction()
+        composeRule.runOnIdle { assertTrue(held.sends(UNCONFIRMED, composer)) }
+    }
+
+    /** Keyboard Send on an empty draft holds nothing for an unconfirmed model, since that Send could never go out. */
+    @Test
+    fun anEmptyDraftHoldsNoSendForTheModelRecovery() {
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                ComposerBar(
+                    replyingTo = null,
+                    messageTextCopy = MessageTextCopy.Default,
+                    onCancelReply = {},
+                    onSend = { _, _ -> error("An empty draft sends nothing") },
+                    agentModelGate = { outgoing -> blockedModelCheck(outgoing) },
+                    agentRecipientPreview = { outgoing -> settledPreview(outgoing) },
+                )
+            }
+        }
+        composeRule.onNode(hasSetTextAction()).performImeAction()
+        composeRule.runOnIdle { assertFalse(held.sends(UNCONFIRMED, composer)) }
+    }
+
+    /**
+     * Two keyboard Sends with no frame between them dispatch the attachments once. The second must see the first in
+     * flight, or its losing claim reports false and brings Send back while the first is still sending.
+     */
+    @Test
+    fun twoSendsBeforeTheNextFrameDispatchOnce() {
+        val results = mutableListOf<(Boolean) -> Unit>()
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                ComposerBar(
+                    replyingTo = null,
+                    messageTextCopy = MessageTextCopy.Default,
+                    onCancelReply = {},
+                    onSend = { _, _ -> error("Expected an attachment") },
+                    initialDraft = TextFieldValue("Photo caption"),
+                    hasPendingAttachments = true,
+                    onSendAttachments = { _, accepted ->
+                        // A second dispatch loses the staged-attachment claim and answers at once.
+                        if (results.isNotEmpty()) accepted(false)
+                        results += accepted
+                    },
+                )
+            }
+        }
+        val config = composeRule.onNode(hasSetTextAction()).fetchSemanticsNode().config
+        val imeSend = checkNotNull(config[SemanticsActions.OnImeAction].action)
+        composeRule.runOnIdle {
+            imeSend()
+            imeSend()
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { assertEquals(1, results.size) }
+        composeRule.onNodeWithContentDescription(context.getString(R.string.send)).assertIsNotEnabled()
+    }
+
+    /** A recipient preview that has settled on [outgoing], which production always passes with a model gate. */
+    private fun settledPreview(outgoing: String) = ComposerAgentRecipientPreview(outgoing, listOf("agent")) { true }
+
+    /** A model check for an agent whose choice is unconfirmed, so it holds the Send it refuses. */
+    private fun blockedModelCheck(outgoing: String): ComposerModelSendCheck {
+        val owner = { true }
+        return ComposerModelSendCheck(outgoing, allowed = false, held, composer, readChoices = { DRAFT }) { owner }
+    }
+
+    private companion object {
+        val UNCONFIRMED =
+            AgentModelChange(
+                AgentRequestTarget("row", "agent", isSession = true),
+                "session",
+                "model",
+                "token",
+                status = AgentModelChangeStatus.Unconfirmed,
+            )
+        val DRAFT = AgentModelPromptChoices(setOf("agent"), listOf(UNCONFIRMED))
     }
 }

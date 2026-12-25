@@ -15,6 +15,7 @@ import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController.PlaybackStartResult
 import dev.ipf.whitenoise.android.media.AttachmentBodyFence
+import dev.ipf.whitenoise.android.media.AttachmentBodyRetiredException
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.EphemeralPlaybackSlot
@@ -74,27 +75,31 @@ internal suspend fun materializeVoiceAttachment(
         ),
     allowWhileBackgrounded: Boolean = false,
 ): java.io.File {
-    val (owner, token) = controller.capturePlaybackAttachment(messageIdHex, attachmentIndex)
-    return materializeVoiceAttachmentSource(
-        context = context,
-        messageIdHex = messageIdHex,
-        attachmentIndex = attachmentIndex,
-        reference = reference,
-        materializationOwner = materializationOwner,
-        allowWhileBackgrounded = allowWhileBackgrounded,
-        owner = owner,
-        bodyToken = token,
-        resolveSource = {
-            val retained =
-                if (mine) {
-                    controller.pendingAttachmentsList(messageIdHex).getOrNull(attachmentIndex)?.inMemoryBytes
-                } else {
-                    null
-                }
-            retained?.let(AttachmentPlaintext::Bytes)
-                ?: controller.downloadAttachmentSource(messageIdHex, attachmentIndex, reference, priority)
-        },
-    )
+    val backgroundGeneration = EphemeralPlaybackStore.currentBackgroundGeneration()
+    val ciphertextSha256 = reference.ciphertextSha256
+    return controller.loadPlaybackAttachment(messageIdHex, attachmentIndex, ciphertextSha256) { owner, token ->
+        materializeVoiceAttachmentSource(
+            context = context,
+            messageIdHex = messageIdHex,
+            attachmentIndex = attachmentIndex,
+            reference = reference,
+            materializationOwner = materializationOwner,
+            allowWhileBackgrounded = allowWhileBackgrounded,
+            expectedBackgroundGeneration = backgroundGeneration,
+            owner = owner,
+            bodyToken = token,
+            resolveSource = {
+                val retained =
+                    if (mine) {
+                        controller.pendingAttachmentsList(messageIdHex).getOrNull(attachmentIndex)?.inMemoryBytes
+                    } else {
+                        null
+                    }
+                retained?.let(AttachmentPlaintext::Bytes)
+                    ?: controller.downloadAttachmentSource(messageIdHex, attachmentIndex, reference, priority)
+            },
+        )
+    }
 }
 
 /**
@@ -116,7 +121,7 @@ internal suspend fun materializeVoiceAttachmentSource(
     resolveSource: suspend () -> AttachmentPlaintext,
 ): java.io.File {
     if (owner != null && !AttachmentBodyFence.isCurrentFor(bodyToken, owner.account)) {
-        throw java.io.IOException("Attachment cleanup is in progress")
+        throw AttachmentBodyRetiredException("Attachment cleanup is in progress")
     }
     val slot =
         voiceEphemeralSlot(context, messageIdHex, attachmentIndex, reference)

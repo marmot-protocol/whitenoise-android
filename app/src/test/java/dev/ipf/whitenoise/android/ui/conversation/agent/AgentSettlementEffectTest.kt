@@ -99,7 +99,10 @@ class AgentSettlementEffectTest {
         }
     }
 
-    /** A Stop request inside the reconnect snapshot can have a refusal only in older history. */
+    /**
+     * A Stop sent before the stream opens reads only the newest page. After the stream ends, a Stop request inside the
+     * reconnect snapshot can have a refusal only in older history.
+     */
     @Test
     fun reconnectRecoversOlderStopRefusalWhileRequestIsVisible() {
         val native = StopRefusalReceipts()
@@ -114,7 +117,7 @@ class AgentSettlementEffectTest {
                 ObserveAgentSettlementEvents(controller, progress)
             }
             rule.waitUntil(10_000) { progress.status(native.turn.messageIdHex) == AgentRequestStatus.Idle }
-            assertEquals(listOf(32u, 400u, 32u, 400u), native.reads)
+            assertEquals(listOf(32u, 32u, 400u), native.reads.take(3))
             assertTrue(progress.admittedEventIds.isEmpty())
         } finally {
             controller.onCleared()
@@ -274,16 +277,13 @@ private class StopRefusalReceipts {
             }
         }
 
+    /** The newest page holds only turns. The refusal appears on the next page once the reconnect lists the Stop. */
     private fun history(limit: UInt?): List<AppMessageRecordFfi> {
         if (limit != null) reads.add(limit)
         return when (limit) {
             null -> listOf(request)
-            32u -> List(32) { turn }
-            400u -> {
-                val older = if (refusalAvailable.get()) listOf(refusal) else emptyList()
-                firstHistory.countDown()
-                older
-            }
+            32u -> List(32) { turn }.also { firstHistory.countDown() }
+            400u -> if (refusalAvailable.get()) listOf(refusal) else emptyList()
             else -> error("Unexpected history limit $limit")
         }
     }

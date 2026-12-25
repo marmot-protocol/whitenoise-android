@@ -19,7 +19,7 @@ private val SECOND_LEVEL_PUBLIC_LABELS =
  * Social proof and trust signals presented for a pending invitation before the user accepts.
  * Built strictly from already-available local state so unknown invites trigger no remote fetches.
  *
- * Nullable [isInviterFollowed] and [sharedGroupCount] distinguish an unknown/incomplete local
+ * Nullable [isInviterFollowed], [sharedGroupCount] and [knownMemberCount] distinguish an unknown/incomplete local
  * read (omitted from the card) from a verified negative answer.
  */
 @Immutable
@@ -33,17 +33,17 @@ internal data class InviteTrustContext(
     val sharedGroupCount: Int?,
     val isGroupInvite: Boolean,
     val totalMemberCount: Int,
-    val knownMemberCount: Int,
+    val knownMemberCount: Int?,
     val inviterAvatarSource: String? = null,
     val inviterPublishedName: String? = null,
 ) {
-    /** Whether the group roster trust signal applies (group invites with more than two total members). */
+    /** Whether the group roster trust signal applies (counted group invites with more than two total members). */
     val showsGroupRosterSignal: Boolean
-        get() = isGroupInvite && totalMemberCount >= MIN_GROUP_ROSTER_SIGNAL_MEMBERS
+        get() = isGroupInvite && knownMemberCount != null && totalMemberCount >= MIN_GROUP_ROSTER_SIGNAL_MEMBERS
 
     /** Number of group members other than self, used as the denominator for the roster trust signal. */
     val otherMemberCount: Int
-        get() = (totalMemberCount - 1).coerceAtLeast(knownMemberCount)
+        get() = (totalMemberCount - 1).coerceAtLeast(knownMemberCount ?: 0)
 }
 
 /** Pure inputs for constructing an [InviteTrustContext] without Android or Compose dependencies. */
@@ -61,6 +61,7 @@ internal data class InviteTrustInputs(
     val memberAccountIdsHex: Collection<String>,
     val totalMemberCount: Int,
     val activeChats: List<ChatListItem>,
+    val activeChatsSettled: Boolean,
     val isAccountFollowed: (String) -> Boolean,
     val inviterAvatarSource: String? = null,
     val inviterPublishedName: String? = null,
@@ -99,7 +100,7 @@ internal fun buildInviteTrustContext(inputs: InviteTrustInputs): InviteTrustCont
         sharedGroupCount = if (inviterHex != null) inputs.sharedGroupCount?.coerceAtLeast(0) else null,
         isGroupInvite = inputs.isGroupInvite,
         totalMemberCount = inputs.totalMemberCount.coerceAtLeast(0),
-        knownMemberCount = knownMembers,
+        knownMemberCount = knownMembers.takeIf { inputs.activeChatsSettled },
         inviterAvatarSource = inputs.inviterAvatarSource,
         inviterPublishedName = inputs.inviterPublishedName?.takeIf(String::isNotBlank),
     )

@@ -896,11 +896,10 @@
     <string name="notification_scope_custom_chat">Custom for this chat</string>
     <string name="notification_custom_for_chat_control">Custom %1$s for this chat</string>
     <string name="open_notification_category_settings">Open %1$s Android settings</string>
-    <string name="notification_notify_restore">Direct mentions can still notify while muted. Your Notify for choice resumes when mute ends.</string>
-    <string name="notification_mute_detail">Silence ordinary messages. Direct mentions can still notify.</string>
+    <string name="notification_mute_detail">Silences every alert from this chat, including mentions.</string>
     <string name="notification_scope_switch_detail">Turn off to use the global default again.</string>
     <string name="notification_chat_categories_detail">Message notifications use this chat’s settings. Other categories can use global defaults or custom settings for this chat.</string>
-    <string name="notify_nothing_while_muted">Only direct mentions while muted.</string>
+    <string name="notify_nothing_while_muted">Muted, including mentions.</string>
     <string name="notification_categories_loading">Loading notification categories…</string>
     <string name="toast_notification_scope_update_failed">Couldn\'t update this notification setting</string>
     <string name="toast_notification_settings_unavailable">Couldn\'t open notification settings</string>
@@ -1042,6 +1041,10 @@
     <string name="relay_list_refreshing">Refreshing…</string>
     <string name="relay_list_publishing">Publishing…</string>
     <string name="relay_list_refresh_failed">Couldn’t refresh relay lists. Showing last known status.</string>
+    <string name="relay_list_read_failed_kept">Couldn’t read your published relay lists, so nothing was published. Your settings were kept.</string>
+    <string name="relay_list_not_found_kept">No published list was found, so nothing was published. To start a new list, use Add relay.</string>
+    <string name="relay_new_list_title">Publish a new relay list?</string>
+    <string name="relay_new_list_detail">No published list was found. Adding the relay publishes a new one, which replaces any list on relays this device couldn’t reach.</string>
     <string name="relay_lists_published_help">Your relay lists are published.</string>
     <string name="relay_lists_missing_help">Refresh to look for published lists.</string>
     <string name="relay_lists_unavailable_help">Relay list status unavailable. Showing your saved settings.</string>
@@ -1958,7 +1961,7 @@
     <string name="notify_all_messages">All messages</string>
     <string name="notify_only_mentions">Only mentions</string>
     <string name="notify_nothing">Nothing</string>
-    <string name="notify_muted_until">Muted until %1$s; direct mentions can notify.</string>
+    <string name="notify_muted_until">Muted until %1$s, including mentions.</string>
     <string name="vibration_pattern">Vibration pattern</string>
     <string name="vibration_pattern_description">Choose a pattern for new messages in this chat. Preview plays once.</string>
     <string name="vibration_pattern_system_default">System default</string>
@@ -3294,6 +3297,7 @@
     <string name="trusted_people_add_cd">Add %1$s (%2$s) to trusted people</string>
     <string name="trusted_people_suggestions_section">Suggestions from chats and follows</string>
     <string name="trusted_people_suggestions_help">Chats and follows are never trusted automatically. Confirm a person to add them.</string>
+    <string name="trusted_people_suggestions_failed">Couldn’t load all suggestions.</string>
     <string name="trusted_people_clear_all">Clear all trusted people</string>
     <string name="trusted_people_clear_all_confirm">Remove all trusted people for %1$s? With Trusted people only selected, pending automatic downloads from them stop; already downloaded files stay on your device.</string>
     <string name="trusted_people_save_failed">Could not update trusted people</string>

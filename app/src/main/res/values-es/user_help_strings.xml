@@ -54,7 +54,6 @@
     <string name="learn_screen_privacy_block">&lt;b&gt;Bloquea a alguien&lt;/b&gt; desde su perfil, o &lt;b&gt;denuncia un mensaje&lt;/b&gt; desde su menú.</string>
     <string name="learn_screen_account_title">Tu cuenta</string>
     <string name="learn_screen_account_key">Si White Noise guarda tu clave, &lt;b&gt;guarda una copia cifrada&lt;/b&gt; y nunca la compartas.</string>
-    <string name="learn_screen_account_history">&lt;b&gt;Haz una copia de tu historial de chats&lt;/b&gt; y restáuralo más tarde con 12 palabras de recuperación.</string>
     <string name="learn_screen_account_device">Para &lt;b&gt;usar otro teléfono&lt;/b&gt;, inicia sesión en él, elige Vincular este dispositivo y comprueba que los emojis coinciden en ambos teléfonos.</string>
     <string name="learn_screen_account_profiles">&lt;b&gt;Añade otro perfil&lt;/b&gt; para separar los chats de trabajo de los personales, cada uno con su propio nombre y foto.</string>
     <string name="learn_screen_yours_title">Hazlo a tu manera</string>
