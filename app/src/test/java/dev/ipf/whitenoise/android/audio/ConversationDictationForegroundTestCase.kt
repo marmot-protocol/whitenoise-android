@@ -43,6 +43,14 @@ internal abstract class ConversationDictationForegroundTestCase {
         NotificationStreamForegroundService.foregroundPublisher = defaultPublisher
     }
 
+    /** The note that a Send on the card sent nothing, or null while there is none. */
+    protected fun notSentNotice(context: Context): Notification? =
+        context
+            .getSystemService(NotificationManager::class.java)
+            .activeNotifications
+            .firstOrNull { it.tag == DICTATION_NOT_SENT_NOTIFICATION_TAG }
+            ?.notification
+
     protected fun assertCorrelatedServiceTrace() {
         val trace = ShadowLog.getLogsForTag("WNDictation").mapNotNull { DictationDiagnosticSchema.fields(it.msg) }
         assertTrue(trace.any { it["event"] == "foreground_service_on_start" && it["callback_session"] == 1L })

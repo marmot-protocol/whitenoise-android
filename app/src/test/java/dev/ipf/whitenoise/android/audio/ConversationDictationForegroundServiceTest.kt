@@ -400,7 +400,7 @@ internal class ConversationDictationForegroundServiceTest : ConversationDictatio
             }
         }
 
-    /** Past the App Lock boundary, notification Send keeps the transcript in the draft and sends nothing. */
+    /** Past the App Lock boundary, notification Send keeps the transcript in the draft, sends nothing and says so. */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun appLockTurnsNotificationSendIntoPaste() =
@@ -419,6 +419,13 @@ internal class ConversationDictationForegroundServiceTest : ConversationDictatio
 
             assertEquals(emptyList<String>(), harness.sent)
             assertEquals("spoken while locked", harness.draft.text)
+            assertEquals(
+                service.getString(R.string.dictation_send_blocked),
+                notSentNotice(service)?.extras?.getString(Notification.EXTRA_TITLE),
+            )
+            assertTrue(harness.conversationDictation.requestStart("account", "group", TextFieldValue("")))
+            service.onStartCommand(startIntent(service, harness), 0, 3)
+            assertNull("the next dictation removes the note", notSentNotice(service))
             lifecycle.destroy()
         }
 

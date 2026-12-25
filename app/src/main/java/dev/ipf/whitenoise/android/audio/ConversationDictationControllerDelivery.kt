@@ -160,8 +160,9 @@ internal fun ConversationDictationController.launchGuardedDispatch(
 /**
  * Translate the complete source under the translator's own deadline, then admit the existing
  * origin-fenced dispatch. The handoff deadline starts with that dispatch, which rechecks the choice.
- * If the user leaves the conversation before or during translation, falls back to [detachedTranslation]
- * while failing closed on any explicit choice invalidation or remounted composer mismatch.
+ * If the user leaves the conversation or the app before or during translation, falls back to [detachedTranslation]
+ * while failing closed on any explicit choice invalidation or mounted composer mismatch. Behind another app the
+ * composer stays mounted with its choice but may not translate, so only its choice counts there.
  */
 @Suppress("ReturnCount", "CyclomaticComplexMethod")
 private suspend fun ConversationDictationController.prepareOutgoingTranslation(
@@ -174,7 +175,10 @@ private suspend fun ConversationDictationController.prepareOutgoingTranslation(
     if (sessionId != null && originTranslationInvalidatedSessionId == sessionId) return null
     val mountedBinding = composerTranslationBinding?.takeIf { it.matches(target) }
     if (mountedBinding != null) {
-        return prepareMountedOutgoingTranslation(sessionId, mountedBinding, request, target, choice)
+        if (!mountedBinding.keeps(choice)) return null
+        if (mountedBinding.resolve()?.currentEpoch() != null) {
+            return prepareMountedOutgoingTranslation(sessionId, mountedBinding, request, target, choice)
+        }
     }
     val detached = detachedTranslation(target, choice)?.takeIf { it.choice == choice }
     val epoch = detached?.currentEpoch()
@@ -187,9 +191,7 @@ private suspend fun ConversationDictationController.prepareOutgoingTranslation(
                 originTranslationInvalidatedSessionId != sessionId &&
                     originReplyInvalidatedSessionId != sessionId
             val remounted = composerTranslationBinding?.takeIf { it.matches(target) }
-            val remountedMatches =
-                remounted == null ||
-                    remounted.resolve()?.takeIf { it.choice == choice }?.currentEpoch() != null
+            val remountedMatches = remounted == null || remounted.keeps(choice)
             stillValid &&
                 remountedMatches &&
                 detached?.currentEpoch() == epoch &&
@@ -201,6 +203,7 @@ private suspend fun ConversationDictationController.prepareOutgoingTranslation(
 /**
  * Translates an outgoing transcript through the mounted composer binding while capturing a runtime-generation fence so
  * a mounted-to-detached transition still fails closed on runtime reset, lock, account switch, or remounted change.
+ * Leaving the app ends the composer's own permission to translate, which that same fence then stands in for.
  */
 private suspend fun ConversationDictationController.prepareMountedOutgoingTranslation(
     sessionId: Long?,
@@ -226,7 +229,8 @@ private suspend fun ConversationDictationController.prepareMountedOutgoingTransl
             val allowed =
                 when {
                     !stillValid -> false
-                    currentBinding === mountedBinding -> translation?.currentEpoch() == epoch
+                    currentBinding === mountedBinding ->
+                        translation?.currentEpoch() == epoch || (mountedBinding.keeps(choice) && detachedStillCurrent)
                     currentBinding?.matches(target) != true -> detachedStillCurrent
                     else -> {
                         val remountedCurrent =

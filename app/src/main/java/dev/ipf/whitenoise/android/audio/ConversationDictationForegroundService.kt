@@ -86,6 +86,7 @@ internal class ConversationDictationForegroundService(
         val controller = host?.conversationDictation
         val requiresForegroundStart = isStartCommand(intent)
         if (requiresForegroundStart) service.foreground.noteForegroundStartPending(startId)
+        if (requiresForegroundStart) cancelDictationNotSent(this)
         val callbackSession = intent?.getStringExtra(EXTRA_SESSION_TOKEN)?.substringAfterLast(':')?.toLongOrNull() ?: 0L
         conversationDictationDiagnostic(
             "event=foreground_service_on_start has_controller=${controller != null} " +
@@ -109,8 +110,8 @@ internal class ConversationDictationForegroundService(
             when (intent.action) {
                 ACTION_CANCEL, ACTION_DISCARD_RECOVERY -> controller.cancel()
                 ACTION_PASTE -> controller.paste()
-                // Past the App Lock boundary the transcript stays in the draft instead of being sent.
-                ACTION_SEND -> if (host?.notificationSendAllowed == true) controller.send() else controller.paste()
+                // Past the App Lock boundary the transcript stays in the draft instead of being sent, and says so.
+                ACTION_SEND -> if (host?.notificationSendAllowed == true) controller.send() else pasteUnsent(controller)
                 ACTION_RETRY_AUDIO -> controller.retryRetainedAudioIfAvailable()
             }
             // A completion received before the queued start must not promote stale controls

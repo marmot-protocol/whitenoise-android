@@ -167,7 +167,7 @@ internal class AppConversationDictation(
                 preferredWords = host::preferredSpeechWords,
                 onSendBlocked = { failure ->
                     val cause = failure?.let { AppText.Resource(dictationFailureLabelResource(appContext, it)) }
-                    host.notices.publishDictationSendBlocked(cause)
+                    host.presentDictationSendBlocked(appContext, cause)
                 },
                 onRecoveryElsewhere = host::presentDictationRecoveryElsewhere,
             ).also { initialized = it }
@@ -265,7 +265,7 @@ internal class AppConversationDictation(
         return if (OutgoingSecretDetector.detect(request.payload) != null) {
             // Dictation cannot show the composer's confirmation dialog; refuse before transport
             // so the text stays in the draft under the inline warning banner.
-            host.notices.publishDictationSendBlocked(cause = null)
+            host.presentDictationSendBlocked(appContext, cause = null)
             rejectDictationDispatchBeforeTransport(request)
         } else {
             when (

@@ -49,6 +49,16 @@ model choice stays unused, and Paste inserts the original transcript rather than
 partial translation. When the handover wins, every control closes and stays closed
 through retries. Text typed in the meantime is kept beside the returned draft.
 
+Send translates through the open composer while the app is in front. Android keeps
+that composer when another app opens, but it may not translate there, so a Send from
+the card translates without it. The composer's language choice still counts: a
+changed or switched-off translation sends nothing. App Lock, a restarted engine and
+a signed-out account end the permission to translate in every case. A send that is
+refused while the app is not in front, or that App Lock turns into Paste, also posts
+a silent notification, because the card is gone by then. It says that nothing was
+sent and where the words are, without showing them, the chat or the account. The
+next dictation removes it.
+
 A pre-transport rejection becomes `SendBlocked`, retaining the transcript and
 original draft separately. Retry explicitly submits the retained transcript
 against the unchanged origin without recording again. If the composer has changed,

@@ -10,6 +10,14 @@
         "test_ids": [
           "DIC-033"
         ]
+      },
+      {
+        "surface": "Blocked dictation send reported inside or outside the app",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/DictationRecoveryNotice.kt",
+        "anchor": "fun AppConversationDictationHost.presentDictationSendBlocked(",
+        "test_ids": [
+          "DIC-034"
+        ]
       }
     ],
     "feedback_surfaces": [

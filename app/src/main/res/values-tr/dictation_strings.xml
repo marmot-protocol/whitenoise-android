@@ -23,6 +23,7 @@
     <string name="dictation_result_send_description">Yalnızca sohbet ve taslak değişmemişse gönderir</string>
     <string name="dictation_send_safety_note">Gönderim engellenirse tanınan metin taslağa döner. Yeniden göndermeden önce inceleyin.</string>
     <string name="dictation_send_blocked">Gönderilmedi</string>
+    <string name="dictation_not_sent_text">Sözleriniz onları dikte ettiğiniz sohbette duruyor. Göndermek için White Noise uygulamasını açın.</string>
     <string name="dictation_retry_send">Yeniden gönder</string>
     <string name="dictation_recovery_title">Dikte için işlem gerekiyor</string>
     <string name="dictation_recovery_text">Dikteyi kurtarmak için White Noise uygulamasını açın. Saklanan ses geçicidir ve Android uygulamayı durdurursa kaybolabilir.</string>

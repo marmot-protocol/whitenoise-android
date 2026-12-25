@@ -135,7 +135,8 @@ private fun Notification.Builder.addUnlockedAction(
     addAction(action.build())
 }
 
-private fun openDictationAppIntent(context: Context): PendingIntent =
+/** Opens the app where it was; the card and its notices never name the chat they belong to. */
+internal fun openDictationAppIntent(context: Context): PendingIntent =
     PendingIntent.getActivity(
         context,
         0,

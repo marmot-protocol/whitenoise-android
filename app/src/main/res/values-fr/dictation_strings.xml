@@ -23,6 +23,7 @@
     <string name="dictation_result_send_description">Envoie seulement si la discussion et le brouillon n’ont pas changé</string>
     <string name="dictation_send_safety_note">Si l’envoi est bloqué, le texte reconnu retourne dans le brouillon. Relisez-le avant de renvoyer.</string>
     <string name="dictation_send_blocked">Non envoyé</string>
+    <string name="dictation_not_sent_text">Vos mots restent dans le chat où vous les avez dictés. Ouvrez White Noise pour les envoyer.</string>
     <string name="dictation_retry_send">Réessayer l’envoi</string>
     <string name="dictation_recovery_title">La dictée nécessite votre attention</string>
     <string name="dictation_recovery_text">Ouvrez White Noise pour récupérer la dictée. L’audio conservé est temporaire et peut être perdu si Android arrête l’app.</string>

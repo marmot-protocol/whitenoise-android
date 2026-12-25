@@ -11,6 +11,7 @@
     <string name="dictation_provider_keyboard">Vain näppäimistö</string>
     <string name="dictation_provider_unknown">Sovelluksen sisäistä tukea ei ole varmistettu</string>
     <string name="dictation_send_blocked">Ei lähetetty</string>
+    <string name="dictation_not_sent_text">Sanasi ovat tallessa keskustelussa, jossa sanelit ne. Avaa White Noise lähettääksesi ne.</string>
     <string name="dictation_retry_send">Yritä lähettää uudelleen</string>
     <string name="dictation_recovery_title">Sanelu vaatii huomiota</string>
     <string name="dictation_recovery_text">Avaa White Noise palauttaaksesi sanelun. Säilytetty ääni on väliaikainen ja voi kadota, jos Android pysäyttää sovelluksen.</string>

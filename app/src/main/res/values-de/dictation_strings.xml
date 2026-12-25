@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="dictation_send_blocked">Nicht gesendet</string>
+    <string name="dictation_not_sent_text">Deine Worte bleiben in dem Chat, in dem du sie diktiert hast. Öffne White Noise, um sie zu senden.</string>
     <string name="dictation_retry_send">Erneut senden</string>
     <string name="dictation_recovery_title">Diktat benötigt Aufmerksamkeit</string>
     <string name="dictation_recovery_text">Öffne White Noise, um das Diktat wiederherzustellen. Gespeichertes Audio ist vorübergehend und kann verloren gehen, wenn Android die App beendet.</string>

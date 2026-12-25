@@ -23,6 +23,7 @@
     <string name="dictation_result_send_description">Envia só se a conversa e o rascunho não mudaram</string>
     <string name="dictation_send_safety_note">Se o envio for bloqueado, o texto reconhecido volta ao rascunho. Revise-o antes de reenviar.</string>
     <string name="dictation_send_blocked">Não enviado</string>
+    <string name="dictation_not_sent_text">As palavras ditadas continuam no chat onde as ditou. Abra o White Noise para as enviar.</string>
     <string name="dictation_retry_send">Tentar enviar novamente</string>
     <string name="dictation_recovery_title">O ditado precisa de atenção</string>
     <string name="dictation_recovery_text">Abra o White Noise para recuperar o ditado. O áudio guardado é temporário e pode perder-se se o Android parar a app.</string>
