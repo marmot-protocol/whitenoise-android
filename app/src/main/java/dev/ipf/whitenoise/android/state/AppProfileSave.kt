@@ -224,13 +224,14 @@ private suspend fun WhiteNoiseAppState.publishProfileEdit(
 
 /**
  * Looks up the profile of [owner]'s account when it is not cached, because a sign-in can end before it was found and
- * saving without it would blank its other fields. It asks the discovery relays sign-in uses and the account's own, in
- * the batches a relay list refresh makes, until one finds the profile. Each batch can take several seconds, so it
- * stops between them and returns false once the save is no longer [current].
+ * saving without it would blank its other fields. It asks the account's own relays, which hold its newest profile, and
+ * then the discovery relays sign-in uses, in the batches a relay list refresh makes, until one finds the profile. Each
+ * batch can take several seconds, so it stops between them and returns false once the save is no longer [current].
  *
  * Returns true when the profile is cached or no relay that answered has it, and throws when it is still missing and a
- * whole batch gave no answer. MarmotKit does not report a relay that stays silent while another in its batch answers,
- * so a profile held only by silent relays counts as missing here.
+ * whole batch gave no answer. The account's own relays never share a batch with others, because MarmotKit does not
+ * report a relay that stays silent while another in its batch answers. A profile held only by some silent relays of a
+ * batch that answered still counts as missing here.
  */
 private suspend fun WhiteNoiseAppState.lookUpMissingProfile(
     owner: ProfileSaveOwner,
@@ -238,8 +239,9 @@ private suspend fun WhiteNoiseAppState.lookUpMissingProfile(
 ): Boolean =
     marmotIo {
         if (userProfile(owner.accountId) != null) return@marmotIo true
-        val relays = MarmotClient.discoveryRelays + accountNip65Relays(owner.account)
-        val batches = relayListRefreshBatches(classifyRelayEndpoints(relays))
+        val own = relayListRefreshBatches(classifyRelayEndpoints(accountNip65Relays(owner.account)))
+        val discovery = relayListRefreshBatches(classifyRelayEndpoints(MarmotClient.discoveryRelays))
+        val batches = own + discovery.map { it - own.flatten().toSet() }.filter { it.isNotEmpty() }
         check(batches.isNotEmpty()) { "No relay can be asked for the profile" }
         var failure: Throwable? = null
         for (batch in batches) {

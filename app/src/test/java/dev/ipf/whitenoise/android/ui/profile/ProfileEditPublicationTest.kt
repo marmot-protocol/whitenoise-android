@@ -118,7 +118,7 @@ class ProfileEditPublicationTest {
             assertNull(app.toast?.diagnosticReport ?: "Unexpected publication error", app.toast)
             assertEquals(published.copy(name = "Edited name", displayName = "Edited name"), requests.single()[1])
             assertEquals(ACCOUNT, lookups.single()[0])
-            assertTrue(RELAY in lookups.single()[1] as List<*>)
+            assertEquals(listOf(RELAY), lookups.single()[1])
         }
     }
 
@@ -129,12 +129,26 @@ class ProfileEditPublicationTest {
         val marmot =
             publicationEngine(nip65 = listOf(REFUSED, RELAY), refresh = {
                 lookups.add(it[1])
-                published
+                published.takeIf { _ -> RELAY in it[1] as List<*> }
             }) { requests.add(it.take(2)) }
         saveUncached(marmot)
         composeRule.runOnIdle {
             assertEquals(published.copy(name = "Edited name", displayName = "Edited name"), requests.single()[1])
-            assertEquals(listOf(MarmotClient.discoveryRelays + RELAY), lookups.toList())
+            assertEquals(listOf(listOf(RELAY)), lookups.toList())
+        }
+    }
+
+    /** An index can hold an older profile than the account's own relays, so its copy never decides what is kept. */
+    @Test fun anOlderProfileOnADiscoveryRelayDoesNotReplaceTheAccountsOwn() {
+        val requests = CopyOnWriteArrayList<List<Any?>>()
+        val older = published.copy(about = "Older")
+        val marmot =
+            publicationEngine(refresh = { if (RELAY in it[1] as List<*>) published else older }) {
+                requests.add(it.take(2))
+            }
+        saveUncached(marmot)
+        composeRule.runOnIdle {
+            assertEquals(published.copy(name = "Edited name", displayName = "Edited name"), requests.single()[1])
         }
     }
 
@@ -165,7 +179,7 @@ class ProfileEditPublicationTest {
         saveUncached(marmot)
         composeRule.runOnIdle {
             assertEquals(published.copy(name = "Edited name", displayName = "Edited name"), requests.single()[1])
-            assertEquals((MarmotClient.discoveryRelays + manyRelays).chunked(BATCH).take(2), lookups.toList())
+            assertEquals(listOf(manyRelays.take(BATCH), manyRelays.drop(BATCH)), lookups.toList())
         }
     }
 
@@ -181,6 +195,41 @@ class ProfileEditPublicationTest {
         val app = saveUncached(marmot)
         composeRule.runOnIdle {
             assertEquals(3, lookups)
+            assertEquals(emptyList<Any>(), requests.toList())
+            assertEquals(AppText.Resource(R.string.toast_couldnt_publish_profile), app.toast?.title)
+        }
+        composeRule.onNodeWithTag("profile.edit").performClick()
+        composeRule.onNodeWithTag("profile.name_field").performScrollTo().assertTextContains("Edited name")
+    }
+
+    /** Discovery relays that answer without a profile do not speak for the account's own, silent ones. */
+    @Test fun silentRelaysOfTheAccountPublishNothingWhenDiscoveryRelaysHaveNoProfile() =
+        assertNothingPublishedWhenOnlyDiscoveryAnswers(own = listOf(RELAY), answering = MarmotClient.discoveryRelays)
+
+    /** A discovery relay the account also uses is asked with its own relays, whose silence counts together. */
+    @Test fun aSilentDiscoveryRelayTheAccountUsesPublishesNothing() {
+        val shared = MarmotClient.discoveryRelays.first()
+        assertNothingPublishedWhenOnlyDiscoveryAnswers(listOf(shared, RELAY), MarmotClient.discoveryRelays - shared)
+    }
+
+    /** Saves with [own] as the account's relays while only [answering] answer, without a profile. */
+    private fun assertNothingPublishedWhenOnlyDiscoveryAnswers(
+        own: List<String>,
+        answering: List<String>,
+    ) {
+        val requests = CopyOnWriteArrayList<List<Any?>>()
+        val asked = CopyOnWriteArrayList<Any?>()
+        val marmot =
+            publicationEngine(nip65 = own, refresh = { args ->
+                val batch = args[1] as List<*>
+                asked.addAll(batch)
+                check(batch.any { it in answering }) { "connect relays failed" }
+                null
+            }) { requests.add(it.take(2)) }
+        val app = saveUncached(marmot)
+        composeRule.runOnIdle {
+            assertEquals((answering + own).toSet(), asked.toSet())
+            assertEquals("a relay was asked twice", asked.distinct(), asked.toList())
             assertEquals(emptyList<Any>(), requests.toList())
             assertEquals(AppText.Resource(R.string.toast_couldnt_publish_profile), app.toast?.title)
         }
