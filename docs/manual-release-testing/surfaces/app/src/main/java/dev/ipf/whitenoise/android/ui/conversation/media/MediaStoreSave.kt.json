@@ -8,7 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaStoreSave.kt",
         "anchor": "internal fun saveDocumentToDownloads(",
         "test_ids": [
-          "MED-022"
+          "MED-022",
+          "MED-106"
         ]
       },
       {

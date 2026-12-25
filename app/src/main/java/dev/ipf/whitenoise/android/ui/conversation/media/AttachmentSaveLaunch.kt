@@ -59,7 +59,10 @@ internal fun ConversationController.launchAttachmentSave(
     appState.launchMutation {
         try {
             val outcome =
-                trackAttachmentSave(conversationAccountRef) {
+                trackAttachmentSave(
+                    account = conversationAccountRef,
+                    attachments = setOf(savedAttachmentKey(messageIdHex, attachmentIndex)),
+                ) {
                     val saveContext = currentCoroutineContext()
                     val beforePublish = {
                         saveContext.ensureActive()

@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.chats
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,6 +13,9 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.BlockListSnapshotFfi
@@ -22,6 +26,7 @@ import dev.ipf.marmotkit.PresentationResolutionFfi
 import dev.ipf.marmotkit.PresentationSourceFfi
 import dev.ipf.marmotkit.PresentationTextFfi
 import dev.ipf.marmotkit.SelectedAvatarFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.mainKotlinFiles
@@ -42,6 +47,7 @@ import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.conversation.TopBarUnderTest
 import dev.ipf.whitenoise.android.ui.group.GROUP_CHANGE_TARGET_TAG
 import dev.ipf.whitenoise.android.ui.group.GroupChangeConfirmationDialog
+import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
 import dev.ipf.whitenoise.android.ui.group.GroupEditScreen
 import dev.ipf.whitenoise.android.ui.profile.PersonSharedGroupAvatars
 import dev.ipf.whitenoise.android.ui.profile.PersonSharedGroupRow
@@ -136,6 +142,19 @@ class ChatAvatarColorCoverageTest {
         }
     }
 
+    /** Leaving a direct chat from chat details shows it in its row's color. */
+    @Test
+    fun leaveQuestionFromDetailsHasTheRowsColor() {
+        assertDetailsQuestionHasRowsColor(directChat(), ChatConversationKindFfi.DIRECT, R.string.leave_chat)
+    }
+
+    /** Deleting an unnamed group of two from chat details shows it in its row's color. */
+    @Test
+    fun deleteQuestionFromDetailsHasTheRowsColor() {
+        val action = R.string.chat_row_action_delete_group
+        assertDetailsQuestionHasRowsColor(unnamedPair(), ChatConversationKindFfi.GROUP, action, retired = true)
+    }
+
     /** A direct chat opened before its members load has the peer's color at once and keeps it when they arrive. */
     @Test
     fun headerKeepsItsColorWhenMembersLoad() {
@@ -171,7 +190,8 @@ class ChatAvatarColorCoverageTest {
             mapOf(
                 "ui/chats/ChatDepartureBatchDialog.kt" to "colorSeed = it.avatarColorSeed",
                 "ui/chats/ChatListLocalDeleteConfirmation.kt" to "colorSeed = item.avatarColorSeed",
-                "ui/group/GroupDetailsAddMembersRoute.kt" to "colorSeed = inputs.controller.avatarColorSeed",
+                "ui/group/GroupDetailsAddMembersRoute.kt" to "colorSeed = controller.avatarColorSeed",
+                "ui/group/GroupDetailsScreen.kt" to "group = rememberConversationReviewGroup(",
                 "ui/profile/ProfileAddToGroupsSections.kt" to "colorSeed = item.avatarColorSeed",
                 "ui/profile/ProfileSheetGroupAdmin.kt" to "colorSeed = controller.avatarColorSeed",
                 "ui/profile/ProfileSheetGroupPickers.kt" to "colorSeed = group.avatarColorSeed",
@@ -225,11 +245,38 @@ class ChatAvatarColorCoverageTest {
         assertEquals("the row and the header must share one color", color("header"), color("row"))
     }
 
-    /** Renders [surface] beside [item]'s row and checks it draws the row's color, not the bare group's. */
+    /** Opens the question behind [action] in chat details, whose picture must have the color of [item]'s row. */
+    private fun assertDetailsQuestionHasRowsColor(
+        item: ChatListItem,
+        kind: ChatConversationKindFfi,
+        @StringRes action: Int,
+        retired: Boolean = false,
+    ) {
+        val state = stateListing(item)
+        val row =
+            notificationChatListRow().copy(groupIdHex = GROUP, title = "", groupName = "", conversationKind = kind)
+        val controller =
+            ConversationController(
+                state,
+                item.group.copy(disbanded = retired),
+                initialMemberSnapshot = GroupMemberSnapshot(PAIR),
+                initialChatListRow = row,
+            )
+        val label = RuntimeEnvironment.getApplication().getString(action)
+        assertSurfaceHasRowsColor(
+            item = item,
+            state = state,
+            surfaceTag = null,
+            open = { composeRule.onNodeWithText(label).performScrollTo().performClick() },
+        ) { GroupDetailsScreen(state, controller, onBack = {}, onLeft = {}) }
+    }
+
+    /** Renders [surface] beside [item]'s row, runs [open], and checks for the row's color instead of the group's. */
     private fun assertSurfaceHasRowsColor(
         item: ChatListItem,
         state: WhiteNoiseAppState,
         surfaceTag: String?,
+        open: () -> Unit = {},
         surface: @Composable () -> Unit,
     ) {
         composeRule.setUiOtherContent {
@@ -245,8 +292,12 @@ class ChatAvatarColorCoverageTest {
         val row = color("row")
         val group = color("group")
         assertNotEquals("the group's own color must differ to prove anything", row, group)
+        open()
+        composeRule.waitForIdle()
         val node =
             if (surfaceTag == null) {
+                // Leaving reads the members off the main thread first, which waitForIdle does not wait for.
+                composeRule.waitUntil(5_000) { composeRule.onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty() }
                 composeRule.onNode(isDialog())
             } else {
                 composeRule.onNodeWithTag(surfaceTag, useUnmergedTree = true)

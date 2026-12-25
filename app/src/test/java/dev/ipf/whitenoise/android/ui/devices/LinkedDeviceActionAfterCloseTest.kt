@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
@@ -262,9 +263,13 @@ class LinkedDeviceActionAfterCloseTest {
     /** Whether anything on screen matches [matcher]. */
     private fun shown(matcher: SemanticsMatcher) = compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
 
-    /** Runs main-thread work until [condition] holds. */
+    /**
+     * Runs main-thread work until [condition] holds. It delivers state writes itself, because Compose's process-wide
+     * delivery stays stuck once an earlier test ends with one still queued, and then the page would never recompose.
+     */
     private fun await(condition: () -> Boolean) =
         compose.waitUntil(WAIT_MS) {
+            Snapshot.sendApplyNotifications()
             shadowOf(Looper.getMainLooper()).idle()
             condition()
         }

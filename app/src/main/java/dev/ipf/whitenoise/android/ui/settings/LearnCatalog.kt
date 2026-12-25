@@ -137,11 +137,6 @@ internal enum class LearnScreen(
         R.drawable.learn_actions,
         listOf(
             LearnRow(R.drawable.ic_settings_key, R.string.learn_screen_account_key, SettingsDetail.AccountKeys),
-            LearnRow(
-                R.drawable.ic_settings_backup_restore,
-                R.string.learn_screen_account_history,
-                SettingsDetail.HistoryBackups,
-            ),
             LearnRow(R.drawable.ic_devices, R.string.learn_screen_account_device, SettingsDetail.LinkedDevices),
             LearnRow(R.drawable.ic_switch_account, R.string.learn_screen_account_profiles),
         ),

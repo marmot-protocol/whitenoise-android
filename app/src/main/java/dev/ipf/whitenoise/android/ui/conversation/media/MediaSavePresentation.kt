@@ -39,16 +39,7 @@ internal fun WhiteNoiseAppState.presentAttachmentSaveOutcome(
         MessageAttachmentSaveOutcome.Partial,
         -> {
             val presentation = summary.confirmationPresentation(context)
-            if (conversation == null) {
-                presentTransient(presentation.titleRes, presentation.detail)
-            } else {
-                presentConversationTransient(
-                    accountRef = conversation.accountRef,
-                    groupIdHex = conversation.groupIdHex,
-                    titleRes = presentation.titleRes,
-                    detail = presentation.detail,
-                )
-            }
+            presentSaveTransient(presentation.titleRes, conversation, presentation.detail)
         }
         MessageAttachmentSaveOutcome.Failed ->
             when (val failure = summary.firstFailure) {
@@ -66,20 +57,32 @@ internal fun WhiteNoiseAppState.presentAttachmentSaveOutcome(
     }
 }
 
+/**
+ * Shows a save's result in [conversation] while that chat is open. A save can finish after the user left the chat or
+ * switched accounts, and no screen draws that chat's notices then, so the result shows on the current screen instead.
+ */
 private fun WhiteNoiseAppState.presentSaveTransient(
     @StringRes titleRes: Int,
     conversation: ConversationNoticeDestination?,
+    detail: AppText? = null,
 ) {
-    if (conversation == null) {
-        presentTransient(titleRes)
+    if (conversation == null || !isOpen(conversation)) {
+        presentTransient(titleRes, detail)
     } else {
         presentConversationTransient(
             accountRef = conversation.accountRef,
             groupIdHex = conversation.groupIdHex,
             titleRes = titleRes,
+            detail = detail,
         )
     }
 }
+
+/** Whether [conversation] is the active account's open chat. A switch changes the account before the chat closes. */
+private fun WhiteNoiseAppState.isOpen(conversation: ConversationNoticeDestination): Boolean =
+    conversation.accountRef == activeAccountRef &&
+        conversation.accountRef == activeConversationAccountRef &&
+        conversation.groupIdHex.equals(activeConversationGroupIdHex, ignoreCase = true)
 
 /** Presents a single MediaStore save without exposing exception text or attachment names. */
 internal fun WhiteNoiseAppState.presentMediaSaveOutcome(
