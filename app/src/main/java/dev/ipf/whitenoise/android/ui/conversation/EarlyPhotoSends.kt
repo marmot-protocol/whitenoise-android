@@ -21,7 +21,6 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.state.skipItems
 import dev.ipf.whitenoise.android.state.withFailedItems
-import dev.ipf.whitenoise.android.ui.conversation.media.DEFAULT_PROVIDER_READ_TIMEOUT_MS
 import dev.ipf.whitenoise.android.ui.conversation.media.FILE_BACKED_DISK_RESERVE_BYTES
 import dev.ipf.whitenoise.android.ui.conversation.media.FileBackedSendStaging
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
@@ -63,23 +62,29 @@ internal fun estimatedPreparedPhotoBytes(
 /**
  * Gives an [operation] that took unprepared photos its own copy of every photo or video still in memory or in the
  * picker, so the send survives the composer, the picker's grant and the process. A photo is read before the shared
- * write lock is taken, because a slow provider must not hold up other files. One that cannot be read keeps its picker
- * URI and fails when its message is prepared, where the person can retry it or send the rest.
+ * write lock is taken, because a slow provider must not hold up other files.
+ *
+ * Send is held until this returns, so all the photos use what planning left of the send's one [shared] limit, of which
+ * a photo gets only a part while others wait behind it. One that is not copied by then keeps its picker URI and is read
+ * again with the composer's patience once the send is accepted, see [ChunkItemReads]. Photos are copied one at a time:
+ * a read given up on can keep its worker, and several would leave none for that.
  */
 internal suspend fun holdEarlyPhotos(
     context: Context,
     operation: AttachmentCollectionOperation,
     request: CollectionSendRequest,
     permit: SharedPlaintextWrite,
-    providerReadTimeoutMs: Long = DEFAULT_PROVIDER_READ_TIMEOUT_MS,
+    shared: SharedReadDeadline,
 ): AttachmentCollectionOperation {
     if (request.unpreparedPhotoIds.isEmpty()) return operation
     val files = CollectionDraftSourceFiles(context.cacheDir)
+    val lastToRead = operation.items.indexOfLast { it.id in request.unpreparedPhotoIds }
     val items =
         operation.items.mapIndexed { index, item ->
+            val deadline = shared.forPick(othersWait = index < lastToRead)
             val body =
                 if (item.id in request.unpreparedPhotoIds) {
-                    readPickedPhoto(context, Uri.parse(item.uri), providerReadTimeoutMs)
+                    deadline.withTimeLeft { readPickedPhoto(context, Uri.parse(item.uri), it) }
                 } else {
                     request.preparedImages[item.id]?.heldBody()
                 }
@@ -87,7 +92,7 @@ internal suspend fun holdEarlyPhotos(
                 item
             } else {
                 val target = files.fileFor(context, operation, index, heldSuffix(body.mediaType))
-                val uri = withSharedPlaintextWrite(permit) { body.writeTo(context, target, providerReadTimeoutMs) }
+                val uri = withSharedPlaintextWrite(permit) { body.writeTo(context, target, deadline) }
                 if (uri == null) item else item.copy(uri = uri, heldMediaType = body.mediaType)
             }
         }
@@ -103,11 +108,15 @@ internal fun AttachmentCollectionOperation.movesToNextMessage(
     bytes: Long,
 ): Boolean = sentEarly && heldBytes > 0L && heldBytes + bytes > ConversationController.MEDIA_RETAINED_MAX_BYTES
 
-/** Reads one item as an attachment of its own; every file it stages is added to [staged]. */
+/**
+ * Reads one item as an attachment of its own; every file it stages is added to [staged]. An unprepared photo may take
+ * [firstByteTimeoutMs] to open.
+ */
 internal suspend fun ConversationMediaSender.prepareItem(
     run: CollectionRun,
     item: CollectionItem,
     staged: MutableCollection<StagedUploadSource>,
+    firstByteTimeoutMs: Long = providerReadTimeoutMs,
 ): ConversationMediaSender.PreparedStagedAttachments {
     val uri = Uri.parse(item.uri)
     val media = item.kind == CollectionItemKind.MEDIA
@@ -121,6 +130,7 @@ internal suspend fun ConversationMediaSender.prepareItem(
         keepPdfMetadata = run.keepPdfMetadata,
         pickKey = run::pickKey,
         ownedMime = item.ownedMediaType?.let { mapOf(uri to it) }.orEmpty(),
+        firstByteMs = firstByteTimeoutMs,
     )
 }
 
@@ -188,15 +198,16 @@ private class HeldBody(
 ) {
     /**
      * Writes the copy, leaving the free space every staged file leaves, and returns its provider URI. Null means the
-     * provider failed part way, so the pick itself has to be read again later.
+     * provider failed or [deadline] passed part way, so the pick itself has to be read again later.
      */
     suspend fun writeTo(
         context: Context,
         target: File,
-        providerReadTimeoutMs: Long,
+        deadline: SharedReadDeadline,
     ): String? {
         val directory = checkNotNull(target.parentFile)
-        val size = bytes?.size?.toLong() ?: source?.let { declaredPhotoSize(context, it, providerReadTimeoutMs) } ?: 0L
+        val declared = source?.let { uri -> deadline.withTimeLeft { declaredPhotoSize(context, uri, it) } }
+        val size = bytes?.size?.toLong() ?: declared ?: 0L
         val room = usableSpaceFor(directory) - FILE_BACKED_DISK_RESERVE_BYTES
         if (!prepareStagingDirectory(directory) || room < size) {
             throw IOException("Could not retain a photo that was still being prepared")
@@ -207,13 +218,16 @@ private class HeldBody(
                 true
             } else {
                 val copied =
-                    runBoundedProviderRead(
-                        providerReadTimeoutMs,
-                        authority = source?.authority,
-                        // A copy that finishes after its stall limit may have created the file, so it goes too.
-                        onAbandoned = { target.delete() },
-                    ) { handle ->
-                        runCatching { copySource(context, target, room, handle) }.getOrDefault(false)
+                    deadline.withTimeLeft { leftMs ->
+                        runBoundedProviderRead(
+                            timeoutMs = leftMs,
+                            maxTotalMs = leftMs,
+                            authority = source?.authority,
+                            // A copy that finishes after its stall limit may have created the file, so it goes too.
+                            onAbandoned = { target.delete() },
+                        ) { handle ->
+                            runCatching { copySource(context, target, room, handle) }.getOrDefault(false)
+                        }
                     }
                 (copied as? ProviderReadResult.Completed)?.value == true
             }

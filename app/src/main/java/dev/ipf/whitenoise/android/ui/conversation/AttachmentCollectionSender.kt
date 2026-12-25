@@ -188,7 +188,7 @@ internal class AttachmentCollectionSender(
         persist(run) { op, now ->
             op.withChunkState(chunk.id, CollectionChunkState.PREPARING, CollectionItemState.PREPARING, now)
         }
-        val prepared = prepareChunk(run, operation, chunk)
+        val prepared = prepareChunk(run, operation, chunk) ?: return
         if (!sessionHolds(run) || !registry.stillPreparing(run.operationId, chunk.id)) {
             releaseUnadoptedStagedSources(prepared.staged, emptySet())
             return
@@ -262,7 +262,7 @@ internal class AttachmentCollectionSender(
         run: CollectionRun,
         operation: AttachmentCollectionOperation,
         chunk: CollectionChunk,
-    ): PreparedChunk {
+    ): PreparedChunk? {
         val images = mutableListOf<PendingAttachment>()
         val documents = mutableListOf<PendingAttachment>()
         val skipped = linkedSetOf<String>()
@@ -275,6 +275,7 @@ internal class AttachmentCollectionSender(
             chunk.itemIds.mapNotNull { id -> operation.items.firstOrNull { it.id == id } }.filterNot {
                 it.state.isSettled
             }
+        val reads = ChunkItemReads(sender, registry, run, chunk.id, operation.sentEarly) { sessionHolds(run) }
         var completed = false
         var saturated = false
         try {
@@ -283,9 +284,9 @@ internal class AttachmentCollectionSender(
             // A saturated provider fails the chunk retryably, and an overflowing photo starts the next message.
             while (!stopped && queue.hasNext()) {
                 val item = queue.next()
-                val prepared = sender.prepareItem(run, item, staged)
+                val prepared = reads.read(item, staged) ?: return null
                 val attachment = (prepared.images + prepared.documents.attachments).singleOrNull()
-                val bytes = attachment?.inMemoryBytes?.size?.toLong() ?: 0L
+                val bytes = attachment.heldBytes()
                 when {
                     attachment == null && prepared.providerSaturated -> {
                         saturated = true
@@ -481,7 +482,7 @@ private suspend fun AttachmentCollectionRegistry.recordChunkToken(
     }
 
 /** Whether [chunkId] may still be queued: its operation is live, not cancelled or paused, and still on it. */
-private fun AttachmentCollectionRegistry.stillPreparing(
+internal fun AttachmentCollectionRegistry.stillPreparing(
     operationId: String,
     chunkId: String,
 ): Boolean {
@@ -558,3 +559,6 @@ private suspend fun ConversationMediaSender.PreparedStagedAttachments.refusalMes
         documents.failures.isNotEmpty() -> documents.failures.first().messageResource
         else -> visualFailureToast
     }
+
+/** The bytes this prepared item holds in memory, none when it could not be prepared or its bytes are in a file. */
+private fun PendingAttachment?.heldBytes(): Long = this?.inMemoryBytes?.size?.toLong() ?: 0L
