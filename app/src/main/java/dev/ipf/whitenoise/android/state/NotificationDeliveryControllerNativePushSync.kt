@@ -126,6 +126,7 @@ private suspend fun NotificationDeliveryController.syncNativePushRegistrationIfE
 
 /**
  * The caller holds the sync mutex through every account and the atomic pending-marker acknowledgement.
+ * Every account is tried even when an earlier one fails, and the marker is kept until all are done (#6353).
  * No token is read unless at least one account still needs native delivery (#4081).
  */
 @Suppress("ReturnCount")
@@ -163,8 +164,9 @@ private suspend fun NotificationDeliveryController.syncNativePushRegistrationFor
             ) &&
             operationIsCurrent()
     }
-    return tokenIsCurrent() &&
-        accountRefs.all { account -> syncPushForAccount(account, config, token, tokenIsCurrent) } &&
+    if (!tokenIsCurrent()) return false
+    val unregistered = accountRefs.filterNot { account -> syncPushForAccount(account, config, token, tokenIsCurrent) }
+    return unregistered.isEmpty() &&
         tokenIsCurrent() &&
         acknowledgeRegistrationSyncUnlessUnsettled(token, autoInitDeferred, operationIsCurrent) &&
         retryStored

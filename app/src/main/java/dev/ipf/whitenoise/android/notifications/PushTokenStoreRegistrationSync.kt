@@ -70,15 +70,13 @@ internal fun PushTokenStore.nativePushRegistrationSyncAttempts(): Int =
     }
 
 /**
- * Durably reserves one registration-sync worker attempt under [PushTokenStore.LOCK], clamped at
- * [NATIVE_PUSH_REGISTRATION_SYNC_MAX_ATTEMPTS]. Throws [PushTokenStorageException] if the commit fails.
+ * Durably records one registration-sync worker attempt under [PushTokenStore.LOCK], so opening the app knows to
+ * replace a slowed-down retry with a fresh one. Throws [PushTokenStorageException] if the commit fails.
  */
 @SuppressLint("ApplySharedPref")
 internal fun PushTokenStore.recordNativePushRegistrationSyncAttempt(): Int =
     synchronized(PushTokenStore.LOCK) {
-        val next =
-            (preferences.getInt(KEY_NATIVE_PUSH_REGISTRATION_SYNC_ATTEMPTS, 0) + 1)
-                .coerceAtMost(NATIVE_PUSH_REGISTRATION_SYNC_MAX_ATTEMPTS)
+        val next = preferences.getInt(KEY_NATIVE_PUSH_REGISTRATION_SYNC_ATTEMPTS, 0) + 1
         val committed =
             preferences
                 .edit()

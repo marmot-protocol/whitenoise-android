@@ -456,9 +456,10 @@ class PushTokenRotationCoverageTest {
             assertFalse(hasEnqueuedSyncWork())
 
             shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
-            repeat(NATIVE_PUSH_REGISTRATION_SYNC_MAX_ATTEMPTS) { store.recordNativePushRegistrationSyncAttempt() }
-            assertFalse(NativePushRegistrationSyncScheduler.schedule(app, passiveRecovery = true))
-            assertFalse(hasEnqueuedSyncWork())
+            // Earlier failures never stop recovery; a process start picks the pending token up again (#6353).
+            repeat(4) { store.recordNativePushRegistrationSyncAttempt() }
+            assertTrue(NativePushRegistrationSyncScheduler.schedule(app, passiveRecovery = true))
+            assertTrue(hasEnqueuedSyncWork())
 
             val fixture = pushFixture(sdkToken = { "cold-startup-pending-token" })
             try {

@@ -19,7 +19,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
-internal const val NATIVE_PUSH_REGISTRATION_SYNC_MAX_ATTEMPTS = 4
+/**
+ * First wait between retries. WorkManager doubles it after every failed attempt, up to
+ * [androidx.work.WorkRequest.MAX_BACKOFF_MILLIS] (five hours), and keeps retrying at that pace (#6353).
+ */
 internal const val NATIVE_PUSH_REGISTRATION_SYNC_BACKOFF_MS = 30_000L
 internal const val NATIVE_PUSH_SYNC_FGS_BACKUP_DELAY_MS = 15_000L
 private const val NATIVE_PUSH_SYNC_GENERATION_TAG_PREFIX = "native_push_registration_sync_gen:"
@@ -47,16 +50,18 @@ class NativePushRegistrationSyncWorker(
     context: Context,
     params: WorkerParameters,
 ) : CoroutineWorker(context, params) {
-    /** Bootstraps when needed and drains pending native push registration sync within a bounded retry budget. */
+    /** Bootstraps when needed and drains pending native push registration sync, retrying until it is done. */
     override suspend fun doWork(): Result =
         executeNativePushRegistrationSyncWork(
-            runAttemptCount = runAttemptCount,
             loadStore = { withContext(Dispatchers.IO) { PushTokenStore.create(applicationContext) } },
             canPostNotifications = { notificationPermissionGranted(applicationContext) },
             isSyncPending = { store -> withContext(Dispatchers.IO) { store.nativePushRegistrationSyncPending() } },
-            durableAttempts = { store -> withContext(Dispatchers.IO) { store.nativePushRegistrationSyncAttempts() } },
+            generation = { store -> withContext(Dispatchers.IO) { store.nativePushRegistrationSyncGeneration() } },
             recordAttempt = { store ->
                 withContext(Dispatchers.IO) { store.recordNativePushRegistrationSyncAttempt() }
+            },
+            scheduleSuccessor = {
+                withContext(Dispatchers.IO) { NativePushRegistrationSyncScheduler.schedule(applicationContext) }
             },
             syncRegistration = {
                 val app = applicationContext as? WhiteNoiseApplication ?: return@executeNativePushRegistrationSyncWork
@@ -74,65 +79,52 @@ class NativePushRegistrationSyncWorker(
 
 /**
  * Testable worker lifetime contract for durable native-push registration sync.
- * Idle, exhausted, or permission-blocked runs never touch [WhiteNoiseApplication.appState]; the final
- * failed attempt returns `Result.success()` so WorkManager never retains an exhausted `ENQUEUED` backoff
- * job that could swallow a later token rotation, while keeping the durable pending marker intact.
+ * Idle or permission-blocked runs never touch [WhiteNoiseApplication.appState] and end the work. A run that leaves
+ * the sync pending retries, at WorkManager's growing interval, for as long as an account still needs the token.
+ * A token rotated during the run gets its own request with a fresh interval instead of inheriting this one's.
  */
 @Suppress("LongParameterList", "TooGenericExceptionCaught")
 internal suspend fun executeNativePushRegistrationSyncWork(
-    runAttemptCount: Int,
     loadStore: suspend () -> PushTokenStore,
     canPostNotifications: () -> Boolean = { true },
     isSyncPending: suspend (PushTokenStore) -> Boolean = { it.nativePushRegistrationSyncPending() },
-    durableAttempts: suspend (PushTokenStore) -> Int = { it.nativePushRegistrationSyncAttempts() },
+    generation: suspend (PushTokenStore) -> Long = { it.nativePushRegistrationSyncGeneration() },
     recordAttempt: suspend (PushTokenStore) -> Int = { it.recordNativePushRegistrationSyncAttempt() },
+    scheduleSuccessor: suspend () -> Boolean = { false },
     syncRegistration: suspend () -> Unit,
-): Result {
-    if (runAttemptCount >= NATIVE_PUSH_REGISTRATION_SYNC_MAX_ATTEMPTS) return Result.success()
-    var recordedAttempt = 0
-    return try {
+): Result =
+    try {
         val store = loadStore()
-        val eligible =
-            isSyncPending(store) &&
-                durableAttempts(store) < NATIVE_PUSH_REGISTRATION_SYNC_MAX_ATTEMPTS &&
-                canPostNotifications()
-        if (!eligible) {
+        if (!isSyncPending(store) || !canPostNotifications()) {
             Result.success()
         } else {
-            recordedAttempt = recordAttempt(store)
-            syncRegistration()
-            if (!isSyncPending(store)) {
-                Result.success()
-            } else {
-                retryOrExhaustNativePushSync(runAttemptCount, recordedAttempt)
+            val startedGeneration = generation(store)
+            recordAttempt(store)
+            try {
+                syncRegistration()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // The marker is still pending, so the check below decides how to retry.
+            }
+            when {
+                !isSyncPending(store) -> Result.success()
+                generation(store) != startedGeneration && scheduleSuccessor() -> Result.success()
+                else -> Result.retry()
             }
         }
     } catch (cancelled: CancellationException) {
         throw cancelled
-    } catch (fatal: Error) {
-        throw fatal
     } catch (_: Exception) {
-        retryOrExhaustNativePushSync(runAttemptCount, recordedAttempt)
+        Result.retry()
     }
-}
-
-/** Returns `Result.success()` on the final attempt so WorkManager drops the exhausted job instead of parking it. */
-private fun retryOrExhaustNativePushSync(
-    runAttemptCount: Int,
-    durableAttemptAfterReservation: Int,
-): Result {
-    val exhausted =
-        runAttemptCount >= NATIVE_PUSH_REGISTRATION_SYNC_MAX_ATTEMPTS - 1 ||
-            durableAttemptAfterReservation >= NATIVE_PUSH_REGISTRATION_SYNC_MAX_ATTEMPTS
-    return if (exhausted) Result.success() else Result.retry()
-}
 
 /**
  * Serializes query plus committed enqueue for durable native-push registration sync.
- * Replaces queued work from an older rotation generation (or exhausted retry count) so a new token
- * never inherits a nearly-exhausted `runAttemptCount`, refuses to enqueue when durable attempts are
- * exhausted or notification permission is missing, and skips active `RUNNING` work on passive startup
- * scans so WorkManager cold starts never self-feed an unbounded chain.
+ * Replaces queued work from an older rotation generation so a new token never waits out an old token's
+ * grown retry interval, keeps current queued work so its interval keeps growing, refuses to enqueue when
+ * notification permission is missing, and skips active `RUNNING` work on passive startup scans so
+ * WorkManager cold starts never self-feed an unbounded chain.
  */
 internal object NativePushRegistrationSyncScheduler {
     internal const val WORK_NAME = "native-push-registration-sync"
@@ -182,9 +174,7 @@ internal object NativePushRegistrationSyncScheduler {
         synchronized(lock) {
             runCatching {
                 if (!store.nativePushRegistrationSyncPending()) return@synchronized true
-                val exhausted =
-                    store.nativePushRegistrationSyncAttempts() >= NATIVE_PUSH_REGISTRATION_SYNC_MAX_ATTEMPTS
-                if (exhausted || !canPostNotifications()) return@synchronized false
+                if (!canPostNotifications()) return@synchronized false
                 val generation = store.nativePushRegistrationSyncGeneration()
                 val existing = work()
                 if (hasActiveNativePushRegistrationSync(existing, generation, includeRunning = passiveRecovery)) {
@@ -202,8 +192,9 @@ internal object NativePushRegistrationSyncScheduler {
 }
 
 /**
- * True when an `ENQUEUED` request for [currentGeneration] with remaining budget, or a fresh `BLOCKED`
- * successor (`runAttemptCount == 0`) behind an active worker, already covers pending sync. Passive
+ * True when an `ENQUEUED` request for [currentGeneration], or a fresh `BLOCKED` successor
+ * (`runAttemptCount == 0`) behind a `RUNNING` worker, already covers pending sync. A successor behind work that
+ * waits for its next retry does not, because it could be held up for that whole interval. Passive
  * startup scans also treat a `RUNNING` worker as covering so cold starts do not self-feed successors.
  */
 internal fun hasActiveNativePushRegistrationSync(
@@ -212,14 +203,11 @@ internal fun hasActiveNativePushRegistrationSync(
     includeRunning: Boolean = false,
 ): Boolean {
     val expectedTag = nativePushRegistrationSyncGenerationTag(currentGeneration)
+    val anyRunning = work.any { it.state == WorkInfo.State.RUNNING }
     return work.any { entry ->
-        val currentEnqueued =
-            entry.state == WorkInfo.State.ENQUEUED &&
-                expectedTag in entry.tags &&
-                entry.runAttemptCount < NATIVE_PUSH_REGISTRATION_SYNC_MAX_ATTEMPTS
+        val currentEnqueued = entry.state == WorkInfo.State.ENQUEUED && expectedTag in entry.tags
         val freshBlockedSuccessor =
-            entry.state == WorkInfo.State.BLOCKED &&
-                entry.runAttemptCount == 0
+            anyRunning && entry.state == WorkInfo.State.BLOCKED && entry.runAttemptCount == 0
         val running = includeRunning && entry.state == WorkInfo.State.RUNNING
         currentEnqueued || freshBlockedSuccessor || running
     }
