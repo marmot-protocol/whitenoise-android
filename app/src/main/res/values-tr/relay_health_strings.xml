@@ -94,5 +94,5 @@
     <string name="relay_repair_failed_title">Değişiklikler yayımlanamadı</string>
     <string name="relay_repair_failed_detail">Hiçbir röle onaylamadı. Bağlantını ve imzalama uygulamanı kontrol edip yeniden dene.</string>
     <string name="relay_repair_unconfirmed_title">Değişiklikler doğrulanamadı</string>
-    <string name="relay_repair_unconfirmed_detail">Röleler kabul etti, ancak kayıtlı listelerin farklı görünüyor.</string>
+    <string name="relay_repair_unconfirmed_detail">En az bir liste yayımlandı, ancak listelerin onayladığın değişikliklerle eşleşmeyebilir.</string>
 </resources>

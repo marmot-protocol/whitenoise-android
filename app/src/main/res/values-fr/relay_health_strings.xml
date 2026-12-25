@@ -94,5 +94,5 @@
     <string name="relay_repair_failed_title">Impossible de publier les modifications</string>
     <string name="relay_repair_failed_detail">Aucun relais ne les a confirmées. Vérifiez votre connexion et votre application de signature, puis réessayez.</string>
     <string name="relay_repair_unconfirmed_title">Impossible de confirmer les modifications</string>
-    <string name="relay_repair_unconfirmed_detail">Les relais les ont acceptées, mais vos listes enregistrées sont différentes.</string>
+    <string name="relay_repair_unconfirmed_detail">Au moins une liste a été publiée, mais vos listes ne correspondent peut-être pas aux modifications que vous avez confirmées.</string>
 </resources>

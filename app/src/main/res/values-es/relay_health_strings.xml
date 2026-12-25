@@ -94,5 +94,5 @@
     <string name="relay_repair_failed_title">No se pudieron publicar los cambios</string>
     <string name="relay_repair_failed_detail">Ningún relé los confirmó. Comprueba tu conexión y tu app de firma e inténtalo de nuevo.</string>
     <string name="relay_repair_unconfirmed_title">No se pudieron confirmar los cambios</string>
-    <string name="relay_repair_unconfirmed_detail">Los relés los aceptaron, pero tus listas guardadas son distintas.</string>
+    <string name="relay_repair_unconfirmed_detail">Se publicó al menos una lista, pero puede que tus listas no coincidan con los cambios que confirmaste.</string>
 </resources>

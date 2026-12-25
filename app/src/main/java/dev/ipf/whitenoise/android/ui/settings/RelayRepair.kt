@@ -37,16 +37,16 @@ internal enum class RelayRepairNotice(
     /** The lists or their health changed since the preview, so MDK published nothing. */
     Stale(R.string.relay_repair_stale_title, R.string.relay_repair_stale_detail),
 
-    /** Only Where I post was published. */
+    /** Only Where I post was published, and it reads back as previewed. */
     InboxNotPublished(R.string.relay_repair_partial_title, R.string.relay_repair_partial_inbox),
 
-    /** Only the inbox list was published. */
+    /** Only the inbox list was published, and it reads back as previewed. */
     PostingNotPublished(R.string.relay_repair_partial_title, R.string.relay_repair_partial_posting),
 
     /** No list was confirmed: no relay accepted one, or the signer refused. */
     Failed(R.string.relay_repair_failed_title, R.string.relay_repair_failed_detail),
 
-    /** Relays accepted the lists, but the lists read back differ from the preview. */
+    /** Relays accepted a list, but it reads back differently or not at all. The other one may be unpublished. */
     Unconfirmed(R.string.relay_repair_unconfirmed_title, R.string.relay_repair_unconfirmed_detail),
 }
 
@@ -111,7 +111,10 @@ internal class RelayRepairState(
         return notice
     }
 
-    /** Records the lists [outcome] says were published and compares each with what [confirmed] previewed. */
+    /**
+     * Records the lists [outcome] says were published and compares each with what [confirmed] previewed. Only a list
+     * that matches may be called updated, also when the other one was not published.
+     */
     private suspend fun verify(
         confirmed: RelayRepairProposalFfi,
         outcome: RelayRepairApplyOutcomeFfi,
@@ -123,14 +126,14 @@ internal class RelayRepairState(
             )
         kinds.forEach { kind -> confirmed.edit(kind)?.let(recordEdit) }
         return when {
+            !kinds.all { kind -> readsBack(confirmed, kind) } -> RelayRepairNotice.Unconfirmed
             outcome.inboxError != null -> RelayRepairNotice.InboxNotPublished
             outcome.nip65Error != null -> RelayRepairNotice.PostingNotPublished
-            kinds.all { kind -> readsBack(confirmed, kind) } -> null
-            else -> RelayRepairNotice.Unconfirmed
+            else -> null
         }
     }
 
-    /** Whether the account's [kind] list now names exactly the relays [confirmed] kept or added. */
+    /** Whether the account's [kind] list can be read and now names exactly the relays [confirmed] kept or added. */
     private suspend fun readsBack(
         confirmed: RelayRepairProposalFfi,
         kind: RelayListKind,

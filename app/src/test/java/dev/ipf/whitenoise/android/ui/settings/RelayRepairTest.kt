@@ -36,10 +36,14 @@ class RelayRepairTest {
     /** Without an active warning MDK is not asked, and a proposal it can't apply or fails to make opens nothing. */
     @Test fun onlyAnApplicableProposalForAWarningOpens() =
         runTest {
-            proposals = { error("No warning, so nothing to propose") }
+            var asked = 0
+            proposals = { BOTH_LISTS.also { asked++ } }
             repair.plan(warned = false)
             repair.open()
+            assertEquals(0, asked)
+            assertNull(repair.proposal)
             assertNull(repair.preview)
+            proposals = { error("MDK can't make a proposal") }
             repair.plan(warned = true)
             repair.open()
             assertNull(repair.proposal)
@@ -99,11 +103,25 @@ class RelayRepairTest {
             openPreview()
             proposals = { NEWER }
             outcome = { repairOutcome(nip65 = true, inboxError = "no relay accepted it") }
+            published = mapOf(RelayListKind.Inbox to listOf(KEPT, BROKEN), RelayListKind.Nip65 to listOf(KEPT))
             assertEquals(RelayRepairNotice.InboxNotPublished, repair.confirm(BOTH_LISTS))
             assertEquals(RelayRepairPreview(NEWER, RelayRepairNotice.InboxNotPublished), repair.preview)
             assertEquals(listOf(RelayListKind.Nip65), edits.map { it.kind })
             outcome = { repairOutcome(inbox = true, nip65Error = "no relay accepted it") }
+            published = mapOf(RelayListKind.Inbox to listOf(KEPT, NEW), RelayListKind.Nip65 to listOf(KEPT, BROKEN))
             assertEquals(RelayRepairNotice.PostingNotPublished, repair.confirm(BOTH_LISTS))
+        }
+
+    /** The one list relays accepted is not called updated when it reads back differently. */
+    @Test fun partialPublicationWithADifferentListIsNotCalledUpdated() =
+        runTest {
+            assertPartialUnconfirmed { kind -> mapOf(kind to listOf(KEPT, BROKEN)) }
+        }
+
+    /** Nor when it can't be read back, in which case the attempt still ends and can be retried. */
+    @Test fun partialPublicationThatCannotBeReadIsNotCalledUpdated() =
+        runTest {
+            assertPartialUnconfirmed { emptyMap() }
         }
 
     /** A refused signature or no answer keeps the proposal open for another try and records no edit. */
@@ -213,6 +231,21 @@ class RelayRepairTest {
             openPreview()
             assertEquals(RelayRepairPreview(retired), repair.preview)
         }
+
+    /** Publishes only the inbox, then only Where I post, with [readBack] giving the lists readable after each. */
+    private suspend fun assertPartialUnconfirmed(readBack: (RelayListKind) -> Map<RelayListKind, List<String>>) {
+        openPreview()
+        mapOf(
+            RelayListKind.Inbox to repairOutcome(inbox = true, nip65Error = "no relay accepted it"),
+            RelayListKind.Nip65 to repairOutcome(nip65 = true, inboxError = "no relay accepted it"),
+        ).forEach { (kind, result) ->
+            outcome = { result }
+            published = readBack(kind)
+            assertEquals(kind.name, RelayRepairNotice.Unconfirmed, repair.confirm(BOTH_LISTS))
+            assertEquals(RelayRepairPreview(BOTH_LISTS, RelayRepairNotice.Unconfirmed), repair.preview)
+        }
+        assertEquals(RelayListKind.entries.toSet(), edits.map { it.kind }.toSet())
+    }
 
     /** Plans for an active warning and opens the preview. */
     private suspend fun openPreview() {

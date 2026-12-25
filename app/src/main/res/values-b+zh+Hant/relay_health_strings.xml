@@ -94,5 +94,5 @@
     <string name="relay_repair_failed_title">無法發佈變更</string>
     <string name="relay_repair_failed_detail">沒有中繼站確認這些變更。請檢查網路連線和簽署應用程式，然後重試。</string>
     <string name="relay_repair_unconfirmed_title">無法確認變更</string>
-    <string name="relay_repair_unconfirmed_detail">中繼站已接受變更，但你儲存的列表與預期不同。</string>
+    <string name="relay_repair_unconfirmed_detail">至少有一個列表已發佈，但你的列表可能與你確認的變更不一致。</string>
 </resources>

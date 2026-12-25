@@ -94,5 +94,5 @@
     <string name="relay_repair_failed_title">Impossibile pubblicare le modifiche</string>
     <string name="relay_repair_failed_detail">Nessun relay le ha confermate. Controlla la connessione e l’app di firma, poi riprova.</string>
     <string name="relay_repair_unconfirmed_title">Impossibile confermare le modifiche</string>
-    <string name="relay_repair_unconfirmed_detail">I relay le hanno accettate, ma i tuoi elenchi salvati sono diversi.</string>
+    <string name="relay_repair_unconfirmed_detail">Almeno un elenco è stato pubblicato, ma i tuoi elenchi potrebbero non corrispondere alle modifiche che hai confermato.</string>
 </resources>

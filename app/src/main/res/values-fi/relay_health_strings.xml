@@ -94,5 +94,5 @@
     <string name="relay_repair_failed_title">Muutoksia ei voitu julkaista</string>
     <string name="relay_repair_failed_detail">Yksikään rele ei vahvistanut niitä. Tarkista yhteys ja allekirjoitussovellus ja yritä uudelleen.</string>
     <string name="relay_repair_unconfirmed_title">Muutoksia ei voitu vahvistaa</string>
-    <string name="relay_repair_unconfirmed_detail">Releet hyväksyivät ne, mutta tallennetut listasi näyttävät erilaisilta.</string>
+    <string name="relay_repair_unconfirmed_detail">Ainakin yksi lista julkaistiin, mutta listasi eivät ehkä vastaa vahvistamiasi muutoksia.</string>
 </resources>

@@ -94,5 +94,5 @@
     <string name="relay_repair_failed_title">Не удалось опубликовать изменения</string>
     <string name="relay_repair_failed_detail">Ни одно реле их не подтвердило. Проверьте соединение и приложение для подписи и повторите попытку.</string>
     <string name="relay_repair_unconfirmed_title">Не удалось подтвердить изменения</string>
-    <string name="relay_repair_unconfirmed_detail">Реле приняли их, но сохранённые списки отличаются.</string>
+    <string name="relay_repair_unconfirmed_detail">Опубликован как минимум один список, но ваши списки могут не совпадать с изменениями, которые вы подтвердили.</string>
 </resources>

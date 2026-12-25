@@ -94,5 +94,5 @@
     <string name="relay_repair_failed_title">Não foi possível publicar as alterações</string>
     <string name="relay_repair_failed_detail">Nenhum relay as confirmou. Verifique sua conexão e seu app de assinatura e tente de novo.</string>
     <string name="relay_repair_unconfirmed_title">Não foi possível confirmar as alterações</string>
-    <string name="relay_repair_unconfirmed_detail">Os relays as aceitaram, mas suas listas salvas estão diferentes.</string>
+    <string name="relay_repair_unconfirmed_detail">Pelo menos uma lista foi publicada, mas suas listas podem não corresponder às alterações que você confirmou.</string>
 </resources>

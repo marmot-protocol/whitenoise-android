@@ -94,5 +94,5 @@
     <string name="relay_repair_failed_title">Änderungen konnten nicht veröffentlicht werden</string>
     <string name="relay_repair_failed_detail">Kein Relay hat sie bestätigt. Prüfe deine Verbindung und deine Signatur-App und versuche es erneut.</string>
     <string name="relay_repair_unconfirmed_title">Änderungen konnten nicht bestätigt werden</string>
-    <string name="relay_repair_unconfirmed_detail">Relays haben sie angenommen, aber deine gespeicherten Listen sehen anders aus.</string>
+    <string name="relay_repair_unconfirmed_detail">Mindestens eine Liste wurde veröffentlicht, aber deine Listen entsprechen möglicherweise nicht den Änderungen, die du bestätigt hast.</string>
 </resources>
