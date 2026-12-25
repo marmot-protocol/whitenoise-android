@@ -170,6 +170,7 @@ internal fun ConversationDictationPersistentControl(
                         controller = controller,
                         facts = facts,
                         actionColors = actionColors,
+                        announcesStatus = false,
                     )
                 }
             },
@@ -179,7 +180,10 @@ internal fun ConversationDictationPersistentControl(
     }
 }
 
-/** Compact Cancel/Paste/Send controls shared by the origin composer and floating capsule. */
+/**
+ * Compact Cancel/Paste/Send controls shared by the origin composer and floating capsule.
+ * The capsule announces its own status, so it passes [announcesStatus] as false and TalkBack speaks a change once.
+ */
 @Composable
 internal fun ConversationDictationCompactActions(
     state: ConversationDictationState,
@@ -187,6 +191,7 @@ internal fun ConversationDictationCompactActions(
     modifier: Modifier = Modifier,
     facts: DictationControlFacts = controller.controlFacts,
     actionColors: AccountActionColors = accountActionColors(appState = null),
+    announcesStatus: Boolean = true,
 ) {
     if (!state.requiresCompletionControls(facts.recoveryHandedToComposer)) return
     val status =
@@ -213,7 +218,7 @@ internal fun ConversationDictationCompactActions(
                     layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
                 }.testTag(COMPOSER_DICTATION_COMPACT_ACTIONS_TAG)
                 .semantics {
-                    if (state.announcesStatusChanges) liveRegion = LiveRegionMode.Polite
+                    if (announcesStatus && state.announcesStatusChanges) liveRegion = LiveRegionMode.Polite
                     stateDescription = status
                 },
     ) {
