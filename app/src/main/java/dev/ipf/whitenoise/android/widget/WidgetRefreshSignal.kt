@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.widget
 
 import androidx.compose.runtime.snapshotFlow
+import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.accountUnreadCounts
 import dev.ipf.whitenoise.android.state.chatMemberNameCached
@@ -20,8 +21,10 @@ internal data class WidgetRefreshSignal(
 )
 
 /**
- * Emits a new signal whenever something a widget shows may have changed. The app's language belongs to the content,
- * so a widget already on the launcher is written again after another language is chosen.
+ * Emits a new signal whenever something a widget shows may have changed. The language belongs to the content, so a
+ * widget already on the launcher is written again after another one is chosen, in the app or in Android's settings.
+ * It is the language the application's resources already have: from API 33 Android changes them a while after the
+ * choice, and a redraw before that would keep the old text.
  */
 internal fun widgetRefreshSignals(state: WhiteNoiseAppState): Flow<WidgetRefreshSignal> =
     snapshotFlow {
@@ -42,7 +45,7 @@ internal fun widgetRefreshSignals(state: WhiteNoiseAppState): Flow<WidgetRefresh
                     state.chatListItems,
                     state.forwardTargetsRevision,
                     state.accounts.map { it.label to state.profiles.chatMemberNameCached(it.accountIdHex) },
-                    state.languageTag,
+                    (state.appContext as? WhiteNoiseApplication)?.notificationLanguage?.locales,
                 ),
         )
     }

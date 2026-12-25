@@ -31,6 +31,7 @@ import dev.ipf.whitenoise.android.state.useRetainedAttachment
 import dev.ipf.whitenoise.android.ui.conversation.media.cachedVideoAttachmentFile
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberThumbhashImage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -39,7 +40,7 @@ import java.io.File
 /** Longest edge a row thumbnail decodes to: a 40 dp tile at the densest screens, with headroom for cropping. */
 private const val STORED_THUMBNAIL_EDGE_PX = 192
 
-/** How many rows load at once. */
+/** How many rows load at once. A video holds its place only for its history scan. */
 internal const val STORED_THUMBNAIL_LOAD_SLOTS = 2
 
 /** Rows decode a few at a time, so opening a long list never queues dozens of reads at once. */
@@ -174,7 +175,8 @@ private suspend fun loadStoredPhotoThumbnail(
 
 /**
  * A video row's thumbnail, handed to [publish], which says whether the row still wants it. The message reference
- * locates the app's cached file, so the history scan comes first; its thumbhash paints while the poster decodes.
+ * locates the app's cached file, so the history scan comes first; its thumbhash paints while the poster decodes. The
+ * decode holds no load slot: the decoder reads one video at a time anyway, and a long wait must not hold up photos.
  */
 private suspend fun loadStoredVideoThumbnail(
     appState: WhiteNoiseAppState,
@@ -183,15 +185,13 @@ private suspend fun loadStoredVideoThumbnail(
     attachment: StoredAttachment,
     publish: (StoredThumbnail) -> Boolean,
 ) {
-    StoredThumbnailLoads.withPermit {
-        val reference = storedAttachmentReference(appState, account, attachment) ?: return@withPermit
-        if (!publish(StoredThumbnail(thumbhash = reference.thumbhash))) return@withPermit
-        val bitmap =
-            runCatchingCancellable {
-                decodeStoredVideoThumbnail(context, account, attachment, reference)
-            }.getOrNull()
-        bitmap?.let { publish(StoredThumbnail(reference.thumbhash, it.asImageBitmap())) }
-    }
+    val reference = StoredThumbnailLoads.withPermit { storedAttachmentReference(appState, account, attachment) }
+    if (reference == null || !publish(StoredThumbnail(thumbhash = reference.thumbhash))) return
+    val bitmap =
+        runCatchingCancellable {
+            decodeStoredVideoThumbnail(context, account, attachment, reference)
+        }.getOrNull()
+    bitmap?.let { publish(StoredThumbnail(reference.thumbhash, it.asImageBitmap())) }
 }
 
 /** The video's poster from the app's cached file for [reference], or null when the app holds no such file. */
@@ -219,7 +219,7 @@ private suspend fun decodeStoredVideoThumbnail(
 /**
  * The video's poster frame from the app's cached file, held against cache trimming while it is read. [probe] checks
  * the file and touches the cache under its trim lock, so it runs on IO with the decode, never on the row's Main
- * producer.
+ * producer. The decode waits for its turn for as long as the row is on screen.
  */
 internal suspend fun decodeStoredVideoPoster(probe: () -> File?): Bitmap? =
     withContext(Dispatchers.IO) {
@@ -227,7 +227,7 @@ internal suspend fun decodeStoredVideoPoster(probe: () -> File?): Bitmap? =
         holdCacheFileInUse(file)
         try {
             IsolatedMediaDecoder
-                .probe(file, STORED_THUMBNAIL_EDGE_PX, poster = true)
+                .probe(file, STORED_THUMBNAIL_EDGE_PX, poster = true, domain = null) { isActive }
                 ?.poster
                 ?.let(DisplayBitmaps::toHardwareForDisplay)
         } finally {

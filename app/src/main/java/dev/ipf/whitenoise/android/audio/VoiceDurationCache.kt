@@ -4,6 +4,7 @@ import android.util.LruCache
 import dev.ipf.whitenoise.android.media.sandbox.AutomaticAvDomain
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
@@ -23,7 +24,10 @@ internal class VoiceDurationCache {
         entries.remove(key)
     }
 
-    /** Returns the cached duration for [key], or probes [file] off-main and caches positive results under [key]. */
+    /**
+     * Returns the cached duration for [key], or probes [file] off-main and caches positive results under [key].
+     * The probe waits for its turn for as long as the caller is active.
+     */
     suspend fun probeOrGet(
         file: File,
         key: String,
@@ -34,7 +38,7 @@ internal class VoiceDurationCache {
         val probed =
             withContext(Dispatchers.IO) {
                 IsolatedMediaDecoder
-                    .probe(file, 1, false, domain)
+                    .probe(file, 1, false, domain) { isActive }
                     ?.durationMs
                     ?.coerceAtMost(Int.MAX_VALUE.toLong())
                     ?.toInt() ?: 0

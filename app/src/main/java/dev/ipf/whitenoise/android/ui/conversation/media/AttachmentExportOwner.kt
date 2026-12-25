@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 import dev.ipf.whitenoise.android.state.AttachmentSaveSettlement
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.isAccountTeardownRequested
+import dev.ipf.whitenoise.android.state.mediaCacheKey
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -32,8 +33,18 @@ internal fun ConversationController.attachmentExportOwnerCheck(): () -> Unit {
     }
 }
 
-/** Runs one explicit Save so that signing out or wiping [account] cancels it, and waits for it while it may write. */
+/**
+ * Runs one explicit Save so that signing out or wiping [account] cancels it, and waits for it while it may write. An
+ * account switch leaves the downloads of [attachments] running for it; see [savedAttachmentKey].
+ */
 internal suspend fun <T> trackAttachmentSave(
     account: String?,
+    attachments: Set<String> = emptySet(),
     save: suspend () -> T,
-): T = if (account == null) save() else AttachmentSaveSettlement.track(account, save)
+): T = if (account == null) save() else AttachmentSaveSettlement.track(account, attachments, save)
+
+/** Names one attachment of this conversation as its shared download does. */
+internal fun ConversationController.savedAttachmentKey(
+    messageIdHex: String,
+    attachmentIndex: Int,
+): String = mediaCacheKey(conversationAccountRef.orEmpty(), group.groupIdHex, messageIdHex, attachmentIndex)

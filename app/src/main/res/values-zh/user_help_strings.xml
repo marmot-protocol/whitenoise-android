@@ -54,7 +54,6 @@
     <string name="learn_screen_privacy_block">在对方的个人资料中&lt;b&gt;屏蔽对方&lt;/b&gt;，或从消息菜单中&lt;b&gt;举报消息&lt;/b&gt;。</string>
     <string name="learn_screen_account_title">你的账户</string>
     <string name="learn_screen_account_key">如果你的密钥由 White Noise 保管，请&lt;b&gt;保存一份加密副本&lt;/b&gt;，并且绝不要分享密钥。</string>
-    <string name="learn_screen_account_history">&lt;b&gt;备份你的聊天记录&lt;/b&gt;，之后可用 12 个恢复词恢复。</string>
     <string name="learn_screen_account_device">要&lt;b&gt;使用另一部手机&lt;/b&gt;，请在该手机上登录，选择“关联此设备”，然后检查两部手机上的表情是否一致。</string>
     <string name="learn_screen_account_profiles">&lt;b&gt;添加另一个个人资料&lt;/b&gt;，将工作聊天与私人聊天分开，每个资料都有自己的名称和头像。</string>
     <string name="learn_screen_yours_title">随心定制</string>

@@ -32,7 +32,7 @@ internal class IsolatedAutomaticAvTransport(
     private val bindingLock = Any()
     private val automaticIds = AtomicInteger()
     private val parentResources = MediaParentResources()
-    private val requests = AutomaticAvRequests(this, parentResources, lane)
+    internal val requests = AutomaticAvRequests(this, parentResources, lane)
     private var epoch = 0L
 
     @Volatile private var session: Session? = Session(epoch, sourceAccess(), refusalClock)
@@ -366,12 +366,7 @@ internal class IsolatedAutomaticAvTransport(
         edge: Int,
         poster: Boolean,
         domain: AutomaticAvDomain?,
-    ): MediaProbe? =
-        if (domain != null) {
-            requests.trustedFile(file, domain, MediaDecodeRequest(edge, poster, MediaDecodePolicy.PROBE))?.probe
-        } else {
-            probe(file, edge, poster)
-        }
+    ): MediaProbe? = requests.probe(file, edge, poster, domain)
 
     override fun probeBytes(
         bytes: ByteArray,
@@ -409,53 +404,54 @@ internal class IsolatedAutomaticAvTransport(
 
     /**
      * Admit one automatic operation at a time, in arrival order, with queue wait kept apart from its execution
-     * deadline. A named [request] may be claimed by the operation ahead and then never runs [block]. A retry
-     * [afterRetirement] holds its turn until the shared worker is gone, since admission refuses requests until then.
+     * deadline. A named [request] may be claimed by the operation ahead and then never runs [block]. Each one waits
+     * for a worker already gone to be released; a retry [afterRetirement] also waits for one that may still be alive.
+     * If that takes too long, a [wanted] request goes back to its place in line and any other one gives up.
+     * A [wanted] request asks only once, so it waits for the worker ahead like a retry does.
      */
     internal fun <T> serialized(
         selected: Session? = session,
         deadlineMs: Long = MediaDecodePolicy.DEADLINE_MS,
         request: Any? = null,
-        afterRetirement: Boolean = false,
+        wanted: (() -> Boolean)? = null,
+        afterRetirement: Boolean = wanted != null,
         block: (Operation) -> T?,
     ): T? {
         if (selected == null || closed) return null
-        // Queue admission has its own bound; it never spends the admitted exchange's budget.
-        return if (lane.enter(MediaDecodePolicy.DEADLINE_MS, request) != AutomaticAvLane.Turn.GRANTED) {
-            null
-        } else {
+        var output: T? = null
+        lane.takeTurns(request, wanted) {
             val ticket = Operation(selected, android.os.SystemClock.elapsedRealtime() + deadlineMs)
             try {
-                val retired = !afterRetirement || (current(ticket) && awaitRetirement(ticket))
-                if (!retired || !current(ticket) || !parentResources.available()) {
-                    null
-                } else {
-                    val result = block(ticket)
-                    if (current(ticket)) {
-                        result
-                    } else {
-                        (result as? Bitmap)?.recycle()
-                        (result as? MediaProbe)?.let(::disposeProbe)
-                        (result as? AutomaticAvFileOutput)?.discard()
-                        null
-                    }
+                val gone = synchronized(bindingLock) { worker?.safeToCopy?.count == 0L } && parentResources.available()
+                val retired = !(afterRetirement || gone) || (current(ticket) && awaitRetirement(ticket))
+                if (retired && current(ticket) && parentResources.available()) {
+                    output = block(ticket).takeOrDiscard(ticket)
                 }
+                !retired && current(ticket)
             } finally {
                 val selectedWorker =
                     synchronized(bindingLock) {
                         operationWorker?.also { it.operationActive = false }.also { operationWorker = null }
                     }
                 selectedWorker?.let(::dispose)
-                lane.leave()
             }
         }
+        return output
     }
 
-    /** Wait for the worker ahead to be confirmed gone, for as long as the retry would still have time to decode. */
+    /** Hands over a result while its [ticket] is still current, or frees it once the session was replaced. */
+    private fun <T> T?.takeOrDiscard(ticket: Operation): T? {
+        if (current(ticket)) return this
+        (this as? Bitmap)?.recycle()
+        (this as? MediaProbe)?.let(::disposeProbe)
+        (this as? AutomaticAvFileOutput)?.discard()
+        return null
+    }
+
+    /** Wait, while time to decode is left, for the worker ahead: its RETIRE call can end after the worker is gone. */
     private fun awaitRetirement(ticket: Operation): Boolean {
         val retiring = synchronized(bindingLock) { worker } ?: return true
-        val wait = remaining(ticket) - MediaDecodePolicy.RETRY_RESERVE_MS
-        return retiring.released.await(wait, TimeUnit.MILLISECONDS)
+        return retiring.released.await(remaining(ticket) - MediaDecodePolicy.RETRY_RESERVE_MS, TimeUnit.MILLISECONDS)
     }
 
     /** Return the current ticket execution budget; an obsolete account cannot regain time by waiting. */
