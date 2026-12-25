@@ -74,7 +74,7 @@ class StagedAttachmentSenderTest {
     ) = StagedAttachmentSender(
         hasStaged = { staged },
         isBusy = { busy },
-        dispatch = { caption, onResult ->
+        dispatch = { caption, _, onResult ->
             dispatched += caption
             onResult(accept)
         },

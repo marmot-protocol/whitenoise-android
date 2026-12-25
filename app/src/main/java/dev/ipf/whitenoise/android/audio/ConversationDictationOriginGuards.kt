@@ -23,7 +23,7 @@ internal fun ConversationDictationController.noteMountedOriginDetaching(
     if (target == null || sessionId == null || accountRef == null) return
     val activeOrigin =
         inActiveRecognitionState &&
-            !deliveryInProgress &&
+            !sendHoldsDraft &&
             target.matchesConversation(accountRef, groupIdHex)
     val mismatched =
         if (target.editingMessageId != null || editingMessageId != null) {

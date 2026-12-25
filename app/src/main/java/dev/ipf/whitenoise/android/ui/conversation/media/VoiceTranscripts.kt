@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.endsVoiceTranscription
 import dev.ipf.whitenoise.android.state.isRetired
+import dev.ipf.whitenoise.android.state.preferredSpeechWordCandidates
 import dev.ipf.whitenoise.android.ui.rememberOfflineSpeechReady
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
@@ -334,6 +335,8 @@ internal class VoiceTranscriptionScope(
     private val account: String,
     val automatic: Boolean,
     private val group: String = "",
+    /** Cached names that may help spell a transcript, read when a request is sent and never stored with it. */
+    val preferredWords: () -> Sequence<String> = { emptySequence() },
     private val recognitionAllowed: () -> Boolean = { true },
 ) {
     private val accountEpoch = transcripts.accountEpoch(account)
@@ -516,7 +519,8 @@ internal fun rememberVoiceTranscription(
     val accountEpoch = transcripts.accountEpoch(account)
     val groupEpoch = transcripts.groupEpoch(account, group)
     return remember(transcripts, controller, account, group, automatic, generation, accountEpoch, groupEpoch) {
-        VoiceTranscriptionScope(transcripts, account, automatic, group) {
+        val names = { appState.preferredSpeechWordCandidates(account, group) }
+        VoiceTranscriptionScope(transcripts, account, automatic, group, names) {
             val foreground = appState.appInForeground && !appState.appLock.screenVisible
             val groupRecord = appState.boundChats(account)?.groupRecordsById?.get(group)
             foreground &&

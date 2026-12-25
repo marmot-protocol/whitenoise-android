@@ -163,6 +163,30 @@
         "test_ids": [
           "CON-034"
         ]
+      },
+      {
+        "surface": "Speech model problems named in dictation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppConversationDictation.kt",
+        "anchor": "R.string.speech_model_needed",
+        "test_ids": [
+          "DIC-031"
+        ]
+      },
+      {
+        "surface": "Speech model download named in dictation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppConversationDictation.kt",
+        "anchor": "R.string.speech_model_downloading",
+        "test_ids": [
+          "DIC-031"
+        ]
+      },
+      {
+        "surface": "Unsupported speech language named in dictation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppConversationDictation.kt",
+        "anchor": "R.string.speech_language_unsupported",
+        "test_ids": [
+          "DIC-031"
+        ]
       }
     ],
     "settings_controls": [

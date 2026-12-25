@@ -8,4 +8,4 @@ Every AppState send path outside the conversation controller takes the send lock
 
 ## Owning primitive or boundary
 
-`state/AppState.kt`, `state/AppConversationDictation.kt`, `audio/ConversationDictationForegroundService.kt`, `ui/conversation/TimelineRow.kt`, `ui/conversation/ConversationScreen.kt`, `state/ConversationController*.kt`, `state/ChatsController.kt`
+`state/AppState.kt`, `audio/ConversationDictationForegroundService.kt`, `ui/conversation/TimelineRow.kt`, `ui/conversation/ConversationScreen.kt`, `state/ConversationController*.kt`, `state/ChatsController.kt`

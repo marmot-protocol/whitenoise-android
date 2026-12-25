@@ -25,7 +25,9 @@ class StagedAttachmentSendClaimTest {
         runBlocking {
             val screen = StagedScreen()
             val dictation =
-                StagedAttachmentSender(hasStaged = screen::hasStaged, isBusy = screen::isBusy, dispatch = screen::send)
+                StagedAttachmentSender(hasStaged = screen::hasStaged, isBusy = screen::isBusy) { caption, _, onResult ->
+                    screen.send(caption, onResult)
+                }
             val dictationOutcome = async(start = CoroutineStart.UNDISPATCHED) { dictation.sendWithCaption("spoken") {} }
             assertTrue("the dictation dispatch is held, not yet accepted", dictationOutcome.isActive)
             assertEquals(listOf(Batch("spoken", PHOTOS)), screen.queued)
@@ -49,7 +51,9 @@ class StagedAttachmentSendClaimTest {
             screen.send("typed") { keyboardResults += it }
             // The dictation thread checked isBusy before the keyboard Send claimed, then dispatched on main.
             val staleEarlyCheck =
-                StagedAttachmentSender(hasStaged = { true }, isBusy = { false }, dispatch = screen::send)
+                StagedAttachmentSender(hasStaged = { true }, isBusy = { false }) { caption, _, onResult ->
+                    screen.send(caption, onResult)
+                }
 
             // Without the refusal the dispatch would wait for a settle that never comes, so bound the wait.
             val published =
