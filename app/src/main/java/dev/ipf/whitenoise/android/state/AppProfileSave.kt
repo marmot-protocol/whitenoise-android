@@ -2,7 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.UserProfileMetadataFfi
@@ -26,19 +26,23 @@ internal data class ProfileSaveIntent(
 )
 
 internal data class ProfileSavePresentation(
-    val owner: ProfileSaveOwner,
     val confirmed: ProfileEditDraft,
     val draft: ProfileEditDraft?,
     val pending: Boolean,
 )
 
-/** Owns the editable profile's transient draft across Settings destinations for one account session. */
+/**
+ * Owns each account's submitted profile draft across Settings destinations and account switches, until it is published,
+ * discarded or its account leaves this device.
+ */
 internal class AppProfileSave(
     private val appState: WhiteNoiseAppState,
     private val runtime: () -> AppMarmotRuntime?,
 ) {
     private var lifetime by mutableLongStateOf(0L)
-    private var current by mutableStateOf<ProfileSavePresentation?>(null)
+
+    /** The last save of each account, by [accountKey]. Only its own account is ever shown one. */
+    val saves = mutableStateMapOf<String, ProfileSavePresentation>()
     private var failureNotice: ToastMessage? = null
 
     /** One at a time per account: every profile change that reads the profile and publishes a new one. */
@@ -51,7 +55,7 @@ internal class AppProfileSave(
         }
 
     val presentation: ProfileSavePresentation?
-        get() = current?.takeIf { it.owner == owner }
+        get() = appState.activeAccount?.let { saves[accountKey(it.accountIdHex)] }
 
     /** Captures the account, runtime and user intent before any validation or dispatch can suspend. */
     fun capture(expectedOwner: ProfileSaveOwner?): ProfileSaveIntent? {
@@ -79,8 +83,8 @@ internal class AppProfileSave(
         }
         failureNotice?.let(appState::clearToast)
         failureNotice = null
-        val submission = ProfileSavePresentation(intent.owner, confirmed, draft, pending = true)
-        current = submission
+        val submission = ProfileSavePresentation(confirmed, draft, pending = true)
+        saves[accountKey(intent.owner.accountId)] = submission
         appState.launchMutation { settle(intent, submission, metadata, publish) }
         return true
     }
@@ -96,22 +100,24 @@ internal class AppProfileSave(
         startedFrom: ProfileSavePresentation?,
         confirmed: ProfileEditDraft,
     ) {
-        if (startedFrom != null && current === startedFrom) {
+        val account = appState.activeAccount?.accountIdHex ?: return
+        if (startedFrom != null && presentation === startedFrom) {
             val draft = startedFrom.draft?.mergeUntouchedFields(startedFrom.confirmed, confirmed)
-            current = startedFrom.copy(confirmed = confirmed, draft = draft)
+            saves[accountKey(account)] = startedFrom.copy(confirmed = confirmed, draft = draft)
         }
     }
 
     /** Explicitly backing out of Edit discards the recovered draft. */
     fun discardRejectedDraft() {
+        val account = appState.activeAccount?.accountIdHex ?: return
         val rejected = presentation?.takeUnless { it.pending } ?: return
-        current = rejected.copy(draft = null)
+        saves[accountKey(account)] = rejected.copy(draft = null)
     }
 
-    /** Retires the whole session before another account or runtime can claim the UI. */
+    /** Retires the whole session before another account or runtime can claim the UI. Unpublished drafts stay. */
     fun clear() {
         lifetime++
-        current = null
+        saves.values.removeAll { it.draft == null }
         failureNotice?.let(appState::clearToast)
         failureNotice = null
     }
@@ -124,15 +130,20 @@ internal class AppProfileSave(
     private fun canDispatch(intent: ProfileSaveIntent): Boolean =
         owns(intent.owner) && runtime() === intent.runtime && appState.accountSwitchHandoff.isCurrent(intent.selection)
 
+    /**
+     * Publishes [submission] and records how it ended. A failure leaves the draft for its account, and nothing is said
+     * while another account is active. A save that [forget] dropped is gone and does not come back.
+     */
     private suspend fun settle(
         intent: ProfileSaveIntent,
         submission: ProfileSavePresentation,
         metadata: UserProfileMetadataFfi,
         publishOverride: (suspend (UserProfileMetadataFfi) -> UserProfileMetadataFfi?)?,
     ) {
+        val key = accountKey(intent.owner.accountId)
         val result =
             runCatchingCancellable(onCancellation = {
-                if (current === submission) current = submission.copy(pending = false)
+                if (saves[key] === submission) saves[key] = submission.copy(pending = false)
             }) {
                 exclusively(intent.owner.accountId) {
                     when {
@@ -142,18 +153,18 @@ internal class AppProfileSave(
                     }
                 }
             }
-        if (current !== submission || owner != intent.owner || runtime() !== intent.runtime) return
+        if (saves[key] !== submission) return
         val accepted = result.getOrNull()
-        current =
-            if (accepted != null) {
-                submission.copy(confirmed = profileEditDraft(accepted.metadata), draft = null, pending = false)
-            } else {
-                submission.copy(pending = false)
-            }
-        if (owns(intent.owner)) reportSettlement(result)
+        val shown = presentation === submission
+        when {
+            accepted == null -> saves[key] = submission.copy(pending = false)
+            shown -> saves[key] = ProfileSavePresentation(profileEditDraft(accepted.metadata), null, pending = false)
+            else -> saves.remove(key)
+        }
+        if (shown && !appState.signOutInProgress && !appState.wipeInProgress) reportSettlement(result)
     }
 
-    /** Reports the result of an owned save and tracks its failure notice for retry or retirement. */
+    /** Reports the result of the active account's save and tracks its failure notice for retry or retirement. */
     private fun reportSettlement(result: Result<ProfilePublication?>) {
         if (result.isSuccess && result.getOrNull() == null) {
             reportRefused()
@@ -183,7 +194,14 @@ internal data class ProfilePublication(
 internal suspend fun <T> AppProfileSave.exclusively(
     accountIdHex: String,
     change: suspend () -> T,
-): T = publications.withLock(accountIdHex.lowercase(Locale.ROOT), change)
+): T = publications.withLock(accountKey(accountIdHex), change)
+
+/** Drops the draft of an account that signed out or was wiped, also from a save that still runs. */
+internal fun AppProfileSave.forget(accountIdHex: String) {
+    saves.remove(accountKey(accountIdHex))
+}
+
+private fun accountKey(accountIdHex: String) = accountIdHex.lowercase(Locale.ROOT)
 
 /**
  * Publishes the fields the user changed over the profile as it is now, which can be newer than the editor's. A changed
@@ -195,6 +213,7 @@ private suspend fun WhiteNoiseAppState.publishProfileEdit(
     metadata: UserProfileMetadataFfi,
     canDispatch: () -> Boolean,
 ): ProfilePublication? {
+    if (!lookUpMissingProfile(intent.owner, canDispatch)) return null
     val latest = marmotIo { userProfile(intent.owner.accountId) }
     val merged = latest?.let { submission.draft?.metadataOver(submission.confirmed, it) } ?: metadata
     val published = publishOwnProfile(intent.owner.account, merged) { this === intent.runtime?.marmot && canDispatch() }
@@ -202,6 +221,41 @@ private suspend fun WhiteNoiseAppState.publishProfileEdit(
     if (published != null && changedPhoto) signUpProfileDelivery.dropPhoto(intent.owner.accountId)
     return published
 }
+
+/**
+ * Looks up the profile of [owner]'s account when it is not cached, because a sign-in can end before it was found and
+ * saving without it would blank its other fields. It asks the account's own relays, which hold its newest profile, and
+ * then the discovery relays sign-in uses, in the batches a relay list refresh makes, until one finds the profile. Each
+ * batch can take several seconds, so it stops between them and returns false once the save is no longer [current].
+ *
+ * Returns true when the profile is cached or no relay that answered has it, and throws when it is still missing and a
+ * whole batch gave no answer. When that batch is one of the account's own, the discovery relays are not asked: they
+ * can hold an older copy, which would then replace the newer profile. The account's own relays never share a batch with
+ * others, because MarmotKit does not report a relay that stays silent while another in its batch answers. A profile
+ * held only by some silent relays of a batch that answered still counts as missing here.
+ */
+private suspend fun WhiteNoiseAppState.lookUpMissingProfile(
+    owner: ProfileSaveOwner,
+    current: () -> Boolean,
+): Boolean =
+    marmotIo {
+        if (userProfile(owner.accountId) != null) return@marmotIo true
+        val own = relayListRefreshBatches(classifyRelayEndpoints(accountNip65Relays(owner.account)))
+        val discovery = relayListRefreshBatches(classifyRelayEndpoints(MarmotClient.discoveryRelays))
+        val others = discovery.map { it - own.flatten().toSet() }.filter { it.isNotEmpty() }
+        check(own.isNotEmpty() || others.isNotEmpty()) { "No relay can be asked for the profile" }
+        for (batches in listOf(own, others)) {
+            var failure: Throwable? = null
+            for (batch in batches) {
+                if (!current()) return@marmotIo false
+                val lookup = runCatchingCancellable { refreshProfile(owner.accountId, batch) }
+                if (userProfile(owner.accountId) != null) return@marmotIo true
+                failure = lookup.exceptionOrNull() ?: failure
+            }
+            failure?.let { throw it }
+        }
+        true
+    }
 
 /** Reuses the SDK's profile relay selection and returns the metadata actually accepted by the native store. */
 internal suspend fun WhiteNoiseAppState.publishOwnProfile(

@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 
 import android.content.Context
 import android.util.Log
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
@@ -112,7 +113,10 @@ internal suspend fun acquireMediaFileForExternalOpen(
     }
 }
 
-/** Non-throwing variant of [acquireMediaFileForExternalOpen] matching [materializeMediaFile] callers. */
+/**
+ * Variant of [acquireMediaFileForExternalOpen] matching [materializeMediaFile] callers: null for every failure except
+ * a full disk, which still throws [MarmotKitException.StorageFull] so the caller can ask for space.
+ */
 @Suppress("LongParameterList")
 internal suspend fun acquireMediaFileForExternalOpenOrNull(
     context: Context,
@@ -135,7 +139,8 @@ internal suspend fun acquireMediaFileForExternalOpenOrNull(
             removalFence = removalFence,
             mimeTypeOverride = mimeTypeOverride,
         )
-    }.onFailure {
+    }.onFailure { failure ->
+        if (failure is MarmotKitException.StorageFull) throw failure
         Log.w("MediaFileBubble", "attachment_download_failed")
     }.getOrNull()
 
@@ -176,6 +181,18 @@ internal suspend fun acquireAttachmentHandoffForShare(
             ).useClosingOffMain { }
         },
     )
+}
+
+/** Presents a file that never became openable, asking for space when a full disk is why. */
+internal fun presentUnavailableFile(
+    appState: WhiteNoiseAppState,
+    storageFull: Boolean,
+) {
+    if (storageFull) {
+        appState.present(R.string.media_couldnt_open, R.string.error_storage_full)
+    } else {
+        appState.present(R.string.media_couldnt_load)
+    }
 }
 
 /** Presents a file bubble's external-open outcome using its localized messages. */

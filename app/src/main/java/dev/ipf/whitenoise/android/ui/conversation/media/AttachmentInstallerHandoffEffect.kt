@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.useClosingOffMain
@@ -43,13 +44,14 @@ private sealed interface InstallerArtifactAttempt {
 
     data object UnsupportedPackage : InstallerArtifactAttempt
 
+    data object StorageFull : InstallerArtifactAttempt
+
     data object TerminalFailure : InstallerArtifactAttempt
 }
 
 private class InstallerDispatchDeferredException : IllegalStateException("installer dispatch deferred")
 
 private data class InstallerHandoffMessages(
-    val couldntLoad: String,
     val couldntOpen: String,
     val noInstaller: String,
     val permissionDenied: String,
@@ -84,7 +86,6 @@ internal fun attachmentInstallerHandoffEffect(appState: WhiteNoiseAppState) {
     val openAttachment = rememberAttachmentOpener()
     val messages =
         InstallerHandoffMessages(
-            couldntLoad = stringResource(R.string.media_couldnt_load),
             couldntOpen = stringResource(R.string.media_couldnt_open),
             noInstaller = stringResource(R.string.media_apk_no_installer),
             permissionDenied = stringResource(R.string.media_apk_permission_denied),
@@ -146,8 +147,11 @@ private suspend fun processInstallerHandoff(
                 InstallerArtifactAttempt.UnsupportedPackage -> {
                     if (coordinator.consume(request)) appState.present(messages.installUnsupported)
                 }
-                InstallerArtifactAttempt.TerminalFailure -> {
-                    if (coordinator.consume(request)) appState.present(messages.couldntLoad)
+                InstallerArtifactAttempt.StorageFull,
+                InstallerArtifactAttempt.TerminalFailure,
+                -> {
+                    val storageFull = outcome == InstallerArtifactAttempt.StorageFull
+                    if (coordinator.consume(request)) presentUnavailableFile(appState, storageFull)
                 }
             }
         } finally {
@@ -281,6 +285,7 @@ private suspend fun awaitInstallerArtifact(
             when (cachedAttempt) {
                 is InstallerArtifactAttempt.Ready -> cachedAttempt
                 InstallerArtifactAttempt.UnsupportedPackage,
+                InstallerArtifactAttempt.StorageFull,
                 InstallerArtifactAttempt.TerminalFailure,
                 -> cachedAttempt
                 InstallerArtifactAttempt.RetryFromDurableWork,
@@ -383,15 +388,13 @@ private suspend fun acquireOrMaterializeInstallerFile(
     )
 }
 
-/** Keeps only reference-readiness and conservative network failures retryable. */
+/** Keeps only reference-readiness and conservative network failures retryable, and tells a full disk apart. */
 private fun installerArtifactFailure(failure: Throwable): InstallerArtifactAttempt =
-    if (
+    when {
+        failure is MarmotKitException.StorageFull -> InstallerArtifactAttempt.StorageFull
         failure is AttachmentReferenceNotReadyException ||
-        isTransientAttachmentDownloadFailure(failure)
-    ) {
-        InstallerArtifactAttempt.RetryFromDurableWork
-    } else {
-        InstallerArtifactAttempt.TerminalFailure
+            isTransientAttachmentDownloadFailure(failure) -> InstallerArtifactAttempt.RetryFromDurableWork
+        else -> InstallerArtifactAttempt.TerminalFailure
     }
 
 private const val INSTALLER_HANDOFF_TAG = "AttachmentInstaller"

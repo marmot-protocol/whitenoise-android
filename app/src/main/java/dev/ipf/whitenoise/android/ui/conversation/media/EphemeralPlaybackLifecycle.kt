@@ -13,6 +13,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.PolicyBlockReasonFfi
+import dev.ipf.whitenoise.android.media.AttachmentBodyRetiredException
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
@@ -151,6 +152,7 @@ internal suspend fun publishEphemeralPlaybackSource(
                 attachmentKey = attachmentKey,
                 ciphertextSha256 = ciphertextSha256,
             ) ?: throw staleOrBackgroundFencedException(
+                slot,
                 allowWhileBackgrounded,
                 expectedBackgroundGeneration,
                 "stale playback attachment publication",
@@ -170,6 +172,7 @@ internal suspend fun publishEphemeralPlaybackSource(
                         EphemeralPlaybackStore.commitPublication(entry)
                 if (!published) {
                     throw staleOrBackgroundFencedException(
+                        slot,
                         allowWhileBackgrounded,
                         expectedBackgroundGeneration,
                         "attachment cache publication aborted",
@@ -184,16 +187,20 @@ internal suspend fun publishEphemeralPlaybackSource(
     }
 }
 
-/** Returns a background-fenced exception when a background sweep superseded this publication. */
+/** Tells a publication superseded by a background sweep or retired by a cleanup from one that failed. */
 private fun staleOrBackgroundFencedException(
+    slot: EphemeralPlaybackSlot,
     allowWhileBackgrounded: Boolean,
     expectedBackgroundGeneration: Long,
     fallbackMessage: String,
 ): IOException {
-    val fenced =
-        !allowWhileBackgrounded &&
-            EphemeralPlaybackStore.currentBackgroundGeneration() != expectedBackgroundGeneration
-    return if (fenced) EphemeralPlaybackBackgroundFencedException() else IOException(fallbackMessage)
+    val sweepGeneration = EphemeralPlaybackStore.currentBackgroundGeneration()
+    return when {
+        !allowWhileBackgrounded && sweepGeneration != expectedBackgroundGeneration ->
+            EphemeralPlaybackBackgroundFencedException()
+        slot.isBodyRetired() -> AttachmentBodyRetiredException(fallbackMessage)
+        else -> IOException(fallbackMessage)
+    }
 }
 
 /** Stable duration-cache key scoped to account, attachment slot/epoch, and ciphertext hash. */
