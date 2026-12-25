@@ -33,8 +33,8 @@ import org.junit.runner.RunWith
  * Two accounts share one runtime, and the invitation is for the one that is not selected (#2452).
  *
  * The receiving side is the production app state, whose own bootstrap starts the runtime and the notification listener.
- * Both tests end at what the person sees: the invitation is waiting on the invited account, and the notification Android
- * holds names that account. Nothing in either test selects it.
+ * Both tests end at what the person sees: the invitation is waiting on the invited account, and the notification
+ * Android holds names that account. Nothing in either test selects it.
  */
 @MdkAdoptionDeviceAcceptance
 @RunWith(AndroidJUnit4::class)
