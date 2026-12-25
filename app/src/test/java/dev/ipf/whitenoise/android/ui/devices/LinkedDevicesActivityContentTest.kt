@@ -77,7 +77,7 @@ class LinkedDevicesActivityContentTest {
             .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnLongClick))
     }
 
-    /** Every nonterminal status and every terminal reason uses its own localized, noninteractive row label. */
+    /** Every status and end reason uses its own localized, noninteractive row label, and a blocked one says why. */
     @Test fun allStatesAndEndReasonsRenderTheirLabels() {
         val state = mutableStateOf<DeviceLinkAttemptStateFfi>(DeviceLinkAttemptStateFfi.Pending)
         content {
@@ -93,22 +93,15 @@ class LinkedDevicesActivityContentTest {
             ) + endedLabels().map { (reason, label) -> DeviceLinkAttemptStateFfi.Ended(reason) to label }
         states.forEach { (next, label) ->
             compose.runOnIdle { state.value = next }
+            val reason = R.string.link_request_blocked_reason.takeIf { label == R.string.link_request_blocked_title }
+            val time = linkActivityTime(NOW.toULong())
+            val texts = listOfNotNull(context.getString(label), time, reason?.let { context.getString(it) })
             compose
                 .onNodeWithTag(rowTag("status"))
-                .assertTextEquals(context.getString(label), linkActivityTime(NOW.toULong()))
+                .assertTextEquals(*texts.toTypedArray())
                 .assertHasNoClickAction()
                 .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnLongClick))
         }
-    }
-
-    /** Only a blocked request's row says why, in the same words as the chat list's notice. */
-    @Test fun onlyTheBlockedRowGivesAReason() {
-        val reasons =
-            DeviceLinkEndReasonFfi.entries.filter { linkActivityReason(DeviceLinkAttemptStateFfi.Ended(it)) != null }
-        assertEquals(listOf(DeviceLinkEndReasonFfi.REJECTED), reasons)
-        val blocked = attempt("blocked").copy(state = DeviceLinkAttemptStateFfi.Ended(DeviceLinkEndReasonFfi.REJECTED))
-        content { LinkedDevicesHealth(linkActivity = deviceLinkActivityView(listOf(blocked), emptyList())) }
-        compose.onNodeWithText(context.getString(R.string.link_request_blocked_reason)).assertIsDisplayed()
     }
 
     /** A history-only mutation recomposes the real missed read, deduplicating the row and retaining the top notice. */
