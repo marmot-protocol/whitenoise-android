@@ -269,10 +269,11 @@ class AgentModelPromptCoverageTest {
         assertTrue("request.rejectDetachedSend()" in detached)
         assertTrue("onDispatchRejectedBeforeTransport()" in admission.functionBody("rejectDetachedSend"))
         assertTrue("allowFollowUp = false" in detached)
-        val recipientCheck = composer.indexOf("modelCheck.admitsTap(outgoing")
+        // A model refusal ends the tap before it can wait for recipients, so Use cannot release a refused draft later.
         val composerCheck = composer.indexOf("modelCheck.submissionFor(outgoing")
-        assertTrue(recipientCheck in 0 until composerCheck)
-        assertTrue(composerCheck in 0 until composer.indexOf("onSendWithPresentation(prompt"))
+        val recipientCheck = composer.indexOf("modelCheck.admitsTap(outgoing")
+        assertTrue(composerCheck in 0 until recipientCheck)
+        assertTrue(recipientCheck in 0 until composer.indexOf("onSendWithPresentation(prompt"))
         assertTrue("else submitMessage()" in composer)
     }
 
@@ -343,6 +344,7 @@ class AgentModelPromptCoverageTest {
         val reported = currentSession().copy(model = "current-model")
         progress.useCurrentModel(unconfirmed, reported)
         assertTrue(requireNotNull(progress.modelChange(AGENT)).allowsPrompt(reported, allowFollowUp = false))
+        assertEquals("Use is counted, so it ends a Send waiting for its recipients", 1L, progress.modelAcceptances)
         val blocked = ComposerModelSendCheck("hello", allowed = false)
         assertNull("Enter refuses the draft the disabled Send button refuses", blocked.submission("hello"))
         assertEquals("hola", blocked.submission("hola")?.text)
@@ -352,7 +354,11 @@ class AgentModelPromptCoverageTest {
         assertTrue("Enter submits the same way", "else submitMessage()" in composer)
         assertTrue("the Send button is enabled by the same check", "modelCheck.allowed &&" in composer)
         val check = appModuleSource("$MAIN/ui/conversation/composer/ComposerModelSendCheck.kt")
-        assertEquals(listOf("outgoing", "allowed"), check.constructorFields("data class ComposerModelSendCheck("))
+        // No field can hold a draft for later: the count only ends a Send that waits for its recipients.
+        assertEquals(
+            listOf("outgoing", "allowed", "modelAcceptances"),
+            check.constructorFields("data class ComposerModelSendCheck("),
+        )
         val prompt = appModuleSource("$MAIN/state/AgentModelChange.kt")
         assertEquals(
             listOf("text", "recipientPreviewIsCurrent", "draftText"),

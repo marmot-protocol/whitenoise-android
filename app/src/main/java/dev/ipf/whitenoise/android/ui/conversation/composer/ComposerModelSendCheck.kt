@@ -17,11 +17,13 @@ internal typealias ComposerModelGate = @Composable (String) -> ComposerModelSend
 
 /**
  * Whether the agents' model choices for [outgoing] allow a prompt now. The Send button is enabled by [allowed], and
- * Enter submits through [submission], so both refuse the same draft.
+ * Enter submits through [submission], so both refuse the same draft. [modelAcceptances] counts the models accepted
+ * with Use, which ends a Send still waiting for its recipients.
  */
 internal data class ComposerModelSendCheck(
     val outgoing: String,
     val allowed: Boolean,
+    val modelAcceptances: Long = 0L,
 ) {
     /**
      * The prompt for [text], or null while the model check refuses it, which leaves the draft in the composer as the
@@ -81,13 +83,17 @@ internal class ComposerModelSendHolder {
         if (!seeded) commit(check, recipients)
     }
 
-    /** Commits the latest draft checks after composition and keeps recipient reads scoped to the agent button. */
+    /**
+     * Commits the latest draft checks after composition and keeps recipient reads scoped to the agent button. A model
+     * accepted with Use since a Send started waiting ends that Send, so accepting a model never publishes the draft.
+     */
     fun commit(
         check: ComposerModelSendCheck?,
         recipients: ComposerAgentRecipientPreview?,
     ) {
         seeded = true
         current = check
+        if (waitingTap?.let { it.modelAcceptances != (check?.modelAcceptances ?: 0L) } == true) waitingTap = null
         recipientPreview = recipients
         agentMention = recipients?.let { preview -> preview.addressed?.let(::ComposerAgentMention) ?: agentMention }
         val nextAllowed = check?.allowed != false

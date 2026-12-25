@@ -1,6 +1,9 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
@@ -41,9 +44,10 @@ import org.robolectric.annotation.GraphicsMode
 class ComposerUnconfirmedModelSendTest {
     @get:Rule val composeRule = createComposeRule()
     private val context: Context = ApplicationProvider.getApplicationContext()
-    private val model = UnconfirmedAgentModel()
+    private var model = UnconfirmedAgentModel()
     private val editor = ComposerTextState(TextFieldValue("hello"))
     private val sent = mutableListOf<String>()
+    private var recipientsKnown by mutableStateOf(true)
 
     /** Keyboard Send and the Send button both keep the draft, Use sends nothing, and the next Send sends it once. */
     @Test
@@ -64,7 +68,58 @@ class ComposerUnconfirmedModelSendTest {
         composeRule.runOnIdle { assertEquals(listOf("hello"), sent) }
     }
 
-    /** Shows the composer with [editor]'s draft, the unconfirmed model's check and a settled recipient preview. */
+    /** Keyboard Send while the recipients are read, then Use, leave the draft: the settled read sends nothing. */
+    @Test
+    fun useWhileTheRecipientsAreReadSendsNothingUntilANewSend() {
+        recipientsKnown = false
+        showComposer()
+        composeRule.onNode(hasSetTextAction()).performImeAction()
+        composeRule.runOnIdle { model.useCurrent() }
+        settleRecipients()
+        assertOnlyANewSendPublishes()
+    }
+
+    /** A keyboard Send the model refused never waits, so a choice dismissed before the read settles sends nothing. */
+    @Test
+    fun aRefusedKeyboardSendDoesNotWaitForTheRecipients() {
+        recipientsKnown = false
+        showComposer()
+        composeRule.onNode(hasSetTextAction()).performImeAction()
+        composeRule.runOnIdle { model.dismiss() }
+        settleRecipients()
+        assertOnlyANewSendPublishes()
+    }
+
+    /** A Send already waiting for its recipients ends when a model is accepted with Use, so Use never publishes it. */
+    @Test
+    fun useEndsASendWaitingForItsRecipients() {
+        model = UnconfirmedAgentModel(unconfirmed = false)
+        recipientsKnown = false
+        showComposer()
+        composeRule.onNode(hasSetTextAction()).performImeAction()
+        composeRule.runOnIdle { model.requestUnconfirmed() }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { model.useCurrent() }
+        settleRecipients()
+        assertOnlyANewSendPublishes()
+    }
+
+    /** Finishes the recipient read the composer is waiting on. */
+    private fun settleRecipients() {
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { recipientsKnown = true }
+        composeRule.waitForIdle()
+    }
+
+    /** Checks that nothing was sent and the draft stayed, then that one separate Send sends it once. */
+    private fun assertOnlyANewSendPublishes() {
+        composeRule.runOnIdle { assertEquals("nothing goes out without a new Send", emptyList<String>(), sent) }
+        composeRule.onNode(hasSetTextAction()).assertTextContains("hello")
+        composeRule.onNodeWithContentDescription(context.getString(R.string.send)).assertIsEnabled().performClick()
+        composeRule.runOnIdle { assertEquals(listOf("hello"), sent) }
+    }
+
+    /** Shows the composer with [editor]'s draft, the model's check and recipients known once [recipientsKnown]. */
     private fun showComposer() {
         composeRule.setContent {
             WhiteNoiseTheme {
@@ -78,7 +133,7 @@ class ComposerUnconfirmedModelSendTest {
                     },
                     textState = editor,
                     agentModelGate = { outgoing -> model.check(outgoing) },
-                    agentRecipientPreview = { outgoing -> model.preview(outgoing) },
+                    agentRecipientPreview = { outgoing -> model.preview(outgoing, recipientsKnown) },
                 )
             }
         }
@@ -87,18 +142,27 @@ class ComposerUnconfirmedModelSendTest {
 
 /**
  * An agent's model choice that the agent left unconfirmed, tracked by a real [AgentRequestProgress], and the session
- * the agent reports. The composer's check uses the production predicate, [AgentModelChange.allowsPrompt].
+ * the agent reports. The composer's check uses the production predicate, [AgentModelChange.allowsPrompt]. With
+ * [unconfirmed] false, no choice is made until [requestUnconfirmed].
  */
-internal class UnconfirmedAgentModel {
+internal class UnconfirmedAgentModel(
+    unconfirmed: Boolean = true,
+) {
     private val progress = AgentRequestProgress()
-    private val choice: AgentModelChange
+    private var choice: AgentModelChange? = null
 
     init {
+        if (unconfirmed) requestUnconfirmed()
+    }
+
+    /** Asks the agent for another model, which it leaves unconfirmed. */
+    fun requestUnconfirmed() {
         val requested = AgentModelChange(AgentRequestTarget(ROW, AGENT, isSession = true), SESSION_ID, "requested", "t")
         progress.beginModelChange(requested)
         progress.observeModelSession(requested, null, now = 0L)
-        choice = requireNotNull(progress.modelChange(AGENT))
-        check(choice.status == AgentModelChangeStatus.Unconfirmed)
+        val made = requireNotNull(progress.modelChange(AGENT))
+        check(made.status == AgentModelChangeStatus.Unconfirmed)
+        choice = made
     }
 
     /** The composer's model check for [outgoing], blocked until the draft's choice allows a prompt. */
@@ -106,13 +170,20 @@ internal class UnconfirmedAgentModel {
         ComposerModelSendCheck(
             outgoing = outgoing,
             allowed = progress.modelChange(AGENT)?.allowsPrompt(REPORTED, allowFollowUp = false) != false,
+            modelAcceptances = progress.modelAcceptances,
         )
 
     /** Accepts the model the agent reports, as the notice's "Use" button does. */
-    fun useCurrent() = progress.useCurrentModel(choice, REPORTED)
+    fun useCurrent() = progress.useCurrentModel(requireNotNull(choice), REPORTED)
 
-    /** The recipient preview production settles on [outgoing] before Send. */
-    fun preview(outgoing: String) = ComposerAgentRecipientPreview(outgoing, listOf(AGENT)) { true }
+    /** Drops the unconfirmed choice, as the notice's dismiss button does. */
+    fun dismiss() = progress.finishModelPrompt(requireNotNull(choice))
+
+    /** The recipient preview for [outgoing], which production settles before Send; [known] false keeps it reading. */
+    fun preview(
+        outgoing: String,
+        known: Boolean = true,
+    ) = ComposerAgentRecipientPreview(outgoing, listOf(AGENT).takeIf { known }) { known }
 
     private companion object {
         const val AGENT = "agent"

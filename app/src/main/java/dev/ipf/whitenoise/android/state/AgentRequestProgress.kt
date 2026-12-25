@@ -254,6 +254,7 @@ internal class AgentRequestProgress(
                 followUpTurnRowId = null,
             )
         modelChanges[change.target.agent.lowercase()] = replacement
+        modelAcceptances += 1
     }
 
     /** Arms or clears a separate choice to follow up in the named running turn. */
@@ -291,6 +292,10 @@ internal class AgentRequestProgress(
         retiredModelAdmissions[rowId] = id
         removeAdmissions { _, eventId -> eventId == id }
     }
+
+    /** Counts the models accepted with Use, so a Send still waiting for its recipients ends instead of using one. */
+    var modelAcceptances by mutableLongStateOf(0L)
+        private set
 
     /** A reconnect can request another read without invalidating the one already in progress. */
     var recoveryRevision by mutableLongStateOf(0L)

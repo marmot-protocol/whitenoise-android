@@ -98,5 +98,6 @@ private fun buildComposerModelGate(
                     val current = sessions[it.target.agent.lowercase()]?.modelSession()
                     it.allowsPrompt(current, allowFollowUp = canFollowUp && changes.size == 1)
                 } == true,
+            modelAcceptances = progress.modelAcceptances,
         )
     }

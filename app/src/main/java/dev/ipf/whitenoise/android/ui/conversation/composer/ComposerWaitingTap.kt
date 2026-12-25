@@ -15,18 +15,21 @@ internal const val COMPOSER_WAITING_TAP_MS = 3_000L
 
 /**
  * One Send tapped before its recipients were known. [isCurrent] ends with the draft state it captured, and
- * [targetLost] tells that it ended because the saved agent can no longer be addressed.
+ * [targetLost] tells that it ended because the saved agent can no longer be addressed. [modelAcceptances] is the
+ * count of models accepted with Use at the tap; a later Use ends the tap.
  */
 internal class ComposerWaitingTap(
     val outgoing: String,
     val isCurrent: () -> Boolean,
     val targetLost: () -> Boolean,
     val onUnresolved: () -> Unit,
+    val modelAcceptances: Long = 0L,
 )
 
 /**
  * Lets Send go once its recipients are known. Until then the tap waits, so it is neither lost nor sent to the wrong
  * agent. Tapping again keeps the running read and its time limit. Any edit to [textState] invalidates the waiting tap.
+ * The caller checks the model first, so a draft the model check refuses never waits.
  */
 internal fun ComposerModelSendHolder.admitsTap(
     outgoing: String,
@@ -47,6 +50,7 @@ internal fun ComposerModelSendHolder.admitsTap(
                 isCurrent = { textState.contentGeneration == revision && sameTap() },
                 targetLost = { textState.contentGeneration == revision && targetLost() },
                 onUnresolved = preview.onUnresolved,
+                modelAcceptances = current?.modelAcceptances ?: 0L,
             )
         preview.refresh()
     }
