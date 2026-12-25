@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AttachmentBodyRemovalFfi
+import dev.ipf.whitenoise.android.media.AttachmentRemovals
 import dev.ipf.whitenoise.android.media.DisplayThumbnailSource
 import dev.ipf.whitenoise.android.media.attachmentCacheAccount
 
@@ -43,6 +44,9 @@ internal class AttachmentRemovalIdentity(
                 }
         return if (aliases.isEmpty()) this else AttachmentRemovalIdentity(account, group, messages + aliases, index)
     }
+
+    /** Tells loads that the running cleanup interrupts which attachment is gone. */
+    fun recordRemoval() = AttachmentRemovals.record(account, group, messages, index)
 
     /** Names originals directly even when neither L1 nor a persistent thumbnail contains their key. */
     fun directKeys(): Set<String> = messages.mapTo(mutableSetOf()) { mediaCacheKey(account, group, it, index) }
