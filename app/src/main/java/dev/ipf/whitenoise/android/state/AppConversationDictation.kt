@@ -435,6 +435,13 @@ private fun dictationProviderUnavailableResource(context: Context): Int {
     }
 }
 
+/**
+ * Whether in-app dictation is using the speech service or a follow-up is still recording for it, read live from
+ * snapshot state. A finished, cancelled or failed dictation no longer counts, whichever account started it.
+ */
+internal val WhiteNoiseAppState.dictatingInApp: Boolean
+    get() = initializedConversationDictation()?.run { inActiveRecognitionState || followUp.capturing } == true
+
 /** The conversation's unsaved edits; when a message edit ends, a dictation meant for it ends too. */
 internal fun ConversationController.dictationAwareUnsavedEdits() =
     ConversationUnsavedEdits { messageId ->

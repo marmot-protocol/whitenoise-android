@@ -11,6 +11,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import dev.ipf.whitenoise.android.audio.AttachmentSpeechFailure
 import dev.ipf.whitenoise.android.media.AttachmentBodyFence
 import dev.ipf.whitenoise.android.media.PlaybackAttachmentOwner
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -31,12 +33,15 @@ import kotlinx.coroutines.sync.withLock
  * Received voice-message transcripts for this process. Results are derived on this device, never enter the
  * message store. The foreground cache retains completed transcripts and failures while rows scroll.
  * Entries are scoped by account and chat and evicted oldest first past [capacity].
+ * The speech provider refuses received audio during in-app dictation, so automatic requests wait while the
+ * snapshot-backed [dictating] is true.
  */
 @Stable
 // Cohesive transcript cache, visibility-override store, and active-recognition cancellation owner.
 @Suppress("TooManyFunctions")
 internal class ReceivedVoiceTranscripts(
     private val capacity: Int = DEFAULT_CAPACITY,
+    private val dictating: () -> Boolean = { false },
 ) {
     private val results = mutableStateMapOf<String, AudioTranscriptUi>()
     private val recognitionLock = Any()
@@ -55,12 +60,18 @@ internal class ReceivedVoiceTranscripts(
     val gate = Mutex()
     private val manualRequests = MutableStateFlow(0)
 
-    /** Registers manual priority before an audio copy is prepared and releases it even on cancellation. */
+    /**
+     * Registers manual priority before an audio copy is prepared and releases it even on cancellation.
+     * An automatic request waits for dictation here, so no decrypted copy is held meanwhile.
+     */
     suspend fun <T> prioritizeRecognition(
         manual: Boolean,
         block: suspend () -> T,
     ): T {
-        if (!manual) return block()
+        if (!manual) {
+            awaitDictationEnd()
+            return block()
+        }
         manualRequests.update { it + 1 }
         try {
             return block()
@@ -69,7 +80,7 @@ internal class ReceivedVoiceTranscripts(
         }
     }
 
-    /** Lets queued automatic requests yield the recognizer while a manual request is waiting. */
+    /** Lets queued automatic requests yield the recognizer to a waiting manual request and to dictation. */
     suspend fun <T> withRecognition(
         manual: Boolean,
         block: suspend () -> T,
@@ -77,8 +88,9 @@ internal class ReceivedVoiceTranscripts(
         if (manual) return gate.withLock { block() }
         do {
             manualRequests.first { it == 0 }
+            awaitDictationEnd()
             gate.lock()
-            if (manualRequests.value == 0) break
+            if (manualRequests.value == 0 && !dictating()) break
             gate.unlock()
         } while (true)
         try {
@@ -86,6 +98,11 @@ internal class ReceivedVoiceTranscripts(
         } finally {
             gate.unlock()
         }
+    }
+
+    /** Returns once no in-app dictation is active, whether it delivered, failed or was cancelled. */
+    private suspend fun awaitDictationEnd() {
+        snapshotFlow(dictating).first { !it }
     }
 
     fun result(key: String): AudioTranscriptUi? = synchronized(recognitionLock) { results[key] }
@@ -465,7 +482,9 @@ internal class VoiceTranscriptionScope(
 
 /**
  * Captures the body fence, tracks the active recognition job atomically, and publishes only if still current.
- * Returns the failure it cached, or null for a transcript, a fenced result or an attempt that never started.
+ * Returns the failure, or null for a transcript, a fenced result or an attempt that never started.
+ * A busy provider did no work, so its refusal of an automatic attempt goes to [onPending] instead of the cache,
+ * and the row tries again when it returns. Every other failure is cached until the person asks again.
  */
 @Suppress("SuspendFunSwallowedCancellation") // Clears WORKING state before immediately rethrowing cancellation.
 internal suspend fun runRecognizedTranscriptEffect(
@@ -473,6 +492,7 @@ internal suspend fun runRecognizedTranscriptEffect(
     attachmentKey: String,
     scope: VoiceTranscriptionScope,
     onPending: (AudioTranscriptUi?) -> Unit,
+    explicit: Boolean = true,
     load: suspend () -> AudioTranscriptUi?,
 ): AudioTranscriptUi? {
     val bodyToken = scope.captureBodyToken() ?: return null
@@ -492,8 +512,12 @@ internal suspend fun runRecognizedTranscriptEffect(
         }
     var failure: AudioTranscriptUi? = null
     scope.publishBody(bodyToken) {
-        if (result != null) scope.storeResult(attachmentKey, result)
         failure = result?.takeIf { it.phase == AudioTranscriptPhase.FAILED }
+        val refused = !explicit && failure?.failure == AttachmentSpeechFailure.PROVIDER_BUSY
+        when {
+            refused -> onPending(failure)
+            result != null -> scope.storeResult(attachmentKey, result)
+        }
     }
     return failure
 }

@@ -179,9 +179,10 @@ internal fun rememberReceivedAudioTranscription(
  * the conversation cache and cancels work. A failed attempt stays in that cache, so the row does not run again when
  * it scrolls back; asking for the transcript, Retry or a new audio copy clears the failure and starts one attempt.
  * A new copy does so only while the row stays on screen, since a returning row does not know which copy failed.
- * An automatic failure stays quiet and a requested one shows guidance. Transcripts never enter the message
- * store or composer. [file] is read when recognition starts, so a copy prepared or retired for playback leaves a
- * running recognition alone.
+ * An automatic failure stays quiet and a requested one shows guidance. An automatic attempt waits for in-app
+ * dictation to end, and one the provider was too busy for is not cached, so the row tries again when it returns.
+ * Transcripts never enter the message store or composer. [file] is read when recognition starts, so a copy prepared
+ * or retired for playback leaves a running recognition alone.
  */
 @Composable
 internal fun ReceivedAudioTranscription(
@@ -202,11 +203,10 @@ internal fun ReceivedAudioTranscription(
     val shown = toggle.requested(provided)
     val explicit = toggle.explicitlyRequested(provided)
     val cached = scope.result(attachmentKey)
-    val failed = cached?.phase == AudioTranscriptPhase.FAILED
     val pending = remember(scope, attachmentKey) { PendingTranscript() }
     val tried = remember(scope, attachmentKey) { TriedAudioCopy() }
     var listingFailed by remember { mutableStateOf(false) }
-    val failedAutomatically = shown && failed && !explicit
+    val failedAutomatically = shown && !explicit && pending.failed(cached)
     val ui = (cached ?: pending.state).takeIf { shown && !failedAutomatically }
     val working = ui?.phase == AudioTranscriptPhase.WORKING
 
@@ -240,6 +240,7 @@ internal fun ReceivedAudioTranscription(
                     attachmentKey = attachmentKey,
                     scope = scope,
                     onPending = pending.newAttempt(),
+                    explicit = explicit,
                     load = { loadAudioTranscript(context, source, scope, explicit, currentRematerialize) },
                 )
             tried.finish(result)
@@ -260,14 +261,26 @@ internal fun ReceivedAudioTranscription(
 private class PendingTranscript {
     private var latest = 0
 
+    private var refused by mutableStateOf(false)
+
     var state by mutableStateOf<AudioTranscriptUi?>(null)
         private set
 
-    /** Starts an attempt whose updates count only until another one starts. */
+    /** Starts an attempt whose updates count only until another one starts. A failure reported here is not cached. */
     fun newAttempt(): (AudioTranscriptUi?) -> Unit {
         val attempt = ++latest
-        return { update -> if (attempt == latest) state = update }
+        refused = false
+        return { update ->
+            if (attempt == latest) {
+                refused = update?.phase == AudioTranscriptPhase.FAILED
+                state = update.takeUnless { refused }
+            }
+        }
     }
+
+    /** Whether the recording failed, from the [cached] result or an uncached refusal of the latest attempt. */
+    fun failed(cached: AudioTranscriptUi?): Boolean =
+        if (cached == null) refused else cached.phase == AudioTranscriptPhase.FAILED
 
     /** Shows nothing pending, and ignores whatever an earlier attempt still reports. */
     fun clear() {
