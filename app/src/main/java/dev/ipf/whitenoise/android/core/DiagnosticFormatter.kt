@@ -204,7 +204,7 @@ object DiagnosticFormatter {
         marmotBusyCode(causeChain(throwable).filterIsInstance<MarmotKitException>().firstOrNull())
             ?.let { "contention=$it" }
 
-    /** Native refusals that wait on relays, delivery or catch-up rather than on the request itself. */
+    /** Native refusals that wait on relays, media servers, delivery or catch-up rather than on the request itself. */
     private fun isConnectivityError(error: MarmotKitException?): Boolean =
         error is MarmotKitException.Publish ||
             error is MarmotKitException.NoUsableRelay ||
@@ -215,7 +215,8 @@ object DiagnosticFormatter {
             error is MarmotKitException.GroupCommitUndelivered ||
             error is MarmotKitException.GroupCommitPending ||
             error is MarmotKitException.FollowListUnavailable ||
-            error is MarmotKitException.BlockPublicationUncertain
+            error is MarmotKitException.BlockPublicationUncertain ||
+            error is MarmotKitException.RatchetTreeBlobUploadFailed
 
     /** Classifies the first known native cause without copying private exception messages into a report. */
     @Suppress("CyclomaticComplexMethod") // One ordered taxonomy prevents error-code precedence from drifting.

@@ -136,7 +136,6 @@ internal fun MediaFileBubble(
         }
     val noOpenAppMessage = stringResource(R.string.media_no_app_to_open)
     val couldntOpenMessage = stringResource(R.string.media_couldnt_open)
-    val couldntLoadMessage = stringResource(R.string.media_couldnt_load)
     val noInstallerMessage = stringResource(R.string.media_apk_no_installer)
     val installPermissionDeniedMessage = stringResource(R.string.media_apk_permission_denied)
     val installPermissionUnavailableMessage = stringResource(R.string.media_apk_permission_unavailable)
@@ -253,10 +252,10 @@ internal fun MediaFileBubble(
                         // ripple but remain idempotent while the durable
                         // transfer/cache publication continues independently.
                     },
-                    onTerminalFailure = {
+                    onTerminalFailure = { storageFull ->
                         if (appState.attachmentOpens.consume(request)) {
                             AttachmentOpenTrace.finish(request, "download_failed")
-                            appState.present(couldntLoadMessage)
+                            presentUnavailableFile(appState, storageFull)
                         }
                     },
                 ) ?: return@LaunchedEffect

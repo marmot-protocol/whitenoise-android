@@ -29,6 +29,7 @@
     <string name="group_invite_plan_failed_welcome_too_large">%1$s — kutsu on liian suuri hänen releilleen</string>
     <string name="group_invite_plan_failed_event_too_large">%1$s — ryhmämuutos on liian suuri releille</string>
     <string name="group_invite_plan_failed_upload">%1$s — kutsutietoja ei voitu ladata</string>
+    <string name="error_invite_upload_failed">Kutsutietoja ei voitu ladata, joten kutsua ei lähetetty. Yritä myöhemmin uudelleen.</string>
     <string name="group_invite_plan_failed_no_relay">%1$s — ei käyttökelpoista relettä</string>
     <string name="group_invite_plan_failed_not_admin">%1$s — ylläpitäjän oikeudet vaaditaan</string>
     <string name="group_invite_plan_failed_group_unavailable">%1$s — ryhmä ei ole enää käytettävissä</string>
