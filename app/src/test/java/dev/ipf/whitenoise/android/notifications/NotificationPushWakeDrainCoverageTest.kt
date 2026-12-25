@@ -195,7 +195,7 @@ class NotificationPushWakeDrainCoverageTest {
             val bootstrap = serviceFunctionBody("runSupervisedBootstrap")
             assertTrue(
                 "runSupervisedBootstrap must delegate the bootstrap loop directly to NotificationBootstrapCoordinator",
-                "NotificationBootstrapCoordinator(bootstrapHost(appState, recoveryGeneration)).run(" in bootstrap &&
+                "NotificationBootstrapCoordinator(bootstrapHost(appState)).run(" in bootstrap &&
                     "while (" !in bootstrap,
             )
             val host = serviceFunctionBody("bootstrapHost")
@@ -203,7 +203,7 @@ class NotificationPushWakeDrainCoverageTest {
                 "backgroundConnectionEnabled get() = appState.backgroundConnectionEnabled",
                 "capabilityFallbackRequests",
                 "durablePushSyncPending()",
-                "superviseRuntimeAttempt(appState, recoveryGeneration, trigger)",
+                "superviseRuntimeAttempt(appState, trigger)",
                 "application.notifyCapabilityFallbackStarted(generations)",
                 "application.notifyCapabilityFallbackUnavailable(generations)",
                 "appState.notificationDelivery.connectionStalled = stalled",
@@ -236,7 +236,7 @@ class NotificationPushWakeDrainCoverageTest {
                 )
             assertTrue(
                 "superviseRuntimeAttempt must preserve deferred push outcomes and gate sync on started runtime",
-                ".superviseAttempt(" in attempt &&
+                ".superviseConnectionRound(" in attempt &&
                     "val runtimeStarted = startNotificationRuntimeForTrigger(appState, trigger)" in attempt &&
                     "if (runtimeStarted) drainPendingNativePushRegistrationSync(appState)" in attempt,
             )
