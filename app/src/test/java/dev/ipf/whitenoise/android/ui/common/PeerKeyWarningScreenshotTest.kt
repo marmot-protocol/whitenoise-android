@@ -5,6 +5,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -30,32 +32,44 @@ import org.robolectric.annotation.Config
 class PeerKeyWarningScreenshotTest : ShotsComposeTest() {
     private val decisions = mutableListOf<PeerKeyDecision>()
 
-    /** Opening the comparison and backing out must be harmless. */
+    /** A blocked invite asks directly whether the contact confirmed reinstalling or setting up a new phone. */
     @Test
-    fun changedFingerprint() {
-        render(PeerKeyNotice(observedPeerKey(), false))
+    fun changedKeyOnHeldInviteRequiresDirectConfirmation() {
+        render(PeerKeyNotice(observedPeerKey(), true))
         composeRule.onAllNodesWithText("Ada", substring = true).onFirst().assertIsDisplayed()
-        composeRule.onNodeWithTag("peer.key.warning").captureRoboImage("src/test/snapshots/peer_key_changed.png")
-        composeRule.onNodeWithText("Compare keys").performClick()
-        composeRule.onNodeWithText("b".repeat(64), substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText(IdentityFormatter.short(NPUB)).assertIsDisplayed()
+        composeRule.onNodeWithText("Compare keys").assertDoesNotExist()
+        composeRule.onNodeWithText("Details").performClick()
+        composeRule.onNodeWithText("Before joining, ask", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Developer tools", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("b".repeat(64), substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText(IdentityFormatter.short(NPUB)).assertExists()
+        composeRule.onNodeWithText("Don’t join").assertIsDisplayed()
+        composeRule.onNodeWithText("Yes, they confirmed").assertIsDisplayed()
         composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/peer_key_compare_dialog.png")
         composeRule.onNodeWithTag("confirmation.cancel").performClick()
         composeRule.waitForIdle()
         assertTrue(decisions.isEmpty())
+        composeRule.onNodeWithText("Details").performClick()
+        composeRule.onNodeWithTag("confirmation.confirm").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(PeerKeyDecision.CONFIRM), decisions)
     }
 
-    /** Hiding a changed key asks first, says it accepts nothing, and only then sends a dismissal. */
+    /** A non-blocking changed key stays a quiet inline row whose dialog only hides and never confirms. */
     @Test
     fun hidingAChangedKeyAsksFirst() {
         render(PeerKeyNotice(observedPeerKey(), false))
-        composeRule.onNodeWithText("Hide").performClick()
-        composeRule.onNodeWithText("This won’t accept the change.", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("encryption key changed. Tap for details.", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("peer.key.warning").captureRoboImage("src/test/snapshots/peer_key_changed.png")
+        composeRule.onNodeWithTag("peer.key.warning").performClick()
+        composeRule.onNodeWithText("Encryption key changed").assertIsDisplayed()
+        composeRule.onNodeWithText("This only happens if", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText(IdentityFormatter.short(NPUB)).assertExists()
         composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/peer_key_changed_hide_dialog.png")
         composeRule.onNodeWithTag("confirmation.cancel").performClick()
         composeRule.waitForIdle()
         assertTrue(decisions.isEmpty())
-        composeRule.onNodeWithText("Hide").performClick()
+        composeRule.onNodeWithTag("peer.key.warning").performClick()
         composeRule.onNodeWithTag("confirmation.confirm").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(PeerKeyDecision.DISMISS), decisions)
@@ -79,7 +93,9 @@ class PeerKeyWarningScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithText("Hide").assertDoesNotExist()
         composeRule.onNodeWithText("Continue anyway").assertDoesNotExist()
         composeRule.onNodeWithText("Details").performClick()
-        composeRule.onNodeWithText("check with them", substring = true).assertExists()
+        composeRule
+            .onNode(hasAnyAncestor(isDialog()) and hasText("Ask if they added a device", substring = true))
+            .assertExists()
         composeRule.onNodeWithText("Continue anyway").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(PeerKeyDecision.CONFIRM), decisions)
@@ -91,7 +107,10 @@ class PeerKeyWarningScreenshotTest : ShotsComposeTest() {
         val alert = observedPeerKey().copy(observedPqKeyHashHex = null, pinnedPqKeyHashHex = null)
         render(PeerKeyNotice(alert, false), name = " ")
         composeRule.onNodeWithText("Details").performClick()
-        composeRule.onNodeWithText("check with them", substring = true).assertDoesNotExist()
+        composeRule
+            .onNode(hasAnyAncestor(isDialog()) and hasText("Still encrypted, not yet quantum-safe", substring = true))
+            .assertExists()
+        composeRule.onNodeWithText("Ask if they added a device", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("Continue anyway").assertDoesNotExist()
         assertTrue(decisions.isEmpty())
         composeRule.onNodeWithTag("confirmation.confirm").performClick()
@@ -99,13 +118,14 @@ class PeerKeyWarningScreenshotTest : ShotsComposeTest() {
         assertEquals(listOf(PeerKeyDecision.DISMISS), decisions)
     }
 
-    /** Long, full-width names cannot displace the key to compare on a narrow large-text screen. */
+    /** Long, full-width names cannot displace the confirmation actions on a narrow large-text screen. */
     @Test
     fun longNameKeepsTheKeyReachable() {
         render(PeerKeyNotice(observedPeerKey(), true), "安".repeat(80))
         composeRule.onAllNodesWithText("安…", substring = true).onFirst().assertIsDisplayed()
-        composeRule.onNodeWithText("Compare keys").performClick()
-        composeRule.onNodeWithText("b".repeat(64), substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Details").performClick()
+        composeRule.onNodeWithText("Yes, they confirmed").assertIsDisplayed()
+        composeRule.onNodeWithText("Don’t join").assertIsDisplayed()
     }
 
     /** A missing profile must never attribute an alert to the inviter or interpolate an empty identity. */
@@ -115,6 +135,22 @@ class PeerKeyWarningScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag("peer.key.warning").assertIsDisplayed()
         composeRule.onNodeWithText("\u2068\u2069", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("contact", substring = true, ignoreCase = true).assertExists()
+    }
+
+    /** Quiet inline notice renders on pure-black AMOLED with outline instead of a red error card. */
+    @Test
+    fun changedKeyInlineNoticeAmoled() {
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = true) {
+                Surface {
+                    PeerKeyCard(PeerKeyNotice(observedPeerKey(), false), NPUB, false, false, "Ada") {
+                        decisions += it
+                    }
+                }
+            }
+        }
+        composeRule.onNodeWithText("encryption key changed. Tap for details.", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("peer.key.warning").captureRoboImage("src/test/snapshots/peer_key_changed_amoled.png")
     }
 
     /** Exhausted key-check failures explain what happened alongside the retry control in light theme. */
