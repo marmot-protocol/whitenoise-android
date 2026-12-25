@@ -36,6 +36,7 @@ import dev.ipf.whitenoise.android.state.profileGroupContextFor
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.lookalikeSecondaryContent
+import dev.ipf.whitenoise.android.ui.common.publicKeyCopyAction
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsNativeViewport
 import dev.ipf.whitenoise.android.ui.settings.rememberSettingsNativeSurface
@@ -330,6 +331,7 @@ private fun GroupMemberPersonRow(
     val memberTitle = if (isSelfRow) stringResource(R.string.you) else controller.memberDisplayName(member)
     // The title actually shown decides: a member titled by their own key copies it (#3565).
     val titleIsKey = opensProfile && abbreviatesPublicKey(memberTitle, profileNpub)
+    val copyKey = if (titleIsKey) publicKeyCopyAction(profileNpub) else null
     val profileLaunch =
         rememberMeasuredControlClick { origin ->
             // The member list is already the group context (#4892); the sheet keeps it for this
@@ -359,7 +361,7 @@ private fun GroupMemberPersonRow(
         modifier =
             profileLaunch.first
                 .then(if (index == 0) Modifier.performanceTestTag(PerformanceTestTags.MEMBER_LIST) else Modifier)
-                .memberSelectAction(stringResource(R.string.select), start),
+                .memberSelectAction(stringResource(R.string.select), start, copyKey),
         selectionState = open?.ticked,
         publicKeyCopyEnabled = open == null,
         onClick = if (open == null) profileLaunch.second.takeIf { opensProfile } else open.onSelect,
@@ -370,10 +372,14 @@ private fun GroupMemberPersonRow(
     )
 }
 
-/** Offers TalkBack the Select action that a long press gives, so starting a selection never needs a gesture. */
+/**
+ * Offers TalkBack the Select action that a long press gives, so starting a selection never needs a gesture. TalkBack
+ * reads the row's own actions and not those of the title in it, so a title that is a key passes [copyKey] as well.
+ */
 private fun Modifier.memberSelectAction(
     label: String,
     onSelect: (() -> Unit)?,
+    copyKey: CustomAccessibilityAction?,
 ): Modifier {
     if (onSelect == null) return this
     val select =
@@ -381,7 +387,7 @@ private fun Modifier.memberSelectAction(
             onSelect()
             true
         }
-    return semantics { customActions = listOf(select) }
+    return semantics { customActions = listOfNotNull(select, copyKey) }
 }
 
 /** The row's device warning and, where a tap opens the profile, its [chevron]. Null when it has neither. */

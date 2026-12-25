@@ -26,6 +26,9 @@ internal class ScriptedRosterNative(
     val calls = CopyOnWriteArrayList<List<String>>()
     val invited = CopyOnWriteArrayList<List<String>>()
 
+    /** Real public keys by member id, for a test that shows or copies one. Everyone else gets a placeholder. */
+    @Volatile var npubs = emptyMap<String, String>()
+
     @Volatile var onRemove: suspend (List<String>) -> GroupMutationResultFfi = { remove(it) }
 
     /** Takes [ids] off the roster and replies with what is left. */
@@ -50,7 +53,7 @@ internal class ScriptedRosterNative(
         val native =
             object : MarmotInterface by delegated {
                 /** A member row opens a profile, and so can be held, only once the person's public key is known. */
-                override fun npub(accountIdHex: String): String = "npub1$accountIdHex"
+                override fun npub(accountIdHex: String): String = npubs[accountIdHex] ?: "npub1$accountIdHex"
 
                 /** Records the call, then replies as the test scripted. */
                 override suspend fun removeMembersDetailed(

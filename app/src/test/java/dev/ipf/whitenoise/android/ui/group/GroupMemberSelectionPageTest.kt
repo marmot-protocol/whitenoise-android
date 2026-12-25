@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.group
 
 import android.os.Looper
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupRosterFfi
@@ -82,6 +84,7 @@ abstract class GroupMemberSelectionPageTest : ShotsComposeV2Test() {
     ) {
         native = ScriptedRosterNative(listOf(SELF) + others, self = SELF, accountRef = ACCOUNT_REF)
         native.admins = admins
+        native.npubs = mapOf(NAMELESS to NAMELESS_NPUB)
         val state =
             WhiteNoiseAppState(
                 context = ApplicationProvider.getApplicationContext(),
@@ -90,7 +93,10 @@ abstract class GroupMemberSelectionPageTest : ShotsComposeV2Test() {
                 accounts = listOf(UiOtherFixtures.account(ACCOUNT_REF, SELF)),
                 activeAccountRef = ACCOUNT_REF,
                 initialMarmotRuntime = native.runtime(),
-                profileReader = { UserProfileMetadataFfi(nameOf(it), null, null, null, null, null, null) },
+                profileReader = { id ->
+                    val name = nameOf(id).takeUnless { id == NAMELESS }
+                    UserProfileMetadataFfi(name, null, null, null, null, null, null)
+                },
                 profileDisplayNameReader = { null },
             )
         val members =
@@ -173,6 +179,28 @@ abstract class GroupMemberSelectionPageTest : ShotsComposeV2Test() {
         composeRule.onNodeWithTag(COUNT).assertTextEquals(expected)
     }
 
+    /** Picks each of [choices] in the sort and filter menu, which stays open until Back. */
+    internal fun chooseView(vararg choices: Enum<*>) {
+        composeRule.onNodeWithTag(MEMBER_LIST_VIEW_BUTTON_TAG).performClick()
+        choices.forEach { composeRule.onNodeWithTag(memberListViewMenuItemTag(it)).performClick() }
+        Espresso.pressBack()
+        composeRule.waitForIdle()
+    }
+
+    /**
+     * The actions TalkBack lists on [memberIdHex]'s row, by label, each performed the way TalkBack performs it. They
+     * come from the row's accessibility node, because the merged semantics also hold actions of the title inside the
+     * row, which that node does not have.
+     */
+    protected fun rowActions(memberIdHex: String): Map<String, () -> Boolean> {
+        val node = row(memberIdHex).fetchSemanticsNode()
+        val provider = (node.root as ViewRootForTest).view.accessibilityNodeProvider
+        val info = composeRule.runOnIdle { checkNotNull(provider.createAccessibilityNodeInfo(node.id)) }
+        return info.actionList
+            .filter { it.label != null }
+            .associate { it.label.toString() to { provider.performAction(node.id, it.id, null) } }
+    }
+
     /** Opens the confirmation for everyone ticked. */
     protected fun openReview() {
         composeRule.onNodeWithTag(REMOVE).performClick()
@@ -206,6 +234,10 @@ abstract class GroupMemberSelectionPageTest : ShotsComposeV2Test() {
         val ANA = "a1".repeat(32)
         val BEN = "b2".repeat(32)
         val CLEO = "c3".repeat(32)
+
+        /** Someone without a profile name, whose row is titled by [NAMELESS_NPUB] in short form. */
+        val NAMELESS = "aa".repeat(32)
+        const val NAMELESS_NPUB = "npub1424242424242424242424242424242424242424242424242424qamrcaj"
         val NAMES = mapOf(SELF to "Me", ANA to "Ana", BEN to "Ben", CLEO to "Cleo")
         val ownRow = hasAnyAncestor(hasTestTag(rowTag(SELF)))
 

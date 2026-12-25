@@ -198,6 +198,45 @@ class GroupSelectedRemovalTest {
             assertEquals(AppText.Plural(R.plurals.toast_members_removed, 2), controller.appState.transientNotice?.title)
         }
 
+    /** MDK may already have shown this removal to a relay, so it is unconfirmed rather than failed. */
+    @Test
+    fun aRemovalWithAnUnknownCompletionStaysUnconfirmedAndIsNotSentAgain() {
+        assertKeptRemovalStaysUnconfirmed(SendAcceptDispositionFfi.COMPLETION_UNKNOWN)
+    }
+
+    /** MDK still holds this removal and publishes it later, so it is unconfirmed rather than failed. */
+    @Test
+    fun aRemovalAcceptedButNotPublishedStaysUnconfirmedAndIsNotSentAgain() {
+        assertKeptRemovalStaysUnconfirmed(SendAcceptDispositionFfi.ACCEPTED_PENDING)
+    }
+
+    /** Someone who left on their own is done. The others stay in the list, unconfirmed, and only they are named. */
+    @Test
+    fun aKeptRemovalNamesOnlyPeopleStillInTheList() =
+        removing(listOf(ana, ben, cleo)) { native, controller ->
+            native.onRemove = { native.remove(listOf(ana), SendAcceptDispositionFfi.ACCEPTED_PENDING) }
+            assertFalse(controller.removeSelectedMembers(listOf(ana, ben, cleo)))
+            assertEquals(1, native.calls.size)
+            assertEquals(listOf("alice", ben, cleo), controller.presentedMembers.map { it.memberIdHex })
+            assertNotRemoved(controller, listOf("Ben", "Cleo"), R.string.toast_group_member_change_unconfirmed)
+        }
+
+    /** The call without someone who had just left can be kept too, and then even a shorter list sends nothing more. */
+    @Test
+    fun aKeptCallAfterAMembershipRefusalIsTheLastOne() =
+        removing(listOf(ana, ben, cleo)) { native, controller ->
+            native.onRemove = { ids ->
+                if (ben in ids) {
+                    native.roster -= ben
+                    throw MarmotKitException.MemberNotInGroup("group", ben)
+                }
+                native.remove(listOf(cleo), SendAcceptDispositionFfi.COMPLETION_UNKNOWN)
+            }
+            assertFalse(controller.removeSelectedMembers(listOf(ana, ben, cleo)))
+            assertEquals(listOf(listOf(ana, ben, cleo), listOf(ana, cleo)), native.calls.toList())
+            assertNotRemoved(controller, listOf("Ana"), R.string.toast_group_member_change_unconfirmed)
+        }
+
     /** One question covers everyone selected, and someone leaving while it is open is dropped from the retry. */
     @Test
     fun continuingPastADeviceWarningSendsOnlyPeopleStillInTheGroup() =
@@ -251,6 +290,24 @@ class GroupSelectedRemovalTest {
             release.complete(Unit)
             waiting.forEach { it.await() }
             assertTrue(native.calls.isEmpty())
+        }
+
+    /**
+     * Answers a removal with [disposition] and an unchanged member list. Both people return under an unconfirmed
+     * message, and the next change in the queue reads the list again and sends only its own person.
+     */
+    private fun assertKeptRemovalStaysUnconfirmed(disposition: SendAcceptDispositionFfi) =
+        removing(listOf(ana, ben, cleo)) { native, controller ->
+            native.onRemove = { native.remove(emptyList(), disposition) }
+            assertFalse(controller.removeSelectedMembers(listOf(ana, ben)))
+            assertEquals(listOf(listOf(ana, ben)), native.calls.toList())
+            assertEquals(listOf("alice", ana, ben, cleo), controller.presentedMembers.map { it.memberIdHex })
+            assertNotRemoved(controller, listOf("Ana", "Ben"), R.string.toast_group_member_change_unconfirmed)
+            val reads = native.reads
+            native.onRemove = { native.remove(it) }
+            assertTrue(controller.removeMember(controller.members.single { it.memberIdHex == cleo }))
+            assertEquals("the queue still doubts the list", reads + 1, native.reads)
+            assertEquals(listOf(listOf(ana, ben), listOf(cleo)), native.calls.toList())
         }
 
     /** Asserts one message that names exactly [names] and gives [reason], with no second record of it. */

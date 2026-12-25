@@ -1,9 +1,10 @@
 package dev.ipf.whitenoise.android.ui.group
 
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotSelected
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppText
@@ -59,12 +61,27 @@ class GroupMemberSelectionTest : GroupMemberSelectionPageTest() {
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
         composeRule.onNodeWithContentDescription("Close").performClick()
         composeRule.onNodeWithTag(COUNT).assertDoesNotExist()
-        val select =
-            checkNotNull(row(BEN).fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions))
-                .single { it.label == "Select" }
-        composeRule.runOnIdle { assertTrue(select.action()) }
+        val actions = rowActions(BEN)
+        assertEquals("a member with a name has no key to copy", setOf("Select"), actions.keys)
+        composeRule.runOnIdle { assertTrue(actions.getValue("Select")()) }
         count("1 selected")
         row(BEN).assertIsSelected()
+    }
+
+    /** A row titled by its public key keeps the title's copy action beside Select, and both of them work. */
+    @Test fun aMemberShownByTheirKeyOffersBothCopyAndSelect() {
+        open(listOf(NAMELESS, BEN))
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val copy = context.getString(R.string.public_key_copy_action_with_value, NAMELESS_NPUB)
+        val actions = rowActions(NAMELESS)
+        assertEquals(setOf("Select", copy), actions.keys)
+        composeRule.runOnIdle { assertTrue(actions.getValue(copy)()) }
+        val clip = context.getSystemService(ClipboardManager::class.java).primaryClip
+        assertEquals(NAMELESS_NPUB, clip?.getItemAt(0)?.text?.toString())
+        composeRule.onNodeWithTag(COUNT).assertDoesNotExist()
+        composeRule.runOnIdle { assertTrue(actions.getValue("Select")()) }
+        count("1 selected")
+        row(NAMELESS).assertIsSelected()
     }
 
     /** Someone who is not an admin sees the ordinary Members page. */
@@ -78,8 +95,8 @@ class GroupMemberSelectionTest : GroupMemberSelectionPageTest() {
         composeRule.onNodeWithTag(COUNT).assertDoesNotExist()
     }
 
-    /** Search, a role filter and scrolling leave the ticks alone, and hidden people stay in the confirmation. */
-    @Test fun searchAndFilterKeepTheSelection() {
+    /** Searching leaves the ticks alone, and someone the search hides stays in the confirmation. */
+    @Test fun searchKeepsTheSelection() {
         open(listOf(ANA, BEN, CLEO))
         hold(ANA)
         composeRule.onNodeWithContentDescription("Search members").performClick()
@@ -94,6 +111,28 @@ class GroupMemberSelectionTest : GroupMemberSelectionPageTest() {
         inReview("Ben").assertExists()
         composeRule.onNodeWithTag("confirmation.cancel").performClick()
         composeRule.onNodeWithContentDescription("Search members").performClick()
+        row(ANA).assertIsSelected()
+        row(BEN).assertIsSelected()
+        row(CLEO).assertIsNotSelected()
+    }
+
+    /** A role filter and another sort leave the ticks alone, and someone the filter hides stays in the confirmation. */
+    @Test fun aRoleFilterAndSortKeepTheSelection() {
+        open(listOf(ANA, BEN, CLEO), admins = listOf(SELF, BEN))
+        hold(ANA)
+        chooseView(GroupMemberRoleFilter.Admins, GroupMemberSort.NameDescending)
+        composeRule.onNodeWithTag(rowTag(ANA)).assertDoesNotExist()
+        composeRule.onNodeWithTag(rowTag(CLEO)).assertDoesNotExist()
+        count("1 selected")
+        row(BEN).performClick()
+        count("2 selected")
+        openReview()
+        composeRule.onNodeWithText("Remove 2 members?").assertExists()
+        inReview("Ana").assertExists()
+        inReview("Ben", "Admin").assertExists()
+        inReview("Cleo").assertDoesNotExist()
+        composeRule.onNodeWithTag("confirmation.cancel").performClick()
+        chooseView(GroupMemberRoleFilter.All)
         row(ANA).assertIsSelected()
         row(BEN).assertIsSelected()
         row(CLEO).assertIsNotSelected()
