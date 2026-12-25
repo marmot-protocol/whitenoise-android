@@ -29,6 +29,9 @@ internal sealed interface ProfileGroupInviteResult {
 
     data object Waited : ProfileGroupInviteResult
 
+    /** The change stopped applying before the user chose to wait. The strip lists the group as [Waited]. */
+    data object Unanswered : ProfileGroupInviteResult
+
     data class Failed(
         val error: ErrorPresentation,
     ) : ProfileGroupInviteResult
@@ -183,12 +186,15 @@ internal class ProfileGroupInvites(
                 for ((index, group) in pending) {
                     if (!stillWanted()) break
                     publishResult(index, ProfileGroupInviteResult.Adding)
-                    val result = current.invite(group.target, stillWanted)
+                    val reply = current.invite(group.target, stillWanted)
                     if (owns(current)) {
+                        val unanswered = reply == ProfileGroupInviteResult.Unanswered
+                        val result = if (unanswered) ProfileGroupInviteResult.Waited else reply
                         // Stopping while a question is open cancels that destination too.
-                        val waited = result == ProfileGroupInviteResult.Waited
-                        val cancelledQuestion = !stillWanted() && waited
-                        if (waited && !cancelledQuestion && !current.staysInView()) current.unanswered += group.target
+                        val cancelledQuestion = !stillWanted() && result == ProfileGroupInviteResult.Waited
+                        if (unanswered && !cancelledQuestion && !current.staysInView()) {
+                            current.unanswered += group.target
+                        }
                         publishResult(index, if (cancelledQuestion) ProfileGroupInviteResult.Cancelled else result)
                     }
                 }

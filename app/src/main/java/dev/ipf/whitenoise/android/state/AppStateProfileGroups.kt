@@ -144,17 +144,19 @@ internal fun WhiteNoiseAppState.startProfileGroupInvites(
             result?.fold(
                 onSuccess = { ProfileGroupInviteResult.Accepted(it) },
                 onFailure = { error ->
+                    if (error is GroupChangeDeclinedException) return@fold ProfileGroupInviteResult.Waited
                     val detail = failureDetail(error, profileGroupInviteFailureDetail(error, ref))
                     ProfileGroupInviteResult.Failed(privacySafeErrorPresentation("PROFILE_GROUP_INVITE", error, detail))
                 },
-            ) ?: ProfileGroupInviteResult.Waited
+            ) ?: ProfileGroupInviteResult.Unanswered
         },
     )
 }
 
 /**
- * Invites [ref] to one group of a profile fan-out. Returns null when the user chose to wait on that group's
- * change question, so only that group stays uninvited; cancellation still propagates and stops the fan-out.
+ * Invites [ref] to one group of a profile fan-out. Fails with [GroupChangeDeclinedException] when the user chose to
+ * wait on that group's change question, and returns null when the change stopped applying before they chose. Either way
+ * only that group stays uninvited; cancellation still propagates and stops the fan-out.
  * Waiting for the group's lock can outlast [account]'s sign-in or the runtime, so [stillWanted] is checked under the
  * lock and again before dispatch. Once acknowledged, the retry finishes on the original runtime so the acknowledgement
  * cannot carry over to another change. Nothing is asked, and no result is shown, while another account is in view.
@@ -203,8 +205,8 @@ private suspend fun WhiteNoiseAppState.inviteProfileToGroup(
             onSuccess = { acceptance -> acceptance?.let { Result.success(it) } },
             onFailure = { Result.failure<InviteAcceptance>(it) },
         )
-    } catch (_: GroupChangeDeclinedException) {
-        null
+    } catch (declined: GroupChangeDeclinedException) {
+        if (declined.withdrawn) null else Result.failure(declined)
     }
 
 /** The failure guidance for an invite, naming the recipient [ref] when relevant. */

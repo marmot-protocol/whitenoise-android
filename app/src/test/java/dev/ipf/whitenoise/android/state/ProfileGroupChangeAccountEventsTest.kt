@@ -372,6 +372,15 @@ class ProfileGroupChangeAccountEventsTest {
             assertNull(state.toast)
         }
         withWaiting(Change.Add, MarmotKitException.GroupCatchingUp(GROUP_A)) {
+            openQuestion().answer(proceed = false)
+            state.switchTo(OTHER)
+            finish()
+            startForOther()
+            finish()
+            assertEquals(allSent + (OTHER to GROUP_B), sent.toList())
+            assertNull(state.toast)
+        }
+        withWaiting(Change.Add, MarmotKitException.GroupCatchingUp(GROUP_A)) {
             openQuestion()
             state.switchTo(OTHER)
             finish()
