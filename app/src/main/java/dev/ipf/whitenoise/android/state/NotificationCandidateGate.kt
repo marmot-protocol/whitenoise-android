@@ -12,6 +12,8 @@ import dev.ipf.whitenoise.android.diagnostics.PerformanceLayer
 import dev.ipf.whitenoise.android.diagnostics.PerformanceOperation
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
+import dev.ipf.whitenoise.android.notifications.ConversationCardPostSynchronizer
+import dev.ipf.whitenoise.android.notifications.ConversationCardScope
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -94,7 +96,7 @@ internal class NotificationCandidateGate(
     private val candidateReads = NotificationCandidateReadCoordinator(scope, Dispatchers.IO)
     private val pendingInviteReads = NotificationCandidateReadCoordinator(scope, Dispatchers.IO)
 
-    /** The first posts whose state was [NotificationCandidateState.Unknown] and is read again later. */
+    /** The first posts that could not be decided or written yet and are taken up again later. */
     val retries = NotificationCandidateRetries()
 
     /**
@@ -104,8 +106,9 @@ internal class NotificationCandidateGate(
      * MDK still emits that group's messages and admin changes. A read, deleted or hidden candidate is withheld. A
      * read that fails or exceeds its bounded time is retried once, and a state that still cannot be read is
      * [NotificationCandidateState.Unknown]: the first write is withheld, because a stale alert is worse than a
-     * late one, and [retries] reads it again, while enrichment of an already-posted card proceeds. The outcome is
-     * logged without identifiers or content.
+     * late one, and [retries] reads it again, while enrichment of an already-posted card proceeds. An unread
+     * message whose hide list alone stays unreadable is [NotificationCandidateState.UnreadHiddenListUnavailable],
+     * which may alert only without its content (#5909). The outcome is logged without identifiers or content.
      */
     suspend fun state(
         update: NotificationUpdateFfi,
@@ -150,7 +153,9 @@ internal class NotificationCandidateGate(
                     NotificationCandidateState.Removed,
                     NotificationCandidateState.PendingInvite,
                     -> PerformanceResult.DROPPED
-                    NotificationCandidateState.Unknown -> PerformanceResult.FAILURE
+                    NotificationCandidateState.UnreadHiddenListUnavailable,
+                    NotificationCandidateState.Unknown,
+                    -> PerformanceResult.FAILURE
                 },
             layer = PerformanceLayer.ANDROID,
         )
@@ -168,15 +173,21 @@ internal class NotificationCandidateGate(
     ): NotificationCandidateState {
         // Capture the caller's per-update scope before candidateReads dispatches on its own scope.
         val readScope = currentNotificationUpdateReadScope(update.accountRef, update.groupIdHex)
+        var state: NotificationCandidateState = NotificationCandidateState.Unknown
         repeat(NOTIFICATION_CANDIDATE_ATTEMPTS) {
-            runCatchingCancellable {
-                candidateReads.read(
-                    key = readKey(update, messageIdHex.lowercase()),
-                    timeoutMillis = notificationCandidateTimeoutMillis,
-                ) { readState(update, messageIdHex, readScope) }
-            }.getOrNull()?.let { return it }
+            state =
+                runCatchingCancellable {
+                    candidateReads.read(
+                        key = readKey(update, messageIdHex.lowercase()),
+                        timeoutMillis = notificationCandidateTimeoutMillis,
+                    ) { readState(update, messageIdHex, readScope) }
+                }.getOrNull() ?: NotificationCandidateState.Unknown
+            val undecided =
+                state == NotificationCandidateState.Unknown ||
+                    state == NotificationCandidateState.UnreadHiddenListUnavailable
+            if (!undecided) return state
         }
-        return NotificationCandidateState.Unknown
+        return state
     }
 
     /**
@@ -186,6 +197,8 @@ internal class NotificationCandidateGate(
      * restart. A message in a group this account has not accepted is withheld before its timeline is read, and an
      * unreadable pending-confirmation check fails closed as [NotificationCandidateState.Unknown]. An agent turn is
      * decided by [agentTurnState] instead of the read marker, since a later version updates its old row in place.
+     * An unreadable hide list cannot clear the candidate, but MDK's own state is still read, so a message already
+     * read, deleted or in an unaccepted group is settled without it.
      */
     @Suppress("ReturnCount") // Hidden, pending-invite and read-state outcomes each end the lookup at another read.
     private suspend fun readState(
@@ -195,10 +208,9 @@ internal class NotificationCandidateGate(
     ): NotificationCandidateState {
         val hidden =
             withContext(Dispatchers.IO) { host.hiddenMessageIds(update.accountRef, update.groupIdHex) }
-                // An unreadable "Delete for me" list cannot clear the candidate. It fails this attempt, so the bounded
-                // retry reads it again, and a list still unreadable withholds the first post as Unknown (#5909).
-                ?: throw HiddenMessageStoreUnavailableException()
-        if (hidden.any { it.equals(messageIdHex, ignoreCase = true) }) return NotificationCandidateState.Removed
+        if (hidden?.any { it.equals(messageIdHex, ignoreCase = true) } == true) {
+            return NotificationCandidateState.Removed
+        }
         val row = host.chatListRow(update.accountRef, update.groupIdHex)
         if (unacceptedInvite(update.accountRef, update.groupIdHex, row)) {
             return NotificationCandidateState.PendingInvite
@@ -216,7 +228,8 @@ internal class NotificationCandidateGate(
             agentTurnState(update, messageIdHex, page, row?.lastReadMessageIdHex) { id ->
                 host.timelineRow(update.accountRef, update.groupIdHex, id)
             }
-        return turn ?: notificationCandidateState(messageIdHex, row, page)
+        val state = turn ?: notificationCandidateState(messageIdHex, row, page)
+        return if (hidden == null) state.withoutHideList() else state
     }
 
     /**
@@ -273,6 +286,17 @@ internal class NotificationCandidateGate(
         host.profileCacheLifetime.capture(),
     )
 }
+
+/**
+ * What this state, read from MDK alone, allows while the "Delete for me" list is unreadable (#5909). A failed agent
+ * run has no card without its text, so it stays undecided.
+ */
+private fun NotificationCandidateState.withoutHideList(): NotificationCandidateState =
+    when (this) {
+        NotificationCandidateState.Unread -> NotificationCandidateState.UnreadHiddenListUnavailable
+        is NotificationCandidateState.AgentFailure -> NotificationCandidateState.Unknown
+        else -> this
+    }
 
 /** The candidate gate, reading MDK through this app state with the same calls and trace sections as before. */
 internal fun WhiteNoiseAppState.newNotificationCandidateGate() =
@@ -347,4 +371,47 @@ internal suspend fun WhiteNoiseAppState.notificationTimelinePage(
                 limit = limit,
             ),
         ).messages
+    }
+
+/**
+ * Runs [block] with a check that turns false once the conversation is opened, and stays false after it is left. It
+ * registers like a card being prepared, so reading or removing the conversation turns it false too, while a sweep of
+ * the conversation's expired messages does not.
+ */
+internal suspend fun <T> watchingConversationOpen(
+    accountRef: String,
+    groupIdHex: String,
+    block: suspend (isUnopened: () -> Boolean) -> T,
+): T =
+    ConversationCardPostSynchronizer.withRegisteredShow(
+        notificationTag = "${ConversationCardPostSynchronizer.WAIT_TAG_PREFIX}$accountRef:$groupIdHex",
+        notificationId = 0,
+        conversationScope = ConversationCardScope(accountRef, groupIdHex),
+    ) { token -> block { ConversationCardPostSynchronizer.isShowNotDismissed(token) } }
+
+/**
+ * Re-checks a posted candidate before detached work rewrites its card (#2065, #3323). A candidate that became
+ * read since its post has that card cancelled while it still shows this message, so a newer sibling survives;
+ * a deleted or hidden one was already retracted. A state or hide list that cannot be read lets the rewrite proceed,
+ * because the first post already found the message not hidden.
+ */
+internal suspend fun WhiteNoiseAppState.isNotificationCandidateStillUnread(
+    update: NotificationUpdateFfi,
+    phase: String,
+): Boolean =
+    when (notificationCandidateGate.state(update, phase)) {
+        NotificationCandidateState.Unread,
+        NotificationCandidateState.UnreadHiddenListUnavailable,
+        NotificationCandidateState.Unknown,
+        -> true
+        NotificationCandidateState.Read -> {
+            withContext(Dispatchers.Default) {
+                localNotificationPresenter.cancelNotificationUpdateCardIfCurrent(update)
+            }
+            false
+        }
+        is NotificationCandidateState.AgentFailure,
+        NotificationCandidateState.Removed,
+        NotificationCandidateState.PendingInvite,
+        -> false
     }
