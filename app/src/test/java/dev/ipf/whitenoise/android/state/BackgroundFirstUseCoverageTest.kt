@@ -1,10 +1,11 @@
 package dev.ipf.whitenoise.android.state
 
-import android.app.Application
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.snapshots.StateObject
+import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.core.MdkReferenceDecoder
+import dev.ipf.whitenoise.android.core.createStateForRunningScreens
 import dev.ipf.whitenoise.android.mainKotlinFiles
 import dev.ipf.whitenoise.android.mainSourceFile
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.ACCOUNT
@@ -20,6 +21,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.lang.reflect.Field
 import java.lang.reflect.Modifier
@@ -66,7 +68,7 @@ private class LazyComposeStateSearch {
         appFields(owner).mapNotNull { field ->
             val held = field.apply { isAccessible = true }.get(owner)
             if (held is Lazy<*>) {
-                lazies += "${owner.javaClass.simpleName}.${field.name.removeSuffix("\$delegate")}" to held
+                lazies += "${field.declaringClass.simpleName}.${field.name.removeSuffix("\$delegate")}" to held
                 null
             } else {
                 held
@@ -83,10 +85,10 @@ private class LazyComposeStateSearch {
             else -> emptyList()
         }
 
-    /** The fields the app declares for [owner]. The application outlives the app state, so it is not searched. */
+    /** The fields the app declares for [owner], which can be the application itself. */
     private fun appFields(owner: Any): List<Field> =
         generateSequence<Class<*>>(owner.javaClass) { it.superclass }
-            .takeWhile { owner !is Application && it.name.startsWith(APP_PACKAGE) }
+            .takeWhile { it.name.startsWith(APP_PACKAGE) }
             .flatMap { it.declaredFields.asSequence() }
             .filterNot { it.type.isPrimitive || Modifier.isStatic(it.modifiers) }
             .toList()
@@ -237,9 +239,39 @@ class BackgroundFirstUseCoverageTest {
         }
     }
 
+    /** A notification with an emoji code in a name can be the first to use the emoji list, while a screen draws. */
+    @Test
+    fun screenReadsTheEmojiListThatANotificationUsesFirst() {
+        val application = RuntimeEnvironment.getApplication() as WhiteNoiseApplication
+        readDuringComposition(first = { application.customEmojiStore.load() }) {
+            val emoji = application.customEmojiStore.emoji
+            assertTrue(emoji.entries.isEmpty())
+        }
+    }
+
+    /** A screen that read the new emoji store must hear about the list that the same background use then loads. */
+    @Test
+    fun theFirstLoadedEmojiListReachesTheScreen() {
+        val application = RuntimeEnvironment.getApplication() as WhiteNoiseApplication
+        val changed = mutableSetOf<Any>()
+        val observer = Snapshot.registerApplyObserver { states, _ -> changed.addAll(states) }
+        val read = mutableSetOf<Any>()
+        try {
+            val store = application.customEmojiStore
+            Snapshot.observe(readObserver = { read += it }) { store.emoji }
+            runBlocking { store.load() }
+            Snapshot.sendApplyNotifications()
+        } finally {
+            observer.dispose()
+        }
+        assertEquals(1, read.size)
+        assertTrue(read.single() in changed)
+    }
+
     /**
      * A lazy field that creates Compose state has the same fault as a registry. The search runs each one, so state
-     * further down is found too. The ones left are only created on the main thread, which is where screens compose.
+     * further down is found too, and the app state leads to the application's own fields. The ones left are only
+     * created on the main thread, which is where screens compose, or through [createStateForRunningScreens].
      * Create a new holder with the app state instead of adding it here.
      */
     @Test
@@ -252,9 +284,15 @@ class BackgroundFirstUseCoverageTest {
                 "WhiteNoiseAppState.friendsOnMarmot",
                 "WhiteNoiseAppState.notificationPreviewSettings",
                 "WhiteNoiseAppState.voiceNotesLazy",
+                "WhiteNoiseApplication.appStateDelegate",
+                "WhiteNoiseApplication.builtinEmojiSetChoices",
+                "WhiteNoiseApplication.mainShellProcessStateDelegate",
+                "WhiteNoiseApplication.recentEmojiRecentsOwner",
             )
 
-        assertEquals(createdOnTheMainThread, LazyComposeStateSearch().holders(appState()))
+        val createdForRunningScreens = setOf("WhiteNoiseApplication.customEmojiStoreDelegate")
+
+        assertEquals(createdOnTheMainThread + createdForRunningScreens, LazyComposeStateSearch().holders(appState()))
     }
 
     /** State kept inside a lazy map or list is found too, so a holder can't hide behind a collection. */

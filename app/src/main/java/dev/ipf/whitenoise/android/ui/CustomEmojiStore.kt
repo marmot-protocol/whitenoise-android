@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -173,7 +174,9 @@ internal class CustomEmojiStore(
             if (loaded) {
                 return
             }
-            publishEntries(withContext(Dispatchers.IO) { scanEntries() })
+            val entries = withContext(Dispatchers.IO) { scanEntries() }
+            Snapshot.notifyObjectsInitialized() // A screen that already read the new store hears about its first list.
+            publishEntries(entries)
             loaded = true
         }
     }
