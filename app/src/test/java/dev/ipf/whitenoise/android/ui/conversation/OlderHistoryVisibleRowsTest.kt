@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import android.os.Looper
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.performTouchInput
@@ -73,38 +74,37 @@ class OlderHistoryVisibleRowsTest {
 
     /** A reader already waiting at the oldest loaded message also keeps every visible row. */
     @Test
-    fun rowsStayPutWhenTheReaderIsWaitingAtTheOldestMessage() =
-        assertOlderHistoryKeepsVisibleRows(reachOldestRow = true)
+    fun rowsStayPutWhenTheReaderWaitsAtTheOldestMessage() = assertOlderHistoryKeepsVisibleRows(reachOldestRow = true)
 
-    /** Pages older automatically from an anchor whose card refresh is held, comparing the rows on every frame. */
+    /** Lands an automatic older page while the visible cards need a held refresh, comparing the rows on every frame. */
     private fun assertOlderHistoryKeepsVisibleRows(reachOldestRow: Boolean) {
+        val oldestLoaded = messageKey(loaded.first().messageIdHex)
         openAtNewest()
-        evictCardPreviewAndHoldItsRefresh()
         val timeline = fixture.timelineScript
         timeline.beforeBackwardsReply = { pageReply.await() }
         readIntoHistoryUntil { timeline.backwardsCallCount == 1 }
-        if (reachOldestRow) readIntoHistoryUntil { messageKey(loaded.first().messageIdHex) in evidence.latest.keys }
-        val pagedFrom = timeline.anchorReports.last()
-        assertTrue("paging starts at an event card message", loaded.any { it.messageIdHex == pagedFrom })
+        if (reachOldestRow) readIntoHistoryUntil { oldestLoaded in evidence.latest.keys }
         val reading = evidence.latest
         assertTrue("the reader sees loaded messages", reading.isNotEmpty())
+        assertEquals("where the reader waits", reachOldestRow, oldestLoaded in reading.keys)
         evidence.frames.clear()
 
+        evictCardPreviewAndHoldItsRefresh()
         val readsBeforePage = fixture.cacheReads.get()
         pageReply.complete(Unit)
         awaitFrame { fixture.cacheReads.get() > readsBeforePage }
         assertFalse(older.last().messageIdHex in timelineMessageIds(fixture.controller))
         refresh.countDown()
         awaitFrame { older.last().messageIdHex in timelineMessageIds(fixture.controller) }
-        settle(frames = 30)
+        settle(frames = FRAMES_AFTER_PAGE)
 
         assertEquals((older + loaded).map { it.messageIdHex }, timelineMessageIds(fixture.controller))
         // At the oldest row the new messages fill the space above it, so compare the rows already being read.
+        assertTrue("the screen was measured with the older page", evidence.frames.size >= FRAMES_AFTER_PAGE)
         evidence.frames.forEachIndexed { frame, rows ->
             val shown = rows.filterKeys { it in reading }
             assertEquals("visible messages moved on frame $frame", messageEdges(reading), messageEdges(shown))
         }
-        assertTrue("the older page reached the measured screen", evidence.frames.isNotEmpty())
     }
 
     /**
@@ -123,7 +123,8 @@ class OlderHistoryVisibleRowsTest {
                 fixture.controller.eventCardSnapshots.isKnown(CARD_STABLE_ID)
         }
         val group = conversationTimelineTestGroup()
-        val newest = fixture.controller.timeline.last().record
+        val timeline = fixture.controller.timeline
+        val newest = timeline.last().record
         val projection =
             chatRow(group.groupIdHex).copy(
                 lastMessage = null,
@@ -190,6 +191,7 @@ class OlderHistoryVisibleRowsTest {
     /** Draws [frames] frames of the paused screen and lets posted work run between them. */
     private fun settle(frames: Int) {
         repeat(frames) {
+            evidence.viewportCaptureRevision.value++
             composeRule.mainClock.advanceTimeByFrame()
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(FRAME_MILLIS))
             composeRule.waitForIdle()
@@ -201,6 +203,9 @@ class OlderHistoryVisibleRowsTest {
         val frames = mutableListOf<Map<String, IntRange>>()
         var latest = emptyMap<String, IntRange>()
         var mode: ConversationScrollMode? = null
+
+        /** Raised before each frame, so a viewport in which nothing moved is still reported. */
+        override val viewportCaptureRevision = mutableLongStateOf(0L)
 
         /** Records the message rows of one measured viewport by their top and bottom edges. */
         override fun onViewport(snapshot: ConversationViewportEvidence) {
@@ -220,6 +225,9 @@ class OlderHistoryVisibleRowsTest {
         const val LOADED_ROWS = 40
         const val OLDER_ROWS = 20
         const val MAX_SWIPES = 20
+
+        /** Frames drawn after the older page joined. */
+        const val FRAMES_AFTER_PAGE = 30
         const val FRAME_MILLIS = 16L
         val CARD_STABLE_ID = "event:$EVENT_ID"
 
