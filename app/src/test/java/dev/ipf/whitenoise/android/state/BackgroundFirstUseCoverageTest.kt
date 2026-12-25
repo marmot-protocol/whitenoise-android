@@ -45,13 +45,13 @@ private class LazyComposeStateSearch {
 
     /** Walks the app's own objects from [start], queues their lazy fields and returns whether one holds state. */
     private fun holdsState(start: Any): Boolean {
-        val pending = ArrayDeque(listOf(start))
+        val pending = ArrayDeque<Any>().apply { add(start) }
         var holds = false
         while (pending.isNotEmpty()) {
             val value = pending.removeFirst()
             if (seen.add(value)) {
                 holds = holds || value is StateObject
-                pending += heldBy(value)
+                pending.addAll(heldBy(value))
             }
         }
         return holds
