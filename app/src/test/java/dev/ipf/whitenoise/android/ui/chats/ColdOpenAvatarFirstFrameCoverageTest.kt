@@ -65,15 +65,9 @@ class ColdOpenAvatarFirstFrameCoverageTest : ShotsComposeV2Test() {
     private val storeAnswered = CountDownLatch(1)
     private val storeHeld = AtomicBoolean()
 
-    /** Starts as a new process does: no decoded picture in memory. Any download is recorded and fails. */
+    /** Starts as a new process does: no decoded picture in memory. */
     @Before
-    fun startWithoutDecodedPictures() {
-        AvatarImageLoader.clear()
-        AvatarImageLoader.attachProfileImageFetcher { url, _ ->
-            downloads += url
-            error("the network is blocked")
-        }
-    }
+    fun startWithoutDecodedPictures() = AvatarImageLoader.clear()
 
     /** Releases a held store read, waits for it to end, and leaves no picture or fetcher behind. */
     @After
@@ -179,6 +173,11 @@ class ColdOpenAvatarFirstFrameCoverageTest : ShotsComposeV2Test() {
                 accounts = listOf(AccountSummaryFfi(ACCOUNT, ACCOUNT_HEX, true, false, false, true, false)),
                 emitStartupNotification = false,
                 onPresentedRows = { presentedRows() },
+                // Startup attaches its own fetcher, so downloads are recorded behind it, and every one fails.
+                profileImageDownload = { url, _ ->
+                    downloads += url
+                    error("the network is blocked")
+                },
                 onReadAvatarAssets = { _, references ->
                     if (starting.get()) {
                         storeReads += references
