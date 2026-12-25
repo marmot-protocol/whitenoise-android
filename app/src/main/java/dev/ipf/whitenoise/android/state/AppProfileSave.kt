@@ -213,7 +213,7 @@ private suspend fun WhiteNoiseAppState.publishProfileEdit(
     metadata: UserProfileMetadataFfi,
     canDispatch: () -> Boolean,
 ): ProfilePublication? {
-    if (!lookUpMissingProfile(intent.owner, canDispatch)) return null
+    if (!refreshProfileBeforeSave(intent.owner, canDispatch)) return null
     val latest = marmotIo { userProfile(intent.owner.accountId) }
     val merged = latest?.let { submission.draft?.metadataOver(submission.confirmed, it) } ?: metadata
     val published = publishOwnProfile(intent.owner.account, merged) { this === intent.runtime?.marmot && canDispatch() }
@@ -223,39 +223,77 @@ private suspend fun WhiteNoiseAppState.publishProfileEdit(
 }
 
 /**
+ * Brings the stored profile of [owner]'s account up to date before an edit is laid over it, because the person may
+ * have changed it in another app since it was stored. Returns false once the save is no longer [current], and throws
+ * when nobody can say what is published now.
+ */
+private suspend fun WhiteNoiseAppState.refreshProfileBeforeSave(
+    owner: ProfileSaveOwner,
+    current: () -> Boolean,
+): Boolean =
+    marmotIo {
+        val own = relayListRefreshBatches(classifyRelayEndpoints(accountNip65Relays(owner.account)))
+        if (userProfile(owner.accountId) == null) {
+            lookUpMissingProfile(owner, own, current)
+        } else {
+            refreshStoredProfile(owner, own, current)
+        }
+    }
+
+/**
+ * Asks every batch of the account's [own] relays, since any of them can hold the newest profile, and throws when none
+ * answered: the stored copy can then be older than the published one. Other relays are not asked, because they can
+ * hold an older copy too. An account without relays of its own keeps the stored profile.
+ */
+private suspend fun MarmotInterface.refreshStoredProfile(
+    owner: ProfileSaveOwner,
+    own: List<List<String>>,
+    current: () -> Boolean,
+): Boolean {
+    var answered = own.isEmpty()
+    var failure: Throwable? = null
+    for (batch in own) {
+        if (!current()) return false
+        runCatchingCancellable { refreshProfile(owner.accountId, batch) }
+            .onSuccess { answered = true }
+            .onFailure { failure = it }
+    }
+    if (!answered) failure?.let { throw it }
+    return true
+}
+
+/**
  * Looks up the profile of [owner]'s account when it is not cached, because a sign-in can end before it was found and
  * saving without it would blank its other fields. It asks the account's own relays, which hold its newest profile, and
  * then the discovery relays sign-in uses, in the batches a relay list refresh makes, until one finds the profile. Each
  * batch can take several seconds, so it stops between them and returns false once the save is no longer [current].
  *
- * Returns true when the profile is cached or no relay that answered has it, and throws when it is still missing and a
+ * Returns true when the profile was found or no relay that answered has it, and throws when it is still missing and a
  * whole batch gave no answer. When that batch is one of the account's own, the discovery relays are not asked: they
  * can hold an older copy, which would then replace the newer profile. The account's own relays never share a batch with
  * others, because MarmotKit does not report a relay that stays silent while another in its batch answers. A profile
  * held only by some silent relays of a batch that answered still counts as missing here.
  */
-private suspend fun WhiteNoiseAppState.lookUpMissingProfile(
+private suspend fun MarmotInterface.lookUpMissingProfile(
     owner: ProfileSaveOwner,
+    own: List<List<String>>,
     current: () -> Boolean,
-): Boolean =
-    marmotIo {
-        if (userProfile(owner.accountId) != null) return@marmotIo true
-        val own = relayListRefreshBatches(classifyRelayEndpoints(accountNip65Relays(owner.account)))
-        val discovery = relayListRefreshBatches(classifyRelayEndpoints(MarmotClient.discoveryRelays))
-        val others = discovery.map { it - own.flatten().toSet() }.filter { it.isNotEmpty() }
-        check(own.isNotEmpty() || others.isNotEmpty()) { "No relay can be asked for the profile" }
-        for (batches in listOf(own, others)) {
-            var failure: Throwable? = null
-            for (batch in batches) {
-                if (!current()) return@marmotIo false
-                val lookup = runCatchingCancellable { refreshProfile(owner.accountId, batch) }
-                if (userProfile(owner.accountId) != null) return@marmotIo true
-                failure = lookup.exceptionOrNull() ?: failure
-            }
-            failure?.let { throw it }
+): Boolean {
+    val discovery = relayListRefreshBatches(classifyRelayEndpoints(MarmotClient.discoveryRelays))
+    val others = discovery.map { it - own.flatten().toSet() }.filter { it.isNotEmpty() }
+    check(own.isNotEmpty() || others.isNotEmpty()) { "No relay can be asked for the profile" }
+    for (batches in listOf(own, others)) {
+        var failure: Throwable? = null
+        for (batch in batches) {
+            val wanted = current()
+            val lookup = runCatchingCancellable { if (wanted) refreshProfile(owner.accountId, batch) }
+            if (!wanted || userProfile(owner.accountId) != null) return wanted
+            failure = lookup.exceptionOrNull() ?: failure
         }
-        true
+        failure?.let { throw it }
     }
+    return true
+}
 
 /** Reuses the SDK's profile relay selection and returns the metadata actually accepted by the native store. */
 internal suspend fun WhiteNoiseAppState.publishOwnProfile(
