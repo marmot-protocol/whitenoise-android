@@ -100,6 +100,34 @@ def diagnostic_worker_role(command):
     return None
 
 
+def record_slow_build(invocation, directory):
+    """Sample a slow build's Gradle daemon, showing whether its hot code is compiled or interpreted.
+
+    A thread dump shows where the build is, not why it is slow. The daemon
+    ends and saves the recording itself, so the build and supervisor carry on.
+    """
+    daemon = next((p for p in invocation.processes()
+                   if diagnostic_worker_role(p['command']) == 'Gradle daemon'), None)
+    if daemon is None:
+        return
+    with (directory / 'slow-build-recording.txt').open('w') as output:
+        try:
+            subprocess.run(
+                ['jcmd', str(daemon['pid']), 'JFR.start', 'name=slow-build', 'duration=60s',
+                 f"filename={(directory / 'slow-build.jfr').resolve()}",
+                 # Start from no events: the stock profiles also record environment variables
+                 # and system properties, which must not reach a public CI artifact.
+                 'settings=none',
+                 '+jdk.ExecutionSample#enabled=true', '+jdk.ExecutionSample#period=20ms',
+                 '+jdk.Compilation#enabled=true', '+jdk.Compilation#threshold=100ms',
+                 '+jdk.CompilationFailure#enabled=true', '+jdk.Deoptimization#enabled=true',
+                 '+jdk.CompilerStatistics#enabled=true', '+jdk.CompilerStatistics#period=1s',
+                 '+jdk.CPULoad#enabled=true', '+jdk.CPULoad#period=1s'],
+                stdout=output, stderr=subprocess.STDOUT, timeout=10, check=False)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            output.write(f'Recording unavailable: {error}\n')
+
+
 def collect_diagnostics(invocation, directory, budget=30):
     """Capture owned process metadata and bounded JVM thread dumps for Gradle, test, and Kotlin workers."""
     processes = invocation.processes()
@@ -158,7 +186,9 @@ def cleanup(invocation, child, grace=30):
     invocation.reap()
 
 
-def supervise(command, deadline, directory, diagnostic_budget=30, cleanup_grace=30):
+def supervise(command, deadline, directory, diagnostic_budget=30, cleanup_grace=30,
+              record_after=math.inf):
+    """Run [command] until [deadline], keeping diagnostics if it is slow, times out or is interrupted."""
     directory.mkdir(parents=True, exist_ok=True)
     started = time.monotonic()
     metadata = {'command': command, 'started_monotonic': started,
@@ -203,6 +233,12 @@ def supervise(command, deadline, directory, diagnostic_budget=30, cleanup_grace=
         metadata['session'] = child.pid
         while child.poll() is None and time.monotonic() < deadline and not interrupted:
             invocation.processes()
+            if time.monotonic() - started >= record_after:
+                record_after = math.inf
+                try:
+                    record_slow_build(invocation, directory)
+                except OSError as error:
+                    metadata['recording_error'] = str(error)
             time.sleep(min(0.1, max(0, deadline - time.monotonic())))
         result = child.poll()
         if result is not None and not interrupted:
@@ -229,6 +265,7 @@ def supervise(command, deadline, directory, diagnostic_budget=30, cleanup_grace=
 
 
 def main():
+    """Supervise the command line's build using the limits set in the environment."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('command', nargs=argparse.REMAINDER)
     args = parser.parse_args()
@@ -239,7 +276,9 @@ def main():
         deadline = float(os.environ['UNIT_TEST_DEADLINE_MONOTONIC'])
     except (KeyError, ValueError):
         parser.error('UNIT_TEST_DEADLINE_MONOTONIC must be the job-start deadline')
-    return supervise(command, deadline, Path('app/build/reports/unit-test-diagnostics'))
+    record_after = float(os.environ.get('SLOW_BUILD_RECORD_AFTER_SECONDS', 'inf'))
+    return supervise(command, deadline, Path('app/build/reports/unit-test-diagnostics'),
+                     record_after=record_after)
 
 
 if __name__ == '__main__':
