@@ -156,6 +156,7 @@ private suspend fun WhiteNoiseAppState.readAndStoreWarmShortcutSnapshot(
     fence: ShortcutWarmFence,
 ): Boolean {
     val accountRef = summary.label
+    shortcutSwitchWarmCache.refills.noteRead(accountRef)
     val presentedRows =
         runCatchingCancellable {
             marmotIo(MarmotTraceSection.CHAT_LIST_READ) {
