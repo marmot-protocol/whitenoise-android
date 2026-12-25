@@ -187,54 +187,96 @@ class GroupSelectedRemovalTest {
             assertNotRemoved(controller, listOf("Ana", "Ben"), R.string.toast_group_member_change_unconfirmed)
         }
 
-    /** Native returning without a confirmed completion is settled by reading the roster again. */
+    /**
+     * MDK takes everyone off the list as soon as it accepts the change. Until a relay confirms it, everyone else still
+     * sees them in the group, so the empty list is no proof.
+     */
     @Test
-    fun anUnclearCompletionIsSettledByTheRoster() =
+    fun anUnconfirmedRemovalIsStillSendingWhenEverySelectedPersonIsOffTheList() {
+        assertUnconfirmedRemovalIsStillSending(listOf(ana, ben), stillListed = emptyList())
+    }
+
+    /** The one call covers both people, so the list showing only one of them gone changes nothing. */
+    @Test
+    fun anUnconfirmedRemovalIsStillSendingWhenSomeSelectedPeopleAreOffTheList() {
+        assertUnconfirmedRemovalIsStillSending(listOf(ana, ben), stillListed = listOf(ben))
+    }
+
+    /** People who are still listed have not failed to be removed either. */
+    @Test
+    fun anUnconfirmedRemovalIsStillSendingWhenNoSelectedPersonIsOffTheList() {
+        assertUnconfirmedRemovalIsStillSending(listOf(ana, ben), stillListed = listOf(ana, ben))
+    }
+
+    /** Selecting a single person follows the same rule. */
+    @Test
+    fun anUnconfirmedRemovalOfOneSelectedPersonIsStillSendingOnceTheyAreOffTheList() {
+        assertUnconfirmedRemovalIsStillSending(listOf(ana), stillListed = emptyList())
+    }
+
+    /** A single selected person who is still listed has not failed to be removed either. */
+    @Test
+    fun anUnconfirmedRemovalOfOneSelectedPersonIsStillSendingWhileTheyAreListed() {
+        assertUnconfirmedRemovalIsStillSending(listOf(ana), stillListed = listOf(ana))
+    }
+
+    /** MDK can give the change up later. The next change reads the list first and finds the people in it again. */
+    @Test
+    fun theNextChangeReadsTheListAgainAfterAnUnconfirmedRemoval() =
+        removing(listOf(ana, ben, cleo)) { native, controller ->
+            native.onRemove = { native.remove(it, SendAcceptDispositionFfi.COMPLETION_UNKNOWN) }
+            controller.removeSelectedMembers(listOf(ana, ben))
+            assertEquals(listOf("alice", cleo), controller.members.map { it.memberIdHex })
+            native.roster = listOf("alice", ana, ben, cleo)
+            native.onRemove = { native.remove(it) }
+            val reads = native.reads
+            assertTrue(controller.removeMember(controller.members.single { it.memberIdHex == cleo }))
+            assertEquals("the list is read before the next call", reads + 1, native.reads)
+            assertEquals(listOf(listOf(ana, ben), listOf(cleo)), native.calls.toList())
+            assertEquals(listOf("alice", ana, ben), controller.members.map { it.memberIdHex })
+        }
+
+    /** A reply that got lost after MDK took the change is no confirmation, and the change may still go out. */
+    @Test
+    fun aRemovalWhoseReplyIsLostIsStillSendingWhenTheListIsAlreadyShorter() =
+        removing(listOf(ana, ben, cleo)) { native, controller ->
+            native.onRemove = { ids ->
+                native.remove(ids, SendAcceptDispositionFfi.COMPLETION_UNKNOWN)
+                throw MarmotKitException.Runtime("private")
+            }
+            assertFalse(controller.removeSelectedMembers(listOf(ana, ben)))
+            assertEquals(1, native.calls.size)
+            assertStillSending(controller)
+        }
+
+    /** MDK refuses before it commits anything when everyone has just left, so nothing is waiting to be sent. */
+    @Test
+    fun everyoneLeavingDuringTheCallIsDoneWithoutASecondCall() =
         removing(listOf(ana, ben)) { native, controller ->
-            native.onRemove = { ids -> native.remove(ids, SendAcceptDispositionFfi.COMPLETION_UNKNOWN) }
+            native.onRemove = {
+                native.roster = listOf("alice")
+                throw MarmotKitException.MemberNotInGroup("group", ana)
+            }
             assertTrue(controller.removeSelectedMembers(listOf(ana, ben)))
             assertEquals(1, native.calls.size)
-            assertEquals("one read before the call and one after it", 2, native.reads)
             assertEquals(AppText.Plural(R.plurals.toast_members_removed, 2), controller.appState.transientNotice?.title)
         }
 
-    /** MDK may already have shown this removal to a relay, so it is unconfirmed rather than failed. */
+    /** The call without someone who had just left can be unconfirmed too, and then nothing more is sent. */
     @Test
-    fun aRemovalWithAnUnknownCompletionStaysUnconfirmedAndIsNotSentAgain() {
-        assertKeptRemovalStaysUnconfirmed(SendAcceptDispositionFfi.COMPLETION_UNKNOWN)
-    }
-
-    /** MDK still holds this removal and publishes it later, so it is unconfirmed rather than failed. */
-    @Test
-    fun aRemovalAcceptedButNotPublishedStaysUnconfirmedAndIsNotSentAgain() {
-        assertKeptRemovalStaysUnconfirmed(SendAcceptDispositionFfi.ACCEPTED_PENDING)
-    }
-
-    /** Someone who left on their own is done. The others stay in the list, unconfirmed, and only they are named. */
-    @Test
-    fun aKeptRemovalNamesOnlyPeopleStillInTheList() =
-        removing(listOf(ana, ben, cleo)) { native, controller ->
-            native.onRemove = { native.remove(listOf(ana), SendAcceptDispositionFfi.ACCEPTED_PENDING) }
-            assertFalse(controller.removeSelectedMembers(listOf(ana, ben, cleo)))
-            assertEquals(1, native.calls.size)
-            assertEquals(listOf("alice", ben, cleo), controller.presentedMembers.map { it.memberIdHex })
-            assertNotRemoved(controller, listOf("Ben", "Cleo"), R.string.toast_group_member_change_unconfirmed)
-        }
-
-    /** The call without someone who had just left can be kept too, and then even a shorter list sends nothing more. */
-    @Test
-    fun aKeptCallAfterAMembershipRefusalIsTheLastOne() =
+    fun anUnconfirmedCallAfterAMembershipRefusalIsTheLastOne() =
         removing(listOf(ana, ben, cleo)) { native, controller ->
             native.onRemove = { ids ->
                 if (ben in ids) {
                     native.roster -= ben
                     throw MarmotKitException.MemberNotInGroup("group", ben)
                 }
-                native.remove(listOf(cleo), SendAcceptDispositionFfi.COMPLETION_UNKNOWN)
+                native.remove(ids, SendAcceptDispositionFfi.COMPLETION_UNKNOWN)
             }
             assertFalse(controller.removeSelectedMembers(listOf(ana, ben, cleo)))
             assertEquals(listOf(listOf(ana, ben, cleo), listOf(ana, cleo)), native.calls.toList())
-            assertNotRemoved(controller, listOf("Ana"), R.string.toast_group_member_change_unconfirmed)
+            assertEquals(listOf(ana, cleo), native.unpublished.toList())
+            assertStillSending(controller)
         }
 
     /** One question covers everyone selected, and someone leaving while it is open is dropped from the retry. */
@@ -293,22 +335,45 @@ class GroupSelectedRemovalTest {
         }
 
     /**
-     * Answers a removal with [disposition] and an unchanged member list. Both people return under an unconfirmed
-     * message, and the next change in the queue reads the list again and sends only its own person.
+     * Removes [selected] while MDK's reply is unconfirmed in either way and its list keeps [stillListed]. The message
+     * comes from the reply alone, nothing is sent again, and the next change reads the list before it is sent.
      */
-    private fun assertKeptRemovalStaysUnconfirmed(disposition: SendAcceptDispositionFfi) =
-        removing(listOf(ana, ben, cleo)) { native, controller ->
-            native.onRemove = { native.remove(emptyList(), disposition) }
-            assertFalse(controller.removeSelectedMembers(listOf(ana, ben)))
-            assertEquals(listOf(listOf(ana, ben)), native.calls.toList())
-            assertEquals(listOf("alice", ana, ben, cleo), controller.presentedMembers.map { it.memberIdHex })
-            assertNotRemoved(controller, listOf("Ana", "Ben"), R.string.toast_group_member_change_unconfirmed)
-            val reads = native.reads
-            native.onRemove = { native.remove(it) }
-            assertTrue(controller.removeMember(controller.members.single { it.memberIdHex == cleo }))
-            assertEquals("the queue still doubts the list", reads + 1, native.reads)
-            assertEquals(listOf(listOf(ana, ben), listOf(cleo)), native.calls.toList())
+    private fun assertUnconfirmedRemovalIsStillSending(
+        selected: List<String>,
+        stillListed: List<String>,
+    ) {
+        val unconfirmed = listOf(SendAcceptDispositionFfi.COMPLETION_UNKNOWN, SendAcceptDispositionFfi.ACCEPTED_PENDING)
+        unconfirmed.forEach { disposition ->
+            removing(listOf(ana, ben, cleo)) { native, controller ->
+                native.onRemove = { native.remove(it, disposition, stillListed) }
+                val listed = listOf("alice", ana, ben, cleo) - (selected - stillListed.toSet()).toSet()
+                assertFalse("$disposition is no confirmation", controller.removeSelectedMembers(selected))
+                assertEquals(listOf(selected), native.calls.toList())
+                assertEquals(selected, native.unpublished.toList())
+                assertEquals(listed, controller.presentedMembers.map { it.memberIdHex })
+                assertStillSending(controller)
+                val reads = native.reads
+                native.onRemove = { native.remove(it) }
+                assertTrue(controller.removeMember(controller.members.single { it.memberIdHex == cleo }))
+                assertEquals("the queue still doubts the list", reads + 1, native.reads)
+                assertEquals(listOf(selected, listOf(cleo)), native.calls.toList())
+            }
         }
+    }
+
+    /**
+     * Asserts the notice that Chat info also shows while a change is waiting. It has no action, so it offers no Retry,
+     * and there is neither an error nor a success message beside it.
+     */
+    private fun assertStillSending(controller: ConversationController) {
+        assertNull("an error would call the removal failed", controller.appState.toast)
+        assertNull(controller.lastMutationError)
+        val notice = checkNotNull(controller.appState.transientNotice)
+        assertEquals(AppText.Resource(R.string.group_pending_commit_sending_title), notice.title)
+        assertEquals(AppText.Resource(R.string.group_pending_commit_sending_body), notice.detail)
+        assertEquals(TransientNoticeKind.Information, notice.kind)
+        assertEquals(ConversationNoticeDestination("alice", "group"), notice.conversation)
+    }
 
     /** Asserts one message that names exactly [names] and gives [reason], with no second record of it. */
     private fun assertNotRemoved(

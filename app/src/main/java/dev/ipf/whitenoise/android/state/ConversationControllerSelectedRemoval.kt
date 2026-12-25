@@ -10,25 +10,26 @@ import java.util.concurrent.atomic.AtomicReference
 
 private const val REMOVE_SELECTED_OPERATION = "GROUP_REMOVE_MEMBERS"
 
-/** What the member list says once a removal of several people has finished. */
+/** How a removal of several people ended, by native's reply first and the member list second. */
 private sealed interface SelectedRemovalOutcome {
     /** The admin chose to wait, so nobody was removed and there is nothing to report. */
     data object Declined : SelectedRemovalOutcome
 
     /**
+     * MDK took the change and no relay has confirmed it, so it is neither done nor failed. The member list cannot tell:
+     * MDK takes the people off it as soon as it accepts the change, while everyone else still sees them in the group.
+     */
+    data object StillSending : SelectedRemovalOutcome
+
+    /**
      * [remaining] of the selected people are still in the group, or null when the list could not be read again.
-     * [failure] is what native reported, and [stillAdmin] whether the account may still remove members. [kept] means
-     * that MDK took the change without publishing it yet.
+     * [failure] is what native reported, and [stillAdmin] whether the account may still remove members.
      */
     data class Settled(
         val remaining: List<String>?,
         val stillAdmin: Boolean = true,
         val failure: Throwable? = null,
-        val kept: Boolean = false,
-    ) : SelectedRemovalOutcome {
-        /** True while people may still be removed by this very change, so it is neither done nor failed. */
-        val unconfirmed: Boolean get() = remaining == null || (kept && remaining.isNotEmpty())
-    }
+    ) : SelectedRemovalOutcome
 }
 
 /** What native's answer says about the selected people. */
@@ -51,7 +52,18 @@ private data class SelectedRemovalCall(
     val reply: SelectedRemovalReply = SelectedRemovalReply.OPEN,
     val sent: List<String> = emptyList(),
     val failure: Throwable? = null,
-)
+) {
+    /**
+     * Whether MDK may have taken the change although its reply was lost. It refuses a missing member before it takes
+     * anything, and a roster that changed during the device question stops the call before it is made again.
+     */
+    val replyLost: Boolean
+        get() =
+            sent.isNotEmpty() &&
+                failure != null &&
+                failure !is MarmotKitException.MemberNotInGroup &&
+                failure !is QueuedRosterChangedException
+}
 
 /** The selected people still in the group and the account's rights, from one fresh read. */
 private data class SelectedRemovalReadBack(
@@ -63,7 +75,7 @@ private data class SelectedRemovalReadBack(
  * Removes everyone in [memberIds] after one confirmation: one queue entry, one native call and one message. The
  * account's own id is never sent. [onAdmitted] runs once the queue holds the change, so a refused one leaves the
  * caller's selection alone. Returns true when none of them is in the group any more, which includes anyone who left
- * on their own after the confirmation.
+ * on their own after the confirmation. A removal that no relay has confirmed yet returns false.
  */
 internal suspend fun ConversationController.removeSelectedMembers(
     memberIds: List<String>,
@@ -84,20 +96,18 @@ internal suspend fun ConversationController.removeSelectedMembers(
             }
         }
     // Reported after the entry settles, so the people it names are back in the list. A dropped entry has no outcome.
-    outcome.get()?.takeIf { ownsRosterChange(owner) }?.let { presentSelectedRemoval(selected, it) }
+    outcome.get()?.takeIf { ownsRosterChange(owner) }?.let { presentSelectedRemoval(owner, selected, it) }
     return removed
 }
 
-/** One entry settles as one result. An unconfirmed one makes the next change read the member list again first. */
-private fun SelectedRemovalOutcome.queueResult(): GroupRosterChangeResult =
-    when (this) {
-        SelectedRemovalOutcome.Declined -> GroupRosterChangeResult(listOf(false))
-        is SelectedRemovalOutcome.Settled ->
-            if (unconfirmed) uncertainRemoval() else GroupRosterChangeResult(listOf(remaining?.isEmpty() == true))
-    }
-
-/** Nobody is confirmed as removed until a later read says so. */
-private fun uncertainRemoval() = GroupRosterChangeResult(listOf(false), authorityUncertain = true)
+/** One entry settles as one result. While it is unresolved, the next change reads the member list first. */
+private fun SelectedRemovalOutcome.queueResult(): GroupRosterChangeResult {
+    val remaining = (this as? SelectedRemovalOutcome.Settled)?.remaining
+    return GroupRosterChangeResult(
+        confirmed = listOf(remaining?.isEmpty() == true),
+        authorityUncertain = remaining == null && this != SelectedRemovalOutcome.Declined,
+    )
+}
 
 /** Holds the group's commit lock from the fresh read of rights and members to the result of the change. */
 private suspend fun ConversationController.removeTogether(
@@ -116,12 +126,13 @@ private suspend fun ConversationController.removeTogether(
  * Sends whoever of [selected] is still a member, then reads the member list again unless native confirmed that
  * everyone is gone. MDK refuses the whole list before committing anything when one of them has just left, so that
  * refusal is followed by a call without them. Each such call is strictly shorter than the one MDK refused. No other
- * failure is ever sent again, and neither is a change that MDK took, whatever the list then shows.
+ * failure is ever sent again, and neither is a change that MDK took. Such a change is still being sent whatever the
+ * list then shows, and so is one whose reply was lost when everyone is already off the list.
  */
 private suspend fun ConversationController.attemptSelectedRemoval(
     owner: GroupRosterQueueOwner,
     selected: List<String>,
-): SelectedRemovalOutcome.Settled {
+): SelectedRemovalOutcome {
     val call =
         runCatchingCancellable {
             withRosterChangeAuthority(owner, true, SelectedRemovalCall(), retrySuperseded = true) {
@@ -129,18 +140,19 @@ private suspend fun ConversationController.attemptSelectedRemoval(
             }
         }.getOrElse { SelectedRemovalCall(failure = it) }
     if (call.reply == SelectedRemovalReply.REMOVED) return SelectedRemovalOutcome.Settled(emptyList())
-    val kept = call.reply == SelectedRemovalReply.KEPT
     val readBack =
         withRosterChangeAuthority<SelectedRemovalReadBack?>(owner, true, null, retrySuperseded = true) {
             SelectedRemovalReadBack(stillInGroup(selected), canAdministerMembersFromAuthoritativeRoster())
         }
     return when {
+        call.reply == SelectedRemovalReply.KEPT -> SelectedRemovalOutcome.StillSending
         // Nothing was sent, so an unreadable list leaves nothing in doubt.
         readBack == null ->
             SelectedRemovalOutcome.Settled(selected.takeIf { call.sent.isEmpty() }, failure = call.failure)
         call.failure is MarmotKitException.MemberNotInGroup && readBack.remaining.size in 1..<call.sent.size ->
             attemptSelectedRemoval(owner, readBack.remaining)
-        else -> SelectedRemovalOutcome.Settled(readBack.remaining, readBack.stillAdmin, call.failure, kept)
+        call.replyLost && readBack.remaining.isEmpty() -> SelectedRemovalOutcome.StillSending
+        else -> SelectedRemovalOutcome.Settled(readBack.remaining, readBack.stillAdmin, call.failure)
     }
 }
 
@@ -218,12 +230,32 @@ private fun ConversationController.stillInGroup(selected: List<String>): List<St
     return selected.filter { it.lowercase() in present }
 }
 
-/** The one message of a finished removal: how many are gone, or who is not and why. */
+/** The one message of a removal: how many are gone, that it is still being sent, or who is not removed and why. */
 private fun ConversationController.presentSelectedRemoval(
+    owner: GroupRosterQueueOwner,
     selected: List<String>,
     outcome: SelectedRemovalOutcome,
 ) {
-    if (outcome !is SelectedRemovalOutcome.Settled) return
+    when (outcome) {
+        SelectedRemovalOutcome.Declined -> Unit
+        SelectedRemovalOutcome.StillSending ->
+            // The same words as the notice in Chat info, without an action: MDK sends the change again by itself.
+            appState.presentConversationTransient(
+                owner.accountRef,
+                owner.groupIdHex,
+                R.string.group_pending_commit_sending_title,
+                AppText.Resource(R.string.group_pending_commit_sending_body),
+                TransientNoticeKind.Information,
+            )
+        is SelectedRemovalOutcome.Settled -> presentSettledRemoval(selected, outcome)
+    }
+}
+
+/** Reports a removal that is over: how many people are gone, or who is still in the group and why. */
+private fun ConversationController.presentSettledRemoval(
+    selected: List<String>,
+    outcome: SelectedRemovalOutcome.Settled,
+) {
     val remaining = outcome.remaining ?: selected
     if (remaining.isEmpty()) {
         presentConversationTransient(AppText.Plural(R.plurals.toast_members_removed, selected.size))
@@ -233,7 +265,7 @@ private fun ConversationController.presentSelectedRemoval(
         AppText.Resource(R.string.toast_couldnt_remove_people, listOf(namedPeople(remaining, appState::displayName)))
     val reason =
         when {
-            outcome.unconfirmed -> R.string.toast_group_member_change_unconfirmed
+            outcome.remaining == null -> R.string.toast_group_member_change_unconfirmed
             !outcome.stillAdmin -> R.string.group_change_reason_not_admin
             outcome.failure != null && outcome.failure !is QueuedRosterChangedException -> R.string.error_try_again
             else -> R.string.toast_group_roster_changed

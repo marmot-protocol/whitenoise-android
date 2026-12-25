@@ -26,17 +26,25 @@ internal class ScriptedRosterNative(
     val calls = CopyOnWriteArrayList<List<String>>()
     val invited = CopyOnWriteArrayList<List<String>>()
 
+    /** People this device no longer lists although no relay has confirmed the change, so everyone else still does. */
+    val unpublished = CopyOnWriteArrayList<String>()
+
     /** Real public keys by member id, for a test that shows or copies one. Everyone else gets a placeholder. */
     @Volatile var npubs = emptyMap<String, String>()
 
     @Volatile var onRemove: suspend (List<String>) -> GroupMutationResultFfi = { remove(it) }
 
-    /** Takes [ids] off the roster and replies with what is left. */
+    /**
+     * Replies as MDK does: it takes [ids] off this device's roster as soon as it accepts the change, also when
+     * [disposition] says that no relay has confirmed it. [stillListed] of them stay on the roster all the same.
+     */
     fun remove(
         ids: List<String>,
         disposition: SendAcceptDispositionFfi = SendAcceptDispositionFfi.PUBLISHED,
+        stillListed: List<String> = emptyList(),
     ): GroupMutationResultFfi {
-        roster = roster - ids.toSet()
+        roster = roster - (ids - stillListed.toSet()).toSet()
+        if (disposition != SendAcceptDispositionFfi.PUBLISHED) unpublished += ids
         return state().also { it.summary = it.summary.copy(acceptDisposition = disposition) }
     }
 
