@@ -5334,38 +5334,6 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HistoryBackupsScreen.kt",
-      "symbol": "HistoryBackupsScreen",
-      "bindings": [
-        {
-          "case": "settings-history-backups",
-          "selector": {
-            "id": "history_backups.list"
-          },
-          "scope": "generated-account history backups destination; status only, no recovery words generated."
-        }
-      ]
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HistoryBackupsScreen.kt",
-      "symbol": "HistoryBackupsContent",
-      "bindings": [
-        {
-          "case": "settings-history-backups",
-          "selector": {
-            "id": "history_backups.status"
-          },
-          "scope": "generated-account history backups status row; the turn-off confirmation is not opened.",
-          "entry_assertion": {
-            "id": "history_backups.list"
-          },
-          "opened_by": {
-            "text": "History backups"
-          }
-        }
-      ]
-    },
-    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/QuarantinedGroupsScreen.kt",
       "symbol": "QuarantinedGroupsScreen",
       "bindings": [
@@ -5421,6 +5389,24 @@
         }
       ],
       "remaining": "SET-093 covers successful Inbox publication, retry after a failed attempt and adding only one missing relay."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+      "symbol": "RelayRepairSheet",
+      "bindings": [
+        {
+          "case": "presentation-extra-relay-repair",
+          "selector": {
+            "text": "Relays to remove"
+          },
+          "scope": "Relay repair preview displays a synthetic proposal and verifies that the confirmation hands back exactly that proposal. No native relay list is published.",
+          "entry_assertion": {
+            "text": "Fix setup"
+          },
+          "visible_on_entry": true
+        }
+      ],
+      "remaining": "Publishing, stale and partial results, closing without publishing and account switches are covered by RelayRepairScreenTest, RelayRepairTest, RelayRepairSheetScreenshotTest and manual SET-130."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",

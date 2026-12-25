@@ -136,7 +136,9 @@ internal fun ComposerModelSendObserver(
     val recipients = composerRecipientPreview(preview, textState, translation)
     holder.seedInitial(check, recipients)
     SideEffect { holder.commit(check, recipients) }
-    check?.let { it.SendReleasedDraft({ recipients?.canSend(it.outgoing) != false }, submit) }
+    // Send delivers only a ready translation, the same check it makes when pressed, so a pending one sends nothing.
+    val sendable = translation.outgoingForSubmission(textState.valueState.value.text, null)
+    check?.let { it.SendReleasedDraft(sendable, { recipients?.canSend(it.outgoing) != false }, submit) }
     holder.SendWaitingTap(recipients) { submit(null) }
 }
 
@@ -160,11 +162,25 @@ internal fun ComposerTranslationState?.outgoingForSubmission(
 ): String? = (if (this == null) draft else outgoingFor(draft))?.takeIf { heldOutgoing == null || heldOutgoing == it }
 
 /**
+ * True when Send would dispatch the draft now: a new message with attachments needs [attachmentSendEnabled], and
+ * anything else needs [text]. Send checks this before the model check can hold it, so a held Send is always one its
+ * release can send, and the recovery never says "Send with" for a draft that would stay in the composer.
+ */
+internal fun composerSendGoesOut(
+    text: String,
+    sendsAttachments: Boolean,
+    attachmentSendEnabled: Boolean,
+): Boolean = if (sendsAttachments) attachmentSendEnabled else text.isNotBlank()
+
+/**
  * Sends the held draft through [submit] once it is released, if it is still this composition's draft. [submit] checks
- * the model again, so a choice that still blocks holds the draft again.
+ * the model again, so a choice that still blocks holds the draft again. [sendable] is the text Send would deliver now,
+ * or null while there is none, such as during a pending translation. It is published with the draft's choices for the
+ * recovery label and the release, and a claim matches the same text, so all three compare the same draft.
  */
 @Composable
 internal fun ComposerModelSendCheck.SendReleasedDraft(
+    sendable: String?,
     recipientsReady: () -> Boolean,
     submit: (HeldAgentModelPrompt) -> Unit,
 ) {
@@ -172,9 +188,11 @@ internal fun ComposerModelSendCheck.SendReleasedDraft(
     // A composer that opens later must not send a draft released before it was there.
     val opened = remember(held) { releases }
     val dispatch by rememberUpdatedState {
-        if (recipientsReady()) held.take(outgoing, readChoices(), composer)?.let(submit)
+        if (recipientsReady()) held.take(sendable, readChoices(), composer)?.let(submit)
     }
-    val ready = allowed && readChoices() != null && recipientsReady()
+    val choices = readChoices()
+    val ready = allowed && choices != null && recipientsReady()
+    SideEffect { held.showOutgoing(composer, sendable, choices) }
     LaunchedEffect(held, releases, ready) {
         // Each recovery can settle one recipient. Leave the send held until all its choices are ready.
         if (releases > opened && ready) dispatch()

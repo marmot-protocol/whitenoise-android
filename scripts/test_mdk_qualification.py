@@ -161,6 +161,62 @@ class QualificationEvidenceTest(unittest.TestCase):
                 campaign.post_upgrade_campaigns((), Mock(), {'phases': {}})
             run.assert_not_called()
 
+    def run_campaign(self, failing_phase, isolation='10123'):
+        """Run the campaign without a device; return its device steps in order and the recorded phases."""
+        steps = []
+
+        def step(name, *args):
+            """Record a step and fail only the selected phase, as a killed fixture process does."""
+            steps.append(name)
+            if name == failing_phase:
+                raise RuntimeError(name + ' failed')
+
+        def isolate():
+            """Record the network block, or fail it when the fixture supplies an error."""
+            steps.append('block')
+            if isinstance(isolation, Exception):
+                raise isolation
+            return isolation
+
+        with tempfile.TemporaryDirectory() as directory:
+            environment = {'GITHUB_ACTIONS': 'true', 'GITHUB_SHA': 'fixture', 'RUNNER_TEMP': directory}
+            with patch.dict(campaign.os.environ, environment), \
+                    patch.multiple(campaign, REPORTS=Path(directory), FixtureRelay=Mock(), FixtureServer=Mock(),
+                                   start_fixture_services=Mock(), stop=Mock(), usable_chat=Mock(),
+                                   verify_audit_startup=Mock(), verify_fixture_transports=Mock(),
+                                   post_upgrade_campaigns=Mock(), retain_device_health=Mock(),
+                                   install=lambda role: steps.append('install-' + role), instrument=step,
+                                   isolate_fixture_public_network=isolate,
+                                   verify_fixture_network_isolation=lambda uid: steps.append('verify-' + uid)), \
+                    patch.object(campaign, 'adb', side_effect=lambda *args, binary=False, **_: b'' if binary else {
+                        'ro.kernel.qemu': '1', 'get-current-user': '0'}.get(args[-1], '')):
+                with self.assertRaises(SystemExit):
+                    campaign.main()
+            return steps, json.loads((Path(directory) / 'qualification.json').read_text())['phases']
+
+    def test_failed_seeding_still_blocks_public_network_before_recovery(self):
+        """A baseline app killed while seeding must not let recovery pass through public servers."""
+        steps, phases = self.run_campaign('baseline-seed')
+        self.assertEqual(steps, ['install-baseline', 'baseline-seed', 'install-candidate', 'block',
+                                 'stale-upload-retry', 'recovery-refuse', 'recovery-ignore'])
+        self.assertEqual(phases['upgrade_campaign'], 'RuntimeError: baseline-seed failed')
+        self.assertEqual(phases['recovery_refuse'], 'passed')
+
+    def test_recovery_does_not_run_without_the_network_block(self):
+        """If the block cannot be applied, recovery must stay unexecuted rather than pass with an open network."""
+        steps, phases = self.run_campaign('baseline-seed', RuntimeError('firewall unavailable'))
+        self.assertEqual(steps, ['install-baseline', 'baseline-seed', 'install-candidate', 'block'])
+        self.assertEqual(phases['recovery_setup'], 'RuntimeError: firewall unavailable')
+        self.assertFalse({'stale_upload_retry', 'recovery_refuse', 'recovery_ignore'} & set(phases))
+
+    def test_recovery_verifies_the_block_applied_during_the_upgrade(self):
+        """A later upgrade failure keeps the original block, which must still hold after the reinstall."""
+        steps, phases = self.run_campaign('upgrade-read')
+        self.assertEqual(steps, ['install-baseline', 'baseline-seed', 'install-candidate', 'block', 'upgrade-read',
+                                 'install-candidate', 'verify-10123', 'stale-upload-retry', 'recovery-refuse',
+                                 'recovery-ignore'])
+        self.assertEqual(phases['upgrade_campaign'], 'RuntimeError: upgrade-read failed')
+
     def test_pass_requires_each_named_case(self):
         """Missing, skipped, failed or substituted cases cannot satisfy a required case."""
         self.invoke(transcript([('retained', 0)]), {'retained'})

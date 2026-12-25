@@ -84,8 +84,8 @@ class AccountSetupCoordinatorTest {
             assertFalse(appState.accountSetup.eligible(account))
         }
 
-    /** Backup eligibility retry rereads onboarding state and recovers ready accounts without an external refresh. */
-    @Test fun backupEligibilityRetryRecoversReadyAccountAfterTransientReadFailure() =
+    /** Setup eligibility retry rereads onboarding state and recovers ready accounts without an external refresh. */
+    @Test fun setupEligibilityRetryRecoversReadyAccountAfterTransientReadFailure() =
         runTest {
             val account = account("flaky-ready")
             var recoveryReads = 0
@@ -104,13 +104,13 @@ class AccountSetupCoordinatorTest {
             appState.accountSetup.acceptAccounts(appState.accountSetup.accountsState(listOf(account)))
             assertFalse(appState.accountSetup.eligible(account))
 
-            assertEquals(true, appState.accountSetup.resolveBackupScheduleEligibility(account))
+            assertEquals(true, appState.accountSetup.resolveSetupEligibility(account))
             assertTrue(appState.accountSetup.eligible(account))
             assertEquals(2, recoveryReads)
         }
 
-    /** Backup eligibility retry preserves recovery and unfinished-setup guards when reread succeeds. */
-    @Test fun backupEligibilityRetryPreservesRecoveryAndPendingSetupGuards() =
+    /** Setup eligibility retry preserves recovery and unfinished-setup guards when reread succeeds. */
+    @Test fun setupEligibilityRetryPreservesRecoveryAndPendingSetupGuards() =
         runTest {
             val recoveryAccount = account("flaky-recovery")
             val pendingAccount = account("flaky-pending")
@@ -147,18 +147,18 @@ class AccountSetupCoordinatorTest {
                 appState.accountSetup.accountsState(listOf(recoveryAccount, pendingAccount)),
             )
 
-            assertEquals(false, appState.accountSetup.resolveBackupScheduleEligibility(recoveryAccount))
+            assertEquals(false, appState.accountSetup.resolveSetupEligibility(recoveryAccount))
             assertTrue(appState.accountSetup.needsRecovery(recoveryAccount.label))
             assertFalse(appState.accountSetup.eligible(recoveryAccount))
 
-            assertEquals(false, appState.accountSetup.resolveBackupScheduleEligibility(pendingAccount))
+            assertEquals(false, appState.accountSetup.resolveSetupEligibility(pendingAccount))
             assertFalse(appState.accountSetup.eligible(pendingAccount))
-            assertEquals(false, appState.accountSetup.resolveBackupScheduleEligibility(pendingAccount))
+            assertEquals(false, appState.accountSetup.resolveSetupEligibility(pendingAccount))
             assertEquals("confirmed pending account must not keep rereading", 2, pendingReads)
         }
 
     /** Replacing the runtime mid-reread rejects the stale onboarding result and leaves setup state untouched. */
-    @Test fun backupEligibilityRetryRejectsStaleResultAfterRuntimeReplacement() =
+    @Test fun setupEligibilityRetryRejectsStaleResultAfterRuntimeReplacement() =
         runTest {
             val account = account("replaced-runtime")
             var stateRef: WhiteNoiseAppState? = null
@@ -180,7 +180,7 @@ class AccountSetupCoordinatorTest {
             val appState = appState(listOf(account), initial).also { stateRef = it }
             appState.accountSetup.acceptAccounts(appState.accountSetup.accountsState(listOf(account)))
 
-            assertNull(appState.accountSetup.resolveBackupScheduleEligibility(account))
+            assertNull(appState.accountSetup.resolveSetupEligibility(account))
             assertFalse(appState.accountSetup.eligible(account))
         }
 

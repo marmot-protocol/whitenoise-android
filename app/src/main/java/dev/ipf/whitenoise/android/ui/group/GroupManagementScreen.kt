@@ -29,7 +29,6 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroupScope
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.settings.SettingsLink
-import dev.ipf.whitenoise.android.ui.settings.SettingsList
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
 import dev.ipf.whitenoise.android.ui.settings.SettingsValue
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -68,7 +67,7 @@ internal fun GroupManagementScreen(
         onBack = onBack,
         modifier = Modifier.testTag(GROUP_MANAGEMENT_SCREEN_TAG),
     ) {
-        SettingsList {
+        GroupManagementList(pendingInvites) {
             item(key = "feedback") { feedback() }
             item(key = "policy_group") { GroupPolicySectionGroup(inputs, onOpenRelays, onOpenMediaServers) }
             if (!showAdminSection) {

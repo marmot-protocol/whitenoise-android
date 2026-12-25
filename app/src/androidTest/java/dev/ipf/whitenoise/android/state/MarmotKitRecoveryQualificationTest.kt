@@ -14,6 +14,7 @@ import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
 import dev.ipf.whitenoise.android.ManualDeviceFixture
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.media.LoopbackBlossomServer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -42,12 +43,13 @@ import java.util.UUID
 class MarmotKitRecoveryQualificationTest {
     private lateinit var context: Context
     private lateinit var relay: LoopbackNostrRelay
+    private lateinit var blossom: LoopbackBlossomServer
     private lateinit var relays: List<String>
     private var auditEnabled: Boolean? = null
     private val roots = mutableListOf<File>()
     private val runtimes = mutableListOf<Marmot>()
 
-    /** Starts a relay with the deployed limits for each case. */
+    /** Starts a relay with the deployed limits, and the media server that carries large invites, for each case. */
     @Before
     fun setUp() {
         context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -59,6 +61,7 @@ class MarmotKitRecoveryQualificationTest {
                 refuseComparison = arguments.getString("comparison") != "ignore"
             }
         relays = listOf(relay.url)
+        blossom = LoopbackBlossomServer()
         if (context.packageName.endsWith(".mdkqualification")) {
             auditEnabled =
                 when (arguments.getString("qualificationAuditChoice")) {
@@ -69,11 +72,12 @@ class MarmotKitRecoveryQualificationTest {
         }
     }
 
-    /** Closes every runtime this case opened, then the relay, then deletes the generated roots. */
+    /** Closes every runtime this case opened, then the servers, then deletes the generated roots. */
     @After
     fun tearDown() {
         runBlocking { runtimes.forEach { runCatching { it.shutdownAndClose() } } }
         relay.close()
+        blossom.close()
         roots.forEach(File::deleteRecursively)
     }
 
@@ -475,10 +479,17 @@ class MarmotKitRecoveryQualificationTest {
 
     /** Opens and starts a loopback-only runtime on [root]. */
     private suspend fun open(root: File): Marmot =
-        Marmot.newWithConfiguration(root.absolutePath, relays, OPTIONS).also {
+        Marmot.newWithConfiguration(root.absolutePath, relays, options()).also {
             runtimes += it
             it.start()
         }
+
+    /** The shipped deployment, except that invite trees go to [blossom]: the campaign blocks public servers. */
+    private fun options() =
+        MarmotOptions(
+            relayPolicy = RelayPolicyFfi.ALLOW_LOOPBACK_RELAYS_AND_BLOBS,
+            deployment = marmotDeploymentWhiteNoise().copy(newGroupMediaEndpoints = listOf(blossom.baseUrl)),
+        )
 
     /** Takes [participant] offline, the way a stopped process is. */
     private suspend fun close(participant: Participant) {
@@ -598,10 +609,5 @@ class MarmotKitRecoveryQualificationTest {
         const val DUPLICATE_SETTLE_MILLIS = 3_000L
         const val POLL_MILLIS = 250L
         const val NANOS_PER_MILLI = 1_000_000L
-        val OPTIONS =
-            MarmotOptions(
-                relayPolicy = RelayPolicyFfi.ALLOW_LOOPBACK_RELAYS_AND_BLOBS,
-                deployment = marmotDeploymentWhiteNoise(),
-            )
     }
 }

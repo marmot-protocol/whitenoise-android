@@ -53,7 +53,7 @@ internal class DirectionalSwipeIntent(
 /**
  * Recognizes nothing while both bindings are off, but keeps its pointer node mounted: removing
  * it would change the row's modifier structure and could detach an active outer gesture.
- * Keys revoke an in-flight target or setting change.
+ * Keys revoke an in-flight target or setting change. [onPress] runs once per gesture, when its first finger lands.
  */
 internal fun Modifier.directionalSwipe(
     owner: Any?,
@@ -64,9 +64,10 @@ internal fun Modifier.directionalSwipe(
     onRelease: (Int) -> Unit,
     onCancel: () -> Unit,
     canRecognize: (Int) -> Boolean = { true },
+    onPress: () -> Unit = {},
 ): Modifier =
     pointerInput(owner, settings, left, right) {
-        if (left || right) detectDirectionalSwipe(left, right, onDistance, onRelease, onCancel, canRecognize)
+        if (left || right) detectDirectionalSwipe(left, right, onDistance, onRelease, onCancel, canRecognize, onPress)
     }
 
 /** Shares pointer arbitration between message rows and opt-in conversation rows, without dispatching commands. */
@@ -78,10 +79,12 @@ private suspend fun PointerInputScope.detectDirectionalSwipe(
     onRelease: (Int) -> Unit,
     onCancel: () -> Unit,
     canRecognize: (Int) -> Boolean,
+    onPress: () -> Unit,
 ) {
     try {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
+            onPress()
             if (!canRecognize(0)) return@awaitEachGesture
             val intent = DirectionalSwipeIntent(viewConfiguration.touchSlop, left, right)
             while (true) {

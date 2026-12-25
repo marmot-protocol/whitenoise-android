@@ -54,6 +54,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -79,7 +80,7 @@ class GroupPendingInviteSurfacesTest : ShotsComposeV2Test() {
         pendingRow(BEN_NPUB).performScrollTo().assertIsDisplayed()
         composeRule.runOnIdle { release.complete(Unit) }
         await { controller.pendingInviteMemberRefs.isEmpty() }
-        composeRule.onNodeWithTag(GROUP_MANAGEMENT_PENDING_TAG).assertDoesNotExist()
+        composeRule.onAllNodes(hasTestTag(GROUP_MANAGEMENT_PENDING_TAG)).assertCountEquals(0)
         composeRule.onNodeWithTag(GROUP_MANAGEMENT_SCREEN_TAG).assertIsDisplayed()
     }
 
@@ -91,6 +92,20 @@ class GroupPendingInviteSurfacesTest : ShotsComposeV2Test() {
         await { controller.pendingInviteMemberRefs == listOf(BEN) }
         pendingRow(ADA_NPUB).assertDoesNotExist()
         pendingRow(BEN_NPUB).performScrollTo().assertIsDisplayed()
+    }
+
+    /** A large invite composes only the rows near the screen, and its last person can still be reached. */
+    @Test fun groupManagementComposesOnlyThePendingRowsNearTheScreen() {
+        val crowd = List(CROWD_SIZE) { "%064x".format(it + 1) to "npub1crowd%04d".format(it) }
+        showManagement(ShotsLook.Light, crowd)
+        // The newest person is listed first, so the last row belongs to the first one submitted.
+        pendingRow(crowd.last().second).assertIsDisplayed()
+        composeRule.onAllNodes(hasText(pendingText(crowd.first().second))).assertCountEquals(0)
+        val composed = composeRule.onAllNodes(hasTestTag(GROUP_MANAGEMENT_PENDING_TAG)).fetchSemanticsNodes().size
+        assertTrue("$composed of $CROWD_SIZE pending rows are composed", composed <= MAX_ROWS_NEAR_SCREEN)
+
+        scrollManagementTo(crowd.first().second)
+        pendingRow(crowd.first().second).assertIsDisplayed()
     }
 
     /** The profile of a pending person says so in one passive, announced line, until the invitation ends. */
@@ -158,17 +173,26 @@ class GroupPendingInviteSurfacesTest : ShotsComposeV2Test() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/profile_pending_invite_$name.png")
     }
 
-    /** Opens group management from Details while both invitations are held before native. */
-    private fun showManagement(look: ShotsLook): ConversationController {
+    /** Opens group management at its pending rows while [invitees], given as id and npub, are held before native. */
+    private fun showManagement(
+        look: ShotsLook,
+        invitees: List<Pair<String, String>> = adaAndBen,
+    ): ConversationController {
         val state = appState()
         val controller = groupController(state)
         composeRule.setThemedContent(look) { GroupDetailsScreen(state, controller, onBack = {}, onLeft = {}) }
-        makeReady(controller, held = true)
+        makeReady(controller, invitees)
         composeRule.onNodeWithTag("chat_info.group_management").performScrollTo().performClick()
+        // Two people fit on the screen together, so end at the lower row. A crowd starts at its first row.
+        scrollManagementTo(if (invitees == adaAndBen) BEN_NPUB else invitees.last().second)
+        return controller
+    }
+
+    /** Scrolls group management until the pending row for [npub] is composed and in view. */
+    private fun scrollManagementTo(npub: String) {
         composeRule
             .onNode(hasScrollToNodeAction() and (managementScreen or hasAnyAncestor(managementScreen)))
-            .performScrollToNode(hasTestTag(GROUP_MANAGEMENT_PENDING_TAG))
-        return controller
+            .performScrollToNode(pendingMatcher(npub))
     }
 
     /** Opens Ada's profile from the group, with her invitation [held] or only named by [plans]. */
@@ -184,36 +208,36 @@ class GroupPendingInviteSurfacesTest : ShotsComposeV2Test() {
         composeRule.setThemedContent(look) {
             ProfileSheet(state, ADA_NPUB, { _, _ -> }, {}, {}, adminController = controller)
         }
-        makeReady(controller, held)
+        makeReady(controller, if (held) adaAndBen else emptyList())
         return controller
     }
 
-    /** Loads the roster and, when [held], submits one invitation for both people that waits before native. */
+    /** Loads the roster and submits one invitation for all [invitees], if any, that waits before native. */
     private fun makeReady(
         controller: ConversationController,
-        held: Boolean,
+        invitees: List<Pair<String, String>>,
     ) {
         scope.launch {
             controller.refreshManagementState()
-            if (held) holdInvitation(controller)
+            if (invitees.isNotEmpty()) holdInvitation(controller, invitees)
         }
         await {
             controller.memberRosterState == GroupRosterLoadState.READY &&
-                controller.pendingInviteMemberRefs.size == if (held) 2 else 0
+                controller.pendingInviteMemberRefs.size == invitees.size
         }
         composeRule.waitForIdle()
     }
 
-    /** Queues Ada and Ben as one local invitation and keeps it there until [release]. */
-    private suspend fun holdInvitation(controller: ConversationController) {
+    /** Queues [invitees] as one local invitation and keeps it there until [release]. */
+    private suspend fun holdInvitation(
+        controller: ConversationController,
+        invitees: List<Pair<String, String>>,
+    ) {
         val invite =
             OptimisticGroupRosterMutation.Invite(
-                memberRefs = listOf(BEN, ADA),
+                memberRefs = invitees.map { (id, _) -> id },
                 memberLabels =
-                    mapOf(
-                        ADA to SubmittedMemberLabel("Ada Lovelace", ADA_NPUB),
-                        BEN to SubmittedMemberLabel("Ben Okri", BEN_NPUB),
-                    ),
+                    invitees.associate { (id, npub) -> id to SubmittedMemberLabel(names[id] ?: npub, npub) },
             )
         val owner = checkNotNull(controller.currentRosterChangeOwner())
         controller.appState.groupRosterChanges.submit(owner, invite) { _, _ ->
@@ -223,9 +247,12 @@ class GroupPendingInviteSurfacesTest : ShotsComposeV2Test() {
     }
 
     /** The pending row for the person with [npub] on group management. */
-    private fun pendingRow(npub: String): SemanticsNodeInteraction {
-        val inPendingList = hasAnyAncestor(hasTestTag(GROUP_MANAGEMENT_PENDING_TAG))
-        return composeRule.onNode(hasText(pendingText(npub)) and inPendingList)
+    private fun pendingRow(npub: String): SemanticsNodeInteraction = composeRule.onNode(pendingMatcher(npub))
+
+    /** Matches the row for the person with [npub] inside its tagged pending item. */
+    private fun pendingMatcher(npub: String): SemanticsMatcher {
+        val inPendingItem = hasAnyAncestor(hasTestTag(GROUP_MANAGEMENT_PENDING_TAG))
+        return hasText(pendingText(npub)) and inPendingItem
     }
 
     /** The pending line Members shows for [npub]. */
@@ -302,6 +329,14 @@ class GroupPendingInviteSurfacesTest : ShotsComposeV2Test() {
         const val ADA_NPUB = REVIEW_FIRST_MEMBER_NPUB
         const val BEN = REVIEW_SECOND_MEMBER_HEX
         const val BEN_NPUB = REVIEW_SECOND_MEMBER_NPUB
+        const val CROWD_SIZE = 100
+
+        /** Rows that fit the 780 dp test screen, with room for the few a lazy list prepares ahead. */
+        const val MAX_ROWS_NEAR_SCREEN = 20
+        val names = mapOf(ADA to "Ada Lovelace", BEN to "Ben Okri")
+
+        /** One invitation for two people, listed newest first: Ada, then Ben. */
+        val adaAndBen = listOf(BEN to BEN_NPUB, ADA to ADA_NPUB)
         val managementScreen = hasTestTag(GROUP_MANAGEMENT_SCREEN_TAG)
         val politeLiveRegion = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
     }

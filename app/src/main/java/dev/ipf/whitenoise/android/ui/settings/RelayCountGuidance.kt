@@ -11,7 +11,7 @@ internal const val RELAY_COUNT_GUIDANCE_TAG = "relays.count.guidance"
 /**
  * Shows the number of relay rows presented below, or the plain heading while the lists are unavailable. MDK's
  * warnings about the account's relays as a whole follow it, such as too many relays with the count MDK observed,
- * kept apart from invitation delivery.
+ * kept apart from invitation delivery. Fix setup follows them unless it already leads the screen.
  */
 internal fun LazyListScope.accountRelaysHeading(
     count: Int?,
@@ -27,7 +27,11 @@ internal fun LazyListScope.accountRelaysHeading(
             }
         SettingsSection(title)
     }
-    health?.let { view -> relayWarningCallouts(view.health.activeWarnings.filter { it.isAccountWide }, view, busy) }
+    health?.let { view ->
+        val (accountWide, delivery) = view.health.activeWarnings.partition { it.isAccountWide }
+        relayWarningCallouts(accountWide, view, busy)
+        if (delivery.isEmpty() && accountWide.isNotEmpty()) relayRepairAction(view, enabled = !busy && count != null)
+    }
 }
 
 /** Closes the account's relays with what relays do and general advice on how many to keep. */

@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -20,6 +21,7 @@ import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.RelayHealthRowFfi
 import dev.ipf.marmotkit.RelayLivenessFfi
 import dev.ipf.marmotkit.RelayLivenessSubscription
+import dev.ipf.marmotkit.RelayRepairModeFfi
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.canonicalRelayForHealth
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
@@ -29,6 +31,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -165,16 +168,21 @@ internal class AccountRelayHealthState(
             requested = false
         }
     }
+
+    /** Checks the inbox relays after their list changed. A check still running covers the old one, so it ends first. */
+    suspend fun checkAgain() {
+        snapshotFlow { checking }.first { !it }
+        check()
+    }
 }
 
 /**
- * What the Relays list renders from this state, with its check, dismissals and the repairs [onAddInbox] and
- * [onRemoveInbox] run on [scope]; null until MDK's first answer.
+ * What the Relays list renders from this state, with its check and dismissals run on [scope] and what [repair] can do
+ * about the warnings; null until MDK's first answer.
  */
 internal fun AccountRelayHealthState.view(
     scope: CoroutineScope,
-    onAddInbox: () -> Unit,
-    onRemoveInbox: (List<String>) -> Unit,
+    repair: RelayRepairState?,
 ): RelayHealthView? =
     health?.let { health ->
         RelayHealthView(
@@ -182,8 +190,9 @@ internal fun AccountRelayHealthState.view(
             checking = checking,
             checkFailed = checkFailed,
             onCheck = { scope.launch { check() } },
-            onAddInbox = onAddInbox,
-            onRemoveInbox = onRemoveInbox,
+            repair = repair?.proposal?.mode,
+            repairHeldBack = repair?.heldBack == true,
+            onFixSetup = { repair?.open() },
             onDismissWarning = { warning -> scope.launch { dismiss(warning) } },
             onRestoreWarnings = { scope.launch { restoreDismissed() } },
         )
@@ -282,14 +291,18 @@ internal suspend fun WhiteNoiseAppState.followRelayLivenessWhileStarted(
     }
 }
 
-/** What the Relays list renders from MDK's health, and what its warnings and check do. */
+/**
+ * What the Relays list renders from MDK's health, and what its warnings and check do. [repair] is whether MDK can fix
+ * the warnings itself, and null while it has not said so or [repairHeldBack] says why it isn't offered.
+ */
 internal data class RelayHealthView(
     val health: AccountRelayHealthFfi,
     val checking: Boolean = false,
     val checkFailed: Boolean = false,
     val onCheck: () -> Unit = {},
-    val onAddInbox: () -> Unit = {},
-    val onRemoveInbox: (List<String>) -> Unit = {},
+    val repair: RelayRepairModeFfi? = null,
+    val repairHeldBack: Boolean = false,
+    val onFixSetup: () -> Unit = {},
     val onDismissWarning: (AccountRelayWarningFfi) -> Unit = {},
     val onRestoreWarnings: () -> Unit = {},
 )
@@ -299,13 +312,4 @@ internal fun AccountRelayHealthFfi.rowFor(url: String): RelayHealthRowFfi? {
     val canonical = canonicalRelayForHealth(url)
     return rows.firstOrNull { it.url == url }
         ?: canonical?.let { rows.firstOrNull { row -> canonicalRelayForHealth(row.url) == it } }
-}
-
-/** The inbox list entries that name any of [urls], as the list spells them, for removing them from the list. */
-internal fun inboxEntriesFor(
-    lists: AccountRelayListsFfi,
-    urls: List<String>,
-): List<String> {
-    val wanted = urls.toSet() + urls.mapNotNull(::canonicalRelayForHealth)
-    return lists.inbox.relays.filter { it in wanted || canonicalRelayForHealth(it) in wanted }
 }

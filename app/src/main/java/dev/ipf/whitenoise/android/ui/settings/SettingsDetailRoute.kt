@@ -74,7 +74,6 @@ internal fun SettingsDetailRoute(
                 onPictureActionsOpened = onProfilePictureActionsOpened,
             )
         SettingsDetail.AccountKeys -> AccountKeysScreen(appState, onBack = onBack)
-        SettingsDetail.HistoryBackups -> HistoryBackupsScreen(appState, onBack = onBack)
         SettingsDetail.Relays, SettingsDetail.SupportRelays ->
             RelaysScreen(
                 appState,

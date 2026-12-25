@@ -75,8 +75,9 @@ class AvatarCachedPublicationCoverageTest {
         }
         composeRule.waitUntil(5_000) { fetches.get() == 1 }
         composeRule.onNodeWithText("A").assertExists()
-        // Joins A's request, so its failure is recorded before the cooldown is expired below.
-        assertNull(runBlocking { AvatarImageLoader.load(URL) })
+        // Joins A's request, so its failure is recorded before the cooldown is expired below. Requests are shared
+        // per account and owner, so without A's own values this would download again.
+        assertNull(runBlocking { AvatarImageLoader.load(URL, AvatarImageLoader.publicProfiles(), owner = "alice") })
         composeRule.runOnIdle {
             AvatarImageLoader.expireFailureCooldownForTests()
             online.set(true)
@@ -94,6 +95,8 @@ class AvatarCachedPublicationCoverageTest {
     @Test fun unrelatedPublicationLeavesThePlaceholderAlone() {
         composeRule.setContent { Avatar(title = "Alice", seed = "alice", size = 48.dp, pictureUrl = URL) }
         composeRule.waitUntil(5_000) { fetches.get() == 1 }
+        // Joins the placeholder's request, so it has failed before the fetcher starts succeeding.
+        assertNull(runBlocking { AvatarImageLoader.load(URL, owner = "alice") })
         composeRule.waitForIdle()
         online.set(true)
         runBlocking { checkNotNull(AvatarImageLoader.load("$URL/other")) }
