@@ -23,7 +23,8 @@ import dev.ipf.whitenoise.android.ui.navigation.ProfileGroupForegroundCoordinato
 import dev.ipf.whitenoise.android.ui.navigation.ProfileGroupForegroundState
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsDetailsFixture
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsLook
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import kotlinx.coroutines.runBlocking
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CopyOnWriteArrayList
@@ -38,6 +39,8 @@ internal class InvitedProfileFixture(
     private val directMessage: Boolean = true,
     /** What MDK returns when the user joins, instead of [accepted]. */
     private val joined: (suspend () -> AppGroupRecordFfi)? = null,
+    /** The image each address serves, for a test that looks at the loaded picture or banner. */
+    private val image: (String) -> ByteArray = { IMAGE },
 ) {
     val requests = CopyOnWriteArrayList<String>()
     val foreground = ProfileGroupForegroundState()
@@ -47,7 +50,7 @@ internal class InvitedProfileFixture(
         AvatarImageLoader.clear()
         AvatarImageLoader.attachProfileImageFetcher { url, _ ->
             requests += url
-            IMAGE
+            image(url)
         }
         runBlocking {
             if (npubKnown) state.warmNpubsBlocking(listOf(INVITER))
@@ -107,14 +110,17 @@ internal class InvitedProfileFixture(
             memberSnapshot = members(),
         )
 
-    /** The profile layer the shell draws over [content], for the open [conversation] or for the chat list. */
+    /**
+     * The profile layer the shell draws over [content] in [look], for the open [conversation] or for the chat list.
+     */
     @Composable
     @Suppress("FunctionNaming")
     fun Shell(
         conversation: ConversationController?,
+        look: ShotsLook = ShotsLook(),
         content: @Composable () -> Unit,
     ) {
-        WhiteNoiseTheme {
+        ShotsTheme(darkTheme = look.darkTheme, amoled = look.amoled, fontScale = look.fontScale, rtl = look.rtl) {
             ProfileGroupForegroundCoordinator(
                 appState = state,
                 conversationController = conversation,

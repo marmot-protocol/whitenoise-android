@@ -8,6 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/DmAddToGroupsScreen.kt",
         "anchor": "fun DmAddToGroupsScreen(",
         "test_ids": [
+          "ACC-008",
           "PRO-021"
         ]
       }
