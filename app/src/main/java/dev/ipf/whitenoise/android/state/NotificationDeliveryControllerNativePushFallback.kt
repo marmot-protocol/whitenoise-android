@@ -12,7 +12,7 @@ internal suspend fun NotificationDeliveryController.reconcileUnavailableNativePu
     accountRefs: List<String>,
 ): Boolean {
     val fallbackOwner = captureNativePushFallbackOwner() ?: return false
-    rememberPushBeforeFallback(fallbackOwner.runtime, accountRefs) {
+    rememberPushBeforeFallback(fallbackOwner.runtime, accountRefs, capability.isAvailable) {
         // An open mode change decides for itself whether the connection stands in for Push.
         activeDeliveryModeTransactions.get() == 0 && ownsNativePushFallback(fallbackOwner)
     }

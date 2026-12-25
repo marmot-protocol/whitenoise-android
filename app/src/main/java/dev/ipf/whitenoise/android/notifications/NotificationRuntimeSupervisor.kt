@@ -91,7 +91,7 @@ internal interface NotificationBootstrapHost {
     /** Reports whether the kept connection is waiting for its next round of attempts. */
     fun onConnectionStalled(stalled: Boolean)
 
-    /** Suspends until Android delivers another start command to the service. */
+    /** Suspends until Android delivers another start command, or the connection comes up without this loop. */
     suspend fun awaitNextStart()
 
     fun recordPendingPushWakeCatchUp()
@@ -110,7 +110,7 @@ internal interface NotificationBootstrapHost {
  *
  * While Keep Connected is on, a failed round never ends the service, because Android may refuse to
  * start it again from the background. The next round follows after [slowRetryDelays], or at once
- * when another start arrives (#6352).
+ * when another start arrives or the connection recovers by itself (#6352).
  */
 internal class NotificationBootstrapCoordinator(
     private val host: NotificationBootstrapHost,
@@ -285,7 +285,13 @@ internal fun decideNotificationRuntimeBootstrap(
         is NotificationRuntimeSupervisionOutcome.Started -> snapshot.decideStarted()
         is NotificationRuntimeSupervisionOutcome.RecoveryBoundaryChanged ->
             NotificationRuntimeBootstrapDecision(
-                action = NotificationRuntimeBootstrapAction.Finish,
+                // Removing one account must not end the retries that the others still rely on.
+                action =
+                    if (snapshot.backgroundConnectionEnabled) {
+                        NotificationRuntimeBootstrapAction.RetryLater
+                    } else {
+                        NotificationRuntimeBootstrapAction.Finish
+                    },
                 completedPushWakeGeneration = snapshot.completedPushWakeGeneration,
                 pendingUserOwnedStart = false,
             )

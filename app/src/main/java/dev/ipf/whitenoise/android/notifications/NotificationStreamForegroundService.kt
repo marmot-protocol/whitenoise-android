@@ -19,7 +19,6 @@ import dev.ipf.whitenoise.android.state.AppLanguageService
 import dev.ipf.whitenoise.android.state.RecoveryTrace
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.acknowledgePushWakeServiceOwner
-import dev.ipf.whitenoise.android.state.pushWakeRecoveryAllowed
 import dev.ipf.whitenoise.android.state.releasePushWakeServiceOwner
 import dev.ipf.whitenoise.android.state.runPushWakeRecoveryAttempt
 import kotlinx.coroutines.CoroutineScope
@@ -214,8 +213,7 @@ class NotificationStreamForegroundService : AppLanguageService() {
 
         val appState = (application as WhiteNoiseApplication).appState
         appState.acknowledgePushWakeServiceOwner(pushWakeServiceOwner)
-        val recoveryGeneration = appState.notificationRuntimeRecoveryGeneration()
-        NotificationBootstrapCoordinator(bootstrapHost(appState, recoveryGeneration)).run(
+        NotificationBootstrapCoordinator(bootstrapHost(appState)).run(
             initialTrigger = initialTrigger,
             bootstrapStartId = bootstrapStartId,
             stopWhenFinished = stopWhenFinished,
@@ -223,11 +221,9 @@ class NotificationStreamForegroundService : AppLanguageService() {
     }
 
     /** Bridges live service state and lifecycle callbacks into [NotificationBootstrapCoordinator]. */
-    private fun bootstrapHost(
-        appState: WhiteNoiseAppState,
-        recoveryGeneration: Long,
-    ): NotificationBootstrapHost =
+    private fun bootstrapHost(appState: WhiteNoiseAppState): NotificationBootstrapHost =
         object : NotificationBootstrapHost {
+            private val nextRound = NextConnectionRound(nextStart, appState.notificationReceiverActive)
             override val latestStartId get() = this@NotificationStreamForegroundService.latestStartId
             override val pendingPushWakeGeneration
                 get() = this@NotificationStreamForegroundService.pendingPushWakeGeneration
@@ -250,8 +246,8 @@ class NotificationStreamForegroundService : AppLanguageService() {
             override suspend fun durablePushSyncPending() = durablePushSyncPending(applicationContext)
 
             override suspend fun superviseAttempt(trigger: ForegroundStartTrigger): SupervisionOutcome {
-                nextStart.tryReceive() // This round already serves every start delivered so far.
-                return superviseRuntimeAttempt(appState, recoveryGeneration, trigger)
+                nextRound.onRoundStarted()
+                return superviseRuntimeAttempt(appState, trigger).also { nextRound.onRoundEnded() }
             }
 
             override fun onCapabilityFallbackStarted(generations: Set<Long>) {
@@ -267,7 +263,7 @@ class NotificationStreamForegroundService : AppLanguageService() {
                 foreground.showConnectionStalled(stalled)
             }
 
-            override suspend fun awaitNextStart() = nextStart.receive()
+            override suspend fun awaitNextStart() = nextRound.await()
 
             override fun recordPendingPushWakeCatchUp() = recordPendingPushWakeCatchUpAfterStop()
 
@@ -282,14 +278,12 @@ class NotificationStreamForegroundService : AppLanguageService() {
     /** Push retries belong to durable work; user-owned bootstrap retains its existing bounded supervisor. */
     private suspend fun superviseRuntimeAttempt(
         appState: WhiteNoiseAppState,
-        recoveryGeneration: Long,
         trigger: ForegroundStartTrigger,
-    ): NotificationRuntimeSupervisionOutcome =
-        (if (trigger == ForegroundStartTrigger.PushWake) pushRuntimeSupervisor else runtimeSupervisor).superviseAttempt(
-            recoveryAllowed = {
-                appState.notificationRuntimeRecoveryAllowed(recoveryGeneration) &&
-                    (trigger != ForegroundStartTrigger.PushWake || appState.pushWakeRecoveryAllowed())
-            },
+    ): NotificationRuntimeSupervisionOutcome {
+        val supervisor = if (trigger == ForegroundStartTrigger.PushWake) pushRuntimeSupervisor else runtimeSupervisor
+        return supervisor.superviseConnectionRound(
+            appState = appState,
+            trigger = trigger,
             startRuntime = {
                 if (trigger == ForegroundStartTrigger.PushWake) PushWakeDiagnostics.event(PushWakeEvent.ServiceStarted)
                 val wakeLock = acquirePushWakeLockIfNeeded(trigger)
@@ -319,6 +313,7 @@ class NotificationStreamForegroundService : AppLanguageService() {
                 )
             },
         )
+    }
 
     private suspend fun drainPendingNativePushRegistrationSync(appState: WhiteNoiseAppState) {
         val inMemorySyncRequested = pendingNativePushRegistrationSync

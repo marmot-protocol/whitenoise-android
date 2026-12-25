@@ -376,8 +376,12 @@ class NotificationRuntimeBootstrapDecisionTest {
         )
     }
 
+    /** Removing an account ends a one-shot start, but a wanted connection keeps trying for the accounts left. */
     @Test
-    fun destructiveRecoveryBoundaryAlwaysFinishesWithoutReconciliation() {
+    fun destructiveRecoveryBoundaryEndsOnlyAConnectionNobodyKeeps() {
+        val boundary = NotificationRuntimeSupervisionOutcome.RecoveryBoundaryChanged(attempts = 1)
+        val kept = decide(outcome = boundary, snapshot = idleSnapshot.copy(backgroundConnectionEnabled = true))
+        assertEquals(NotificationRuntimeBootstrapAction.RetryLater, kept.action)
         assertEquals(
             NotificationRuntimeBootstrapDecision(
                 action = NotificationRuntimeBootstrapAction.Finish,
@@ -385,7 +389,7 @@ class NotificationRuntimeBootstrapDecisionTest {
                 pendingUserOwnedStart = false,
             ),
             decide(
-                outcome = NotificationRuntimeSupervisionOutcome.RecoveryBoundaryChanged(attempts = 1),
+                outcome = boundary,
                 snapshot =
                     idleSnapshot.copy(
                         attemptedStartId = 20,

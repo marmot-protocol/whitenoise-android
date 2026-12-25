@@ -6,7 +6,7 @@
       {
         "surface": "Push-wake exhaustion hands off queued Keep Connected, capability-fallback, and native-push sync work",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationStreamForegroundService.kt",
-        "anchor": "NotificationBootstrapCoordinator(bootstrapHost(appState, recoveryGeneration)).run(",
+        "anchor": "NotificationBootstrapCoordinator(bootstrapHost(appState)).run(",
         "test_ids": [
           "NTF-003"
         ]

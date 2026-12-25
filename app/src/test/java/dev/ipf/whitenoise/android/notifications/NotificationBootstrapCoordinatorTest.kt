@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.notifications
 
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -68,6 +69,51 @@ class NotificationBootstrapCoordinatorTest {
                 assertEquals(listOf(true, true, true, false), host.stalledReports)
                 assertTrue("the running service must stay", host.releasedStartIds.isEmpty())
             }
+        }
+
+    /** The receiver also reconnects without this loop. Its return clears the warning at once, not at the timer. */
+    @Test
+    fun aReceiverThatRecoversByItselfClearsTheWarning() =
+        runTest {
+            lateinit var waiting: FakeBootstrapHost
+            backgroundScope.launch {
+                delay(5_000L)
+                waiting.receiverActive.value = true
+            }
+            val host =
+                runCoordinatorScenario(
+                    initialTrigger = ForegroundStartTrigger.UserToggle,
+                    initialPushWakeGeneration = 0L,
+                    stopWhenFinished = false,
+                    setup = {
+                        waiting = it
+                        it.backgroundConnectionEnabled = true
+                    },
+                    onRoundStart = { _, _ -> },
+                    attemptBehavior = { _, _, _ -> waiting.receiverActive.value || error("runtime cannot start") },
+                )
+
+            assertEquals(5_000L, testScheduler.currentTime)
+            assertEquals(listOf(true, false), host.stalledReports)
+        }
+
+    /** A round that fails with the receiver up waits for its timer, because nothing new has happened. */
+    @Test
+    fun aReceiverThatWasUpWhenTheRoundFailedDoesNotEndTheWait() =
+        runTest {
+            runCoordinatorScenario(
+                initialTrigger = ForegroundStartTrigger.UserToggle,
+                initialPushWakeGeneration = 0L,
+                stopWhenFinished = false,
+                setup = {
+                    it.receiverActive.value = true
+                    it.backgroundConnectionEnabled = true
+                },
+                onRoundStart = { _, _ -> },
+                attemptBehavior = { round, _, _ -> round == 2 || error("accounts cannot be read") },
+            )
+
+            assertEquals(60_000L, testScheduler.currentTime)
         }
 
     /** A start that arrives during the wait, such as opening the app, runs the next round at once (#6352). */
@@ -467,13 +513,16 @@ class NotificationBootstrapCoordinatorTest {
         var catchUpSchedules = 0
         var unavailableCalls = 0
         val stalledReports = mutableListOf<Boolean>()
+        val receiverActive = MutableStateFlow(false)
         private val nextStart = Channel<Unit>(Channel.CONFLATED)
+        private val nextRound = NextConnectionRound(nextStart, receiverActive)
         lateinit var finalAction: NotificationRuntimeBootstrapAction
 
         override suspend fun superviseAttempt(trigger: ForegroundStartTrigger): NotificationRuntimeSupervisionOutcome {
             round += 1
             require(round <= 6) { "bootstrap coordinator failed to terminate" }
             roundTriggers += trigger
+            nextRound.onRoundStarted()
             onRoundStart(round, this)
             var attempts = 0
             val supervisor = if (trigger == ForegroundStartTrigger.PushWake) pushSupervisor else runtimeSupervisor
@@ -488,6 +537,7 @@ class NotificationBootstrapCoordinatorTest {
                     },
                 )
             roundAttempts += attempts
+            nextRound.onRoundEnded()
             return outcome
         }
 
@@ -505,8 +555,8 @@ class NotificationBootstrapCoordinatorTest {
             stalledReports += stalled
         }
 
-        /** Waits until the test delivers a start command. */
-        override suspend fun awaitNextStart() = nextStart.receive()
+        /** Waits as the service does, for a start command or a receiver that came up. */
+        override suspend fun awaitNextStart() = nextRound.await()
 
         /** Delivers another start command, as the service does. */
         fun deliverStart() {

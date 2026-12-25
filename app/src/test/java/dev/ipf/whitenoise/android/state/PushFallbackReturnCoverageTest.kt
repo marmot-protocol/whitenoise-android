@@ -20,6 +20,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 internal class PushFallbackReturnCoverageTest : NotificationDeliveryModeTestBase() {
     private var capability = NativePushCapability.Available
+    private var capabilityAfterOneRead: NativePushCapability? = null
 
     /** Play services being unavailable for a while moves a Push user away and then back. */
     @Test
@@ -40,6 +41,49 @@ internal class PushFallbackReturnCoverageTest : NotificationDeliveryModeTestBase
                 assertTrue("the fallback is over", replacedPush().isEmpty())
                 assertFalse(fixture.appState.notificationDelivery.connectionStalled)
                 assertEquals("Push must be registered before it takes over", 1, fixture.upsertedPushRegistrations.size)
+            }
+        }
+
+    /** Push coming back right after the check that ended it is still a fallback, so the user returns to it. */
+    @Test
+    fun pushReturningDuringTheFallbackIsNotMissed() =
+        runBlocking {
+            val platform = RecordingNativePushFallbackPlatform(context)
+            pushFixture(platform, nativeEnabled = true).use { fixture ->
+                fixture.bootstrap()
+                capabilityAfterOneRead = NativePushCapability.Available
+                loseCapability(fixture, platform)
+                assertDelivery(fixture, NotificationDeliveryMode.Local)
+                assertEquals(setOf(ACCOUNT_A), replacedPush())
+
+                assertTrue(fixture.reconcile())
+                assertDelivery(fixture, NotificationDeliveryMode.Fcm)
+            }
+        }
+
+    /** An account whose setting cannot be read may have been on Push, so it is remembered too. */
+    @Test
+    fun anAccountThatCannotBeReadIsRemembered() =
+        runBlocking {
+            var readable = true
+            fixture(
+                platform = RecordingNativePushFallbackPlatform(context),
+                nativeEnabled = true,
+                onNotificationSettings = { account ->
+                    check(readable) { "settings cannot be read" }
+                    settings(account, nativeEnabled = true)
+                },
+            ).use { fixture ->
+                fixture.bootstrap()
+                val delivery = fixture.appState.notificationDelivery
+                BackgroundConnectionPreferences.setReplacedPushAccounts(context, emptySet())
+                delivery.backgroundConnectionEnabled = false
+                readable = false
+
+                val runtime = checkNotNull(delivery.marmotRuntime)
+                delivery.rememberPushBeforeFallback(runtime, listOf(ACCOUNT_A), pushAvailable = false) { true }
+
+                assertEquals(setOf(ACCOUNT_A), replacedPush())
             }
         }
 
@@ -131,7 +175,7 @@ internal class PushFallbackReturnCoverageTest : NotificationDeliveryModeTestBase
                 val runtime = checkNotNull(delivery.marmotRuntime)
                 BackgroundConnectionPreferences.setReplacedPushAccounts(context, setOf(ACCOUNT_A))
 
-                delivery.rememberPushBeforeFallback(runtime, listOf(ACCOUNT_A)) { true }
+                delivery.rememberPushBeforeFallback(runtime, listOf(ACCOUNT_A), pushAvailable = true) { true }
 
                 assertTrue(replacedPush().isEmpty())
             }
@@ -219,6 +263,11 @@ internal class PushFallbackReturnCoverageTest : NotificationDeliveryModeTestBase
         nativePushFallbackPlatform = platform,
         pushServerConfigProvider = { CONFIG },
         fcmTokenReader = tokenReader,
-        nativePushCapabilityResolver = { capability },
+        nativePushCapabilityResolver = {
+            capability.also {
+                capabilityAfterOneRead?.let { next -> capability = next }
+                capabilityAfterOneRead = null
+            }
+        },
     )
 }

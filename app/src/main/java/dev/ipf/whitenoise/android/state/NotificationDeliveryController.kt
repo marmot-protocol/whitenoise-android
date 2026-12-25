@@ -285,13 +285,14 @@ internal class NotificationDeliveryController(
             syncNativePushRegistrationIfEnabled()
         } else {
             val wantsPush = if (backgroundConnectionEnabled) connectionReplacesPush else settings.nativePushEnabled
+            val pushAvailable = nativePushCapability().isAvailable
             val desired =
-                if (wantsPush && nativePushCapability().isAvailable) {
+                if (wantsPush && pushAvailable) {
                     NotificationDeliveryMode.Fcm
                 } else {
                     NotificationDeliveryMode.Local
                 }
-            applyMode(desired, enableRendering = false)
+            applyMode(desired, enableRendering = false, pushAvailable = pushAvailable)
         }
     }
 
@@ -318,6 +319,7 @@ internal class NotificationDeliveryController(
                     owner = owner,
                     mode = plan.mode,
                     applyDeviceWideMode = true,
+                    pushAvailable = plan.pushAvailable,
                 )
                 handedOff = true
                 true
