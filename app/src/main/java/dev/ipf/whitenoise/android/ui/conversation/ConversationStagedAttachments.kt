@@ -163,6 +163,7 @@ internal class ConversationStagedAttachments(
         keepPdfMetadata: Set<Uri>,
         releasedModelChoices: AgentModelPromptChoices? = null,
         admission: StagedSendAdmission = StagedSendAdmission(draftCaption = caption),
+        onShown: () -> Unit = {},
     ) {
         states.sendClaim.send(
             onResult = onResult,
@@ -204,7 +205,10 @@ internal class ConversationStagedAttachments(
                 },
                 onAccepted = onAccepted,
                 onRejected = onRejected,
-                onAfterSend = onAfterSend,
+                onAfterSend = {
+                    onShown()
+                    onAfterSend()
+                },
             )
         }
     }
@@ -253,27 +257,29 @@ internal class ConversationStagedAttachments(
      * the send claim.
      */
     fun confirmAndSend(
-        caption: ComposerAgentPrompt,
+        prompt: ComposerAgentPrompt,
         onResult: (Boolean) -> Unit,
         onCaptionSettled: () -> Boolean = { true },
     ) {
+        val attempt = AttachmentSendAttempt(owner.appState, states.sendClaim, prompt, onResult)
+        val caption = attempt.caption
         val media = pendingMediaSlots
         val documents = pendingDocumentUris
         val sameRoute = owner.appState.captureAgentPromptRoute(owner.controller)
         val sameShelf = mediaDraftState.captureSendSettlement()
         val choices = owner.mediaSender.pdfChoices
-        choices.confirmThen(documents, { onResult(false) }) { consent ->
+        choices.confirmThen(documents, attempt::cancelled, { attempt.settle(false) }) { consent ->
             if (!sameRoute() || !sameShelf() || !caption.isCurrent()) {
-                onResult(false)
+                attempt.settle(false)
                 return@confirmThen
             }
-            owner.appState.sendAgentAddressedCaption(owner.controller, caption, onResult) { addressed ->
+            owner.appState.sendAgentAddressedCaption(owner.controller, caption, attempt::settle) { addressed ->
                 val consentIsCurrent =
                     choices.consentMatchesPreparedDocuments(consent, mediaDraftState.preparedDocuments)
                 val samePicks = pendingMediaSlots === media && pendingDocumentUris === documents
                 val stillApproved = consentIsCurrent && samePicks && caption.isCurrent()
                 if (!sameRoute() || !sameShelf() || !stillApproved) {
-                    onResult(false)
+                    attempt.settle(false)
                 } else {
                     val models = caption.released?.choices
                     val admission =
@@ -281,7 +287,8 @@ internal class ConversationStagedAttachments(
                             draftCaption = caption.draftText,
                             canQueue = { sameRoute() && caption.isCurrent() },
                         )
-                    sendWithCaption(addressed, onResult, onCaptionSettled, consent, models, admission)
+                    val shown = attempt::markShown
+                    sendWithCaption(addressed, attempt::settle, onCaptionSettled, consent, models, admission, shown)
                 }
             }
         }

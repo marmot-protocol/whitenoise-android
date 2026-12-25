@@ -49,6 +49,7 @@ internal class ComposerPdfDecision(
 private class ComposerPdfPendingSend(
     val uris: List<Uri>,
     val onCancel: () -> Unit,
+    val onRefused: () -> Unit,
     val send: (Set<Uri>) -> Unit,
 )
 
@@ -103,7 +104,7 @@ internal class ComposerPdfMetadataChoices(
         val waiting = pendingSend
         if (waiting != null && waiting.uris.all { it in states && it !in reading }) {
             pendingSend = null
-            confirmThen(waiting.uris, waiting.onCancel, waiting.send)
+            confirmThen(waiting.uris, waiting.onCancel, waiting.onRefused, waiting.send)
         }
     }
 
@@ -129,18 +130,21 @@ internal class ComposerPdfMetadataChoices(
 
     /**
      * Runs [send] with the exact PDFs allowed to keep metadata. Refused PDFs require a fresh answer each time;
-     * a send waits for all its documents to finish inspection before deciding.
+     * a send waits for all its documents to finish inspection before deciding. [onCancel] ends a send the person
+     * chose not to make or that already has its own notice. [onRefused] ends one that never reached a question.
      */
     fun confirmThen(
         uris: List<Uri>,
         onCancel: () -> Unit,
+        onRefused: () -> Unit = onCancel,
         send: (Set<Uri>) -> Unit,
     ) {
         val selected = keepMetadata intersect uris.toSet()
         val refused = uris.distinct().filter { states[it]?.metadata is PdfMetadataResult.Refused }
         when {
-            decision != null || pendingSend != null -> onCancel()
-            uris.any { it !in states || it in reading } -> pendingSend = ComposerPdfPendingSend(uris, onCancel, send)
+            decision != null || pendingSend != null -> onRefused()
+            uris.any { it !in states || it in reading } ->
+                pendingSend = ComposerPdfPendingSend(uris, onCancel, onRefused, send)
             uris.any { states.getValue(it).metadata == null } -> {
                 inspectionRetry++
                 onCancel()
@@ -169,7 +173,7 @@ internal class ComposerPdfMetadataChoices(
         decision = null
         pendingSend = null
         waiting?.cancel?.invoke()
-        queued?.onCancel?.invoke()
+        queued?.onRefused?.invoke()
     }
 }
 
