@@ -8,4 +8,4 @@ Inactive shortcut refills share the earliest deadline, read each changed account
 
 ## Owning primitive or boundary
 
-`state/ShortcutAccountSwitchWarmCache.kt`, `state/NotificationOpenPriorityCoordinator.kt`
+`state/ShortcutAccountSwitchWarmCache.kt`, `state/ShortcutRefillQueue.kt`, `state/NotificationOpenPriorityCoordinator.kt`
