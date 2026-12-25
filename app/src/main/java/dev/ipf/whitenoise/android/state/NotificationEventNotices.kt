@@ -23,7 +23,6 @@ internal fun WhiteNoiseAppState.presentEventNotices(
     retentionWakes.onEvent(event)
     invalidateShortcutWarmCacheForEvent(event)
     if (event is MarmotEventFfi.PeerPqKeyAlertsChanged) peerKeyChanges.invalidate()
-    if (event is MarmotEventFfi.LinkedDevicesChanged) HistoryBackupScheduleSignals.invalidate()
     // MDK retries no group change it could not make, so the user is told, and its record is cleared once seen.
     groupChangeNotice(event)?.let { notice ->
         streamScope.launch(Dispatchers.Main) {

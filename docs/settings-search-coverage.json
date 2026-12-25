@@ -437,10 +437,6 @@
           "represented_by": "Data.erase_all_app_data"
         },
         {
-          "declaration": "\"history_backups\"",
-          "represented_by": "home.HistoryBackups"
-        },
-        {
           "declaration": "\"low_data_mode\"",
           "represented_by": "Data.low_data_mode"
         },
@@ -975,22 +971,6 @@
         }
       ]
     },
-    "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HistoryBackupsScreen.kt": {
-      "controls": [
-        {
-          "declaration": "\"status\"",
-          "represented_by": "home.HistoryBackups"
-        },
-        {
-          "declaration": "\"new_words\"",
-          "represented_by": "home.HistoryBackups"
-        },
-        {
-          "declaration": "\"retry\"",
-          "represented_by": "home.HistoryBackups"
-        }
-      ]
-    },
     "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/VoiceNoteSettingsScreen.kt": {
       "controls": [
         {
@@ -1128,9 +1108,6 @@
     },
     "NotificationDelivery": {
       "catalog_id": "home.NotificationDelivery"
-    },
-    "HistoryBackups": {
-      "catalog_id": "home.HistoryBackups"
     },
     "VoiceNotes": {
       "catalog_id": "home.VoiceNotes"
