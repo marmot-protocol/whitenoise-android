@@ -529,6 +529,12 @@ private fun ConversationStagedDocumentReader(staged: ConversationStagedAttachmen
     }
 }
 
+/** Dispatches a staged send for a non-composer sender (such as dictation) that owns its own blocked-send notice. */
+internal fun ConversationStagedAttachments.dispatchRegisteredSend(
+    caption: String,
+    onResult: (Boolean) -> Unit,
+) = confirmAndSend(ComposerAgentPrompt(caption), onResult, announceRefusal = false)
+
 /** Offers the staged send to senders that bypass the composer, such as dictation, while the screen is composed. */
 @Suppress("FunctionNaming")
 @Composable
@@ -538,7 +544,7 @@ private fun StagedAttachmentSenderRegistration(
 ) {
     val controller = staged.owner.controller
     val stagedAttachmentDispatch by rememberUpdatedState<(String, (Boolean) -> Unit) -> Unit> { caption, onResult ->
-        staged.confirmAndSend(ComposerAgentPrompt(caption), onResult, announceRefusal = false)
+        staged.dispatchRegisteredSend(caption, onResult)
     }
     DisposableEffect(controller) {
         val sender =

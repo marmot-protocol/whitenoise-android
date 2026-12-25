@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentSendAttempt.kt",
         "anchor": "R.string.message_discard_still_sending",
         "test_ids": [
-          "MED-110"
+          "MED-113"
         ]
       },
       {
@@ -16,7 +16,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentSendAttempt.kt",
         "anchor": "R.string.toast_send_failed",
         "test_ids": [
-          "MED-110"
+          "MED-113"
         ]
       }
     ]

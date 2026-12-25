@@ -99,12 +99,12 @@ class AttachmentSendFeedbackCoverageTest {
             assertEquals(AppText.Resource(R.string.message_discard_still_sending), shelf.state.toast?.title)
         }
 
-    /** Dictation reports its own blocked-send notice, so a quiet refusal leaves no duplicate toast. */
+    /** A dictation Send goes through the registered sender without a duplicate generic toast on refusal. */
     @Test
     fun aQuietRefusalForDictationLeavesNoDuplicateToast() =
         eachDocument { shelf ->
             assertNotNull(shelf.claim.tryClaim())
-            shelf.tapSend(announceRefusal = false)
+            shelf.tapRegisteredSend()
             assertEquals(listOf(false), shelf.results)
             assertNull(shelf.state.toast)
         }
@@ -120,14 +120,25 @@ class AttachmentSendFeedbackCoverageTest {
             shelf.assertRefusedWithNotice()
         }
 
-    /** Re-reading or leaving the shelf while the PDF question is open reports a refusal instead of staying silent. */
+    /** Re-reading a staged file while the PDF question is open reports a refusal instead of staying silent. */
     @Test
-    fun droppingAnOpenPdfQuestionReportsARefusal() =
+    fun reReadingDuringAnOpenPdfQuestionReportsARefusal() =
         eachDocument { shelf ->
             shelf.inspected(PdfMetadataResult.Refused(PdfMetadataRefusal.Unsupported))
             shelf.tapSend()
             assertNotNull("the question is open", shelf.sender.pdfChoices.decision)
-            shelf.sender.pdfChoices.cancel(asRefusal = true)
+            shelf.waitForInspection()
+            shelf.assertRefusedWithNotice()
+        }
+
+    /** Dropping a staged file while the PDF question is open reports a refusal instead of staying silent. */
+    @Test
+    fun droppingAFileDuringAnOpenPdfQuestionReportsARefusal() =
+        eachDocument { shelf ->
+            shelf.inspected(PdfMetadataResult.Refused(PdfMetadataRefusal.Unsupported))
+            shelf.tapSend()
+            assertNotNull("the question is open", shelf.sender.pdfChoices.decision)
+            shelf.sender.pdfChoices.retainOnly(emptyList())
             shelf.assertRefusedWithNotice()
         }
 
@@ -282,12 +293,18 @@ private class StagedDocumentShelf(
     }
 
     /** Taps Send and runs the work for a bounded time, because a send that waits never becomes idle. */
-    fun tapSend(announceRefusal: Boolean = true) {
-        attachments.confirmAndSend(
-            ComposerAgentPrompt(""),
-            onResult = { results += it },
-            announceRefusal = announceRefusal,
-        )
+    fun tapSend() {
+        attachments.confirmAndSend(ComposerAgentPrompt(""), onResult = { results += it })
+        settleSend()
+    }
+
+    /** Sends through the registered non-composer sender path (dictation). */
+    fun tapRegisteredSend() {
+        attachments.dispatchRegisteredSend("") { results += it }
+        settleSend()
+    }
+
+    private fun settleSend() {
         repeat(SETTLE_ROUNDS) {
             scope.testScheduler.advanceTimeBy(SETTLE_STEP_MS)
             scope.testScheduler.runCurrent()

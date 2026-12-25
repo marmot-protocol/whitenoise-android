@@ -132,7 +132,8 @@ internal class ComposerPdfMetadataChoices(
     /**
      * Runs [send] with the exact PDFs allowed to keep metadata. Refused PDFs require a fresh answer each time;
      * a send waits for all its documents to finish inspection before deciding. [onCancel] ends a send the person
-     * chose not to make or that already has its own notice. [onRefused] ends one that never reached a question.
+     * chose not to make or that already has its own notice. [onRefused] ends one that never reached a question or
+     * whose open question was dropped by a new inspection, shelf change or disposal.
      */
     fun confirmThen(
         uris: List<Uri>,
