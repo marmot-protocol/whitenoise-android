@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import android.app.Application
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.snapshots.StateObject
 import dev.ipf.whitenoise.android.core.MdkReferenceDecoder
@@ -57,8 +58,11 @@ private class LazyComposeStateSearch {
         return holds
     }
 
+    /** What [owner] holds now, as a collection or in its fields. */
+    private fun heldBy(owner: Any): List<Any> = elements(owner) + heldByFields(owner)
+
     /** What [owner]'s fields hold now. A lazy field is queued instead of being used here. */
-    private fun heldBy(owner: Any): List<Any> =
+    private fun heldByFields(owner: Any): List<Any> =
         appFields(owner).mapNotNull { field ->
             val held = field.apply { isAccessible = true }.get(owner)
             if (held is Lazy<*>) {
@@ -69,6 +73,16 @@ private class LazyComposeStateSearch {
             }
         }
 
+    /** The entries of a map, collection or array. Compose's own collections are state themselves, so they are not. */
+    private fun elements(owner: Any): List<Any> =
+        when (owner) {
+            is StateObject -> emptyList()
+            is Map<*, *> -> (owner.keys + owner.values).filterNotNull()
+            is Collection<*> -> owner.filterNotNull()
+            is Array<*> -> owner.filterNotNull()
+            else -> emptyList()
+        }
+
     /** The fields the app declares for [owner]. The application outlives the app state, so it is not searched. */
     private fun appFields(owner: Any): List<Field> =
         generateSequence<Class<*>>(owner.javaClass) { it.superclass }
@@ -76,6 +90,14 @@ private class LazyComposeStateSearch {
             .flatMap { it.declaredFields.asSequence() }
             .filterNot { it.type.isPrimitive || Modifier.isStatic(it.modifiers) }
             .toList()
+}
+
+/** Lazy collections with and without Compose state, for checking [LazyComposeStateSearch] itself. */
+@Suppress("unused") // Read by reflection.
+private class LazyCollections {
+    private val map by lazy { mapOf("key" to mutableStateOf(1)) }
+    private val nested by lazy { listOf(arrayOf(mutableStateOf(1))) }
+    private val plain by lazy { mapOf("key" to listOf(1)) }
 }
 
 /**
@@ -233,6 +255,13 @@ class BackgroundFirstUseCoverageTest {
             )
 
         assertEquals(createdOnTheMainThread, LazyComposeStateSearch().holders(appState()))
+    }
+
+    /** State kept inside a lazy map or list is found too, so a holder can't hide behind a collection. */
+    @Test
+    fun lazyStateInsideACollectionIsFound() {
+        val found = LazyComposeStateSearch().holders(LazyCollections())
+        assertEquals(setOf("LazyCollections.map", "LazyCollections.nested"), found)
     }
 
     /** Takes a composition's snapshot, runs [first] on a background thread, then runs [read] in that snapshot. */
