@@ -229,9 +229,10 @@ private suspend fun WhiteNoiseAppState.publishProfileEdit(
  * batch can take several seconds, so it stops between them and returns false once the save is no longer [current].
  *
  * Returns true when the profile is cached or no relay that answered has it, and throws when it is still missing and a
- * whole batch gave no answer. The account's own relays never share a batch with others, because MarmotKit does not
- * report a relay that stays silent while another in its batch answers. A profile held only by some silent relays of a
- * batch that answered still counts as missing here.
+ * whole batch gave no answer. When that batch is one of the account's own, the discovery relays are not asked: they
+ * can hold an older copy, which would then replace the newer profile. The account's own relays never share a batch with
+ * others, because MarmotKit does not report a relay that stays silent while another in its batch answers. A profile
+ * held only by some silent relays of a batch that answered still counts as missing here.
  */
 private suspend fun WhiteNoiseAppState.lookUpMissingProfile(
     owner: ProfileSaveOwner,
@@ -241,16 +242,18 @@ private suspend fun WhiteNoiseAppState.lookUpMissingProfile(
         if (userProfile(owner.accountId) != null) return@marmotIo true
         val own = relayListRefreshBatches(classifyRelayEndpoints(accountNip65Relays(owner.account)))
         val discovery = relayListRefreshBatches(classifyRelayEndpoints(MarmotClient.discoveryRelays))
-        val batches = own + discovery.map { it - own.flatten().toSet() }.filter { it.isNotEmpty() }
-        check(batches.isNotEmpty()) { "No relay can be asked for the profile" }
-        var failure: Throwable? = null
-        for (batch in batches) {
-            if (!current()) return@marmotIo false
-            val lookup = runCatchingCancellable { refreshProfile(owner.accountId, batch) }
-            if (userProfile(owner.accountId) != null) return@marmotIo true
-            failure = lookup.exceptionOrNull() ?: failure
+        val others = discovery.map { it - own.flatten().toSet() }.filter { it.isNotEmpty() }
+        check(own.isNotEmpty() || others.isNotEmpty()) { "No relay can be asked for the profile" }
+        for (batches in listOf(own, others)) {
+            var failure: Throwable? = null
+            for (batch in batches) {
+                if (!current()) return@marmotIo false
+                val lookup = runCatchingCancellable { refreshProfile(owner.accountId, batch) }
+                if (userProfile(owner.accountId) != null) return@marmotIo true
+                failure = lookup.exceptionOrNull() ?: failure
+            }
+            failure?.let { throw it }
         }
-        failure?.let { throw it }
         true
     }
 
