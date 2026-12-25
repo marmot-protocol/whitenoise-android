@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.net.Uri
 import androidx.annotation.StringRes
 import dev.ipf.whitenoise.android.media.AttachmentBodyFence
+import dev.ipf.whitenoise.android.media.AttachmentBodyRetiredException
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
@@ -13,6 +14,7 @@ import dev.ipf.whitenoise.android.media.SharedMediaOwnership
 import dev.ipf.whitenoise.android.media.SharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.forgetSharedMediaMessageFiles
+import dev.ipf.whitenoise.android.media.loadTarget
 import dev.ipf.whitenoise.android.media.recordSharedMediaMessageFile
 import dev.ipf.whitenoise.android.media.retainUnlinkedSharedMediaFile
 import dev.ipf.whitenoise.android.media.revokeSharedPlaintextGrant
@@ -54,13 +56,13 @@ internal suspend fun shareVideo(
     bodyToken: AttachmentBodyFence.Token? = AttachmentBodyFence.capture(accountRef),
 ): Result<Unit> =
     runCatchingCancellable {
-        val token = bodyToken ?: throw CancellationException("shared attachment cleanup is in progress")
+        val token = bodyToken ?: throw AttachmentBodyRetiredException("shared attachment cleanup is in progress")
         var stagedFile: java.io.File? = null
         try {
             val uri =
                 withSharedPlaintextWrite(writePermit) {
                     if (!AttachmentBodyFence.isCurrent(token)) {
-                        throw CancellationException("shared attachment was removed")
+                        throw AttachmentBodyRetiredException("shared attachment cleanup retired this read")
                     }
                     requireVideoMessageFenceCurrent(messageFence, messageIdHex, ciphertextSha256)
                     val (file, providerUri) =
@@ -239,36 +241,38 @@ private suspend fun shareRetainedMediaViewerVideo(
     chooserTitle: String,
     requireOwner: () -> Unit,
 ) {
-    val bodyToken =
-        AttachmentBodyFence.capture(accountRef)
-            ?: throw CancellationException("shared attachment cleanup is in progress")
     val ownership = controller.sharedAttachmentOwnership(request.messageIdHex)
     val messageFence = AttachmentCachePublication.captureMessageFence()
     val writePermit = captureSharedPlaintextWrite(accountRef)
-    withMaterializedVideoFile(
-        context,
-        controller,
-        request.messageIdHex,
-        request.attachmentIndex,
-        request.reference,
-        request.mine,
-    ) { video ->
-        shareVideo(
-            context = context,
-            source = video.file,
-            fileName = video.fileName,
-            mediaType = video.mediaType,
-            chooserTitle = chooserTitle,
-            accountRef = accountRef,
-            messageIdHex = request.messageIdHex,
-            ciphertextSha256 = request.reference.ciphertextSha256,
-            messageFence = messageFence,
-            writePermit = writePermit,
-            beforeLaunch = video.publishGate(requireOwner),
-            ownership = ownership,
-            attachmentIndex = request.attachmentIndex,
-            bodyToken = bodyToken,
-        ).getOrThrow()
+    val target =
+        ownership.loadTarget(request.messageIdHex, request.attachmentIndex, request.reference.ciphertextSha256)
+    // A cleanup may also delete the materialized file, so a second pass resolves it again.
+    stageShareAcrossCleanup(accountRef, listOf(target)) { bodyToken ->
+        withMaterializedVideoFile(
+            context,
+            controller,
+            request.messageIdHex,
+            request.attachmentIndex,
+            request.reference,
+            request.mine,
+        ) { video ->
+            shareVideo(
+                context = context,
+                source = video.file,
+                fileName = video.fileName,
+                mediaType = video.mediaType,
+                chooserTitle = chooserTitle,
+                accountRef = accountRef,
+                messageIdHex = request.messageIdHex,
+                ciphertextSha256 = request.reference.ciphertextSha256,
+                messageFence = messageFence,
+                writePermit = writePermit,
+                beforeLaunch = video.publishGate(requireOwner),
+                ownership = ownership,
+                attachmentIndex = request.attachmentIndex,
+                bodyToken = bodyToken,
+            ).getOrThrow()
+        }
     }
 }
 

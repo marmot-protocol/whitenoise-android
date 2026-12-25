@@ -12,6 +12,14 @@
           "MSG-008",
           "MED-030"
         ]
+      },
+      {
+        "surface": "A voice note load starts over once when the removal of another attachment interrupts it",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVoiceCache.kt",
+        "anchor": "loadPlaybackAttachment(",
+        "test_ids": [
+          "MED-112"
+        ]
       }
     ]
   },
