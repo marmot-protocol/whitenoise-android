@@ -9,7 +9,7 @@ internal const val KEY_NATIVE_PUSH_REGISTRATION_SYNC_GENERATION = "native_push_r
 
 /**
  * Atomically persists a rotated FCM [token], commits the durable registration-sync marker, advances the
- * monotonic sync generation, and resets the cross-process retry budget under [PushTokenStore.LOCK] (#5384).
+ * monotonic sync generation, and resets the stored attempt count under [PushTokenStore.LOCK] (#5384).
  * Returns false without mutating storage when [ownerIsCurrent] reports a newer rotation superseded this
  * callback; throws [PushTokenStorageException] if the durable commit fails.
  */

@@ -91,7 +91,7 @@ open class WhiteNoiseApplication :
         )
     }
 
-    // The scheduler reaches WorkManager only for a durable, non-exhausted wake or push-sync marker.
+    // The scheduler reaches WorkManager only for a durable push-sync marker or a wake with attempts left.
     private val pushWakeRecoveryStart =
         PushWakeRecoveryStart {
             applicationScope.launch(Dispatchers.IO) {
