@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
@@ -65,9 +66,17 @@ class ComposerSendProgressScreenshotTest : ShotsComposeTest() {
         composeRule.waitForIdle()
         composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithContentDescription(context.getString(R.string.send)).performClick()
-        composeRule.mainClock.advanceTimeBy(1_000L)
+        // The stopped clock composes a change only once its write is announced: the tap, then the end of the delay.
+        announceAndAdvance(16L)
+        announceAndAdvance(COMPOSER_SEND_PROGRESS_DELAY_MS)
+        announceAndAdvance(600L)
         composeRule.onNodeWithContentDescription(context.getString(R.string.sending)).assertIsDisplayed()
         composeRule.onNodeWithTag(SURFACE).captureRoboImage("src/test/snapshots/composer_send_progress_$name.png")
+    }
+
+    private fun announceAndAdvance(millis: Long) {
+        composeRule.runOnIdle { Snapshot.sendApplyNotifications() }
+        composeRule.mainClock.advanceTimeBy(millis)
     }
 
     private companion object {

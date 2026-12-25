@@ -8,6 +8,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
@@ -142,9 +143,10 @@ class ComposerWaitingTapCoverageTest {
     @Test
     fun theOldLimitDoesNotEndANewerTap() {
         show(attachments = true)
-        tapUntilJustBeforeTheLimit()
+        val sendAgain = tapUntilJustBeforeTheLimit()
         files++
-        sendAction()()
+        sendAgain()
+        assertEquals("the changed files start a wait of their own", 2, refreshes)
         composeRule.mainClock.advanceTimeBy(PAST_LIMIT_MS, ignoreFrameDuration = true)
         composeRule.mainClock.autoAdvance = true
         settle()
@@ -348,14 +350,18 @@ class ComposerWaitingTapCoverageTest {
     }
 
     /** Taps Send and stops between the last frame before the limit of the wait and the limit itself. */
-    private fun tapUntilJustBeforeTheLimit() {
+    private fun tapUntilJustBeforeTheLimit(): () -> Unit {
         composeRule.waitForIdle()
         composeRule.mainClock.autoAdvance = false
-        sendAction()()
+        val send = sendAction()
+        send()
+        // The stopped clock composes the tap, which starts its limit, only once the write is announced.
+        composeRule.runOnIdle { Snapshot.sendApplyNotifications() }
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.mainClock.advanceTimeBy(COMPOSER_WAITING_TAP_MS - PAST_LIMIT_MS)
         assertEquals(1, refreshes)
         assertEquals(0, unresolved)
+        return send
     }
 
     /** A group whose member list is not verified yet and holds [AGENT_A], but not [AGENT_B]. */
