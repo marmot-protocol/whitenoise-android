@@ -143,9 +143,10 @@ class ComposerWaitingTapCoverageTest {
     @Test
     fun theOldLimitDoesNotEndANewerTap() {
         show(attachments = true)
-        val sendAgain = tapUntilJustBeforeTheLimit()
+        tapUntilJustBeforeTheLimit()
         files++
-        sendAgain()
+        // The ring has taken the place of the Send button, so the second Send comes from the keyboard.
+        composeRule.onNode(hasSetTextAction()).performImeAction()
         assertEquals("the changed files start a wait of their own", 2, refreshes)
         composeRule.mainClock.advanceTimeBy(PAST_LIMIT_MS, ignoreFrameDuration = true)
         composeRule.mainClock.autoAdvance = true
@@ -350,18 +351,16 @@ class ComposerWaitingTapCoverageTest {
     }
 
     /** Taps Send and stops between the last frame before the limit of the wait and the limit itself. */
-    private fun tapUntilJustBeforeTheLimit(): () -> Unit {
+    private fun tapUntilJustBeforeTheLimit() {
         composeRule.waitForIdle()
         composeRule.mainClock.autoAdvance = false
-        val send = sendAction()
-        send()
+        sendAction()()
         // The stopped clock composes the tap, which starts its limit, only once the write is announced.
         composeRule.runOnIdle { Snapshot.sendApplyNotifications() }
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.mainClock.advanceTimeBy(COMPOSER_WAITING_TAP_MS - PAST_LIMIT_MS)
         assertEquals(1, refreshes)
         assertEquals(0, unresolved)
-        return send
     }
 
     /** A group whose member list is not verified yet and holds [AGENT_A], but not [AGENT_B]. */
