@@ -36,8 +36,9 @@ internal suspend fun NotificationDeliveryController.reconcileUnavailableNativePu
 }
 
 /**
- * Turns Firebase auto-init off once the fallback moved every account off native push, and ends the pending sync only
- * after that settled. A marker cleared and recorded again in one run would look like a new token and be retried at once.
+ * Turns Firebase auto-init off once the fallback moved every account off native push, and ends the pending sync
+ * only after that settled. A marker cleared and recorded again in one run would look like a new token and be
+ * retried at once.
  */
 internal suspend fun NotificationDeliveryController.settleUnavailableNativePushSync(
     accountRefs: List<String>,
