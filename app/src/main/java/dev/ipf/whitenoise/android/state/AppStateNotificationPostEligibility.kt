@@ -19,7 +19,7 @@ internal fun WhiteNoiseAppState.isNotificationGenerationPostAllowed(
     directConversation: Boolean = update.isDm,
     reserveRepeat: Boolean = false,
 ): Boolean {
-    val lockAllowsPost = !requireUnlocked || !appLock.screenVisible
+    val lockAllowsPost = !requireUnlocked || !appLock.coversApp
     val runtimeAllowsPost =
         !networkNotificationRecoverySuppressed &&
             notificationPostEpoch.isCurrent(postEpoch) &&
