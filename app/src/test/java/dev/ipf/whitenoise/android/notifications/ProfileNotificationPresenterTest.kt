@@ -179,18 +179,34 @@ class ProfileNotificationPresenterTest {
         runBlocking {
             val id = customize(alice)
             val update = update()
-            val shortcut = checkNotNull(conversationShortcutId(update.accountRef, update.groupIdHex))
-            val chat =
-                ConversationNotificationChannels.conversationChannelId(
-                    NotificationChannelSpec.forUpdate(update).id,
-                    shortcut,
-                )
-            manager.createNotificationChannel(NotificationChannel(chat, "Chat", NotificationManager.IMPORTANCE_NONE))
+            turnOffChat(update)
 
             assertTrue(presenter.show(update, redactContent = true, shortNpub = { it }))
 
             assertEquals(id, card(update).channelId)
         }
+
+    /** Alerts saved for a sender whose channel is gone, as after a restore, do not reopen a turned-off chat. */
+    @Test
+    fun redactionKeepsATurnedOffChatOffWithoutThePersonsChannel() =
+        runBlocking {
+            manager.deleteNotificationChannel(customize(alice))
+            val update = update()
+            turnOffChat(update)
+
+            assertFalse(presenter.show(update, redactContent = true, shortNpub = { it }))
+        }
+
+    /** Turns the chat of [update] off the way Android's own notification settings do. */
+    private fun turnOffChat(update: NotificationUpdateFfi) {
+        val shortcut = checkNotNull(conversationShortcutId(update.accountRef, update.groupIdHex))
+        val chat =
+            ConversationNotificationChannels.conversationChannelId(
+                NotificationChannelSpec.forUpdate(update).id,
+                shortcut,
+            )
+        manager.createNotificationChannel(NotificationChannel(chat, "Chat", NotificationManager.IMPORTANCE_NONE))
+    }
 
     /** A settings change while a first post is queued wins at the final platform write. */
     @Test

@@ -97,10 +97,8 @@ internal suspend fun LocalNotificationPresenter.resolvePostChannel(
             author
                 ?.let { profileNotificationOverrides.get(update.accountRef, it) }
                 ?.takeIf { it.mode == ProfileNotificationMode.CUSTOM }
-        val hiddenChat = if (redactContent && person == null) chatChannel(update, vibrationPattern) else null
-        if (isTurnedOff(hiddenChat)) return@withContext null
-        val channelId =
-            existingCardChannel ?: person?.let {
+        val personChannel =
+            person?.let {
                 profileNotificationChannels.existing(
                     accountRef = update.accountRef,
                     author = checkNotNull(author),
@@ -109,7 +107,11 @@ internal suspend fun LocalNotificationPresenter.resolvePostChannel(
                     redact = redactContent,
                     isWriteAllowed = isWriteAllowed,
                 )
-            } ?: conversationNotificationRouting
+            }
+        val hiddenChat = if (redactContent && personChannel == null) chatChannel(update, vibrationPattern) else null
+        if (isTurnedOff(hiddenChat)) return@withContext null
+        val channelId =
+            existingCardChannel ?: personChannel ?: conversationNotificationRouting
                 .resolveForPost(
                     channel = NotificationChannelSpec.forUpdate(update),
                     conversationShortcutId = channelShortcutId,
