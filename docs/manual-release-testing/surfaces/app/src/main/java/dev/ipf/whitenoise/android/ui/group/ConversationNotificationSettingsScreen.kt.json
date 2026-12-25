@@ -136,24 +136,6 @@
         ]
       }
     ],
-    "string_resources": [
-      {
-        "surface": "Conversation polish ui/group/ConversationNotificationSettingsScreen.kt R.string.notification_alert_paused",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationNotificationSettingsScreen.kt",
-        "anchor": "R.string.notification_alert_paused",
-        "test_ids": [
-          "SET-040"
-        ]
-      },
-      {
-        "surface": "Conversation polish ui/group/ConversationNotificationSettingsScreen.kt R.string.notification_system_blocked",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationNotificationSettingsScreen.kt",
-        "anchor": "R.string.notification_system_blocked",
-        "test_ids": [
-          "SET-040"
-        ]
-      }
-    ],
     "source_coverage": [
       {
         "surface": "R.string.explanation_privacy_conversation_mute",

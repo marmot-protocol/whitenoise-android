@@ -9,6 +9,7 @@
         "anchor": "fun TransientNoticeTimeoutEffect(",
         "test_ids": [
           "INT-004",
+          "MED-106",
           "SET-023"
         ]
       }

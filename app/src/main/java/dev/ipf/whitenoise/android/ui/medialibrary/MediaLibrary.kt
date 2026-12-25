@@ -48,8 +48,6 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.DateTimeDisplay
-import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.IndexedAttachment
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.core.MessageProjector
@@ -66,7 +64,6 @@ import dev.ipf.whitenoise.android.ui.SameInstanceKey
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
-import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
 import dev.ipf.whitenoise.android.ui.common.rememberSurfaceContainerLowBackdrop
 import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
 import dev.ipf.whitenoise.android.ui.conversation.media.FullScreenMediaViewer
@@ -92,9 +89,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.FormatStyle
-import java.util.Locale
 
 // Walk the loaded timeline once and project image/video tiles, newest first.
 // Projected rows provide typed media carrying the real source epoch; only
@@ -752,31 +746,4 @@ internal fun FileLibraryRow(
             }
         }
     }
-}
-
-@Composable
-internal fun rememberRelativeTimestamp(recordedAt: ULong): String {
-    val locale = LocalConfiguration.current.locales[0]
-    val display = currentDateTimeDisplay()
-    return remember(recordedAt, locale, display) { relativeTimestamp(recordedAt, locale, display) }
-}
-
-// Compact relative-ish timestamp for the media rows: today shows the clock,
-// older entries show the calendar date. `recordedAt` is epoch SECONDS.
-private fun relativeTimestamp(
-    recordedAtSeconds: ULong,
-    locale: Locale,
-    display: DateTimeDisplay,
-): String {
-    val zone = ZoneId.systemDefault()
-    val sameDay = IdentityFormatter.localDate(recordedAtSeconds, zone) == LocalDate.now(zone)
-    return IdentityFormatter.dateTime(
-        recordedAtSeconds,
-        locale,
-        zone,
-        display,
-        dateStyle = if (sameDay) null else FormatStyle.MEDIUM,
-        timeStyle = if (sameDay) FormatStyle.SHORT else null,
-        withoutYear = IdentityFormatter.isCurrentYear(recordedAtSeconds, zone),
-    )
 }

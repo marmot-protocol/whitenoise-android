@@ -57,7 +57,7 @@ internal data class MemberReviewGroup(
     val pictureUrl: String? = null,
     val image: ImageBitmap? = null,
     val groupAnimation: dev.ipf.whitenoise.android.ui.common.GroupAvatarAnimation? = null,
-    val colorSeed: String = id,
+    val colorSeed: String,
 )
 
 /** Initial Admin choices for one invited person, keyed by destination. */

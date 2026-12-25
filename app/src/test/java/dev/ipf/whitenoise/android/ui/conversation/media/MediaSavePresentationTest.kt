@@ -29,6 +29,8 @@ class MediaSavePresentationTest {
     @Test
     fun completeAttachmentSaveUsesConversationConfirmationSurface() {
         val state = appState()
+        state.switchMediaSessionForTest("account-a")
+        state.setActiveConversationFromUi("account-a", "group-a", dismissOpened = false)
         state.presentAttachmentSaveOutcome(
             context = context(),
             summary = MessageAttachmentSaveSummary(savedCount = 2, totalCount = 2),

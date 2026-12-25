@@ -32,7 +32,7 @@ internal fun RootToastSnackbarEffect(
     appState: WhiteNoiseAppState,
     snackbarHostState: SnackbarHostState,
     retryLabel: String,
-    onScreen: Flow<Boolean> = rememberAppOnScreen(appState),
+    onScreen: Flow<Boolean> = rememberOnScreen(appState),
 ) {
     val toast = appState.toast
     val context = LocalContext.current
@@ -88,7 +88,7 @@ private fun toastSnackbarVisuals(
 
 /** Whether the app is on screen for the user: started, and neither locked nor deciding whether to lock. */
 @Composable
-private fun rememberAppOnScreen(appState: WhiteNoiseAppState): Flow<Boolean> {
+internal fun rememberOnScreen(appState: WhiteNoiseAppState): Flow<Boolean> {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     return remember(lifecycle, appState) {
         combine(
