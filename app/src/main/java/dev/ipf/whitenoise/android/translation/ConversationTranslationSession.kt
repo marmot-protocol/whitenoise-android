@@ -91,9 +91,9 @@ internal class ConversationTranslationSession(
         from: String = "",
         automatic: Boolean = false,
     ) {
-        // Automatic window work leaves one bounded queue entry for an explicit user action.
-        val pendingLimit = if (automatic) MAX_PENDING_REQUESTS - 1 else MAX_PENDING_REQUESTS
-        val occupied = source in pending || source in renditions || pending.size >= pendingLimit
+        // Automatic window work is limited by its requests, and what the reader asked for by its messages.
+        val full = if (automatic) pending.size >= MAX_PENDING_REQUESTS - 1 else explicit.refuseTapOn(source.messageId)
+        val occupied = source in pending || source in renditions || full
         // Automatic work also stops while the translator is failing, and never repeats an undetectable message.
         val translatorFailed = failure != null && failure != TranslationFailure.DETECTION
         val declined = automatic && (translatorFailed || TranslationAttempt(source) in undetectable)
@@ -118,6 +118,9 @@ internal class ConversationTranslationSession(
         rendition: TranslationRendition,
     ) {
         if (!currentRequest(source, generation)) return
+        // A part that finishes after the reader switched its message to the original follows that choice. The full
+        // cache may drop the only part that still records it, so it is read first.
+        val showTranslation = messageShowsTranslation(source)
         if (renditions.size >= MAX_RENDITIONS) {
             val eviction =
                 renditionOrder.firstOrNull { renditions[it]?.rowComposed == false }
@@ -127,8 +130,7 @@ internal class ConversationTranslationSession(
                 renditions.remove(oldest)?.let { replyLanguage.retain(oldest, it) }
             }
         }
-        // A part that finishes after the reader switched its message to the original follows that choice.
-        renditions[source] = rendition.copy(showTranslation = messageShowsTranslation(source))
+        renditions[source] = rendition.copy(showTranslation = showTranslation)
         renditionOrder.add(source)
     }
 
@@ -237,10 +239,20 @@ internal class ConversationTranslationSession(
     }
 
     private companion object {
-        const val MAX_PENDING_REQUESTS = 16
         const val MAX_RENDITIONS = 64
         const val MAX_UNDETECTABLE = 256
     }
+}
+
+private const val MAX_PENDING_REQUESTS = 16
+
+/**
+ * Whether these requests of the reader leave no room for a tap on [messageId]. They count by message, so a tap that
+ * was accepted for one part of a message is accepted for all of them.
+ */
+private fun Set<TranslationSource>.refuseTapOn(messageId: String): Boolean {
+    val messages = mapTo(HashSet()) { it.messageId }
+    return messageId !in messages && messages.size >= MAX_PENDING_REQUESTS
 }
 
 /** A detector failure leaves the translated message usable without a language suggestion. */

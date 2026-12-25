@@ -9,10 +9,12 @@ import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.conversation.media.AudioTranscriptPhase
 import dev.ipf.whitenoise.android.ui.conversation.media.AudioTranscriptUi
 import dev.ipf.whitenoise.android.ui.conversation.media.VoiceTranscriptionScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -94,4 +96,61 @@ class TranscriptTranslationStateTest {
             assertEquals("EN:original", session.shownBodyTranslation(parts))
             assertEquals(mapOf("message#0#1" to "EN:late"), session.translatedTranscripts(parts))
         }
+
+    /** The full cache may drop the only part that still records the reader's choice, so it is read before that. */
+    @Test
+    fun aLatePartKeepsTheOriginalWhenItsCaptionMakesRoomForIt() =
+        runTest {
+            val late = source.copy(text = "late", recording = "message#0#1")
+            val session = translationTestSession(backgroundScope) { "EN:$it" }
+            session.request(source)
+            runCurrent()
+            session.toggle(source)
+            repeat(63) {
+                session.request(source.copy(messageId = "other-$it"))
+                runCurrent()
+            }
+            session.request(late)
+            runCurrent()
+            assertEquals(64, session.renditions.size)
+            assertFalse("the caption's translation made room", source in session.renditions)
+            assertFalse("the reader chose the original", session.renditions.getValue(late).showTranslation)
+        }
+
+    /** One Translate covers the whole message although automatic work fills the queue and another tap waits. */
+    @Test
+    fun oneTapTakesEveryPartOfItsMessageIntoAFullQueue() =
+        runTest {
+            val response = CompletableDeferred<String>()
+            val session = translationTestSession(backgroundScope) { response.await() }
+            repeat(16) { session.request(source.copy(messageId = "automatic-$it"), automatic = true) }
+            val messages = listOf("message", "next").map(::messageParts)
+            messages.forEach(session::translateMessage)
+            messages.flatten().forEach { assertTrue("$it was dropped", it in session.pendingSources) }
+            assertEquals("automatic work keeps its own limit", 15 + 6, session.pendingSources.size)
+
+            response.complete("translated")
+            runCurrent()
+            assertTrue(session.renditions.keys.containsAll(messages.flatten()))
+        }
+
+    /** The queue stays bounded: taps count by message, and the one over the limit adds none of its parts. */
+    @Test
+    fun aTapOverTheLimitAddsNoPartOfItsMessage() =
+        runTest {
+            val session = translationTestSession(backgroundScope) { CompletableDeferred<String>().await() }
+            val messages = List(17) { messageParts("tapped-$it") }
+            messages.forEach(session::translateMessage)
+            assertEquals(messages.take(16).flatten().toSet(), session.pendingSources)
+
+            messages.first().forEach(session::rowExited)
+            session.translateMessage(messages.last())
+            assertEquals(messages.drop(1).flatten().toSet(), session.pendingSources)
+        }
+
+    /** A caption and two finished transcripts of the message [id]. */
+    private fun messageParts(id: String): List<TranslationSource> {
+        val caption = source.copy(messageId = id)
+        return listOf(caption) + List(2) { caption.copy(text = "recording $it", recording = "$id#$it#1") }
+    }
 }
