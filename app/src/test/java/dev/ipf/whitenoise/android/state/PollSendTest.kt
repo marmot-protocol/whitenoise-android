@@ -155,7 +155,8 @@ class PollSendTest {
             withHeldCommitLock(state, controller) { release, send ->
                 state.endMediaSessionSends(endedAccount = null)
                 val rows = state.retainedConversationStates.optimisticMessages(TARGET_REF, GROUP_ID)
-                assertEquals("Lunch?", rows.values.single().poll?.question)
+                val row = rows.values.single()
+                assertEquals("Lunch?", row.poll?.question)
                 release()
                 assertTrue(send.await())
             }
