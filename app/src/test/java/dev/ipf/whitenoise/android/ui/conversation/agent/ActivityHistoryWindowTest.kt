@@ -112,7 +112,7 @@ class ActivityHistoryWindowTest {
             assertFalse(history.move(older = true))
 
             owner.lifecycle.currentState = Lifecycle.State.STARTED
-            runCurrent()
+            runUntil { opens.size == 2 }
             assertEquals(listOf("open", "open"), opens)
             assertEquals(first.latest, history.page)
             reopening.complete(second)
@@ -151,14 +151,14 @@ class ActivityHistoryWindowTest {
             owner.lifecycle.currentState = Lifecycle.State.CREATED
             runUntil { first.teardown.size == 2 }
             owner.lifecycle.currentState = Lifecycle.State.STARTED
-            runCurrent()
+            runUntil { second.jumps.isNotEmpty() }
             assertEquals(listOf(middle), second.jumps)
             assertEquals(recentered, history.page)
 
             owner.lifecycle.currentState = Lifecycle.State.CREATED
             runUntil { second.teardown.size == 2 }
             owner.lifecycle.currentState = Lifecycle.State.STARTED
-            runCurrent()
+            runUntil { third.jumps.isNotEmpty() }
             assertEquals(listOf(middle), third.jumps)
             assertEquals(third.latest, history.page)
             collect.cancelAndJoin()
@@ -233,7 +233,7 @@ class ActivityHistoryWindowTest {
         owner.lifecycle.currentState = Lifecycle.State.CREATED
         runUntil { first.teardown.size == 2 }
         owner.lifecycle.currentState = Lifecycle.State.STARTED
-        runCurrent()
+        runUntil { second.jumps.isNotEmpty() }
         assertEquals(listOf(middle), second.jumps)
         check(history, second, olderPage, recentered)
         collect.cancelAndJoin()
@@ -505,7 +505,11 @@ class ActivityHistoryWindowTest {
             requireNotNull(AgentItemReader.read(row.record, row.projected))
         }
 
-    /** Runs queued test work until [condition] holds, waiting for teardown that finishes on the IO dispatcher. */
+    /**
+     * Runs queued test work until [condition] holds, waiting for teardown that finishes on the IO dispatcher. A restart
+     * opens its stream only after the stopped collection has returned from that teardown, which is later than the
+     * handle's recorded close, so a test waits here for the restarted stream too.
+     */
     private fun TestScope.runUntil(condition: () -> Boolean) {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
         runCurrent()
