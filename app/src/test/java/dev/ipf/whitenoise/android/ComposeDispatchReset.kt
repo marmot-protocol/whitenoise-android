@@ -6,17 +6,18 @@ import org.robolectric.internal.ShadowProvider
 import kotlin.coroutines.ContinuationInterceptor
 
 /**
- * Runs the main-thread work Compose still has queued when a Robolectric test ends.
+ * Runs the main-thread tasks, including state delivery, that Compose still has queued when a Robolectric test
+ * ends.
  *
- * Compose posts one main-thread callback for all queued work, including telling observers that state changed, and
- * posts no other until that one has run. Robolectric's reset between tests drops the callback, so a test that ends
- * right after a state write would stop these deliveries for every later test in the process. Robolectric calls
- * [reset] after each test, before it clears the main looper, because this class name sorts before its own provider.
+ * Compose's main-thread dispatcher posts one callback for them and another only after it runs. Robolectric drops
+ * that callback between tests. A test ending right after a state write would stop these tasks for later tests in
+ * the process. This class name sorts before Robolectric's provider, so [reset] runs before the main looper clears.
+ * Next-frame callbacks stay queued.
  *
  * Registered in `META-INF/services/org.robolectric.internal.ShadowProvider`.
  */
 class ComposeDispatchReset : ShadowProvider {
-    /** Runs the queued work, unless this test process has not used Compose's main dispatcher. */
+    /** Runs the queued tasks, unless this test process has not used Compose's main dispatcher. */
     override fun reset(classTracker: ClassTracker) {
         if (!classTracker.isClassLoaded(DISPATCHER)) return
         val dispatcher = AndroidUiDispatcher.Main[ContinuationInterceptor]
