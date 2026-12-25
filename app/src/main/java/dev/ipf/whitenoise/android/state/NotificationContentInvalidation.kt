@@ -67,6 +67,14 @@ internal class NotificationContentInvalidations(
         }
     }
 
+    /**
+     * Records that a sweep pruned messages of [accountRef]. MDK reports how many, not which, so only the version
+     * moves: every quote captured before is dropped, and a later one is not held back.
+     */
+    fun markPruned(accountRef: String) {
+        synchronized(this) { removedByAccount.getOrPut(accountRef) { AccountRemovals() }.version += 1L }
+    }
+
     /** Whether [messageIdHex] of [accountRef]'s [groupIdHex] was removed; a candidate without a message never is. */
     fun isRemoved(
         accountRef: String,

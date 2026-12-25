@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import android.os.SystemClock
 import androidx.annotation.VisibleForTesting
 import dev.ipf.marmotkit.NotificationUpdateFfi
+import dev.ipf.whitenoise.android.notifications.ConversationCardPostSynchronizer
 import dev.ipf.whitenoise.android.notifications.PushWakeDiagnostics
 import dev.ipf.whitenoise.android.notifications.PushWakeEvent
 import kotlinx.coroutines.CoroutineStart
@@ -68,8 +69,8 @@ private enum class CandidatePost {
 
 /**
  * Posts one eligible update. Returns whether a card was written that late content may still enrich. A candidate
- * whose state cannot be read, or whose write the app being opened or left turned down, is not lost here: it is
- * taken up again by [retryCandidate].
+ * whose state cannot be read, or whose write was turned down by the app being opened or left or by a sweep of
+ * expired messages, is not lost here: it is taken up again by [retryCandidate].
  */
 internal suspend fun WhiteNoiseAppState.postInitialNotificationUpdate(
     update: NotificationUpdateFfi,
@@ -80,6 +81,7 @@ internal suspend fun WhiteNoiseAppState.postInitialNotificationUpdate(
         "notification eligibility outcome=${if (firstPost.shouldPost) "post" else "skip"} " +
             "trigger=${update.trigger} app_lock=${appLock.screenVisible} engine_muted=${firstPost.engineMuted}"
     }
+    val sweeps = ConversationCardPostSynchronizer.sweepGeneration
     val gateStartedAt = SystemClock.elapsedRealtime()
     val candidateState =
         if (firstPost.shouldPost) {
@@ -104,7 +106,7 @@ internal suspend fun WhiteNoiseAppState.postInitialNotificationUpdate(
         return false
     }
     val outcome = postDecidedCandidate(update, firstPost, receivedAtElapsedMs, candidateState)
-    if (outcome == CandidatePost.Refused && isRefusalPassing(firstPost.epoch) && mayRetry()) {
+    if (outcome == CandidatePost.Refused && isRefusalPassing(firstPost.epoch, sweeps) && mayRetry()) {
         retryCandidate(update, firstPost, receivedAtElapsedMs)
     }
     return outcome == CandidatePost.Enrichable
@@ -122,10 +124,17 @@ private fun WhiteNoiseAppState.isReadAgain(state: NotificationCandidateState): B
         else -> false
     }
 
-/** Whether a write under [epoch] was turned down by the app being opened, left or locked, not by the message. */
-private fun WhiteNoiseAppState.isRefusalPassing(epoch: Long): Boolean =
+/**
+ * Whether a write under [epoch] was turned down by the app being opened, left or locked, or by a sweep of expired
+ * messages since [sweeps], not by the message. A sweep of another chat counts too and costs at most one more read.
+ */
+private fun WhiteNoiseAppState.isRefusalPassing(
+    epoch: Long,
+    sweeps: Long,
+): Boolean =
     !notificationPostEpoch.isCurrent(epoch) ||
-        appLock.screenVisible
+        appLock.screenVisible ||
+        ConversationCardPostSynchronizer.sweepGeneration != sweeps
 
 /** Writes the card [candidateState] allows. */
 private suspend fun WhiteNoiseAppState.postDecidedCandidate(
@@ -224,9 +233,9 @@ private fun WhiteNoiseAppState.isAccountPresent(accountRef: String): Boolean = a
 
 /**
  * One further read of a candidate. Returns false when it must be taken up again: its state is still unreadable, App
- * Lock is showing, or the app was opened or left during this attempt. Each attempt therefore captures its own post
- * generation, while the account and removal fences stay those of the message's arrival. An unread message whose hide
- * list is still shut posts without its content here.
+ * Lock is showing, or the app was opened or left or expired messages were swept during this attempt. Each attempt
+ * therefore captures its own post generation, while the account and removal fences stay those of the message's
+ * arrival. An unread message whose hide list is still shut posts without its content here.
  */
 @Suppress("ReturnCount") // Each fence ends the attempt before the next read starts.
 private suspend fun WhiteNoiseAppState.settleCandidate(
@@ -240,17 +249,18 @@ private suspend fun WhiteNoiseAppState.settleCandidate(
             return true
         }
         val epoch = notificationPostEpoch.capture()
+        val sweeps = ConversationCardPostSynchronizer.sweepGeneration
         if (appLock.screenVisible) return false
         // The chat may have been muted since the message arrived. The last read falls back to what arrival knew.
         val engineMuted =
             engineNotificationMutedOrNull(update) ?: if (last) candidate.firstPost.engineMuted else return false
         val attempt = candidate.firstPost.copy(epoch = epoch, engineMuted = engineMuted)
         if (!candidate.isWanted() || !isCandidateRetryAllowed(update, attempt)) {
-            val passing = candidate.isWanted() && isRefusalPassing(epoch)
+            val passing = candidate.isWanted() && isRefusalPassing(epoch, sweeps)
             if (!passing) PushWakeDiagnostics.event(PushWakeEvent.Suppressed)
             return !passing
         }
-        val candidateState = notificationCandidateGate.measuredPostState(update)
+        val candidateState = notificationStateAfterWait(update, attempt)
         if (candidateState == NotificationCandidateState.Unknown) return false
         if (!candidate.isWanted()) {
             PushWakeDiagnostics.event(PushWakeEvent.Suppressed)
@@ -260,7 +270,7 @@ private suspend fun WhiteNoiseAppState.settleCandidate(
         if (outcome == CandidatePost.Enrichable) {
             scheduleNotificationEnrichment(update, attempt, candidate.receivedAtElapsedMs)
         }
-        return outcome != CandidatePost.Refused || !isRefusalPassing(epoch)
+        return outcome != CandidatePost.Refused || !isRefusalPassing(epoch, sweeps)
     } finally {
         notificationProfileRepeats.finish(update, posted = false, nowMs = System.currentTimeMillis())
     }

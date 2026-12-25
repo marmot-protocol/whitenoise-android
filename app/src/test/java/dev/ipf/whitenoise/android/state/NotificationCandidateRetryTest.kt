@@ -1,15 +1,21 @@
 package dev.ipf.whitenoise.android.state
 
 import android.Manifest
+import android.app.Notification
 import android.hardware.biometrics.BiometricManager
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.RetentionSweepGroupOutcomeFfi
 import dev.ipf.marmotkit.RetentionSweepStatusFfi
+import dev.ipf.whitenoise.android.notifications.ConversationCardBarrier
+import dev.ipf.whitenoise.android.notifications.ConversationCardOp
+import dev.ipf.whitenoise.android.notifications.ConversationCardPostSynchronizer
+import dev.ipf.whitenoise.android.notifications.ConversationCardTestHook
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.NotificationDismissalKey
 import dev.ipf.whitenoise.android.notifications.testProfile
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -22,6 +28,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowBiometricManager
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** A first post whose state cannot be read is withheld until a later read decides it, and is not lost. */
 @RunWith(RobolectricTestRunner::class)
@@ -124,10 +131,66 @@ internal class NotificationCandidateRetryTest : NotificationCandidateRetryTestBa
     @Test
     fun aSweepOfOlderMessagesKeepsTheRetry() =
         withFixture { fixture ->
+            timeline.set(listOf(record(MESSAGE_ID, 12uL)))
             withheldMessage(fixture)
-            fixture.appState.applyRetentionSweepOutcomes(ACCOUNT_REF, listOf(prunedOutcome()), null)
+            sweep(fixture)
             chatRead.set { null }
             awaitMain("the message") { cardMessages() == listOf("text") }
+        }
+
+    /** A waiting reaction still posts after a sweep pruned messages, without the text it quoted before the sweep. */
+    @Test
+    fun aSweepDropsTheQuoteOfAWaitingReaction() =
+        withFixture { fixture ->
+            chatRead.set { error("unreadable") }
+            val message = fixture.message(MESSAGE_ID, "text")
+            fixture.emitUpdate(message.copy(reactionEmoji = "👍", reactedToPreview = QUOTED_TEXT))
+            awaitGateRuns(1)
+            assertTrue("the reaction must wait", fixture.retryPending())
+            sweep(fixture)
+            chatRead.set { null }
+            awaitMain("the reaction") { reactionCard() != null }
+            awaitMain("the retry to end") { !fixture.retryPending() }
+            pumpFor(NO_POST_WINDOW_MS)
+            val card = requireNotNull(reactionCard()).extras.toString()
+            assertTrue("the reaction itself must show", card.contains("👍"))
+            assertFalse("a pruned message must not be quoted", card.contains(QUOTED_TEXT))
+        }
+
+    /** A waiting message that was read on a linked device and then pruned by a sweep is not shown any more. */
+    @Test
+    fun aSweepThatPrunedTheWaitingMessageEndsTheRetry() =
+        withFixture { fixture ->
+            timeline.set(listOf(record(MESSAGE_ID, 12uL)))
+            withheldMessage(fixture)
+            timeline.set(listOf(record(NEWER_ID, 13uL)))
+            sweep(fixture)
+            chatRead.set { readRow(marker = NEWER_ID) }
+            awaitMain("the retry to end") { !fixture.retryPending() }
+            assertFalse("a pruned message must not alert", pumpFor(NO_POST_WINDOW_MS))
+        }
+
+    /** A sweep while a waiting message's card is being written turns that card down, and the message still posts. */
+    @Test
+    fun aSweepDuringTheWriteKeepsAWaitingMessage() =
+        withFixture { fixture ->
+            timeline.set(listOf(record(MESSAGE_ID, 12uL)))
+            withheldMessage(fixture)
+            val swept = sweepDuringTheFirstWrite(fixture)
+            chatRead.set { null }
+            awaitMain("the message") { cardMessages() == listOf("text") }
+            assertTrue("the sweep must have met the first write", swept.get())
+        }
+
+    /** The same holds for a message whose state was readable when it arrived. */
+    @Test
+    fun aSweepDuringTheWriteKeepsANewMessage() =
+        withFixture { fixture ->
+            timeline.set(listOf(record(MESSAGE_ID, 12uL)))
+            val swept = sweepDuringTheFirstWrite(fixture)
+            fixture.emitUpdate(fixture.message(MESSAGE_ID, "text"))
+            awaitMain("the message") { cardMessages() == listOf("text") }
+            assertTrue("the sweep must have met the first write", swept.get())
         }
 
     /** Opening its own chat ends the retry, even when the chat is left again before the state can be read. */
@@ -457,6 +520,36 @@ internal class NotificationCandidateRetryTest : NotificationCandidateRetryTestBa
                 .invoke(fixture.appState, remaining)
         }
 
+    /** Applies a sweep that pruned an expired message of the chat. */
+    private suspend fun sweep(fixture: NotificationBootstrapTestFixture) {
+        fixture.appState.applyRetentionSweepOutcomes(ACCOUNT_REF, listOf(prunedOutcome()), null)
+    }
+
+    /** Runs [sweep] once, after the first card has registered and before it is written. Returns whether it has run. */
+    private fun sweepDuringTheFirstWrite(fixture: NotificationBootstrapTestFixture): AtomicBoolean {
+        val swept = AtomicBoolean(false)
+        ConversationCardPostSynchronizer.testHook =
+            object : ConversationCardTestHook {
+                override fun onBarrier(
+                    op: ConversationCardOp,
+                    barrier: ConversationCardBarrier,
+                    notificationTag: String,
+                    notificationId: Int,
+                ) {
+                    val registered =
+                        op == ConversationCardOp.SHOW_NOTIFY && barrier == ConversationCardBarrier.AFTER_REGISTER
+                    if (registered && swept.compareAndSet(false, true)) runBlocking { sweep(fixture) }
+                }
+            }
+        return swept
+    }
+
+    /** The chat's reaction card, or null while there is none. */
+    private fun reactionCard(): Notification? {
+        val key = LocalNotificationFormatter.reactionDismissalKey(ACCOUNT_REF, GROUP_ID)
+        return manager().activeNotifications.firstOrNull { it.tag == key.tag && it.id == key.id }?.notification
+    }
+
     /** MDK's report that it pruned one expired message of the chat. */
     private fun prunedOutcome() =
         RetentionSweepGroupOutcomeFfi(
@@ -478,6 +571,7 @@ internal class NotificationCandidateRetryTest : NotificationCandidateRetryTestBa
     private companion object {
         const val OTHER_GROUP_ID = "cd34ab12"
         const val MOST_WAITING = 64
+        const val QUOTED_TEXT = "meet at noon"
         const val STUCK_READ_BUDGET_MS = 100L
     }
 }

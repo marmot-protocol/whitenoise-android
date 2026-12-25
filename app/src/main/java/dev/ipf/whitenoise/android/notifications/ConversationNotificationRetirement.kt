@@ -61,7 +61,8 @@ internal class ConversationNotificationRetirement(
 ) {
     /**
      * Invalidates in-flight cards and captures the exact opening-time cleanup boundary. A sweep of expired messages
-     * passes false for [endsWaits]: a message still waiting to be posted is unread, so the sweep did not prune it.
+     * passes false for [endsWaits]: a message still waiting to be posted is normally unread, and a sweep prunes only
+     * read ones. The next read of a waiting message finds out if this one was pruned.
      */
     internal fun captureConversationDismissal(
         accountRef: String,

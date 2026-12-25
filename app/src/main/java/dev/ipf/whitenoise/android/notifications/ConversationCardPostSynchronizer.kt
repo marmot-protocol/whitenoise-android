@@ -86,6 +86,11 @@ internal object ConversationCardPostSynchronizer {
     private val inFlightShowsLock = Any()
     private val inFlightShows = mutableMapOf<NotificationCardKey, InFlightShowState>()
 
+    /** Advances with each sweep of expired messages, so a card it turned down can be told from an unwanted one. */
+    @Volatile
+    var sweepGeneration: Long = 0L
+        private set
+
     @VisibleForTesting
     @Volatile
     var testHook: ConversationCardTestHook? = null
@@ -187,6 +192,7 @@ internal object ConversationCardPostSynchronizer {
         endsWaits: Boolean = true,
     ) {
         synchronized(inFlightShowsLock) {
+            if (!endsWaits) sweepGeneration += 1L
             inFlightShows.forEach { (key, state) ->
                 val keepsWaiting = !endsWaits && key.tag.startsWith(WAIT_TAG_PREFIX)
                 if (!keepsWaiting && state.activeScopes.containsKey(scope)) state.dismissals.advance()

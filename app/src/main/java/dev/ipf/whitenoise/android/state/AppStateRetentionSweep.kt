@@ -91,6 +91,8 @@ internal suspend fun WhiteNoiseAppState.applyRetentionSweepOutcomes(
     handledGroupIdHex: String?,
 ): RetentionSweepGroupOutcomeFfi? =
     withContext(NonCancellable) {
+        // Before any cleanup suspends, so a waiting notification cannot post a pruned message's text meanwhile.
+        if (groups.any { it.prunedMessages > 0uL }) notificationContentInvalidations.markPruned(accountRef)
         var handledOutcome: RetentionSweepGroupOutcomeFfi? = null
         for (outcome in groups) {
             // Keep the old per-group signal: a persistently deferring or

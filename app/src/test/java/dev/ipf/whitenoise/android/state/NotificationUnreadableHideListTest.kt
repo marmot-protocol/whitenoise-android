@@ -285,6 +285,9 @@ internal class NotificationUnreadableHideListTest : NotificationCandidateRetryTe
         val sender = update.sender.displayName.orEmpty()
         assertTrue("the fixture sender must have a name", sender.isNotBlank())
         assertFalse("the sender must stay out", text.orEmpty().contains(sender))
+        val chat = update.groupName.orEmpty()
+        assertTrue("the fixture chat must have a name", chat.isNotBlank())
+        assertFalse("the chat name must stay out", text.orEmpty().contains(chat))
         assertTrue(text.orEmpty().contains(context.getString(R.string.notification_hidden_content)))
         assertEquals("one card for the chat", 1, manager().activeNotifications.count { it.tag == cardKey.tag })
     }
