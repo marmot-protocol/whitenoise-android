@@ -94,7 +94,9 @@ class DeviceManagementScreenshotTest : ShotsComposeTest() {
     @Test
     @Config(qualifiers = "en-rUS-w360dp-h1600dp-mdpi")
     fun rosterWithEverythingLight() {
-        show(dark = false) { LinkedDevicesContent(fixtureRosterState(), onBack = {}, health = everything()) }
+        show(dark = false) {
+            LinkedDevicesContent(fixtureRosterState(), onBack = {}, health = everything(), onOpenSignInReview = {})
+        }
         composeRule.onRoot().captureRoboImage("src/test/snapshots/linked_devices_health_light.png")
     }
 
@@ -103,7 +105,13 @@ class DeviceManagementScreenshotTest : ShotsComposeTest() {
     @Config(qualifiers = "en-rUS-w360dp-h1600dp-mdpi")
     fun rosterWithEverythingAmoled() {
         show(dark = true, amoled = true) {
-            LinkedDevicesContent(fixtureRosterState(), onBack = {}, health = everything(), onShowChatSyncInfo = {})
+            LinkedDevicesContent(
+                fixtureRosterState(),
+                onBack = {},
+                health = everything(),
+                onShowChatSyncInfo = {},
+                onOpenSignInReview = {},
+            )
         }
         composeRule.onRoot().captureRoboImage("src/test/snapshots/linked_devices_health_amoled.png")
     }

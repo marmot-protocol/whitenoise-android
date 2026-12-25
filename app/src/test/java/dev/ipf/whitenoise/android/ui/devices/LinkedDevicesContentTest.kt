@@ -102,7 +102,8 @@ class LinkedDevicesContentTest {
         val onlySelf = LinkedDeviceRoster(fixtureDevice("self", isThisDevice = true), emptyList(), emptyList())
         content(LinkedDeviceRosterState(roster = onlySelf))
         compose.onNodeWithTag("linked_devices.device.self").assertIsDisplayed()
-        compose.onNodeWithText(context.getString(R.string.linked_devices_no_others)).assertDoesNotExist()
+        compose.onNodeWithTag(LINKED_DEVICES_EMPTY_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(SIGN_INS_REVIEW_ROW_TAG).assertIsNotEnabled()
     }
 
     /** A device without a name gets the fallback name rather than a blank title. */

@@ -108,4 +108,50 @@ class AccountSetupSingleDeviceAutoAckTest {
             offers.clear(accountId)
             assertNull(afterRestart.stage(accountId))
         }
+
+    /** Tapping Not now after auto-ack sets Reminder; finish() must not overwrite Reminder back to Offer. */
+    @Test fun finishAfterAutoAckAndPostponePreservesReminder() =
+        runTest {
+            val accountId = SETUP_TEST_ACCOUNT
+            val offers = DeviceLinkOffers.shared(context)
+            offers.clear(accountId)
+
+            val snapshot =
+                setupSnapshot(OnboardingStepFfi.SINGLE_DEVICE, listOf(OnboardingActionFfi.CONTINUE_ANYWAY)).also {
+                    it.singleDeviceNotice =
+                        setupDeviceNotice(
+                            OnboardingDeviceDiscoveryFfi.OTHER_INSTALLATION_POSSIBLE,
+                            discoveryComplete = true,
+                        )
+                }
+            val readySnapshot =
+                setupSnapshot(revision = 4uL, ready = true).also {
+                    it.singleDeviceNotice = snapshot.singleDeviceNotice
+                }
+            val client = FakeSetupClient(readySnapshot)
+            val app =
+                WhiteNoiseAppState(
+                    context = context,
+                    draftStore = DraftStore.forContext(context),
+                    accountIdHexResolver = { accountId },
+                    accounts = emptyList(),
+                    activeAccountRef = null,
+                )
+
+            // Stage 5 auto-ack persisted Offer, then the user tapped Not now before finish() ran.
+            offers.recordSignInSync(accountId, otherInstallationFound = true)
+            assertEquals(DeviceLinkOfferStage.Offer, offers.stage(accountId))
+            offers.postpone(accountId)
+            assertEquals(DeviceLinkOfferStage.Reminder, offers.stage(accountId))
+
+            recordDeviceLinkOffer(app, client, accountId, alreadyPersisted = true)
+            assertEquals(DeviceLinkOfferStage.Reminder, offers.stage(accountId))
+
+            // Even if alreadyPersisted is false (e.g. after process restart), existing Reminder stays intact.
+            recordDeviceLinkOffer(app, client, accountId, alreadyPersisted = false)
+            assertEquals(DeviceLinkOfferStage.Reminder, offers.stage(accountId))
+
+            offers.clear(accountId)
+            assertNull(offers.stage(accountId))
+        }
 }

@@ -526,14 +526,27 @@ class DeviceManagementContentTest {
         compose.setContent { WhiteNoiseTheme { LinkedDeviceDetailContent(device, busy, {}, actions) } }
     }
 
-    /** Renders the roster with [health] and [actions]. */
+    /** Renders the roster with [health] and [actions], mounting SignInReviewPage when the row is tapped. */
     private fun roster(
         health: LinkedDevicesHealth = LinkedDevicesHealth(),
         actions: LinkedDevicesActions = LinkedDevicesActions(),
     ) {
+        val showSignIns = mutableStateOf(false)
         compose.setContent {
             val state = fixtureRosterState()
-            WhiteNoiseTheme { LinkedDevicesContent(state, onBack = {}, actions = actions, health = health) }
+            WhiteNoiseTheme {
+                if (showSignIns.value) {
+                    SignInReviewPage(health.review, actions.review) { showSignIns.value = false }
+                } else {
+                    LinkedDevicesContent(
+                        state,
+                        onBack = {},
+                        actions = actions,
+                        health = health,
+                        onOpenSignInReview = { showSignIns.value = true },
+                    )
+                }
+            }
         }
     }
 

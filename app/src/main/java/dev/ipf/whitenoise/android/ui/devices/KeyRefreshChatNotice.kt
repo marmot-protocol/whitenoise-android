@@ -17,12 +17,11 @@ import dev.ipf.whitenoise.android.state.affectsDeviceSecurityStatus
 import dev.ipf.whitenoise.android.state.peerKeyOwner
 
 /** Re-read on entry, resume and stream recovery. Keep a known warning until MDK clears it for this owner. */
-@Suppress("FunctionNaming", "UnusedParameter")
+@Suppress("FunctionNaming")
 @Composable
 internal fun KeyRefreshChatNotice(
     appState: WhiteNoiseAppState,
     account: String,
-    onDevices: () -> Unit = {},
 ) {
     val owner = appState.peerKeyOwner(account) ?: return
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -57,9 +56,9 @@ internal suspend fun observeKeyRefresh(
 }
 
 /** Informational notice asking to keep the app open so key-package refresh can complete. */
-@Suppress("FunctionNaming", "UnusedParameter")
+@Suppress("FunctionNaming")
 @Composable
-internal fun KeyRefreshBanner(onDevices: () -> Unit = {}) {
+internal fun KeyRefreshBanner() {
     DeviceLinkNoticeBanner(
         text = stringResource(R.string.devices_key_refresh_notice_title),
         detail = stringResource(R.string.devices_key_refresh_notice_detail),

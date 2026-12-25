@@ -26,7 +26,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt",
         "anchor": "fun ProtectYourAccountDialog(",
         "test_ids": [
-          "SET-078"
+          "SET-065"
         ]
       },
       {
@@ -104,9 +104,9 @@
         ]
       },
       {
-        "surface": "Linked devices: R.string.devices_leftover_chats",
+        "surface": "Linked devices: R.plurals.devices_leftover_chats_strip",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt",
-        "anchor": "R.string.devices_leftover_chats",
+        "anchor": "R.plurals.devices_leftover_chats_strip",
         "test_ids": [
           "SET-064",
           "SET-065"
@@ -134,15 +134,6 @@
         "surface": "Linked devices: R.string.devices_repair_confirm",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt",
         "anchor": "R.string.devices_repair_confirm",
-        "test_ids": [
-          "SET-064",
-          "SET-065"
-        ]
-      },
-      {
-        "surface": "Linked devices: R.string.devices_stalled",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt",
-        "anchor": "R.string.devices_stalled",
         "test_ids": [
           "SET-064",
           "SET-065"

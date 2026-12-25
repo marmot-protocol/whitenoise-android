@@ -60,16 +60,7 @@ internal fun LinkedDevicesContent(
 ) {
     var showCompromiseDialog by rememberSaveable { mutableStateOf(false) }
     var showLeftoverDialog by rememberSaveable { mutableStateOf(false) }
-    var inlineSignInReview by rememberSaveable { mutableStateOf(false) }
 
-    if (inlineSignInReview && onOpenSignInReview == null) {
-        SignInReviewPage(
-            state = health.review,
-            actions = actions.review,
-            onBack = { inlineSignInReview = false },
-        )
-        return
-    }
     SettingsScaffold(title = stringResource(R.string.linked_devices_title), onBack = onBack) {
         SettingsList(modifier = Modifier.testTag(LINKED_DEVICES_LIST_TAG)) {
             linkedDevicesAlertStrips(
@@ -83,7 +74,7 @@ internal fun LinkedDevicesContent(
             linkedDevicesStatusGroup(
                 health = health,
                 onShowChatSyncInfo = onShowChatSyncInfo,
-                onOpenSignInReview = onOpenSignInReview ?: { inlineSignInReview = true },
+                onOpenSignInReview = onOpenSignInReview,
             )
             linkedDevicesMoves(linking, actions.onDismissMoveSibling)
             linkedDevicesLinking(state, linking, actions.onLinkThisDevice)
@@ -205,7 +196,7 @@ private fun LazyListScope.linkedDevicesRoster(
 private fun LazyListScope.linkedDevicesStatusGroup(
     health: LinkedDevicesHealth,
     onShowChatSyncInfo: (() -> Unit)?,
-    onOpenSignInReview: () -> Unit,
+    onOpenSignInReview: (() -> Unit)?,
 ) {
     val closed = health.counts.closedToLinkedDevices?.takeIf { it > 0 }
     item(key = "status-group") {
@@ -239,7 +230,8 @@ private fun LazyListScope.linkedDevicesStatusGroup(
                     context = context,
                     title = stringResource(R.string.sign_ins_section),
                     subtitle = signInReviewStatusSummary(health.review.list, health.review.mine),
-                    onClick = onOpenSignInReview,
+                    onClick = onOpenSignInReview ?: {},
+                    enabled = onOpenSignInReview != null,
                     modifier = Modifier.testTag(SIGN_INS_REVIEW_ROW_TAG),
                     leading = { SettingsLeadingIcon(R.drawable.ic_devices) },
                 )

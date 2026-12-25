@@ -250,6 +250,8 @@ internal class AccountSetupCoordinator(
     }
 
     private inner class Commands {
+        private var persistedOfferToken: Long? = null
+
         /**
          * Drains any prior setup controller and mounts one bound to [snapshot], [owner], and [mayMount].
          * [replaceSavedDiscovery] is set for a restricted sign-in or a fresh attempt of an already restricted account.
@@ -305,7 +307,7 @@ internal class AccountSetupCoordinator(
                                     DeviceLinkOffers
                                         .shared(app.appContext)
                                         .recordSignInSync(account, foundOtherInstallation(notice))
-                                }
+                                }.also { saved -> if (saved) persistedOfferToken = token }
                             }
                         },
                     ).apply { signerApproval = SetupSignerApprovalPort(app, runtime, account, isMountCurrent) }
@@ -348,6 +350,7 @@ internal class AccountSetupCoordinator(
 
         suspend fun drain(): Long {
             val token = ++generation
+            persistedOfferToken = null
             val previous = controller
             controller = null
             previous?.close()
@@ -385,7 +388,7 @@ internal class AccountSetupCoordinator(
                     onActivated = { onPhaseChange(AppPhase.Ready) },
                 )
             if (activated) {
-                recordDeviceLinkOffer(app, client, account)
+                recordDeviceLinkOffer(app, client, account, alreadyPersisted = persistedOfferToken == token)
                 scope.launch { if (generation == token) close() }
             }
             return activated
@@ -395,19 +398,22 @@ internal class AccountSetupCoordinator(
 
 /**
  * Remembers whether MDK's sign-in device check found [account] on another installation, so the chat list can offer
- * to link this device. Nothing is recorded in a build without linked devices, and a failed read offers nothing.
+ * to link this device. Skips when Stage 5 already persisted the offer or when the account already holds a recorded
+ * stage (such as [DeviceLinkOfferStage.Reminder] after the user tapped Not now), so late finish never resurrects Offer.
  */
-private suspend fun recordDeviceLinkOffer(
+internal suspend fun recordDeviceLinkOffer(
     app: WhiteNoiseAppState,
     client: AccountSetupClient,
     account: String,
+    alreadyPersisted: Boolean = false,
 ) {
-    if (!linkedDevicesAvailable()) return
-    val notice = runCatchingCancellable { client.snapshot() }.getOrNull()?.singleDeviceNotice ?: return
+    if (alreadyPersisted || !linkedDevicesAvailable()) return
     val offers = DeviceLinkOffers.shared(app.appContext)
+    if (offers.stage(account) != null) return
+    val notice = runCatchingCancellable { client.snapshot() }.getOrNull()?.singleDeviceNotice ?: return
     val found = foundOtherInstallation(notice)
-    if (!found && offers.stage(account) != null) return
-    withContext(Dispatchers.IO) { offers.recordSignInSync(account, found) }
+    if (!found) return
+    withContext(Dispatchers.IO) { offers.recordSignInSync(account, true) }
 }
 
 /** A cancelled or unfinished checkpoint can never certify chat readiness. */

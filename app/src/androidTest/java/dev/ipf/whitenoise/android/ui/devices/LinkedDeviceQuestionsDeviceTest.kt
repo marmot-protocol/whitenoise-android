@@ -161,19 +161,21 @@ class LinkedDeviceQuestionsDeviceTest {
             WhiteNoiseTheme {
                 val scope = rememberCoroutineScope()
                 var rejecting by remember { mutableStateOf<String?>(null) }
-                LinkedDevicesContent(
-                    LinkedDeviceRosterState(),
-                    onBack = {},
-                    health =
-                        LinkedDevicesHealth(
-                            review = SignInReviewState(fixture.controller.list, mine = fixture.mine.value),
-                        ),
-                    actions =
-                        LinkedDevicesActions(
-                            review = signInReviewActions(management, scope) { rejecting = it.rejectingSlot },
-                        ),
-                    showLoading = false,
-                )
+                var showSignIns by remember { mutableStateOf(false) }
+                val review = SignInReviewState(fixture.controller.list, mine = fixture.mine.value)
+                val reviewActions = signInReviewActions(management, scope) { rejecting = it.rejectingSlot }
+                if (showSignIns) {
+                    SignInReviewPage(review, reviewActions) { showSignIns = false }
+                } else {
+                    LinkedDevicesContent(
+                        LinkedDeviceRosterState(),
+                        onBack = {},
+                        health = LinkedDevicesHealth(review = review),
+                        actions = LinkedDevicesActions(review = reviewActions),
+                        showLoading = false,
+                        onOpenSignInReview = { showSignIns = true },
+                    )
+                }
                 LinkedDevicesDialogs(
                     management = management,
                     auth = DeviceLinkActionAuth { _, _ -> },

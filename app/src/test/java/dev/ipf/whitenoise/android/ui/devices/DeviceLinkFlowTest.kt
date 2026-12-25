@@ -437,6 +437,7 @@ class DeviceLinkFlowTest {
         val before = signIn("earlier", beforeThisDevice = true)
         val state = mutableStateOf(fixtureRosterState())
         val link = mutableStateOf<NewDeviceLinkStateFfi?>(null)
+        val showSignIns = mutableStateOf(false)
         compose.setUiOtherContent {
             val linkHere = state.value.showsLinkThisDevice(link.value)
             val review =
@@ -445,12 +446,17 @@ class DeviceLinkFlowTest {
                     mine = setOf("earlier"),
                     linkHere = linkHere,
                 )
-            LinkedDevicesContent(
-                state = state.value,
-                onBack = {},
-                linking = LinkedDevicesLinking(newDevice = link.value),
-                health = LinkedDevicesHealth(review = review),
-            )
+            if (showSignIns.value) {
+                SignInReviewPage(review, SignInReviewActions()) { showSignIns.value = false }
+            } else {
+                LinkedDevicesContent(
+                    state.value,
+                    onBack = {},
+                    linking = LinkedDevicesLinking(newDevice = link.value),
+                    health = LinkedDevicesHealth(review = review),
+                    onOpenSignInReview = { showSignIns.value = true },
+                )
+            }
         }
         val linkRow = compose.onNodeWithText(context.getString(R.string.link_device_this_title))
         linkRow.assertDoesNotExist()

@@ -7969,8 +7969,8 @@
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt",
       "symbol": "ProtectYourAccountDialog",
       "bindings": [],
-      "remaining": "This dialog opens from the Devices compromise alert strip, which requires a native compromise warning from a second installation. Its recovery steps, disclaimer and Keep/Hide actions are covered by DeviceManagementContentTest and manual SET-078.",
-      "second_device": ["SET-078"]
+      "remaining": "This dialog opens from the Devices compromise alert strip, which requires a native compromise warning from a second installation. Its recovery steps, disclaimer and Keep/Hide actions are covered by DeviceManagementContentTest and manual SET-065.",
+      "second_device": ["SET-065"]
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt",
