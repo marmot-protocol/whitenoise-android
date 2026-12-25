@@ -21,16 +21,20 @@ internal class ComposerWaitingTap(
 
 /**
  * Lets Send go once its recipients are known. Until then the tap waits, so it is neither lost nor sent to the wrong
- * agent. Tapping again keeps the running read and its time limit.
+ * agent. Tapping again keeps the running read and its time limit. [sameText] fails once the draft text is edited.
  */
-internal fun ComposerModelSendHolder.admitsTap(outgoing: String): Boolean {
+internal fun ComposerModelSendHolder.admitsTap(
+    outgoing: String,
+    sameText: () -> Boolean = { true },
+): Boolean {
     val preview = recipientPreview
     if (preview == null || preview.canSend(outgoing)) {
         waitingTap = null
         return true
     }
     if (waitingTap?.let { it.outgoing == outgoing && it.isCurrent() } != true) {
-        waitingTap = ComposerWaitingTap(outgoing, preview.captureTap())
+        val captured = preview.captureTap()
+        waitingTap = ComposerWaitingTap(outgoing) { captured() && sameText() }
         preview.refresh()
     }
     return false

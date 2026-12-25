@@ -158,6 +158,21 @@ class ComposerWaitingTapCoverageTest {
         assertEquals(0, unresolvedAfterTheLimit())
     }
 
+    /** Editing the draft as recipients resolve drops the waiting tap instead of sending the edited text. */
+    @Test
+    fun editingTextAsRecipientsResolveDropsTheWaitingTap() {
+        show(attachments = true)
+        tap()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.runOnUiThread { settled = true }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.runOnUiThread { textState.updateValue(TextFieldValue("Edited caption")) }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        assertEquals(emptyList<String>(), sent)
+        assertEquals(1, refreshes)
+    }
+
     /** Changing the reply, edit or saved agent target invalidates the captured tap. */
     @Test
     fun captureTapDropsWhenReplyEditOrSavedTargetChanges() {
