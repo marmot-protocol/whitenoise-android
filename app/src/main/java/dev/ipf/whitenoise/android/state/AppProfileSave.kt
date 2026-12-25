@@ -195,6 +195,7 @@ private suspend fun WhiteNoiseAppState.publishProfileEdit(
     metadata: UserProfileMetadataFfi,
     canDispatch: () -> Boolean,
 ): ProfilePublication? {
+    if (!lookUpMissingProfile(intent.owner, canDispatch)) return null
     val latest = marmotIo { userProfile(intent.owner.accountId) }
     val merged = latest?.let { submission.draft?.metadataOver(submission.confirmed, it) } ?: metadata
     val published = publishOwnProfile(intent.owner.account, merged) { this === intent.runtime?.marmot && canDispatch() }
@@ -202,6 +203,36 @@ private suspend fun WhiteNoiseAppState.publishProfileEdit(
     if (published != null && changedPhoto) signUpProfileDelivery.dropPhoto(intent.owner.accountId)
     return published
 }
+
+/**
+ * Looks up the profile of [owner]'s account when it is not cached, because a sign-in can end before it was found and
+ * saving without it would blank its other fields. It asks the discovery relays sign-in uses and the account's own, in
+ * the batches a relay list refresh makes, until one finds the profile. Each batch can take several seconds, so it
+ * stops between them and returns false once the save is no longer [current].
+ *
+ * Returns true when the profile is cached or no relay that answered has it, and throws when it is still missing and a
+ * whole batch gave no answer. MarmotKit does not report a relay that stays silent while another in its batch answers,
+ * so a profile held only by silent relays counts as missing here.
+ */
+private suspend fun WhiteNoiseAppState.lookUpMissingProfile(
+    owner: ProfileSaveOwner,
+    current: () -> Boolean,
+): Boolean =
+    marmotIo {
+        if (userProfile(owner.accountId) != null) return@marmotIo true
+        val relays = MarmotClient.discoveryRelays + accountNip65Relays(owner.account)
+        val batches = relayListRefreshBatches(classifyRelayEndpoints(relays))
+        check(batches.isNotEmpty()) { "No relay can be asked for the profile" }
+        var failure: Throwable? = null
+        for (batch in batches) {
+            if (!current()) return@marmotIo false
+            val lookup = runCatchingCancellable { refreshProfile(owner.accountId, batch) }
+            if (userProfile(owner.accountId) != null) return@marmotIo true
+            failure = lookup.exceptionOrNull() ?: failure
+        }
+        failure?.let { throw it }
+        true
+    }
 
 /** Reuses the SDK's profile relay selection and returns the metadata actually accepted by the native store. */
 internal suspend fun WhiteNoiseAppState.publishOwnProfile(

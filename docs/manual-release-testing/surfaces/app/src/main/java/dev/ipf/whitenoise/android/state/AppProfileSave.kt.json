@@ -12,6 +12,14 @@
         ]
       },
       {
+        "surface": "A profile missing from this device is looked up before a save replaces it",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppProfileSave.kt",
+        "anchor": "WhiteNoiseAppState.lookUpMissingProfile(",
+        "test_ids": [
+          "PRO-001"
+        ]
+      },
+      {
         "surface": "Profile publication confirmation title",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppProfileSave.kt",
         "anchor": "R.string.toast_profile_published",
