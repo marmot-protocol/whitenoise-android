@@ -50,7 +50,7 @@
     <string name="link_device_this_title">連結此裝置</string>
     <string name="link_device_this_detail">加入已與此帳號連結的裝置。</string>
     <string name="link_device_add_title">新增裝置</string>
-    <string name="link_device_add_steps">只在新裝置上開始連結。先在新裝置登入：若是 Android 手機，請開啟「設定 → 個人檔案 → 裝置」，然後點按「連結此裝置」。若是 iPhone，請開啟「設定 → 裝置」，然後點按「連結到另一台裝置」。若是電腦，請開啟「Account &amp; devices → Linked devices → Link to another device → Start linking」。讓兩部裝置上的 White Noise 保持開啟，並在這裡停留在「聊天」。這裡出現要求時，請比較表情符號來核准。</string>
+    <string name="link_device_add_steps">只在新裝置上開始連結。先在新裝置登入：若是 Android 裝置，請開啟「設定 → 個人檔案 → 裝置」，然後點按「連結此裝置」。若是 iPhone，請開啟「設定 → 裝置」，然後點按「連結到另一台裝置」。若是電腦，請開啟「Account &amp; devices → Linked devices → Link to another device → Start linking」。讓兩部裝置上的 White Noise 保持開啟，並在這裡停留在「聊天」。這裡出現要求時，請比較表情符號來核准。</string>
     <string name="link_device_signer_approves">你的簽署應用程式會請你批准。</string>
     <string name="link_device_waiting_title">在另一部裝置上開啟 White Noise</string>
     <string name="link_device_waiting_detail">在已登入這個帳號的另一部裝置上開啟 White Noise，在那裡找到連結要求，並讓兩邊的 App 都保持開啟。</string>
@@ -146,7 +146,7 @@
     <string name="sign_in_question_new">這是你本人嗎？</string>
     <string name="sign_in_question_before">這部裝置是你的嗎？</string>
     <string name="sign_in_reject_title">是其他人登入的嗎？</string>
-    <string name="sign_in_link_there">若要連結，只在該裝置上開始。若是 Android 手機，請開啟「設定 → 個人檔案 → 裝置」，然後點按「連結此裝置」。若是 iPhone，請開啟「設定 → 裝置」，然後點按「連結到另一台裝置」。若是電腦，請開啟「Account &amp; devices → Linked devices → Link to another device → Start linking」。在這裡停留在「聊天」，然後在這裡比較表情符號來核准。</string>
+    <string name="sign_in_link_there">若要連結，只在該裝置上開始。若是 Android 裝置，請開啟「設定 → 個人檔案 → 裝置」，然後點按「連結此裝置」。若是 iPhone，請開啟「設定 → 裝置」，然後點按「連結到另一台裝置」。若是電腦，請開啟「Account &amp; devices → Linked devices → Link to another device → Start linking」。在這裡停留在「聊天」，然後在這裡比較表情符號來核准。</string>
     <string name="sign_in_link_here">若要連結該裝置，請點按上方的「連結此裝置」。</string>
     <string name="sign_in_previously_linked">該裝置以前在這裡連結過。</string>
     <string name="sign_in_reject">不是我本人</string>

@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.devices
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
@@ -33,14 +34,19 @@ class LinkingInstructionsTest {
     @Test
     fun everyLanguageGivesTheIphonesLabel() = assertInBothTexts(IPHONE_LABELS)
 
-    /** Checks that each language's file has its label once in each of the two texts that explain linking. */
+    /** Checks that both texts that explain linking have their language's label. */
     private fun assertInBothTexts(labels: Map<String, String>) {
         assertEquals("every shipped language is listed", texts.keys, labels.keys)
-        val counts = labels.mapValues { (language, label) -> texts.getValue(language).split(label).size - 1 }
-        assertEquals(labels.mapValues { 2 }, counts)
+        labels.forEach { (language, label) ->
+            TEXTS.forEach { name ->
+                val text = texts.getValue(language).substringAfter("<string name=\"$name\">").substringBefore("</string>")
+                assertTrue("$language $name lacks $label", label in text)
+            }
+        }
     }
 
     private companion object {
+        val TEXTS = listOf("link_device_add_steps", "sign_in_link_there")
         val IPHONE_LABELS =
             mapOf(
                 "values" to "Link to Another Device",
