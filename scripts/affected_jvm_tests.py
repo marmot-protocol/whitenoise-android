@@ -8,9 +8,10 @@ import subprocess
 
 IDENTIFIER = re.compile(r'\b[A-Za-z_]\w*\b')
 DECLARATION = re.compile(
-    r'^( {0,4})((?:(?:private|internal|public|protected|inline|override|suspend|data|sealed|abstract|open|enum|'
+    r'^( {0,8})(?:@[\w.:]+(?:\([^)]*\))?\s+)*((?:(?:private|internal|public|protected|inline|override|suspend|data|sealed|abstract|open|enum|'
     r'value|tailrec|operator|infix|const|lateinit|inner|annotation|fun(?=\s+interface))\s+)*)'
-    r'(?:fun\s+(?:<[^>]*>\s*)?(?:[\w.<>?, ]+\.)?|(?:class|object|interface|val|var)\s+)(\w+)'
+    r'(?:(?:fun\s+(?:<[^>]*>\s*)?(?:[\w.<>?, ]+\.)?|(?P<type>class|object|interface)\s+|(?:val|var)\s+)(?P<name>\w+)|'
+    r'(?P<companion>companion\s+object)\b)'
 )
 HUNK = re.compile(r'^@@ -\S+ \+(\d+)(?:,(\d+))? @@', re.MULTILINE)
 SOURCE_TEXT_SCORE = 100
@@ -25,8 +26,10 @@ MIN_NAME_LENGTH = 4
 class Declaration:
     """One top-level or member declaration and the lines that it spans."""
 
-    def __init__(self, name, start, end, indent, private):
-        self.name, self.start, self.end, self.indent, self.private = name, start, end, indent, private
+    def __init__(self, match, start, private):
+        self.name, self.start, self.end, self.private = match['name'] or '', start, start, private
+        self.indent, self.companion = len(match[1]), bool(match['companion'])
+        self.holds_members = self.companion or bool(match['type'])
 
     def contains(self, line):
         """Tell whether a zero-based line belongs to this declaration."""
@@ -34,13 +37,23 @@ class Declaration:
 
 
 def declarations(lines):
-    """Find top-level and member declarations from their indentation."""
-    found = [(index, match) for index, line in enumerate(lines) if (match := DECLARATION.match(line))]
+    """Find top-level, member and companion member declarations from their indentation."""
     result = []
-    for position, (start, match) in enumerate(found):
+    for start, line in enumerate(lines):
+        match = DECLARATION.match(line)
+        if not match:
+            continue
         indent = len(match[1])
-        end = next((later for later, other in found[position + 1:] if len(other[1]) <= indent), len(lines))
-        result.append(Declaration(match[3], start, end, indent, 'private' in match[2]))
+        parent = next((item for item in reversed(result) if item.indent < indent), None)
+        if parent and not parent.holds_members:
+            continue  # A local of a top-level function or of a member.
+        if indent > 4 and not (parent and parent.companion and '    }' not in lines[parent.start:start]):
+            continue
+        # A test cannot name what a private companion holds.
+        private = 'private' in match[2] or bool(parent and parent.companion and parent.private)
+        result.append(Declaration(match, start, private))
+    for position, item in enumerate(result):
+        item.end = next((later.start for later in result[position + 1:] if later.indent <= item.indent), len(lines))
     return result
 
 

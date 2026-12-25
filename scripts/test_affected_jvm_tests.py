@@ -38,6 +38,31 @@ class TouchedNamesTest(unittest.TestCase):
         """Siblings in the file are not affected."""
         self.assertEqual({'relayQueueLabel'}, touched_names(QUEUE, {10}).keys())
 
+    def test_a_local_does_not_hide_the_function_around_it(self):
+        """A change below a local still reaches the callers of the private function that holds it."""
+        text = ('fun openChat() = submitThing()\n\nprivate fun submitThing() {\n'
+                '    val command = 1\n    send(command)\n}\n')
+        self.assertEqual({'openChat'}, touched_names(text, {4}).keys())
+
+    def test_a_companion_constant_reaches_its_users(self):
+        """Members of a companion are its own, not part of the function above it."""
+        for modifier in ('', 'private '):
+            text = ('class Relay {\n    fun above() = 1\n\n    fun limited() = LIMIT\n\n    fun between() = 2\n\n'
+                    f'    {modifier}companion object {{\n        const val OTHER = 1\n'
+                    f'        {"" if modifier else "private "}const val LIMIT = 3\n    }}\n}}\n')
+            self.assertEqual({'limited', 'Relay'}, touched_names(text, {9}).keys())
+
+    def test_a_local_after_a_companion_is_no_companion_member(self):
+        """A companion ends at its closing brace, also when no declaration follows it."""
+        text = 'class Relay {\n    companion object {\n    }\n\n    init {\n        val local = 1\n    }\n}\n'
+        self.assertEqual({'Relay'}, touched_names(text, {5}).keys())
+
+    def test_an_annotation_on_the_same_line_keeps_the_declaration(self):
+        """The changed function is named, not the one above it."""
+        for annotation in ('@Composable', '@Suppress("A", "B") @Composable', '@androidx.annotation.VisibleForTesting'):
+            text = f'fun rowAbove() = 1\n\n{annotation} internal fun RowBody() {{\n    draw()\n}}\n'
+            self.assertEqual({'RowBody'}, touched_names(text, {3}).keys())
+
 
 class RankTestsTest(unittest.TestCase):
     """Order tests by the strength of their link to the change."""

@@ -124,15 +124,17 @@ their own distribution. The Zapstore compile job also runs up to 25 unchanged
 JVM test classes with the strongest link to the changed production Kotlin
 (`app/src/main` and the Zapstore source set) and lists them in its log.
 Unchanged classes may be skipped, but any failure fails the job. If the failing
-test is already broken or flaky on `develop`, repair `develop` first. Screenshot
-tests are left to the screenshot precheck. The selection reads only the diff and
-the source text, so it misses indirect breaks that the full unit suite finds
-after merge. Shared test fixtures, deleted test sources and test files whose
-classes cannot be identified select the full matrix. This includes shared
-declarations removed by the PR and test classes referenced by other source
-files. The full unit suite and Android lint also run after merge. Shipping R8
-builds run on full PRs and master merge groups. Docs-only changes run the
-tooling and documentation checks. Set the repository variable
+test is already broken or flaky on `develop`, repair `develop` first. Only
+`*ScreenshotTest.kt` files are excluded from this selection and left to the
+screenshot precheck. Other test files that capture images (`captureRoboImage`)
+can still be selected because many also contain behavior tests. The selection
+reads only the diff and the source text, so it misses indirect breaks that the
+full unit suite finds after merge. Shared test fixtures, deleted test sources
+and test files whose classes cannot be identified select the full matrix. This
+includes shared declarations removed by the PR and test classes referenced by
+other source files. The full unit suite and Android lint also run after merge.
+Shipping R8 builds run on full PRs and master merge groups. Docs-only changes
+run the tooling and documentation checks. Set the repository variable
 `ANDROID_DEVELOP_CI_MODE=full` to run the full matrix before merging every
 `develop` PR. Clear it or set it to `compile` to restore the lighter policy.
 Unrecognized values select full CI.
