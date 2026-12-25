@@ -30,6 +30,8 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.deviceGroupRefusal
 import dev.ipf.whitenoise.android.state.markSignInMine
 import dev.ipf.whitenoise.android.state.presentFailure
+import dev.ipf.whitenoise.android.state.rememberRejectedSignIn
+import dev.ipf.whitenoise.android.state.signInAppearedAt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -116,12 +118,18 @@ internal class RuntimeSignInReview(
     /** Checks the relays for sign-ins now. */
     override suspend fun checkSignIns(accountRef: String) = io { checkSignIns(accountRef) }
 
-    /** Answers one sign-in. */
+    /** Answers one sign-in, and keeps when a rejected one appeared for the notice its link requests raise. */
     override suspend fun answerSignIn(
         accountRef: String,
         slotIdHex: String,
         response: SignInResponseFfi,
-    ) = io { answerSignIn(accountRef, slotIdHex, response) }
+    ) {
+        val appearedAt = appState.signInAppearedAt(accountRef, slotIdHex)
+        io { answerSignIn(accountRef, slotIdHex, response) }
+        if (response == SignInResponseFfi.REJECT && appearedAt != null) {
+            appState.rememberRejectedSignIn(accountRef, slotIdHex, appearedAt)
+        }
+    }
 
     /** Reads the open compromise warning. */
     override suspend fun compromiseWarning(accountRef: String) = io { compromiseWarning(accountRef) }

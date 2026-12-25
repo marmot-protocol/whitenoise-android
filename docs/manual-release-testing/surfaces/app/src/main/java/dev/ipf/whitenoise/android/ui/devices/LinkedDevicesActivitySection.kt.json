@@ -124,11 +124,12 @@
         ]
       },
       {
-        "surface": "Recent incoming link requests: R.string.link_activity_ended_rejected",
+        "surface": "Recent incoming link requests: R.string.link_request_blocked_title",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesActivitySection.kt",
-        "anchor": "R.string.link_activity_ended_rejected",
+        "anchor": "R.string.link_request_blocked_title",
         "test_ids": [
-          "SET-126"
+          "SET-126",
+          "SET-133"
         ]
       },
       {
@@ -137,6 +138,14 @@
         "anchor": "R.string.link_activity_ended_link_failed",
         "test_ids": [
           "SET-126"
+        ]
+      },
+      {
+        "surface": "Recent incoming link requests: R.string.link_request_blocked_reason",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesActivitySection.kt",
+        "anchor": "R.string.link_request_blocked_reason",
+        "test_ids": [
+          "SET-133"
         ]
       }
     ]

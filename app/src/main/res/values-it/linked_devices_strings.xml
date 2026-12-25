@@ -245,6 +245,10 @@
     <string name="link_activity_ended_answered_elsewhere">Risposta data altrove</string>
     <string name="link_activity_ended_cannot_link">Collegamento non riuscito</string>
     <string name="link_activity_ended_update_other">È necessario aggiornare l’app</string>
-    <string name="link_activity_ended_rejected">Richiesta di collegamento rifiutata</string>
+    <string name="link_request_blocked_title">Richiesta di collegamento bloccata</string>
+    <string name="link_request_blocked_title_other_profile">Richiesta di collegamento a %1$s bloccata</string>
+    <string name="link_request_blocked_reason">Hai segnato questo accesso come non tuo o ne hai rimosso il dispositivo.</string>
+    <string name="link_request_blocked_if_yours">Se è un tuo dispositivo, apri White Noise su di esso e scegli «%1$s». Le chat verranno eliminate da quel dispositivo. Poi accedi di nuovo per collegarlo.</string>
+    <string name="link_request_blocked_if_not">Se non è tuo, qualcuno potrebbe avere la tua chiave segreta.</string>
     <string name="link_activity_ended_link_failed">Il collegamento non è stato completato</string>
 </resources>

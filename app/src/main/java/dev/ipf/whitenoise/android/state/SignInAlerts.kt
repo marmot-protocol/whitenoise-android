@@ -153,6 +153,18 @@ internal class SignInAlerts(
         return store.read(accountIdHex).mine
     }
 
+    /** What this device remembers for the account [accountIdHex]. */
+    fun record(accountIdHex: String): SignInAlertRecord {
+        revision
+        return store.read(accountIdHex)
+    }
+
+    /** Changes what this device remembers for the account [accountIdHex], without announcing anything. */
+    fun update(
+        accountIdHex: String,
+        change: (SignInAlertRecord) -> SignInAlertRecord,
+    ) = synchronized(lock) { write(accountIdHex, change(store.read(accountIdHex))) }
+
     /** Records a Yes for [slotIdHex] on this device. The sign-in stops being announced at once. */
     fun markMine(
         accountRef: String,

@@ -101,6 +101,16 @@ class LinkedDevicesActivityContentTest {
         }
     }
 
+    /** Only a blocked request's row says why, in the same words as the chat list's notice. */
+    @Test fun onlyTheBlockedRowGivesAReason() {
+        val reasons =
+            DeviceLinkEndReasonFfi.entries.filter { linkActivityReason(DeviceLinkAttemptStateFfi.Ended(it)) != null }
+        assertEquals(listOf(DeviceLinkEndReasonFfi.REJECTED), reasons)
+        val blocked = attempt("blocked").copy(state = DeviceLinkAttemptStateFfi.Ended(DeviceLinkEndReasonFfi.REJECTED))
+        content { LinkedDevicesHealth(linkActivity = deviceLinkActivityView(listOf(blocked), emptyList())) }
+        compose.onNodeWithText(context.getString(R.string.link_request_blocked_reason)).assertIsDisplayed()
+    }
+
     /** A history-only mutation recomposes the real missed read, deduplicating the row and retaining the top notice. */
     @Test fun observedTimeoutRemovesActivityAndPreservesExistingMissedCallout() {
         val history = DeviceLinkAttemptHistory(context, nowSeconds = { NOW })
@@ -151,7 +161,7 @@ class LinkedDevicesActivityContentTest {
             DeviceLinkEndReasonFfi.ANSWERED_ELSEWHERE to R.string.link_activity_ended_answered_elsewhere,
             DeviceLinkEndReasonFfi.CANNOT_LINK to R.string.link_activity_ended_cannot_link,
             DeviceLinkEndReasonFfi.UPDATE_OTHER_DEVICE to R.string.link_activity_ended_update_other,
-            DeviceLinkEndReasonFfi.REJECTED to R.string.link_activity_ended_rejected,
+            DeviceLinkEndReasonFfi.REJECTED to R.string.link_request_blocked_title,
             DeviceLinkEndReasonFfi.LINK_FAILED to R.string.link_activity_ended_link_failed,
         )
 

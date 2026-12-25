@@ -244,6 +244,10 @@
     <string name="link_activity_ended_answered_elsewhere">An anderer Stelle beantwortet</string>
     <string name="link_activity_ended_cannot_link">Verknüpfung war nicht möglich</string>
     <string name="link_activity_ended_update_other">App-Update erforderlich</string>
-    <string name="link_activity_ended_rejected">Verknüpfungsanfrage abgelehnt</string>
+    <string name="link_request_blocked_title">Verknüpfungsanfrage blockiert</string>
+    <string name="link_request_blocked_title_other_profile">Verknüpfungsanfrage an %1$s blockiert</string>
+    <string name="link_request_blocked_reason">Du hast diese Anmeldung als fremd markiert oder ihr Gerät entfernt.</string>
+    <string name="link_request_blocked_if_yours">Wenn das dein Gerät ist, öffne dort White Noise und wähle „%1$s“. Dadurch werden die Chats auf diesem Gerät gelöscht. Melde dich danach erneut an, um es zu verknüpfen.</string>
+    <string name="link_request_blocked_if_not">Wenn es nicht deins ist, hat möglicherweise jemand deinen geheimen Schlüssel.</string>
     <string name="link_activity_ended_link_failed">Verknüpfung nicht abgeschlossen</string>
 </resources>

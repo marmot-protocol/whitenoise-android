@@ -243,6 +243,10 @@
     <string name="link_activity_ended_answered_elsewhere">已在別處回覆</string>
     <string name="link_activity_ended_cannot_link">未能連結</string>
     <string name="link_activity_ended_update_other">需要更新 App</string>
-    <string name="link_activity_ended_rejected">連結請求遭拒</string>
+    <string name="link_request_blocked_title">連結請求已封鎖</string>
+    <string name="link_request_blocked_title_other_profile">連結到 %1$s 的請求已封鎖</string>
+    <string name="link_request_blocked_reason">你已將這次登入標記為不屬於你，或移除了該裝置。</string>
+    <string name="link_request_blocked_if_yours">如果這是你的裝置，請在該裝置上開啟 White Noise 並選擇「%1$s」。這會刪除該裝置上的聊天。然後重新登入即可連結。</string>
+    <string name="link_request_blocked_if_not">如果不是你的裝置，可能有人持有你的私鑰。</string>
     <string name="link_activity_ended_link_failed">連結未完成</string>
 </resources>

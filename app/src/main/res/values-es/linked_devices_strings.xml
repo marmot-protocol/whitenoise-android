@@ -244,6 +244,10 @@
     <string name="link_activity_ended_answered_elsewhere">Respondida en otro lugar</string>
     <string name="link_activity_ended_cannot_link">No se pudo vincular</string>
     <string name="link_activity_ended_update_other">Se necesita actualizar la aplicación</string>
-    <string name="link_activity_ended_rejected">Solicitud de vinculación rechazada</string>
+    <string name="link_request_blocked_title">Solicitud de vinculación bloqueada</string>
+    <string name="link_request_blocked_title_other_profile">Solicitud de vinculación a %1$s bloqueada</string>
+    <string name="link_request_blocked_reason">Marcaste este inicio de sesión como no tuyo o eliminaste su dispositivo.</string>
+    <string name="link_request_blocked_if_yours">Si es tu dispositivo, abre White Noise en él y elige «%1$s». Esto borra los chats de ese dispositivo. Después vuelve a iniciar sesión para vincularlo.</string>
+    <string name="link_request_blocked_if_not">Si no es tuyo, alguien podría tener tu clave privada.</string>
     <string name="link_activity_ended_link_failed">La vinculación no se completó</string>
 </resources>

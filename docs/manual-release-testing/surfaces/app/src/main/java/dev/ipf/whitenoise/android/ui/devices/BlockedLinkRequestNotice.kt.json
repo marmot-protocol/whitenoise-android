@@ -1,0 +1,121 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/BlockedLinkRequestNotice.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "BlockedLinkRequestNotice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/BlockedLinkRequestNotice.kt",
+        "anchor": "fun BlockedLinkRequestNotice(",
+        "test_ids": [
+          "SET-133"
+        ]
+      },
+      {
+        "surface": "BlockedLinkRequestBanner",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/BlockedLinkRequestNotice.kt",
+        "anchor": "fun BlockedLinkRequestBanner(",
+        "test_ids": [
+          "SET-133"
+        ]
+      },
+      {
+        "surface": "BlockedLinkRequestDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/BlockedLinkRequestNotice.kt",
+        "anchor": "fun BlockedLinkRequestDialog(",
+        "test_ids": [
+          "SET-133"
+        ]
+      },
+      {
+        "surface": "Blocked link request: R.string.link_request_blocked_reason",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/BlockedLinkRequestNotice.kt",
+        "anchor": "R.string.link_request_blocked_reason",
+        "test_ids": [
+          "SET-133"
+        ]
+      },
+      {
+        "surface": "Blocked link request: R.string.dismiss",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/BlockedLinkRequestNotice.kt",
+        "anchor": "R.string.dismiss",
+        "test_ids": [
+          "SET-133"
+        ]
+      },
+      {
+        "surface": "Blocked link request: R.string.details",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/BlockedLinkRequestNotice.kt",
+        "anchor": "R.string.details",
+        "test_ids": [
+          "SET-133"
+        ]
+      },
+      {
+        "surface": "Blocked link request: R.string.sign_in_appeared",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/BlockedLinkRequestNotice.kt",
+        "anchor": "R.string.sign_in_appeared",
+        "test_ids": [
+          "SET-133"
+        ]
+      },
+      {
+        "surface": "Blocked link request: R.string.link_request_blocked_if_yours",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/BlockedLinkRequestNotice.kt",
+        "anchor": "R.string.link_request_blocked_if_yours",
+        "test_ids": [
+          "SET-133"
+        ]
+      },
+      {
+        "surface": "Blocked link request: R.string.sign_out_and_wipe",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/BlockedLinkRequestNotice.kt",
+        "anchor": "R.string.sign_out_and_wipe",
+        "test_ids": [
+          "SET-133"
+        ]
+      },
+      {
+        "surface": "Blocked link request: R.string.link_request_blocked_if_not",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/BlockedLinkRequestNotice.kt",
+        "anchor": "R.string.link_request_blocked_if_not",
+        "test_ids": [
+          "SET-133"
+        ]
+      },
+      {
+        "surface": "Blocked link request: R.string.ok",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/BlockedLinkRequestNotice.kt",
+        "anchor": "R.string.ok",
+        "test_ids": [
+          "SET-133"
+        ]
+      },
+      {
+        "surface": "Blocked link request: R.string.link_request_review_devices",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/BlockedLinkRequestNotice.kt",
+        "anchor": "R.string.link_request_review_devices",
+        "test_ids": [
+          "SET-133"
+        ]
+      },
+      {
+        "surface": "Blocked link request: R.string.link_request_blocked_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/BlockedLinkRequestNotice.kt",
+        "anchor": "R.string.link_request_blocked_title",
+        "test_ids": [
+          "SET-133"
+        ]
+      },
+      {
+        "surface": "Blocked link request: R.string.link_request_blocked_title_other_profile",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/BlockedLinkRequestNotice.kt",
+        "anchor": "R.string.link_request_blocked_title_other_profile",
+        "test_ids": [
+          "SET-133"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
