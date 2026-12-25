@@ -34,7 +34,8 @@ internal data class InviteAccountChats(
  * Reads the account's complete chat list from local storage while an invitation is on screen, then the member
  * lists it is missing; nobody's profile is requested. With [enabled] false it reads nothing and returns no
  * chats. Once a result has settled it is returned until the next one settles, so reading again does not blank
- * the card. It is kept only for the same account, runtime and inviter.
+ * the card. It is kept only for the same account, runtime and inviter, and dropped when the chat list cannot be
+ * read again, because it could still count a group the account has left.
  */
 @Composable
 internal fun rememberInviteAccountChats(
@@ -55,8 +56,14 @@ internal fun rememberInviteAccountChats(
         if (result.missingMemberGroupIds.isNotEmpty()) holder.readMembersLocally(result.missingMemberGroupIds)
     }
     val lastSettled = remember(holder, inviterHex, enabled) { LastSettledInviteChats() }
-    SideEffect { if (result.settled) lastSettled.value = result }
-    return if (result.settled) result else lastSettled.value ?: result
+    SideEffect {
+        when {
+            result.settled -> lastSettled.value = result
+            accountWide.readFailed -> lastSettled.value = null
+        }
+    }
+    val kept = lastSettled.value.takeUnless { result.settled || accountWide.readFailed }
+    return kept ?: result
 }
 
 /** Holds the newest settled result of one account, runtime and inviter. */

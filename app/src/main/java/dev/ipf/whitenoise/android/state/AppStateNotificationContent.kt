@@ -318,23 +318,12 @@ private fun WhiteNoiseAppState.isNotificationEntryStillShowable(
  * Durable engine mute for the update's conversation, resolved once per
  * update in [processNotificationUpdate] and threaded through the initial
  * post, optional enrichment, and the presenter's sync post-time re-check (which
- * cannot suspend). Prefers the active account's loaded projection;
- * otherwise reads the engine's notification settings directly, which also covers the
- * cold FCM process with no UI-owned controllers. Fail-open on errors: a
- * spurious notification from a muted chat beats a silently swallowed
- * real one.
+ * cannot suspend). Fail-open on errors: a spurious notification from a muted
+ * chat beats a silently swallowed real one.
  */
-internal suspend fun WhiteNoiseAppState.engineNotificationMuted(update: NotificationUpdateFfi): Boolean {
-    // Hex ids compare case-insensitively (projector idiom): a casing
-    // drift here would silently fail open as a missed mute.
-    // The backing row, not the published list, which pauses while the app is in the background.
-    if (activeAccountRef == update.accountRef) {
-        chatsController?.chatItemForGroup(update.groupIdHex)?.let { return it.engineMuted() }
-    }
-    return runCatchingCancellable {
-        chatMuteRepository.settings(update.accountRef, update.groupIdHex).getOrThrow().muted
-    }.getOrDefault(false)
-}
+internal suspend fun WhiteNoiseAppState.engineNotificationMuted(update: NotificationUpdateFfi): Boolean =
+    engineNotificationMutedOrNull(update)
+        ?: false
 
 /** Writes one silent matching correction under the captured post generation. */
 private suspend fun WhiteNoiseAppState.postNotificationLateCorrection(
@@ -636,12 +625,7 @@ internal suspend fun WhiteNoiseAppState.writeInitialNotification(
     val redactContent = appLock.coversApp
     val onNotificationWritten = {
         onWritten()
-        notificationProfileRepeats.finish(update, posted = true, nowMs = System.currentTimeMillis())
-        recordNotificationFirstPostTiming(
-            stage = NotificationFirstPostTimingStage.NotifyWritten,
-            receivedAtElapsedMs = receivedAtElapsedMs,
-            outcome = "posted",
-        )
+        noteNotificationWritten(update, receivedAtElapsedMs)
     }
     var posted = showInitialNotificationUpdate(update, firstPost, redactContent, onNotificationWritten)
     var postedRedacted = redactContent
@@ -700,8 +684,8 @@ private suspend fun WhiteNoiseAppState.showInitialNotificationUpdate(
         )
     }
 
-/** Retries a lock-raced initial write without carrying any decrypted content. */
-private suspend fun WhiteNoiseAppState.showRedactedNotificationUpdate(
+/** Writes a first card without any decrypted content, for a lock race or an unreadable hide list. */
+internal suspend fun WhiteNoiseAppState.showRedactedNotificationUpdate(
     update: NotificationUpdateFfi,
     firstPost: NotificationFirstPost,
     onNotificationWritten: () -> Unit,
@@ -779,25 +763,6 @@ internal fun WhiteNoiseAppState.scheduleNotificationEnrichment(
         // Picture downloads run outside the permit and never delay another message's text correction.
         latePicture?.let { refreshLateNotificationIdentity(update, firstPost, it) }
     }
-}
-
-/**
- * Re-checks a posted candidate before detached work rewrites its card (#2065, #3323). A candidate that became
- * read since its post has that card cancelled while it still shows this message, so a newer sibling survives;
- * a deleted or hidden one was already retracted, and an unreadable state lets the rewrite proceed.
- */
-private suspend fun WhiteNoiseAppState.isNotificationCandidateStillUnread(
-    update: NotificationUpdateFfi,
-    phase: String,
-): Boolean {
-    val state = notificationCandidateGate.state(update, phase)
-    if (state == NotificationCandidateState.Read) {
-        withContext(Dispatchers.Default) {
-            localNotificationPresenter.cancelNotificationUpdateCardIfCurrent(update)
-        }
-    }
-    // An unreadable state never cancels or freezes a card that already posted: its enrichment proceeds.
-    return state == NotificationCandidateState.Unread || state == NotificationCandidateState.Unknown
 }
 
 /** Runs receipt scheduling beside the first post, so queueing media never delays the notification. */

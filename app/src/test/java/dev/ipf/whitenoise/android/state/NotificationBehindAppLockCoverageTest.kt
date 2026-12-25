@@ -89,48 +89,26 @@ class NotificationBehindAppLockCoverageTest {
             assertNull(card.tickerText)
         }
 
-    /** A chat turned off in Android's own settings stays off behind the lock screen. */
+    /** A chat turned off in Android's own settings stays off, because its card uses that channel. */
     @Test
     fun aChatTurnedOffInAndroidStaysOff() =
         withLockedApp { fixture ->
-            setChatChannel(fixture, NotificationManager.IMPORTANCE_NONE)
+            val chatChannel = setChatChannel(fixture, NotificationManager.IMPORTANCE_NONE)
             deliver(fixture)
-            assertNull(fixture.card())
+            assertEquals(chatChannel, fixture.card()?.channelId)
         }
 
-    /** A chat set to Silent there is announced without a sound. */
+    /** A chat set to Silent there is announced without its text and without a sound. */
     @Test
-    fun aChatSetToSilentInAndroidMakesNoSound() {
-        assertAnnounced(silently = true) { setChatChannel(it, NotificationManager.IMPORTANCE_LOW) }
-    }
-
-    /** The same goes for a chat whose sound was set to None there. */
-    @Test
-    fun aChatWithItsSoundRemovedInAndroidMakesNoSound() =
-        assertAnnounced(silently = true) {
-            setChatChannel(it, NotificationManager.IMPORTANCE_HIGH) { setSound(null, null) }
+    fun aChatSetToSilentInAndroidMakesNoSound() =
+        withLockedApp { fixture ->
+            val chatChannel = setChatChannel(fixture, NotificationManager.IMPORTANCE_LOW)
+            deliver(fixture)
+            val card = checkNotNull(fixture.card()) { "the chat is announced" }
+            assertEquals(chatChannel, card.channelId)
+            assertTrue(card.wasBuiltSilent())
+            assertTrue(card.extras.getBoolean(EXTRA_CONTENT_REDACTED))
         }
-
-    /** A chat whose own channel makes a sound still makes one. */
-    @Test
-    fun aChatLeftAloneInAndroidMakesItsSound() {
-        assertAnnounced(silently = false) { setChatChannel(it, NotificationManager.IMPORTANCE_HIGH) }
-    }
-
-    /**
-     * Delivers one message after [prepare] and checks the sound of its hidden card. It must be the only message of its
-     * run, because a second one within seconds is silent anyway.
-     */
-    private fun assertAnnounced(
-        silently: Boolean,
-        prepare: (NotificationBootstrapTestFixture) -> Unit,
-    ) = withLockedApp { fixture ->
-        prepare(fixture)
-        deliver(fixture)
-        val card = checkNotNull(fixture.card()) { "the chat is announced" }
-        assertEquals(silently, card.wasBuiltSilent())
-        assertTrue(card.extras.getBoolean(EXTRA_CONTENT_REDACTED))
-    }
 
     /** The lock lifts no mute, in front or in the background. */
     @Test
@@ -175,19 +153,19 @@ class NotificationBehindAppLockCoverageTest {
         }
     }
 
-    /** Gives the fixture's chat its own Android channel at [importance], as Android's settings leave it. */
+    /** Gives the fixture's chat its own Android channel at [importance], as Android's settings do, and returns it. */
     private fun setChatChannel(
         fixture: NotificationBootstrapTestFixture,
         importance: Int,
-        change: NotificationChannel.() -> Unit = {},
-    ) {
+    ): String {
         val update = fixture.update
         val shortcut = checkNotNull(conversationShortcutId(update.accountRef, update.groupIdHex))
         val parent = NotificationChannelSpec.forUpdate(update).id
         val id = ConversationNotificationChannels.conversationChannelId(parent, shortcut)
         context
             .getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel(id, "Chat", importance).apply(change))
+            .createNotificationChannel(NotificationChannel(id, "Chat", importance))
+        return id
     }
 
     /** Delivers the fixture's message through the production path and waits for it to finish. */

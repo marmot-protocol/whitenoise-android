@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.notifications
 
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.SharedPreferences
@@ -167,20 +166,35 @@ internal class ConversationNotificationRouting(
         }
     }
 
-    /** The chat's own channel for [channel] while it is in effect, or null when the chat uses the general one. */
-    fun existingChild(
+    /**
+     * The channel this chat already has for [channel], or null when the shared one applies. It creates and renames
+     * nothing, so a card without content follows the chat's Android settings without naming the chat there.
+     */
+    fun existingChildId(
         channel: NotificationChannelSpec,
         conversationShortcutId: String,
-        primaryVibrationPattern: ConversationVibrationPattern,
-    ): NotificationChannel? {
+        vibrationPattern: ConversationVibrationPattern,
+    ): String? {
+        val custom = ConversationNotificationScope.CUSTOM_FOR_THIS_CHAT
         val category = OverridableConversationNotificationCategory.from(channel)
-        val inEffect =
-            channel.conversationPolicy == ConversationChannelPolicy.REQUIRED_CHILD ||
-                category != null &&
-                effectiveScope(conversationShortcutId, category) == ConversationNotificationScope.CUSTOM_FOR_THIS_CHAT
-        val pattern = if (category == null) primaryVibrationPattern else ConversationVibrationPattern.SYSTEM_DEFAULT
-        val id = ConversationNotificationChannels.conversationChannelId(channel.id, conversationShortcutId, pattern)
-        return if (inEffect) manager?.getNotificationChannel(id) else null
+        val scope = category?.let { effectiveScope(conversationShortcutId, it) }
+        val patterns =
+            when {
+                channel.conversationPolicy == ConversationChannelPolicy.REQUIRED_CHILD ->
+                    listOf(vibrationPattern, ConversationVibrationPattern.SYSTEM_DEFAULT)
+                scope == custom -> listOf(ConversationVibrationPattern.SYSTEM_DEFAULT)
+                else -> emptyList()
+            }
+        val child =
+            patterns.firstNotNullOfOrNull { pattern ->
+                manager.getNotificationChannel(
+                    ConversationNotificationChannels.conversationChannelId(channel.id, conversationShortcutId, pattern),
+                )
+            }
+        val parent = manager.getNotificationChannel(channel.id)
+        return child
+            ?.takeUnless { parent != null && ConversationNotificationChannels.shouldDowngradeImportance(it, parent) }
+            ?.id
     }
 
     /**

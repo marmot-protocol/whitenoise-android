@@ -498,6 +498,7 @@ internal suspend fun readGuardedVisualOutcome(
     timeoutMs: Long,
     authority: String? = null,
     fileBacked: FileBackedPickBudget?,
+    firstByteTimeoutMs: Long = timeoutMs,
     readSingle: (ProviderReadHandle, FileBackedPickBudget?) -> ImageAttachmentReadOutcome,
 ): ImageAttachmentReadOutcome {
     val guarded = GuardedProviderStaging()
@@ -511,6 +512,7 @@ internal suspend fun readGuardedVisualOutcome(
                     guarded.discardAll()
                     late.attachment?.closeSourceOffMain()
                 },
+                firstByteTimeoutMs = firstByteTimeoutMs,
             ) { handle ->
                 val workerBudget = fileBacked?.forkForWorker(guarded.workerStaging(handle))
                 readSingle(handle, workerBudget)

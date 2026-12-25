@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import android.content.Context
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -19,16 +20,21 @@ import dev.ipf.marmotkit.AutoFetchHostPolicyFfi
 import dev.ipf.marmotkit.AutoFetchNetworkRuleFfi
 import dev.ipf.marmotkit.AutoFetchSenderAudienceFfi
 import dev.ipf.marmotkit.AutomaticFetchPolicyFfi
+import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
+import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
+import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.TrustedFetchLoadStatus
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.presentedRow
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.profile.ProfileTrustedSenderRowState
 import dev.ipf.whitenoise.android.ui.profile.profileTrustedSenderRow
 import dev.ipf.whitenoise.android.ui.profile.rememberProfileTrustedSenderRowState
+import dev.ipf.whitenoise.android.ui.share.member
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.cancel
 import org.junit.After
@@ -302,6 +308,24 @@ class TrustedPeopleScreenBehaviorTest {
         assertFalse(hasTag("trusted_people.suggestions_error"))
     }
 
+    /** The screen suggests the other member of a direct chat that the loaded chat list does not hold. */
+    @Test
+    fun anOlderDirectChatIsSuggestedOnTheScreen() {
+        val chats = attachOlderDirectChatWith(CHARLIE_HEX)
+        try {
+            composeRule.setContent {
+                WhiteNoiseTheme(darkTheme = false) { TrustedPeopleScreen(appState = appState, onBack = {}) }
+            }
+            awaitCondition {
+                Snapshot.sendApplyNotifications() // The reads write state outside composition.
+                hasTag("trusted_people.suggestion.$CHARLIE_HEX")
+            }
+            assertFalse(hasTag("trusted_people.suggestions_error"))
+        } finally {
+            chats.onCleared()
+        }
+    }
+
     /** Profile Contact settings toggle shares MDK state, hides for self, and disables while loading or failed. */
     @Test
     fun profileContactSettingsToggleSharesMdkStateAndHidesForSelf() {
@@ -345,6 +369,20 @@ class TrustedPeopleScreenBehaviorTest {
     }
 
     private fun hasTag(tag: String) = composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+
+    /** Attaches an empty loaded chat list whose complete list holds one direct chat with [peerHex]. */
+    private fun attachOlderDirectChatWith(peerHex: String): ChatsController {
+        val older = presentedRow(OLDER_CHAT)
+        val direct = older.copy(row = older.row.copy(conversationKind = ChatConversationKindFfi.DIRECT))
+        appState.liveSubscriptionOverrides.chatList =
+            ChatListLiveSubscriptions(
+                openChatListWindow = { _, _ -> error("no live window") },
+                openChats = { _, _ -> error("no live feed") },
+                presentedChatList = { _, _ -> listOf(direct) },
+            )
+        val members = listOf(member(SELF_A_HEX, local = true), member(peerHex, local = false))
+        return ChatsController(appState, ACCOUNT_A) { _, _ -> members }.also(appState::attachChatsController)
+    }
 
     private fun buildAppState(): WhiteNoiseAppState {
         val prefs = context.getSharedPreferences("trusted-people-ui-test", Context.MODE_PRIVATE)
@@ -432,6 +470,7 @@ class TrustedPeopleScreenBehaviorTest {
         val ALICE_2_HEX = "bb".repeat(32)
         val BOB_HEX = "cc".repeat(32)
         val CHARLIE_HEX = "dd".repeat(32)
+        val OLDER_CHAT = "c3".repeat(32)
 
         fun policy(audience: AutoFetchSenderAudienceFfi) =
             AutomaticFetchPolicyFfi(

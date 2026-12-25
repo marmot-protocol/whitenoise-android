@@ -48,7 +48,7 @@ class LocalNotificationReplyFailureTest {
 
     @Test
     fun failedReplyRepostKeepsCardRepliableAndStampsFailureNotice() {
-        manager.notify(TAG, ID, repliableNotification("msg-a"))
+        manager.notify(TAG, ID, repliableConversationCard(context, TEST_CHANNEL, "msg-a"))
 
         assertTrue(presenter.markDirectReplyFailed(TAG, ID, "msg-a", "Send failed"))
 
@@ -67,7 +67,7 @@ class LocalNotificationReplyFailureTest {
 
     @Test
     fun failedReplyRepostSkipsNewerGenerationCard() {
-        manager.notify(TAG, ID, repliableNotification("msg-b"))
+        manager.notify(TAG, ID, repliableConversationCard(context, TEST_CHANNEL, "msg-b"))
 
         assertFalse(presenter.markDirectReplyFailed(TAG, ID, "msg-a", "Send failed"))
 
@@ -83,7 +83,7 @@ class LocalNotificationReplyFailureTest {
 
     @Test
     fun failedReplyRepostIsNoOpWithoutARepliedMessageId() {
-        manager.notify(TAG, ID, repliableNotification("msg-a"))
+        manager.notify(TAG, ID, repliableConversationCard(context, TEST_CHANNEL, "msg-a"))
 
         assertFalse(presenter.markDirectReplyFailed(TAG, ID, repliedMessageIdHex = null, failureNotice = "Send failed"))
 
@@ -91,57 +91,62 @@ class LocalNotificationReplyFailureTest {
         assertNull(remoteInputHistoryTexts(active.notification))
     }
 
-    /**
-     * Reads back the RemoteInput history regardless of SDK storage format:
-     * older framework builders store a CharSequence[] under
-     * EXTRA_REMOTE_INPUT_HISTORY; modern ones store RemoteInputHistoryItem
-     * parcelables under "android.remoteInputHistoryItems" and null the legacy
-     * key. The item class is hidden API, so its text is read reflectively.
-     */
-    private fun remoteInputHistoryTexts(notification: Notification): List<String>? {
-        val legacy = notification.extras.getCharSequenceArray(Notification.EXTRA_REMOTE_INPUT_HISTORY)
-        if (legacy != null) return legacy.map(CharSequence::toString)
-        val items = notification.extras.getParcelableArray("android.remoteInputHistoryItems")
-        return items?.map { item ->
-            item.javaClass
-                .getMethod("getText")
-                .invoke(item)
-                ?.toString()
-                .orEmpty()
-        }
-    }
-
-    private fun repliableNotification(messageIdHex: String): Notification {
-        val style = NotificationCompat.MessagingStyle(Person.Builder().setName("Me").build())
-        style.addMessage("hello", 1_000L, Person.Builder().setName("Alice").build())
-        val replyAction =
-            NotificationCompat.Action
-                .Builder(
-                    android.R.drawable.ic_menu_send,
-                    "Reply",
-                    PendingIntent.getBroadcast(
-                        context,
-                        0,
-                        Intent("test.reply"),
-                        PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                    ),
-                ).addRemoteInput(RemoteInput.Builder("key_text").build())
-                .build()
-        return NotificationCompat
-            .Builder(context, TEST_CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setStyle(style)
-            .addAction(replyAction)
-            .addExtras(
-                Bundle().apply {
-                    putString(LocalNotificationFormatter.EXTRA_CONVERSATION_CARD_MESSAGE_ID_HEX, messageIdHex)
-                },
-            ).build()
-    }
-
     private companion object {
         const val TEST_CHANNEL = "reply-failure-test"
         const val TAG = "acct-a|group-1"
         const val ID = 7
     }
+}
+
+/**
+ * Reads back the RemoteInput history regardless of SDK storage format:
+ * older framework builders store a CharSequence[] under
+ * EXTRA_REMOTE_INPUT_HISTORY; modern ones store RemoteInputHistoryItem
+ * parcelables under "android.remoteInputHistoryItems" and null the legacy
+ * key. The item class is hidden API, so its text is read reflectively.
+ */
+internal fun remoteInputHistoryTexts(notification: Notification): List<String>? {
+    val legacy = notification.extras.getCharSequenceArray(Notification.EXTRA_REMOTE_INPUT_HISTORY)
+    if (legacy != null) return legacy.map(CharSequence::toString)
+    val items = notification.extras.getParcelableArray("android.remoteInputHistoryItems")
+    return items?.map { item ->
+        item.javaClass
+            .getMethod("getText")
+            .invoke(item)
+            ?.toString()
+            .orEmpty()
+    }
+}
+
+/** A conversation card about [messageIdHex] on [channelId], with a direct-reply action. */
+internal fun repliableConversationCard(
+    context: Context,
+    channelId: String,
+    messageIdHex: String,
+): Notification {
+    val style = NotificationCompat.MessagingStyle(Person.Builder().setName("Me").build())
+    style.addMessage("hello", 1_000L, Person.Builder().setName("Alice").build())
+    val replyAction =
+        NotificationCompat.Action
+            .Builder(
+                android.R.drawable.ic_menu_send,
+                "Reply",
+                PendingIntent.getBroadcast(
+                    context,
+                    0,
+                    Intent("test.reply"),
+                    PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                ),
+            ).addRemoteInput(RemoteInput.Builder("key_text").build())
+            .build()
+    return NotificationCompat
+        .Builder(context, channelId)
+        .setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setStyle(style)
+        .addAction(replyAction)
+        .addExtras(
+            Bundle().apply {
+                putString(LocalNotificationFormatter.EXTRA_CONVERSATION_CARD_MESSAGE_ID_HEX, messageIdHex)
+            },
+        ).build()
 }

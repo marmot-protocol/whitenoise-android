@@ -57,6 +57,22 @@ class AgentFirstFrameMarkTest {
         assertEquals(AgentLab.Anthropic, claude[agent]?.lab)
     }
 
+    /**
+     * The harness id the ACP driver sends for Antigravity gives the Gemini mark when its session row names no model or
+     * one the app does not recognise, and a recognised model still decides the mark.
+     */
+    @Test
+    fun antigravityAcpSessionGivesTheGeminiMark() {
+        listOf(
+            null to AgentLab.Google,
+            "Orchestrator (Neon)" to AgentLab.Google,
+            "claude-sonnet-4" to AgentLab.Anthropic,
+        ).forEach { (model, lab) ->
+            val marks = windowMarks(rows(model, harness = "antigravity-acp-server"), emptySet(), listOf(agent))
+            assertEquals("model $model", SeenAgentMark(SESSION, lab, model), marks[agent])
+        }
+    }
+
     /** No cap hides the session row: it is found behind any number of the agent's newer rows. */
     @Test
     fun sessionBehindManyNewerRowsIsFound() {

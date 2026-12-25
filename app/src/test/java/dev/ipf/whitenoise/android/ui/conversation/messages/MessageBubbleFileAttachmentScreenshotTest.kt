@@ -103,6 +103,7 @@ class MessageBubbleFileAttachmentScreenshotTest : MessageBubbleScreenshotFixture
         assertFileGalleryStates(gallery)
         // Received cards stay hidden until their cache refresh answers, which Compose idleness does not await.
         composeRule.awaitFileCardActionsReady()
+        composeRule.awaitFileCardRetry(fileAttachmentCardTestTag(gallery.outgoing.record.messageIdHex, 0))
         // Capture the fixed-size root rather than a cropped semantics node. Cropped native-graphics
         // capture can fail in Skia's PNG stream encoder on Linux even after all layout assertions pass.
         composeRule.onRoot().captureRoboImage(SNAPSHOT_PATH)

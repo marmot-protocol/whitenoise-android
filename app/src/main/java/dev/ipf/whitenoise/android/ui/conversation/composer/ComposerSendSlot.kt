@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
@@ -16,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
 import dev.ipf.whitenoise.android.ui.common.AccountActionColors
+import kotlinx.coroutines.delay
 
 /** Keep the retry explanation above the visible Stop disc without shrinking its touch target. */
 @Composable
@@ -51,14 +54,14 @@ internal fun (() -> Unit).unlessDictationOwnsDraft(completionRequired: () -> Boo
 
 /**
  * Send's slot: Stop for a working agent when [stop] is offered, the translation wait while a translate-mode draft has
- * no translation yet, otherwise Send.
+ * no translation yet ([translationPending] is then set), progress while a tapped Send is [waiting], otherwise Send.
  */
 @Composable
 @Suppress("FunctionNaming", "LongParameterList")
 internal fun ComposerSendSlot(
     stop: ComposerStopAction?,
-    translationHidden: Boolean,
-    translationPending: Boolean,
+    translationPending: Boolean?,
+    waiting: Boolean,
     enabled: Boolean,
     width: Dp,
     actionColors: AccountActionColors,
@@ -82,7 +85,8 @@ internal fun ComposerSendSlot(
                     },
             )
         }
-        translationHidden -> ComposerTranslationSendSlot(width = width, pending = translationPending)
+        translationPending != null -> ComposerSendProgressSlot(width = width, pending = translationPending)
+        waiting -> ComposerSendProgressSlot(width = width, pending = true, description = R.string.sending)
         else ->
             ComposerActionDisc(
                 onClick = onSend,
@@ -95,6 +99,23 @@ internal fun ComposerSendSlot(
                 modifier = Modifier.alpha(alpha = alpha),
             )
     }
+}
+
+/** How long a tapped Send may work before its slot shows progress, so a quick send does not flicker. */
+internal const val COMPOSER_SEND_PROGRESS_DELAY_MS = 400L
+
+/** Whether a tapped Send that is still [working] has taken long enough to show its progress. */
+@Composable
+internal fun rememberSendWaiting(working: Boolean): Boolean {
+    val slow by
+        produceState(initialValue = false, working) {
+            value = false
+            if (working) {
+                delay(COMPOSER_SEND_PROGRESS_DELAY_MS)
+                value = true
+            }
+        }
+    return working && slow
 }
 
 /**
