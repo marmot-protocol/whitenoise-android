@@ -310,4 +310,34 @@ class AppLockBackgroundGraceTest {
             assertFalse(lock.isNotificationActionsAllowedAt(10_000L))
             assertEquals(stopsBeforeBackground + 1, audioStops)
         }
+
+    /** #6351: leaving from the lock screen uncovers nothing to hide, and returning still asks to unlock. */
+    @Test
+    fun leavingTheLockScreenStopsCoveringTheAppButStaysLocked() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            var inForeground = true
+            val lock =
+                appLockFailClosedTestController(
+                    scope = TestScope(dispatcher),
+                    persistenceDispatcher = dispatcher,
+                    initialRequired = true,
+                    inForeground = { inForeground },
+                    probe = { AppLockCredentialAvailability.Available },
+                )
+            lock.onAppForegrounded(nowMillis = 100_000L)
+            testScheduler.runCurrent()
+            assertTrue(lock.coversApp)
+
+            inForeground = false
+            lock.onAppBackgrounded(nowMillis = 101_000L)
+            testScheduler.runCurrent()
+            assertFalse(lock.coversApp)
+            assertFalse(lock.notificationActionsAllowed)
+
+            inForeground = true
+            lock.onAppForegrounded(nowMillis = 102_000L)
+            testScheduler.runCurrent()
+            assertTrue(lock.coversApp)
+        }
 }
