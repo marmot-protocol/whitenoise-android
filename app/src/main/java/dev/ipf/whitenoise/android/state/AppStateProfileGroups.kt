@@ -177,7 +177,7 @@ private suspend fun WhiteNoiseAppState.inviteProfileToGroup(
                     account,
                     groupIdHex,
                     invite = true,
-                    stillWanted = { mayAskAboutMemberChange(account) && stillWanted() },
+                    stillWanted = { mayKeepAskingAboutMemberChange(account) && stillWanted() },
                     actionLabel = R.string.group_action_add_members,
                     affectedMemberIds = members,
                     initialAdminIds = admins.toSet(),

@@ -4,11 +4,15 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.state.OptimisticGroupRosterMutation.SetAdmin
 
-/** Verifies the requested role after a native reply cannot establish the settled state. */
+/**
+ * Verifies the requested role after a native reply cannot establish the settled state. A change MDK [accepted] did not
+ * fail when only a teardown of its account kept the roster from being read.
+ */
 internal suspend fun ConversationController.reconcileAdminChange(
     owner: GroupRosterQueueOwner,
     change: SetAdmin,
     failure: Throwable? = null,
+    accepted: Boolean = false,
 ): GroupRosterChangeResult {
     val confirmed = withRosterChangeAuthority(owner, true, null) { authoritativeAdminRoleMatches(change) }
     if (confirmed == true) {
@@ -17,6 +21,8 @@ internal suspend fun ConversationController.reconcileAdminChange(
         }
         return GroupRosterChangeResult(listOf(true))
     }
+    val made = accepted && confirmed == null && !maySendRosterChange(owner)
+    if (made) return GroupRosterChangeResult(listOf(false), authorityUncertain = true)
     reportRosterFailure(owner, R.string.toast_couldnt_update_admin) {
         when {
             failure != null -> recordAdminChangeFailure(failure, uncertain = confirmed == null)

@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.ProductRecordResultFfi
+import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -137,20 +138,37 @@ class ProfileGroupChangeAccountEventsTest {
         }
     }
 
-    /** A question open when a teardown begins sends nothing by itself. The change is asked about again if it fails. */
+    /** A teardown closes an open question and sends nothing. If it is refused the change is asked about again. */
     @Test
-    fun aRefusedTeardownWithTheQuestionOpenAsksAgain() =
-        withWaiting(Change.Promote, MarmotKitException.GroupCatchingUp(GROUP_A)) {
-            openQuestion()
-            val teardown = beginTeardown()
-            awaitIdle { state.groupChangeConfirmations.pending == null }
-            failure = null
-            teardown.complete(Unit)
-            finish()
-            assertEquals(allSent + allSent, sent.toList())
-            assertEquals(0, acknowledgements.size)
-            assertNull(state.toast)
+    fun aTeardownWithTheQuestionOpenAsksAgainOnlyIfItIsRefused() {
+        val teardowns: List<Waiting.() -> CompletableDeferred<Unit>> =
+            listOf<Waiting.() -> CompletableDeferred<Unit>>({ beginTeardown() }) +
+                TEARDOWN_FLAGS.map { flag -> { holdTeardownFlag(flag) } }
+        for (begin in teardowns) {
+            for (completes in listOf(false, true)) {
+                forEachChange(MarmotKitException.GroupCatchingUp(GROUP_A)) {
+                    openQuestion()
+                    val teardown = begin()
+                    awaitIdle { state.groupChangeConfirmations.pending == null }
+                    settle()
+                    assertEquals(listOf(ACCOUNT to GROUP_A), sent.toList())
+                    if (completes) state.finishSignOut(ACCOUNT)
+                    teardown.complete(Unit)
+                    if (!completes) {
+                        val again = openQuestion()
+                        failure = null
+                        again.answer(proceed = true)
+                    }
+                    finish()
+                    val attempts = List(if (completes) 1 else 2) { ACCOUNT to GROUP_A }
+                    assertEquals(if (completes) attempts else attempts + allSent, sent.toList())
+                    assertEquals(if (completes) 0 else 1, acknowledgements.size)
+                    assertNull(state.groupChangeConfirmations.pending)
+                    assertNull(state.toast)
+                }
+            }
         }
+    }
 
     /** A change that fails during its account's teardown is reported if that is refused, not if it completes. */
     @Test
@@ -158,6 +176,25 @@ class ProfileGroupChangeAccountEventsTest {
         for (completes in listOf(false, true)) {
             withWaiting(Change.Promote, IllegalStateException("synthetic")) {
                 var teardown: CompletableDeferred<Unit>? = null
+                onSent = { teardown = teardown ?: beginTeardown() }
+                finish()
+                assertNull(state.toast)
+                if (completes) state.finishSignOut(ACCOUNT)
+                checkNotNull(teardown).complete(Unit)
+                settle()
+                assertEquals(allSent, sent.toList())
+                assertEquals(if (completes) null else hiddenFailure(), state.toast)
+            }
+        }
+    }
+
+    /** A promotion whose completion MDK does not know is reported once if its account's teardown is refused. */
+    @Test
+    fun anUnknownPromotionDuringATeardownIsReportedOnceThatIsRefused() {
+        for (completes in listOf(false, true)) {
+            withWaiting(Change.Promote, failure = null) {
+                var teardown: CompletableDeferred<Unit>? = null
+                disposition = SendAcceptDispositionFfi.COMPLETION_UNKNOWN
                 onSent = { teardown = teardown ?: beginTeardown() }
                 finish()
                 assertNull(state.toast)
@@ -362,6 +399,9 @@ class ProfileGroupChangeAccountEventsTest {
 
         /** Runs as each attempt reaches native, before it returns. */
         @Volatile var onSent: () -> Unit = {}
+
+        /** What native says about a change it did not fail. */
+        @Volatile var disposition = SendAcceptDispositionFfi.PUBLISHED
         val state =
             WhiteNoiseAppState(
                 context = ApplicationProvider.getApplicationContext(),
@@ -419,6 +459,9 @@ class ProfileGroupChangeAccountEventsTest {
             }
             return ended
         }
+
+        /** Shows that a sign-out or wipe runs, by [flag], until the result completes. */
+        fun holdTeardownFlag(flag: WhiteNoiseAppState.(running: Boolean) -> Unit) = state.holdTeardownFlag(scope, flag)
 
         /** Starts an addition of its own for the other account, now in view. */
         fun startForOther() = assertTrue(state.startProfileGroupInvites(PERSON, "Alex", listOf(TARGET_B)))
@@ -483,7 +526,9 @@ class ProfileGroupChangeAccountEventsTest {
                         sent += (args[0] as String) to group
                         onSent()
                         val refusal = failure?.takeIf { group == GROUP_A }
-                        val result = testGroupMutationResult(listOf(ACCOUNT_ID, PERSON), listOf(ACCOUNT_ID))
+                        val sentResult = testGroupMutationResult(listOf(ACCOUNT_ID, PERSON), listOf(ACCOUNT_ID))
+                        val result =
+                            sentResult.copy(summary = sentResult.summary.copy(acceptDisposition = disposition))
                         when {
                             refusal != null -> failSuspendedNativeCall(arguments, refusal)
                             name == "promoteAdminDetailed" -> result

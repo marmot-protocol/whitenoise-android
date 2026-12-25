@@ -220,7 +220,7 @@ private suspend fun ConversationController.writeQueuedInvite(
     progress.absentBefore = unrosteredInviteRefs(refs).size == refs.size
     val admission =
         GroupPlanInviteAdmission(
-            stillWanted = { origin.ownsRosterChange(owner) },
+            stillWanted = { origin.mayKeepAskingAboutRosterChange(owner) },
             maySend = { origin.mayStartRosterChange(owner) },
         ) {
             origin.recheckQueuedRosterConsent(owner) {

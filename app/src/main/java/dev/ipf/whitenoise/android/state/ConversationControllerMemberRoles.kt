@@ -41,7 +41,13 @@ private suspend fun ConversationController.commitQueuedAdminChange(
                     return@withStartingRosterAuthority GroupRosterChangeResult(listOf(false))
                 }
                 val result = invokeQueuedAdminChange(this@commitQueuedAdminChange, owner, change) { invoked = true }
+                val accepted = result.summary.acceptDisposition != SendAcceptDispositionFfi.COMPLETION_UNKNOWN
                 if (!maySendRosterChange(owner)) {
+                    // Without a roster to read, only a change MDK did not confirm needs a notice.
+                    if (!accepted) {
+                        this@commitQueuedAdminChange
+                            .reportHiddenRosterFailure(owner, R.string.toast_couldnt_update_admin)
+                    }
                     return@withStartingRosterAuthority GroupRosterChangeResult(listOf(false))
                 }
                 if (applyConfirmedAdminChange(owner, change, result)) {
@@ -50,7 +56,7 @@ private suspend fun ConversationController.commitQueuedAdminChange(
                     }
                     GroupRosterChangeResult(listOf(true))
                 } else {
-                    this@commitQueuedAdminChange.reconcileAdminChange(owner, change)
+                    this@commitQueuedAdminChange.reconcileAdminChange(owner, change, accepted = accepted)
                 }
             } ?: refusedAdminChange(owner)
         } catch (_: QueuedRosterChangedException) {
@@ -85,7 +91,7 @@ private suspend fun ConversationController.invokeQueuedAdminChange(
     appState.runGroupChange(
         owner.accountRef,
         owner.groupIdHex,
-        stillWanted = { origin.ownsRosterChange(owner) },
+        stillWanted = { origin.mayKeepAskingAboutRosterChange(owner) },
         actionLabel = if (change.admin) R.string.make_admin else R.string.remove_admin,
         affectedMemberIds = listOf(change.memberIdHex),
         recheckBeforeAcknowledgement = {

@@ -164,8 +164,9 @@ internal suspend fun <T> WhiteNoiseAppState.runGroupChange(
     val runtime = marmotOrNull()
     val reviewedMembers = affectedMemberIds.map { resolveReviewedMemberRef(it) }
     val reviewedAdmins = initialAdminIds.map { resolveReviewedMemberRef(it) }.toSet()
+    // The caller's check comes first: it may pause the change for a teardown that also ends the other conditions.
     val wanted = {
-        activeAccountRef == accountRef && runtimeGeneration == generation && marmotOrNull() === runtime && stillWanted()
+        stillWanted() && activeAccountRef == accountRef && runtimeGeneration == generation && marmotOrNull() === runtime
     }
     return withGroupCommitLockHeld(accountRef, groupIdHex) {
         admitGroupChange(
@@ -184,9 +185,10 @@ internal suspend fun <T> WhiteNoiseAppState.runGroupChange(
                         refused,
                         chatItem(accountRef, groupIdHex)?.avatarColorSeed ?: groupIdHex,
                     )
+                val current = wanted()
                 when {
                     !askUser || !mayAskAbout(target) -> GroupChangeAnswer.Unavailable
-                    !wanted() -> GroupChangeAnswer.Wait
+                    !current -> GroupChangeAnswer.Wait
                     !outsideGroupCommitLock(accountRef, groupIdHex) {
                         askWhileWanted(wanted) { groupChangeConfirmations.askAll(cautions, invite, target) }
                     } -> GroupChangeAnswer.Wait

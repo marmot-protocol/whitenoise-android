@@ -43,7 +43,7 @@ internal fun WhiteNoiseAppState.mayStartMemberChange(
     runtime: MarmotInterface?,
 ): Boolean =
     keepsMemberChange(accountRef, captured, runtime) &&
-        (!accountSession.teardownSuppression.isSuppressed(accountRef) || throw MemberChangePausedException())
+        (!teardownRunning(accountRef) || throw MemberChangePausedException())
 
 /** Ends an attempt under [withMemberChangeLock] that has sent nothing, so that it runs again from the start. */
 internal class MemberChangePausedException : CancellationException("the member change waits for an account teardown")
@@ -60,6 +60,14 @@ internal fun WhiteNoiseAppState.mayAskAboutMemberChange(accountRef: String): Boo
     val tearingDown = signOutInProgress || wipeInProgress
     return !tearingDown && staysInView(accountRef)
 }
+
+/**
+ * Whether MDK's question about a change of [accountRef] may stay open, and its answer still be used. A sign-out or wipe
+ * closes the question but may still fail, so it throws [MemberChangePausedException]: the change waits for the end and
+ * is asked about again. This comes before every other check, as a wipe clears the account in view before it can fail.
+ */
+internal fun WhiteNoiseAppState.mayKeepAskingAboutMemberChange(accountRef: String): Boolean =
+    if (teardownRunning(accountRef)) throw MemberChangePausedException() else staysInView(accountRef)
 
 /** Whether [accountRef] is in view with no switch taking it away, even while a sign-out or wipe is running. */
 internal fun WhiteNoiseAppState.staysInView(accountRef: String): Boolean =

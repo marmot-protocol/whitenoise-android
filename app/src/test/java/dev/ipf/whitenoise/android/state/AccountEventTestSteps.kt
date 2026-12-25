@@ -1,6 +1,11 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.marmotkit.AccountSummaryFfi
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 
 /** Runs the steps of an account switch that touch member changes. One that does not land keeps the old account. */
 internal fun WhiteNoiseAppState.switchTo(
@@ -12,6 +17,26 @@ internal fun WhiteNoiseAppState.switchTo(
     clearPreviousAccountState()
     if (lands) switchMediaSessionForTest(account)
     handoff.finishRequest(request)
+}
+
+/** How a sign-out and a wipe show that they are running, which the app does before the teardown itself begins. */
+internal val TEARDOWN_FLAGS: List<WhiteNoiseAppState.(running: Boolean) -> Unit> =
+    listOf({ signOutInProgress = it }, { wipeInProgress = it })
+
+/** Keeps [flag] set in [scope] until the result completes. */
+internal fun WhiteNoiseAppState.holdTeardownFlag(
+    scope: CoroutineScope,
+    flag: WhiteNoiseAppState.(running: Boolean) -> Unit,
+): CompletableDeferred<Unit> {
+    val ended = CompletableDeferred<Unit>()
+    flag(true)
+    Snapshot.sendApplyNotifications()
+    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        ended.await()
+        flag(false)
+        Snapshot.sendApplyNotifications()
+    }
+    return ended
 }
 
 /** Leaves [account] saved and signed out, the way a finished sign-out does. */

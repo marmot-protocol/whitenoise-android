@@ -5,10 +5,12 @@ import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.marmotkit.AppInvitePlanMemberFailureFfi
 import dev.ipf.marmotkit.AppInvitePlanMemberStatusFfi
 import dev.ipf.marmotkit.AppInvitePlanStatusFfi
+import dev.ipf.marmotkit.GroupCommitDeliveryFfi
 import dev.ipf.marmotkit.GroupMutationResultFfi
 import dev.ipf.marmotkit.InviteMembersWithPlanResultFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.GroupInvitePlanControllerTest.Companion.planMember
 import dev.ipf.whitenoise.android.state.GroupInvitePlanControllerTest.Companion.testPlan
@@ -34,6 +36,9 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
+
+/** Completing it ends a teardown that a test began. */
+private typealias TeardownEnd = CompletableDeferred<Unit>
 
 /** What an account event does to a confirmed member change that still waits behind another one. */
 @RunWith(RobolectricTestRunner::class)
@@ -169,10 +174,10 @@ class GroupRosterAccountEventsTest {
     @Test
     fun aTeardownDuringTheRosterReadDropsTheChangeOnlyIfItCompletes() {
         for (change in EVERY_CHANGE.values) {
-            for (completes in listOf(false, true)) {
+            forEachTeardown { begin, completes ->
                 withHeldRemoval(waiting = change) { second ->
                     val read = holdNextRosterRead()
-                    val teardown = beginTeardown()
+                    val teardown = begin()
                     read.complete(Unit)
                     delay(SETTLE_MILLIS)
                     assertFalse(second.isCompleted)
@@ -209,7 +214,7 @@ class GroupRosterAccountEventsTest {
     fun aFailureDuringATeardownIsReportedOnceThatIsRefused() {
         for ((title, change) in EVERY_CHANGE) {
             for (completes in listOf(false, true)) {
-                withHeldRemoval(MarmotKitException.GroupCatchingUp("group"), change) { second ->
+                withHeldRemoval(IllegalStateException("synthetic"), change) { second ->
                     val teardown = beginTeardownBeforeReply()
                     assertFalse(finish(second))
                     settleMain()
@@ -240,6 +245,57 @@ class GroupRosterAccountEventsTest {
             }
         }
     }
+
+    /** A change whose completion MDK does not know is reported once if its account's teardown is refused. */
+    @Test
+    fun anUnknownCompletionDuringATeardownIsReportedOnceThatIsRefused() {
+        val titles = listOf(R.string.toast_couldnt_remove_member, R.string.toast_couldnt_update_admin)
+        for (title in titles) {
+            for (completes in listOf(false, true)) {
+                withHeldRemoval(waiting = EVERY_CHANGE.getValue(title)) { second ->
+                    secondDisposition = SendAcceptDispositionFfi.COMPLETION_UNKNOWN
+                    val teardown = beginTeardownBeforeReply()
+                    assertFalse(finish(second))
+                    settleMain()
+                    assertNull(appState.toast)
+                    if (completes) appState.finishSignOut(ACCOUNT)
+                    teardown.complete(Unit)
+                    settleMain()
+                    assertEquals(2, sentChanges)
+                    assertEquals(if (completes) null else hiddenFailure(title), appState.toast)
+                    appState.clearToast()
+                    settleMain()
+                    assertNull(appState.toast)
+                }
+            }
+        }
+    }
+
+    /** A confirmed admin change is not reported as failed when a teardown stops the roster read that follows it. */
+    @Test
+    fun aTeardownDuringTheReadbackOfAConfirmedAdminChangeStaysQuiet() =
+        withHeldRemoval(waiting = { setMemberAdmin(rosterTarget("carol"), admin = true) }) { second ->
+            val reading = CompletableDeferred<Unit>()
+            val read = CompletableDeferred<Unit>()
+            promotedAdmins = listOf(ACCOUNT)
+            beforeSecondReply = {
+                beforeSnapshot = {
+                    reading.complete(Unit)
+                    read.await()
+                }
+            }
+            releaseFirst.complete(Unit)
+            withTimeout(TIMEOUT_MILLIS) { reading.await() }
+            val teardown = beginTeardown()
+            read.complete(Unit)
+            finish(second)
+            settleMain()
+            assertNull(appState.toast)
+            teardown.complete(Unit)
+            settleMain()
+            assertEquals(listOf("carol"), promoted.toList())
+            assertNull(appState.toast)
+        }
 
     /** Another account's sign-out or wipe holds the change back while it runs, and does not drop it. */
     @Test
@@ -326,28 +382,67 @@ class GroupRosterAccountEventsTest {
         }
     }
 
+    /** A teardown closes an open question. If it is refused the change is asked about again and made once. */
+    @Test
+    fun aTeardownWithTheQuestionOpenAsksAgainOnlyIfItIsRefused() {
+        for (change in EVERY_CHANGE.values) {
+            forEachTeardown { begin, completes ->
+                withHeldRemoval(MarmotKitException.GroupCatchingUp("group"), change) { second ->
+                    val question = openQuestion()
+                    val teardown = begin()
+                    awaitQuestionClosed()
+                    question.answer(proceed = true)
+                    assertPausedThenMadeOnceUnless(completes, second, teardown)
+                }
+            }
+        }
+    }
+
+    /** MDK can also raise its question during a wipe that has already left the account. It is asked after a refusal. */
+    @Test
+    fun aQuestionDuringAWipeIsAskedAfterItOnlyIfItIsRefused() {
+        for (change in EVERY_CHANGE.values) {
+            for (completes in listOf(false, true)) {
+                withHeldRemoval(MarmotKitException.GroupCatchingUp("group"), change) { second ->
+                    val teardown =
+                        beginTeardownBeforeReply {
+                            appState.holdTeardownFlag(CoroutineScope(currentCoroutineContext())) { running ->
+                                wipeInProgress = running
+                                when {
+                                    running -> wipeRuntimeState()
+                                    !completes -> wipeRuntimeState(ACCOUNT)
+                                }
+                            }
+                        }
+                    assertPausedThenMadeOnceUnless(completes, second, teardown)
+                }
+            }
+        }
+    }
+
+    /** The user can continue just before a teardown begins. That consent is not used either. */
+    @Test
+    fun aTeardownWhileConsentIsRecheckedAsksAgainOnlyIfItIsRefused() {
+        for (change in EVERY_CHANGE.values) {
+            forEachTeardown { begin, completes ->
+                withHeldRemoval(MarmotKitException.GroupCatchingUp("group"), change) { second ->
+                    val releaseReading = continueUntilRosterRead()
+                    val teardown = begin()
+                    beforeSnapshot = {}
+                    releaseReading.complete(Unit)
+                    assertPausedThenMadeOnceUnless(completes, second, teardown)
+                }
+            }
+        }
+    }
+
     /** The user can continue and then switch while the roster is read again. That consent is never passed on. */
     @Test
     fun aSwitchWhileConsentIsRecheckedSendsNothingAndSaysSo() =
         withHeldRemoval(MarmotKitException.GroupCatchingUp("group")) { second ->
-            val reading = CompletableDeferred<Unit>()
-            val releaseReading = CompletableDeferred<Unit>()
-            openQuestion()
-            beforeSnapshot = {
-                reading.complete(Unit)
-                releaseReading.await()
-            }
-            try {
-                withTimeout(TIMEOUT_MILLIS) {
-                    while (!reading.isCompleted) {
-                        appState.groupChangeConfirmations.pending?.answer(proceed = true)
-                        delay(POLL_MILLIS)
-                    }
-                }
-                appState.switchTo(OTHER)
-            } finally {
-                releaseReading.complete(Unit)
-            }
+            val releaseReading = continueUntilRosterRead()
+            appState.switchTo(OTHER)
+            releaseReading.complete(Unit)
             assertFalse(finish(second))
             assertGivenUp(R.string.toast_couldnt_remove_member)
         }
@@ -387,6 +482,16 @@ class GroupRosterAccountEventsTest {
         }
     }
 
+    /** Runs [block] for each way a teardown shows that it runs, once refused and once completed. */
+    private fun forEachTeardown(block: (begin: suspend HeldRemoval.() -> TeardownEnd, completes: Boolean) -> Unit) {
+        for (completes in listOf(false, true)) {
+            block({ beginTeardown() }, completes)
+            for (flag in TEARDOWN_FLAGS) {
+                block({ appState.holdTeardownFlag(CoroutineScope(currentCoroutineContext()), flag) }, completes)
+            }
+        }
+    }
+
     private fun CoroutineScope.waitingChange(
         held: HeldRemoval,
         waiting: suspend ConversationController.() -> Boolean,
@@ -411,6 +516,15 @@ class GroupRosterAccountEventsTest {
 
         @Volatile var failInvitePlan = false
 
+        /** How often native accepted the waiting change. */
+        @Volatile var secondAccepted = 0
+
+        /** What native says about the waiting removal or admin change once it was sent. */
+        @Volatile var secondDisposition = SendAcceptDispositionFfi.PUBLISHED
+
+        /** The admins that native's reply to a promotion lists. */
+        @Volatile var promotedAdmins = listOf(ACCOUNT, "carol")
+
         /** Bob's removal and whatever was sent after it. */
         val sentChanges get() = nativeCalls.size + invited.size + promoted.size
         private val removals =
@@ -420,6 +534,15 @@ class GroupRosterAccountEventsTest {
             }.marmot
         private val native =
             object : MarmotInterface by removals {
+                override suspend fun removeMembersDetailed(
+                    accountRef: String,
+                    groupIdHex: String,
+                    memberRefs: List<String>,
+                ): GroupMutationResultFfi {
+                    val reply = removals.removeMembersDetailed(accountRef, groupIdHex, memberRefs)
+                    return if (nativeCalls.size == 1) reply else reply.withSecondDisposition()
+                }
+
                 override suspend fun promoteAdminDetailed(
                     accountRef: String,
                     groupIdHex: String,
@@ -428,7 +551,10 @@ class GroupRosterAccountEventsTest {
                     check(accountRef == ACCOUNT && groupIdHex == "group")
                     refuseSecond()
                     promoted += memberRef
-                    return testGroupMutationResult(listOf(ACCOUNT, "carol"), listOf(ACCOUNT, "carol"), ACCOUNT, ACCOUNT)
+                    val reply = testGroupMutationResult(listOf(ACCOUNT, "carol"), promotedAdmins, ACCOUNT, ACCOUNT)
+                    reply.details.group = memberAdministrationTestGroup(promotedAdmins)
+                    reply.details.mlsState = reply.details.mlsState.copy(groupIdHex = "group")
+                    return reply.withSecondDisposition()
                 }
 
                 override suspend fun inviteMembersWithPlan(
@@ -447,16 +573,29 @@ class GroupRosterAccountEventsTest {
                     accountRef: String,
                     groupIdHex: String,
                 ): Boolean = acknowledgements.add(groupIdHex)
+
+                override suspend fun groupCommitDelivery(
+                    accountRef: String,
+                    groupIdHex: String,
+                ): GroupCommitDeliveryFfi? = null
             }
         val controller = readyQueuedRemovalController(AppMarmotRuntime("account-events-test", native), ROSTER)
         val appState = controller.appState.apply { replaceAccounts(accounts + stateBAccount(OTHER, OTHER)) }
 
+        private fun GroupMutationResultFfi.withSecondDisposition(): GroupMutationResultFfi {
+            val answered = summary.copy(acceptDisposition = secondDisposition)
+            return copy(summary = answered)
+        }
+
         private suspend fun refuseSecond() {
             beforeSecondReply()
             secondFailure?.let {
-                refusals += it
-                throw it
+                if (acknowledgements.isEmpty()) {
+                    refusals += it
+                    throw it
+                }
             }
+            secondAccepted++
         }
 
         /** Checks that neither a removal nor an admin change is accepted for carol, whose change already waits. */
@@ -477,7 +616,7 @@ class GroupRosterAccountEventsTest {
         }
 
         /** Starts that sign-out once the waiting change is in native, and only then lets native answer. */
-        suspend fun beginTeardownBeforeReply(): CompletableDeferred<Unit> {
+        suspend fun beginTeardownBeforeReply(begin: suspend () -> TeardownEnd = { beginTeardown() }): TeardownEnd {
             val sending = CompletableDeferred<Unit>()
             val reply = CompletableDeferred<Unit>()
             beforeSecondReply = {
@@ -486,7 +625,7 @@ class GroupRosterAccountEventsTest {
             }
             releaseFirst.complete(Unit)
             withTimeout(TIMEOUT_MILLIS) { sending.await() }
-            return beginTeardown().also { reply.complete(Unit) }
+            return begin().also { reply.complete(Unit) }
         }
 
         /** Runs what the app posts to the main thread, which this test's thread stands in for. */
@@ -531,6 +670,54 @@ class GroupRosterAccountEventsTest {
                 while (appState.groupChangeConfirmations.pending == null) delay(POLL_MILLIS)
                 checkNotNull(appState.groupChangeConfirmations.pending)
             }
+        }
+
+        /** Withdrawing a question takes one recheck. */
+        suspend fun awaitQuestionClosed() =
+            withTimeout(TIMEOUT_MILLIS) {
+                while (appState.groupChangeConfirmations.pending != null) delay(POLL_MILLIS)
+            }
+
+        /** Continues past the question and holds the roster read that follows until the result completes. */
+        suspend fun continueUntilRosterRead(): CompletableDeferred<Unit> {
+            val reading = CompletableDeferred<Unit>()
+            val releaseReading = CompletableDeferred<Unit>()
+            openQuestion()
+            beforeSnapshot = {
+                reading.complete(Unit)
+                releaseReading.await()
+            }
+            withTimeout(TIMEOUT_MILLIS) {
+                while (!reading.isCompleted) {
+                    appState.groupChangeConfirmations.pending?.answer(proceed = true)
+                    delay(POLL_MILLIS)
+                }
+            }
+            return releaseReading
+        }
+
+        /** Checks that nothing is sent during [teardown], nor after it unless it is refused and the user continues. */
+        suspend fun assertPausedThenMadeOnceUnless(
+            completes: Boolean,
+            second: Deferred<Boolean>,
+            teardown: CompletableDeferred<Unit>,
+        ) {
+            delay(SETTLE_MILLIS)
+            assertFalse(second.isCompleted)
+            if (completes) appState.finishSignOut(ACCOUNT)
+            teardown.complete(Unit)
+            if (!completes) {
+                val again = openQuestion()
+                assertEquals(0, acknowledgements.size)
+                again.answer(proceed = true)
+            }
+            assertEquals(!completes, finish(second))
+            settleMain()
+            assertEquals(if (completes) 1 else 2, refusals.size)
+            assertEquals(if (completes) 0 else 1, acknowledgements.size)
+            assertEquals(if (completes) 0 else 1, secondAccepted)
+            assertNull(appState.groupChangeConfirmations.pending)
+            assertNull(appState.toast)
         }
 
         /** Checks that the refused change was not tried again and that the other account shows its notice. */

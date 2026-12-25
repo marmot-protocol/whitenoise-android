@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.R
 
 /** Makes [targetRef] an admin of [item]'s group. */
@@ -33,16 +34,17 @@ suspend fun WhiteNoiseAppState.promoteProfileInGroup(
     }
     return runCatchingCancellable {
         // The lock is released only while the user decides, and held again for the acknowledgement and retry.
-        val promoted =
+        val reply =
             withMemberChangeLock(account, groupId) {
                 try {
-                    mayStart() && commitProfilePromotion(account, groupId, target, mayStart, maySend)
+                    if (mayStart()) commitProfilePromotion(account, groupId, target, mayStart, maySend) else null
                 } catch (declined: GroupChangeDeclinedException) {
                     // The user's own choice to wait ends it quietly. A question withdrawn as the account left does not.
                     if (!mayAskAboutMemberChange(account)) reportHidden()
                     throw declined
                 }
             }
+        val promoted = isPromotionSettled(account, reply, maySend, reportHidden)
         if (promoted && maySend() && activeAccountRef == account) {
             presentConversationTransient(
                 accountRef = account,
@@ -62,7 +64,23 @@ suspend fun WhiteNoiseAppState.promoteProfileInGroup(
 }
 
 /**
- * Sends one promotion under the group's lock. False when [mayStart] stopped holding before it was sent. The committed
+ * Whether [reply] ends the promotion as sent; null means that it was not. An unknown completion goes to [reportHidden]
+ * instead when [account] is out of view or a teardown of it has ended [maySend].
+ */
+private fun WhiteNoiseAppState.isPromotionSettled(
+    account: String,
+    reply: SendAcceptDispositionFfi?,
+    maySend: () -> Boolean,
+    reportHidden: () -> Unit,
+): Boolean {
+    val inView = maySend() && mayAskAboutMemberChange(account)
+    val unseen = reply == SendAcceptDispositionFfi.COMPLETION_UNKNOWN && !inView
+    if (unseen) reportHidden()
+    return reply != null && !unseen
+}
+
+/**
+ * Sends one promotion under the group's lock. Null when [mayStart] stopped holding before it was sent. The committed
  * roster is shown only while [mayShow] holds and [account] is in view.
  */
 private suspend fun WhiteNoiseAppState.commitProfilePromotion(
@@ -71,11 +89,11 @@ private suspend fun WhiteNoiseAppState.commitProfilePromotion(
     target: String,
     mayStart: () -> Boolean,
     mayShow: () -> Boolean,
-): Boolean =
+): SendAcceptDispositionFfi? =
     runGroupChange(
         account,
         groupId,
-        stillWanted = { mayAskAboutMemberChange(account) && mayStart() },
+        stillWanted = { mayKeepAskingAboutMemberChange(account) && mayStart() },
         actionLabel = R.string.make_admin,
         affectedMemberIds = listOf(target),
     ) {
@@ -84,9 +102,9 @@ private suspend fun WhiteNoiseAppState.commitProfilePromotion(
             marmotIo(MarmotTraceSection.PROMOTE_ADMIN) {
                 if (!admitted && !mayStart()) return@marmotIo null
                 promoteAdminDetailed(account, groupId, target)
-            } ?: return@runGroupChange false
+            } ?: return@runGroupChange null
         if (mayShow() && activeAccountRef == account) {
             chatsController?.applyProfileGroupDetails(account, result.details)
         }
-        true
+        result.summary.acceptDisposition
     }

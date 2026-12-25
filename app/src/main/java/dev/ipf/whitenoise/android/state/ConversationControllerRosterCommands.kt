@@ -58,16 +58,19 @@ internal fun ConversationController.reportUnconsentedRosterChange(
     @StringRes title: Int,
 ) = reportRosterFailure(owner, title) {}
 
-/** Repeated caution attempts reuse the exact reviewed targets, and never acknowledge once the account left view. */
+/**
+ * Repeated caution attempts reuse the exact reviewed targets, and never acknowledge once the account left view. A
+ * teardown that begins meanwhile pauses the change.
+ */
 internal suspend fun ConversationController.recheckQueuedRosterConsent(
     owner: GroupRosterQueueOwner,
     valid: suspend ConversationController.() -> Boolean,
 ): Boolean {
     val stillValid =
-        ownsRosterChange(owner) &&
+        mayKeepAskingAboutRosterChange(owner) &&
             withRosterChangeAuthority(owner, refresh = true, unavailable = false, block = valid) &&
-            ownsRosterChange(owner)
-    if (!stillValid && ownsRosterChange(owner)) throw QueuedRosterChangedException()
+            mayKeepAskingAboutRosterChange(owner)
+    if (!stillValid && mayKeepAskingAboutRosterChange(owner)) throw QueuedRosterChangedException()
     return stillValid
 }
 

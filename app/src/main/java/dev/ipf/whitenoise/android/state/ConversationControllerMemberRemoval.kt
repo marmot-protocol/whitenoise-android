@@ -108,7 +108,7 @@ private suspend fun ConversationController.invokeQueuedRemovals(
     appState.runGroupChange(
         owner.accountRef,
         owner.groupIdHex,
-        stillWanted = { origin.ownsRosterChange(owner) },
+        stillWanted = { origin.mayKeepAskingAboutRosterChange(owner) },
         actionLabel = R.string.remove_member,
         affectedMemberIds = selected,
         recheckBeforeAcknowledgement = {
