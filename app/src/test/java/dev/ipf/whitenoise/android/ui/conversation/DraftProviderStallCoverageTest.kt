@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.kotlinBlockFrom
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -211,10 +212,6 @@ class DraftProviderStallCoverageTest {
             allCallsBoundedByWatchdog(readiness.functionBody("classify"), "safeGetType"),
         )
         val reads = stripKotlinCommentsAndStrings(appModuleSource(EARLY_READS_PATH))
-        assertTrue(
-            "resolveUnpreparedPhotoTypes must bound safeGetType",
-            allCallsBoundedByWatchdog(reads.functionBody("resolveUnpreparedPhotoTypes"), "safeGetType"),
-        )
         val picked = reads.functionBody("readPickedPhotoBounded")
         assertTrue("readPickedPhotoBounded must bound safeGetType", allCallsBoundedByWatchdog(picked, "safeGetType"))
         assertTrue("readPickedPhotoBounded must use openBoundedInputStream", "openBoundedInputStream(" in picked)
@@ -227,10 +224,9 @@ class DraftProviderStallCoverageTest {
             allCallsBoundedByWatchdog(sends.functionBody("writeTo"), "copySource"),
         )
         val launch = stripKotlinCommentsAndStrings(appModuleSource(COLLECTION_LAUNCH_PATH))
-        assertTrue(
-            "startCollectionSend must plan unprepared photos from bounded types",
-            "resolveUnpreparedPhotoTypes(" in launch.functionBody("startCollectionSend"),
-        )
+        val start = launch.functionBody("startCollectionSend")
+        assertEquals("one limit covers all that holds Send", 1, start.split("SharedReadDeadline(").size - 1)
+        assertFalse("startCollectionSend must use the types the composer read", "safeGetType(" in start)
         assertFalse(
             "planCollectionOperation must not ask a provider for a type directly",
             "safeGetType(" in launch.functionBody("planCollectionOperation"),

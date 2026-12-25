@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ShortcutRefillQueue.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Another account's chat list is prepared again after a message, at most once per gap while messages keep arriving",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ShortcutRefillQueue.kt",
+        "anchor": "internal const val SHORTCUT_CHANGE_READ_GAP_MS",
+        "test_ids": [
+          "NAV-004"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -171,7 +171,7 @@ internal class ConversationStagedAttachments(
             stagedDocument = null
             val sendingMedia = pendingMediaSlots
             val sendingDocuments = pendingDocumentUris
-            val unprepared = mediaDraftState.unpreparedPhotoIds(sendingMedia)
+            val unprepared = mediaDraftState.unpreparedPhotos(sendingMedia)
             val canSettle = mediaDraftState.captureSendSettlement()
             val sameDraftAndReply = captureDraftAndReplySettlement(owner.appState, owner.controller)
             var ownsLateDraft = false
@@ -182,7 +182,7 @@ internal class ConversationStagedAttachments(
                 preparedImageAttachments = mediaDraftState.preparedAttachments(),
                 preparedDocumentAttachments = mediaDraftState.preparedDocumentAttachments(),
                 keepPdfMetadata = keepPdfMetadata,
-                unpreparedPhotoIds = unprepared,
+                unpreparedPhotos = unprepared,
                 admission = admission.copy(canClearLateDraft = { ownsLateDraft }),
                 onSettled = { lateSettlement ->
                     val sameShelf =
@@ -191,12 +191,12 @@ internal class ConversationStagedAttachments(
                         val canSettleLate = sameDraftAndReply() && canSettle(true) && sameShelf
                         ownsLateDraft = canSettleLate && onCaptionSettled()
                         if (ownsLateDraft) {
-                            forgetSent(sendingMedia, sendingDocuments, unprepared)
+                            forgetSent(sendingMedia, sendingDocuments, unprepared.keys)
                         }
                     } else {
                         onCaptionSettled()
                         if (canSettle(false) && sameShelf) {
-                            forgetSent(sendingMedia, sendingDocuments, unprepared)
+                            forgetSent(sendingMedia, sendingDocuments, unprepared.keys)
                         }
                     }
                 },

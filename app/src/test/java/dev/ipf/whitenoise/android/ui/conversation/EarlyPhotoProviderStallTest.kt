@@ -7,7 +7,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -22,8 +21,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * Send takes photos the composer has not prepared yet (#5944). Each provider call that path makes, classifying the
- * picks, planning their sizes and copying them, must give up on a stalled provider instead of holding Send (#5847).
+ * Send takes photos the composer has not prepared yet (#5944). Classifying the picks and copying them must each give up
+ * on a stalled provider instead of holding Send (#5847).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -66,27 +65,6 @@ class EarlyPhotoProviderStallTest {
             assertTrue("classify waited ${elapsed}ms on a stalled provider", elapsed < BOUND_MS)
             assertFalse("a pick nobody could classify is not a photo", readiness.isPhoto("stalled"))
             assertTrue("a healthy photo is still classified", readiness.isPhoto("healthy"))
-        }
-
-    /** Planning an early send gives a stalled photo an unknown type instead of waiting for its provider. */
-    @Test
-    fun plannedTypesGiveUpOnStalledGetType() =
-        runBlocking {
-            val stalled = entry("plan-stalled.jpg", stallOnGetType = true)
-            val healthy = entry("plan-healthy.jpg")
-            val request =
-                CollectionSendRequest(
-                    imageSlots = listOf(PendingMediaSlot("a", stalled), PendingMediaSlot("b", healthy)),
-                    documentUris = emptyList(),
-                    caption = null,
-                    unpreparedPhotoIds = setOf("a", "b"),
-                )
-
-            var types: Map<Uri, String>? = null
-            val elapsed = timed { types = resolveUnpreparedPhotoTypes(context, request, TIMEOUT_MS) }
-
-            assertTrue("planning waited ${elapsed}ms on a stalled provider", elapsed < BOUND_MS)
-            assertEquals(mapOf(stalled to "", healthy to "image/jpeg"), types)
         }
 
     /** Copying an early photo returns null for a provider that never delivers its bytes, and reads a healthy one. */
