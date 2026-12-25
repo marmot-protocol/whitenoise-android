@@ -68,9 +68,10 @@ internal suspend fun ActivityHistoryWindow.pageAndReveal(
 }
 
 /**
- * After an Older page lands with the previous top row still loaded and still at the top, scrolls the list back by most
- * of its viewport so the older rows above that row come into view, with that row still on screen near the bottom.
- * When that row left the window the list already moved, so it stays where it is.
+ * After an Older page lands with the previous top row still loaded and still at the top, scrolls the list back so that
+ * row's top sits [OLDER_REVEAL_VIEWPORT_SHARE] of the way down the viewport. The older rows above it come into view and
+ * that row stays on screen near the bottom, however far a tall row was already scrolled into. When that row left the
+ * window the list already moved, so it stays where it is.
  */
 @Composable
 internal fun RevealOlderRows(
@@ -84,7 +85,8 @@ internal fun RevealOlderRows(
         withFrameNanos { }
         val top = state.firstVisibleRow()
         if (top?.key == landing.previousTopKey && top.index > 0) {
-            state.animateScrollBy(-state.layoutInfo.viewportSize.height * OLDER_REVEAL_VIEWPORT_SHARE)
+            val belowTop = state.layoutInfo.viewportSize.height * OLDER_REVEAL_VIEWPORT_SHARE
+            state.animateScrollBy(-(state.firstVisibleItemScrollOffset + belowTop))
         }
         reveal.handled(landing)
     }
@@ -99,5 +101,5 @@ private fun LazyListState.firstVisibleRow(): LazyListItemInfo? {
     return layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
 }
 
-/** Share of the viewport an Older reveal scrolls back, leaving the previous top row in view. */
+/** How far down the viewport an Older reveal leaves the previous top row's top, keeping that row in view. */
 internal const val OLDER_REVEAL_VIEWPORT_SHARE = 0.8f

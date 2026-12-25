@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -60,6 +61,24 @@ class AgentActivityOlderRevealTest {
         assertTrue(state.layoutInfo.visibleItemsInfo.any { it.key == "row-200" })
     }
 
+    /**
+     * A kept top row taller than the viewport, scrolled further into it than the reveal's share of the viewport, still
+     * brings the rows above it into view and stays on screen.
+     */
+    @Test
+    fun olderPageWithATallTopRowScrolledFarIntoItStillRevealsOlderRows() {
+        val (state, reveal) = showRows(window(200), topIndex = 21, tall = "row-221")
+        val deep = with(compose.density) { 280.dp.roundToPx() }
+        compose.runOnIdle { runBlocking { state.scrollToItem(21, deep) } }
+        compose.waitForIdle()
+        assertEquals("row-221", state.topKey())
+
+        land(reveal, window(100))
+
+        assertTrue("expected rows older than row-221 at the top", state.firstVisibleItemIndex < 121)
+        assertTrue(state.layoutInfo.visibleItemsInfo.any { it.key == "row-221" })
+    }
+
     /** An Older page that drops the previous top row leaves the list where it moved to, without scrolling further. */
     @Test
     fun olderPageThatDropsTheTopRowLeavesTheListInPlace() {
@@ -72,10 +91,14 @@ class AgentActivityOlderRevealTest {
 
     private val rows = mutableStateOf(emptyList<String>())
 
-    /** Shows [initial] 50 dp rows in a 300 dp list with the sheet's padding, [topIndex] at the top. */
+    /**
+     * Shows [initial] 50 dp rows in a 300 dp list with the sheet's padding, [topIndex] at the top, and the [tall] row,
+     * when set, 400 dp tall.
+     */
     private fun showRows(
         initial: List<String>,
         topIndex: Int,
+        tall: String? = null,
     ): Pair<LazyListState, OlderPageReveal> {
         rows.value = initial
         val reveal = OlderPageReveal()
@@ -84,7 +107,9 @@ class AgentActivityOlderRevealTest {
             state = rememberLazyListState(initialFirstVisibleItemIndex = topIndex)
             Box(Modifier.height(300.dp)) {
                 LazyColumn(state = state, contentPadding = agentActivityListPadding) {
-                    items(rows.value, key = { it }) { Text(it, Modifier.fillMaxWidth().height(50.dp)) }
+                    items(rows.value, key = { it }) { row ->
+                        Text(row, Modifier.fillMaxWidth().height(if (row == tall) 400.dp else 50.dp))
+                    }
                 }
             }
             RevealOlderRows(state, reveal)
