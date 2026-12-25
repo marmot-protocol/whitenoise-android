@@ -50,7 +50,7 @@
     <string name="link_device_this_title">Связать это устройство</string>
     <string name="link_device_this_detail">Присоединиться к устройствам, уже связанным с этой учётной записью.</string>
     <string name="link_device_add_title">Добавить новое устройство</string>
-    <string name="link_device_add_steps">На новом устройстве войдите в учётную запись и нажмите «Связать это устройство». Затем сравните эмодзи здесь. Держите White Noise открытым на обоих устройствах.</string>
+    <string name="link_device_add_steps">Начинайте привязку только на новом устройстве. Войдите там в учётную запись. На телефоне откройте «Настройки → Профиль → Устройства» и нажмите «Связать это устройство». На компьютере откройте «Account &amp; devices → Linked devices → Link to another device → Start linking». Держите White Noise открытым на обоих устройствах, а здесь оставайтесь на экране «Чаты». Когда запрос появится здесь, сравните эмодзи, чтобы подтвердить его.</string>
     <string name="link_device_signer_approves">Приложение для подписи попросит вас подтвердить.</string>
     <string name="link_device_waiting_title">Откройте White Noise на другом устройстве</string>
     <string name="link_device_waiting_detail">Откройте White Noise на другом устройстве, где вы вошли в этот аккаунт. Найдите там запрос на привязку и оставьте оба приложения открытыми.</string>
@@ -146,7 +146,7 @@
     <string name="sign_in_question_new">Это были вы?</string>
     <string name="sign_in_question_before">Это ваше устройство?</string>
     <string name="sign_in_reject_title">Вошёл кто-то другой?</string>
-    <string name="sign_in_link_there">Чтобы связать его, откройте на том устройстве «Настройки → Профиль → Устройства» и нажмите «Связать это устройство».</string>
+    <string name="sign_in_link_there">Чтобы связать его, начните только на том устройстве. На телефоне откройте «Настройки → Профиль → Устройства» и нажмите «Связать это устройство». На компьютере откройте «Account &amp; devices → Linked devices → Link to another device → Start linking». Держите здесь открытым экран «Чаты», а затем сравните здесь эмодзи, чтобы подтвердить связывание.</string>
     <string name="sign_in_link_here">Чтобы связать его, нажмите «Связать это устройство» выше.</string>
     <string name="sign_in_previously_linked">Раньше оно было связано здесь.</string>
     <string name="sign_in_reject">Это не я</string>

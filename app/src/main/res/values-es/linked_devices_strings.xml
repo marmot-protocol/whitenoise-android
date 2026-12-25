@@ -50,7 +50,7 @@
     <string name="link_device_this_title">Vincular este dispositivo</string>
     <string name="link_device_this_detail">Únete a los dispositivos ya vinculados a esta cuenta.</string>
     <string name="link_device_add_title">Añadir un dispositivo nuevo</string>
-    <string name="link_device_add_steps">En el dispositivo nuevo, inicia sesión y toca «Vincular este dispositivo». Después compara aquí los emojis. Mantén White Noise abierto en ambos dispositivos.</string>
+    <string name="link_device_add_steps">Inicia la vinculación solo en el dispositivo nuevo. Inicia sesión en él. En un teléfono, abre Configuración → Perfil → Dispositivos y toca «Vincular este dispositivo». En un ordenador, abre Account &amp; devices → Linked devices → Link to another device → Start linking. Mantén White Noise abierto en ambos dispositivos, con Conversaciones a la vista en este. Cuando la solicitud aparezca aquí, compara los emojis para aprobarla.</string>
     <string name="link_device_signer_approves">Tu app de firma te pedirá que lo apruebes.</string>
     <string name="link_device_waiting_title">Abre White Noise en otro dispositivo</string>
     <string name="link_device_waiting_detail">Abre White Noise en otro dispositivo donde hayas iniciado sesión con esta cuenta. Busca allí la solicitud de vinculación y mantén abiertas ambas aplicaciones.</string>
@@ -146,7 +146,7 @@
     <string name="sign_in_question_new">¿Fuiste tú?</string>
     <string name="sign_in_question_before">¿Este dispositivo es tuyo?</string>
     <string name="sign_in_reject_title">¿Inició sesión otra persona?</string>
-    <string name="sign_in_link_there">Para vincularlo, abre Configuración → Perfil → Dispositivos en ese dispositivo y toca «Vincular este dispositivo».</string>
+    <string name="sign_in_link_there">Para vincularlo, empieza solo en ese dispositivo. En un teléfono, abre Configuración → Perfil → Dispositivos y toca «Vincular este dispositivo». En un ordenador, abre Account &amp; devices → Linked devices → Link to another device → Start linking. Mantén Conversaciones abierto aquí y después compara aquí los emojis para aprobarlo.</string>
     <string name="sign_in_link_here">Para vincularlo, toca «Vincular este dispositivo» más arriba.</string>
     <string name="sign_in_previously_linked">Ya estuvo vinculado aquí.</string>
     <string name="sign_in_reject">No fui yo</string>
