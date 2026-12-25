@@ -16,7 +16,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibraryVoiceTab.kt",
         "anchor": "fun SenderAvatar(",
         "test_ids": [
-          "INT-001"
+          "INT-001",
+          "PRO-021"
         ]
       },
       {

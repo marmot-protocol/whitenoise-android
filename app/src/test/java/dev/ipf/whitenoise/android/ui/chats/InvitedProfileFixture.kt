@@ -13,6 +13,7 @@ import dev.ipf.marmotkit.GroupRosterFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
@@ -41,6 +42,8 @@ internal class InvitedProfileFixture(
     private val joined: (suspend () -> AppGroupRecordFfi)? = null,
     /** The image each address serves, for a test that looks at the loaded picture or banner. */
     private val image: (String) -> ByteArray = { IMAGE },
+    /** The native runtime, for a screen that reads more than the conversation holds. */
+    private val runtime: AppMarmotRuntime? = null,
 ) {
     val requests = CopyOnWriteArrayList<String>()
     val foreground = ProfileGroupForegroundState()
@@ -164,6 +167,7 @@ internal class InvitedProfileFixture(
             npubPresentationReader = { person -> PEOPLE.entries.firstOrNull { it.value == person }?.key },
             profileDisplayNameReader = { person -> "Alice".takeIf { person.equals(INVITER, ignoreCase = true) } },
             profileRefreshRequest = {},
+            initialMarmotRuntime = runtime,
         ).also { state ->
             state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(0uL, emptyList()), accountRef = ACCOUNT_REF)
         }
