@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -22,6 +23,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -57,6 +60,7 @@ import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -405,7 +409,7 @@ class ChatOpenFirstHistoryTest {
         sendWhileHeld(open)
         open.release()
         firstDraw(open)
-        settle()
+        drawPastEveryRetry()
         val last = draws.last().messageKeys()
         assertTrue("the sent message must be in view: $last", checkNotNull(open.sentRow()).presentationId in last)
     }
@@ -442,9 +446,30 @@ class ChatOpenFirstHistoryTest {
         val open = heldOpen(history(120), firstUnread = 60, parkedRows = 35..85, returnFails = true)
         val latestGate = CompletableDeferred<Unit>()
         open.timeline.beforeLatestReply = { latestGate.await() }
-        sendBeforeTheKeyboard(open)
+        val before = sendBeforeTheKeyboard(open)
         latestGate.complete(Unit)
-        assertRestsInside(open, 35..85)
+        settleUntil { open.timeline.returnToLatestCallCount >= SEND_RETURN_ATTEMPTS }
+        assertReadingPlaceStays(before)
+    }
+
+    /** A keyboard that opens between two attempts of a send to return to the newest messages leaves it in charge. */
+    @Test
+    fun keyboardOpeningBetweenTheRetriesOfASendKeepsTheSentMessageInView() {
+        val open = heldOpen(history(120), firstUnread = 60, parkedRows = 35..85, busyReplies = 12)
+        sendBeforeTheKeyboard(open, returnsBefore = 2)
+        assertRestsAtSent(open)
+    }
+
+    /** A reader who scrolls while the opened keyboard waits for a send keeps that position. */
+    @Test
+    fun scrollWhileTheKeyboardWaitsForASendKeepsTheReadersPosition() {
+        val open = heldOpen(history(120), firstUnread = 60, parkedRows = 35..85, returnFails = true)
+        val latestGate = CompletableDeferred<Unit>()
+        open.timeline.beforeLatestReply = { latestGate.await() }
+        sendBeforeTheKeyboard(open)
+        val chosen = scrollBack()
+        latestGate.complete(Unit)
+        assertStaysAt(chosen)
     }
 
     /** The control: a keyboard that opens without a send stays among the unread messages and asks for no window. */
@@ -455,8 +480,10 @@ class ChatOpenFirstHistoryTest {
         open.release()
         firstDraw(open)
         composeRule.onNode(hasSetTextAction()).performClick()
+        drawHeldSteps()
+        val before = readingPlace()
         openKeyboard()
-        assertRestsInside(open, 35..85)
+        assertReadingPlaceStays(before)
         assertEquals(0, open.timeline.returnToLatestCallCount)
     }
 
@@ -487,16 +514,37 @@ class ChatOpenFirstHistoryTest {
         assertTrue("the chat must stay at the older message", key(20) in draws.last().messageKeys())
     }
 
-    /** Draws until every scripted answer has settled and checks that only messages numbered [range] are in view. */
-    private fun assertRestsInside(
-        open: HeldOpen,
-        range: IntRange,
-    ) {
-        settle()
-        val last = draws.last().messageKeys()
-        val returns = open.timeline.returnToLatestCallCount
-        assertTrue("the reading position must stay after $returns returns: $last", last.any { it in keys(range) })
-        assertFalse("the newest message must stay out of view: $last", key(119) in last)
+    /** Drags the messages down as a reader does and returns the rows that then rest in view. */
+    private fun scrollBack(): List<String> {
+        drawHeldSteps()
+        val before = draws.last().messageKeys()
+        composeRule.onNode(hasScrollToIndexAction()).performTouchInput { swipeDown(durationMillis = 500) }
+        repeat(SETTLE_FRAMES) { drawHeldSteps() }
+        return draws.last().messageKeys().also { assertNotEquals("the reader must have scrolled", before, it) }
+    }
+
+    /** Draws until every scripted answer has settled and checks that the reader still sees [chosen]. */
+    private fun assertStaysAt(chosen: List<String>) {
+        drawPastEveryRetry()
+        assertEquals("the reader's position must stay", chosen, draws.last().messageKeys())
+    }
+
+    /**
+     * The newest message in view, or [message], and how far its lower edge is above the composer. A keyboard takes its
+     * height from the top of the transcript, so that distance stays the same while the reading position does.
+     */
+    private fun readingPlace(message: String? = null): Pair<String, Float> {
+        val text = message ?: body((0 until HISTORY_SIZE).last { key(it) in draws.last().messageKeys() })
+        val row = composeRule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
+        val composer = composeRule.onNode(hasSetTextAction()).fetchSemanticsNode()
+        return text to composer.positionInRoot.y - row.positionInRoot.y - row.size.height
+    }
+
+    /** Draws past every retry of a send and checks that the message at [before] still stands there. */
+    private fun assertReadingPlaceStays(before: Pair<String, Float>) {
+        drawPastEveryRetry()
+        val after = readingPlace(before.first)
+        assertEquals("$before must not move, but stands at $after", before.second, after.second, 1f)
     }
 
     /** Raises the keyboard over the lower part of the screen and draws until it rests there. */
@@ -513,37 +561,38 @@ class ChatOpenFirstHistoryTest {
         drawHeldSteps()
     }
 
-    /** Draws for as long as the slowest scripted answer takes. */
-    private fun settle() {
-        val end = System.currentTimeMillis() + BUSY_MILLIS
-        while (System.currentTimeMillis() < end) {
-            drawHeldSteps()
-            Thread.sleep(SETTLE_PAUSE_MILLIS)
-        }
-    }
+    /** Draws for longer, on the Compose clock, than a send keeps asking for the newest messages. */
+    private fun drawPastEveryRetry() = repeat(RETRY_DRAWS) { drawHeldSteps() }
 
-    /** Waits for the last scripted answer, then checks that the chat stands at the sent message. */
+    /** Waits until the chat stands at the sent message, then checks that it stays there. */
     private fun assertRestsAtSent(open: HeldOpen) {
-        settle()
+        val sentRows = listOf(checkNotNull(open.sentRow()).presentationId, key(119))
+        settleUntil { draws.last().messageKeys().containsAll(sentRows) }
+        drawPastEveryRetry()
         val last = draws.last().messageKeys()
-        assertTrue(
-            "the chat must rest at the sent message after ${open.timeline.returnToLatestCallCount} returns: $last",
-            checkNotNull(open.sentRow()).presentationId in last && key(119) in last,
-        )
+        assertTrue("the chat must rest at the sent message: $last", last.containsAll(sentRows))
     }
 
     /**
      * Opens [open] with the composer already focused, as a restored draft leaves it, and sends as soon as the unread
-     * messages show. The keyboard then opens while the return to the newest messages is still running.
+     * messages show. The keyboard then opens while the return to the newest messages is still running, after it has
+     * asked [returnsBefore] times. Returns the reading place before the send.
      */
-    private fun sendBeforeTheKeyboard(open: HeldOpen) {
+    private fun sendBeforeTheKeyboard(
+        open: HeldOpen,
+        returnsBefore: Int = 1,
+    ): Pair<String, Float> {
         mount(open)
         composeRule.onNode(hasSetTextAction()).performTextInput(SENT_TEXT)
         open.release()
         firstDraw(open)
-        tapSend(open)
-        settleUntil { open.timeline.returnToLatestCallCount == 1 }
+        drawHeldSteps()
+        val before = readingPlace()
+        val sent = tapSend(open)
+        settleUntil { open.timeline.returnToLatestCallCount >= returnsBefore }
+        assertFalse("the return must still be running", draws.last().messageKeys().containsAll(listOf(sent, key(119))))
         openKeyboard()
+        return before
     }
 
     /** Sends from the composer and returns the sent row's key. */
@@ -812,8 +861,11 @@ class ChatOpenFirstHistoryTest {
         const val MESSAGE_KEY_PREFIX = "msg:"
         const val SENT_TEXT = "Sent while waiting"
         const val HELD_STEPS = 5
-        const val BUSY_MILLIS = 8_000L
-        const val SETTLE_PAUSE_MILLIS = 50L
+        const val HISTORY_SIZE = 120
+        const val SEND_RETURN_ATTEMPTS = 8
+
+        // Eight draws of half a second pass the seven pauses of 250 ms between a send's eight attempts.
+        const val RETRY_DRAWS = 8
         const val KEYBOARD_PX = 300
         const val MANY_ANSWERS = 1_000
         const val SLIDE_FRAMES = 6

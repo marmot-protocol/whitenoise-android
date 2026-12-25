@@ -52,7 +52,8 @@ private const val FOREGROUND_PRESENTATION_SETTLE_TIMEOUT_MS = 1_500L
  * write under the user's finger.
  *
  * A keyboard that rises while an accepted send still returns to the newest messages waits for that send, because
- * restoring the old reading position would cancel it. The position is restored only if the return did not get there.
+ * restoring the old reading position would cancel it. The position is restored only if the return did not get there
+ * and the reader neither drags nor jumps elsewhere meanwhile.
  */
 @Suppress("FunctionNaming") // Jetpack Compose functions use UpperCamelCase.
 @OptIn(ExperimentalLayoutApi::class)
@@ -86,8 +87,9 @@ internal fun ConversationImeReanchorEffect(
         )
         if (scrollCoordinator.acceptedSendOwnsScroll) {
             snapshotFlow { scrollCoordinator.acceptedSendOwnsScroll }.first { !it }
-            // The send settles its own message above the keyboard.
-            if (scrollCoordinator.isFollowingTail) return@LaunchedEffect
+            // The send settled its own message above the keyboard, or a newer jump or drag took the transcript over.
+            val placedElsewhere = scrollCoordinator.isFollowingTail || scrollCoordinator.mode.ownsListMovement
+            if (placedElsewhere || scrollCoordinator.userGestureInProgress) return@LaunchedEffect
         }
         val snapshot = imeTransitionBookmark.value ?: scrollCoordinator.bookmark(currentScrollAnchor())
         when (snapshot.settledMode) {
