@@ -8,13 +8,11 @@ import kotlin.concurrent.withLock
  * Lets one provider read run at a time and bounds the reads that are past their deadline but have not returned.
  *
  * A provider can ignore cancellation, so a read past its deadline may keep its thread for as long as the provider
- * stays silent. The next read then starts anyway, while at most [abandonedLimit] such reads are out. With the running
- * one, at most [abandonedLimit] + 1 reads are ever inside a provider. The waiting read decides this itself, so it does
+ * stays silent. The next read then starts anyway, while at most [ABANDONED_LIMIT] such reads are out. With the running
+ * one, at most [ABANDONED_LIMIT] + 1 reads are ever inside a provider. The waiting read decides this itself, so it does
  * not depend on a timer that a silent provider could also hold up.
  */
-internal class ProviderAdmission(
-    private val abandonedLimit: Int = ABANDONED_LIMIT,
-) {
+internal class ProviderAdmission {
     private val lock = ReentrantLock()
     private val changed = lock.newCondition()
     private var running: Read? = null
@@ -39,7 +37,7 @@ internal class ProviderAdmission(
     /** Whether a read may start now, by itself or by leaving an overdue one behind. */
     private fun placeIsFree(): Boolean {
         val overdue = (running ?: return true).remainingNanos() <= 0L
-        return overdue && abandoned < abandonedLimit
+        return overdue && abandoned < ABANDONED_LIMIT
     }
 
     /** Makes a new read the running one and leaves the overdue one, if there is one, behind. */

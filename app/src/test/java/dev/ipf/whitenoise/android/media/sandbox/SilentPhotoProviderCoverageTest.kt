@@ -56,6 +56,8 @@ class SilentPhotoProviderCoverageTest {
         startSilentRead()
 
         assertEquals(listOf("first", "second"), listOf(read("first"), read("second")))
+        // The silent read is cancelled by its own timer, which may run a little after the hand-over.
+        Thread.sleep(DEADLINE_MS)
         finishSilentReads()
         assertEquals(listOf(null), results.toList())
     }
