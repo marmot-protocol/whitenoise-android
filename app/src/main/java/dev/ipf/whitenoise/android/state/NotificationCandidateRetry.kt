@@ -235,8 +235,12 @@ private suspend fun WhiteNoiseAppState.settleCandidate(
 ): Boolean {
     val update = candidate.update
     try {
+        if (!candidate.isWanted()) {
+            PushWakeDiagnostics.event(PushWakeEvent.Suppressed)
+            return true
+        }
         val epoch = notificationPostEpoch.capture()
-        if (appLock.screenVisible && candidate.isWanted()) return false
+        if (appLock.screenVisible) return false
         // The chat may have been muted since the message arrived. The last read falls back to what arrival knew.
         val engineMuted =
             engineNotificationMutedOrNull(update) ?: if (last) candidate.firstPost.engineMuted else return false

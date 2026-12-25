@@ -5,6 +5,8 @@ import android.hardware.biometrics.BiometricManager
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
+import dev.ipf.marmotkit.RetentionSweepGroupOutcomeFfi
+import dev.ipf.marmotkit.RetentionSweepStatusFfi
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.NotificationDismissalKey
 import dev.ipf.whitenoise.android.notifications.testProfile
@@ -116,6 +118,16 @@ internal class NotificationCandidateRetryTest : NotificationCandidateRetryTestBa
             state.setAppInForeground(true)
             state.setActiveConversationFromUi(ACCOUNT_REF, OTHER_GROUP_ID)
             state.setActiveConversationFromUi("account-b", GROUP_ID)
+        }
+
+    /** A sweep that prunes older disappearing messages of the chat keeps the retry. */
+    @Test
+    fun aSweepOfOlderMessagesKeepsTheRetry() =
+        withFixture { fixture ->
+            withheldMessage(fixture)
+            fixture.appState.applyRetentionSweepOutcomes(ACCOUNT_REF, listOf(prunedOutcome()), null)
+            chatRead.set { null }
+            awaitMain("the message") { cardMessages() == listOf("text") }
         }
 
     /** Opening its own chat ends the retry, even when the chat is left again before the state can be read. */
@@ -253,12 +265,27 @@ internal class NotificationCandidateRetryTest : NotificationCandidateRetryTestBa
     @Test
     fun wipingAnInactiveAccountEndsTheRetry() =
         assertRetryEnds(accounts = twoAccounts()) { fixture ->
+            removeAccount(fixture)
+        }
+
+    /** A removed account ends the retry although its mute state cannot be read any more. */
+    @Test
+    fun wipingAnAccountEndsTheRetryWhileItsMuteStateIsUnreadable() =
+        assertRetryEnds(accounts = twoAccounts()) { fixture ->
+            muteRead.set { _, _ -> error("the account is gone") }
+            removeAccount(fixture)
+        }
+
+    /** Opening its own chat ends the retry although the chat's mute state cannot be read. */
+    @Test
+    fun openingItsOwnChatEndsTheRetryWhileTheMuteStateIsUnreadable() =
+        assertRetryEnds { fixture ->
+            muteRead.set { _, _ -> error("unreadable") }
             fixture.onMain {
-                val remaining = fixture.appState.accounts.filterNot { it.label == ACCOUNT_REF }
-                WhiteNoiseAppState::class.java
-                    .getDeclaredMethod("setAccounts", List::class.java)
-                    .apply { isAccessible = true }
-                    .invoke(fixture.appState, remaining)
+                fixture.appState.setAppInForeground(true)
+                fixture.appState.setActiveConversationFromUi(ACCOUNT_REF, GROUP_ID)
+                fixture.appState.clearActiveConversation()
+                fixture.appState.setAppInForeground(false)
             }
         }
 
@@ -419,6 +446,27 @@ internal class NotificationCandidateRetryTest : NotificationCandidateRetryTestBa
         state.appLock.updateRequired(true)
         assertTrue(state.appLock.screenVisible)
     }
+
+    /** Takes the messages' own account off the device, as wiping it does. */
+    private suspend fun removeAccount(fixture: NotificationBootstrapTestFixture) =
+        fixture.onMain {
+            val remaining = fixture.appState.accounts.filterNot { it.label == ACCOUNT_REF }
+            WhiteNoiseAppState::class.java
+                .getDeclaredMethod("setAccounts", List::class.java)
+                .apply { isAccessible = true }
+                .invoke(fixture.appState, remaining)
+        }
+
+    /** MDK's report that it pruned one expired message of the chat. */
+    private fun prunedOutcome() =
+        RetentionSweepGroupOutcomeFfi(
+            groupIdHex = GROUP_ID,
+            status = RetentionSweepStatusFfi.PRUNED,
+            prunedMessages = 1uL,
+            secretsDeleted = 0uL,
+            mediaCiphertextSha256 = emptyList(),
+            failureKind = null,
+        )
 
     /** Another account in front, and the messages' own account behind it. */
     private fun twoAccounts() =

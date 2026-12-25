@@ -765,25 +765,6 @@ internal fun WhiteNoiseAppState.scheduleNotificationEnrichment(
     }
 }
 
-/**
- * Re-checks a posted candidate before detached work rewrites its card (#2065, #3323). A candidate that became
- * read since its post has that card cancelled while it still shows this message, so a newer sibling survives;
- * a deleted or hidden one was already retracted, and an unreadable state lets the rewrite proceed.
- */
-private suspend fun WhiteNoiseAppState.isNotificationCandidateStillUnread(
-    update: NotificationUpdateFfi,
-    phase: String,
-): Boolean {
-    val state = notificationCandidateGate.state(update, phase)
-    if (state == NotificationCandidateState.Read) {
-        withContext(Dispatchers.Default) {
-            localNotificationPresenter.cancelNotificationUpdateCardIfCurrent(update)
-        }
-    }
-    // An unreadable state never cancels or freezes a card that already posted: its enrichment proceeds.
-    return state == NotificationCandidateState.Unread || state == NotificationCandidateState.Unknown
-}
-
 /** Runs receipt scheduling beside the first post, so queueing media never delays the notification. */
 private fun WhiteNoiseAppState.scheduleIncomingAttachmentDownloadMaintenance(update: NotificationUpdateFfi) {
     notificationScope.launch(notificationDispatcher) {

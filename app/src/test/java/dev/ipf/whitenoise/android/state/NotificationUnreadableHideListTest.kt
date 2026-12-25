@@ -4,6 +4,10 @@ import android.os.SystemClock
 import dev.ipf.marmotkit.AgentItemFfi
 import dev.ipf.marmotkit.AgentItemStateFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.notifications.ConversationCardBarrier
+import dev.ipf.whitenoise.android.notifications.ConversationCardOp
+import dev.ipf.whitenoise.android.notifications.ConversationCardPostSynchronizer
+import dev.ipf.whitenoise.android.notifications.ConversationCardTestHook
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -14,6 +18,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** An unread message alerts without its content while the "Delete for me" list cannot be read, and never as hidden. */
 @RunWith(RobolectricTestRunner::class)
@@ -105,6 +112,7 @@ internal class NotificationUnreadableHideListTest : NotificationCandidateRetryTe
     @Test
     fun theGenericAlertDoesNotWaitForAListKnownToBeLost() =
         withFixture { fixture ->
+            notificationCandidateRetryDelaysMillis = listOf(LONGER_THAN_THE_TEST_MS)
             fixture.onMain {
                 val recovery = fixture.appState.hiddenMessageStoreRecovery()
                 recovery.needsAttention.value = true
@@ -113,6 +121,29 @@ internal class NotificationUnreadableHideListTest : NotificationCandidateRetryTe
             awaitMain("the generic alert") { cardActive() }
             assertGenericCard(fixture)
         }
+
+    /** A list that shuts right after an ordinary alert leaves that card its late sender name. */
+    @Test
+    fun aListThatShutsAfterTheAlertKeepsTheLateSenderName() {
+        store.locked.set(false)
+        val posted = CountDownLatch(1)
+        ConversationCardPostSynchronizer.testHook =
+            afterTheFirstWrite {
+                store.seal(ACCOUNT_REF, GROUP_ID, setOf(OLDER_ID))
+                store.locked.set(true)
+                posted.countDown()
+            }
+        withFixture { fixture ->
+            senderNameRead.set {
+                posted.await(WAIT_MS, TimeUnit.MILLISECONDS)
+                LATE_NAME
+            }
+            fixture.emitUpdate(fixture.message(MESSAGE_ID, SECRET_TEXT))
+            awaitMain("the alert") { cardMessages() == listOf(SECRET_TEXT) }
+            awaitMain("the list to shut after the alert") { store.locked.get() }
+            awaitMain("the late sender name") { activeCardText().orEmpty().contains(LATE_NAME) }
+        }
+    }
 
     /** A message already read stays silent while the list is shut. */
     @Test
@@ -219,6 +250,23 @@ internal class NotificationUnreadableHideListTest : NotificationCandidateRetryTe
             assertFalse("the message must stay silent", pumpFor(NO_POST_WINDOW_MS))
         }
 
+    /** Runs [change] once, under the first card's write and so before its late content is looked up. */
+    private fun afterTheFirstWrite(change: () -> Unit) =
+        object : ConversationCardTestHook {
+            private val written = AtomicBoolean(false)
+
+            override fun onBarrier(
+                op: ConversationCardOp,
+                barrier: ConversationCardBarrier,
+                notificationTag: String,
+                notificationId: Int,
+            ) {
+                val firstWrite =
+                    op == ConversationCardOp.SHOW_NOTIFY && barrier == ConversationCardBarrier.AFTER_WRITE
+                if (firstWrite && written.compareAndSet(false, true)) change()
+            }
+        }
+
     /** Holds the message back, applies [change] and expects the wait to end without a card. */
     private fun assertWaitEnds(change: suspend (NotificationBootstrapTestFixture) -> Unit) =
         withFixture { fixture ->
@@ -243,6 +291,10 @@ internal class NotificationUnreadableHideListTest : NotificationCandidateRetryTe
 
     private companion object {
         const val SECRET_TEXT = "meet at noon"
+        const val LATE_NAME = "Late Sender Name"
+
+        /** A wait that no test outlasts, so an alert that posts did not go through it. */
+        const val LONGER_THAN_THE_TEST_MS = 10 * WAIT_MS
 
         /** How long a push wake waits for its alerts before the process may be frozen. */
         const val PUSH_WAKE_MS = 10_000L

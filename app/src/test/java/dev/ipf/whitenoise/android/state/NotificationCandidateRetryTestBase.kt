@@ -26,6 +26,7 @@ internal abstract class NotificationCandidateRetryTestBase : NotificationContent
     protected val timeline = AtomicReference<List<TimelineMessageRecordFfi>>(emptyList())
     protected val muteRead =
         AtomicReference<(String, String) -> ChatNotificationSettingsFfi> { _, _ -> muteSettings(muted = false) }
+    protected val senderNameRead = AtomicReference<() -> String?> { "Alice" }
     protected val gateRuns = AtomicInteger()
     protected val productionDelays = notificationCandidateRetryDelaysMillis
     private val productionTimeout = notificationCandidateTimeoutMillis
@@ -76,6 +77,7 @@ internal abstract class NotificationCandidateRetryTestBase : NotificationContent
             emitStartupNotification = false,
             onChatListRow = { _, _ -> chatRead.get()() },
             onTimelineMessages = { _, _ -> TimelinePageFfi(timeline.get(), false, false) },
+            onDisplayName = { _, _ -> senderNameRead.get()() },
             onChatNotificationSettings = { accountRef, groupIdHex -> muteRead.get()(accountRef, groupIdHex) },
             notificationFirstPostTimingObserver = { event ->
                 if (event.stage == NotificationFirstPostTimingStage.CandidateGateComplete) {
@@ -131,7 +133,7 @@ internal abstract class NotificationCandidateRetryTestBase : NotificationContent
     }
 
     protected companion object {
-        const val MANY_RETRIES = 1_000
+        const val MANY_RETRIES = 5_000
         const val RETRY_DELAY_MS = 20L
         const val WAIT_MS = 20_000L
     }

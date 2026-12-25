@@ -128,7 +128,9 @@ private suspend fun WhiteNoiseAppState.processRetentionSweepOutcome(
     // When the engine actually pruned rows, clear the conversation's tray
     // card so it can't keep pointing at a now-vanished message.
     if (outcome.prunedMessages > 0uL) {
-        dismissConversationNotifications(accountRef, outcome.groupIdHex)
+        localNotificationPresenter.retirement
+            .captureConversationDismissal(accountRef, outcome.groupIdHex, endsWaits = false)
+            ?.let { dismissPrunedConversationCards(it) }
     }
     val expiredCiphertextSha256 = outcome.mediaCiphertextSha256.toSet()
     if (expiredCiphertextSha256.isEmpty()) return

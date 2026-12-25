@@ -375,7 +375,8 @@ internal suspend fun WhiteNoiseAppState.notificationTimelinePage(
 
 /**
  * Runs [block] with a check that turns false once the conversation is opened, and stays false after it is left. It
- * registers like a card being prepared, which every dismissal of the conversation's cards already invalidates.
+ * registers like a card being prepared, so reading or removing the conversation turns it false too, while a sweep of
+ * the conversation's expired messages does not.
  */
 internal suspend fun <T> watchingConversationOpen(
     accountRef: String,
@@ -383,7 +384,34 @@ internal suspend fun <T> watchingConversationOpen(
     block: suspend (isUnopened: () -> Boolean) -> T,
 ): T =
     ConversationCardPostSynchronizer.withRegisteredShow(
-        notificationTag = "candidate:$accountRef:$groupIdHex",
+        notificationTag = "${ConversationCardPostSynchronizer.WAIT_TAG_PREFIX}$accountRef:$groupIdHex",
         notificationId = 0,
         conversationScope = ConversationCardScope(accountRef, groupIdHex),
     ) { token -> block { ConversationCardPostSynchronizer.isShowNotDismissed(token) } }
+
+/**
+ * Re-checks a posted candidate before detached work rewrites its card (#2065, #3323). A candidate that became
+ * read since its post has that card cancelled while it still shows this message, so a newer sibling survives;
+ * a deleted or hidden one was already retracted. A state or hide list that cannot be read lets the rewrite proceed,
+ * because the first post already found the message not hidden.
+ */
+internal suspend fun WhiteNoiseAppState.isNotificationCandidateStillUnread(
+    update: NotificationUpdateFfi,
+    phase: String,
+): Boolean =
+    when (notificationCandidateGate.state(update, phase)) {
+        NotificationCandidateState.Unread,
+        NotificationCandidateState.UnreadHiddenListUnavailable,
+        NotificationCandidateState.Unknown,
+        -> true
+        NotificationCandidateState.Read -> {
+            withContext(Dispatchers.Default) {
+                localNotificationPresenter.cancelNotificationUpdateCardIfCurrent(update)
+            }
+            false
+        }
+        is NotificationCandidateState.AgentFailure,
+        NotificationCandidateState.Removed,
+        NotificationCandidateState.PendingInvite,
+        -> false
+    }

@@ -75,6 +75,8 @@ private data class NotificationCardKey(
 // message card (tag, id) across every LocalNotificationPresenter instance.
 // Striped locks avoid unbounded per-conversation state.
 internal object ConversationCardPostSynchronizer {
+    /** Starts the tag a message still waiting to be posted registers under. No posted card uses it. */
+    const val WAIT_TAG_PREFIX = "candidate:"
     private const val STRIPE_COUNT = 64
     private val stripes = Array(STRIPE_COUNT) { Any() }
 
@@ -176,11 +178,18 @@ internal object ConversationCardPostSynchronizer {
         }
     }
 
-    /** Invalidates every registered card for one account/conversation, including opaque invite keys. */
-    fun markConversationDismissed(scope: ConversationCardScope) {
+    /**
+     * Invalidates every registered card for one account/conversation, including opaque invite keys. It also ends the
+     * wait of a message not posted yet, unless [endsWaits] is false because the chat was not opened, read or removed.
+     */
+    fun markConversationDismissed(
+        scope: ConversationCardScope,
+        endsWaits: Boolean = true,
+    ) {
         synchronized(inFlightShowsLock) {
-            inFlightShows.values.forEach { state ->
-                if (state.activeScopes.containsKey(scope)) state.dismissals.advance()
+            inFlightShows.forEach { (key, state) ->
+                val keepsWaiting = !endsWaits && key.tag.startsWith(WAIT_TAG_PREFIX)
+                if (!keepsWaiting && state.activeScopes.containsKey(scope)) state.dismissals.advance()
             }
         }
     }
