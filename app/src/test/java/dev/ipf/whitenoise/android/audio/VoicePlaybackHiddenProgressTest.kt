@@ -31,6 +31,7 @@ class VoicePlaybackHiddenProgressTest {
         VoicePlaybackController.stop()
         VoicePlaybackController.attach(RuntimeEnvironment.getApplication())
         VoicePlaybackController.noisyRoutes = NoisyAudioRouteRegistrar.None
+        VoicePlaybackController.appVisible.value = true
         useFactory { _, _ -> ClockedVoicePlayer().also(players::add) }
     }
 
