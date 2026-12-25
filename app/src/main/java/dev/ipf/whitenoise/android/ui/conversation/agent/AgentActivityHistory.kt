@@ -24,7 +24,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import dev.ipf.marmotkit.ConversationAnchorKindFfi
 import dev.ipf.marmotkit.ConversationOpenModeFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.TimelineMessageChangeFfi
@@ -54,6 +53,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.SendChannel
+import kotlinx.coroutines.channels.consumeEach
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -302,6 +304,9 @@ internal class ActivityHistoryWindow(
     private val nowMillis: () -> Long = System::currentTimeMillis,
 ) {
     private var subscription: ConversationTimelineSubscriptionHandle? = null
+
+    /** Asks the open collection's follower to return the window to the latest; null while nothing is collecting. */
+    private var followRequests: SendChannel<Unit>? = null
     var page by mutableStateOf<TimelinePageFfi?>(null)
         private set
 
@@ -336,7 +341,7 @@ internal class ActivityHistoryWindow(
     }
 
     /**
-     * Opens the subscription and installs each window it emits until the stream ends or the caller is cancelled, then
+     * Opens the subscription and lands each window it emits until the stream ends or the caller is cancelled, then
      * releases the handle. A cancelled collection, such as a lifecycle stop, keeps the last page for the next one,
      * which reopens on that page when it was an older one. A stream that fails or ends clears the page and marks the
      * window disconnected.
@@ -348,15 +353,23 @@ internal class ActivityHistoryWindow(
             subscription = active
             try {
                 currentCoroutineContext().ensureActive()
-                val kept = page
-                val snapshot = active.snapshot()
-                if (kept == null || !recenter(active, kept)) snapshot?.let { install(active, it) }
-                while (true) {
-                    val replacement = active.nextWindow() ?: break
-                    install(active, replacement)
+                coroutineScope {
+                    // Runs the returns to the latest that landings ask for, so the stream keeps draining meanwhile.
+                    val requests = Channel<Unit>(Channel.CONFLATED)
+                    followRequests = requests
+                    val follower = launch { requests.consumeEach { if (!paging) followLatest(active) } }
+                    val kept = page
+                    val snapshot = active.snapshot()
+                    if (kept == null || !recenter(active, kept)) snapshot?.let { landIdle(active, it) }
+                    while (true) {
+                        val replacement = active.nextWindow() ?: break
+                        landIdle(active, replacement)
+                    }
+                    follower.cancel()
                 }
             } finally {
                 subscription = null
+                followRequests = null
                 release(active)
             }
         }
@@ -388,7 +401,7 @@ internal class ActivityHistoryWindow(
                 jumpIfActive = { handle, id -> runCatchingCancellable { handle.jumpToMessage(id) }.getOrNull() },
                 installPage = { recentered ->
                     if (keptShown()) {
-                        install(active, recentered)
+                        landIdle(active, recentered)
                         landed = subscription === active && page?.messages?.any { it.messageIdHex == middle } == true
                     }
                 },
@@ -418,10 +431,10 @@ internal class ActivityHistoryWindow(
     }
 
     /**
-     * Paginates the active subscription, anchoring its oldest row first for an Older request, and installs the advanced
-     * page. A Newer page that reaches the newest rows then follows the latest again, so live rows keep joining it.
-     * Returns false when the request fails or does not advance while its subscription is still current. A request
-     * interrupted by a stop returns true.
+     * Paginates the active subscription, anchoring its oldest row first for an Older request, and lands the advanced
+     * page. After a Newer request, a window that reached the newest rows, through this answer or through the stream
+     * meanwhile, follows the latest again, so live rows keep joining it. Returns false when the request fails or does
+     * not advance while its subscription is still current. A request interrupted by a stop returns true.
      */
     private suspend fun page(
         active: ConversationTimelineSubscriptionHandle,
@@ -432,66 +445,63 @@ internal class ActivityHistoryWindow(
             val result =
                 runCatchingCancellable {
                     if (older) {
-                        anchorOldestRow(active)
+                        active.anchorOldestRowBeforeOlder()?.let { land(active, it) }
                         active.paginateBackwards(CONVERSATION_WINDOW_MAX_ROWS / 2u)
                     } else {
                         active.paginateForwards(CONVERSATION_WINDOW_MAX_ROWS / 2u)
                     }
                 }.getOrNull()
-            return when {
-                result is TimelinePageOutcome.Advanced -> {
-                    install(active, result.page)
-                    if (!older && !result.page.hasMoreAfter) followLatest(active)
-                    true
-                }
-                // A stop or a new subscription interrupted the request, which is not a failed page.
-                subscription !== active -> true
-                else -> false
-            }
+            (result as? TimelinePageOutcome.Advanced)?.let { land(active, it.page) }
+            if (!older) followLatest(active)
+            // A stop or a new subscription interrupted the request, which is not a failed page.
+            return result is TimelinePageOutcome.Advanced || subscription !== active
         } finally {
             paging = false
         }
     }
 
     /**
-     * Reports the window's oldest row as the visible anchor before an Older request, as the chat does before it pages.
-     * MDK pages a window at its row limit only past a newly reported anchor, so without this the request returns the
-     * same rows (#6156). The newest row of a window that follows the latest is never anchored, since that would hold
-     * back live rows.
+     * The one step every window lands through: a page, an anchor, a stream replacement, a recentered window or a return
+     * to the latest. Shows [active]'s latest installed window, falling back to [replacement], and ignores windows from
+     * a subscription that has since been replaced. Returns whether the shown window now needs to follow the latest.
      */
-    private suspend fun anchorOldestRow(active: ConversationTimelineSubscriptionHandle) {
-        val installed = active.latestInstalledWindow() ?: return
-        val oldest = installed.page.messages.firstOrNull() ?: return
-        if (installed.keepsNewestInView(oldest.messageIdHex, newestWhenSeen = false)) return
-        active.setVisibleAnchor(oldest.messageIdHex)?.let { install(active, it) }
+    private fun land(
+        active: ConversationTimelineSubscriptionHandle,
+        replacement: TimelinePageFfi,
+    ): Boolean {
+        if (subscription !== active) return false
+        page = active.latestInstalledWindow()?.page ?: replacement
+        return active.needsToFollowLatest()
     }
 
     /**
-     * Puts a window that paged back to the newest rows into follow mode again. MDK stops following the latest after any
-     * anchor or page until `returnToLatest`, so a full window would otherwise hold each new row back as more after
-     * (#6156). As with the chat's return to the latest, a stale answer never replaces a newer window. The command
-     * quotes the installed revision, so a live window installed meanwhile makes MDK answer superseded. [paging] stays
-     * set until it ends, so no Older or Newer page lands meanwhile, and [install] ignores a result that ends after a
-     * stop or a new subscription. A failed or unchanged answer leaves the window as it is, and the next Newer page that
-     * reaches the end asks again.
+     * Lands a window that arrived outside any Older or Newer request, from the stream or a recenter, and hands a
+     * needed return to the latest to the follower. A request in flight decides for itself once it ends.
      */
-    private suspend fun followLatest(active: ConversationTimelineSubscriptionHandle) {
-        val seen = active.latestInstalledWindow() ?: return
-        if (seen.frame.anchor.kind == ConversationAnchorKindFfi.LATEST) return
-        val outcome = runCatchingCancellable { active.returnToLatest() }.getOrNull()
-        (outcome as? TimelinePageOutcome.Advanced)?.let { install(active, it.page) }
-    }
-
-    /**
-     * Shows the subscription's latest installed window, falling back to `replacement`, and ignores pages from a
-     * subscription that has since been replaced.
-     */
-    private fun install(
+    private fun landIdle(
         active: ConversationTimelineSubscriptionHandle,
         replacement: TimelinePageFfi,
     ) {
-        if (subscription !== active) return
-        page = active.latestInstalledWindow()?.page ?: replacement
+        if (land(active, replacement) && !paging) followRequests?.trySend(Unit)
+    }
+
+    /**
+     * Returns a window that shows the newest rows without following the latest to the latest, and lands the answer
+     * (#6156). It holds [paging] while it runs. As with the chat's return to the latest, a stale answer never replaces
+     * a newer window: the command quotes the installed revision, so a live window installed meanwhile makes MDK answer
+     * superseded, no Older or Newer page starts meanwhile, and [land] ignores an answer that ends after a stop or a new
+     * subscription. A failed or unchanged answer leaves the window as it is, and the next landing on the newest rows
+     * asks again.
+     */
+    private suspend fun followLatest(active: ConversationTimelineSubscriptionHandle) {
+        if (subscription !== active || !active.needsToFollowLatest()) return
+        val wasPaging = paging
+        paging = true
+        try {
+            active.returnToLatestPage()?.let { land(active, it) }
+        } finally {
+            paging = wasPaging
+        }
     }
 }
 
