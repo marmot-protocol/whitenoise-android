@@ -254,7 +254,7 @@ internal fun MediaFileBubble(
                     },
                     onTerminalFailure = { storageFull ->
                         if (appState.attachmentOpens.consume(request)) {
-                            AttachmentOpenTrace.finish(request, "download_failed")
+                            AttachmentOpenTrace.finish(request, if (storageFull) "storage_full" else "download_failed")
                             presentUnavailableFile(appState, storageFull)
                         }
                     },

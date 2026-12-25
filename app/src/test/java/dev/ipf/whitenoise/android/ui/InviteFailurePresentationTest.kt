@@ -285,6 +285,11 @@ class InviteFailurePresentationTest {
             AppText.Resource(R.string.error_invite_upload_failed),
             startProfileChatFailureDetail(upload) { "Alice" },
         )
+        assertEquals(
+            "a person added to an existing group",
+            AppText.Resource(R.string.error_invite_upload_failed),
+            inviteFailureDetail(upload, { "Alice" }),
+        )
     }
 
     /** A Welcome too large for every inbox relay says so instead of offering a retry that cannot succeed. */
