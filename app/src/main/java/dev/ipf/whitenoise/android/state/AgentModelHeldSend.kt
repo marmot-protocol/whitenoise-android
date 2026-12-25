@@ -36,10 +36,10 @@ internal data class HeldAgentModelPrompt(
     ): Boolean = this.composer === composer && this.outgoing == outgoing && choices.matches(draft) && isCurrent()
 }
 
-/** The text a composer would send now, which only the composer knows once translation applies. */
+/** The text a composer would send now, which only the composer knows once translation applies. Null sends nothing. */
 private data class ComposerOutgoing(
     val composer: Any,
-    val text: String,
+    val text: String?,
 )
 
 /** Lets a model recovery resume the exact send that choice held, once. */
@@ -78,10 +78,13 @@ internal class AgentModelHeldSend {
         }
     }
 
-    /** Publishes the text [composer] would send now. Its model check calls this after each composition. */
+    /**
+     * Publishes the text [composer] would send now, or null while it has none, such as during a pending translation.
+     * Its model check calls this after each composition.
+     */
     fun showOutgoing(
         composer: Any,
-        text: String,
+        text: String?,
     ) {
         published = ComposerOutgoing(composer, text)
     }
@@ -116,16 +119,19 @@ internal class AgentModelHeldSend {
         releases += 1L
     }
 
-    /** Claims a release for this exact outgoing text, recipient set and model selection. */
+    /**
+     * Claims a release for this exact outgoing text, recipient set and model selection. A null [outgoing] means the
+     * composer has nothing it would send now, so the release is dropped.
+     */
     fun take(
-        outgoing: String,
+        outgoing: String?,
         choices: AgentModelPromptChoices?,
         composer: Any,
     ): HeldAgentModelPrompt? {
         if (!released || choices == null) return null
         val prompt = held
         hold(null)
-        return prompt?.takeIf { it.sendsAs(composer, outgoing, choices) }
+        return prompt?.takeIf { outgoing != null && it.sendsAs(composer, outgoing, choices) }
     }
 
     /** A closed composer cannot release a stale send or keep its draft and shelf alive. */

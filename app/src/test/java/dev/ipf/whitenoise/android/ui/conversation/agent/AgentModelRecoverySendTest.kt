@@ -146,7 +146,7 @@ class AgentModelRecoverySendTest {
         draft.value = changes.toList()
         composeRule.setContent {
             val check = check()
-            check.SendReleasedDraft({ true }) { released ->
+            check.SendReleasedDraft(DRAFT, { true }) { released ->
                 check.submission(released.outgoing, released)?.let { sent += it.text }
             }
         }

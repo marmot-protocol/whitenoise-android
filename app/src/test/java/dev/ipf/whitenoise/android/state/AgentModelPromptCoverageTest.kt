@@ -318,7 +318,12 @@ class AgentModelPromptCoverageTest {
         assertTrue("it.sendsAs(composer, outgoing, choices)" in heldSend.functionBody("take"))
         // The composer that sends a released draft publishes the text the label compares.
         val composerCheck = appModuleSource("$MAIN/ui/conversation/composer/ComposerModelSendCheck.kt")
-        assertTrue("held.showOutgoing(composer, outgoing)" in composerCheck.functionBody("SendReleasedDraft"))
+        val release = composerCheck.functionBody("SendReleasedDraft")
+        assertTrue("held.showOutgoing(composer, sendable)" in release)
+        assertTrue("held.take(sendable, readChoices(), composer)" in release)
+        // A pending translation leaves nothing to send, as Send itself decides.
+        val observer = composerCheck.functionBody("ComposerModelSendObserver")
+        assertTrue("translation.outgoingForSubmission(textState.valueState.value.text, null)" in observer)
         val actions = notice.functionBody("AgentModelNoticeActions")
         assertTrue("R.string.agent_model_send_with_current" in actions)
     }

@@ -1,11 +1,23 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
+import android.os.Looper
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.state.AgentModelChange
 import dev.ipf.whitenoise.android.state.AgentModelHeldSend
 import dev.ipf.whitenoise.android.state.AgentModelPromptChoices
 import dev.ipf.whitenoise.android.state.AgentRequestTarget
+import dev.ipf.whitenoise.android.translation.ComposerTranslationState
+import dev.ipf.whitenoise.android.translation.TranslationEngine
+import dev.ipf.whitenoise.android.translation.TranslationEngineIdentity
+import dev.ipf.whitenoise.android.translation.TranslationTrust
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -15,6 +27,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** Choosing the agent's current model sends the draft only when Send was held for that exact draft. */
@@ -233,7 +246,7 @@ class ComposerModelHeldSendTest {
     fun recoverySaysItSendsOnlyWhileTheUnchangedDraftIsHeld() {
         var label = ""
         composeRule.setContent {
-            check().SendReleasedDraft({ true }) {}
+            check().SendReleasedDraft(draft.value, { true }) {}
             label = if (held.sends(firstChoice, composer, draftChoices())) "send" else "use"
         }
         composeRule.runOnIdle { assertEquals("use", label) }
@@ -280,7 +293,7 @@ class ComposerModelHeldSendTest {
         var label = ""
         composeRule.setContent {
             val check = check()
-            check.SendReleasedDraft({ true }) { released ->
+            check.SendReleasedDraft(draft.value, { true }) { released ->
                 check.submission(released.outgoing, released)?.let { sent += it.text }
             }
             label = if (held.sends(firstChoice, composer, draftChoices())) "send" else "use"
@@ -295,6 +308,40 @@ class ComposerModelHeldSendTest {
         assertEquals(emptyList<String>(), sent)
     }
 
+    /**
+     * Switching the translation language leaves nothing to send until the new translation is ready, even when the old
+     * one read the same as the draft. Send would refuse the draft, so the label says "Use" and a release sends nothing.
+     */
+    @Test
+    fun aPendingTranslationMakesTheRecoveryOnlyAccept() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        val nextLanguage = CompletableDeferred<Unit>()
+        val translation = sameTextTranslation(scope) { if (it == "fr") nextLanguage.await() }
+        val textState = ComposerTextState(TextFieldValue("hello"))
+        var label = ""
+        composeRule.setContent {
+            val holder = remember { ComposerModelSendHolder() }
+            ComposerModelSendObserver({ check() }, null, textState, translation, holder) { released ->
+                check().submission(released.outgoing, released)?.let { sent += it.text }
+            }
+            label = if (held.sends(firstChoice, composer, draftChoices())) "send" else "use"
+        }
+        composeRule.runOnIdle { translation.update("hello") }
+        shadowOf(Looper.getMainLooper()).idle()
+        composeRule.runOnIdle { assertNull(check().submission("hello")) }
+        composeRule.runOnIdle { assertEquals("send", label) }
+
+        composeRule.runOnIdle {
+            translation.selectTarget("fr")
+            translation.update("hello")
+        }
+        composeRule.runOnIdle { assertEquals("use", label) }
+        release()
+        assertEquals(emptyList<String>(), sent)
+        nextLanguage.complete(Unit)
+        scope.cancel()
+    }
+
     /** A slow model refusal cannot replace a newer Send that already holds another prompt. */
     @Test
     fun lateRefusalDoesNotReplaceNewerSend() {
@@ -306,6 +353,29 @@ class ComposerModelHeldSendTest {
         }
         release()
         assertEquals(listOf("hello"), sent)
+    }
+
+    /** Translate mode into German whose engine returns the text unchanged, after [beforeResult] for each target. */
+    private fun sameTextTranslation(
+        scope: CoroutineScope,
+        beforeResult: suspend (String) -> Unit,
+    ): ComposerTranslationState {
+        val engine =
+            object : TranslationEngine {
+                override val identity = TranslationEngineIdentity("local", "verified", 1)
+                override val trust = TranslationTrust.LOCAL
+
+                /** Waits on the test for [target], then returns [text] as its own translation. */
+                override suspend fun translate(
+                    text: String,
+                    source: String,
+                    target: String,
+                ): String {
+                    beforeResult(target)
+                    return text
+                }
+            }
+        return ComposerTranslationState(scope, { engine }, { true }, "de", settleMillis = 0L).also { it.toggle() }
     }
 
     /** The recipients and model choices the draft has now. */
@@ -340,7 +410,7 @@ class ComposerModelHeldSendTest {
     private fun showComposer() {
         composeRule.setContent {
             val check = check()
-            check.SendReleasedDraft({ recipientsReady.value }) { released ->
+            check.SendReleasedDraft(draft.value, { recipientsReady.value }) { released ->
                 check.submission(released.outgoing, released)?.let { sent += it.text }
             }
         }

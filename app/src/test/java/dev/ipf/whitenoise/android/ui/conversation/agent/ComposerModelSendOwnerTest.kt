@@ -9,6 +9,7 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationMode
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
 import dev.ipf.whitenoise.android.audio.ConversationDictationTarget
 import dev.ipf.whitenoise.android.state.AgentModelChange
+import dev.ipf.whitenoise.android.state.AgentModelPromptChoices
 import dev.ipf.whitenoise.android.state.AgentRequestTarget
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
@@ -17,7 +18,9 @@ import dev.ipf.whitenoise.android.state.InMemoryDraftPersistence
 import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.retainedAgentRequestProgress
+import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerModelSendCheck
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
+import dev.ipf.whitenoise.android.ui.conversation.composer.SendReleasedDraft
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -31,8 +34,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * The owner a held Send captures through the production model gate ends whenever the release could no longer send the
- * draft, and a label that reads it in composition, as the model notice does, sees that at once.
+ * A Send held with the owner the production model gate captures stops counting whenever its release could no longer
+ * send the draft. The recovery label reads it in composition, as the model notice does, and turns to "Use" at once.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -59,9 +62,12 @@ class ComposerModelSendOwnerTest {
                 ),
         ).apply { membersVerified = true }
 
-    // Written by the composition that reads the owner, so it shows what that composition last saw.
-    private var owns: Boolean? = null
+    // Written by the composition that reads the label, so it shows what that composition last saw.
+    private var label: String? = null
     private val textState = ComposerTextState(TextFieldValue("hello"))
+    private val change =
+        AgentModelChange(AgentRequestTarget("row", AGENT, isSession = true), "session", "model", "token")
+    private val choices = AgentModelPromptChoices(setOf(AGENT), listOf(change))
 
     /** Clears the controller so its jobs end with the test. */
     @After
@@ -71,60 +77,63 @@ class ComposerModelSendOwnerTest {
 
     /**
      * Dictation in this chat's composer leaves the draft text alone until it finishes, but Send must wait for it. The
-     * held Send stops owning the draft, so the recovery says "Use" instead of promising a send that would not happen.
+     * recovery says "Use" instead of promising a send that would not happen.
      */
     @Test
     fun dictationInTheComposerEndsTheHeldSendsOwnership() {
         showHeldSend()
-        composeRule.runOnIdle { assertEquals(true, owns) }
 
         composeRule.runOnIdle {
             val mode = ConversationDictationMode.InApp
             val target = ConversationDictationTarget(ACCOUNT, GROUP, TextFieldValue(), 0L, mode)
             appState.conversationDictation.state = ConversationDictationState.Listening(1L, target, 0L)
         }
-        composeRule.runOnIdle { assertEquals(false, owns) }
+        composeRule.runOnIdle { assertEquals("use", label) }
     }
 
     /**
      * A tapped agent answer may still change the draft, so Send waits for it though the text is unchanged so far. The
-     * held Send stops owning the draft while it is pending.
+     * recovery says "Use" while it is pending.
      */
     @Test
     fun aPendingAgentAnswerEndsTheHeldSendsOwnership() {
         showHeldSend()
-        composeRule.runOnIdle { assertEquals(true, owns) }
 
         val answer = CompletableDeferred<Unit>()
         val scope = MainScope()
         composeRule.runOnIdle { scope.launch { textState.answerWrites.track { answer.await() } } }
-        composeRule.runOnIdle { assertEquals(false, owns) }
+        composeRule.runOnIdle { assertEquals("use", label) }
         answer.complete(Unit)
         scope.cancel()
     }
 
-    /** Choosing a reply again, even the same one, ends the held Send's ownership, and the label sees it at once. */
+    /** Choosing a reply again, even the same one, ends the held Send's ownership, and the label turns to "Use". */
     @Test
     fun aReplyChangeEndsTheHeldSendsOwnership() {
         showHeldSend()
-        composeRule.runOnIdle { assertEquals(true, owns) }
 
         composeRule.runOnIdle { controller.replyingTo = null }
-        composeRule.runOnIdle { assertEquals(false, owns) }
+        composeRule.runOnIdle { assertEquals("use", label) }
     }
 
-    /** Captures the owner at Send through the production gate and reads it in composition, as the model notice does. */
+    /**
+     * Holds a Send with the owner the production model gate captures and reads the label through
+     * [dev.ipf.whitenoise.android.state.AgentModelHeldSend.sends], as `recoverySends` does for the notice.
+     */
     private fun showHeldSend() {
-        val change = AgentModelChange(AgentRequestTarget("row", AGENT, isSession = true), "session", "model", "token")
-        controller.retainedAgentRequestProgress().beginModelChange(change)
-        var owner: (() -> Boolean)? = null
+        val held = controller.retainedAgentRequestProgress().apply { beginModelChange(change) }.heldSend
+        var gate: ComposerModelSendCheck? = null
         composeRule.setContent {
             val chrome = rememberComposerAgentChrome(controller, null, textState, false, { { true } }) {}
-            val check = requireNotNull(chrome.modelGate)("hello")
-            if (owner == null) owner = requireNotNull(check.captureOwner())
-            owns = owner?.invoke()
+            val check = requireNotNull(chrome.modelGate)("hello").also { gate = it }
+            check.SendReleasedDraft("hello", { true }) {}
+            label = if (held.sends(change, textState, choices)) "send" else "use"
         }
-        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            val owner = requireNotNull(requireNotNull(gate).captureOwner())
+            held.captureRefusal("hello", textState, owner)(choices)
+        }
+        composeRule.runOnIdle { assertEquals("send", label) }
     }
 
     private companion object {
