@@ -11,6 +11,7 @@ import android.os.ParcelFileDescriptor
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -88,6 +89,29 @@ class SilentPhotoProviderCoverageTest {
         assertEquals(MOST_READS, provider.opened.size)
         finishSilentReads()
         assertEquals("first", read("first"))
+    }
+
+    /** A read that found every place taken stops keeping others out as soon as one earlier read returns. */
+    @Test
+    fun oneReturnedReadIsEnoughToReadAgain() {
+        val admission = ProviderAdmission()
+        val silent = List(MOST_READS) { checkNotNull(admission.acquire(SHORT_READ_MS)) }
+        assertNull("every place is taken", admission.acquire(SHORT_READ_MS))
+
+        silent.first().end()
+
+        assertNotNull(admission.acquire(SHORT_READ_MS))
+    }
+
+    /** Ending a read twice frees one place, so the limit cannot grow. */
+    @Test
+    fun endingTwiceFreesOnePlace() {
+        val admission = ProviderAdmission()
+        val silent = List(MOST_READS) { checkNotNull(admission.acquire(SHORT_READ_MS)) }
+        repeat(2) { silent.first().end() }
+
+        assertNotNull(admission.acquire(SHORT_READ_MS))
+        assertNull(admission.acquire(SHORT_READ_MS))
     }
 
     /** Reads a photo of [name] with a short deadline and returns its bytes as text. */
@@ -168,6 +192,7 @@ class SilentPhotoProviderCoverageTest {
 
         /** Short, because each silent read has to pass its deadline before the next one is admitted. */
         const val DEADLINE_MS = 400L
+        const val SHORT_READ_MS = 20L
         const val WAIT_MS = 10_000L
 
         /** The running read and the three given-up ones. */

@@ -4,9 +4,9 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "A silent photo provider gives its place up after the read deadline",
+        "surface": "A photo read starts although a silent provider still holds an overdue one",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/media/sandbox/ProviderAdmission.kt",
-        "anchor": "fun abandon() {",
+        "anchor": "private fun admit(readNanos: Long): Read {",
         "test_ids": [
           "MED-116"
         ]

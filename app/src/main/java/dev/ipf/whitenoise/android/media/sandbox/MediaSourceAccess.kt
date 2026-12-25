@@ -32,7 +32,7 @@ internal class MediaSourceAccess(
      * Reserves process-wide provider admission through the block and its cleanup.
      * The watchdog cancels the signal and closes the capability published through the atomic reference;
      * providers may ignore cancellation, so this does not promise a hard return deadline. A read past the deadline
-     * hands its admission on, see [ProviderAdmission], so that one silent provider does not refuse every later read.
+     * does not keep the next one out, see [ProviderAdmission], so one silent provider does not refuse every later read.
      * Retirement or refused admission returns null; the block must close capabilities it opens.
      */
     @Suppress("ReturnCount") // Refuse expired or retired provider reads before holding scarce staging admission.
@@ -52,7 +52,6 @@ internal class MediaSourceAccess(
         return try {
             timer =
                 registerTimeout {
-                    admitted.abandon() // First, because cancelling calls into the silent provider.
                     if (timerCredit == null || timerCredit.start()) {
                         try {
                             runCatching { signal.cancel() }
@@ -211,7 +210,7 @@ internal class MediaSourceAccess(
         val chunk = ByteArray(MediaDecodePolicy.STAGING_CHUNK_BYTES)
         var total = 0L
         var count = source.read(chunk)
-        val deadline = android.os.SystemClock.elapsedRealtime() + MediaDecodePolicy.DEADLINE_MS
+        val deadline = android.os.SystemClock.elapsedRealtime() + providerDeadlineMs
         while (count > 0) {
             total += count
             if (total > MediaDecodePolicy.MAX_INPUT_BYTES ||
