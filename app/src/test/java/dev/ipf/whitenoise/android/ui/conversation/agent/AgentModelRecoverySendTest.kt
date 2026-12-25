@@ -109,7 +109,7 @@ class AgentModelRecoverySendTest {
     /** Whether the notice would name the recovery for [selected] as a send. */
     private fun label(selected: AgentModelChange): Boolean {
         val recipients = draft.value
-        return composeRule.runOnIdle { progress.recoverySends(selected, composer, MENTIONS, recipients) }
+        return composeRule.runOnIdle { progress.recoverySends(selected, composer, recipients) }
     }
 
     /**

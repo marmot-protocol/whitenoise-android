@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import android.content.Context
+import android.net.Uri
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
@@ -18,11 +19,16 @@ import dev.ipf.whitenoise.android.state.InMemoryDraftPersistence
 import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.retainedAgentRequestProgress
+import dev.ipf.whitenoise.android.ui.conversation.ConversationMediaDraftState
+import dev.ipf.whitenoise.android.ui.conversation.PhotoEditorMessages
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerModelSendCheck
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
 import dev.ipf.whitenoise.android.ui.conversation.composer.SendReleasedDraft
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.junit.After
@@ -69,9 +75,12 @@ class ComposerModelSendOwnerTest {
         AgentModelChange(AgentRequestTarget("row", AGENT, isSession = true), "session", "model", "token")
     private val choices = AgentModelPromptChoices(setOf(AGENT), listOf(change))
 
-    /** Clears the controller so its jobs end with the test. */
+    private val shelfScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    /** Clears the controller and the shelf's scope so their jobs end with the test. */
     @After
     fun tearDown() {
+        shelfScope.cancel()
         controller.onCleared()
     }
 
@@ -117,17 +126,51 @@ class ComposerModelSendOwnerTest {
     }
 
     /**
-     * Holds a Send with the owner the production model gate captures and reads the label through
-     * [dev.ipf.whitenoise.android.state.AgentModelHeldSend.sends], as `recoverySends` does for the notice.
+     * Two edits in one frame that leave the text as it was still change the draft the Send was held for, so the
+     * recovery says "Use" even though the text it would send reads the same.
      */
-    private fun showHeldSend() {
+    @Test
+    fun aDraftEditRevertedInOneFrameEndsTheHeldSendsOwnership() {
+        showHeldSend()
+
+        composeRule.runOnIdle {
+            textState.updateValue(TextFieldValue("hello!"))
+            textState.updateValue(TextFieldValue("hello"))
+        }
+        composeRule.runOnIdle { assertEquals("use", label) }
+    }
+
+    /**
+     * A saved crop or quality change moves the shelf's edit fence and leaves its picks as they were, so the held Send
+     * no longer owns the shelf and the recovery says "Use". Saving needs a decoded photo and the native committer, so
+     * the test moves the same fence by removing a staged document, which also leaves the picks unchanged here.
+     */
+    @Test
+    fun anAttachmentEditEndsTheHeldSendsOwnership() {
+        val shelf =
+            ConversationMediaDraftState(appState, controller, context, shelfScope, PhotoEditorMessages("", "", "", ""))
+        val document = Uri.parse("content://media/document/1")
+        shelf.updateInputs(emptyList(), listOf(document), ACCOUNT)
+        showHeldSend { shelf.captureSendSettlement() }
+
+        composeRule.runOnIdle { shelf.releasePreparedDocument(document) }
+        composeRule.runOnIdle { assertEquals("use", label) }
+    }
+
+    /**
+     * Holds a Send with the owner the production model gate captures, including [captureShelfOwner] for the staged
+     * attachments, and reads the label through [dev.ipf.whitenoise.android.state.AgentModelHeldSend.sends], as
+     * `recoverySends` does for the notice.
+     */
+    private fun showHeldSend(captureShelfOwner: () -> () -> Boolean = { { true } }) {
         val held = controller.retainedAgentRequestProgress().apply { beginModelChange(change) }.heldSend
         var gate: ComposerModelSendCheck? = null
         composeRule.setContent {
-            val chrome = rememberComposerAgentChrome(controller, null, textState, false, { { true } }) {}
+            val chrome = rememberComposerAgentChrome(controller, null, textState, false, captureShelfOwner) {}
             val check = requireNotNull(chrome.modelGate)("hello").also { gate = it }
-            check.SendReleasedDraft("hello", { true }) {}
-            label = if (held.sends(change, textState, choices)) "send" else "use"
+            // This chat parses no mentions without the runtime, so the draft's choices are the ones held here.
+            check.copy(readChoices = { choices }).SendReleasedDraft("hello", { true }) {}
+            label = if (held.sends(change, textState)) "send" else "use"
         }
         composeRule.runOnIdle {
             val owner = requireNotNull(requireNotNull(gate).captureOwner())

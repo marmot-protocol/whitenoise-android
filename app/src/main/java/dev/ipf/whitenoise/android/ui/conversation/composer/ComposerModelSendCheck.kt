@@ -171,8 +171,8 @@ internal fun composerSendGoesOut(
 /**
  * Sends the held draft through [submit] once it is released, if it is still this composition's draft. [submit] checks
  * the model again, so a choice that still blocks holds the draft again. [sendable] is the text Send would deliver now,
- * or null while there is none, such as during a pending translation. It is published for the recovery label and is the
- * text a release must match, so the label and the release compare the same text.
+ * or null while there is none, such as during a pending translation. It is published with the draft's choices for the
+ * recovery label and the release, and a claim matches the same text, so all three compare the same draft.
  */
 @Composable
 internal fun ComposerModelSendCheck.SendReleasedDraft(
@@ -186,8 +186,9 @@ internal fun ComposerModelSendCheck.SendReleasedDraft(
     val dispatch by rememberUpdatedState {
         if (recipientsReady()) held.take(sendable, readChoices(), composer)?.let(submit)
     }
-    val ready = allowed && readChoices() != null && recipientsReady()
-    SideEffect { held.showOutgoing(composer, sendable) }
+    val choices = readChoices()
+    val ready = allowed && choices != null && recipientsReady()
+    SideEffect { held.showOutgoing(composer, sendable, choices) }
     LaunchedEffect(held, releases, ready) {
         // Each recovery can settle one recipient. Leave the send held until all its choices are ready.
         if (releases > opened && ready) dispatch()

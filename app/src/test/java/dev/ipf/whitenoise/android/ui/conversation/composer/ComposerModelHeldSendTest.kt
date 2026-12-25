@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import android.os.Looper
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -13,6 +14,7 @@ import dev.ipf.whitenoise.android.translation.ComposerTranslationState
 import dev.ipf.whitenoise.android.translation.TranslationEngine
 import dev.ipf.whitenoise.android.translation.TranslationEngineIdentity
 import dev.ipf.whitenoise.android.translation.TranslationTrust
+import dev.ipf.whitenoise.android.ui.conversation.agent.ComposerAgentRecipientPreview
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -196,7 +198,10 @@ class ComposerModelHeldSendTest {
         assertEquals(emptyList<String>(), sent)
     }
 
-    /** The keyboard can send a newly committed word before the model preview recomposes. */
+    /**
+     * The keyboard can send a newly committed word before the model preview recomposes. The Send holds that word and
+     * the original model, and once the preview catches up the recovery sends it.
+     */
     @Test
     fun nativeRefusalHoldsKeyboardContentAndOriginalModel() {
         showComposer()
@@ -207,12 +212,31 @@ class ComposerModelHeldSendTest {
             val submitted = requireNotNull(beforeCommit.submission(draft.value))
             requireNotNull(submitted.onHeld)(AgentModelPromptChoices(setOf(target.value), listOf(firstChoice)))
         }
-        release()
-        assertEquals(emptyList<String>(), sent)
+        composeRule.runOnIdle { assertFalse("no choices to send to yet, so the recovery only accepts", sends()) }
 
         composeRule.runOnIdle { previewReady.value = true }
-        composeRule.waitForIdle()
+        composeRule.runOnIdle { assertTrue(sends()) }
+        release()
         assertEquals(listOf("hello world"), sent)
+    }
+
+    /**
+     * A Send the native refusal holds while the preview has no choices yet makes the recovery say "Use", so a release
+     * then drops it for good and nothing goes out once the preview catches up.
+     */
+    @Test
+    fun aReleaseBeforeThePreviewCatchesUpSendsNothingLater() {
+        showComposer()
+        composeRule.runOnIdle {
+            previewReady.value = false
+            val submitted = requireNotNull(check().submission("hello"))
+            requireNotNull(submitted.onHeld)(AgentModelPromptChoices(setOf(target.value), listOf(firstChoice)))
+        }
+        composeRule.runOnIdle { assertFalse(sends()) }
+        release()
+        composeRule.runOnIdle { previewReady.value = true }
+        composeRule.waitForIdle()
+        assertEquals("the person only accepted the model", emptyList<String>(), sent)
     }
 
     /** The first recovery leaves a two-recipient Send in place while the other choice still blocks it. */
@@ -247,22 +271,22 @@ class ComposerModelHeldSendTest {
         var label = ""
         composeRule.setContent {
             check().SendReleasedDraft(draft.value, { true }) {}
-            label = if (held.sends(firstChoice, composer, draftChoices())) "send" else "use"
+            label = if (held.sends(firstChoice, composer)) "send" else "use"
         }
         composeRule.runOnIdle { assertEquals("use", label) }
 
         composeRule.runOnIdle { assertNull(check().submission("hello")) }
         composeRule.runOnIdle { assertEquals("send", label) }
         val newerRequest = firstChoice.copy(token = "newer-request")
-        assertFalse("another request owns no held Send", held.sends(newerRequest, composer, draftChoices()))
+        assertFalse("another request owns no held Send", held.sends(newerRequest, composer))
 
         reply = "reply-b"
-        assertFalse("a changed reply needs a new Send", held.sends(firstChoice, composer, draftChoices()))
+        assertFalse("a changed reply needs a new Send", held.sends(firstChoice, composer))
         reply = "reply-a"
-        assertTrue(held.sends(firstChoice, composer, draftChoices()))
+        assertTrue(held.sends(firstChoice, composer))
 
         held.release(firstChoice, currentChoice)
-        val waiting = held.sends(firstChoice, composer, draftChoices())
+        val waiting = held.sends(firstChoice, composer)
         assertFalse("a released Send is no longer waiting on this choice", waiting)
         held.hold(null)
         composeRule.runOnIdle { assertEquals("use", label) }
@@ -275,13 +299,17 @@ class ComposerModelHeldSendTest {
         otherChoice.value = second
         showComposer()
         assertNull(check().submission("hello"))
-        assertTrue(held.sends(firstChoice, composer, draftChoices()))
-        assertTrue(held.sends(second, composer, draftChoices()))
+        assertTrue(held.sends(firstChoice, composer))
+        assertTrue(held.sends(second, composer))
 
-        held.release(firstChoice, currentChoice)
-        choice.value = currentChoice
-        assertFalse(held.sends(firstChoice, composer, draftChoices()))
-        assertTrue(held.sends(second, composer, draftChoices()))
+        composeRule.runOnIdle {
+            held.release(firstChoice, currentChoice)
+            choice.value = currentChoice
+        }
+        composeRule.runOnIdle {
+            assertFalse(held.sends(firstChoice, composer))
+            assertTrue(held.sends(second, composer))
+        }
     }
 
     /**
@@ -296,36 +324,29 @@ class ComposerModelHeldSendTest {
             check.SendReleasedDraft(draft.value, { true }) { released ->
                 check.submission(released.outgoing, released)?.let { sent += it.text }
             }
-            label = if (held.sends(firstChoice, composer, draftChoices())) "send" else "use"
+            label = if (held.sends(firstChoice, composer)) "send" else "use"
         }
         composeRule.runOnIdle { assertNull(check().submission("hello")) }
         composeRule.runOnIdle { assertEquals("send", label) }
 
         composeRule.runOnIdle { draft.value = "hola" }
         composeRule.runOnIdle { assertEquals("use", label) }
-        assertFalse("another composer never sends this draft", held.sends(firstChoice, Any(), draftChoices()))
+        assertFalse("another composer never sends this draft", held.sends(firstChoice, Any()))
         release()
         assertEquals(emptyList<String>(), sent)
     }
 
     /**
-     * Switching the translation language leaves nothing to send until the new translation is ready, even when the old
-     * one read the same as the draft. Send would refuse the draft, so the label says "Use" and a release sends nothing.
+     * Switching the translation language leaves nothing to send until the new translation is ready, even when it reads
+     * the same as the held text. "Use" then only accepts the model, and the draft stays put once the translation lands.
      */
     @Test
     fun aPendingTranslationMakesTheRecoveryOnlyAccept() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         val nextLanguage = CompletableDeferred<Unit>()
         val translation = sameTextTranslation(scope) { if (it == "fr") nextLanguage.await() }
-        val textState = ComposerTextState(TextFieldValue("hello"))
         var label = ""
-        composeRule.setContent {
-            val holder = remember { ComposerModelSendHolder() }
-            ComposerModelSendObserver({ check() }, null, textState, translation, holder) { released ->
-                check().submission(released.outgoing, released)?.let { sent += it.text }
-            }
-            label = if (held.sends(firstChoice, composer, draftChoices())) "send" else "use"
-        }
+        showTranslatedComposer(translation) { label = it }
         composeRule.runOnIdle { translation.update("hello") }
         shadowOf(Looper.getMainLooper()).idle()
         composeRule.runOnIdle { assertNull(check().submission("hello")) }
@@ -337,8 +358,37 @@ class ComposerModelHeldSendTest {
         }
         composeRule.runOnIdle { assertEquals("use", label) }
         release()
-        assertEquals(emptyList<String>(), sent)
         nextLanguage.complete(Unit)
+        shadowOf(Looper.getMainLooper()).idle()
+        composeRule.waitForIdle()
+        assertEquals("the person only accepted the model", emptyList<String>(), sent)
+        scope.cancel()
+    }
+
+    /**
+     * Turning translation on leaves nothing to send until it is ready. "Use" then only accepts the model, so turning
+     * translation off again, which makes the held text sendable, still sends nothing.
+     */
+    @Test
+    fun useWhileATranslationIsPendingSendsNothingOnceItIsOff() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        val firstTranslation = CompletableDeferred<Unit>()
+        val translation = sameTextTranslation(scope, open = false) { firstTranslation.await() }
+        var label = ""
+        showTranslatedComposer(translation) { label = it }
+        composeRule.runOnIdle { assertNull(check().submission("hello")) }
+        composeRule.runOnIdle { assertEquals("send", label) }
+
+        composeRule.runOnIdle {
+            translation.toggle()
+            translation.update("hello")
+        }
+        composeRule.runOnIdle { assertEquals("use", label) }
+        release()
+        composeRule.runOnIdle { translation.toggle() }
+        composeRule.waitForIdle()
+        assertEquals("the person only accepted the model", emptyList<String>(), sent)
+        firstTranslation.complete(Unit)
         scope.cancel()
     }
 
@@ -355,9 +405,13 @@ class ComposerModelHeldSendTest {
         assertEquals(listOf("hello"), sent)
     }
 
-    /** Translate mode into German whose engine returns the text unchanged, after [beforeResult] for each target. */
+    /**
+     * A translation into German whose engine returns the text unchanged, after [beforeResult] for each target. It
+     * starts in translate mode when [open].
+     */
     private fun sameTextTranslation(
         scope: CoroutineScope,
+        open: Boolean = true,
         beforeResult: suspend (String) -> Unit,
     ): ComposerTranslationState {
         val engine =
@@ -375,13 +429,30 @@ class ComposerModelHeldSendTest {
                     return text
                 }
             }
-        return ComposerTranslationState(scope, { engine }, { true }, "de", settleMillis = 0L).also { it.toggle() }
+        val translation = ComposerTranslationState(scope, { engine }, { true }, "de", settleMillis = 0L)
+        return translation.also { if (open) it.toggle() }
     }
 
-    /** The recipients and model choices the draft has now. */
-    private fun draftChoices(): AgentModelPromptChoices {
-        val models = listOfNotNull(choice.value, otherChoice.value)
-        return AgentModelPromptChoices(setOf(target.value), models)
+    /**
+     * Shows a composer of "hello" in [translation] with a settled recipient preview, which production always passes,
+     * sending what a release claims, and reports the recovery label to [onLabel].
+     */
+    private fun showTranslatedComposer(
+        translation: ComposerTranslationState,
+        onLabel: (String) -> Unit,
+    ) {
+        val textState = ComposerTextState(TextFieldValue("hello"))
+        composeRule.setContent {
+            val holder = remember { ComposerModelSendHolder() }
+            val preview: @Composable (String) -> ComposerAgentRecipientPreview? = { text ->
+                ComposerAgentRecipientPreview(text, listOf(target.value)) { true }
+            }
+            ComposerModelSendObserver({ check() }, preview, textState, translation, holder) { released ->
+                check().submission(released.outgoing, released)?.let { sent += it.text }
+            }
+            onLabel(if (held.sends(firstChoice, composer)) "send" else "use")
+        }
+        composeRule.waitForIdle()
     }
 
     private fun check() =
@@ -416,6 +487,9 @@ class ComposerModelHeldSendTest {
         }
         composeRule.waitForIdle()
     }
+
+    /** Whether the first agent's recovery says it sends, read as the model notice reads it. */
+    private fun sends(): Boolean = held.sends(firstChoice, composer)
 
     private fun release() {
         composeRule.runOnIdle {

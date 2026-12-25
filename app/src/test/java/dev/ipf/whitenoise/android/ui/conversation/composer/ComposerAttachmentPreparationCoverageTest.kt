@@ -26,6 +26,7 @@ import dev.ipf.whitenoise.android.state.AgentModelPromptChoices
 import dev.ipf.whitenoise.android.state.AgentRequestTarget
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentAnswerRecipient
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentDraftInsert
+import dev.ipf.whitenoise.android.ui.conversation.agent.ComposerAgentRecipientPreview
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentDraftInsert
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaPreviewSendBar
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -232,16 +233,17 @@ class ComposerAttachmentPreparationCoverageTest {
                     attachmentsPreparing = preparing,
                     onSendAttachments = { _, _ -> error("The unconfirmed model holds this Send") },
                     agentModelGate = { outgoing -> blockedModelCheck(outgoing) },
+                    agentRecipientPreview = { outgoing -> settledPreview(outgoing) },
                 )
             }
         }
         composeRule.onNode(hasSetTextAction()).performImeAction()
         composeRule.runOnIdle {
-            assertFalse("a Send that can't go out yet is not held", held.sends(UNCONFIRMED, composer, DRAFT))
+            assertFalse("a Send that can't go out yet is not held", held.sends(UNCONFIRMED, composer))
             preparing = false
         }
         composeRule.onNode(hasSetTextAction()).performImeAction()
-        composeRule.runOnIdle { assertTrue(held.sends(UNCONFIRMED, composer, DRAFT)) }
+        composeRule.runOnIdle { assertTrue(held.sends(UNCONFIRMED, composer)) }
     }
 
     /** Keyboard Send on an empty draft holds nothing for an unconfirmed model, since that Send could never go out. */
@@ -255,11 +257,12 @@ class ComposerAttachmentPreparationCoverageTest {
                     onCancelReply = {},
                     onSend = { _, _ -> error("An empty draft sends nothing") },
                     agentModelGate = { outgoing -> blockedModelCheck(outgoing) },
+                    agentRecipientPreview = { outgoing -> settledPreview(outgoing) },
                 )
             }
         }
         composeRule.onNode(hasSetTextAction()).performImeAction()
-        composeRule.runOnIdle { assertFalse(held.sends(UNCONFIRMED, composer, DRAFT)) }
+        composeRule.runOnIdle { assertFalse(held.sends(UNCONFIRMED, composer)) }
     }
 
     /**
@@ -296,6 +299,9 @@ class ComposerAttachmentPreparationCoverageTest {
         composeRule.runOnIdle { assertEquals(1, results.size) }
         composeRule.onNodeWithContentDescription(context.getString(R.string.send)).assertIsNotEnabled()
     }
+
+    /** A recipient preview that has settled on [outgoing], which production always passes with a model gate. */
+    private fun settledPreview(outgoing: String) = ComposerAgentRecipientPreview(outgoing, listOf("agent")) { true }
 
     /** A model check for an agent whose choice is unconfirmed, so it holds the Send it refuses. */
     private fun blockedModelCheck(outgoing: String): ComposerModelSendCheck {

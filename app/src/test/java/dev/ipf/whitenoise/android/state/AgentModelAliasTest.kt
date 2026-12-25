@@ -95,6 +95,7 @@ class AgentModelAliasTest {
         assertEquals("nothing was held, so nothing is released", 0L, held.releases)
 
         held.hold(prompt)
+        held.showOutgoing(composer, "hello", choices)
         held.release(change, replacement)
         assertEquals(1L, held.releases)
         assertEquals(settled, held.take("hello", settled, composer)?.choices)
