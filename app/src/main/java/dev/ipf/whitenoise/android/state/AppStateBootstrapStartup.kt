@@ -88,7 +88,8 @@ private suspend fun WhiteNoiseAppState.drainPushWakeCatchUpBeforeSync(): Boolean
 /**
  * Runs local migrations, voice-draft eviction resume, draft editor reconciliation, and external
  * signer re-registration concurrently, then joins all four before activating the account so
- * AppPhase.Ready never exposes unreconciled drafts or an unregistered signer.
+ * AppPhase.Ready never exposes unreconciled drafts and does not expose an external-signer account
+ * until MDK has taken its signer or registering it has failed.
  */
 internal suspend fun WhiteNoiseAppState.runStartupPreActivationPhases(refreshedAccounts: List<AccountSummaryFfi>) {
     coroutineScope {
@@ -208,8 +209,7 @@ internal suspend fun WhiteNoiseAppState.activateStartupAccount(
             }
         }
     }
-    val blocked = checkNotNull(blockedSelection) { "startup account activation did not complete" }
-    if (accountSwitchHandoff.isCurrent(blocked)) {
+    if (blockedSelection?.let(accountSwitchHandoff::isCurrent) == true) {
         if (wipeCleanupBlocked) throw AccountWipeCleanupPending()
         completeStartupWithoutAccount()
     } else {
@@ -231,8 +231,10 @@ private fun WhiteNoiseAppState.startupTargetIsAvailable(
             (!requireSigning || (it.isSignedInSigningAccount() && accountSetup.eligible(it)))
     }
 
+/** Chats already open before native start ended are no landing when that start signed their account out. */
 private fun WhiteNoiseAppState.startupLandingPublished(): Boolean =
     when (phase) {
-        AppPhase.Ready, AppPhase.Onboarding -> true
+        AppPhase.Ready -> accounts.none { it.label == activeAccountRef && it.signedOut }
+        AppPhase.Onboarding -> true
         else -> accountSetup.controller != null
     }

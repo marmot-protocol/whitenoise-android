@@ -14,6 +14,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -41,7 +42,7 @@ class StartupChatListPrefetchTest {
                     // Both happen while the held start() has not returned.
                     withTimeout(5_000) { while (reads.isEmpty() || fixture.runtimeStartCalls.get() == 0) yield() }
                     assertEquals(listOf("self"), reads.toList())
-                    assertEquals(AppPhase.Bootstrapping, fixture.appState.phase)
+                    assertFalse(bootstrap.isCompleted)
                 } finally {
                     fixture.allowRuntimeStart()
                 }
@@ -128,7 +129,10 @@ class StartupChatListPrefetchTest {
             }
         }
 
-    /** Retrying after native startup succeeds reads the current rows instead of reusing the failed attempt. */
+    /**
+     * Retrying after native startup succeeds reads the current rows instead of reusing the failed attempt. Account
+     * reads fail until the retry, because startup reads the accounts during native start and again after it.
+     */
     @Test
     fun retryAfterAccountRefreshFailureReadsRowsAgain() =
         runBlocking {
@@ -138,7 +142,7 @@ class StartupChatListPrefetchTest {
             fixture(
                 blockStart = true,
                 onListAccountsAfterStart = {
-                    if (failRefresh.getAndSet(false)) error("synthetic account refresh failure")
+                    if (failRefresh.get()) error("synthetic account refresh failure")
                 },
             ) { accountRef ->
                 reads += accountRef
@@ -153,6 +157,7 @@ class StartupChatListPrefetchTest {
                 bootstrap.await()
                 assertTrue(fixture.appState.phase is AppPhase.Failed)
                 assertEquals(listOf("self"), reads.toList())
+                failRefresh.set(false)
                 fixture.retryBootstrap()
                 assertEquals(AppPhase.Ready, fixture.appState.phase)
                 assertEquals(1, fixture.runtimeStartCalls.get())

@@ -299,6 +299,17 @@ internal fun WhiteNoiseAppState.bindBlockListMirror(accountRef: String?) {
 }
 
 /**
+ * Reopens the block list of chats kept from a runtime that failed to start while no screen showed its error. The
+ * list ended with that runtime, while those chats are reused. A list that still runs is left alone.
+ */
+internal suspend fun WhiteNoiseAppState.resumeBlockListMirror() {
+    withContext(Dispatchers.Main.immediate) {
+        val kept = runtimeMirrors.blocks.accountRef
+        if (kept != null && kept == activeAccountRef) bindBlockListMirror(kept)
+    }
+}
+
+/**
  * Blocks or unblocks [userAccountIdHex] for [accountRef] and reports how MDK settled it. An uncertain
  * publication is not success: the UI keeps the previous state and offers the same request again. Each
  * typed outcome is returned to the UI; the engine's detail text carries no user-facing value.

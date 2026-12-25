@@ -122,7 +122,7 @@ internal class NotificationBootstrapTestFixture(
     delayFirstNotificationDispatchAfterRuntimeStart: Boolean = false,
     receiverTimeoutMillis: Long = 100L,
     pushWakeNowMs: () -> Long = System::currentTimeMillis,
-    bootstrapActionableTimeoutMillis: Long = 15_000L,
+    var bootstrapActionableTimeoutMillis: Long = 15_000L,
     notificationUsersHaveDisplayNames: Boolean = true,
     notificationReceiverHasDisplayName: Boolean = notificationUsersHaveDisplayNames,
     private val localDisplayName: String? = "Alice",
@@ -242,6 +242,9 @@ internal class NotificationBootstrapTestFixture(
     val directChatListCalls = AtomicInteger(0)
     val memberProjectionCalls = AtomicInteger(0)
     val signerRegistrationCalls = AtomicInteger(0)
+
+    /** What MDK does with a new signer: it asks for the key first. */
+    var onSignerRegistration: (ExternalAccountSignerFfi) -> Unit = { it.publicKey() }
     val registeredExternalSigners = ConcurrentHashMap<String, ExternalAccountSignerFfi>()
     val signInRequests = CopyOnWriteArrayList<String>()
     val markReadRequests = CopyOnWriteArrayList<Triple<String, String, String>>()
@@ -524,6 +527,7 @@ internal class NotificationBootstrapTestFixture(
                     val accountRef = arguments?.getOrNull(0) as? String
                     val signer = arguments?.getOrNull(1) as? ExternalAccountSignerFfi
                     if (accountRef != null && signer != null) registeredExternalSigners[accountRef] = signer
+                    signer?.let(onSignerRegistration)
                 }
                 "signOut" -> {
                     onSignOutAccount?.invoke(arguments.str(0))
@@ -582,7 +586,7 @@ internal class NotificationBootstrapTestFixture(
             pushWakeNowMs = pushWakeNowMs,
             pushWakeStorageDispatcher = pushWakeStorageDispatcher,
             schedulePushWakeRecovery = schedulePushWakeRecovery,
-            bootstrapActionableTimeoutMillis = { bootstrapActionableTimeoutMillis },
+            bootstrapActionableTimeoutMillis = { this.bootstrapActionableTimeoutMillis },
             nativePushFallbackPlatform = nativePushFallbackPlatform,
             appLockPersistenceDispatcher = Dispatchers.Unconfined,
             pushServerConfigProvider = pushServerConfigProvider,

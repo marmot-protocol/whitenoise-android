@@ -36,8 +36,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.ipf.marmotkit.FollowAvailabilityStateFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.runtimeStarted
 import dev.ipf.whitenoise.android.ui.chats.newchat.AppStateFollowAvailabilityReader
 import dev.ipf.whitenoise.android.ui.chats.newchat.pageAll
 import dev.ipf.whitenoise.android.ui.theme.Dimens
@@ -185,7 +185,7 @@ internal fun rememberReadyPeopleSource(
     val currentFollows by rememberUpdatedState(follows)
     var foregroundCount by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { foregroundCount++ }
-    val ready = appState.phase == AppPhase.Ready
+    val ready = appState.runtimeStarted
     LaunchedEffect(source, ready, appState.runtimeGeneration) {
         if (source == null || !ready) return@LaunchedEffect
         val runtime = appState.marmotOrNull() ?: return@LaunchedEffect

@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
@@ -32,11 +33,13 @@ internal class BootstrapRuntimeCoordinator<T : Any>(
     private val lock = Mutex()
     private var runtime: T? = null
     private var started = false
+    private var finished = false
     private var initializationFailure: Throwable? = null
 
     /**
-     * Returns the started runtime, constructing and configuring it in [nativeContext] and then starting it in the
-     * caller's context. A failure after construction closes that runtime, and a failed close blocks every later open.
+     * Returns the runtime with its start under way, constructing and configuring it in [nativeContext] and then
+     * calling [start] in the caller's context; [finish] waits for the outcome. A failure after construction closes
+     * that runtime, and a failed close blocks every later open.
      */
     @Suppress("TooGenericExceptionCaught") // Startup and cleanup failures must leave the runtime in a safe state.
     suspend fun open(
@@ -61,16 +64,49 @@ internal class BootstrapRuntimeCoordinator<T : Any>(
                 configured
             } catch (failure: Throwable) {
                 // A construction failure leaves nothing to close.
-                opened?.let { failed ->
-                    try {
-                        withContext(NonCancellable) { closeAfterFailure(failed) }
-                        runtime = null
-                    } catch (cleanupFailure: Throwable) {
-                        if (cleanupFailure !== failure) failure.addSuppressed(cleanupFailure)
-                        initializationFailure = failure
-                    }
-                }
+                opened?.let { closeFailed(it, failure, closeAfterFailure) }
                 throw failure
             }
         }
+
+    /** Runs [complete] once for the runtime [open] returned, closing that runtime when it fails. */
+    @Suppress("TooGenericExceptionCaught") // As in [open]: any failed start must leave the runtime closed.
+    suspend fun finish(
+        complete: suspend (T) -> Unit,
+        closeAfterFailure: suspend (T) -> Unit,
+    ) = lock.withLock {
+        val opened = runtime?.takeIf { started && !finished } ?: return@withLock
+        try {
+            complete(opened)
+            finished = true
+        } catch (failure: Throwable) {
+            closeFailed(opened, failure, closeAfterFailure)
+            throw failure
+        }
+    }
+
+    /** Closes [failed] even when the caller was cancelled, so a retry can open a new runtime. */
+    @Suppress("TooGenericExceptionCaught") // A failed close is kept as the reason no later open may proceed.
+    private suspend fun closeFailed(
+        failed: T,
+        failure: Throwable,
+        closeAfterFailure: suspend (T) -> Unit,
+    ) {
+        var closed = false
+        try {
+            withContext(NonCancellable) { closeAfterFailure(failed) }
+            closed = true
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (cleanupFailure: Throwable) {
+            if (cleanupFailure !== failure) failure.addSuppressed(cleanupFailure)
+        } finally {
+            if (closed) {
+                runtime = null
+                started = false
+            } else {
+                initializationFailure = failure
+            }
+        }
+    }
 }

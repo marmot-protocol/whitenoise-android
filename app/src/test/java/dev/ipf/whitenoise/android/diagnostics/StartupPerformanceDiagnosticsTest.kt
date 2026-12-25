@@ -10,7 +10,8 @@ import org.junit.Test
 class StartupPerformanceDiagnosticsTest {
     @Test
     fun everyStartupStageUsedByAppStateHasAReservedPerfettoSection() {
-        val appState = source("app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt")
+        val states = "app/src/main/java/dev/ipf/whitenoise/android/state"
+        val appState = source("$states/AppState.kt") + source("$states/NativeStart.kt")
         val stagedPhases =
             Regex("""startupPerformance\.stage\(PerformancePhase\.([A-Z_]+)""")
                 .findAll(appState)
