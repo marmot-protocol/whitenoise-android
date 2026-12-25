@@ -22,6 +22,10 @@ internal class AccountSetupEligibilityState {
     val invalidationEpoch: Long
         get() = synchronized(this) { invalidationEpochValue }
 
+    /** Whether the last setup read of any account failed. */
+    val hasReadFailures: Boolean
+        get() = synchronized(this) { readFailed.isNotEmpty() }
+
     /** Whether any key for an account requires explicit destructive recovery before resuming setup. */
     fun needsRecovery(
         account: String,
@@ -198,7 +202,7 @@ internal fun AccountSetupCoordinator.markPendingForAccount(account: String) {
     )
 }
 
-/** Marks every key alias for [account] as read-failed and withdraws confirmed-ready status. */
+/** Marks every key alias for [account] as read-failed, withdraws confirmed-ready status and schedules rereads. */
 internal fun AccountSetupCoordinator.markReadFailedForAccount(account: String) {
     val keys = accountKeys(account)
     updateEligibility(
@@ -207,6 +211,7 @@ internal fun AccountSetupCoordinator.markReadFailedForAccount(account: String) {
         invalidateConfirmedReady = keys,
         bumpInvalidationEpoch = true,
     )
+    readRetry.restart()
 }
 
 /** Marks every key alias for [account] as requiring recovery and withdraws confirmed-ready status. */

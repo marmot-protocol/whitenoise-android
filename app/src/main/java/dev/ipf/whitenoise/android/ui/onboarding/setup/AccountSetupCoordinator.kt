@@ -47,6 +47,7 @@ internal class AccountSetupCoordinator(
     private var generation = 0L
     internal val appStateForSetup: WhiteNoiseAppState get() = app
     internal val eligibilityState = AccountSetupEligibilityState()
+    internal val readRetry = AccountSetupReadRetry(this, scope)
     private val commands = Commands()
 
     /** Account-scoped setup eligibility returned from one runtime generation. */
@@ -128,6 +129,7 @@ internal class AccountSetupCoordinator(
             confirmedRuntime = if (matchesRuntime) state.runtime else null,
             expectedEpoch = state.invalidationEpoch,
         )
+        readRetry.restart()
     }
 
     /** Whether MDK requires explicit destructive recovery before this account can resume setup. */
