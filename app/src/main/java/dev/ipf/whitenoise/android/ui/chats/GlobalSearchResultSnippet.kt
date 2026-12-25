@@ -27,22 +27,19 @@ private const val SNIPPET_LINES = 2
 private typealias InlineBoxes = List<AnnotatedString.Range<Placeholder>>
 
 /**
- * Keeps a match visible when the displayed mention leaves no room for it in the normal two-line paragraph. The match
+ * Keeps a match visible when the text before it leaves no room for it in the normal two-line paragraph. The match
  * gets the second line to itself when the paragraph would hide it, or would end inside a match that fits on one line.
  * The text after such a match is dropped when an ellipsis would not fit beside it. A match too long for one line keeps
  * the paragraph, which shows more of it. The lines are sliced between whole characters, so a match that starts or ends
  * inside one, such as before a combining accent, is shown with all of it while only the match itself stays highlighted.
  */
 @Composable
-internal fun GlobalSearchResultSnippet(
-    snippet: SnippetHighlight,
-    mentionRelabeled: Boolean,
-) {
+internal fun GlobalSearchResultSnippet(snippet: SnippetHighlight) {
     val highlight = MaterialTheme.colorScheme.primary
     val content = EmojiShortcodes.content()
     val text = remember(snippet, highlight) { EmojiShortcodes.annotate(highlightedSnippet(snippet, highlight)) }
     val start = snippet.highlightStart
-    if (!mentionRelabeled || start <= 0 || start >= snippet.highlightEnd) {
+    if (start <= 0 || start >= snippet.highlightEnd) {
         SearchSnippetLines(text, content, SNIPPET_LINES)
         return
     }
