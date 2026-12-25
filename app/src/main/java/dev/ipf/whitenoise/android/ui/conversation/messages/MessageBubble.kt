@@ -1943,7 +1943,7 @@ internal fun MessageBubble(
                                     invalidationWarning = outerInvalidationWarning,
                                     mine = mine,
                                     onExpand = expandBody,
-                                    footerLeading = footerSharedUser?.let { sharedUserFooterAction(it, appState) },
+                                    footerLeading = footerSharedUser?.let { sharedUserFooterAction(it, controller) },
                                 )
                             }
                         }

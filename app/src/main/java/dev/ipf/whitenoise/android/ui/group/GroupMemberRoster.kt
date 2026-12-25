@@ -28,6 +28,7 @@ import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.inboxRelayInstructionsRes
 import dev.ipf.whitenoise.android.state.inviteDeliveryNote
 import dev.ipf.whitenoise.android.state.memberInviteNotice
+import dev.ipf.whitenoise.android.state.openingProfile
 import dev.ipf.whitenoise.android.state.presentProfileInGroup
 import dev.ipf.whitenoise.android.state.profileGroupContextFor
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
@@ -320,11 +321,13 @@ private fun GroupMemberPersonRow(
         rememberMeasuredControlClick { origin ->
             // The member list is already the group context (#4892); the sheet keeps it for this
             // presentation only, so opening anyone else afterwards is an ordinary profile.
-            appState.presentProfileInGroup(
-                profileNpub,
-                groupContext = controller.profileGroupContextFor(member.memberIdHex),
-                origin = origin,
-            )
+            controller.openingProfile {
+                appState.presentProfileInGroup(
+                    profileNpub,
+                    groupContext = controller.profileGroupContextFor(member.memberIdHex),
+                    origin = origin,
+                )
+            }
         }
     PersonRow(
         segmented = false,
