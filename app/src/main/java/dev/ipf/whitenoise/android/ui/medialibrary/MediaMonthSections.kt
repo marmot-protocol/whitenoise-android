@@ -9,11 +9,13 @@ import java.time.ZoneId
 import java.util.Calendar
 import java.util.Locale
 
-// Month bucketing keyed off the local-time calendar so the separators match
-// what the user sees on each message. `recordedAt` is epoch SECONDS.
+/**
+ * Month bucket of a recorded time in epoch seconds, keyed off the local-time calendar so the separators match what the
+ * user sees on each message.
+ */
 internal fun monthKeyForMedia(
     recordedAtSeconds: ULong,
-    zone: ZoneId = mediaMonthGroupingZone,
+    zone: ZoneId = ZoneId.systemDefault(),
 ): Int {
     val date = IdentityFormatter.clampedLocalDate(recordedAtSeconds, zone)
     // The stored key has a zero-based month.
@@ -23,28 +25,27 @@ internal fun monthKeyForMedia(
 /** Local calendar day of a recorded time, in the same zone as the month buckets. */
 internal fun mediaDayForMedia(
     recordedAtSeconds: ULong,
-    zone: ZoneId = mediaMonthGroupingZone,
+    zone: ZoneId = ZoneId.systemDefault(),
 ): LocalDate = IdentityFormatter.clampedLocalDate(recordedAtSeconds, zone)
 
 // Group already-newest-first items by calendar month, preserving order so
 // section headers read newest → oldest. Runs during tile projection on a
 // background dispatcher — composition only renders the pre-built sections.
 
-/** Groups items into month sections by their recorded time, newest first. */
+/** Groups items into the month sections of [zone] by their recorded time, newest first. */
 internal fun <T> groupIntoMonthSections(
     items: List<T>,
+    zone: ZoneId = ZoneId.systemDefault(),
     recordedAtOf: (T) -> ULong,
 ): List<MediaMonthSection<T>> {
     if (items.isEmpty()) return emptyList()
     val sections = LinkedHashMap<Int, ArrayList<T>>()
     for (item in items) {
-        val key = monthKeyForMedia(recordedAtOf(item))
+        val key = monthKeyForMedia(recordedAtOf(item), zone)
         sections.getOrPut(key) { ArrayList() }.add(item)
     }
-    return sections.map { (key, bucket) -> MediaMonthSection(key, bucket) }
+    return sections.map { (key, bucket) -> MediaMonthSection(key, bucket, zone) }
 }
-
-private val mediaMonthGroupingZone: ZoneId = ZoneId.systemDefault()
 
 /** Month and year in the locale's own order, such as "November 2023" or "2023年11月". */
 internal fun monthLabel(

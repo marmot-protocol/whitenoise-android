@@ -63,11 +63,11 @@ internal suspend fun WhiteNoiseAppState.postAgentFailure(
     firstPost: NotificationFirstPost,
     receivedAtElapsedMs: Long,
     failure: NotificationCandidateState.AgentFailure,
-) {
+): Boolean {
     val messageIdHex = update.messageIdHex.orEmpty()
     if (!AgentFailureRegistry.claim(update.accountRef, update.groupIdHex, messageIdHex, failure.readMarker)) {
         PushWakeDiagnostics.event(PushWakeEvent.Suppressed)
-        return
+        return true
     }
     val preview = appContext.getString(R.string.agent_run_failed)
     val content =
@@ -83,6 +83,7 @@ internal suspend fun WhiteNoiseAppState.postAgentFailure(
     } finally {
         if (!written) AgentFailureRegistry.release(update.accountRef, update.groupIdHex, messageIdHex)
     }
+    return written
 }
 
 /** The agent turns among a card's [entryIds], keyed by lowercase id, reading rows outside [page] by id. */

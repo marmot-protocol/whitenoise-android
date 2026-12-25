@@ -30,13 +30,6 @@ internal fun composerRecipientPreview(
     }
 }
 
-/** Refuses Send before a current preview has settled and lets a failed or stale read try again. */
-internal fun ComposerAgentRecipientPreview?.allowsSubmission(outgoing: String): Boolean {
-    if (this == null || canSend(outgoing)) return true
-    refresh()
-    return false
-}
-
 /** Lays out the translation below the reply or attachment preview. */
 internal fun sendAccessoryContent(
     leading: (@Composable () -> Unit)?,

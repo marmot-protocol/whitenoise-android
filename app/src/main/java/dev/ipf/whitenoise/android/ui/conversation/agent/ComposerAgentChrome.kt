@@ -107,7 +107,7 @@ internal fun rememberComposerAgentChrome(
         } else {
             null
         }
-    val recipientPreview = rememberComposerAgentRecipientPreviewSlot(controller, target)
+    val recipientPreview = rememberComposerAgentRecipientPreviewSlot(controller, target, captureAttachmentOwner)
     return remember(status, stop, modelGate, recipientPreview) {
         ComposerAgentChrome(status, stop, modelGate, recipientPreview)
     }

@@ -96,7 +96,10 @@ internal class IsolatedAutomaticAvTransport(
     }
 
     /** Register selected descriptor ownership with the automatic lane so cleanup participates in admission release. */
-    private fun sourceAccess(): MediaSourceAccess = MediaSourceAccess(context, parentResources)
+    private fun sourceAccess() = MediaSourceAccess(context, parentResources, onCleanupFinished = ::recheckWorker)
+
+    /** Check the worker held now, whose release may have waited for a source; one still in use is left alone. */
+    private fun recheckWorker() = synchronized(bindingLock) { worker }?.let(::disposeAutomatic)
 
     /** Snapshot the account session before entering the queue or opening a source. */
     internal fun activeSession(): Session? = session
@@ -253,7 +256,7 @@ internal class IsolatedAutomaticAvTransport(
                     selected.reply.connected.countDown()
                 }
                 if (selected.retiring) retire(selected)
-                dispose(selected)
+                disposeAutomatic(selected)
             },
             // onServiceDisconnected: Revoke the endpoint without treating disconnection as proof that its kernel
             // process disappeared.
@@ -284,11 +287,8 @@ internal class IsolatedAutomaticAvTransport(
             selected.reply.ready.countDown()
             selected.reply.connected.countDown()
         }
-        dispose(selected)
+        disposeAutomatic(selected)
     }
-
-    /** Advance exact-generation cleanup only after its calls and retirement operation no longer own resources. */
-    private fun dispose(selected: Worker) = disposeAutomatic(selected)
 
     /** Close the selected automatic source and unbind once, retaining admission until process absence is proven. */
     @Suppress("ReturnCount", "CyclomaticComplexMethod") // One atomic process/unbind/caller retirement decision.
@@ -429,11 +429,11 @@ internal class IsolatedAutomaticAvTransport(
                 }
                 !retired && current(ticket)
             } finally {
-                val selectedWorker =
-                    synchronized(bindingLock) {
-                        operationWorker?.also { it.operationActive = false }.also { operationWorker = null }
-                    }
-                selectedWorker?.let(::dispose)
+                synchronized(bindingLock) {
+                    operationWorker?.operationActive = false
+                    operationWorker = null
+                }
+                recheckWorker() // Its own worker, or an earlier one that waited for this operation's source.
             }
         }
         return output
@@ -532,7 +532,7 @@ internal class IsolatedAutomaticAvTransport(
         } finally {
             synchronized(bindingLock) { if (pending === reply) revokePending() }
             retire(selected)
-            dispose(selected)
+            disposeAutomatic(selected)
         }
     }
 
@@ -697,7 +697,7 @@ internal class IsolatedAutomaticAvTransport(
                 }
                 selected.bound
             }
-        dispose(selected)
+        disposeAutomatic(selected)
         if (!bound || !await(selected.reply.connected, ticket)) return false
         return synchronized(bindingLock) {
             val matching = current(ticket) && worker === selected

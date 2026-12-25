@@ -45,8 +45,9 @@ internal fun WhiteNoiseAppState.hiddenMessageStoreRecovery() = runtimeMirrors.hi
 /**
  * Notes that the hide list for [key] could not be read and starts the retry when none is running (#5909).
  *
- * Readers fail closed meanwhile: they withhold the conversation's rows, results and alerts instead of reading the
- * failure as "nothing hidden". A failed read never writes the store, so the person's hide list is kept, not lost.
+ * Readers fail closed meanwhile: they withhold the conversation's rows and results, and alert without content,
+ * instead of reading the failure as "nothing hidden". A failed read never writes the store, so the person's hide
+ * list is kept, not lost.
  * Once a reread succeeds, the retry fills the observable hide-list cache, which wakes every reader that saw the key
  * missing, advances [hiddenMessageStoreRecoveryRevision] for readers that recheck on it, and republishes the mounted
  * timelines of the recovered conversations. A store that does not open again is reported through

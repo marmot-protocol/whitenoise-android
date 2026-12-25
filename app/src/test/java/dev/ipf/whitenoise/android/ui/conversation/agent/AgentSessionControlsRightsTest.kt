@@ -129,6 +129,20 @@ class AgentSessionControlsRightsTest {
         assertParityWithSelector(rights = rights, viewer = VIEWER, readOnly = true)
     }
 
+    /** A session that ended, or that never started, still offers New session, and nothing else. */
+    @Test
+    fun closedSessionOffersOnlyNewSession() {
+        val rights = AgentSessionRights(AgentRightHolders.Everyone, AgentRightHolders.Everyone)
+        val closed = sessionItem(rights).copy(state = AgentItemState.Done, session = null)
+        val sent = renderAndExpandControls(closed, viewer = VIEWER, enabled = true)
+
+        composeRule.onNodeWithText("Model").assertIsNotEnabled().performClick()
+        composeRule.onNodeWithText("Sandbox").assertIsNotEnabled().performClick()
+        composeRule.onNodeWithText("Compact").assertIsNotEnabled().performClick()
+        composeRule.onNodeWithText(newSessionLabel()).assertIsEnabled().performClick()
+        assertEquals(listOf(AgentRequest.NewSession(newSessionLabel())), sent)
+    }
+
     /** Revoking rights while a setting disclosure is already open immediately disables its choices. */
     @Test
     fun revokingRightsDisablesAlreadyExpandedSettingChoices() {
@@ -170,8 +184,16 @@ class AgentSessionControlsRightsTest {
         assertTrue("viewerPubkeyHex = controller.conversationAccountIdHex" in actionsFn)
     }
 
+    /** Shows a running session that declares [rights], opens its controls and returns the requests it sends. */
     private fun renderAndExpandControls(
         rights: AgentSessionRights?,
+        viewer: String?,
+        enabled: Boolean,
+    ): MutableList<AgentRequest> = renderAndExpandControls(sessionItem(rights), viewer, enabled)
+
+    /** Shows [item] as [viewer], opens its controls and returns the requests it sends. */
+    private fun renderAndExpandControls(
+        item: AgentItem,
         viewer: String?,
         enabled: Boolean,
     ): MutableList<AgentRequest> {
@@ -179,7 +201,7 @@ class AgentSessionControlsRightsTest {
         composeRule.setContent {
             WhiteNoiseTheme {
                 AgentSessionContent(
-                    item = sessionItem(rights),
+                    item = item,
                     actions =
                         AgentItemActions(
                             agentName = "Codex",

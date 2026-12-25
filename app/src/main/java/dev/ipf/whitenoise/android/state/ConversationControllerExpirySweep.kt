@@ -47,7 +47,8 @@ internal suspend fun ConversationController.runForegroundDisappearingMessageSwee
             withContext(NonCancellable) {
                 // The boundary is taken while the chat is still open, so a card posted after it closes survives.
                 val dismissal =
-                    appState.localNotificationPresenter.captureConversationDismissal(account, group.groupIdHex)
+                    appState.localNotificationPresenter.retirement
+                        .captureConversationDismissal(account, group.groupIdHex, endsWaits = false)
                 val outcome = appState.runRetentionSweep(account, nowMillis, handledGroupIdHex = group.groupIdHex)
                 if (outcome != null) {
                     if (outcome.prunedMessages > 0uL && dismissal != null) {
@@ -209,10 +210,10 @@ internal fun ConversationController.nowSeconds(): ULong = (clockMillis() / MILLI
 private const val MILLIS_PER_SECOND = 1_000L
 
 /** Clears the conversation's cards posted up to [request]'s boundary; later cards are left in place. */
-private suspend fun WhiteNoiseAppState.dismissPrunedConversationCards(request: ConversationDismissalRequest) {
+internal suspend fun WhiteNoiseAppState.dismissPrunedConversationCards(request: ConversationDismissalRequest) {
     runCatchingCancellable {
         localNotificationPresenter.dismissConversationMessages(request, notificationCardCancellationDispatcher)
     }.onFailure {
-        appStateDebug { "notification dismiss failed after the foreground expiry sweep" }
+        appStateDebug { "notification dismiss failed after an expiry sweep" }
     }
 }

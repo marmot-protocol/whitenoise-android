@@ -8,11 +8,32 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationUnreadBadge
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.advanceConversationReadAnchor
 import dev.ipf.whitenoise.android.state.logUnreadBadgeTransition
+
+/** The frozen entry unread state of [controller]'s chat, opened as [sessionIdentity] from [row]'s unread count. */
+@Composable
+internal fun rememberControllerEntryUnreadSnapshot(
+    controller: ConversationController,
+    sessionIdentity: Any,
+    row: ChatListRowFfi?,
+    projectionUnread: Int,
+): ConversationEntryUnreadSnapshot =
+    rememberConversationEntryUnreadSnapshot(
+        controllerIdentity = sessionIdentity,
+        projectionUnread = projectionUnread,
+        projectionFirstUnreadMessageId = row?.firstUnreadMessageIdHex,
+        projectionAvailable = row != null,
+        // A one-row chat-list seed cannot establish the authoritative unread
+        // boundary. Freeze only after MDK's first real page replaces it.
+        timeline = if (controller.initialTimelineSeedActive) emptyList() else controller.timeline,
+        readAnchorMessageId = row?.lastReadMessageIdHex,
+        newestMessageLoaded = { !controller.hasMoreAfterTimeline },
+    )
 
 /**
  * Reconciles the read anchor and Jump to newest badge in their own composition scope.

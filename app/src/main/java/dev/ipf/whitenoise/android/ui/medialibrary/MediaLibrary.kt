@@ -5,21 +5,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -35,13 +31,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -62,10 +54,7 @@ import dev.ipf.whitenoise.android.state.timelineMayHaveRetentionExpiries
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.SameInstanceKey
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
-import dev.ipf.whitenoise.android.ui.common.rememberSurfaceContainerLowBackdrop
-import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
 import dev.ipf.whitenoise.android.ui.conversation.media.FullScreenMediaViewer
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerPage
 import dev.ipf.whitenoise.android.ui.conversation.media.OpenAttachmentResult
@@ -89,6 +78,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.time.ZoneId
 
 // Walk the loaded timeline once and project image/video tiles, newest first.
 // Projected rows provide typed media carrying the real source epoch; only
@@ -111,6 +101,7 @@ internal fun rememberSharedMediaTilesState(
     val retentionExpiries =
         remember(timeline) { timelineRetentionExpiries(timeline, controller.timelineMayHaveRetentionExpiries) }
     val nowSeconds = rememberForwardEligibilityNowSeconds(retentionExpiries)
+    val zone = rememberSharedMediaZone()
     return key(
         controller,
         myAccountId,
@@ -121,7 +112,8 @@ internal fun rememberSharedMediaTilesState(
     ) {
         // The build sweep is O(N) over the timeline; run it off the composition thread. Re-keying on every
         // visibility input also clears a stale result synchronously, so deleted or expired media cannot remain
-        // swipeable while the replacement projection is still being built.
+        // swipeable while the replacement projection is still being built. A new time zone only regroups the same
+        // media, so the earlier months stay until the new ones are ready.
         produceState(
             initialValue = emptySharedMediaTiles().copy(isLoading = true),
             timeline,
@@ -129,6 +121,7 @@ internal fun rememberSharedMediaTilesState(
             pendingTimelineRemovedMessageIds,
             myAccountId,
             nowSeconds,
+            zone,
         ) {
             val timelineSnapshot = timeline
             value =
@@ -139,6 +132,7 @@ internal fun rememberSharedMediaTilesState(
                         deletedMessageIds = deletedMessageIds,
                         pendingTimelineRemovedMessageIds = pendingTimelineRemovedMessageIds,
                         nowSeconds = nowSeconds,
+                        zone = zone,
                     )
                 }
         }
@@ -162,13 +156,14 @@ internal fun emptySharedMediaTiles() =
         hasOther = false,
     )
 
-/** Tiles for the visible shared media of the loaded messages. */
+/** Tiles for the visible shared media of the loaded messages, under their months in [zone]. */
 internal fun buildVisibleSharedMediaTiles(
     messages: List<TimelineMessage>,
     myAccountId: String?,
     deletedMessageIds: Set<String>,
     pendingTimelineRemovedMessageIds: Set<String>,
     nowSeconds: ULong,
+    zone: ZoneId = ZoneId.systemDefault(),
 ): SharedMediaTiles =
     buildTiles(
         messages =
@@ -183,6 +178,7 @@ internal fun buildVisibleSharedMediaTiles(
                         ?.let { it > nowSeconds } != false
             },
         myAccountId = myAccountId,
+        zone = zone,
     )
 
 // Pure tile projection extracted from the composable so it can run on a
@@ -193,6 +189,7 @@ internal fun buildVisibleSharedMediaTiles(
 private fun buildTiles(
     messages: List<TimelineMessage>,
     myAccountId: String?,
+    zone: ZoneId,
 ): SharedMediaTiles {
     val visuals = ArrayList<SharedMediaTile>()
     val images = ArrayList<SharedMediaTile>()
@@ -234,12 +231,12 @@ private fun buildTiles(
         voice = voice,
         files = files,
         urls = urls,
-        visualSections = groupIntoMonthSections(visuals) { it.recordedAt },
-        imageSections = groupIntoMonthSections(images) { it.recordedAt },
-        videoSections = groupIntoMonthSections(videos) { it.recordedAt },
-        voiceSections = groupIntoMonthSections(voice) { it.recordedAt },
-        fileSections = groupIntoMonthSections(files) { it.recordedAt },
-        urlSections = groupIntoMonthSections(urls.withIndex().toList()) { it.value.recordedAt },
+        visualSections = groupIntoMonthSections(visuals, zone) { it.recordedAt },
+        imageSections = groupIntoMonthSections(images, zone) { it.recordedAt },
+        videoSections = groupIntoMonthSections(videos, zone) { it.recordedAt },
+        voiceSections = groupIntoMonthSections(voice, zone) { it.recordedAt },
+        fileSections = groupIntoMonthSections(files, zone) { it.recordedAt },
+        urlSections = groupIntoMonthSections(urls.withIndex().toList(), zone) { it.value.recordedAt },
         hasOther = voice.isNotEmpty() || files.isNotEmpty() || urls.isNotEmpty(),
     )
 }
@@ -515,53 +512,6 @@ internal fun EmptyPlaceholder(label: String) {
     SharedContentEmptyState(label)
 }
 
-/** Month-sectioned list shared by the voice, file and link tabs, keyed stably by [keyOf]. */
-@Suppress("FunctionNaming", "LongParameterList")
-@Composable
-internal fun <T> MonthSectionedColumn(
-    sections: List<MediaMonthSection<T>>,
-    listState: androidx.compose.foundation.lazy.LazyListState,
-    emptyLabel: String,
-    keyOf: (T) -> Any,
-    messageIdOf: (T) -> String?,
-    onJumpToMessage: (String) -> Unit,
-    row: @Composable (T) -> Unit,
-) {
-    if (sections.isEmpty()) {
-        EmptyPlaceholder(emptyLabel)
-        return
-    }
-    dev.ipf.whitenoise.android.ui.settings.SettingsNativeViewport { viewport ->
-        WhiteNoiseLazyColumn(
-            state = listState,
-            contentPadding = PaddingValues(bottom = 24.dp),
-            backdrop = rememberSurfaceContainerLowBackdrop(),
-            modifier = Modifier.fillMaxSize().then(viewport).trackWhiteNoiseHeader(listState),
-        ) {
-            sections.forEach { section ->
-                item(key = "header-${section.sectionKey}") {
-                    Text(
-                        monthLabel(section.monthKey, LocalConfiguration.current.locales[0]),
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.padding(16.dp).semantics { heading() },
-                    )
-                }
-                items(section.items, key = { keyOf(it) }) { item ->
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                        row(item)
-                        messageIdOf(item)?.let { messageId ->
-                            TextButton(
-                                onClick = { onJumpToMessage(messageId) },
-                                modifier = Modifier.testTag("shared.message.${keyOf(item)}"),
-                            ) { Text(stringResource(R.string.shared_content_go_to_message)) }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
 /** Files tab of the library; [shares] belong to the library, so a reload of this tab does not cancel them. */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
@@ -581,13 +531,14 @@ private fun FileLibraryTab(
         keyOf = { "${it.messageIdHex}#${it.attachmentIndex}" },
         messageIdOf = { it.messageIdHex },
         onJumpToMessage = onJumpToMessage,
-    ) { row ->
+    ) { row, zone ->
         FileLibraryRow(
             row = row,
             controller = controller,
             appState = appState,
             documentSaveFallback = documentSaveFallback,
             shares = shares,
+            zone = zone,
         )
     }
 }
@@ -617,7 +568,7 @@ internal fun WhiteNoiseAppState.presentLibraryFileOpenOutcome(outcome: OpenAttac
     }
 }
 
-/** One file row with open, save and share actions; shares run in [shares] and saves in the app, so both outlive it. */
+/** One file row, dated in [zone]. Shares run in [shares] and saves in the app, so both outlive it. */
 @Composable
 internal fun FileLibraryRow(
     row: SharedMediaRow,
@@ -625,6 +576,7 @@ internal fun FileLibraryRow(
     appState: WhiteNoiseAppState,
     documentSaveFallback: dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveFallback,
     shares: LibraryFileShares,
+    zone: ZoneId = rememberSharedMediaZone(),
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -632,7 +584,7 @@ internal fun FileLibraryRow(
     var menuOpen by remember(row.messageIdHex, row.attachmentIndex) { mutableStateOf(false) }
     val saving = controller.isSavingAttachment(row.messageIdHex, row.attachmentIndex)
     val busy = inFlight || saving || shares.isSharing(row)
-    val recordedAtLabel = rememberRelativeTimestamp(row.recordedAt)
+    val recordedAtLabel = rememberRelativeTimestamp(row.recordedAt, zone)
     val presentation =
         remember(row.reference.mediaType, row.reference.fileName) {
             resolveAttachmentPresentation(row.reference.mediaType, row.reference.fileName)

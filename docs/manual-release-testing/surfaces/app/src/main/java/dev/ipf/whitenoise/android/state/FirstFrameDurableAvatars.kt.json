@@ -19,6 +19,14 @@
         "test_ids": [
           "CHL-039"
         ]
+      },
+      {
+        "surface": "The first chat list after a cold start waits a limited time for its stored pictures",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/FirstFrameDurableAvatars.kt",
+        "anchor": "private suspend fun WhiteNoiseAppState.prepareFirstFrameAvatarPixels(",
+        "test_ids": [
+          "CHL-056"
+        ]
       }
     ]
   },
