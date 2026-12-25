@@ -175,9 +175,9 @@
         ]
       },
       {
-        "surface": "One live announcement when the recovery control is the only place showing a failure",
+        "surface": "One live announcement of a dictation status, made by the shell control",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
-        "anchor": "announcesStatus = false",
+        "anchor": "announceStatusChanges = state.announcesStatusChanges",
         "test_ids": [
           "CON-034"
         ]
