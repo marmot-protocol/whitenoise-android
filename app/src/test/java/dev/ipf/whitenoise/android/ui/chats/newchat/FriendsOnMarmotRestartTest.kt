@@ -77,7 +77,12 @@ class FriendsOnMarmotRestartTest {
     fun aRestartedCheckUpdatesTheReadyCountWithThePageClosed() =
         runMainLooperTest {
             startProcess().friendsOnMarmot.forAccount(OWNER.label)!!.enter()
-            val receipt = pendingReceipt()
+            // The process ends mid-check. The earlier start shows a restart that wrongly began over.
+            val receipt =
+                pendingReceipt().let {
+                    it.copy(phase = FriendsOnMarmotRequestPhase.Running, startedAt = it.startedAt - SECONDS_CHECKED)
+                }
+            requests.write(OWNER_SCOPE, receipt)
             native.rows = listOf(follow(1, READY), follow(2, UNKNOWN), follow(3, UNKNOWN))
             endProcess()
 
@@ -204,6 +209,9 @@ class FriendsOnMarmotRestartTest {
         val UNKNOWN = FollowAvailabilityStateFfi.UNKNOWN
         const val TIMEOUT_MILLIS = 20_000L
         const val FRESH_SECONDS = 900L
+
+        /** How long the check had been running when its process ended. */
+        const val SECONDS_CHECKED = 60L
 
         /** One follow whose answer, if it has one, is current. */
         fun follow(
