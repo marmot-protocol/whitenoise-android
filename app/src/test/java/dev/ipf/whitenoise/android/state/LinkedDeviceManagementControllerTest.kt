@@ -144,7 +144,7 @@ class LinkedDeviceManagementControllerTest {
     fun aBusyDeviceGroupIsReportedAsBusy() =
         runTest {
             val native = Native()
-            native.edit = { throw MarmotKitException.Runtime("device group refused: device_group_busy") }
+            native.edit = { throw MarmotKitException.Refused("device_group_busy") }
             val controller = LinkedDeviceManagementController(ACCOUNT, native)
             controller.updateSettings("slot", LinkedDeviceSettingsPatch(addToAllChats = false))
             assertEquals(LinkedDeviceActionFailure.Busy(LinkedDeviceAction.Settings), controller.failure)
@@ -160,7 +160,7 @@ class LinkedDeviceManagementControllerTest {
             val native = Native()
             native.edit = {
                 release.await()
-                throw MarmotKitException.Runtime("device group refused: device_link_pending")
+                throw MarmotKitException.Refused("device_link_pending")
             }
             val controller = LinkedDeviceManagementController(ACCOUNT, native)
             val first = launch { controller.remove("target") }
@@ -177,7 +177,7 @@ class LinkedDeviceManagementControllerTest {
     fun otherFailuresKeepTheirCause() =
         runTest {
             val native = Native()
-            val error = MarmotKitException.Runtime("device group refused: unknown_device")
+            val error = MarmotKitException.Refused("unknown_device")
             native.edit = { throw error }
             val controller = LinkedDeviceManagementController(ACCOUNT, native)
             controller.rename("slot", "x")
@@ -187,10 +187,10 @@ class LinkedDeviceManagementControllerTest {
     /** Only MDK's device-group refusal details are read as a refusal reason. */
     @Test
     fun onlyDeviceGroupRefusalsCarryAReason() {
-        val refused = MarmotKitException.Runtime("device group refused: label_too_long")
+        val refused = MarmotKitException.Refused("label_too_long")
         assertEquals("label_too_long", deviceGroupRefusal(refused))
         assertNull(deviceGroupRefusal(MarmotKitException.Runtime("device_group_busy")))
-        assertNull(deviceGroupRefusal(IllegalStateException("device group refused: device_group_busy")))
+        assertNull(deviceGroupRefusal(IllegalStateException("device_group_busy")))
     }
 
     /** A failed repair leaves the caller on the roster to act on its failure. */
