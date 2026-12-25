@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.notifications
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.SharedPreferences
 import android.util.Log
 
 internal const val KEY_NATIVE_PUSH_REGISTRATION_SYNC_ATTEMPTS = "native_push_registration_sync_attempts"
@@ -102,6 +103,22 @@ internal fun PushTokenStore.resetNativePushRegistrationSyncAttempts() {
         }
     }
 }
+
+/**
+ * Removes the marker of a finished sync and advances the generation in one edit. A queued retry can outlive the sync
+ * by up to five hours, and the next one must replace it instead of waiting behind it. The caller holds the store lock.
+ */
+internal fun PushTokenStore.finishedRegistrationSyncEditLocked(): SharedPreferences.Editor =
+    preferences
+        .edit()
+        .remove(KEY_PENDING_NATIVE_PUSH_REGISTRATION_SYNC)
+        .remove(KEY_NATIVE_PUSH_REGISTRATION_SYNC_ATTEMPTS)
+        .putLong(
+            KEY_NATIVE_PUSH_REGISTRATION_SYNC_GENERATION,
+            nextNativePushRegistrationSyncGeneration(
+                preferences.getLong(KEY_NATIVE_PUSH_REGISTRATION_SYNC_GENERATION, 0L),
+            ),
+        )
 
 /** Records the durable pending sync flag for a service nudge, returning false if storage is unavailable. */
 internal fun recordPendingNativePushSyncForService(appContext: Context): Boolean =

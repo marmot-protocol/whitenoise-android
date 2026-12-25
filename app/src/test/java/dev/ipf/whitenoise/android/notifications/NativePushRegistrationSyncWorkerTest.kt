@@ -422,6 +422,34 @@ class NativePushRegistrationSyncWorkerTest {
         assertEquals(listOf(ExistingWorkPolicy.REPLACE), chosen)
     }
 
+    /** A slowed-down retry that outlives the sync it was for never holds back the next one (#6353). */
+    @Test
+    fun schedulerReplacesARetryLeftByAFinishedSync() {
+        val store = PushTokenStore.create(app)
+        val finishes =
+            listOf<() -> Unit>(
+                { assertTrue(store.completeRegistrationSyncIfCurrent { true }) },
+                { store.clearPendingNativePushRegistrationSync() },
+            )
+        finishes.forEach { finish ->
+            assertTrue(store.recordRotatedTokenAndPendingSync("token-A"))
+            val oldTag = nativePushRegistrationSyncGenerationTag(store.nativePushRegistrationSyncGeneration())
+            val leftover = NativePushSyncWorkSnapshot(WorkInfo.State.ENQUEUED, GROWN_BACKOFF_ATTEMPTS, setOf(oldTag))
+            finish()
+            store.recordPendingNativePushRegistrationSync()
+            val chosen = mutableListOf<ExistingWorkPolicy>()
+
+            assertTrue(
+                NativePushRegistrationSyncScheduler.schedule(
+                    store = store,
+                    work = { listOf(leftover) },
+                    enqueue = { policy, _ -> chosen += policy },
+                ),
+            )
+            assertEquals(listOf(ExistingWorkPolicy.REPLACE), chosen)
+        }
+    }
+
     /** Cancellation propagates back to WorkManager rather than converting into retry or success. */
     @Test(expected = CancellationException::class)
     fun cancellationPropagates() =
