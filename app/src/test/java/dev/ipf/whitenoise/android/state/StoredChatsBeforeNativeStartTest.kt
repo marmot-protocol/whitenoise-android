@@ -5,7 +5,9 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.BlockListSubscriptionInterface
 import dev.ipf.marmotkit.ChatListRowFfi
+import dev.ipf.marmotkit.LocalCleanupReportFfi
 import dev.ipf.marmotkit.OnboardingSnapshotFfi
+import dev.ipf.marmotkit.WipeOutcomeFfi
 import dev.ipf.whitenoise.android.amber.AMBER_CERT
 import dev.ipf.whitenoise.android.amber.Nip55
 import dev.ipf.whitenoise.android.amber.installSigner
@@ -54,8 +56,10 @@ class StoredChatsBeforeNativeStartTest {
             assertFalse("startup is not over before native start is", bootstrap.isCompleted)
             assertFalse(fixture.appState.bootstrapCompleted)
             assertFalse("background reads wait for the started runtime", fixture.appState.runtimeStarted)
+            val memory = memoryOfTheOpenChats(fixture)
             fixture.allowRuntimeStart()
             bootstrap.await()
+            assertTrue("an account that stays open keeps its loaded data", SELF in memory)
             assertEquals(AppPhase.Ready, fixture.appState.phase)
             assertTrue(fixture.appState.bootstrapCompleted)
             assertTrue(fixture.appState.runtimeStarted)
@@ -166,6 +170,72 @@ class StoredChatsBeforeNativeStartTest {
             assertNull(fixture.appState.activeAccountRef)
         }
 
+    /** The onboarding screen must not hold what the chats opened before start had loaded. */
+    @Test
+    fun anAccountSignedOutDuringNativeStartLeavesNothingInMemory() =
+        withHeldStart(listOf(account()), onRuntimeStart = { it.signOut(SELF) }) { fixture, bootstrap ->
+            awaitPhase(fixture, AppPhase.Ready)
+            val memory = memoryOfTheOpenChats(fixture)
+            fixture.allowRuntimeStart()
+            bootstrap.await()
+            assertEquals(AppPhase.Onboarding, fixture.appState.phase)
+            assertFalse(SELF in memory)
+        }
+
+    /** The next account's unfinished setup opens without selecting that account. */
+    @Test
+    fun anAccountSignedOutDuringNativeStartLeavesNothingInMemoryForAnotherAccountsSetup() =
+        withHeldStart(
+            listOf(account(), account(SETUP_TEST_ACCOUNT)),
+            onRuntimeStart = { it.signOut(SELF) },
+            onboarding = { label -> setupSnapshot().takeIf { label == SETUP_TEST_ACCOUNT } },
+        ) { fixture, bootstrap ->
+            awaitPhase(fixture, AppPhase.Ready)
+            val memory = memoryOfTheOpenChats(fixture)
+            fixture.allowRuntimeStart()
+            bootstrap.await()
+            assertTrue("the other account's setup is open", fixture.appState.accountSetup.controller != null)
+            assertFalse(SELF in memory)
+            assertEquals(AppPhase.Onboarding, fixture.appState.phase)
+        }
+
+    /** Moving on to another account clears the first one's data as any switch does. */
+    @Test
+    fun anAccountSignedOutDuringNativeStartLeavesNothingInMemoryForTheNextAccount() =
+        withHeldStart(
+            listOf(account(), account(OTHER)),
+            onRuntimeStart = { it.signOut(SELF) },
+        ) { fixture, bootstrap ->
+            awaitPhase(fixture, AppPhase.Ready)
+            val memory = memoryOfTheOpenChats(fixture)
+            fixture.allowRuntimeStart()
+            bootstrap.await()
+            assertEquals(OTHER, fixture.appState.activeAccountRef)
+            assertFalse(SELF in memory)
+        }
+
+    /** The retry never opens the account, so it cannot tell from its own run that the chats were shown. */
+    @Test
+    fun anAccountSignedOutByAFailedNativeStartLeavesNothingInMemoryAfterRetry() {
+        val starts = AtomicInteger()
+        withHeldStart(
+            listOf(account()),
+            onRuntimeStart = {
+                it.signOut(SELF)
+                if (starts.incrementAndGet() == 1) error("synthetic start failure")
+            },
+        ) { fixture, bootstrap ->
+            awaitPhase(fixture, AppPhase.Ready)
+            val memory = memoryOfTheOpenChats(fixture)
+            fixture.allowRuntimeStart()
+            bootstrap.await()
+            assertTrue(fixture.appState.phase is AppPhase.Failed)
+            fixture.retryBootstrap()
+            assertEquals(AppPhase.Onboarding, fixture.appState.phase)
+            assertFalse(SELF in memory)
+        }
+    }
+
     /** The person's own choice wins over the account startup picks when native start signed the open one out. */
     @Test
     fun anAccountChosenWhileStartupLeavesASignedOutOneStaysOpen() {
@@ -192,9 +262,11 @@ class StoredChatsBeforeNativeStartTest {
             }
             fixture.allowRuntimeStart()
             bootstrap.await()
-            assertEquals("startup ends without an error", AppPhase.Ready, fixture.appState.phase)
+            val phaseAfterStartup = fixture.appState.phase
             assertTrue("the choice was made while startup opened another account", chosen.isCompleted)
-            assertTrue(chosen.await().await())
+            // Finished before any check that can fail: the pending choice would keep a failed test from ending.
+            assertEquals("the choice lands", true, withTimeoutOrNull(TIMEOUT_MS) { chosen.await().await() })
+            assertEquals("startup ends without an error", AppPhase.Ready, phaseAfterStartup)
             assertEquals(AppPhase.Ready, fixture.appState.phase)
             assertEquals(THIRD, fixture.appState.activeAccountRef)
         }
@@ -340,6 +412,68 @@ class StoredChatsBeforeNativeStartTest {
             assertFalse("native start itself succeeded", fixture.appState.phase is AppPhase.Failed)
         }
 
+    /**
+     * A wipe that waited for a failing start starts the notification listener again before the failed runtime is
+     * closed. Retry can only run start once that listener is gone.
+     */
+    @Test
+    fun retryWorksAfterAnAccountIsWipedDuringAFailingNativeStart() = retryAfterAWipeDuringAFailingStart(wiped = true)
+
+    /** A wipe MarmotKit could not finish keeps the account and starts the listener again as well. */
+    @Test
+    fun retryWorksAfterAWipeIsUndoneDuringAFailingNativeStart() = retryAfterAWipeDuringAFailingStart(wiped = false)
+
+    private fun retryAfterAWipeDuringAFailingStart(wiped: Boolean) {
+        val starts = AtomicInteger()
+        withHeldStart(
+            listOf(account(), account(OTHER)),
+            onRuntimeStart = { _ -> if (starts.incrementAndGet() == 1) error("synthetic start failure") },
+            wipeCompletes = wiped,
+        ) { fixture, bootstrap ->
+            val appState = fixture.appState
+            awaitPhase(fixture, AppPhase.Ready)
+            val wipe = async { fixture.onMain { appState.signOutAndWipeActiveAccount() } }
+            withTimeout(TIMEOUT_MS) { while (!appState.networkNotificationRecoverySuppressed) delay(1L) }
+            assertFalse("the wipe waits for native start", wipe.isCompleted)
+            fixture.allowRuntimeStart()
+            assertEquals(wiped, withTimeout(TIMEOUT_MS) { wipe.await() }?.native?.localCleanup?.completed)
+            bootstrap.await()
+            assertTrue(appState.phase is AppPhase.Failed)
+            fixture.retryBootstrap()
+            assertEquals("Retry starts MarmotKit again", 2, fixture.runtimeStartCalls.get())
+            assertEquals(AppPhase.Ready, appState.phase)
+            assertEquals(if (wiped) OTHER else SELF, appState.activeAccountRef)
+        }
+    }
+
+    /** Once start has returned, the listener runs in the same job, so a later startup failure must end it too. */
+    @Test
+    fun retryWorksAfterAStepBehindNativeStartFails() {
+        val logReads = AtomicInteger()
+        withHeldStart(
+            listOf(account()),
+            prepare = {
+                it.appState.preferences
+                    .edit()
+                    .putBoolean(DiagnosticsInvitation.PURGE_KEY, true)
+                    .commit()
+                it.onAuditLogFiles = {
+                    if (logReads.incrementAndGet() == 1) throw LinkageError("synthetic failure after start")
+                    emptyList()
+                }
+            },
+        ) { fixture, bootstrap ->
+            awaitPhase(fixture, AppPhase.Ready)
+            fixture.allowRuntimeStart()
+            bootstrap.await()
+            assertEquals("the step ran", 1, logReads.get())
+            assertTrue(fixture.appState.phase is AppPhase.Failed)
+            fixture.retryBootstrap()
+            assertEquals("Retry starts MarmotKit again", 2, fixture.runtimeStartCalls.get())
+            assertEquals(AppPhase.Ready, fixture.appState.phase)
+        }
+    }
+
     /** A recorded wipe that cannot finish keeps the account closed, whether or not native start is over. */
     @Test
     fun anAccountWithAnUnfinishedWipeStaysClosed() {
@@ -387,6 +521,7 @@ class StoredChatsBeforeNativeStartTest {
         onRuntimeStart: (MutableList<AccountSummaryFfi>) -> Unit = {},
         onRows: (String) -> Unit = {},
         onboarding: ((String) -> OnboardingSnapshotFfi?)? = null,
+        wipeCompletes: Boolean = true,
         prepare: (NotificationBootstrapTestFixture) -> Unit = {},
         check: suspend CoroutineScope.(NotificationBootstrapTestFixture, Deferred<Unit>) -> Unit,
     ) = runBlocking {
@@ -401,6 +536,10 @@ class StoredChatsBeforeNativeStartTest {
             onOnboardingSnapshot = onboarding,
             onUserProfile = { null },
             onSignOutAccount = { stored.signOut(it) },
+            onSignOutAndWipe = { label ->
+                if (wipeCompletes) stored.removeAll { it.label == label }
+                wipeOutcome(wipeCompletes)
+            },
             onPresentedChatList = {
                 onRows(it)
                 listOf(row())
@@ -416,6 +555,24 @@ class StoredChatsBeforeNativeStartTest {
             }
         }
     }
+
+    /** Account data the open chats loaded into memory, with an entry of [SELF]. */
+    private suspend fun memoryOfTheOpenChats(fixture: NotificationBootstrapTestFixture) =
+        fixture.onMain {
+            ScopedSet<String>(fixture.appState.accountScopedCaches, "opened stored chats", 1).apply { add(SELF) }
+        }
+
+    /** MarmotKit's answer to a wipe that removed the account, or could not remove its local data. */
+    private fun wipeOutcome(completed: Boolean) =
+        WipeOutcomeFfi(
+            groupsLeft = 0u,
+            groupLeaveFailures = emptyList(),
+            keyPackagesDeleted = 1u,
+            keyPackageFailures = emptyList(),
+            localCleanup = LocalCleanupReportFfi(completed = completed, reason = null),
+            groupsLeftToSiblings = 0u,
+            siblingsNotReached = false,
+        )
 
     /** A block list whose runtime is closed. */
     private fun endedBlockList() =

@@ -245,6 +245,9 @@ internal class NotificationBootstrapTestFixture(
 
     /** What MDK does with a new signer: it asks for the key first. */
     var onSignerRegistration: (ExternalAccountSignerFfi) -> Unit = { it.publicKey() }
+
+    /** Read after native start, and only when logs from an earlier answer still need deleting. */
+    var onAuditLogFiles: () -> List<Any> = { unsupportedMarmot("auditLogFiles") }
     val registeredExternalSigners = ConcurrentHashMap<String, ExternalAccountSignerFfi>()
     val signInRequests = CopyOnWriteArrayList<String>()
     val markReadRequests = CopyOnWriteArrayList<Triple<String, String, String>>()
@@ -370,6 +373,7 @@ internal class NotificationBootstrapTestFixture(
                     onAuditLogSettings?.invoke()
                     AuditLogSettingsFfi(enabled = false)
                 }
+                "auditLogFiles" -> onAuditLogFiles()
                 "subscribeEvents" -> openRuntimeEventSubscription()
                 "chatNotificationSettings" ->
                     onChatNotificationSettings?.invoke(arguments.str(0), arguments.str(1))

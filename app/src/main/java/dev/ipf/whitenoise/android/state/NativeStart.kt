@@ -7,9 +7,11 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.marmotkit.HostPerformanceOutcomeFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnosticStage
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
+import dev.ipf.whitenoise.android.ui.conversation.media.clearGiphyPictures
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -27,6 +29,10 @@ internal class NativeStart {
     /** Whether the chats now shown were opened before start returned, on the account list from before it. */
     @Volatile
     var openedStoredChats = false
+
+    /** Whether chats opened before start may have left data in memory. A failed start keeps it for the next attempt. */
+    @Volatile
+    var chatsMayBeInMemory = false
 
     /** Registers Amber callbacks beside start. MDK keeps each one at once, then waits for start's worker lock. */
     @Volatile
@@ -173,6 +179,7 @@ internal suspend fun WhiteNoiseAppState.loadStartupAccounts(
                 .getOrNull()
         if (stored != null && storedChatsMayOpen(stored)) {
             nativeStart.openedStoredChats = true
+            nativeStart.chatsMayBeInMemory = true
             return stored
         }
         finishNativeStart()
@@ -194,6 +201,7 @@ private suspend fun WhiteNoiseAppState.storedChatsMayOpen(stored: List<AccountSu
  * meanwhile ends this at once, so its error does not wait for a stored read that may never return.
  */
 internal suspend fun WhiteNoiseAppState.openStartupAccount(awaitPostActivationWork: suspend () -> Unit) {
+    val shown = activeAccountRef
     coroutineScope {
         val failedStart =
             launch {
@@ -209,10 +217,31 @@ internal suspend fun WhiteNoiseAppState.openStartupAccount(awaitPostActivationWo
                 activateStartupAccount(targets, awaitPostActivationWork)
             }
         }
+        if (shown != null) clearChatsLeftByStartup(shown)
         // A path that ends in account setup does not wait for start itself.
         awaitPostActivationWork.takeUnless { nativeStart.isFinished() }?.invoke()
         failedStart.join()
     }
+}
+
+/**
+ * Clears what the chats of [shown], opened before native start returned, left in memory when startup ends without
+ * an open account: on the saved-profile entry, or in another account's setup, which does not select that account.
+ * Opening another account clears it as every switch does.
+ */
+private fun WhiteNoiseAppState.clearChatsLeftByStartup(shown: String) {
+    val active = activeAccountRef
+    val left = active == null || (active == shown && accounts.none { it.label == shown && !it.signedOut })
+    if (!left || !nativeStart.chatsMayBeInMemory) return
+    nativeStart.chatsMayBeInMemory = false
+    // Another account's setup opens over the current phase, and Ready would keep the closed chats' screen state.
+    if (active != null) leaveStartupChats()
+    attachmentHandoffs.retireAccountsExcept(null)
+    clearGiphyPictures()
+    clearInMemoryMediaCaches(endedAccount = shown)
+    AvatarImageLoader.clear()
+    clearCrossAccountCaches()
+    notificationDelivery.localNotificationSettings = null
 }
 
 /**

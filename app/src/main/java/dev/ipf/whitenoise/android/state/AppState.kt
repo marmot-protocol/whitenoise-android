@@ -2561,6 +2561,11 @@ class WhiteNoiseAppState private constructor(
         }
     }
 
+    /** Closes chats opened before start whose account is gone, for another account's setup to open instead. */
+    internal fun leaveStartupChats() {
+        phase = AppPhase.Onboarding
+    }
+
     /** Observes existing local preference restoration without placing native queries in the diagnostic recorder. */
     internal suspend fun restoreStartupLocalState(accounts: List<AccountSummaryFfi>) =
         StartupDiagnostics.stage(StartupDiagnosticStage.LOCAL_RESTORATION) {
@@ -2664,6 +2669,8 @@ class WhiteNoiseAppState private constructor(
     private suspend fun closeFailedBootstrapRuntime(runtime: AppMarmotRuntime) {
         abandonStartupChatListPrefetch()
         try {
+            // Active after a successful start or a wipe restarted it. Left alive, it keeps Retry from starting MDK.
+            notificationJob.cancelAndJoin()
             startupPerformance.stage(PerformancePhase.FAILED_RUNTIME_CLOSE) {
                 runtimeMirrors.groupSync.events.close()
                 notificationDelivery.notificationDeliveryModeMutex.withLock {
