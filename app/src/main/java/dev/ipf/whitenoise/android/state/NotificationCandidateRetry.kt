@@ -56,7 +56,7 @@ internal suspend fun WhiteNoiseAppState.postInitialNotificationUpdate(
 ): Boolean {
     appStateDebug {
         "notification eligibility outcome=${if (firstPost.shouldPost) "post" else "skip"} " +
-            "trigger=${update.trigger} app_lock=${appLock.screenVisible} engine_muted=${firstPost.engineMuted}"
+            "trigger=${update.trigger} app_lock=${appLock.coversApp} engine_muted=${firstPost.engineMuted}"
     }
     val gateStartedAt = SystemClock.elapsedRealtime()
     val candidateState =
