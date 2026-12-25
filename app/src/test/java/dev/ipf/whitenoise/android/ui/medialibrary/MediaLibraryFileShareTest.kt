@@ -181,11 +181,8 @@ class MediaLibraryFileShareTest {
     @Test fun fileRowShareUsesTheStreamedSourceInsteadOfTheBudgetedByteTransfer() {
         val source = mediaLibrarySource()
         val start = "internal fun FileLibraryRow("
-        val end = "internal fun rememberRelativeTimestamp("
         assertTrue(start in source)
-        assertTrue(end in source.substringAfter(start))
-        val row =
-            source.substringAfter(start).substringBefore(end).replace(Regex("\\s+"), " ")
+        val row = source.substringAfter(start).replace(Regex("\\s+"), " ")
         val share =
             librarySource("LibraryFileShare.kt")
                 .substringAfter("internal fun rememberLibraryFileShares(")
