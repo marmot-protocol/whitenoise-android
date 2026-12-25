@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.DeviceLinkEndReasonFfi
 import dev.ipf.marmotkit.DeviceLinkPromptFfi
 import dev.ipf.marmotkit.DeviceLinkPromptStateFfi
+import dev.ipf.marmotkit.UnrecognizedSignInFfi
 
 /**
  * The sign-in MDK refused this request for, because the user said it was not theirs or removed the device. Null for
@@ -63,16 +64,13 @@ internal fun WhiteNoiseAppState.rememberRejectedSignIn(
 internal fun WhiteNoiseAppState.blockedSignInAppearedAt(request: DeviceLinkRequest): Long? {
     val accountIdHex = accountIdHexOf(request.accountRef)
     val remembered = accountIdHex?.let { signInAlerts.record(it).rejected[request.blockedSlot] }
-    return remembered ?: signInAppearedAt(request.accountRef, request.blockedSlot)
+    return remembered ?: signInAlerts.snapshot(request.accountRef)?.signIns.appearedAt(request.blockedSlot)
 }
 
-/** When MDK says the still listed sign-in in [slotIdHex] appeared, in Unix seconds. */
-internal fun WhiteNoiseAppState.signInAppearedAt(
-    accountRef: String,
-    slotIdHex: String?,
-): Long? {
-    val listed = signInAlerts.snapshot(accountRef)?.signIns.orEmpty()
-    return listed.firstOrNull { it.slotIdHex == slotIdHex }?.appearedAt?.toLong()
+/** When the listed sign-in in [slotIdHex] appeared, in Unix seconds, or null when it isn't listed or has no date. */
+internal fun List<UnrecognizedSignInFfi>?.appearedAt(slotIdHex: String?): Long? {
+    val listed = orEmpty().firstOrNull { it.slotIdHex == slotIdHex }
+    return listed?.appearedAt?.toLong()?.takeIf { it > 0 }
 }
 
 /** The public key of the signed-in account [accountRef] names. */

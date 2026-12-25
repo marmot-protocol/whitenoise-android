@@ -9,8 +9,8 @@ import dev.ipf.marmotkit.DeviceLinkPromptStateFfi
 import dev.ipf.marmotkit.DeviceLinkSnapshotFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.SignInResponseFfi
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.devices.RuntimeSignInReview
-import dev.ipf.whitenoise.android.ui.screenshot.UiOtherFixtures
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -106,10 +106,8 @@ class BlockedLinkRequestCoverageTest {
     @Test
     fun theRefusedSignInsDateIsKeptUntilTheAccountLeaves() {
         val request = DeviceLinkRequest(ACCOUNT, "p1", 1, open = false, blockedSlot = SLOT)
-        state.signInAlerts.publish(ACCOUNT, ACCOUNT_ID, listOf(alertSignIn(SLOT)), emptyList())
         val appearedAt = alertSignIn(SLOT).appearedAt.toLong()
         runBlocking { RuntimeSignInReview(state).answerSignIn(ACCOUNT, SLOT, SignInResponseFfi.REJECT) }
-        state.signInAlerts.publish(ACCOUNT, ACCOUNT_ID, emptyList(), emptyList())
         assertEquals(appearedAt, state.blockedSignInAppearedAt(request))
 
         state.signInAlerts.wipe(ACCOUNT, ACCOUNT_ID)
@@ -147,6 +145,8 @@ class BlockedLinkRequestCoverageTest {
             ) { _, method, _ -> error("Unexpected native method: ${method.name}") } as MarmotInterface
         val native =
             object : MarmotInterface by unexpected {
+                override suspend fun unrecognizedSignIns(accountRef: String) = listOf(alertSignIn(SLOT))
+
                 override suspend fun answerSignIn(
                     accountRef: String,
                     slotIdHex: String,

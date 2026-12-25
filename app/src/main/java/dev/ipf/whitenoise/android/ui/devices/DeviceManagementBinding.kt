@@ -27,11 +27,12 @@ import dev.ipf.whitenoise.android.state.SignInReviewController
 import dev.ipf.whitenoise.android.state.SignInReviewFailure
 import dev.ipf.whitenoise.android.state.SignInReviewNative
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.appearedAt
 import dev.ipf.whitenoise.android.state.deviceGroupRefusal
 import dev.ipf.whitenoise.android.state.markSignInMine
 import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.state.rememberRejectedSignIn
-import dev.ipf.whitenoise.android.state.signInAppearedAt
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -124,11 +125,11 @@ internal class RuntimeSignInReview(
         slotIdHex: String,
         response: SignInResponseFfi,
     ) {
-        val appearedAt = appState.signInAppearedAt(accountRef, slotIdHex)
+        val rejecting = response == SignInResponseFfi.REJECT
+        // Read before the answer, because MDK stops listing the sign-in. Not knowing the date never blocks the answer.
+        val listed = if (rejecting) runCatchingCancellable { unrecognizedSignIns(accountRef) }.getOrNull() else null
         io { answerSignIn(accountRef, slotIdHex, response) }
-        if (response == SignInResponseFfi.REJECT && appearedAt != null) {
-            appState.rememberRejectedSignIn(accountRef, slotIdHex, appearedAt)
-        }
+        listed.appearedAt(slotIdHex)?.let { appState.rememberRejectedSignIn(accountRef, slotIdHex, it) }
     }
 
     /** Reads the open compromise warning. */

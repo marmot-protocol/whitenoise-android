@@ -110,8 +110,8 @@ internal fun BlockedLinkRequestDialog(
                 verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
             ) {
                 Text(stringResource(R.string.link_request_blocked_reason))
-                appearedAtSeconds?.let {
-                    Text(stringResource(R.string.sign_in_appeared, linkActivityTime(it.toULong())))
+                appearedAtSeconds?.let { linkActivityTime(it.toULong()) }?.takeIf(String::isNotEmpty)?.let {
+                    Text(stringResource(R.string.sign_in_appeared, it))
                 }
                 Text(stringResource(R.string.link_request_blocked_if_yours, stringResource(R.string.sign_out_and_wipe)))
                 Text(stringResource(R.string.link_request_blocked_if_not) + "\n" + compromiseWarningSteps())
