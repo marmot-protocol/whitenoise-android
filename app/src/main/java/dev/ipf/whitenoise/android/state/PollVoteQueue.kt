@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
+import dev.ipf.whitenoise.android.ui.conversation.PollDraft
 import java.util.concurrent.ConcurrentHashMap
 
 /** A complete replacement selection, the options it is still changing and the older selections it replaces. */
@@ -116,11 +117,15 @@ internal class PollVoteQueue {
 }
 
 /**
- * One conversation's running votes, kept while the row or chat is closed. A settled vote belongs only to the
- * card showing it, so a card that opens later starts from MDK's selection.
+ * One conversation's running votes and unsent poll, kept while the row or chat is closed. A settled vote belongs only
+ * to the card showing it, so a card that opens later starts from MDK's selection.
  */
 internal class ConversationPollVotes {
     private val running = ConcurrentHashMap<String, PollVoteQueue>()
+
+    /** The last poll of this chat that certainly was not sent, which Create poll opens again. */
+    @Volatile
+    var unsentPoll: PollDraft? = null
 
     /** The running vote for this poll, if any. */
     operator fun get(messageId: String): PollVoteQueue? = running[messageId]
@@ -146,5 +151,6 @@ internal class ConversationPollVotes {
     fun clear() {
         running.values.forEach(PollVoteQueue::clear)
         running.clear()
+        unsentPoll = null
     }
 }

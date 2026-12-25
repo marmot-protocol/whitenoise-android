@@ -37,6 +37,7 @@
     <string name="poll_closed">Enquete encerrada</string>
     <string name="poll_vote_failed">Não foi possível enviar o voto</string>
     <string name="poll_create_failed">Não foi possível criar a enquete</string>
+    <string name="poll_create_failed_kept">A sua enquete foi guardada. Escolha «Criar enquete» para tentar novamente.</string>
     <string name="poll_enter_question">Insira uma pergunta.</string>
     <string name="poll_question_too_long">Esta pergunta é muito longa.</string>
     <string name="poll_add_two_options">Adicione pelo menos duas opções.</string>

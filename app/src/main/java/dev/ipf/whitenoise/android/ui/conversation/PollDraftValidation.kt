@@ -19,6 +19,18 @@ internal enum class PollDraftIssue {
     DUPLICATE_OPTION,
 }
 
+/** Whether the draft was stopped by a private key, which the user must remove before anything is sent. */
+internal val PollDraftIssue.isPrivateKey: Boolean
+    get() = this == PollDraftIssue.QUESTION_HAS_PRIVATE_KEY || this == PollDraftIssue.OPTION_HAS_PRIVATE_KEY
+
+/** What the creator typed and chose, so a poll that was not sent can be opened again unchanged. */
+internal data class PollDraft(
+    val question: String = "",
+    val options: List<String> = listOf("", ""),
+    val multiple: Boolean = false,
+    val deadline: PollDeadlineSelection = PollDeadlineSelection(),
+)
+
 /** Cleaned question and options when the draft satisfies native poll limits. */
 internal data class ValidatedPollDraft(
     val question: String,

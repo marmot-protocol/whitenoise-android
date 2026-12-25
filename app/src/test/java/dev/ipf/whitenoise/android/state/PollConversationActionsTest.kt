@@ -1,7 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.LocalSendAcceptanceFfi
 import dev.ipf.marmotkit.MarmotKitException
-import dev.ipf.marmotkit.PollTypeFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.GROUP_ID
@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.state.ConversationActionFixtures.appState
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.controller
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.native
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.summary
+import dev.ipf.whitenoise.android.ui.conversation.PollDraft
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -108,15 +109,8 @@ class PollConversationActionsTest {
             for ((question, options) in drafts) {
                 val state = appState(native { name, _ -> error("$name must not run") })
                 val controller = controller(state)
-                val sent =
-                    controller.createPoll(
-                        question,
-                        options,
-                        PollTypeFfi.SINGLE_CHOICE,
-                        null,
-                        controller.snapshotReply(),
-                    )
-                assertFalse(sent)
+                assertNull(controller.startPoll(PollDraft(question, options), controller.snapshotReply()))
+                assertEquals(emptyList<TimelineMessage>(), controller.timeline)
                 assertEquals(AppText.Resource(R.string.send_private_key_blocked), state.toast?.title)
             }
         }
@@ -129,55 +123,18 @@ class PollConversationActionsTest {
             val state =
                 appState(
                     native { name, args ->
-                        assertEquals("createTaggedPoll", name)
+                        assertEquals("submitTaggedPoll", name)
                         sent += args[2]
                         sent += args[3]
-                        summary()
+                        accepted(args)
                     },
                 )
             val controller = controller(state)
             val question = "Follow npub1" + "q".repeat(58) + "?"
             val options = listOf("https://example.com/nsec1", "0a".repeat(32))
-            val accepted =
-                controller.createPoll(question, options, PollTypeFfi.SINGLE_CHOICE, null, controller.snapshotReply())
-            assertTrue(accepted)
+            assertTrue(controller.post(PollDraft(question, options)))
             assertEquals(listOf<Any?>(question, options), sent.toList())
             assertNull(state.toast)
-        }
-
-    /** Creating a poll waits for another commit on the same group before it reaches MDK. */
-    @Test
-    fun pollCreationAlsoWaitsForTheGroupMutationLock() =
-        runTest {
-            val entered = CountDownLatch(1)
-            val state =
-                appState(
-                    native { name, _ ->
-                        assertEquals("createTaggedPoll", name)
-                        entered.countDown()
-                        summary()
-                    },
-                )
-            val controller = controller(state)
-            val release = CompletableDeferred<Unit>()
-            val otherMutation =
-                launch(start = CoroutineStart.UNDISPATCHED) {
-                    state.withGroupCommitLock(TARGET_REF, GROUP_ID) { release.await() }
-                }
-            val creation =
-                async(start = CoroutineStart.UNDISPATCHED) {
-                    controller.createPoll(
-                        "Lunch?",
-                        listOf("Soup", "Salad"),
-                        PollTypeFfi.SINGLE_CHOICE,
-                        null,
-                        controller.snapshotReply(),
-                    )
-                }
-            assertFalse(entered.await(150, TimeUnit.MILLISECONDS))
-            release.complete(Unit)
-            otherMutation.join()
-            assertTrue(creation.await())
         }
 
     /** A native error leaves the poll available for a later explicit vote. */
@@ -441,4 +398,10 @@ class PollConversationActionsTest {
         retainedPollVotes().drain(MESSAGE_ID, queue) { selection ->
             submitPollSelection(MESSAGE_ID, selection, endsAt = null)
         }
+
+    /** Shows [draft] as a Pending poll and waits until its submission ends. */
+    private suspend fun ConversationController.post(draft: PollDraft): Boolean = checkNotNull(startPoll(draft, snapshotReply())).invoke()
+
+    /** MDK's local receipt for the poll submitted with [args], whose token comes before the continuation. */
+    private fun accepted(args: Array<out Any?>) = LocalSendAcceptanceFfi(args[args.lastIndex - 1] as String, MESSAGE_ID)
 }

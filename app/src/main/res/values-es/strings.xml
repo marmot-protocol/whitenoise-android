@@ -37,6 +37,7 @@
     <string name="poll_closed">Encuesta cerrada</string>
     <string name="poll_vote_failed">No se pudo enviar el voto</string>
     <string name="poll_create_failed">No se pudo crear la encuesta</string>
+    <string name="poll_create_failed_kept">Tu encuesta se conserva. Elige «Crear encuesta» para volver a intentarlo.</string>
     <string name="poll_enter_question">Escribe una pregunta.</string>
     <string name="poll_question_too_long">Esta pregunta es demasiado larga.</string>
     <string name="poll_add_two_options">Añade al menos dos opciones.</string>

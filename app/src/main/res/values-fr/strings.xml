@@ -37,6 +37,7 @@
     <string name="poll_closed">Sondage terminé</string>
     <string name="poll_vote_failed">Impossible d\'envoyer le vote</string>
     <string name="poll_create_failed">Impossible de créer le sondage</string>
+    <string name="poll_create_failed_kept">Votre sondage est conservé. Choisissez « Créer un sondage » pour réessayer.</string>
     <string name="poll_enter_question">Saisissez une question.</string>
     <string name="poll_question_too_long">Cette question est trop longue.</string>
     <string name="poll_add_two_options">Ajoutez au moins deux options.</string>
