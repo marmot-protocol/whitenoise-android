@@ -1,11 +1,15 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.currentControllerTargetHex
+import dev.ipf.whitenoise.android.state.hasVerifiedRoster
 
 /** The agents the next message addresses. An absent override lets the toolbar show the saved default. */
 internal data class ComposerAgentMention(
@@ -19,6 +23,10 @@ internal data class ComposerAgentRecipientPreview(
     val outgoing: String?,
     val addressed: List<String>?,
     val refresh: () -> Unit = {},
+    /** Captured at Send. Its result turns false once the reply, edit or files are no longer the ones tapped. */
+    val captureTap: () -> () -> Boolean = { { true } },
+    /** Tells the person that the recipients of a tapped Send could not be read. */
+    val onUnresolved: () -> Unit = {},
     val isCurrent: () -> Boolean,
 ) {
     /** Checks the submitted text and recipient eligibility against this preview. */
@@ -30,8 +38,29 @@ internal data class ComposerAgentRecipientPreview(
 internal fun rememberComposerAgentRecipientPreviewSlot(
     controller: ConversationController,
     target: String?,
-): @Composable (String) -> ComposerAgentRecipientPreview? =
-    remember(controller, target) { { outgoing -> rememberComposerAgentRecipientPreview(controller, target, outgoing) } }
+    captureAttachmentOwner: () -> () -> Boolean,
+): @Composable (String) -> ComposerAgentRecipientPreview? {
+    val latestCapture by rememberUpdatedState(captureAttachmentOwner)
+    return remember(controller, target) {
+        { outgoing ->
+            rememberComposerAgentRecipientPreview(controller, target, outgoing)
+                ?.copy(captureTap = { controller.captureTap(latestCapture()) })
+        }
+    }
+}
+
+/** The draft's own state at Send. The roster may change while its recipients are read. */
+private fun ConversationController.captureTap(sameAttachments: () -> Boolean): () -> Boolean {
+    val account = boundAccountRef
+    val reply = replySelectionVersion
+    val editing = editingMessageId
+    return {
+        account == boundAccountRef &&
+            reply == replySelectionVersion &&
+            editing == editingMessageId &&
+            sameAttachments()
+    }
+}
 
 /** Resolves the group agents the outbound draft addresses and pins that route through Send. */
 @Composable
@@ -60,6 +89,10 @@ internal fun rememberComposerAgentRecipientPreview(
         outgoing,
         addressed,
         refresh = { attempt.intValue += 1 },
+        onUnresolved = {
+            val verified = controller.hasVerifiedRoster()
+            appState.present(if (verified) R.string.toast_send_failed else R.string.toast_send_membership_verifying)
+        },
         isCurrent = resolved.isCurrent,
     )
 }

@@ -218,7 +218,7 @@ class AgentModelPromptCoverageTest {
         assertTrue("request.rejectDetachedSend()" in detached)
         assertTrue("onDispatchRejectedBeforeTransport()" in admission.functionBody("rejectDetachedSend"))
         assertTrue("allowFollowUp = false" in detached)
-        val recipientCheck = composer.indexOf("recipientPreview.allowsSubmission(outgoing)")
+        val recipientCheck = composer.indexOf("modelCheck.admitsTap(outgoing)")
         val composerCheck = composer.indexOf("modelCheck.submissionFor(outgoing")
         assertTrue(recipientCheck in 0 until composerCheck)
         assertTrue(composerCheck in 0 until composer.indexOf("onSendWithPresentation(prompt"))

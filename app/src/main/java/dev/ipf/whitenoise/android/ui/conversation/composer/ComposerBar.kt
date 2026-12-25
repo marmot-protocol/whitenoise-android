@@ -670,7 +670,7 @@ internal fun ComposerBar(
         // Translate mode sends only a current translation of this exact text, never the source text instead.
         val outgoing = translation.outgoingForSubmission(acceptanceToken.text, released?.outgoing) ?: return@submit
         val recipientPreview = modelCheck.recipientPreview
-        if (!recipientPreview.allowsSubmission(outgoing)) return@submit
+        if (!modelCheck.admitsTap(outgoing)) return@submit
         val prompt =
             modelCheck.submissionFor(outgoing, released, acceptanceToken.text, recipientPreview)
                 ?: return@submit
@@ -1321,8 +1321,8 @@ internal fun ComposerBar(
                 val sendAction: @Composable () -> Unit = {
                     ComposerSendSlot(
                         stop = agentStopShown,
-                        translationHidden = translationSendHidden,
-                        translationPending = translation?.pending == true,
+                        translationPending = translation?.pending?.takeIf { translationSendHidden },
+                        waiting = rememberSendWaiting(attachmentSendInFlight || modelCheck.waitingTap != null),
                         enabled = primaryActionEnabled,
                         width = actionTargetWidth,
                         actionColors = actionColors,
