@@ -94,7 +94,7 @@ internal class PreferencesSignInAlertStore(
     /** Reads one stored `slot:seconds` entry, or null when it is damaged. */
     private fun rejectedSignIn(entry: String): Pair<String, Long>? {
         val slot = entry.substringBefore(':', "")
-        val appearedAt = entry.substringAfter(':').toLongOrNull()
+        val appearedAt = entry.substringAfter(':').toLongOrNull()?.takeIf { it > 0 }
         return if (slot.isEmpty() || appearedAt == null) null else slot to appearedAt
     }
 

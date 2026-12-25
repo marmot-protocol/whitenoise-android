@@ -73,9 +73,9 @@ class DeviceLinkRequestNoticeScreenshotTest : ShotsComposeTest() {
     /** The blocked request's details: its date, how to get the user's own device back, and the stolen-key steps. */
     @Test fun blockedDetailsLight() = blockedDetails("device_link_request_blocked_details_light", rtl = false)
 
-    /** The details scroll above their buttons in dark RTL at double font scale. */
+    /** The details scroll above their buttons in dark RTL at double font scale, which a dialog takes from the device. */
     @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h900dp-mdpi")
+    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h900dp-mdpi", fontScale = 2f)
     fun blockedDetailsDarkRtlLargeFont() {
         blockedDetails("device_link_request_blocked_details_dark_rtl_large_font", rtl = true)
     }
