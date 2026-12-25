@@ -19,13 +19,30 @@ class HistoryBackupsRemovedCoverageTest {
         val sources = productionKotlinFiles()
         assertTrue("expected the app's sources, found ${sources.size} files", sources.size > MIN_EXPECTED_SOURCES)
 
-        val calls =
-            sources.flatMap { file ->
-                val code = stripComments(file.readText())
-                mdkBackupFunctions().filter { Regex("""\b$it\b""").containsMatchIn(code) }.map { "${file.name}: $it" }
-            }
+        val calls = sources.flatMap { file -> backupFunctionsIn(file.readText()).map { "${file.name}: $it" } }
 
         assertEquals("history backups were removed in #6247", emptyList<String>(), calls)
+    }
+
+    /** A string such as a wildcard MIME type opens no comment, so a call after it is still found. */
+    @Test
+    fun callAfterWildcardMimeTypeIsFound() {
+        val source =
+            """
+            /** Documentation may name turnOffBackups. */
+            // So may a line comment: runDueBackupPass.
+            val types = arrayOf("text/*")
+            marmot.runDueBackupPass(account)
+            /* A later block comment. */
+            """.trimIndent()
+
+        assertEquals(listOf("runDueBackupPass"), backupFunctionsIn(source))
+    }
+
+    /** The MDK backup functions [source] names outside its comments. */
+    private fun backupFunctionsIn(source: String): List<String> {
+        val code = stripComments(source)
+        return mdkBackupFunctions().filter { Regex("""\b$it\b""").containsMatchIn(code) }
     }
 
     /** The known function names plus any backup function a later MarmotKit adds to its interface. */
@@ -43,9 +60,14 @@ class HistoryBackupsRemovedCoverageTest {
             .filterNot { it.name.startsWith("test") || it.name == "androidTest" }
             .flatMap { sourceSet -> sourceSet.walkTopDown().filter { it.isFile && it.extension == "kt" } }
 
-    /** Drops comments, so documentation may still name a function. */
+    /**
+     * Drops comments that start their line, so documentation may still name a function. A comment after code stays,
+     * because the same characters can also be part of a string there.
+     */
     private fun stripComments(source: String): String =
-        source.replace(Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL), "").replace(Regex("""(?m)^\s*//.*$"""), "")
+        source
+            .replace(Regex("""(?ms)^\s*/\*.*?\*/"""), "")
+            .replace(Regex("""(?m)^\s*//.*$"""), "")
 
     private companion object {
         const val MIN_EXPECTED_SOURCES = 500

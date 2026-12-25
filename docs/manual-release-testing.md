@@ -681,9 +681,9 @@ Never delete an old ID. Move it here when its user-visible behavior is removed.
 
 | ID | Retired in | Reason | Superseded by |
 |---|---|---|---|
-| SET-073 | #6247 | History backups, including restore, were removed. The Android device transfer check moved to INT-014. | INT-014 |
-| SET-074 | #6247 | History backups and recovery words were removed. The overlay checks for account keys and sign-in moved to ACC-010. | ACC-010 |
-| SET-099 | #6247 | The app no longer schedules history backups. INT-013 checks that an upgrade cancels the old job. | INT-013 |
+| SET-073 | #6269 | History backups, including restore, were removed. The Android device transfer check moved to INT-014. | INT-014 |
+| SET-074 | #6269 | History backups and recovery words were removed. The overlay checks for account keys and sign-in moved to ACC-010. | ACC-010 |
+| SET-099 | #6269 | The app no longer schedules history backups. INT-013 checks that an upgrade cancels the old job. | INT-013 |
 | MSG-027 | #2960 | Separate poll-discussion checklist consolidated into the existing encrypted-poll lifecycle check during master integration; all reply, reaction, layout and stale-target coverage is retained. | MSG-021 |
 | MED-002 | #2751 | The recent-media permission flow was removed in favor of Android's system photo picker. | MED-001 |
 | NCH-004 | #3247 | Android-only Note to self entry and creation removed pending shared interoperable MDK support. | NCH-001 |
