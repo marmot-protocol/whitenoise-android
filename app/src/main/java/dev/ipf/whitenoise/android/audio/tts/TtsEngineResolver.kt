@@ -292,6 +292,13 @@ class TtsEngineResolver(
         return TtsResolutionResult(TextToSpeech.SUCCESS, installed.engines, installed.defaultPackage, handle = null)
     }
 
+    /** Lists the installed engines without starting one, or returns null when Android reports none. */
+    internal fun installedWithoutConnection(): TtsResolutionResult? =
+        runCatching { androidTtsEngineChoice(appContext) }
+            .getOrNull()
+            ?.takeIf { it.engines.isNotEmpty() }
+            ?.let { TtsResolutionResult(TextToSpeech.SUCCESS, it.engines, it.defaultPackage, handle = null) }
+
     /** Chooses an installed override, Android's installed default, or the sole engine. */
     fun preferredEnginePackage(
         engines: List<TtsEngineInfo>,
