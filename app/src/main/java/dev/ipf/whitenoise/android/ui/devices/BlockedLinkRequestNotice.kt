@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,7 +35,8 @@ internal const val BLOCKED_LINK_DETAILS_CLOSE_TAG = "device_link.blocked_details
 /**
  * The chat list's notice for [request], which a linked device refused because of an earlier answer, and its details.
  * Neither offers to link or shows a comparison. The details stay open after the request itself is gone, are hidden
- * while the app is locked, and close the notice for that sign-in once the user has read them.
+ * while the app is locked, and close the notice for that sign-in once the user has read them. They close with their
+ * profile when it is signed out or removed.
  */
 @Composable
 internal fun BlockedLinkRequestNotice(
@@ -50,7 +52,9 @@ internal fun BlockedLinkRequestNotice(
             onDismiss = { watcher.dismiss(request) },
         )
     }
-    val shown = read?.takeUnless { watcher.blocked } ?: return
+    val profileLeft = read?.let { it.accountRef !in deviceLinkWatchedAccounts(appState.accounts) } ?: false
+    LaunchedEffect(profileLeft) { if (profileLeft) read = null }
+    val shown = read?.takeUnless { profileLeft || watcher.blocked } ?: return
     BlockedLinkRequestDialog(
         profileName = appState.otherProfileName(shown),
         appearedAtSeconds = appState.blockedSignInAppearedAt(shown),
