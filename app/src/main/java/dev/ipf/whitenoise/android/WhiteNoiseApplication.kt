@@ -9,6 +9,7 @@ import androidx.work.await
 import dev.ipf.whitenoise.android.audio.DictationDiagnostics
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
+import dev.ipf.whitenoise.android.core.createStateForRunningScreens
 import dev.ipf.whitenoise.android.core.prewarmNativeLibrary
 import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
@@ -153,11 +154,14 @@ open class WhiteNoiseApplication :
         createRecentEmojiRecentsOwner()
     }
 
+    // A notification or widget can be the first to use the store, while a screen is being drawn.
     private val customEmojiStoreDelegate =
         lazy {
-            CustomEmojiStore(File(filesDir, CustomEmojiStore.DIRECTORY)) {
-                dev.ipf.whitenoise.android.ui
-                    .customEmojiDomain(this)
+            createStateForRunningScreens {
+                CustomEmojiStore(File(filesDir, CustomEmojiStore.DIRECTORY)) {
+                    dev.ipf.whitenoise.android.ui
+                        .customEmojiDomain(this)
+                }
             }
         }
     internal val customEmojiStore: CustomEmojiStore by customEmojiStoreDelegate

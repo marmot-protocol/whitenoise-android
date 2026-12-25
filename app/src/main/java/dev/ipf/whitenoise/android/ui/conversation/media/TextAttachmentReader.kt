@@ -198,7 +198,7 @@ internal fun TextAttachmentReaderDialog(
                     { close { scope.launch { open() } } }
                 },
             mentionDisplayName = appState::mentionDisplayName,
-            onNostrProfileTap = appState::presentProfile,
+            onNostrProfileTap = textAttachmentProfileTap(appState),
             transport = {
                 val host = dev.ipf.whitenoise.android.ui.conversation.LocalShellPlaybackHost.current
                 val bodyClick = dev.ipf.whitenoise.android.ui.conversation.LocalPlaybackDialogBodyClickHost.current
