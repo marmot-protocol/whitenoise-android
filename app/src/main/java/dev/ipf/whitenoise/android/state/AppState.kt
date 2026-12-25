@@ -210,16 +210,6 @@ class WhiteNoiseAppState private constructor(
 ) {
     private val dictationDiagnosticLifecycle = DictationDiagnosticLifecycle()
 
-    /** Interactive imports stay separate from the active account until MDK certifies readiness. */
-    internal val accountSetup by lazy {
-        AccountSetupCoordinator(
-            this,
-            mutationsScope,
-            onPhaseChange = { phase = it },
-            awaitActivationReadiness = ::completeReceiverGatedStartup,
-        ) { runtime, account, current, selection -> reconnectSetupSigner(runtime, account, current, selection) }
-    }
-
     /** Process-owned, bounded composer geometry keyed by account and conversation. */
     internal val composerExpansionStateRetention = ComposerExpansionStateRetention()
 
@@ -1307,6 +1297,15 @@ class WhiteNoiseAppState private constructor(
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + scopeExceptionHandler)
     internal val mutationsScope =
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + scopeExceptionHandler)
+
+    /** Keeps imports apart until MDK certifies them. Not lazy: background work can use it before a screen does. */
+    internal val accountSetup =
+        AccountSetupCoordinator(
+            this,
+            mutationsScope,
+            onPhaseChange = { phase = it },
+            awaitActivationReadiness = ::completeReceiverGatedStartup,
+        ) { runtime, account, current, selection -> reconnectSetupSigner(runtime, account, current, selection) }
     internal val friendsOnMarmot by lazy { FriendsOnMarmotOwner(this) }
     private val hostPerformance =
         HostPerformanceRecorder(generation = { runtimeGeneration }).also { recorder ->

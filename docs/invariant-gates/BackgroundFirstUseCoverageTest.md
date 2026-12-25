@@ -4,8 +4,8 @@
 
 ## Invariant
 
-A screen can read Compose state that background work was the first to create, even when the screen began drawing earlier. App-wide holders, and `MdkReferenceDecoder`, which creates state as it loads, exist before any screen composes. State made later for one chat or profile is created through `createStateForRunningScreens`. Clearing a draft creates no state. A new registry that creates a holder for `WhiteNoiseAppState` on first use fails the gate until its creating thread is reviewed.
+A screen can read Compose state that background work was the first to create, even when the screen began drawing earlier. App-wide holders, and `MdkReferenceDecoder`, which creates state as it loads, exist before any screen composes. State made later for one chat or profile is created through `createStateForRunningScreens`. Clearing a draft creates no state. A new registry that creates a holder for `WhiteNoiseAppState` on first use, or a new lazy field of the app state that creates Compose state, fails the gate until its creating thread is reviewed.
 
 ## Owning primitive or boundary
 
-`core/BackgroundCreatedState.kt` `createStateForRunningScreens`, `state/BlockList.kt` `RuntimeMirrors`, `state/AppState.kt` `runtimeMirrors`
+`core/BackgroundCreatedState.kt` `createStateForRunningScreens`, `state/BlockList.kt` `RuntimeMirrors`, `state/AppState.kt` `runtimeMirrors` and `accountSetup`

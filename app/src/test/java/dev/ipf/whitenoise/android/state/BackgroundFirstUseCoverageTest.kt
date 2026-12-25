@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
+import android.app.Application
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.snapshots.StateObject
 import dev.ipf.whitenoise.android.core.MdkReferenceDecoder
 import dev.ipf.whitenoise.android.mainKotlinFiles
 import dev.ipf.whitenoise.android.mainSourceFile
@@ -18,6 +20,63 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.lang.reflect.Field
+import java.lang.reflect.Modifier
+import java.util.Collections
+import java.util.IdentityHashMap
+
+private const val APP_PACKAGE = "dev.ipf.whitenoise."
+
+/** Finds the lazy fields whose first use creates Compose state, by using each one it can reach. */
+private class LazyComposeStateSearch {
+    private val seen = Collections.newSetFromMap(IdentityHashMap<Any, Boolean>())
+    private val lazies = ArrayDeque<Pair<String, Lazy<*>>>()
+
+    /** Names every such field reachable from [root], as `Owner.field`. */
+    fun holders(root: Any): Set<String> {
+        val found = mutableSetOf<String>()
+        holdsState(root)
+        while (lazies.isNotEmpty()) {
+            val (name, lazy) = lazies.removeFirst()
+            if (lazy.value?.let(::holdsState) == true) found += name
+        }
+        return found
+    }
+
+    /** Walks the app's own objects from [start], queues their lazy fields and returns whether one holds state. */
+    private fun holdsState(start: Any): Boolean {
+        val pending = ArrayDeque(listOf(start))
+        var holds = false
+        while (pending.isNotEmpty()) {
+            val value = pending.removeFirst()
+            if (seen.add(value)) {
+                holds = holds || value is StateObject
+                pending += heldBy(value)
+            }
+        }
+        return holds
+    }
+
+    /** What [owner]'s fields hold now. A lazy field is queued instead of being used here. */
+    private fun heldBy(owner: Any): List<Any> =
+        appFields(owner).mapNotNull { field ->
+            val held = field.apply { isAccessible = true }.get(owner)
+            if (held is Lazy<*>) {
+                lazies += "${owner.javaClass.simpleName}.${field.name.removeSuffix("\$delegate")}" to held
+                null
+            } else {
+                held
+            }
+        }
+
+    /** The fields the app declares for [owner]. The application outlives the app state, so it is not searched. */
+    private fun appFields(owner: Any): List<Field> =
+        generateSequence<Class<*>>(owner.javaClass) { it.superclass }
+            .takeWhile { owner !is Application && it.name.startsWith(APP_PACKAGE) }
+            .flatMap { it.declaredFields.asSequence() }
+            .filterNot { it.type.isPrimitive || Modifier.isStatic(it.modifiers) }
+            .toList()
+}
 
 /**
  * Background work can be the first user of app-wide Compose state while a screen is being composed. The composition
@@ -144,6 +203,36 @@ class BackgroundFirstUseCoverageTest {
                 .mapTo(mutableSetOf()) { it.relativeTo(root).invariantSeparatorsPath }
 
         assertEquals(withoutComposeState + lookedUpByScreensOnly, registries)
+    }
+
+    /** The disappearing-message observer asks which accounts finished setup before the first screen shows it. */
+    @Test
+    fun firstScreenReadsAccountSetupThatTheRetentionObserverUsesFirst() {
+        val app = appState()
+        readDuringComposition(first = { app.accountSetup.needsRecovery(ACCOUNT) }) {
+            assertNull(app.accountSetup.controller)
+            assertFalse(app.accountSetup.needsRecovery(ACCOUNT))
+        }
+    }
+
+    /**
+     * A lazy field that creates Compose state has the same fault as a registry. The search runs each one, so state
+     * further down is found too. The ones left are only created on the main thread, which is where screens compose.
+     * Create a new holder with the app state instead of adding it here.
+     */
+    @Test
+    fun lazyHoldersOfComposeStateStayWithTheReviewedOwners() {
+        val createdOnTheMainThread =
+            setOf(
+                "AppConversationDictation.owner",
+                "WhiteNoiseAppState.appReviewDemo",
+                "WhiteNoiseAppState.composerToolbarPreference",
+                "WhiteNoiseAppState.friendsOnMarmot",
+                "WhiteNoiseAppState.notificationPreviewSettings",
+                "WhiteNoiseAppState.voiceNotesLazy",
+            )
+
+        assertEquals(createdOnTheMainThread, LazyComposeStateSearch().holders(appState()))
     }
 
     /** Takes a composition's snapshot, runs [first] on a background thread, then runs [read] in that snapshot. */
