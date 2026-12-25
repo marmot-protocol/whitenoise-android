@@ -105,6 +105,8 @@ instrumented Kotlin source is also an input: registered gates need not use the
   single owner. Any eligible test can be registered when it protects a rule.
 - **Update or rename.** Edit the one record for that test. When a test moves
   or changes name, update its record and link in the same PR.
+- **Link every proof.** When more than one test proves an invariant, link each
+  of the others in the `Invariant` section of its record.
 - **Retire.** Remove a record in the PR that deletes or folds its test, and name
   the replacement gate in the PR description when the invariant survives.
   Keep the record when fixing a failing gate.
