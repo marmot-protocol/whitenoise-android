@@ -15,6 +15,7 @@ import android.system.OsConstants
 import androidx.annotation.RequiresApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -152,20 +153,23 @@ private suspend fun recognizeAttachment(
                 val pcmFormat =
                     withTimeoutOrNull(PREPARATION_TIMEOUT_MS) { format.await() }
                         ?: throw AttachmentSpeechException(AttachmentSpeechFailure.TIMEOUT)
-                withTimeoutOrNull(attachmentRecognitionTimeoutMs(pcmFormat.durationUs)) {
-                    val wordsLimit =
-                        withContext(Dispatchers.IO) {
-                            requireCurrentAttachmentProvider(context, provider)
-                            context.packageManager.preferredWordsLimit(offlineSpeechRecognitionService)
-                        }
-                    val intent =
+                awaitAttachmentResult(
+                    context = context,
+                    limitMs = attachmentRecognitionTimeoutMs(pcmFormat.durationUs),
+                    terminal = terminal,
+                    prepare = {
+                        val wordsLimit =
+                            withContext(Dispatchers.IO) {
+                                requireCurrentAttachmentProvider(context, provider)
+                                context.packageManager.preferredWordsLimit(offlineSpeechRecognitionService)
+                            }
                         attachmentSpeechIntent(pipe[0], pcmFormat)
                             .withPreferredWords(preferredSpeechWords(preferredWords(), wordsLimit))
-                    awaitAttachmentResult(context, terminal) {
-                        recognizer.setRecognitionListener(listener)
-                        recognizer.startListening(intent)
-                    }
-                } ?: throw AttachmentSpeechException(AttachmentSpeechFailure.TIMEOUT)
+                    },
+                ) { intent ->
+                    recognizer.setRecognitionListener(listener)
+                    recognizer.startListening(intent)
+                }
             } finally {
                 writer.cancel()
             }
@@ -181,30 +185,60 @@ private suspend fun recognizeAttachment(
     }
 }
 
-/** Sends one request with [start] and waits for its text, or for the most specific reason it failed. */
-@Suppress("ThrowsCount") // Android's refusal, an unusable service and the provider's own error stay distinct.
-private suspend fun awaitAttachmentResult(
+/**
+ * Sends the request [prepare] builds with [start] and waits for its text, or for the most specific reason it failed.
+ *
+ * [limitMs] bounds the wait for an outcome only. An outcome that arrived in time stands, and asking why it failed has
+ * its own limit, so a known failure never turns into a timeout.
+ */
+internal suspend fun awaitAttachmentResult(
     context: Context,
-    terminal: CompletableDeferred<String>,
-    start: () -> Unit,
+    limitMs: Long,
+    terminal: Deferred<String>,
+    prepare: suspend () -> Intent,
+    start: (Intent) -> Unit,
 ): String {
-    val request = OfflineSpeechRequests.process.begin()
+    var request: OfflineSpeechRequest? = null
     try {
-        try {
-            start()
-        } catch (_: SecurityException) {
-            throw AttachmentSpeechException(AttachmentSpeechFailure.PERMISSION_DENIED)
-        } catch (_: RuntimeException) {
-            throw AttachmentSpeechException(AttachmentSpeechFailure.PROVIDER_UNAVAILABLE)
+        withTimeoutOrNull(limitMs) {
+            val intent = prepare()
+            request = OfflineSpeechRequests.process.begin()
+            sendAttachmentRequest(intent, start)
+            terminal.join()
         }
+        // The outcome can arrive with the limit, before this resumes, so only a missing one is a timeout.
+        if (!terminal.isCompleted) throw AttachmentSpeechException(AttachmentSpeechFailure.TIMEOUT)
         return terminal.await()
     } catch (failure: AttachmentSpeechException) {
         // The provider keeps only the latest failure, so ask before this request is torn down.
-        val reason = failure.recognizerError?.let { awaitOfflineSpeechFailureReason(context, request, it) }
-        throw reason?.let { AttachmentSpeechException(it.attachmentFailure) } ?: failure
+        throw failure.explained(context, request)
     } finally {
-        OfflineSpeechRequests.process.end(request)
+        request?.let(OfflineSpeechRequests.process::end)
     }
+}
+
+/** Hands [intent] to the recognizer with [start], reporting a refusal as this request's own failure. */
+private fun sendAttachmentRequest(
+    intent: Intent,
+    start: (Intent) -> Unit,
+) {
+    try {
+        start(intent)
+    } catch (_: SecurityException) {
+        throw AttachmentSpeechException(AttachmentSpeechFailure.PERMISSION_DENIED)
+    } catch (_: RuntimeException) {
+        throw AttachmentSpeechException(AttachmentSpeechFailure.PROVIDER_UNAVAILABLE)
+    }
+}
+
+/** The provider's own cause of this failure when it names one within the lookup's limit, or this failure again. */
+private suspend fun AttachmentSpeechException.explained(
+    context: Context,
+    request: OfflineSpeechRequest?,
+): AttachmentSpeechException {
+    if (request == null || recognizerError == null) return this
+    val reason = awaitOfflineSpeechFailureReason(context, request, recognizerError)
+    return reason?.let { AttachmentSpeechException(it.attachmentFailure) } ?: this
 }
 
 /** Fails when the installed provider is no longer the one this transcription verified. */

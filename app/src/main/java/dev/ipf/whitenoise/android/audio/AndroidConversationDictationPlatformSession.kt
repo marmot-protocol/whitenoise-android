@@ -26,6 +26,9 @@ internal class AndroidConversationDictationPlatformSession(
     private var destroyed = false
     private var callerAudioCapturing = false
     private val captureFinished = AtomicReference<(() -> Unit)?>(null)
+
+    /** The provider's first error, kept while its cause is looked up or caller audio closes. */
+    private var reportedFailure: OfflineSpeechExplanation? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
     /** One exactly-once fence for this recognition generation; createSession owns the next one. */
@@ -69,6 +72,7 @@ internal class AndroidConversationDictationPlatformSession(
                     val explanation =
                         offline?.explain(error)
                             ?: OfflineSpeechExplanation(error.toConversationDictationFailure()).apply { settle(null) }
+                    if (reportedFailure == null) reportedFailure = explanation
                     deliverAfterCallerAudioCloses(emptyRecognition = explanation.fallback.isEmptyRecognition) {
                         explanation.whenSettled { failure ->
                             conversationDictationDiagnostic("event=platform_error code=$error failure=${failure.name}")
@@ -193,6 +197,14 @@ internal class AndroidConversationDictationPlatformSession(
             source::onCaptureClosed,
             delivery,
         )
+    }
+
+    /** Retires the ordinary delivery first, so a caller whose time is up hears the failure once and alone. */
+    override fun takeReportedFailure(onFailure: (ConversationDictationFailure) -> Unit): Boolean {
+        val failure = reportedFailure ?: return false
+        callerAudioCompletionBarrier.retire()
+        failure.whenSettled(onFailure)
+        return true
     }
 
     /** Serializes terminal callback decisions with UI actions on Android's main thread. */

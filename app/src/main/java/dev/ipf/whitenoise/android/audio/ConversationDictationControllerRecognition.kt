@@ -78,7 +78,7 @@ internal fun ConversationDictationController.startRecognition(
             "event=recognizer_start_timeout generation=$generationId " +
                 "elapsed_ms=${elapsedRealtime() - generationStartedAtElapsedMillis}",
         )
-        failOrRetainTranscript(sessionId, target, ConversationDictationFailure.TimedOut)
+        expireRecognition(sessionId, target)
     }
     val listener =
         object : ConversationDictationRecognitionListener {
@@ -234,14 +234,7 @@ internal fun ConversationDictationController.startRecognition(
                 if (!owns(sessionId, generationId, callback = true)) return
                 finishProviderOwnedCapture(sessionId)
                 val readyAt = generation.readyAtElapsedMillis
-                val failure =
-                    if (error == ConversationDictationFailure.PermissionDenied) {
-                        recognitionPermissionFailure()
-                    } else if (error.isEmptyRecognition) {
-                        unresolvedRecognitionFailure ?: error
-                    } else {
-                        error
-                    }
+                val failure = resolvedFailure(error)
                 if (!owns(sessionId, generationId)) return
                 val elapsedMillis = elapsedRealtime() - generationStartedAtElapsedMillis
                 if (recycleIdleCallerAudioGeneration(sessionId, target, error, elapsedMillis)) return

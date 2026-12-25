@@ -128,7 +128,7 @@ internal fun ConversationDictationController.enterGenerationProcessing(
         PROCESSING_TIMEOUT_MILLIS,
         ConversationDictationRecognitionDeadlines.GenerationPhase.Processing,
     ) {
-        failOrRetainTranscript(sessionId, target, ConversationDictationFailure.TimedOut)
+        expireRecognition(sessionId, target)
     }
 }
 
@@ -190,7 +190,7 @@ internal fun ConversationDictationController.armCallerAudioDrainTimeout(
             "caller_audio_drain",
             isCurrent = { finishRequested && state.sessionId == sessionId },
         ) {
-            failOrRetainTranscript(sessionId, target, ConversationDictationFailure.TimedOut)
+            expireRecognition(sessionId, target)
         }
     }
 }
