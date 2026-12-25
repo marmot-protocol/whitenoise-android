@@ -34,10 +34,10 @@ internal fun buildConversationDictationNotification(
             ),
         ).setContentText(
             context.getString(
-                if (recovery) {
-                    R.string.dictation_recovery_text
-                } else {
-                    dictationNotificationStatus(controller)
+                when {
+                    !recovery -> dictationNotificationStatus(controller)
+                    controller.state is ConversationDictationState.Failed -> R.string.dictation_recovery_text
+                    else -> R.string.dictation_processing
                 },
             ),
         )
@@ -74,9 +74,9 @@ private fun Notification.Builder.addRecoveryActions(
             actionIntent(ConversationDictationForegroundService.ACTION_RETRY_AUDIO, token),
         )
     }
-    addAction(
-        0,
-        context.getString(R.string.dismiss),
+    // This destroys the only copy of what was said, so a locked device cannot do it by accident.
+    addUnlockedAction(
+        context.getString(R.string.discard),
         actionIntent(ConversationDictationForegroundService.ACTION_DISCARD_RECOVERY, token),
     )
 }

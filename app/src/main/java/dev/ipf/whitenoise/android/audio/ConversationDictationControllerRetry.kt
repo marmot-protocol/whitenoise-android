@@ -187,5 +187,7 @@ internal fun ConversationDictationController.failWithRetainedCallerAudio(
     state = failed
     notificationActionGeneration += 1L
     protectRetainedRecovery(failed)
+    unseenRecoverySessionId = sessionId
     closeRecoveryCapture(failed, drainAlreadyExpired)
+    mentionUnseenRecovery()
 }

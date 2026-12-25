@@ -12,11 +12,19 @@
         ]
       },
       {
-        "surface": "Automatically release a closed failed dictation owner while keeping origin-scoped audio",
+        "surface": "A waiting follow-up dictation sets a failed recording aside",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationControllerRecovery.kt",
-        "anchor": "internal fun ConversationDictationController.parkClosedRecovery(",
+        "anchor": "internal fun ConversationDictationController.makeWayForFollowUp(",
         "test_ids": [
           "DIC-009"
+        ]
+      },
+      {
+        "surface": "A kept recording is mentioned once someone can read it",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationControllerRecovery.kt",
+        "anchor": "internal fun ConversationDictationController.mentionUnseenRecovery(",
+        "test_ids": [
+          "DIC-033"
         ]
       }
     ]

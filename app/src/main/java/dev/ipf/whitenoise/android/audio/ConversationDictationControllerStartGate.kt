@@ -42,7 +42,6 @@ internal fun ConversationDictationController.canBeginCapture(
 ): Boolean {
     val reason =
         when {
-            ConversationDictationKey.from(accountRef, groupIdHex) in parkedRecoveries -> "retained_audio"
             foregroundLease.releaseDeferred ||
                 (state is ConversationDictationState.Failed && foregroundMicrophoneRequired) -> "capture_closing"
             state is ConversationDictationState.Failed && callerAudioHasPendingOr(true) -> "retained_audio"

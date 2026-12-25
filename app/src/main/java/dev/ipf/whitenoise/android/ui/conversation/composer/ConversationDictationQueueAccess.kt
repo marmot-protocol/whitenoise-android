@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
+import dev.ipf.whitenoise.android.audio.ConversationDictationComposerPhase
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
 import dev.ipf.whitenoise.android.audio.canQueueDictation
@@ -35,6 +36,19 @@ internal fun ConversationDictationController?.composerDictationOpen(
     this == null ||
         (!completionControlsRequired && !blocksNewRequest) ||
         queuesFromComposer(accountRef, groupIdHex)
+
+/** A recording that waits for Retry or Discard has released the microphone, so it never blocks a voice note. */
+internal fun ConversationDictationController?.voiceNoteOpen(
+    accountRef: String?,
+    groupIdHex: String?,
+): Boolean {
+    if (this == null) return true
+    val microphoneFree = !completionControlsRequired && !ownsMicrophone
+    if (!microphoneFree || accountRef == null || groupIdHex == null) return false
+    val keptWithoutMicrophone = state is ConversationDictationState.Failed && !foregroundMicrophoneRequired
+    return keptWithoutMicrophone ||
+        captureAccess(accountRef, groupIdHex).phase == ConversationDictationComposerPhase.Ready
+}
 
 /** Toolbar commands wait for a pending dictation unless this chat can queue its own recording behind it. */
 internal fun ConversationDictationController?.composerToolbarOpen(

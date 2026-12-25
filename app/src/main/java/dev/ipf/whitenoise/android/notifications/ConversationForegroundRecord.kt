@@ -189,13 +189,18 @@ internal class ConversationForegroundRecord(
         )
     }
 
-    /** Releases the voice-note lease, restoring connection or stopping cleanly. */
+    /** Releases the voice-note lease, restoring a kept dictation recording or the connection, or stopping cleanly. */
     fun releaseVoice(
         startId: Int = serviceStartId(),
         satisfyStartDeadline: Boolean = false,
     ) {
-        if (!isCurrent() || voice.notification != null || dictation.hasForegroundLease) return
-        finishCaptureRelease(startId, satisfyStartDeadline)
+        if (!isCurrent() || voice.notification != null) return
+        if (dictation.hasForegroundLease) {
+            // The voice card covered this one while a recording waited for Retry or Discard.
+            dictation.refreshNotification()
+        } else {
+            finishCaptureRelease(startId, satisfyStartDeadline)
+        }
     }
 
     fun promoteDictation(

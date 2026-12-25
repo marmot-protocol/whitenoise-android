@@ -9,6 +9,7 @@ import android.os.SystemClock
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -102,6 +103,8 @@ internal class ConversationDictationController internal constructor(
     private val pauseOtherAudio: () -> Boolean = { true },
     internal val onReadinessEvent: (ConversationDictationReadinessEvent) -> Unit = {},
     internal val onRecoveryExpired: () -> Unit = {},
+    /** Says that a recording waits in another chat than the one on screen; false when nobody could see it yet. */
+    internal val onRecoveryElsewhere: (ConversationDictationTarget) -> Boolean = { true },
     internal val onSendBlocked: ((ConversationDictationFailure?) -> Unit)? = null,
     internal val completionWrite: (
         (String, String, Long, TextFieldValue) -> ConversationDictationDraftWrite
@@ -137,6 +140,7 @@ internal class ConversationDictationController internal constructor(
             target: ConversationDictationTarget,
             choice: ConversationDictationTranslationChoice,
         ) -> ConversationDictationTranslation? = { _, _ -> null },
+        onRecoveryElsewhere: (ConversationDictationTarget) -> Boolean = { true },
         onSendBlocked: ((ConversationDictationFailure?) -> Unit)? = null,
         completionWrite: ((String, String, Long, TextFieldValue) -> ConversationDictationDraftWrite)? = null,
         mountedEdits: (accountRef: String, groupIdHex: String) -> ConversationUnsavedEdits? = { _, _ -> null },
@@ -161,6 +165,7 @@ internal class ConversationDictationController internal constructor(
         },
         stopDurableSession = { ConversationDictationForegroundService.stop(context.applicationContext) },
         onRecoveryExpired = { notifyConversationDictationRecoveryExpired(context.applicationContext) },
+        onRecoveryElsewhere = onRecoveryElsewhere,
         finishAfterSilenceMillis = finishAfterSilenceMillis,
         pauseOtherAudio = pauseOtherAudio,
         silenceDeliveryMode = silenceDeliveryMode,
@@ -224,8 +229,12 @@ internal class ConversationDictationController internal constructor(
             writeDraft = { target, revision, value -> writeTargetDraft(target, revision, value) },
             completionWrite = { target, revision, value -> completeTargetDraft(target, revision, value) },
         )
-    internal val parkedRecoveries = mutableStateMapOf<ConversationDictationKey, ParkedRecovery>()
 
+    /** Recordings set aside for their chats, oldest first. Only a user decision or a lost origin destroys one. */
+    internal val parkedRecoveries = mutableStateListOf<ParkedRecovery>()
+
+    /** The failed recording that [onRecoveryElsewhere] still has to mention, or null once that is settled. */
+    internal var unseenRecoverySessionId: Long? = null
     internal var draftTargetRemoved = false
     internal var recoveryTimeoutHandle: ConversationDictationTimeoutHandle? = null
     internal var recoveryDeadlineElapsedMillis: Long? = null
@@ -393,19 +402,31 @@ internal class ConversationDictationController internal constructor(
         groupIdHex: String,
     ): Boolean = state.target?.matchesConversation(accountRef, groupIdHex) == true
 
-    /** Rechecks capture and recovery ownership for both composer layouts and every Dictate gesture. */
+    /** What this chat's composer shows: its current dictation or failure first, then its newest set-aside recording. */
     internal fun composerAccess(
+        accountRef: String,
+        groupIdHex: String,
+    ): ConversationDictationComposerAccess {
+        val current = captureAccess(accountRef, groupIdHex)
+        val currentFirst =
+            state is ConversationDictationState.Failed &&
+                isOwnedBy(accountRef, groupIdHex) &&
+                current.phase != ConversationDictationComposerPhase.Ready
+        return if (currentFirst) current else parkedComposerAccess(accountRef, groupIdHex) ?: current
+    }
+
+    /** Rechecks capture and recovery ownership for a Dictate gesture. Set-aside recordings never block one. */
+    internal fun captureAccess(
         accountRef: String,
         groupIdHex: String,
     ): ConversationDictationComposerAccess {
         val current = state
         val failed = current as? ConversationDictationState.Failed
-        parkedComposerAccess(accountRef, groupIdHex)?.let { return it }
         val phase =
             when {
                 current.target != null && !isOwnedBy(accountRef, groupIdHex) ->
                     if (failed != null &&
-                        failedComposerPhase(failed) == ConversationDictationComposerPhase.Ready &&
+                        canMakeWayForRecording(failed) &&
                         targetAvailableOrFalse(accountRef, groupIdHex)
                     ) {
                         ConversationDictationComposerPhase.Ready
@@ -847,6 +868,7 @@ internal class ConversationDictationController internal constructor(
     /** Retries any deferred narrowing only after a real foreground return. */
     fun onAppForegrounded() {
         if (resumeMicrophoneSettingsRecovery()) return
+        mentionUnseenRecovery()
         pendingForegroundRecoverySessionId = (state as? ConversationDictationState.Failed)?.sessionId
         expireRetainedRecoveryIfDue()
         val failed = state as? ConversationDictationState.Failed

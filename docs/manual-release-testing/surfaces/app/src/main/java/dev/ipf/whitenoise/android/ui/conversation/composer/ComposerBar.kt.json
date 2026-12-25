@@ -101,14 +101,6 @@
         ]
       },
       {
-        "surface": "Idle private dictation audio leaves ordinary composing unchanged, with no recovery banner",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerBar.kt",
-        "anchor": "val showDictationRecovery =",
-        "test_ids": [
-          "DIC-009"
-        ]
-      },
-      {
         "surface": "Suggestion viewport preserves composer input and actions",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerBar.kt",
         "anchor": "ComposerContentLayout(",
@@ -197,6 +189,15 @@
         "anchor": "val bottomInset by rememberComposerBottomInset(",
         "test_ids": [
           "MSG-007"
+        ]
+      },
+      {
+        "surface": "A kept dictation recording waits above an ordinary composer",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerBar.kt",
+        "anchor": "ComposerDictationRecovery(",
+        "test_ids": [
+          "DIC-009",
+          "DIC-033"
         ]
       }
     ]

@@ -15,7 +15,7 @@ newer connection requests; an old User toggle cannot bootstrap after it was
 disabled while the host was still being created.
 
 The ongoing notification retains ID 1001. Active capture and final transcription
-show dictation controls; failed recovery shows only Open app. After successful
+show dictation controls; failed recovery shows Open app, Retry and Discard. After successful
 completion, dismissal or recovery expiry, it shows the ordinary connection card,
 or is removed if no foreground work remains. Every promotion and removal uses
 this same service record on Android's main thread. Connection refreshes do not
@@ -78,17 +78,18 @@ The account, conversation, reply and captured text remain the original payload.
 Capture, processing and recovery are separate phases of one logical foreground
 lease. The microphone type is removed only after native recorder closure is
 acknowledged. A failed transcription retains its bounded volatile PCM and text
-under non-microphone `specialUse` protection for up to 30 minutes, showing only
-“Dictation needs attention” and Open app. Recovery never leaves recording
-Cancel/Paste/Send controls behind. Explicit dismissal, successful delivery,
-Paste recovery after all audio is resolved, or expiry ends that lease and wipes remaining PCM. Expiry leaves
-one ordinary dismissible notice. The recovery deadline uses elapsed time, including
+under non-microphone `specialUse` protection for up to 30 minutes, showing
+“Dictation needs attention” with Open app, Retry and Discard. Retry and Discard
+need an unlocked device. Recovery never leaves recording
+Cancel/Paste/Send controls behind. Discard, successful delivery or Paste recovery
+after all audio is resolved ends that lease and wipes remaining PCM. Expiry ends the
+lease and leaves one ordinary dismissible notice, but the recording stays offered in
+its chat while the process lives. The recovery deadline uses elapsed time, including
 deep sleep. Timer delivery, foreground return, native closure and recovery actions
 check that deadline before reattaching or accessing retained data. Cleanup runs
 when a callback executes; no wake lock or exact-alarm permission is added.
-The deadline limits recovery access, rather than promising an exact-time memory
-wipe while the CPU is asleep. Data cleanup and notification expiry run on the next
-callback after wake; expired data can never be used in that interval.
+The deadline bounds foreground protection. Notification expiry runs on the next
+callback after wake.
 Fresh caller-owned chunks contain at most 15 seconds of PCM. A rejected nonzero
 chunk can be retried with its immediately preceding recognized span when the
 whole request fits the 30-second provider limit. The provider's positive full
@@ -123,6 +124,22 @@ remain authoritative, and a later phase may update the card. This differs from
 Android's foreground-service Task Manager Stop action, which stops the process
 without callbacks. See [Android 14 notification dismissal](https://developer.android.com/about/versions/14/behavior-changes-all#non-dismissable-notifications)
 and [Task Manager Stop](https://developer.android.com/develop/background-work/services/fgs/handle-user-stopping).
+
+The origin chat shows the same recording above its composer, with the reason,
+Retry and Discard. That notice is not modal, so typing, attachments and Send stay
+usable, and it needs no notification permission. An answered call, lost audio
+focus and a recorder failure end in the same place as unrecognized speech: known
+words are already in the draft and the recording waits. When the app is in front
+but another part of it is open, one top notice says that a recording waits in its
+original chat. When the app is not in front, that is said on the next return.
+
+A new dictation never destroys a waiting recording. It sets the recording aside
+under its own chat, records at once and offers the older recording again
+afterwards. At most four recordings wait at a time. When there is no room, or a
+recording cannot be set aside because its text is not saved yet, the new dictation
+is refused and the waiting one is shown. Only a finished Retry, Discard, or the end
+of its account or chat removes a recording from a running app. Recordings that were set aside hold no
+foreground lease, so Android may still end the process and lose them.
 
 Recovery is volatile and never writes raw audio to disk. Force-stop, reboot,
 Android Task Manager Stop or exceptional process termination can lose it; foreground

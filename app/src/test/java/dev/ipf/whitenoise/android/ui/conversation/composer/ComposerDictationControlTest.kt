@@ -46,7 +46,6 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationState
 import dev.ipf.whitenoise.android.audio.ConversationDictationTimeoutHandle
 import dev.ipf.whitenoise.android.audio.PROVIDER_ENDED_TEARDOWN_SETTLE_MILLIS
 import dev.ipf.whitenoise.android.audio.VoiceRecordingController
-import dev.ipf.whitenoise.android.audio.hasParkedComposerAudio
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.state.timelineAppMessage
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -120,8 +119,8 @@ class ComposerDictationControlTest {
                 restarts.last().invoke()
             }
         }
-        assertTrue(controller.state is ConversationDictationState.Idle)
-        assertTrue(controller.hasParkedComposerAudio(ACCOUNT, GROUP))
+        assertTrue(controller.state is ConversationDictationState.Failed)
+        assertTrue(controller.recoveryHandedToComposer)
         assertEquals("Recognized prefix", draft.text)
         render(draft = draft, suppliedController = controller)
 
@@ -129,6 +128,7 @@ class ComposerDictationControlTest {
         composeRule.onNodeWithContentDescription("Send").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Retry send").assertDoesNotExist()
         composeRule.onNodeWithTag(APP_DICTATION_CONTROL_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(DICTATION_KEPT_RECORDING_TAG).assertIsDisplayed()
         composeRule.onNodeWithTag("dictation-recovery-status").assertDoesNotExist()
         composeRule.onNodeWithTag("dictation-recovery-panel").assertDoesNotExist()
     }

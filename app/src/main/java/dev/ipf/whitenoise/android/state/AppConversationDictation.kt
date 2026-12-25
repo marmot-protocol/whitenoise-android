@@ -81,8 +81,8 @@ internal interface AppConversationDictationHost {
 
     fun presentMessageTooLong()
 
-    /** Presents the terminal send notice with an optional cause for the live announcement. */
-    fun presentDictationSendBlocked(cause: AppText? = null)
+    /** The app's top notices, for what dictation has to say outside the chat it belongs to. */
+    val notices: TransientNotices
 }
 
 /**
@@ -167,8 +167,9 @@ internal class AppConversationDictation(
                 preferredWords = host::preferredSpeechWords,
                 onSendBlocked = { failure ->
                     val cause = failure?.let { AppText.Resource(dictationFailureLabelResource(appContext, it)) }
-                    host.presentDictationSendBlocked(cause)
+                    host.notices.publishDictationSendBlocked(cause)
                 },
+                onRecoveryElsewhere = host::presentDictationRecoveryElsewhere,
             ).also { initialized = it }
         }
 
@@ -264,7 +265,7 @@ internal class AppConversationDictation(
         return if (OutgoingSecretDetector.detect(request.payload) != null) {
             // Dictation cannot show the composer's confirmation dialog; refuse before transport
             // so the text stays in the draft under the inline warning banner.
-            host.presentDictationSendBlocked()
+            host.notices.publishDictationSendBlocked(cause = null)
             rejectDictationDispatchBeforeTransport(request)
         } else {
             when (

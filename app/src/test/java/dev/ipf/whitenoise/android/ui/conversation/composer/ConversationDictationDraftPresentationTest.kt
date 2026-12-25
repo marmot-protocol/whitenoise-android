@@ -170,17 +170,17 @@ class ConversationDictationDraftPresentationTest {
         }
     }
 
-    /** Normal Send consumes recovered text; a fresh Dictate gesture does not reopen a recovery dialog. */
+    /** Normal Send consumes recovered text; a fresh Dictate gesture neither asks nor loses the kept recording. */
     @Test
-    fun ordinarySendAfterAutomaticParkingDoesNotResubmitThePrefixOnFreshDictation() {
+    fun ordinarySendBesideAKeptRecordingDoesNotResubmitThePrefixOnFreshDictation() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val f = Fixture()
         composeRule.setContent { f.RenderComposer() }
         composeRule.runOnIdle { f.retainTail() }
         composeRule.onNodeWithContentDescription(context.getString(R.string.send)).performClick()
         composeRule.runOnIdle {
-            assertTrue(f.keptAudio)
-            assertTrue(f.controller.state is ConversationDictationState.Idle)
+            assertTrue(f.pendingAudio)
+            assertTrue(f.controller.recoveryHandedToComposer)
             f.lateSendAcceptance.invoke()
             assertEquals("", f.editor.valueState.value.text)
             // AppState clears the durable draft separately, only after MDK accepts the send.
@@ -203,10 +203,15 @@ class ConversationDictationDraftPresentationTest {
             assertTrue(f.dictationSends.isEmpty())
             assertEquals("New edit tail", f.draft.text)
             assertTrue(f.controller.state is ConversationDictationState.Idle)
-            assertFalse(f.controller.hasParkedComposerAudio(ACCOUNT, GROUP))
+            assertTrue(f.controller.hasParkedComposerAudio(ACCOUNT, GROUP))
         }
+        composeRule.onNodeWithTag(DICTATION_KEPT_RECORDING_TAG).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.discard)).performClick()
+        composeRule.onNodeWithTag(DICTATION_KEPT_RECORDING_TAG).assertDoesNotExist()
+        composeRule.runOnIdle { assertFalse(f.keptAudio) }
     }
 
+    /** The kept recording is offered above a composer that still types, dictates and sends, without notifications. */
     @Test
     fun retainedAudioKeepsDictateVisibleAndOrdinarySendUsableWithoutNotifications() {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -220,7 +225,8 @@ class ConversationDictationDraftPresentationTest {
                 .onNodeWithContentDescription(context.getString(R.string.dictate_text))
                 .assertIsDisplayed()
             composeRule.onNodeWithTag("dictation-recovery-panel").assertDoesNotExist()
-            composeRule.onNodeWithContentDescription(context.getString(R.string.dictate_text)).assertIsDisplayed()
+            composeRule.onNodeWithTag(DICTATION_KEPT_RECORDING_TAG).assertIsDisplayed()
+            composeRule.onNodeWithText(context.getString(R.string.retry)).assertIsDisplayed()
             composeRule
                 .onNodeWithTag("dictation-composer")
                 .captureRoboImage("src/test/snapshots/dictation_retained_compact_composer.png")
@@ -231,8 +237,7 @@ class ConversationDictationDraftPresentationTest {
             composeRule.onNode(hasSetTextAction()).performImeAction()
             composeRule.runOnIdle {
                 assertEquals(listOf("Edited message", "Next message"), f.sent)
-                assertFalse(f.pendingAudio)
-                assertTrue(f.keptAudio)
+                assertTrue(f.pendingAudio)
                 assertFalse(f.controller.completionControlsRequired)
             }
         } finally {
@@ -292,8 +297,9 @@ class ConversationDictationDraftPresentationTest {
         composeRule.runOnIdle { assertTrue(f.dictationSends.isEmpty()) }
     }
 
+    /** A recording that cannot be set aside is never given up for a new one. */
     @Test
-    fun closedFailureSettlesToItsDraftBeforeFreshDictationWithoutAPanel() {
+    fun recordingThatCannotBeSetAsideRefusesAFreshDictationWithoutAPanel() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val f = Fixture(allowParking = false)
         composeRule.setContent { f.RenderComposer() }
@@ -301,15 +307,15 @@ class ConversationDictationDraftPresentationTest {
         composeRule.onNodeWithContentDescription(context.getString(R.string.dictate_text)).performClick()
         composeRule.onNodeWithTag("dictation-recovery-panel").assertDoesNotExist()
         composeRule.runOnIdle {
-            f.runRestart()
-            assertFalse(f.pendingAudio)
+            assertTrue(f.pendingAudio)
             assertFalse(f.keptAudio)
             assertEquals("Draft recognized", f.draft.text)
-            assertTrue(f.controller.state is ConversationDictationState.Listening)
-            f.controller.cancel()
+            assertTrue(f.controller.state is ConversationDictationState.Failed)
         }
+        composeRule.onNodeWithTag(DICTATION_KEPT_RECORDING_TAG).assertIsDisplayed()
     }
 
+    /** A Dictate callback of the chat that was left does nothing; the visible chat's one records there. */
     @Test
     fun staleDictateGestureCannotConsumeAudioAfterConversationNavigation() {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -330,9 +336,9 @@ class ConversationDictationDraftPresentationTest {
             val availabilityReads = f.targetAvailabilityReads
             oldDictate()
             assertEquals(availabilityReads, f.targetAvailabilityReads)
-            assertFalse(f.pendingAudio)
-            assertTrue(f.keptAudio)
-            assertTrue(f.controller.state is ConversationDictationState.Idle)
+            assertTrue(f.pendingAudio)
+            assertFalse(f.keptAudio)
+            assertTrue(f.controller.state is ConversationDictationState.Failed)
         }
         composeRule.onNodeWithContentDescription(context.getString(R.string.dictate_text)).performClick()
         composeRule.onNodeWithTag("dictation-recovery-panel").assertDoesNotExist()

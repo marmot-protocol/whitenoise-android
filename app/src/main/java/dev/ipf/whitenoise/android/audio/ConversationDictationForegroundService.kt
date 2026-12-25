@@ -422,7 +422,7 @@ internal class ConversationDictationForegroundService(
     }
 }
 
-/** Rejects transcript-mutating dictation commands while the device keyguard is locked. */
+/** Rejects commands that change the transcript or destroy a kept recording while the device keyguard is locked. */
 private fun isDictationCommandBlockedByDeviceLock(
     context: Context,
     intent: Intent,
@@ -433,6 +433,7 @@ private fun isDictationCommandBlockedByDeviceLock(
             ConversationDictationForegroundService.ACTION_PASTE,
             ConversationDictationForegroundService.ACTION_SEND,
             ConversationDictationForegroundService.ACTION_RETRY_AUDIO,
+            ConversationDictationForegroundService.ACTION_DISCARD_RECOVERY,
         )
 
 /** Rechecks a drawer action's audio and closure prerequisites at the moment it is handled. */

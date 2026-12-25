@@ -96,14 +96,6 @@
         ]
       },
       {
-        "surface": "string:dismiss",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationNotification.kt",
-        "anchor": "R.string.dismiss",
-        "test_ids": [
-          "DIC-002"
-        ]
-      },
-      {
         "surface": "string:cancel",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationNotification.kt",
         "anchor": "R.string.cancel",
@@ -139,6 +131,15 @@
         "anchor": "R.string.dictation_listening",
         "test_ids": [
           "DIC-030"
+        ]
+      },
+      {
+        "surface": "string:discard",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationNotification.kt",
+        "anchor": "R.string.discard",
+        "test_ids": [
+          "DIC-002",
+          "DIC-033"
         ]
       }
     ],

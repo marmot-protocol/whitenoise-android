@@ -187,6 +187,14 @@
         "test_ids": [
           "DIC-031"
         ]
+      },
+      {
+        "surface": "Blocked dictation send notice delegation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppConversationDictation.kt",
+        "anchor": "host.notices.publishDictationSendBlocked(cause)",
+        "test_ids": [
+          "DIC-002"
+        ]
       }
     ],
     "settings_controls": [

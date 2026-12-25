@@ -673,14 +673,7 @@ internal class ConversationDictationForegroundServiceStartTest : ConversationDic
                 )
                 assertEquals(R.drawable.ic_stat_whitenoise, notification.smallIcon.resId)
                 assertNull(notification.contentView)
-                assertEquals(1, notification.actions.size)
-                assertEquals(
-                    "Open app",
-                    notification.actions
-                        .single()
-                        .title
-                        .toString(),
-                )
+                assertEquals(listOf("Open app", "Retry", "Discard"), notification.actions.map { it.title.toString() })
                 service.onStartCommand(actionCommand(service, harness, action), 0, 3)
                 service.onStartCommand(
                     actionCommand(service, harness, ConversationDictationForegroundService.ACTION_CANCEL),
@@ -736,8 +729,9 @@ internal class ConversationDictationForegroundServiceStartTest : ConversationDic
         val notification = requireNotNull(service.foreground.dictation.notificationOrNull())
         assertEquals(Notification.VISIBILITY_PUBLIC, notification.visibility)
         assertNull(notification.publicVersion)
-        assertEquals(listOf("Open app", "Retry", "Dismiss"), notification.actions.map { it.title.toString() })
+        assertEquals(listOf("Open app", "Retry", "Discard"), notification.actions.map { it.title.toString() })
         assertTrue(notification.actions[1].isAuthenticationRequired)
+        assertTrue("discarding is final, so it needs an unlock", notification.actions[2].isAuthenticationRequired)
         assertNull(notification.contentView)
         assertFalse(harness.conversationDictation.completionControlsRequired)
         val retry = shadowOf(notification.actions[1].actionIntent).savedIntent

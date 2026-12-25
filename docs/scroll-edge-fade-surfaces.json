@@ -762,6 +762,17 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationKeptRecording.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "conversation/composer",
+      "policy": "Only the reason scrolls when very large text or a short window bounds it; Discard and Retry stay outside the mask.",
+      "test_ids": [
+        "DIC-033"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/MentionPicker.kt",
       "calls": {
         "WhiteNoiseLazyColumn": 1

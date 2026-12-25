@@ -1,0 +1,18 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationControllerParkedRecordings.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Keep closed audio in its origin chat and release active dictation ownership",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationControllerParkedRecordings.kt",
+        "anchor": "internal fun ConversationDictationController.keepComposerAudioForLater(",
+        "test_ids": [
+          "DIC-002",
+          "DIC-009",
+          "DIC-033"
+        ]
+      }
+    ]
+  }
+}

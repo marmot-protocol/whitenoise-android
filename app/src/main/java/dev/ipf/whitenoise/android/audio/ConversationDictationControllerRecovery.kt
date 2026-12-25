@@ -24,7 +24,7 @@ internal fun ConversationDictationController.closeRecoveryCapture(
         if (currentFailure != null) {
             val retainedAudio = runCatching(platform::callerAudioHasPending).getOrDefault(true)
             handRecoveryToComposer(currentFailure)
-            parkClosedRecovery(currentFailure)
+            makeWayForFollowUp(currentFailure)
             if (!retainedAudio && currentFailure.retainedTranscript.isNullOrBlank()) releaseDurableSessionLease()
         }
     }
@@ -60,20 +60,24 @@ internal fun ConversationDictationController.closeRecoveryCapture(
     }
 }
 
-/** Closed recovery belongs to its origin, not the app-wide active recording slot. */
-internal fun ConversationDictationController.parkClosedRecovery(failed: ConversationDictationState.Failed) {
-    if (state !== failed || runCatching(platform::callerAudioHasPending).getOrNull() != true) return
-    val access =
-        ConversationDictationComposerAccess(
-            failed.sessionId,
-            notificationActionGeneration,
-            ConversationDictationComposerPhase.RemainingAudio,
-            failed.cause ?: failed.reason,
+/**
+ * A dictation already waiting its turn needs the controller, so the failed recording is set aside for its chat.
+ * Without one the failure keeps its foreground protection and its notification with Retry and Discard.
+ */
+internal fun ConversationDictationController.makeWayForFollowUp(failed: ConversationDictationState.Failed) {
+    if (followUp.head == null || state !== failed) return
+    if (runCatching(platform::callerAudioHasPending).getOrNull() != true) return
+    if (!keepComposerAudioForLater(composerReceipt(failed))) {
+        conversationDictationDiagnostic(
+            "event=recovery_owner_release session=${failed.sessionId} outcome=protected",
         )
-    val parked = keepComposerAudioForLater(access)
-    conversationDictationDiagnostic(
-        "event=recovery_owner_release session=${failed.sessionId} outcome=${if (parked) "parked" else "protected"}",
-    )
+    }
+}
+
+/** Mentions the latest failed recording once, as soon as someone in front of the app can read it. */
+internal fun ConversationDictationController.mentionUnseenRecovery() {
+    val failed = (state as? ConversationDictationState.Failed)?.takeIf { it.sessionId == unseenRecoverySessionId }
+    if (failed == null || onRecoveryElsewhere(failed.target)) unseenRecoverySessionId = null
 }
 
 /** Absence of a capture permits closure; an exception proves no such absence. */
@@ -88,14 +92,18 @@ internal fun ConversationDictationController.requestForcedRecoveryCaptureClosure
         }
 }
 
-/** Only a verified save or respected editor change can release completion controls. */
+/**
+ * Only a verified save or respected editor change can release completion controls. A recording without any
+ * recognized text has nothing to save, so its audio alone moves to the composer's Retry and Discard.
+ */
 internal fun ConversationDictationController.handRecoveryToComposer(failed: ConversationDictationState.Failed) {
     if (state !== failed ||
         failed.reason == ConversationDictationFailure.DeliveryUnknown
     ) {
         return
     }
-    if (!failed.draftRecovered && !failed.draftSuperseded) {
+    val audioOnly = failed.retainedTranscript.isNullOrBlank() && callerAudioHasPendingOr(false)
+    if (!failed.draftRecovered && !failed.draftSuperseded && !audioOnly) {
         recoveryHandedToComposer = false
         return
     }
@@ -112,7 +120,7 @@ internal fun ConversationDictationController.handRecoveryToComposer(failed: Conv
         recoveryHandedToComposer = true
         notificationActionGeneration += 1L
     }
-    if (!foregroundMicrophoneRequired) parkClosedRecovery(failed)
+    if (!foregroundMicrophoneRequired) makeWayForFollowUp(failed)
     promoteFollowUp(previousDelivered = false)
 }
 
