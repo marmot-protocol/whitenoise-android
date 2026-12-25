@@ -904,7 +904,7 @@ class WhiteNoiseAppState private constructor(
     internal val shortcutSwitchWarmCache = ShortcutAccountSwitchWarmCache()
     internal val wipeJournalIndex = AccountWipeJournalIndex()
     internal val accountUnreadStore = AccountUnreadStore(::invalidateShortcutWarmCacheForAccountChange)
-    internal val runtimeMirrors = RuntimeMirrors(currentRuntimeGeneration = { runtimeGeneration })
+    internal val runtimeMirrors = RuntimeMirrors(preferences, currentRuntimeGeneration = { runtimeGeneration })
     internal val freshGroupCreations = FreshGroupCreationRegistry()
 
     var activeAccountRef by mutableStateOf(initialActiveAccountRef ?: preferences.getString(ACTIVE_ACCOUNT_KEY, null))
@@ -1026,6 +1026,10 @@ class WhiteNoiseAppState private constructor(
     val languageTag: String get() = settings.languageTag
 
     var toast by mutableStateOf<ToastMessage?>(null)
+        private set
+
+    /** Grows with every notice raised, because raising the one already shown again leaves [toast] unchanged. */
+    internal var raisedToasts = 0
         private set
 
     /** Group-change notices this process has seen and has on screen. Main thread only. */
@@ -4688,12 +4692,8 @@ class WhiteNoiseAppState private constructor(
 
     /** Publishes a scoped UI notice through the same privacy-safe copy gate as ordinary errors. */
     internal fun presentText(notice: ToastMessage) {
-        val safeReport = notice.diagnosticReport?.trim()?.takeIf(String::isNotEmpty)
-        toast =
-            notice.copy(
-                copyable = notice.copyable && safeReport != null,
-                diagnosticReport = safeReport,
-            )
+        raisedToasts++
+        toast = notice.withSafeReport()
     }
 
     fun presentTransient(

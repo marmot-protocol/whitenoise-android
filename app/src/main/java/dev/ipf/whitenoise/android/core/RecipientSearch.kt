@@ -48,7 +48,15 @@ object RecipientSearch {
         val displayNameIsRealName: Boolean = true,
         /** True for someone a requested directory search added, who lists below everyone already shown. */
         val isDirectoryOnly: Boolean = false,
+        /** True when the active account gave this person a private nickname. */
+        val hasNickname: Boolean = false,
     ) {
+        /**
+         * Someone the user has a chat or group with, follows or nicknamed. MDK keeps the profiles a directory
+         * search finds, so being on this device does not by itself mean the user knows the person.
+         */
+        internal val isKnownPerson: Boolean get() = source != null || isFollowing || hasNickname
+
         @Volatile
         @Transient
         private var cachedSearchIndex: CandidateSearchIndex? = null
@@ -109,6 +117,8 @@ object RecipientSearch {
      *   four characters, or an engine match, ranked by [PeoplePickerRanking]:
      *   exact name, name or username prefix, name or username substring, other
      *   directory matches, then key-only rows (stable within each tier, #4480).
+     *   People the user knows come before everyone else, except that a key-only
+     *   match never passes a name match.
      */
     fun browse(
         query: String,
@@ -134,7 +144,7 @@ object RecipientSearch {
             }
         }
         if (needle.isEmpty()) return eligible
-        return PeoplePickerRanking.ranked(eligible) { candidate ->
+        return PeoplePickerRanking.ranked(eligible, isPreferred = { it.isKnownPerson }) { candidate ->
             val index = candidate.searchIndex()
             matchTier(candidate, index, needle, preMatched.isNotEmpty() && index.normalizedAccountIdHex in preMatched)
         }
@@ -365,9 +375,9 @@ fun withLocalRecipientDisplayNames(
 ): List<RecipientSearch.Candidate> =
     candidates.map { candidate ->
         val nickname = ProfileSanitizer.displayName(localNickname(candidate.accountIdHex))
-        if (nickname == null || (nickname == candidate.displayName && candidate.displayNameIsRealName)) {
+        if (nickname == null) {
             candidate
         } else {
-            candidate.copy(displayName = nickname, displayNameIsRealName = true)
+            candidate.copy(displayName = nickname, displayNameIsRealName = true, hasNickname = true)
         }
     }

@@ -73,16 +73,22 @@ internal suspend fun WhiteNoiseAppState.addAccountRelay(
     onPublished: (RelayListChange) -> Unit = {},
 ): AccountRelayListsFfi? = addAccountRelays(account, kind, listOf(relay), onPublished = onPublished)
 
-/** Adds every requested relay in one publication of the selected list. */
+/**
+ * Adds every requested relay in one publication of the selected list. A list the cache reports as missing is read
+ * from relays first, so the publication keeps its published relays. When the read finds none, nothing is published
+ * unless the person confirmed starting a new list ([newListConfirmed]) (#3818).
+ */
 internal suspend fun WhiteNoiseAppState.addAccountRelays(
     account: String?,
     kind: RelayListKind,
     relays: List<String>,
     keepExistingInboxRelays: Boolean = false,
+    newListConfirmed: Boolean = false,
     onPublished: (RelayListChange) -> Unit = {},
 ): AccountRelayListsFfi? {
     val guard = account?.let { RelayPublicationGuard(this, it) }
     val valid = relays.isNotEmpty() && relays.all(::isAcceptableRelayUrl)
+    val unseenListKept = account?.takeIf { valid && !newListConfirmed }?.let { !mayEditUnseenRelayList(it, kind) }
     val current = account?.takeIf { valid }?.let { loadRelayEditAddresses(it, kind) }
     val plan =
         current?.let {
@@ -104,6 +110,8 @@ internal suspend fun WhiteNoiseAppState.addAccountRelays(
             present(R.string.toast_relay_update_failed, R.string.no_active_account_period)
             null
         }
+        // The read has already said that nothing was published.
+        unseenListKept == true -> null
         current == null -> {
             guard?.runIfCurrent { present(R.string.toast_relay_update_failed, R.string.no_relay_projection) }
             null

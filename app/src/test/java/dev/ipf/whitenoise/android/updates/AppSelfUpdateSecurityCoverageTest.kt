@@ -23,6 +23,7 @@ import javax.xml.parsers.DocumentBuilderFactory
  *    deletion, stale uncommitted session cleanup, and removal of `app_updates/` from `file_paths.xml`.
  * 4. A continued download hashes its kept bytes into the whole-file SHA-256, compares it before publishing, and
  *    keeps only parts bound to the signed asset's hash, size and address through every cleanup path.
+ * 5. Every local write of a download reports a write failure, which the flow shows as missing storage.
  */
 class AppSelfUpdateSecurityCoverageTest {
     /** Verifies URL policy rejects non-HTTPS, non-443, userinfo, private IP literals, and unsafe redirects. */
@@ -220,5 +221,26 @@ class AppSelfUpdateSecurityCoverageTest {
             appModuleSource("src/zapstore/java/dev/ipf/whitenoise/android/updates/AppSelfUpdateStorage.kt")
                 .functionBody("sweepStaleApks")
         assertTrue("AppSelfUpdatePartialDownload.sweep(" in sweepBody)
+    }
+
+    /** Verifies no local write in the downloader can pass for a lost connection that Retry would continue. */
+    @Test
+    fun localWriteFailuresAreReportedAsMissingStorage() {
+        val writes = listOf("beginFresh(", "output.write(", ".copyTo(")
+        val downloaderSource =
+            appModuleSource("src/zapstore/java/dev/ipf/whitenoise/android/updates/AppSelfUpdateDownloader.kt")
+        for (write in writes) {
+            val lines = downloaderSource.lines().filter { write in it }
+            assertTrue("Expected $write in the downloader", lines.isNotEmpty())
+            assertTrue("$write must run inside writingPart", lines.all { "writingPart {" in it })
+        }
+        val opening = downloaderSource.substringAfter("private fun openPart(").substringBefore("/**")
+        assertEquals("The part is opened in one place", 2, downloaderSource.split("FileOutputStream(").size)
+        assertTrue("FileOutputStream(partial, append)" in opening)
+        assertTrue("throw PartWriteException(error)" in opening)
+        val messageBody =
+            appModuleSource("src/zapstore/java/dev/ipf/whitenoise/android/updates/ZapstoreAppSelfUpdateFlow.kt")
+                .functionBody("downloadFailureMessage")
+        assertTrue("PartWriteException -> R.string.error_storage_full" in messageBody)
     }
 }

@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 
 import android.content.Context
 import android.util.Log
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.readWithin
@@ -16,7 +17,9 @@ import dev.ipf.whitenoise.android.state.downloadAttachmentSource
 import dev.ipf.whitenoise.android.state.enqueueInteractiveAttachmentDownload
 import dev.ipf.whitenoise.android.state.retainedDocumentAsset
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.selects.select
@@ -127,6 +130,8 @@ internal suspend fun materializeDocumentFile(
 /**
  * Keeps a persisted viewer intent alive when the foreground attempt fails but
  * durable work can still publish the same attachment into the encrypted cache.
+ * A full disk ends it at once and passes true to [onTerminalFailure]: the file
+ * is already here, so no later cache publication would answer the wait.
  */
 internal suspend fun <T> materializePersistedAttachmentOpen(
     materialize: suspend () -> T?,
@@ -135,58 +140,70 @@ internal suspend fun <T> materializePersistedAttachmentOpen(
     awaitDurableWorkFinished: suspend () -> Unit,
     isCachedAfterDurableWork: suspend () -> Boolean,
     onWaitingForDurableAvailability: () -> Unit,
-    onTerminalFailure: suspend () -> Unit,
+    onTerminalFailure: suspend (storageFull: Boolean) -> Unit,
 ): T? =
-    coroutineScope {
-        var waitingReported = false
-        var artifact: T? = null
-        while (artifact == null) {
-            val freshAvailability =
-                if (durableAvailabilityExpected) {
-                    async(start = CoroutineStart.UNDISPATCHED) { awaitNextDurableAvailability() }
-                } else {
-                    null
-                }
-            artifact = materialize()
-            if (artifact != null) {
-                freshAvailability?.cancel()
-                break
-            }
-            if (!waitingReported) {
-                onWaitingForDurableAvailability()
-                waitingReported = true
-            }
-            if (freshAvailability == null) {
-                onTerminalFailure()
-                return@coroutineScope null
-            }
-            // The availability observer starts before materialization so a fast
-            // cache publication cannot be missed. Only start watching terminal
-            // work after a failed foreground attempt has enqueued its owner.
-            val finished = async(start = CoroutineStart.UNDISPATCHED) { awaitDurableWorkFinished() }
-            val workFinished =
-                try {
-                    select<Boolean> {
-                        freshAvailability.onAwait { false }
-                        finished.onAwait { true }
+    try {
+        coroutineScope {
+            var waitingReported = false
+            var artifact: T? = null
+            while (artifact == null) {
+                val freshAvailability =
+                    if (durableAvailabilityExpected) {
+                        async(start = CoroutineStart.UNDISPATCHED) { awaitNextDurableAvailability() }
+                    } else {
+                        null
                     }
-                } finally {
-                    freshAvailability.cancel()
-                    finished.cancel()
+                artifact = materialize()
+                if (artifact != null) {
+                    freshAvailability?.cancel()
+                    break
                 }
-            if (workFinished) {
-                // The terminal event can race cache publication. Probe the
-                // retained bytes before another materialization, or a failed
-                // job would accidentally start a fresh network transfer.
-                artifact = if (isCachedAfterDurableWork()) materialize() else null
-                if (artifact == null) {
-                    onTerminalFailure()
+                if (!waitingReported) {
+                    onWaitingForDurableAvailability()
+                    waitingReported = true
+                }
+                if (freshAvailability == null) {
+                    onTerminalFailure(false)
                     return@coroutineScope null
                 }
+                if (durableWorkFinishedFirst(freshAvailability, awaitDurableWorkFinished)) {
+                    // The terminal event can race cache publication. Probe the
+                    // retained bytes before another materialization, or a failed
+                    // job would accidentally start a fresh network transfer.
+                    artifact = if (isCachedAfterDurableWork()) materialize() else null
+                    if (artifact == null) {
+                        onTerminalFailure(false)
+                        return@coroutineScope null
+                    }
+                }
             }
+            artifact
         }
-        artifact
+    } catch (_: MarmotKitException.StorageFull) {
+        onTerminalFailure(true)
+        null
     }
+
+/**
+ * Waits for [freshAvailability] or the end of durable work, and returns whether the work ended first. The
+ * availability observer starts before materialization so a fast cache publication cannot be missed. Only start
+ * watching terminal work after a failed foreground attempt has enqueued its owner.
+ */
+private suspend fun CoroutineScope.durableWorkFinishedFirst(
+    freshAvailability: Deferred<Unit>,
+    awaitDurableWorkFinished: suspend () -> Unit,
+): Boolean {
+    val finished = async(start = CoroutineStart.UNDISPATCHED) { awaitDurableWorkFinished() }
+    return try {
+        select<Boolean> {
+            freshAvailability.onAwait { false }
+            finished.onAwait { true }
+        }
+    } finally {
+        freshAvailability.cancel()
+        finished.cancel()
+    }
+}
 
 /**
  * Reads at most [maxBytes] of an attachment for the text reader, streamed from its source so a large file is never

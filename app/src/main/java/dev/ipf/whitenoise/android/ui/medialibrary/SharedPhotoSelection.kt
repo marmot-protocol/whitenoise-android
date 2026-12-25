@@ -5,6 +5,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.SharedMediaOwnership
 import dev.ipf.whitenoise.android.state.OwnedAttachmentHandoff
@@ -192,6 +193,15 @@ internal suspend fun shareSelectedPhotos(
     }
 }
 
+/**
+ * [failure] of reading [photo], tagged with it, unless the disk is full: that is no fault of the photo, so it stays
+ * selected and the share names the missing space.
+ */
+private fun photoReadFailure(
+    photo: SharedMediaTile,
+    failure: Exception,
+): Exception = failure as? MarmotKitException.StorageFull ?: SharedPhotoReadException(photo, failure)
+
 /** Acquires [photo]'s handoff lease, tagging read failures with the photo so it can be deselected. */
 @Suppress("TooGenericExceptionCaught")
 private suspend fun readPhotoHandoff(
@@ -203,7 +213,7 @@ private suspend fun readPhotoHandoff(
     } catch (cancel: CancellationException) {
         throw cancel
     } catch (failure: Exception) {
-        throw SharedPhotoReadException(photo, failure)
+        throw photoReadFailure(photo, failure)
     }
 
 /** Cancels once the gallery lost the share, and fails while any selected photo is [unavailable]. */
@@ -223,7 +233,7 @@ private suspend fun readPhoto(
     } catch (cancel: CancellationException) {
         throw cancel
     } catch (failure: Exception) {
-        throw SharedPhotoReadException(photo, failure)
+        throw photoReadFailure(photo, failure)
     }
 
 /**

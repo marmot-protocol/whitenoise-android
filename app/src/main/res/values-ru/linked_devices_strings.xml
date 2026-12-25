@@ -120,7 +120,7 @@
     <string name="device_action_link_pending">Пока нельзя удалить устройство</string>
     <string name="device_link_pending_approver_here">Не закрывайте White Noise и оставайтесь в сети. Это устройство подтвердило связывание.</string>
     <string name="device_link_pending_approver_named">Откройте White Noise и оставайтесь в сети на устройстве %1$s, подтвердившем связывание.</string>
-    <string name="device_link_pending_approver_unknown">Подтвердившее устройство неизвестно. Когда связывание завершится, удалите связываемое устройство.</string>
+    <string name="device_link_pending_approver_unknown">Подтвердившее устройство неизвестно или сейчас удаляется. Когда связывание завершится, удалите связываемое устройство.</string>
     <string name="device_link_pending_cleanup_window">Незавершённое связывание может сброситься примерно через час после начала.</string>
     <string name="device_link_pending_next_step">Когда связывание завершится, удалите связываемое устройство. Если связывание будет сброшено, свяжите устройство снова.</string>
     <string name="device_repair_busy">Ваши устройства ещё применяют предыдущее изменение. Попробуйте позже.</string>

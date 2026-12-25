@@ -120,7 +120,7 @@
     <string name="device_action_link_pending">Laitetta ei voi vielä poistaa</string>
     <string name="device_link_pending_approver_here">Pidä White Noise avoinna ja pysy verkossa. Tämä laite hyväksyi linkityksen.</string>
     <string name="device_link_pending_approver_named">Avaa White Noise ja pysy verkossa laitteella %1$s, joka hyväksyi linkityksen.</string>
-    <string name="device_link_pending_approver_unknown">Hyväksynyt laite ei ole tiedossa. Poista linkitettävä laite, kun linkitys on valmis.</string>
+    <string name="device_link_pending_approver_unknown">Hyväksynyt laite ei ole tiedossa, tai sitä ollaan poistamassa. Poista linkitettävä laite, kun linkitys on valmis.</string>
     <string name="device_link_pending_cleanup_window">Keskeneräinen linkitys voi poistua noin tunnin kuluttua sen alkamisesta.</string>
     <string name="device_link_pending_next_step">Kun linkitys on valmis, poista linkitettävä laite. Jos linkitys poistuu, linkitä laite uudelleen.</string>
     <string name="device_repair_busy">Laitteesi ottavat vielä käyttöön aiempaa muutosta. Yritä myöhemmin uudelleen.</string>

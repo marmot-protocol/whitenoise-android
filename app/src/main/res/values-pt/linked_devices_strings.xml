@@ -120,7 +120,7 @@
     <string name="device_action_link_pending">Ainda não é possível remover o dispositivo</string>
     <string name="device_link_pending_approver_here">Mantenha o White Noise aberto e fique online. Este dispositivo aprovou a vinculação.</string>
     <string name="device_link_pending_approver_named">Abra o White Noise e fique online em %1$s, que aprovou a vinculação.</string>
-    <string name="device_link_pending_approver_unknown">Não se sabe qual dispositivo aprovou a vinculação. Quando ela terminar, remova o dispositivo pendente.</string>
+    <string name="device_link_pending_approver_unknown">O dispositivo que aprovou a vinculação é desconhecido ou está sendo removido. Quando ela terminar, remova o dispositivo pendente.</string>
     <string name="device_link_pending_cleanup_window">Vinculações incompletas podem ser descartadas cerca de uma hora após o início.</string>
     <string name="device_link_pending_next_step">Quando a vinculação terminar, remova o dispositivo que está sendo vinculado. Se ela for descartada, vincule o dispositivo de novo.</string>
     <string name="device_repair_busy">Seus dispositivos ainda estão aplicando uma alteração anterior. Tente de novo mais tarde.</string>
