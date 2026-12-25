@@ -68,14 +68,6 @@
         ]
       },
       {
-        "surface": "Blocked link request: R.string.sign_out_and_wipe",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/BlockedLinkRequestNotice.kt",
-        "anchor": "R.string.sign_out_and_wipe",
-        "test_ids": [
-          "SET-133"
-        ]
-      },
-      {
         "surface": "Blocked link request: R.string.link_request_blocked_if_not",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/BlockedLinkRequestNotice.kt",
         "anchor": "R.string.link_request_blocked_if_not",

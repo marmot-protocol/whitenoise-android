@@ -41,10 +41,9 @@ class BlockedLinkRequestNoticeTest {
     /** The details add when the sign-in appeared, how to get the user's own device back, and the stolen-key steps. */
     @Test fun theDetailsSayWhatToDo() {
         details(appearedAtSeconds = APPEARED_AT)
-        val wipe = context.getString(R.string.sign_out_and_wipe)
         val appeared = context.getString(R.string.sign_in_appeared, linkActivityTime(APPEARED_AT.toULong()))
         compose.onNodeWithText(appeared).assertIsDisplayed()
-        compose.onNodeWithText(context.getString(R.string.link_request_blocked_if_yours, wipe)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.link_request_blocked_if_yours)).assertIsDisplayed()
         compose
             .onNodeWithText(context.getString(R.string.link_request_blocked_if_not), substring = true)
             .assertIsDisplayed()

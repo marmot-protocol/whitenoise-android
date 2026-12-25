@@ -247,8 +247,8 @@
     <string name="link_activity_ended_update_other">Mise à jour de l’application nécessaire</string>
     <string name="link_request_blocked_title">Demande d’association bloquée</string>
     <string name="link_request_blocked_title_other_profile">Demande d’association à %1$s bloquée</string>
-    <string name="link_request_blocked_reason">Vous avez signalé cette connexion comme n’étant pas la vôtre ou retiré son appareil.</string>
-    <string name="link_request_blocked_if_yours">Si c’est votre appareil, ouvrez-y White Noise et choisissez « %1$s ». Cela supprime les discussions de cet appareil. Reconnectez-vous ensuite pour l’associer.</string>
+    <string name="link_request_blocked_reason">Cette connexion a été signalée comme n’étant pas la vôtre, ou son appareil a été retiré.</string>
+    <string name="link_request_blocked_if_yours">Si c’est votre appareil, supprimez-y ce profil et ses discussions de White Noise. Se déconnecter ne suffit pas. Reconnectez-vous ensuite pour l’associer.</string>
     <string name="link_request_blocked_if_not">Si ce n’est pas le vôtre, quelqu’un a peut-être votre clé secrète.</string>
     <string name="link_activity_ended_link_failed">L’association n’a pas abouti</string>
 </resources>

@@ -247,8 +247,8 @@
     <string name="link_activity_ended_update_other">É necessário atualizar o aplicativo</string>
     <string name="link_request_blocked_title">Solicitação de vinculação bloqueada</string>
     <string name="link_request_blocked_title_other_profile">Solicitação de vinculação a %1$s bloqueada</string>
-    <string name="link_request_blocked_reason">Você marcou este login como não sendo seu ou removeu o dispositivo dele.</string>
-    <string name="link_request_blocked_if_yours">Se este dispositivo é seu, abra o White Noise nele e escolha “%1$s”. Isso apaga as conversas desse dispositivo. Depois, entre novamente para vinculá-lo.</string>
+    <string name="link_request_blocked_reason">Este login foi marcado como não sendo seu ou o dispositivo dele foi removido.</string>
+    <string name="link_request_blocked_if_yours">Se este dispositivo é seu, remova dele este perfil e as conversas dele no White Noise. Apenas sair não basta. Depois, entre novamente para vinculá-lo.</string>
     <string name="link_request_blocked_if_not">Se não é seu, alguém pode ter sua chave privada.</string>
     <string name="link_activity_ended_link_failed">A vinculação não foi concluída</string>
 </resources>
