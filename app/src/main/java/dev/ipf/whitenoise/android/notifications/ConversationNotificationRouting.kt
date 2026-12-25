@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.notifications
 
+import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.SharedPreferences
@@ -164,6 +165,22 @@ internal class ConversationNotificationRouting(
 
             ConversationChannelPolicy.GLOBAL_ONLY -> globalRoute(channel, conversationShortcutId)
         }
+    }
+
+    /** The chat's own channel for [channel] while it is in effect, or null when the chat uses the general one. */
+    fun existingChild(
+        channel: NotificationChannelSpec,
+        conversationShortcutId: String,
+        primaryVibrationPattern: ConversationVibrationPattern,
+    ): NotificationChannel? {
+        val category = OverridableConversationNotificationCategory.from(channel)
+        val inEffect =
+            channel.conversationPolicy == ConversationChannelPolicy.REQUIRED_CHILD ||
+                category != null &&
+                effectiveScope(conversationShortcutId, category) == ConversationNotificationScope.CUSTOM_FOR_THIS_CHAT
+        val pattern = if (category == null) primaryVibrationPattern else ConversationVibrationPattern.SYSTEM_DEFAULT
+        val id = ConversationNotificationChannels.conversationChannelId(channel.id, conversationShortcutId, pattern)
+        return if (inEffect) manager?.getNotificationChannel(id) else null
     }
 
     /**

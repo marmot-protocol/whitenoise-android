@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.notifications
 
+import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.NotificationManager.IMPORTANCE_LOW
 import android.os.Build
@@ -74,7 +75,8 @@ internal suspend fun LocalNotificationPresenter.publishReactionShortcutBeforePos
 /**
  * Resolves the post's target channel and its quietness off-main while rechecking [isWriteAllowed]
  * inside the channel creation lock so a locally deleted conversation or departed account cannot
- * materialize a named child channel.
+ * materialize a named child channel. A card posted without its content uses the general channel, so it is dropped when
+ * the chat's own channel is off and silent when that channel makes no sound. It is never louder than the chat (#6351).
  */
 @Suppress("LongParameterList") // Post-routing parameters shared with LocalNotificationPresenter.show().
 internal suspend fun LocalNotificationPresenter.resolvePostChannel(
@@ -88,7 +90,8 @@ internal suspend fun LocalNotificationPresenter.resolvePostChannel(
     isWriteAllowed: () -> Boolean,
 ): ResolvedPostChannel? =
     withContext(Dispatchers.Default) {
-        if (!isWriteAllowed()) return@withContext null
+        val hiddenChat = if (redactContent) chatChannel(update, vibrationPattern) else null
+        if (isTurnedOff(hiddenChat) || !isWriteAllowed()) return@withContext null
         val channelId =
             existingCardChannel ?: profileNotificationSoundAuthor(update)?.let { author ->
                 val selection = profileNotificationOverrides.get(update.accountRef, author)
@@ -115,15 +118,48 @@ internal suspend fun LocalNotificationPresenter.resolvePostChannel(
                     isWriteAllowed = isWriteAllowed,
                 ).channelId
         val validChannelId = channelId.takeIf { isWriteAllowed() } ?: return@withContext null
-        // A lowered channel is written silently. A channel with no sound and no vibration, such as Agent completions
-        // by default, keeps its banner but must not take the audible alert from the next message.
-        val channel =
-            runCatching {
-                context.getSystemService(NotificationManager::class.java)?.getNotificationChannel(validChannelId)
-            }.getOrNull()
-        ResolvedPostChannel(
-            channelId = validChannelId,
-            quiet = channel != null && channel.importance in NotificationManager.IMPORTANCE_NONE..IMPORTANCE_LOW,
-            soundless = channel != null && channel.sound == null && !channel.shouldVibrate(),
-        )
+        describePostChannel(validChannelId, hiddenChat)
     }
+
+/**
+ * A lowered channel is written silently. A channel with no sound and no vibration, such as Agent completions by
+ * default, keeps its banner but must not take the audible alert from the next message. A card standing in for
+ * [hiddenChat] is also silent when that chat's own channel is lowered or has no sound.
+ */
+private fun LocalNotificationPresenter.describePostChannel(
+    channelId: String,
+    hiddenChat: NotificationChannel?,
+): ResolvedPostChannel {
+    val channel =
+        runCatching {
+            context.getSystemService(NotificationManager::class.java)?.getNotificationChannel(channelId)
+        }.getOrNull()
+    val chatIsSilent = hiddenChat != null && (hiddenChat.isLowered() || hiddenChat.sound == null)
+    return ResolvedPostChannel(
+        channelId = channelId,
+        quiet = chatIsSilent || channel != null && channel.isLowered(),
+        soundless = channel != null && channel.sound == null && !channel.shouldVibrate(),
+    )
+}
+
+/** True when Android would show nothing posted on [channel], because it or its group is turned off. */
+private fun LocalNotificationPresenter.isTurnedOff(channel: NotificationChannel?): Boolean {
+    val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+    return isNotificationSummaryChannelBlocked(manager, channel)
+}
+
+/** The channel [update] would use if its chat could be named, or null when that is the general one. */
+private fun LocalNotificationPresenter.chatChannel(
+    update: NotificationUpdateFfi,
+    vibrationPattern: ConversationVibrationPattern,
+): NotificationChannel? {
+    val shortcutId = conversationShortcutId(update.accountRef, update.groupIdHex) ?: return null
+    return conversationNotificationRouting.existingChild(
+        channel = NotificationChannelSpec.forUpdate(update),
+        conversationShortcutId = shortcutId,
+        primaryVibrationPattern = vibrationPattern,
+    )
+}
+
+/** True for a channel set to Silent or turned off. */
+private fun NotificationChannel.isLowered(): Boolean = importance in NotificationManager.IMPORTANCE_NONE..IMPORTANCE_LOW

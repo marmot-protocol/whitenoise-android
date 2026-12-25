@@ -3,12 +3,17 @@ package dev.ipf.whitenoise.android.state
 import android.Manifest
 import android.app.Application
 import android.app.Notification
+import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.hardware.biometrics.BiometricManager
 import androidx.core.app.NotificationCompat
 import dev.ipf.marmotkit.ChatNotificationModeFfi
 import dev.ipf.marmotkit.ChatNotificationSettingsFfi
+import dev.ipf.whitenoise.android.notifications.ConversationNotificationChannels
 import dev.ipf.whitenoise.android.notifications.EXTRA_CONTENT_REDACTED
+import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
+import dev.ipf.whitenoise.android.notifications.conversationShortcutId
+import dev.ipf.whitenoise.android.notifications.wasBuiltSilent
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -84,6 +89,30 @@ class NotificationBehindAppLockCoverageTest {
             assertNull(card.tickerText)
         }
 
+    /** A chat turned off in Android's own settings stays off behind the lock screen. */
+    @Test
+    fun aChatTurnedOffInAndroidStaysOff() =
+        withLockedApp { fixture ->
+            setChatChannel(fixture, NotificationManager.IMPORTANCE_NONE)
+            deliver(fixture)
+            assertNull(fixture.card())
+        }
+
+    /** A chat set to Silent there is announced without a sound, and one left alone still makes one. */
+    @Test
+    fun aChatSetToSilentInAndroidMakesNoSound() =
+        withLockedApp { fixture ->
+            deliver(fixture)
+            assertFalse(checkNotNull(fixture.card()).wasBuiltSilent())
+            context.getSystemService(NotificationManager::class.java).cancelAll()
+
+            setChatChannel(fixture, NotificationManager.IMPORTANCE_LOW)
+            deliver(fixture)
+            val card = checkNotNull(fixture.card()) { "a silent chat is still announced" }
+            assertTrue(card.wasBuiltSilent())
+            assertTrue(card.extras.getBoolean(EXTRA_CONTENT_REDACTED))
+        }
+
     /** The lock lifts no mute, in front or in the background. */
     @Test
     fun aMutedChatStaysSilent() =
@@ -125,6 +154,20 @@ class NotificationBehindAppLockCoverageTest {
                 }
             }
         }
+    }
+
+    /** Gives the fixture's chat its own Android channel at [importance], as Android's settings leave it. */
+    private fun setChatChannel(
+        fixture: NotificationBootstrapTestFixture,
+        importance: Int,
+    ) {
+        val update = fixture.update
+        val shortcut = checkNotNull(conversationShortcutId(update.accountRef, update.groupIdHex))
+        val parent = NotificationChannelSpec.forUpdate(update).id
+        val id = ConversationNotificationChannels.conversationChannelId(parent, shortcut)
+        context
+            .getSystemService(NotificationManager::class.java)
+            .createNotificationChannel(NotificationChannel(id, "Chat", importance))
     }
 
     /** Delivers the fixture's message through the production path and waits for it to finish. */
