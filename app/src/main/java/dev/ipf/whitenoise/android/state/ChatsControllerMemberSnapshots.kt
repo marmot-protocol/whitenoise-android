@@ -4,6 +4,7 @@ import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
 import dev.ipf.whitenoise.android.core.GroupProjector
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -74,7 +75,9 @@ internal suspend fun ChatsController.resolveForwardTargetMembers(
         try {
             if (pending.isNotEmpty()) loadForwardTargetMembers(account, pending, epoch, cacheEpoch, retryIncomplete)
         } finally {
-            if (isActiveBindEpoch(epoch)) memberFetches.finishInFlight(ids, read = reader.isActive)
+            if (isActiveBindEpoch(epoch)) {
+                memberFetches.finishInFlight(ids, read = readCounts(reader, cacheEpoch))
+            }
         }
         if (alreadyInFlight.isNotEmpty() && isActiveBindEpoch(epoch)) {
             memberFetches.awaitInFlight(alreadyInFlight)
@@ -84,6 +87,12 @@ internal suspend fun ChatsController.resolveForwardTargetMembers(
         // A live roster invalidation or cancelled sibling fetch supersedes this read; retry under this coroutine.
     } while (isActiveBindEpoch(epoch) && (!memberCacheLifetime.isCurrent(cacheEpoch) || retryUnresolved))
 }
+
+/** Whether [reader] finished its read, rather than leaving, and no list changed since [cacheEpoch] to discard it. */
+private fun ChatsController.readCounts(
+    reader: Job,
+    cacheEpoch: Long,
+): Boolean = reader.isActive && memberCacheLifetime.isCurrent(cacheEpoch)
 
 /** Prefers identifier-only local pages; failure falls back to the existing shared permit pool. */
 internal suspend fun ChatsController.loadForwardTargetMembers(

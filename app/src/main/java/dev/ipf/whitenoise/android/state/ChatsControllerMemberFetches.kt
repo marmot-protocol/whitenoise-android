@@ -166,7 +166,7 @@ internal class ChatListMemberFetches(
         }
     }
 
-    /** Releases a claim taken by [markInFlight]; [read] is false when its holder did not finish a read. */
+    /** Releases a claim taken by [markInFlight]; [read] is false when its holder left or its result was discarded. */
     fun finishInFlight(
         groupIdHex: String,
         read: Boolean = true,
@@ -296,7 +296,7 @@ internal class ChatListMemberFetches(
                     // already cleared the set; removing again would be
                     // a no-op but obscures the invariant.
                     if (host.isActiveBindEpoch(epoch)) {
-                        finishInFlight(groupIdHex)
+                        finishInFlight(groupIdHex, read = host.memberCacheLifetime.isCurrent(cacheEpoch))
                         if (
                             !host.memberCacheLifetime.isCurrent(cacheEpoch) &&
                             host.memberSnapshotNeedsFetch(groupIdHex)
@@ -344,14 +344,14 @@ internal class ChatListMemberFetches(
             } else {
                 backoffTier + 1
             }
+        val readsFinalList = isSelfOnlyDirectGraceElapsed(groupIdHex)
         val retryJob =
             host.recomputeScope.launch(start = CoroutineStart.LAZY) {
                 val currentJob = coroutineContext[Job]
                 val shouldFetch =
                     try {
                         delay(memberSnapshotRetryDelay(backoffTier))
-                        // Another reader may leave or fail, so a due retry outlasts its claim.
-                        while (isInFlight(groupIdHex)) awaitInFlight(listOf(groupIdHex))
+                        awaitTurnForRetry(groupIdHex, readsFinalList)
                         host.isActiveBindEpoch(epoch) &&
                             host.memberSnapshotNeedsFetch(groupIdHex) &&
                             host.hasChatRow(groupIdHex)
@@ -364,5 +364,25 @@ internal class ChatListMemberFetches(
             }
         memberFetchRetryJobsByGroup[groupIdHex] = retryJob
         retryJob.start()
+    }
+
+    /**
+     * Waits until no other reader holds [groupIdHex]: a reader may leave or fail, so a due retry outlasts its
+     * claim. Unless the retry was scheduled for the final read ([readsFinalList]), a list with only this account
+     * that arrived since then makes its read the final one, so it waits the first retry delay again.
+     */
+    private suspend fun awaitTurnForRetry(
+        groupIdHex: String,
+        readsFinalList: Boolean,
+    ) {
+        var delayed = readsFinalList
+        while (isInFlight(groupIdHex) || (!delayed && isSelfOnlyDirectGraceElapsed(groupIdHex))) {
+            if (isInFlight(groupIdHex)) {
+                awaitInFlight(listOf(groupIdHex))
+            } else {
+                delayed = true
+                delay(memberSnapshotRetryDelay(0))
+            }
+        }
     }
 }
