@@ -7,8 +7,10 @@ import dev.ipf.marmotkit.Nip46PermissionsFfi
 import dev.ipf.marmotkit.Nip46SessionFfi
 import dev.ipf.marmotkit.OnboardingSnapshotFfi
 import dev.ipf.whitenoise.android.core.MarmotClient
+import dev.ipf.whitenoise.android.ui.onboarding.setup.isFreshSetupAttempt
 import dev.ipf.whitenoise.android.ui.onboarding.setup.markPendingForAccount
 import dev.ipf.whitenoise.android.ui.onboarding.setup.prepareBeforeCheckpointPersistence
+import dev.ipf.whitenoise.android.ui.onboarding.setup.savedSelectedRelaysOnly
 import dev.ipf.whitenoise.android.ui.onboarding.setup.setupOptions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +34,7 @@ internal suspend fun WhiteNoiseAppState.loginWithRemoteSigner(
     session: Nip46SessionFfi,
     runtime: MarmotInterface,
     selectedRelaysOnly: Boolean = false,
+    accountIdHex: String? = null,
 ) {
     val epoch = runtimeGeneration
     val selection = accountSession.handoff.capture()
@@ -44,11 +47,14 @@ internal suspend fun WhiteNoiseAppState.loginWithRemoteSigner(
                 accountSession.handoff.isCurrent(selection)
         if (!current) throw CancellationException("Remote signer owner was replaced")
     }
-    val snapshot = beginRemoteSignerOnboarding(session, runtime, selectedRelaysOnly, ::requireOwner)
-    if (snapshot != null) {
+    val started = beginRemoteSignerOnboarding(session, runtime, selectedRelaysOnly, accountIdHex, ::requireOwner)
+    if (started != null) {
+        val (snapshot, replaceSavedDiscovery) = started
         adoptRemoteSignerSession(runtime, snapshot.accountIdHex, session)
         requireOwner()
-        accountSetup.open(snapshot, runtime, epoch, selectedRelaysOnly) { accountSession.handoff.isCurrent(selection) }
+        accountSetup.open(snapshot, runtime, epoch, replaceSavedDiscovery) {
+            accountSession.handoff.isCurrent(selection)
+        }
         return
     }
     val summary = loginRemoteSignerFallback(session, runtime, selectedRelaysOnly, ::requireOwner)
@@ -64,19 +70,31 @@ private suspend fun WhiteNoiseAppState.beginRemoteSignerOnboarding(
     session: Nip46SessionFfi,
     runtime: MarmotInterface,
     selectedRelaysOnly: Boolean,
+    accountIdHex: String?,
     requireOwner: () -> Unit,
-): OnboardingSnapshotFfi? =
+): Pair<OnboardingSnapshotFfi, Boolean>? =
     try {
         withAccountLifetime {
             requireOwner()
             accountSetup.prepareBeforeCheckpointPersistence()
             // Once MDK may persist the checkpoint, cancellation must not skip publishing it as pending.
             withContext(NonCancellable) {
-                withContext(Dispatchers.IO) {
-                    runtime.beginNip46Onboarding(session, setupOptions(selectedRelaysOnly))
-                }.also { snapshot ->
-                    accountSetup.markPendingForAccount(snapshot.accountIdHex)
-                }
+                val (snapshot, replaceSavedDiscovery) =
+                    withContext(Dispatchers.IO) {
+                        val preRestricted =
+                            !selectedRelaysOnly && accountIdHex != null && runtime.savedSelectedRelaysOnly(accountIdHex)
+                        val options =
+                            setupOptions(selectedRelaysOnly, restrictDiscovery = selectedRelaysOnly || preRestricted)
+                        val started = runtime.beginNip46Onboarding(session, options)
+                        val savedRestricted =
+                            selectedRelaysOnly ||
+                                preRestricted ||
+                                runtime.savedSelectedRelaysOnly(started.accountIdHex)
+                        val shouldReplace = selectedRelaysOnly || (savedRestricted && started.isFreshSetupAttempt())
+                        started to shouldReplace
+                    }
+                accountSetup.markPendingForAccount(snapshot.accountIdHex)
+                snapshot to replaceSavedDiscovery
             }
         }
     } catch (_: MarmotKitException.OnboardingActionUnavailable) {

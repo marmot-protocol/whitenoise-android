@@ -2,10 +2,15 @@ package dev.ipf.whitenoise.android.ui.onboarding.setup
 
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.OnboardingActionFfi
 import dev.ipf.marmotkit.OnboardingSnapshotFfi
+import dev.ipf.marmotkit.OnboardingStatusFfi
+import dev.ipf.marmotkit.OnboardingStepFfi
 import dev.ipf.whitenoise.android.core.MarmotClient
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.Proxy
@@ -13,22 +18,43 @@ import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 
 /**
- * Setup never names the public indexers as its own discovery relays, because MDK saves them with the setup and keeps
- * asking them after the account is restricted. MDK adds the indexers itself for unrestricted accounts.
+ * Default setups hand MDK the public indexers so approved relay lists also publish to them, while restricted setups
+ * (requested or saved) pass only White Noise relays and replace stale saved indexer lists on first run.
  */
 class SetupDiscoveryRelaysTest {
     private val calls = mutableListOf<Pair<String, List<Any?>>>()
 
-    /**
-     * Neither request names the indexers. A default setup that is resumed after the choice is turned on, and a default
-     * sign-in after a cancelled restricted setup, both reuse or send these lists.
-     */
-    @Test fun newSetupsNeverNameThePublicIndexers() {
-        for (restricted in listOf(false, true)) {
-            val options = setupOptions(selectedRelaysOnly = restricted)
+    /** A default setup hands MDK the full discovery list including the five public indexers to publish repairs to. */
+    @Test fun defaultSetupHandsMdkThePublicIndexers() {
+        val options = setupOptions(selectedRelaysOnly = false)
+        assertEquals(MarmotClient.discoveryRelays, options.discoveryRelays)
+        assertEquals(PUBLIC_INDEXERS, PUBLIC_INDEXERS.filter { it in options.discoveryRelays })
+    }
+
+    /** Restricted setup options — whether from the request or MDK's saved choice — never name the public indexers. */
+    @Test fun restrictedSetupNeverNamesThePublicIndexers() {
+        for (options in listOf(
+            setupOptions(selectedRelaysOnly = true),
+            setupOptions(selectedRelaysOnly = false, restrictDiscovery = true),
+        )) {
             assertEquals(MarmotClient.bootstrapRelays, options.discoveryRelays)
             assertEquals(emptyList<String>(), options.discoveryRelays.filter { it in PUBLIC_INDEXERS })
         }
+    }
+
+    /** Only a freshly created/reset all-PENDING attempt with no proposal counts as a fresh setup attempt. */
+    @Test fun freshAttemptRequiresAllPendingStepsWithoutAProposal() {
+        val inProgress = setupSnapshot()
+        assertFalse(inProgress.isFreshSetupAttempt())
+        val fresh =
+            inProgress.copy(
+                steps = inProgress.steps.map { it.copy(status = OnboardingStatusFfi.PENDING) },
+                proposal = null,
+            )
+        assertTrue(fresh.isFreshSetupAttempt())
+        assertFalse(fresh.copy(ready = true).isFreshSetupAttempt())
+        assertFalse(fresh.copy(cancellationPending = true).isFreshSetupAttempt())
+        assertFalse(fresh.copy(proposal = refusedPublicationSnapshot().proposal).isFreshSetupAttempt())
     }
 
     /**
@@ -93,6 +119,58 @@ class SetupDiscoveryRelaysTest {
             assertEquals(listOf("setOnboardingDiscoveryRelays", "runOnboarding"), runs())
         }
 
+    /**
+     * A manual discovery-relay edit clears a pending initial replacement even if the first run threw, so a later
+     * reconnect never overwrites the relay the person entered.
+     */
+    @Test fun manualDiscoveryRelayEditClearsPendingReplacement() =
+        runTest {
+            var failFirstReplace = true
+            val done = setupSnapshot(ready = true)
+            val customRelays = listOf("wss://custom.example")
+            val native =
+                Proxy.newProxyInstance(
+                    MarmotInterface::class.java.classLoader,
+                    arrayOf(MarmotInterface::class.java),
+                ) { proxy, method, arguments ->
+                    val args = arguments.orEmpty().filterNot { it is Continuation<*> }
+                    calls += method.name to args
+                    when (method.name) {
+                        "setOnboardingDiscoveryRelays" ->
+                            if (failFirstReplace) {
+                                failFirstReplace = false
+                                fail(arguments.last(), MarmotKitException.Runtime("transient failure"))
+                            } else {
+                                done
+                            }
+                        "runOnboarding" -> done
+                        "toString" -> "SetupDiscoveryManualEditFake"
+                        "hashCode" -> System.identityHashCode(proxy)
+                        "equals" -> proxy === args.firstOrNull()
+                        else -> error("unexpected native call ${method.name}")
+                    }
+                } as MarmotInterface
+            val client = MarmotAccountSetupClient(native, "manual", replaceSavedDiscovery = true)
+            assertTrue(runCatching { client.run() }.isFailure)
+            client.execute(
+                SetupRequest(
+                    revision = 3uL,
+                    step = OnboardingStepFfi.PROFILE,
+                    action = OnboardingActionFfi.EDIT_DISCOVERY_RELAYS,
+                    readRelays = customRelays,
+                ),
+            )
+            client.run()
+            assertEquals(
+                listOf(
+                    "setOnboardingDiscoveryRelays" to listOf("manual", MarmotClient.bootstrapRelays),
+                    "setOnboardingDiscoveryRelays" to listOf("manual", customRelays),
+                    "runOnboarding" to listOf("manual"),
+                ),
+                calls.filter { it.first in RUNS },
+            )
+        }
+
     /** The native setup runs this test asked for, in order. */
     private fun runs() = calls.map { it.first }.filter { it in RUNS }
 
@@ -131,10 +209,16 @@ class SetupDiscoveryRelaysTest {
     }
 
     /** Fails the suspended native call through its continuation, as a Kotlin suspend function throws. */
-    private fun refuse(continuation: Any?): Any {
+    private fun refuse(continuation: Any?): Any = fail(continuation, MarmotKitException.OnboardingActionUnavailable())
+
+    /** Fails the suspended native call with [error] through its continuation. */
+    private fun fail(
+        continuation: Any?,
+        error: Throwable,
+    ): Any {
         @Suppress("UNCHECKED_CAST")
         val resume = continuation as Continuation<Any?>
-        resume.resumeWith(Result.failure(MarmotKitException.OnboardingActionUnavailable()))
+        resume.resumeWith(Result.failure(error))
         return COROUTINE_SUSPENDED
     }
 

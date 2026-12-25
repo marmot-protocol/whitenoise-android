@@ -14,8 +14,10 @@ import dev.ipf.whitenoise.android.amber.PendingSignerBinding
 import dev.ipf.whitenoise.android.core.DiagnosticFormatter
 import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.ui.onboarding.setup.AccountSetupCoordinator
+import dev.ipf.whitenoise.android.ui.onboarding.setup.isFreshSetupAttempt
 import dev.ipf.whitenoise.android.ui.onboarding.setup.markPendingForAccount
 import dev.ipf.whitenoise.android.ui.onboarding.setup.prepareBeforeCheckpointPersistence
+import dev.ipf.whitenoise.android.ui.onboarding.setup.savedSelectedRelaysOnly
 import dev.ipf.whitenoise.android.ui.onboarding.setup.setupOptions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -366,7 +368,7 @@ internal class AppIdentityImport(
         val pendingBinding = amberSigner.createPendingBinding(signerPackage)
         try {
             val loginSigner = amberSigner.buildSigner(pubkeyHex, pendingBinding)
-            val snapshot =
+            val started =
                 beginAmberOnboarding(
                     runtime,
                     pubkeyHex,
@@ -376,10 +378,11 @@ internal class AppIdentityImport(
                     selectedRelaysOnly,
                     requireRuntime,
                 )
-            if (snapshot != null) {
+            if (started != null) {
+                val (snapshot, replaceSavedDiscovery) = started
                 requireRuntime()
                 host.rememberRemoteSignerAccount(pubkeyHex, remote = false)
-                host.accountSetup.open(snapshot, runtime, epoch, selectedRelaysOnly) {
+                host.accountSetup.open(snapshot, runtime, epoch, replaceSavedDiscovery) {
                     host.accountSession.handoff.isCurrent(selection)
                 }
                 return
@@ -411,13 +414,15 @@ internal class AppIdentityImport(
         pendingBinding: PendingSignerBinding,
         selectedRelaysOnly: Boolean,
         requireRuntime: () -> Unit,
-    ): OnboardingSnapshotFfi? =
+    ): Pair<OnboardingSnapshotFfi, Boolean>? =
         try {
             host.withAccountLifetime {
                 requireRuntime()
                 host.accountSetup.prepareBeforeCheckpointPersistence(pubkeyHex)
                 withContext(NonCancellable + marmotIoDispatcher) {
-                    val options = setupOptions(selectedRelaysOnly)
+                    val savedRestricted = !selectedRelaysOnly && runtime.savedSelectedRelaysOnly(pubkeyHex)
+                    val options =
+                        setupOptions(selectedRelaysOnly, restrictDiscovery = selectedRelaysOnly || savedRestricted)
                     val snapshot = runtime.beginExternalSignerOnboarding(pubkeyHex, loginSigner, options)
                     // Setup eligibility is Compose state; publish the persisted checkpoint from Main.
                     withContext(Dispatchers.Main.immediate) {
@@ -425,7 +430,9 @@ internal class AppIdentityImport(
                     }
                     commitAmberSignerBinding(pubkeyHex, signerPackage)
                     pendingBinding.disarm()
-                    snapshot
+                    val replaceSavedDiscovery =
+                        selectedRelaysOnly || (savedRestricted && snapshot.isFreshSetupAttempt())
+                    snapshot to replaceSavedDiscovery
                 }
             }
         } catch (_: MarmotKitException.OnboardingActionUnavailable) {

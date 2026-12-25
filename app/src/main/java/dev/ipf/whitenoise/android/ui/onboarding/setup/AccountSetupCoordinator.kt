@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.state.DeviceLinkOffers
 import dev.ipf.whitenoise.android.state.PendingAmberReconnectSelection
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.appStateDebug
+import dev.ipf.whitenoise.android.state.discoveryRelaysFor
 import dev.ipf.whitenoise.android.state.foundOtherInstallation
 import dev.ipf.whitenoise.android.state.markRemoteSignerPairingEndedIfPresent
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
@@ -139,8 +140,9 @@ internal class AccountSetupCoordinator(
 
     /**
      * Imports only local identity material and then mounts the saved preflight route. [selectedRelaysOnly] keeps
-     * the account's setup off public indexers, and MDK saves it with the account for every later retry. That mount's
-     * first run also replaces a saved setup's discovery list.
+     * the account's setup off public indexers, and MDK saves it with the account for every later retry. A restricted
+     * sign-in — or a fresh attempt opened for an account MDK already keeps restricted — replaces the saved discovery
+     * list on that mount's first run.
      */
     suspend fun begin(
         nsec: String,
@@ -148,7 +150,7 @@ internal class AccountSetupCoordinator(
         selectedRelaysOnly: Boolean = false,
     ): OnboardingSnapshotFfi {
         val owner = app.setupRuntimeOwner()
-        val snapshot =
+        val (snapshot, replaceSavedDiscovery) =
             app.withAccountLifetime {
                 app.requireSetupOwner(owner)
                 if (!mayBegin()) throw CancellationException("Setup action was replaced")
@@ -156,12 +158,19 @@ internal class AccountSetupCoordinator(
                 // Once MDK may persist the checkpoint, cancellation must not skip publishing it as pending.
                 withContext(NonCancellable) {
                     val options = setupOptions(selectedRelaysOnly)
-                    val created = withContext(Dispatchers.IO) { owner.runtime.beginOnboarding(nsec, options) }
+                    val (created, savedRestricted) =
+                        withContext(Dispatchers.IO) {
+                            val started = owner.runtime.beginOnboarding(nsec, options)
+                            val restricted =
+                                selectedRelaysOnly || owner.runtime.savedSelectedRelaysOnly(started.accountIdHex)
+                            started to restricted
+                        }
                     markPendingForAccount(created.accountIdHex)
-                    created
+                    val shouldReplace = selectedRelaysOnly || (savedRestricted && created.isFreshSetupAttempt())
+                    created to shouldReplace
                 }
             }
-        commands.open(snapshot, owner, mayBegin, replaceSavedDiscovery = selectedRelaysOnly)
+        commands.open(snapshot, owner, mayBegin, replaceSavedDiscovery = replaceSavedDiscovery)
         return snapshot
     }
 
@@ -208,11 +217,16 @@ internal class AccountSetupCoordinator(
     }
 
     /** Mounts a controller tied to the current runtime and never changes the active account. */
-    suspend fun open(snapshot: OnboardingSnapshotFfi) = commands.open(snapshot, app.setupRuntimeOwner())
+    suspend fun open(snapshot: OnboardingSnapshotFfi) {
+        val owner = app.setupRuntimeOwner()
+        val replaceSavedDiscovery = owner.runtime.shouldReplaceDiscoveryOnResume(snapshot)
+        commands.open(snapshot, owner, replaceSavedDiscovery = replaceSavedDiscovery)
+    }
 
     /**
      * External signer setup keeps its producer receipt and original selection across controller draining.
-     * [replaceSavedDiscovery] marks a restricted sign-in, whose first run replaces the saved discovery list.
+     * [replaceSavedDiscovery] marks a restricted sign-in or a fresh restricted mount whose first run narrows the saved
+     * discovery list.
      */
     internal suspend fun open(
         snapshot: OnboardingSnapshotFfi,
@@ -238,7 +252,7 @@ internal class AccountSetupCoordinator(
     private inner class Commands {
         /**
          * Drains any prior setup controller and mounts one bound to [snapshot], [owner], and [mayMount].
-         * [replaceSavedDiscovery] is set only by a restricted sign-in.
+         * [replaceSavedDiscovery] is set for a restricted sign-in or a fresh attempt of an already restricted account.
          */
         suspend fun open(
             snapshot: OnboardingSnapshotFfi,
@@ -289,7 +303,10 @@ internal class AccountSetupCoordinator(
             controller?.reconnect()
         }
 
-        /** The native setup boundary for one mount of [account]; [replaceSavedDiscovery] marks a restricted sign-in. */
+        /**
+         * The native setup boundary for one mount of [account]; [replaceSavedDiscovery] narrows the saved discovery
+         * list on the first run.
+         */
         private fun mountClient(
             owner: SetupRuntimeOwner,
             account: String,
@@ -388,17 +405,20 @@ internal fun WhiteNoiseAppState.recordAccountSetupBackground() {
 }
 
 /**
- * Discover existing Nostr lists from our messaging relays, the account's own and, unless [selectedRelaysOnly] keeps
- * the account off them, the public indexers MDK adds, before offering additive defaults. MDK never lifts a saved
- * restriction for a later `false`.
+ * Discover existing Nostr lists from our messaging relays, the account's own and, unless [selectedRelaysOnly] or
+ * [restrictDiscovery] keeps the account off them, the public indexers before offering additive defaults. Approved
+ * repairs also publish to these discovery relays, so an unrestricted setup must keep the indexers in the list. MDK
+ * never lifts a saved restriction for a later `false`.
  */
-internal fun setupOptions(selectedRelaysOnly: Boolean = false) =
-    OnboardingOptionsFfi(
-        defaultRelays = whiteNoiseNip65Relays,
-        discoveryRelays = setupDiscoveryRelays,
-        inboxRelays = whiteNoiseInboxRelays,
-        selectedRelaysOnly = selectedRelaysOnly,
-    )
+internal fun setupOptions(
+    selectedRelaysOnly: Boolean = false,
+    restrictDiscovery: Boolean = selectedRelaysOnly,
+) = OnboardingOptionsFfi(
+    defaultRelays = whiteNoiseNip65Relays,
+    discoveryRelays = discoveryRelaysFor(selectedRelaysOnly || restrictDiscovery),
+    inboxRelays = whiteNoiseInboxRelays,
+    selectedRelaysOnly = selectedRelaysOnly,
+)
 
 private data class SetupRuntimeOwner(
     val runtime: MarmotInterface,
@@ -496,7 +516,10 @@ private suspend fun AccountSetupCoordinator.runLiveSetupRouteCheck(
 
                 snapshot?.requiresSetup() == true -> {
                     if (openPendingSetup) {
-                        open(snapshot, owner.runtime, owner.epoch, mayMount = mayRoute)
+                        val replaceSavedDiscovery = owner.runtime.shouldReplaceDiscoveryOnResume(snapshot)
+                        if (!superseded()) {
+                            open(snapshot, owner.runtime, owner.epoch, replaceSavedDiscovery, mayMount = mayRoute)
+                        }
                     } else {
                         markPendingForAccount(account)
                     }

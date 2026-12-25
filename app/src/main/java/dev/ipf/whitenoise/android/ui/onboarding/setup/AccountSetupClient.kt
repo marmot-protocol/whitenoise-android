@@ -86,7 +86,7 @@ internal class MarmotAccountSetupClient(
 ) : AccountSetupClient {
     private val defaults = AccountSetupDefaults(marmot, account)
 
-    // Set only by the restricted sign-in that mounted this client, and cleared once a run has used it.
+    // Set on a restricted sign-in or a fresh restricted mount, and cleared once checks or a manual edit replace it.
     private val discoveryReplacementPending = AtomicBoolean(replaceSavedDiscovery)
 
     /** Reads native setup state away from the UI dispatcher. */
@@ -135,8 +135,8 @@ internal class MarmotAccountSetupClient(
     }
 
     /**
-     * Runs native preflight away from the UI dispatcher. The first run after a restricted sign-in replaces the saved
-     * discovery list instead.
+     * Runs native preflight away from the UI dispatcher. A restricted sign-in or a fresh attempt for an already
+     * restricted account replaces the saved discovery list on its first run.
      */
     override suspend fun run(): OnboardingSnapshotFfi =
         checkNotNull(
@@ -165,6 +165,9 @@ internal class MarmotAccountSetupClient(
         return withLifetime {
             withContext(Dispatchers.IO) {
                 val result = dispatch(request)
+                if (request.action == OnboardingActionFfi.EDIT_DISCOVERY_RELAYS) {
+                    discoveryReplacementPending.set(false)
+                }
                 val cancelledRelayDraft =
                     request.action == OnboardingActionFfi.CANCEL_REPAIR &&
                         request.step in setOf(OnboardingStepFfi.RELAYS, OnboardingStepFfi.INBOX_RELAYS)

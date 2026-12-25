@@ -41,21 +41,14 @@ class AccountSetupDefaultsTest {
         }
 
     /**
-     * Imported identities name only the messaging relays as discovery sources. MDK adds the public indexers itself
-     * while the account allows them, so a saved setup cannot keep asking them after the account is restricted.
+     * Default setups keep the public indexers in discovery relays so MDK also publishes approved relay lists to them
+     * (ONB-026), letting other Nostr apps find the account's lists.
      */
-    @Test fun discoveryNamesOnlyMessagingRelays() {
+    @Test fun defaultSetupHandsMdkThePublicIndexersForPublication() {
         val options = setupOptions()
-        val messagingRelays = dev.ipf.whitenoise.android.core.MarmotClient.bootstrapRelays
         assertEquals(dev.ipf.whitenoise.android.core.MarmotClient.accountRelays, options.defaultRelays)
-        assertEquals(messagingRelays, options.inboxRelays)
-        assertEquals(messagingRelays, options.discoveryRelays)
-    }
-
-    /** A restricted setup looks the account up only on White Noise relays, never on the public indexers. */
-    @Test fun restrictedDiscoveryLeavesOutThePublicIndexers() {
-        val options = setupOptions(selectedRelaysOnly = true)
-        assertEquals(dev.ipf.whitenoise.android.core.MarmotClient.bootstrapRelays, options.discoveryRelays)
+        assertEquals(dev.ipf.whitenoise.android.core.MarmotClient.bootstrapRelays, options.inboxRelays)
+        assertEquals(dev.ipf.whitenoise.android.core.MarmotClient.discoveryRelays, options.discoveryRelays)
         val indexers =
             listOf(
                 "wss://purplepag.es",
@@ -64,9 +57,28 @@ class AccountSetupDefaultsTest {
                 "wss://relay.ditto.pub",
                 "wss://relay.primal.net",
             )
-        assertEquals(emptyList<String>(), options.discoveryRelays.filter { it in indexers })
-        assertEquals(setupOptions().defaultRelays, options.defaultRelays)
-        assertEquals(setupOptions().inboxRelays, options.inboxRelays)
+        assertEquals(indexers, indexers.filter { it in options.discoveryRelays })
+    }
+
+    /** A restricted setup — requested or saved by MDK — looks the account up only on White Noise relays. */
+    @Test fun restrictedDiscoveryLeavesOutThePublicIndexers() {
+        val indexers =
+            listOf(
+                "wss://purplepag.es",
+                "wss://relay.vertexlab.io",
+                "wss://nos.lol",
+                "wss://relay.ditto.pub",
+                "wss://relay.primal.net",
+            )
+        for (options in listOf(
+            setupOptions(selectedRelaysOnly = true),
+            setupOptions(selectedRelaysOnly = false, restrictDiscovery = true),
+        )) {
+            assertEquals(dev.ipf.whitenoise.android.core.MarmotClient.bootstrapRelays, options.discoveryRelays)
+            assertEquals(emptyList<String>(), options.discoveryRelays.filter { it in indexers })
+            assertEquals(setupOptions().defaultRelays, options.defaultRelays)
+            assertEquals(setupOptions().inboxRelays, options.inboxRelays)
+        }
     }
 
     /** Mixed, inconclusive, and unhealthy findings must not turn a missing-list hint into permission. */
