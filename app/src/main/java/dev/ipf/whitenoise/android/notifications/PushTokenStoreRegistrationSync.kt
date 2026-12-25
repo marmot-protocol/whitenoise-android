@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.notifications
 import android.annotation.SuppressLint
 import android.content.Context
 import android.util.Log
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal const val KEY_NATIVE_PUSH_REGISTRATION_SYNC_ATTEMPTS = "native_push_registration_sync_attempts"
 internal const val KEY_NATIVE_PUSH_REGISTRATION_SYNC_GENERATION = "native_push_registration_sync_generation"
@@ -120,4 +122,12 @@ private fun nextNativePushRegistrationSyncGeneration(current: Long): Long =
         current + 1L
     } else {
         1L
+    }
+
+/** Reads the durable native-push sync marker off-main when a push wake did not run the drain step. */
+internal suspend fun durablePushSyncPending(context: Context): Boolean =
+    withContext(Dispatchers.IO) {
+        runCatching {
+            PushTokenStore.create(context).nativePushRegistrationSyncPending()
+        }.getOrDefault(false)
     }

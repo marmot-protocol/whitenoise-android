@@ -11,10 +11,15 @@ internal suspend fun NotificationDeliveryController.reconcileUnavailableNativePu
     capability: NativePushCapability,
     accountRefs: List<String>,
 ): Boolean {
+    val fallbackOwner = captureNativePushFallbackOwner() ?: return false
+    rememberPushBeforeFallback(fallbackOwner.runtime, accountRefs) {
+        // An open mode change decides for itself whether the connection stands in for Push.
+        activeDeliveryModeTransactions.get() == 0 && ownsNativePushFallback(fallbackOwner)
+    }
     val reconciled =
         nativePushFallback.reconcile(
             capability = capability,
-            owner = captureNativePushFallbackOwner() ?: return false,
+            owner = fallbackOwner,
             accountRefs = accountRefs,
             bindings =
                 NativePushFallbackBindings(

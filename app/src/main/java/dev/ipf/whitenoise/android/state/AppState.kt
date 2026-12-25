@@ -4287,8 +4287,6 @@ class WhiteNoiseAppState private constructor(
 
     fun onBackgroundConnectionStartRejected() = notificationDelivery.onBackgroundConnectionStartRejected()
 
-    fun onBackgroundConnectionRuntimeExhausted() = notificationDelivery.onBackgroundConnectionRuntimeExhausted()
-
     internal fun nativePushCapability(config: PushServerConfig? = pushServerConfigProvider()): NativePushCapability =
         notificationDelivery.nativePushCapability(config)
 

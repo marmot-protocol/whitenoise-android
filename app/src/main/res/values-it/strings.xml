@@ -852,6 +852,8 @@
     <string name="notification_removed_as_admin_of_unnamed_group">Non sei più amministratore di un gruppo</string>
     <string name="background_connection_notification_title">White Noise è connesso</string>
     <string name="background_connection_notification_text">In ascolto per messaggi</string>
+    <string name="background_connection_stalled_title">White Noise non è connesso</string>
+    <string name="background_connection_stalled_text">I nuovi messaggi potrebbero non arrivare. Nuovo tentativo in corso.</string>
     <string name="background_connection_notification_hint">Tieni premuta questa notifica per nasconderla</string>
     <string name="notification_channel_background_connection">Connessione in background</string>
     <string name="notification_channel_background_connection_description">Mantiene White Noise connesso per le notifiche locali</string>
@@ -1047,6 +1049,7 @@
     <string name="notification_delivery_push">Notifiche push</string>
     <string name="notification_delivery_push_detail">Usa i server Google (Firebase Cloud Messaging) per riattivare brevemente White Noise, che poi controlla i messaggi in modo sicuro.</string>
     <string name="notification_delivery_local_detail">Mantiene una connessione persistente finché le notifiche sono attive.</string>
+    <string name="notification_delivery_local_stalled">Non connesso al momento. White Noise continua a riprovare.</string>
     <string name="notification_device_policy">Stato del dispositivo</string>
     <string name="notification_device_policy_detail">Il permesso decide se gli avvisi compaiono. Il risparmio batteria può ritardare la consegna in entrambe le modalità. Si aggiorna al ritorno.</string>
     <string name="notification_permission_status">Autorizzazione notifiche</string>

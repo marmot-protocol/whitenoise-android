@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.notifications
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicReference
 
 private data class BackgroundConnectionWriteIntent(
@@ -13,10 +15,20 @@ private data class BackgroundConnectionWriteIntent(
 object BackgroundConnectionPreferences {
     private const val PREFERENCES_NAME = "whitenoise"
     private const val KEY_ENABLED = "background_connection_enabled"
+    private const val KEY_REPLACES_PUSH = "background_connection_replaces_push"
     private val writeIntentLock = Any()
     private val latestWrite = AtomicReference(BackgroundConnectionWriteIntent(0L, true))
 
     fun isEnabled(context: Context): Boolean = preferences(context).getBoolean(KEY_ENABLED, true)
+
+    /** True while the connection only stands in for Push, which the user chose and which stopped working (#6352). */
+    fun replacesPush(context: Context): Boolean = preferences(context).getBoolean(KEY_REPLACES_PUSH, false)
+
+    /** Records whether the connection stands in for Push. Choosing it in settings records false. */
+    fun setReplacesPush(
+        context: Context,
+        replacesPush: Boolean,
+    ) = preferences(context).edit().putBoolean(KEY_REPLACES_PUSH, replacesPush).apply()
 
     fun setEnabled(
         context: Context,
@@ -98,3 +110,9 @@ object BackgroundConnectionPreferences {
         return app.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
     }
 }
+
+/** Reads the saved Keep Connected choice without blocking Main. */
+internal suspend fun backgroundConnectionEnabledOffMain(context: Context): Boolean =
+    withContext(Dispatchers.IO) {
+        BackgroundConnectionPreferences.isEnabled(context)
+    }

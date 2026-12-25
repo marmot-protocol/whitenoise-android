@@ -21,8 +21,13 @@ internal suspend fun NotificationDeliveryController.notificationDeliveryActivati
 ): NotificationDeliveryActivationPlan? {
     val settingsByAccount = readNotificationDeliverySettings(owner) ?: return null
     val anyNativeEnabled = settingsByAccount.values.any { it.nativePushEnabled }
+    val replacesPush = connectionReplacesPush
     val mode =
-        resolvedNotificationDeliveryMode(anyNativeEnabled, backgroundConnectionEnabled, nativePushCapability())
+        resolvedNotificationDeliveryMode(
+            anyNativeEnabled = anyNativeEnabled || replacesPush,
+            persistentConnectionEnabled = backgroundConnectionEnabled && !replacesPush,
+            nativePushCapability = nativePushCapability(),
+        )
     val noTransportConfigured = !backgroundConnectionEnabled && !anyNativeEnabled
     return NotificationDeliveryActivationPlan(
         mode = mode,
@@ -81,7 +86,12 @@ internal fun NotificationDeliveryController.launchNotificationDeliveryModeReconc
                     if (mode == NotificationDeliveryMode.Local) nativePushFallback.invalidateAll()
                     when (mode) {
                         NotificationDeliveryMode.Fcm -> selectFcmDelivery(owner)
-                        NotificationDeliveryMode.Local -> selectPersistentDelivery(owner)
+                        NotificationDeliveryMode.Local -> {
+                            rememberPushBeforeFallback(owner.runtime, owner.accountRefs) {
+                                ownsNotificationDeliveryMode(owner)
+                            }
+                            selectPersistentDelivery(owner)
+                        }
                     }
                 } else {
                     syncNativePushRegistrationIfEnabled()

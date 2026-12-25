@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -411,7 +412,9 @@ class PushWakeRecoveryCoordinatorTest {
 
         override fun onCapabilityFallbackUnavailable(generations: Set<Long>) = Unit
 
-        override fun onUserOwnedRuntimeExhausted() = Unit
+        override fun onConnectionStalled(stalled: Boolean) = Unit
+
+        override suspend fun awaitNextStart() = awaitCancellation()
 
         override fun recordPendingPushWakeCatchUp() = Unit
 
@@ -518,7 +521,9 @@ class PushWakeRecoveryCoordinatorTest {
             fallbackUnavailable += generations
         }
 
-        override fun onUserOwnedRuntimeExhausted() = Unit
+        override fun onConnectionStalled(stalled: Boolean) = Unit
+
+        override suspend fun awaitNextStart() = awaitCancellation()
 
         override fun recordPendingPushWakeCatchUp() = Unit
 

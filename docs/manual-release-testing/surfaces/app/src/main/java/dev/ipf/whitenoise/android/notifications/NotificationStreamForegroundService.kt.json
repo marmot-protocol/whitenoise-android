@@ -10,6 +10,14 @@
         "test_ids": [
           "NTF-003"
         ]
+      },
+      {
+        "surface": "A kept connection that cannot start is retried and reported",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationStreamForegroundService.kt",
+        "anchor": "override fun onConnectionStalled(",
+        "test_ids": [
+          "NTF-077"
+        ]
       }
     ],
     "composable_surfaces": [

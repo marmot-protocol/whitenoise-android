@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.NotificationSettingsFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.notifications.BackgroundConnectionPreferences
 import dev.ipf.whitenoise.android.notifications.PushServerConfig
 import dev.ipf.whitenoise.android.notifications.pendingNativePushOff
 import kotlinx.coroutines.CancellationException
@@ -35,7 +36,16 @@ internal suspend fun NotificationDeliveryController.applyMode(
             if (enableRendering && !ensureNotificationRenderingEnabled(owner)) return@withLock false
             when (mode) {
                 NotificationDeliveryMode.Fcm -> selectFcmDelivery(owner, explicit = true)
-                NotificationDeliveryMode.Local -> selectPersistentDelivery(owner)
+                NotificationDeliveryMode.Local -> {
+                    if (enableRendering) {
+                        BackgroundConnectionPreferences.setReplacesPush(appContext, false)
+                    } else {
+                        rememberPushBeforeFallback(owner.runtime, owner.accountRefs) {
+                            ownsNotificationDeliveryMode(owner)
+                        }
+                    }
+                    selectPersistentDelivery(owner)
+                }
             }
         }
     } finally {

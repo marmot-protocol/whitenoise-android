@@ -1109,6 +1109,8 @@
     <string name="notification_reacted">reagoi %1$s</string>
     <string name="background_connection_notification_title">White Noise on yhdistetty</string>
     <string name="background_connection_notification_text">Kuunnellaan viestejä</string>
+    <string name="background_connection_stalled_title">White Noise ei ole yhteydessä</string>
+    <string name="background_connection_stalled_text">Uudet viestit eivät ehkä saavu. Yritetään uudelleen.</string>
     <string name="background_connection_notification_hint">Piilota tämä ilmoitus painamalla pitkään</string>
     <string name="notification_channel_background_connection">Taustayhteys</string>
     <string name="notification_channel_background_connection_description">Pitää White Noisen yhdistettynä paikallisia ilmoituksia varten</string>
@@ -1350,6 +1352,7 @@
     <string name="notification_delivery_push">Push-ilmoitukset</string>
     <string name="notification_delivery_push_detail">Käyttää Googlen palvelimia (Firebase Cloud Messaging) herättämään White Noisen hetkeksi, minkä jälkeen se tarkistaa viestit turvallisesti.</string>
     <string name="notification_delivery_local_detail">Pitää yhteyden jatkuvasti auki, kun ilmoitukset ovat päällä.</string>
+    <string name="notification_delivery_local_stalled">Ei yhteyttä juuri nyt. White Noise yrittää edelleen.</string>
     <string name="notification_sounds_vibration">Äänet ja värinä</string>
     <string name="notification_delivery_battery">Toimitus ja akku</string>
     <string name="notification_delivery_value_push">Push</string>

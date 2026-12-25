@@ -5,6 +5,7 @@ import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.requiredSection
 import dev.ipf.whitenoise.android.state.postBeforeNotificationEnrichment
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -13,6 +14,8 @@ import org.junit.Test
 private const val STATE_DIR = "src/main/java/dev/ipf/whitenoise/android/state"
 private const val SERVICE_PATH =
     "src/main/java/dev/ipf/whitenoise/android/notifications/NotificationStreamForegroundService.kt"
+private const val PUSH_SYNC_STORE_PATH =
+    "src/main/java/dev/ipf/whitenoise/android/notifications/PushTokenStoreRegistrationSync.kt"
 private const val SUPERVISOR_PATH =
     "src/main/java/dev/ipf/whitenoise/android/notifications/NotificationRuntimeSupervisor.kt"
 
@@ -203,16 +206,16 @@ class NotificationPushWakeDrainCoverageTest {
                 "superviseRuntimeAttempt(appState, recoveryGeneration, trigger)",
                 "application.notifyCapabilityFallbackStarted(generations)",
                 "application.notifyCapabilityFallbackUnavailable(generations)",
-                "appState.onBackgroundConnectionRuntimeExhausted()",
+                "appState.notificationDelivery.connectionStalled = stalled",
                 "recordPendingPushWakeCatchUpAfterStop()",
                 "foreground.releaseConnection(startId)",
             ).forEach { expected ->
                 assertTrue("bootstrapHost must wire $expected", expected in host)
             }
             val durableSync =
-                appModuleSource(SERVICE_PATH).requiredSection(
-                    "private suspend fun durablePushSyncPending(",
-                    "private suspend fun startNotificationRuntimeForTrigger(",
+                appModuleSource(PUSH_SYNC_STORE_PATH).requiredSection(
+                    "internal suspend fun durablePushSyncPending(",
+                    ".getOrDefault(false)",
                 )
             assertTrue(
                 "durableNativePushRegistrationSyncPending must read PushTokenStore off-main",
@@ -273,7 +276,9 @@ class NotificationPushWakeDrainCoverageTest {
                         unavailable += generations
                     }
 
-                    override fun onUserOwnedRuntimeExhausted() = Unit
+                    override fun onConnectionStalled(stalled: Boolean) = Unit
+
+                    override suspend fun awaitNextStart() = awaitCancellation()
 
                     override fun recordPendingPushWakeCatchUp() = Unit
 

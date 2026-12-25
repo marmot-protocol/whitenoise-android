@@ -27,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -82,7 +83,14 @@ class NotificationStreamForegroundService : AppLanguageService() {
     private var pendingPushWakeGeneration = 0L
     private var completedPushWakeGeneration = 0L
     private var pendingUserOwnedStart = false
+    private val nextStart = Channel<Unit>(Channel.CONFLATED)
+
+    /** Newest start command. A new one ends the wait for the next round of attempts (#6352). */
     private var latestStartId = 0
+        set(value) {
+            field = value
+            nextStart.trySend(Unit)
+        }
 
     // Route capture commands before connection bootstrap.
     @Suppress("CyclomaticComplexMethod", "LongMethod", "ReturnCount")
@@ -144,13 +152,9 @@ class NotificationStreamForegroundService : AppLanguageService() {
             )
         ) {
             ForegroundStartDecision.RejectBackgroundConnectionStartAndStop -> {
-                // The enable path already optimistically persisted "background
-                // connection on" and got a `true` from start() (the intent was
-                // merely queued). Tell AppState the start actually failed so the
-                // toggle doesn't lie and the user sees why. Push/boot wakes are
-                // not user-initiated toggles, so a rejected wake must not
-                // permanently disable the user's "Keep connected" preference.
-                // See #164 and #777.
+                // start() returned `true` when the intent was merely queued. Tell
+                // AppState so the user sees that the connection is not running.
+                // The "Keep connected" choice stays on (#164, #777, #6352).
                 if (shouldReconcileBackgroundConnectionRejection(trigger)) {
                     (application as? WhiteNoiseApplication)?.appState?.onBackgroundConnectionStartRejected()
                 }
@@ -245,8 +249,10 @@ class NotificationStreamForegroundService : AppLanguageService() {
 
             override suspend fun durablePushSyncPending() = durablePushSyncPending(applicationContext)
 
-            override suspend fun superviseAttempt(trigger: ForegroundStartTrigger): SupervisionOutcome =
-                superviseRuntimeAttempt(appState, recoveryGeneration, trigger)
+            override suspend fun superviseAttempt(trigger: ForegroundStartTrigger): SupervisionOutcome {
+                nextStart.tryReceive() // This round already serves every start delivered so far.
+                return superviseRuntimeAttempt(appState, recoveryGeneration, trigger)
+            }
 
             override fun onCapabilityFallbackStarted(generations: Set<Long>) {
                 application.notifyCapabilityFallbackStarted(generations)
@@ -256,7 +262,12 @@ class NotificationStreamForegroundService : AppLanguageService() {
                 application.notifyCapabilityFallbackUnavailable(generations)
             }
 
-            override fun onUserOwnedRuntimeExhausted() = appState.onBackgroundConnectionRuntimeExhausted()
+            override fun onConnectionStalled(stalled: Boolean) {
+                appState.notificationDelivery.connectionStalled = stalled
+                foreground.showConnectionStalled(stalled)
+            }
+
+            override suspend fun awaitNextStart() = nextStart.receive()
 
             override fun recordPendingPushWakeCatchUp() = recordPendingPushWakeCatchUpAfterStop()
 
@@ -470,6 +481,7 @@ class NotificationStreamForegroundService : AppLanguageService() {
                 Looper.myLooper() == Looper.getMainLooper() && activeHost === this && foreground.connectionPublished
             if (!reusable || (userOwned && bootstrapRunning)) return false
             val readyCapabilityFallbacks = capabilityFallbackRequests.register(capabilityFallbackGeneration)
+            nextStart.trySend(Unit)
             application.notifyCapabilityFallbackStarted(readyCapabilityFallbacks)
             if (userOwned) {
                 connectionStartEpoch.incrementAndGet() // A user-owned start fences an older queued Stop.
@@ -565,19 +577,6 @@ private fun Application.notifyCapabilityFallbackUnavailable(generations: Set<Lon
     val appState = (this as? WhiteNoiseApplication)?.appState ?: return
     generations.forEach { appState.onNativePushFallbackRuntimeUnavailable(it) }
 }
-
-private suspend fun backgroundConnectionEnabledOffMain(context: Context): Boolean =
-    withContext(Dispatchers.IO) {
-        BackgroundConnectionPreferences.isEnabled(context)
-    }
-
-/** Reads the durable native-push sync marker off-main when a push wake did not run the drain step. */
-private suspend fun durablePushSyncPending(context: Context): Boolean =
-    withContext(Dispatchers.IO) {
-        runCatching {
-            PushTokenStore.create(context).nativePushRegistrationSyncPending()
-        }.getOrDefault(false)
-    }
 
 private suspend fun startNotificationRuntimeForTrigger(
     appState: WhiteNoiseAppState,

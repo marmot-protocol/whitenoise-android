@@ -116,6 +116,25 @@ class BackgroundConnectionResumeCoverageTest {
         assertTrue(service.foreground.connectionPublished)
     }
 
+    /** The ongoing card says when the connection is down and returns to normal once it runs again (#6352). */
+    @Test
+    fun publishedCardFollowsTheConnectionBeingDown() {
+        val service = publishedConnectionHost()
+        val notifications = shadowOf(context.getSystemService(NotificationManager::class.java))
+        val title = {
+            val card = notifications.getNotification(BackgroundConnectionNotification.NOTIFICATION_ID)
+            card.extras.getString(Notification.EXTRA_TITLE)
+        }
+        publishedTypes.clear()
+
+        service.foreground.showConnectionStalled(true)
+        assertEquals("White Noise is not connected", title())
+
+        service.foreground.showConnectionStalled(false)
+        assertEquals("White Noise is connected", title())
+        assertTrue("a redraw must not call startForeground", publishedTypes.isEmpty())
+    }
+
     /** Android 11 and 12 report no in-app language change, so the app redraws the published card itself. */
     @Config(sdk = [30])
     @Test

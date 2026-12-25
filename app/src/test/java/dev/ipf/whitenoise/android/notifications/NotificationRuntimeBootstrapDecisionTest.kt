@@ -94,7 +94,6 @@ class NotificationRuntimeBootstrapDecisionTest {
                 action = NotificationRuntimeBootstrapAction.Finish,
                 completedPushWakeGeneration = 6L,
                 pendingUserOwnedStart = false,
-                reconcileUserOwnedFailure = false,
                 recordPendingPushWakeCatchUp = true,
             ),
             decide(
@@ -119,7 +118,6 @@ class NotificationRuntimeBootstrapDecisionTest {
                 action = NotificationRuntimeBootstrapAction.Continue,
                 completedPushWakeGeneration = 6L,
                 pendingUserOwnedStart = true,
-                reconcileUserOwnedFailure = false,
                 recordPendingPushWakeCatchUp = true,
             ),
             decide(
@@ -146,7 +144,6 @@ class NotificationRuntimeBootstrapDecisionTest {
                 action = NotificationRuntimeBootstrapAction.Continue,
                 completedPushWakeGeneration = 6L,
                 pendingUserOwnedStart = false,
-                reconcileUserOwnedFailure = false,
                 recordPendingPushWakeCatchUp = true,
             ),
             decide(
@@ -172,7 +169,6 @@ class NotificationRuntimeBootstrapDecisionTest {
                 action = NotificationRuntimeBootstrapAction.Continue,
                 completedPushWakeGeneration = 6L,
                 pendingUserOwnedStart = false,
-                reconcileUserOwnedFailure = false,
                 recordPendingPushWakeCatchUp = true,
             ),
             decide(
@@ -198,7 +194,6 @@ class NotificationRuntimeBootstrapDecisionTest {
                 action = NotificationRuntimeBootstrapAction.Continue,
                 completedPushWakeGeneration = 6L,
                 pendingUserOwnedStart = false,
-                reconcileUserOwnedFailure = false,
                 recordPendingPushWakeCatchUp = true,
             ),
             decide(
@@ -330,14 +325,14 @@ class NotificationRuntimeBootstrapDecisionTest {
         )
     }
 
+    /** A start the user asked for stops once its attempts are used up and the connection is no longer wanted. */
     @Test
-    fun terminalUserOwnedExhaustionStopsAndReconciles() {
+    fun terminalUserOwnedExhaustionStopsWhenTheConnectionIsNotWanted() {
         assertEquals(
             NotificationRuntimeBootstrapDecision(
                 action = NotificationRuntimeBootstrapAction.StopAfterExhaustion,
                 completedPushWakeGeneration = 3L,
                 pendingUserOwnedStart = false,
-                reconcileUserOwnedFailure = true,
             ),
             decide(
                 outcome = exhausted(),
@@ -351,21 +346,23 @@ class NotificationRuntimeBootstrapDecisionTest {
         )
     }
 
+    /** A connection that ran before keeps being retried when a later start uses up its attempts. */
     @Test
-    fun priorSuccessPreventsLaterSystemWakeExhaustionFromDisablingThePreference() {
+    fun exhaustionAfterAnEarlierSuccessRetriesTheWantedConnection() {
         val success =
             decide(
                 outcome = NotificationRuntimeSupervisionOutcome.Started(attempts = 1),
                 snapshot = idleSnapshot.copy(pendingUserOwnedStart = true),
             )
+        val wanted = idleSnapshot.copy(backgroundConnectionEnabled = true)
 
         val laterExhaustion =
             decide(
                 outcome = exhausted(),
-                snapshot = idleSnapshot.copy(pendingUserOwnedStart = success.pendingUserOwnedStart),
+                snapshot = wanted.copy(pendingUserOwnedStart = success.pendingUserOwnedStart),
             )
 
-        assertEquals(false, laterExhaustion.reconcileUserOwnedFailure)
+        assertEquals(NotificationRuntimeBootstrapAction.RetryLater, laterExhaustion.action)
     }
 
     @Test

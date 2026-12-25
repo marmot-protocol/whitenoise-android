@@ -246,6 +246,7 @@ internal fun NotificationDeliveryScreen(
                     destination = SettingsDetail.NotificationDelivery,
                     capability = capability,
                     enabled = hasAccount && permissionGranted && !appState.notificationDeliveryModeBusy,
+                    localStalled = appState.notificationDelivery.backgroundConnectionStalled,
                     onSelect = { mode -> appState.launchMutation { appState.setNotificationDeliveryMode(mode) } },
                 )
             }
@@ -288,7 +289,10 @@ internal fun NotificationDeliveryScreen(
     }
 }
 
-/** One radio group: local delivery always exists and push delivery exists only when usable. */
+/**
+ * One radio group: local delivery always exists and push delivery exists only when usable.
+ * [localStalled] says on the local row that the chosen connection is not running (#6352).
+ */
 @Composable
 internal fun NotificationDeliverySelector(
     selectedMode: NotificationDeliveryMode,
@@ -296,6 +300,7 @@ internal fun NotificationDeliverySelector(
     enabled: Boolean,
     onSelect: (NotificationDeliveryMode) -> Unit,
     destination: Any? = null,
+    localStalled: Boolean = false,
 ) {
     SettingsGroup(
         destination = destination,
@@ -325,7 +330,14 @@ internal fun NotificationDeliverySelector(
             SettingsChoice(
                 context = rowContext,
                 title = stringResource(R.string.local_notifications),
-                subtitle = stringResource(R.string.notification_delivery_local_detail),
+                subtitle =
+                    stringResource(
+                        if (localStalled) {
+                            R.string.notification_delivery_local_stalled
+                        } else {
+                            R.string.notification_delivery_local_detail
+                        },
+                    ),
                 explanation = stringResource(R.string.explanation_notifications_local),
                 selected = selectedMode == NotificationDeliveryMode.Local,
                 enabled = enabled,

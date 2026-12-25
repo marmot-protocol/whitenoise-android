@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.notifications.NotificationRuntimeSupervisor
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -185,7 +186,9 @@ internal class LocalCutoverIntermediateExhaustionTest : NotificationDeliveryMode
             generations.forEach(appState::onNativePushFallbackRuntimeUnavailable)
         }
 
-        override fun onUserOwnedRuntimeExhausted() = Unit
+        override fun onConnectionStalled(stalled: Boolean) = Unit
+
+        override suspend fun awaitNextStart() = awaitCancellation()
 
         override fun recordPendingPushWakeCatchUp() = Unit
 
@@ -251,7 +254,9 @@ internal class LocalCutoverIntermediateExhaustionTest : NotificationDeliveryMode
             handoffInvalidated.complete(Unit)
         }
 
-        override fun onUserOwnedRuntimeExhausted() = Unit
+        override fun onConnectionStalled(stalled: Boolean) = Unit
+
+        override suspend fun awaitNextStart() = awaitCancellation()
 
         override fun recordPendingPushWakeCatchUp() = Unit
 
