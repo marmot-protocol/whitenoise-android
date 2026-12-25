@@ -849,7 +849,6 @@ internal fun ConversationScreen(
     // ConversationUnreadTracking, never read while composing this screen: a send moves all three in turn, and
     // each read here recomposed the whole conversation once more.
     val readAnchor = remember(entryUnreadSessionIdentity) { mutableStateOf(controller.lastReadMessageId) }
-    var readAnchorMessageId by readAnchor
 
     /** Saves the reading position when the conversation leaves composition or its controller changes. */
     @Composable
@@ -907,6 +906,7 @@ internal fun ConversationScreen(
         timelineViewport = timelineViewport,
         trailingRowCount = trailingRowCount,
         initialTimelineAnchored = initialTimelineAnchored,
+        readable = { navigationState.restingRowsAreReadable(timelineViewport, controller.timeline) },
         projectionUnread = projectionUnread,
         readAnchor = readAnchor,
         badge = unreadBadge,
@@ -1833,7 +1833,7 @@ internal fun ConversationScreen(
     // so MDK can clear manual attention. The controller deduplicates later reads;
     // MDK keeps the durable pointer monotonic. Settling avoids per-frame FFI hops.
     observeConversationVisibleReads(appState, controller, resumeLifecycleOwner) {
-        readAnchorMessageId.takeIf { initialTimelineAnchored && !listState.isScrollInProgress }
+        readAnchor.value.takeIf { initialTimelineAnchored && !listState.isScrollInProgress }
     }
 
     ConversationStagedAttachmentEffects(staged, imageDropImport)
