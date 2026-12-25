@@ -12,10 +12,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
@@ -252,12 +253,16 @@ class GlobalSearchResultsScreenshotTest : ShotsComposeV2Test() {
         return layout.getLineEnd(layout.lineCount - 1, visibleEnd = true) >= emphasis.end
     }
 
-    /** The text layout of the node whose text contains [needle]. */
+    /** The drawn text containing [needle], not the whole snippet that a match on its own line gives TalkBack. */
+    private fun drawnText(needle: String): SemanticsNodeInteraction {
+        val isDrawn = SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult)
+        return composeRule.onNode(hasText(needle, substring = true) and isDrawn, useUnmergedTree = true)
+    }
+
+    /** The text layout of the drawn text containing [needle]. */
     private fun layoutOf(needle: String): TextLayoutResult {
         val layouts = mutableListOf<TextLayoutResult>()
-        composeRule
-            .onNodeWithText(needle, substring = true, useUnmergedTree = true)
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        drawnText(needle).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         return layouts.single()
     }
 
@@ -315,8 +320,7 @@ class GlobalSearchResultsScreenshotTest : ShotsComposeV2Test() {
         val visibleEnd = layout.getLineEnd(layout.lineCount - 1, visibleEnd = true)
         assertTrue("The full matched phrase must be visible", visibleEnd >= emphasis.end)
         val results = composeRule.onNodeWithTag("results")
-        val match = composeRule.onNodeWithText(needle, substring = true, useUnmergedTree = true)
-        val matchBottom = match.getUnclippedBoundsInRoot().bottom
+        val matchBottom = drawnText(needle).getUnclippedBoundsInRoot().bottom
         assertTrue("The capture includes the full text node", matchBottom <= results.getUnclippedBoundsInRoot().bottom)
         results.captureRoboImage("src/test/snapshots/global_search_results_$name.png")
     }

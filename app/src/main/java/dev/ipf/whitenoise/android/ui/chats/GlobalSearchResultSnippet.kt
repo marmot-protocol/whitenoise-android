@@ -9,6 +9,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.TextMeasurer
@@ -20,6 +24,8 @@ import dev.ipf.whitenoise.android.core.SnippetHighlight
 import dev.ipf.whitenoise.android.core.graphemeBoundaryAtOrAfter
 import dev.ipf.whitenoise.android.core.graphemeBoundaryAtOrBefore
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
+import dev.ipf.whitenoise.android.ui.LocalCustomEmoji
+import dev.ipf.whitenoise.android.ui.withSpokenEmojiNames
 
 private const val SNIPPET_LINES = 2
 
@@ -32,12 +38,18 @@ private typealias InlineBoxes = List<AnnotatedString.Range<Placeholder>>
  * The text after such a match is dropped when an ellipsis would not fit beside it. A match too long for one line keeps
  * the paragraph, which shows more of it. The lines are sliced between whole characters, so a match that starts or ends
  * inside one, such as before a combining accent, is shown with all of it while only the match itself stays highlighted.
+ * Both layouts give TalkBack the same single text: the whole snippet, with its emoji by name.
  */
 @Composable
 internal fun GlobalSearchResultSnippet(snippet: SnippetHighlight) {
     val highlight = MaterialTheme.colorScheme.primary
     val content = EmojiShortcodes.content()
-    val text = remember(snippet, highlight) { EmojiShortcodes.annotate(highlightedSnippet(snippet, highlight)) }
+    val custom = LocalCustomEmoji.current
+    val resources = LocalResources.current
+    val text =
+        remember(snippet, highlight, custom, resources) {
+            EmojiShortcodes.annotate(highlightedSnippet(snippet, highlight)).withSpokenEmojiNames(custom, resources)
+        }
     val start = snippet.highlightStart
     if (start <= 0 || start >= snippet.highlightEnd) {
         SearchSnippetLines(text, content, SNIPPET_LINES)
@@ -65,7 +77,7 @@ internal fun GlobalSearchResultSnippet(snippet: SnippetHighlight) {
                 cutsShortMatch &&
                     measurer.visibleEnd(matchLine, matchLine.inlinePlaceholders(content), style, 1, bounds) <
                     match.length
-            Column {
+            Column(Modifier.clearAndSetSemantics { this.text = text }) {
                 SearchSnippetLines(text.subSequence(0, split), content, 1)
                 SearchSnippetLines(if (trimsSuffix) match else matchLine, content, 1)
             }
