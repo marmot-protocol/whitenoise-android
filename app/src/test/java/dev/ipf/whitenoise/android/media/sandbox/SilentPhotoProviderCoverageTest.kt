@@ -58,8 +58,7 @@ class SilentPhotoProviderCoverageTest {
         startSilentRead()
 
         assertEquals(listOf("first", "second"), listOf(read("first"), read("second")))
-        // The silent read is cancelled by its own timer, which may run a little after the hand-over.
-        Thread.sleep(DEADLINE_MS)
+        awaitOwnTimer()
         finishSilentReads()
         assertEquals(listOf(null), results.toList())
     }
@@ -71,7 +70,9 @@ class SilentPhotoProviderCoverageTest {
         awaitTrue("the first byte is read") { provider.stalled?.let { FileInputStream(it.fd).available() } == 0 }
 
         assertEquals(listOf("first", "second"), listOf(read("first"), read("second")))
+        awaitOwnTimer()
         finishSilentReads()
+        assertEquals("half a photo is not a photo", listOf(null), results.toList())
     }
 
     /** Given-up reads keep a thread each, so only a few may exist, and reading works again when they return. */
@@ -132,6 +133,9 @@ class SilentPhotoProviderCoverageTest {
         while (!condition() && System.nanoTime() < deadline) Thread.sleep(5)
         assertTrue(what, condition())
     }
+
+    /** Gives a silent read's own timer time to cancel it, which may happen a little after the hand-over. */
+    private fun awaitOwnTimer() = Thread.sleep(DEADLINE_MS)
 
     /** Lets the provider answer at last and waits for the abandoned reads to end. */
     private fun finishSilentReads() {

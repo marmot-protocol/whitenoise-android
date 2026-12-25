@@ -155,7 +155,8 @@ internal class MediaSourceAccess(
                     }
                     own(asset.createInputStream()).use { sourceOwner ->
                         val source = sourceOwner.value
-                        withStagedInput({ writer -> copyBoundedSource(source, writer) }) { input ->
+                        // A stream that stalls past the deadline and then ends may have delivered only half the photo.
+                        withStagedInput({ copyBoundedSource(source, it) && !signal.isCanceled }) { input ->
                             own(ParcelFileDescriptor.dup(input.fileDescriptor))
                         }
                     }
