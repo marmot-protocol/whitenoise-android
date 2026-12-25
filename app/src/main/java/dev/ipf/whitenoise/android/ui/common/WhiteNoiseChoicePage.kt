@@ -27,6 +27,8 @@ import androidx.compose.ui.semantics.CollectionInfo
 import androidx.compose.ui.semantics.collectionInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.window.DialogProperties
+import dev.ipf.whitenoise.android.core.nameSearchNeedle
+import dev.ipf.whitenoise.android.core.withoutAccents
 import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
 import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -66,7 +68,7 @@ internal fun <T> WhiteNoiseChoicePage(
     modifier: Modifier = Modifier,
     searchPlaceholder: String? = null,
     matches: (WhiteNoisePageChoice<T>, String) -> Boolean = { choice, query ->
-        choice.title.contains(query, ignoreCase = true)
+        withoutAccents(choice.title).contains(nameSearchNeedle(query), ignoreCase = true)
     },
     rowTag: (Int, T) -> String = { index, _ -> "choice_page.row.$index" },
     searchTag: String = WHITE_NOISE_CHOICE_PAGE_SEARCH_TAG,

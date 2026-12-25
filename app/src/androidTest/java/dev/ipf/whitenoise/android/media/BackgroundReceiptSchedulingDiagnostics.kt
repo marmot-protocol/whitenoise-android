@@ -126,11 +126,14 @@ internal fun backgroundReceiptNativeDiagnostics(marmot: Marmot): JSONObject =
             .put("operations", JSONObject(rows.associate { it.operation to operationCounts(it) }))
     }.getOrElse { JSONObject().put("snapshot_available", false) }
 
-/** Counts and the oldest running step's age; no error text or identity exists in this snapshot. */
+/** Counts by outcome and the oldest running step's age; no error text or identity exists in this snapshot. */
 private fun operationCounts(row: RuntimePerformanceSnapshotFfi): JSONObject =
     JSONObject()
         .put("started", row.started.toLong())
         .put("successes", row.successes.toLong())
         .put("failures", row.failures.toLong())
+        .put("cancelled", row.cancelled.toLong())
+        .put("timeouts", row.timeouts.toLong())
+        .put("not_ready", row.notReady.toLong())
         .put("in_flight", row.inFlight.toLong())
         .put("oldest_in_flight_ms", row.oldestTrackedInFlightMs.toLong())

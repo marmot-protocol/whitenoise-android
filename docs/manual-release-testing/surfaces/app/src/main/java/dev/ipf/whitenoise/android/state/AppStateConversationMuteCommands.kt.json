@@ -12,6 +12,14 @@
         ]
       },
       {
+        "surface": "A waiting mute from chat details is still sent after an account switch",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateConversationMuteCommands.kt",
+        "anchor": "private fun WhiteNoiseAppState.canStillSendMute(",
+        "test_ids": [
+          "GRP-015"
+        ]
+      },
+      {
         "surface": "Unread chat mute failure",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateConversationMuteCommands.kt",
         "anchor": "R.string.toast_couldnt_update_notifications",

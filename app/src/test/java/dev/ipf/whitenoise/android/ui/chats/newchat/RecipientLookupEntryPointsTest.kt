@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
@@ -294,7 +295,7 @@ class RecipientLookupEntryPointsTest(
         composeRule.setContent {
             WhiteNoiseTheme {
                 CompositionLocalProvider(LocalRecipientSearchSource provides source) {
-                    val selected = mutableStateListOf<RecipientSearch.Candidate>()
+                    val selected = remember { mutableStateListOf<RecipientSearch.Candidate>() }
                     if (visible.value) {
                         when (entry) {
                             Entry.NewMessage -> NewMessageScreen(state, {}, {}, { _, _ -> })

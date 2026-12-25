@@ -4030,7 +4030,7 @@ class WhiteNoiseAppState private constructor(
     /** Refresh [connectivitySignals] from relay health. See [AppNetworkConnectivity.refreshRelayConnectivity]. */
     suspend fun refreshRelayConnectivity() = network.refreshRelayConnectivity()
 
-    fun updateLanguageTag(tag: String) = settings.updateLanguageTag(tag)
+    fun updateLanguageTag(tag: String) = settings.updateLanguageTag(tag).also { appContext.onAppLanguageApplied() }
 
     /** Applies the Activity visibility boundary immediately and schedules native lifecycle work off-main. */
     fun setAppInForeground(

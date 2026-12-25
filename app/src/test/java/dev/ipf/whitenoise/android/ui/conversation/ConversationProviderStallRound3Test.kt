@@ -63,8 +63,8 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.seconds
 
@@ -138,7 +138,7 @@ class ConversationProviderStallRound3Test {
                 val abandoned =
                     List(4) {
                         async {
-                            runBoundedProviderRead(timeoutMs = 100L, authority = wedgedAuth) {
+                            runBoundedProviderRead(timeoutMs = PATIENT_TIMEOUT_MS, authority = wedgedAuth) {
                                 release.awaitUninterruptibly(WAIT_SECONDS)
                                 Unit
                             }
@@ -146,14 +146,12 @@ class ConversationProviderStallRound3Test {
                     }.awaitAll()
                 assertTrue(abandoned.all { it == ProviderReadResult.TimedOut })
 
-                val startNs = System.nanoTime()
+                // A queued fifth read would get a slot when the wedged calls end, well before its own limit.
                 val fifth = runBoundedProviderRead(timeoutMs = LONG_TIMEOUT_MS, authority = wedgedAuth) { "late" }
-                val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNs)
-                assertEquals(ProviderReadResult.Saturated, fifth)
-                assertTrue("wedged authority must fail fast instead of waiting", elapsedMs < 500L)
+                assertEquals("a wedged authority must fail fast", ProviderReadResult.Saturated, fifth)
                 assertEquals(
                     ProviderReadResult.Completed("ok"),
-                    runBoundedProviderRead(timeoutMs = SHORT_TIMEOUT_MS, authority = healthyAuth) { "ok" },
+                    runBoundedProviderRead(timeoutMs = LONG_TIMEOUT_MS, authority = healthyAuth) { "ok" },
                 )
             } finally {
                 release.countDown()
@@ -169,8 +167,8 @@ class ConversationProviderStallRound3Test {
             val abandoned =
                 List(4) {
                     async {
-                        runBoundedProviderRead(timeoutMs = 100L, authority = wedgedAuth) {
-                            release.awaitUninterruptibly(WAIT_SECONDS)
+                        runBoundedProviderRead(timeoutMs = PATIENT_TIMEOUT_MS, authority = wedgedAuth) {
+                            release.awaitUninterruptibly(HARNESS_TIMEOUT_SECONDS)
                             Unit
                         }
                     }
@@ -316,7 +314,7 @@ class ConversationProviderStallRound3Test {
                     controller,
                     context,
                     fileBackedLimits = { null },
-                    providerReadTimeoutMs = SHORT_TIMEOUT_MS,
+                    providerReadTimeoutMs = PATIENT_TIMEOUT_MS,
                 ) {}
 
             val prepared =
@@ -333,7 +331,10 @@ class ConversationProviderStallRound3Test {
             release.countDown()
         }
 
-    /** Multiple stalled journaled collections share one aggregate restore deadline instead of stacking serially. */
+    /**
+     * Stalled journaled collections share one restore deadline. The first one uses all of it, so no read of the second
+     * may start; with a deadline of its own, the second collection would read as well.
+     */
     @Test
     fun multipleStalledJournaledCollectionsShareOneAggregateRestoreDeadline() =
         withHarness(timeoutMs = SHORT_TIMEOUT_MS) { app, controller, _, _ ->
@@ -366,24 +367,21 @@ class ConversationProviderStallRound3Test {
                 )
             }
             val stallLatch = CountDownLatch(1)
-            val startNs = System.nanoTime()
+            val collectionsRead = ConcurrentHashMap.newKeySet<String>()
             try {
                 app.restoreCollectionOperations(
                     ACCOUNT,
                     groupId,
                     readable = { uri ->
+                        collectionsRead += uri.removePrefix("content://agg/").substringBefore('/')
                         if (uri.endsWith("-b")) stallLatch.awaitUninterruptibly(WAIT_SECONDS)
                         true
                     },
-                    providerReadTimeoutMs = 250L,
+                    providerReadTimeoutMs = SHARED_DEADLINE_MS,
                 ) { token ->
                     if (token.endsWith("-0")) CollectionTokenStatus.ACCEPTED else CollectionTokenStatus.NOT_ACCEPTED
                 }
-                val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNs)
-                assertTrue(
-                    "two stalled collections must share one deadline (~250ms), took ${elapsedMs}ms",
-                    elapsedMs < 460L,
-                )
+                assertEquals("one deadline lets one collection read: $collectionsRead", 1, collectionsRead.size)
             } finally {
                 stallLatch.countDown()
                 journal.deleteConversation(ACCOUNT, groupId)
@@ -398,7 +396,7 @@ class ConversationProviderStallRound3Test {
             val closeEntered = CompletableDeferred<Unit>()
             val releaseClose = CountDownLatch(1)
             val result =
-                runBoundedProviderRead(timeoutMs = 200L) { handle ->
+                runBoundedProviderRead(timeoutMs = PATIENT_TIMEOUT_MS) { handle ->
                     val stallingCloseStream =
                         object : InputStream() {
                             private var sent = false
@@ -420,7 +418,7 @@ class ConversationProviderStallRound3Test {
 
                             override fun close() {
                                 closeEntered.complete(Unit)
-                                releaseClose.awaitUninterruptibly(WAIT_SECONDS)
+                                releaseClose.awaitUninterruptibly(HARNESS_TIMEOUT_SECONDS)
                             }
                         }
                     readStagedDocument(dir, 1024L, handle.progressCheck()) { stallingCloseStream }
@@ -524,6 +522,9 @@ class ConversationProviderStallRound3Test {
         const val ACCOUNT = "account"
         const val SHORT_TIMEOUT_MS = 350L
         const val LONG_TIMEOUT_MS = 10_000L
+
+        /** Long enough for a slow machine to start the first read, and shorter than a [WAIT_SECONDS] stall. */
+        const val SHARED_DEADLINE_MS = 2_000L
         const val HARNESS_TIMEOUT_SECONDS = 20L
     }
 }

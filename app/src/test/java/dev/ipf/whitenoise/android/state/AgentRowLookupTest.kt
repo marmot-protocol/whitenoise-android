@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.TimelineMessageChangeFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
@@ -116,6 +117,25 @@ class AgentRowLookupTest {
         assertEquals("s" to "t", names())
 
         native.records = native.records - tail.last()
+        assertEquals("s" to "t", names())
+    }
+
+    /**
+     * A first search has read every row itself, so it does not start over when the row it pages on from leaves the
+     * history. Its caller gets the error, and the next look succeeds.
+     */
+    @Test
+    fun aFirstSearchThatLosesItsCursorFailsOnce() {
+        val messages = rows.messages(900, from = 3)
+        native.records = listOf(rows.session("s", 1), rows.turn("t", "s", 2)) + messages
+        native.afterRead = {
+            native.afterRead = {}
+            // The newest page has been read, and the next one pages on from its oldest message.
+            remove(messages[messages.size - CONVERSATION_WINDOW_MAX_ROWS.toInt()])
+        }
+        assertThrows(MarmotKitException.Runtime::class.java) { names() }
+        assertEquals(1, native.olderPages())
+
         assertEquals("s" to "t", names())
     }
 

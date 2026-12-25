@@ -57,7 +57,7 @@ class ConversationWidgetProvider : AppWidgetProvider() {
 
     /** Redraws every placed widget with whatever app state this process already has. */
     private fun refresh(context: Context) {
-        runAsync(context) { application -> ConversationWidgets.refresh(context, application.initializedAppState()) }
+        runAsync(context) { application -> ConversationWidgets.refresh(application, application.initializedAppState()) }
     }
 
     /** Runs [work] off the broadcast thread and keeps the broadcast open until it ends or times out. */

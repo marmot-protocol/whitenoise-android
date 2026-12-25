@@ -27,6 +27,7 @@ import dev.ipf.whitenoise.android.ui.profile.AvatarViewerImageState
 import dev.ipf.whitenoise.android.ui.profile.decodeAvatarViewerBitmap
 import dev.ipf.whitenoise.android.ui.profile.rememberAvatarViewerImageState
 import dev.ipf.whitenoise.android.ui.profile.rememberImageAvailable
+import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
@@ -147,6 +148,8 @@ class AvatarViewerLocalAssetTest {
     @Test fun privatePictureCannotExportAndAccountChangeDismissesViewer() =
         runTest {
             val context = ApplicationProvider.getApplicationContext<Context>()
+            // With a save owner present, only the picture being private can keep Save disabled.
+            val appState = emptyAppState()
             val store =
                 dev.ipf.whitenoise.android.state.ContactPictureStore(
                     context.getSharedPreferences("viewer-private", 0),
@@ -171,7 +174,14 @@ class AvatarViewerLocalAssetTest {
             val warm = AvatarImageLoader.load(source)
             val dismissed = AtomicBoolean(false)
             composeRule.setUiOtherContent {
-                AvatarFullScreenViewer("Contact", "contact", source, warm, onDismiss = { dismissed.set(true) })
+                AvatarFullScreenViewer(
+                    title = "Contact",
+                    seed = "contact",
+                    pictureUrl = source,
+                    picture = warm,
+                    onDismiss = { dismissed.set(true) },
+                    appState = appState,
+                )
             }
             composeRule.onNodeWithContentDescription(context.getString(R.string.actions)).performClick()
             composeRule.onNodeWithText(context.getString(R.string.media_save)).assertIsNotEnabled()
@@ -190,11 +200,12 @@ class AvatarViewerLocalAssetTest {
 
     @Test fun warmPublicPictureKeepsSaveEnabled() {
         val bytes = largePng()
+        val appState = emptyAppState()
         AvatarImageLoader.attachProfileImageFetcher { _, _ -> bytes }
         val preview = AvatarImageLoader.decodeAndCache(URL, bytes, AvatarImageLoader.currentCacheLifetime())
         assertNotNull(preview)
         composeRule.setUiOtherContent(darkTheme = false) {
-            AvatarFullScreenViewer("Picture", "picture", URL, preview, onDismiss = {})
+            AvatarFullScreenViewer("Picture", "picture", URL, preview, onDismiss = {}, appState = appState)
         }
         composeRule.waitForIdle()
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -345,12 +356,20 @@ class AvatarViewerLocalAssetTest {
             checkNotNull(AvatarImageLoader.decodeAndCache("stored", bytes, AvatarImageLoader.currentCacheLifetime()))
         val ownerValid = AtomicBoolean(true)
         val reads = AtomicInteger()
+        val appState = emptyAppState()
         val reader: suspend () -> ByteArray? = {
             reads.incrementAndGet()
             bytes.takeIf { ownerValid.get() }
         }
         composeRule.setUiOtherContent(darkTheme = false) {
-            AvatarFullScreenViewer("Picture", "picture", picture = preview, onDismiss = {}, readLocalBytes = reader)
+            AvatarFullScreenViewer(
+                title = "Picture",
+                seed = "picture",
+                picture = preview,
+                onDismiss = {},
+                readLocalBytes = reader,
+                appState = appState,
+            )
         }
         composeRule.waitUntil(5_000) { reads.get() == 1 }
         composeRule.waitForIdle()

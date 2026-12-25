@@ -26,6 +26,7 @@ import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companio
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
 import dev.ipf.whitenoise.android.state.SignOutCompletion
+import dev.ipf.whitenoise.android.state.cacheKey
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.holdAttachmentSaves
 import dev.ipf.whitenoise.android.state.installSignOutRuntime
@@ -60,7 +61,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * A Save tapped on the production Files row belongs to the app: it publishes one file and shows one message after its
- * row or the whole library is gone, and only retiring the account or removing the message stops it.
+ * row, the whole library or its account's session is gone. Only retiring the account or removing the message stops it.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h800dp-mdpi")
@@ -151,6 +152,21 @@ class LibraryFileSaveRowTest {
         fixture.calls.single().succeed(PAYLOAD)
 
         awaitOneSavedFileAndMessage()
+    }
+
+    /** Switching to another account during the download changes neither the file nor its one message. */
+    @Test fun aSaveFinishesAfterAnAccountSwitchDuringTheDownload() {
+        tapSaveAndAwaitDownload()
+        composeRule.runOnIdle { fixture.state.switchMediaSessionForTest("other-account") }
+        closeLibrary()
+
+        fixture.calls.single().succeed(PAYLOAD)
+
+        awaitOneSavedFileAndMessage()
+        assertEquals("the file is downloaded once", 1, fixture.calls.size)
+        composeRule.runOnIdle {
+            assertNull("the new session holds none of it", fixture.state.cachedMediaPlaintext(request(0).cacheKey()))
+        }
     }
 
     /** The picker belongs to the closed library, so a save that needs it reports a failure instead of nothing. */

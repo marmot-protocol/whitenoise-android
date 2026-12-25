@@ -105,6 +105,14 @@ class ConversationProviderStallRound2Test {
                     fileBackedLimits = { null },
                     providerReadTimeoutMs = SHORT_TIMEOUT_MS,
                 ) {}
+            val patientSender =
+                ConversationMediaSender(
+                    app,
+                    controller,
+                    context,
+                    fileBackedLimits = { null },
+                    providerReadTimeoutMs = LONG_TIMEOUT_MS,
+                ) {}
 
             val preparedStalled =
                 sender.prepareStagedAttachments(
@@ -116,7 +124,7 @@ class ConversationProviderStallRound2Test {
                     staging = FileBackedSendStaging(),
                 )
             val preparedHealthy =
-                sender.prepareStagedAttachments(
+                patientSender.prepareStagedAttachments(
                     imageSlots = emptyList(),
                     documentUris = listOf(healthyDoc),
                     preparedImageAttachments = emptyMap(),
@@ -155,7 +163,7 @@ class ConversationProviderStallRound2Test {
             val fifthSame =
                 runBoundedProviderRead(timeoutMs = SHORT_TIMEOUT_MS, authority = wedgedAuthority) { "late" }
             val healthyRead =
-                runBoundedProviderRead(timeoutMs = SHORT_TIMEOUT_MS, authority = healthyAuthority) { "ok" }
+                runBoundedProviderRead(timeoutMs = LONG_TIMEOUT_MS, authority = healthyAuthority) { "ok" }
             assertEquals(ProviderReadResult.Saturated, fifthSame)
             assertEquals(ProviderReadResult.Completed("ok"), healthyRead)
 
@@ -244,13 +252,13 @@ class ConversationProviderStallRound2Test {
             release.countDown()
         }
 
-    /** Continuous byte progress through `trackingProviderRead` extends the idle stall watchdog cleanly. */
+    /** Steady bytes keep a stream alive although all its pauses together last longer than one idle limit. */
     @Test
     fun continuousByteProgressExtendsIdleWatchdogOnInMemoryStream() =
         runTest(timeout = HARNESS_TIMEOUT_SECONDS.seconds) {
-            val totalChunks = 6
+            val totalChunks = 20
             val read =
-                runBoundedProviderRead(timeoutMs = 180L, maxTotalMs = 5_000L) { handle ->
+                runBoundedProviderRead(timeoutMs = 1_500L, maxTotalMs = 15_000L) { handle ->
                     val chunked =
                         object : InputStream() {
                             private var remaining = totalChunks
@@ -264,7 +272,7 @@ class ConversationProviderStallRound2Test {
                             ): Int {
                                 if (remaining <= 0) return -1
                                 remaining -= 1
-                                Thread.sleep(60L)
+                                Thread.sleep(100L)
                                 b[off] = 0x2A
                                 return 1
                             }
@@ -283,7 +291,7 @@ class ConversationProviderStallRound2Test {
             val release = CountDownLatch(1)
             val wroteFirstChunk = CompletableDeferred<Unit>()
             val result =
-                runBoundedProviderRead(timeoutMs = 200L) { handle ->
+                runBoundedProviderRead(timeoutMs = PATIENT_TIMEOUT_MS) { handle ->
                     val blockingStream =
                         object : InputStream() {
                             private val calls = AtomicInteger(0)
@@ -300,7 +308,7 @@ class ConversationProviderStallRound2Test {
                                     wroteFirstChunk.complete(Unit)
                                     1
                                 } else {
-                                    release.awaitUninterruptibly(WAIT_SECONDS)
+                                    release.awaitUninterruptibly(HARNESS_TIMEOUT_SECONDS)
                                     -1
                                 }
                         }
@@ -336,7 +344,7 @@ class ConversationProviderStallRound2Test {
                 loadBoundedPreviewMetadata(
                     context,
                     listOf(StagedPreviewItem.Document(stalledUri), StagedPreviewItem.Document(healthyUri)),
-                    providerReadTimeoutMs = SHORT_TIMEOUT_MS,
+                    providerReadTimeoutMs = PATIENT_TIMEOUT_MS,
                 )
             assertEquals("meta-healthy.txt", metadata[healthyUri]?.displayName)
             assertNotNull(metadata[stalledUri])

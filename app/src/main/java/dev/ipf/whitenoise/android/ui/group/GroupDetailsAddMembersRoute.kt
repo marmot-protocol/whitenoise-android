@@ -12,9 +12,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupInvitePlans
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.avatarColorSeed
 import dev.ipf.whitenoise.android.state.inviteMembers
 import dev.ipf.whitenoise.android.state.otherGroupMutationInFlight
 import dev.ipf.whitenoise.android.state.submittedMemberLabels
@@ -55,7 +58,7 @@ internal fun GroupDetailsAddMembersRoute(
         if (toChat) onBack() else showAddMember = false
     }
 
-    val reviewGroup = rememberAddMembersReviewGroup(inputs)
+    val reviewGroup = rememberConversationReviewGroup(inputs.appState, inputs.controller, inputs.groupTitleCopy)
     val excludeAccountIdHexes = rememberAddMembersExcludedIds(controller, invitePlans)
     inputs.detailsRoute {
         ContactPickerScreen(
@@ -192,17 +195,21 @@ private fun addMembersInviteProjection(
     stagedRecipientIds = inputs.addMember.addSelection.map { it.accountIdHex },
 )
 
-/** The group header shown in the Add members review dialog. */
+/** The chat named in the questions chat details asks, with its title, its picture and its chat row's color. */
 @Composable
-private fun rememberAddMembersReviewGroup(inputs: GroupDetailsSheetInputs): MemberReviewGroup {
-    val reviewAvatar = rememberConversationGroupAvatar(inputs.appState, inputs.controller)
-    val reviewTitle = rememberLiveConversationTitle(inputs.appState, inputs.controller, inputs.groupTitleCopy)
+internal fun rememberConversationReviewGroup(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    groupTitleCopy: GroupTitleCopy,
+): MemberReviewGroup {
+    val avatar = rememberConversationGroupAvatar(appState, controller)
     return MemberReviewGroup(
-        inputs.controller.group.groupIdHex,
-        reviewTitle,
-        reviewAvatar.pictureUrl,
-        reviewAvatar.image,
-        groupAnimation = reviewAvatar.groupAnimation,
+        controller.group.groupIdHex,
+        rememberLiveConversationTitle(appState, controller, groupTitleCopy),
+        avatar.pictureUrl,
+        avatar.image,
+        groupAnimation = avatar.groupAnimation,
+        colorSeed = controller.avatarColorSeed,
     )
 }
 

@@ -24,7 +24,6 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.FolderField
 import dev.ipf.whitenoise.android.state.SmartFolderCodec
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.allLoadedFolderChats
 import dev.ipf.whitenoise.android.state.chatFolderSource
 import dev.ipf.whitenoise.android.state.references
 import dev.ipf.whitenoise.android.state.restoreExcludedChat
@@ -322,18 +321,8 @@ private fun ChatFolderEditSession(
     val activeHex = appState.activeAccount?.accountIdHex
     val profileRevision = appState.profileRevisionForCompose
     val source = chatFolderSource(rule, appState.chatListItems, appState.archivedChatListItems)
-    val pickerSource =
-        remember(appState.chatListItems, appState.archivedChatListItems) {
-            allLoadedFolderChats(appState.chatListItems, appState.archivedChatListItems)
-        }
-    val chatRows =
-        remember(pickerSource, profileRevision, groupTitleCopy) {
-            pickerSource.map { chatPickerItem(it, chatListItemDisplayTitle(it, appState, groupTitleCopy)) }
-        }
     val memberRows = rememberSettingsPeople(appState)
     val excludedIds = remember(folderId, storeState) { folderId?.let { store.excludedChats(accountRef, it) }.orEmpty() }
-    val unavailable = stringResource(R.string.folder_excluded_unavailable_chat)
-    val excludedRows = excludedPickerRows(chatRows, excludedIds, unavailable)
     val preview =
         rememberFolderPreviewState(
             appState = appState,
@@ -367,7 +356,7 @@ private fun ChatFolderEditSession(
                 directChatsOnly = directChatsOnly,
                 pinnedOnly = pinnedOnly,
                 manualChatCount = manualChatIds.size,
-                excludedChatCount = excludedRows.size,
+                excludedChatCount = excludedIds.size,
                 peopleCount = memberHexes.size,
                 previewCount = preview.rows.size,
                 advancedRules = smartPayload != null,
@@ -442,8 +431,8 @@ private fun ChatFolderEditSession(
     picker?.let { mode ->
         ChatFolderChatSelection(
             mode = mode,
-            rows = ChatFolderPickerRows(memberRows, preview.rows, chatRows, excludedRows),
-            selection = ChatFolderPickerSelection(memberHexes, manualChatIds, excludedRows),
+            rows = rememberChatFolderPickerRows(mode, appState, memberHexes, preview.rows, excludedIds),
+            selection = ChatFolderPickerSelection(memberHexes, manualChatIds),
             onToggle = { id ->
                 if (mode == FolderPicker.People) {
                     memberHexes = memberHexes.toggled(id)

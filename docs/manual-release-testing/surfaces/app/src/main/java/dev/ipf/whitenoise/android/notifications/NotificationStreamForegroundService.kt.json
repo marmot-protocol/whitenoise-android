@@ -11,6 +11,16 @@
           "NTF-003"
         ]
       }
+    ],
+    "composable_surfaces": [
+      {
+        "surface": "Background connection card redrawn after an app language change",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationStreamForegroundService.kt",
+        "anchor": "internal var activeHost:",
+        "test_ids": [
+          "SET-129"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []
