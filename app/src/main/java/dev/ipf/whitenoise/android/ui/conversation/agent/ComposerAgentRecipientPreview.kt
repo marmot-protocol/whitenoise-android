@@ -78,11 +78,15 @@ internal fun ConversationController.captureTargetLost(sameAttachments: () -> Boo
     }
     val saved = savedTarget()
     return {
-        sameDraft() &&
-            saved == savedTarget() &&
-            target != appState.currentControllerTargetHex(this)
+        val now = savedTarget()
+        val sameChoice = now == saved || (now == null && hasLeftVerifiedRoster(saved))
+        sameDraft() && sameChoice && target != appState.currentControllerTargetHex(this)
     }
 }
+
+/** The open chat clears a saved agent that left the group, so that is not the person's choice. */
+private fun ConversationController.hasLeftVerifiedRoster(agent: String?): Boolean =
+    shouldClearDepartedTarget(agent, hasVerifiedRoster(), members.map { it.memberIdHex })
 
 /** Resolves the group agents the outbound draft addresses and pins that route through Send. */
 @Composable

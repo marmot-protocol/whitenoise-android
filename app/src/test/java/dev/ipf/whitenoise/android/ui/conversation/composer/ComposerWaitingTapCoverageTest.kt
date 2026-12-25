@@ -39,6 +39,7 @@ import dev.ipf.whitenoise.android.state.currentControllerTargetHex
 import dev.ipf.whitenoise.android.ui.conversation.agent.ComposerAgentRecipientPreview
 import dev.ipf.whitenoise.android.ui.conversation.agent.captureTap
 import dev.ipf.whitenoise.android.ui.conversation.agent.captureTargetLost
+import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentMessageTarget
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberComposerAgentRecipientPreviewSlot
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -50,6 +51,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+
+private typealias RecipientSlot = @Composable (String) -> ComposerAgentRecipientPreview?
 
 /** A tap on an enabled Send counts even while the group's recipients are being read, and shows that it is working. */
 @RunWith(RobolectricTestRunner::class)
@@ -193,20 +196,16 @@ class ComposerWaitingTapCoverageTest {
     /** The verified member list no longer has the saved agent: nothing is sent, and the person is told at once. */
     @Test
     fun aSavedAgentMissingFromTheVerifiedListIsReported() =
-        withController { state, controller ->
-            state.agentMessageTargetPreferences.updateTarget(ACCOUNT, GROUP, AGENT_B)
-            show(attachments = false) { draft ->
-                rememberComposerAgentRecipientPreviewSlot(controller, AGENT_B) { { true } }(draft)
-            }
-            tap()
-            waitForProgress()
-            assertProgress(shown = true)
-            assertNull(state.toast)
-            composeRule.runOnIdle { controller.membersVerified = true }
-            composeRule.waitForIdle()
-            assertProgress(shown = false)
-            assertEquals(emptyList<String>(), sent)
-            assertEquals(AppText.Resource(R.string.toast_send_failed), state.toast?.title)
+        assertMissingAgentIsReported(savedAfter = AGENT_B) { _, controller ->
+            rememberComposerAgentRecipientPreviewSlot(controller, AGENT_B) { { true } }
+        }
+
+    /** The open chat also clears the saved agent in the frame that verifies the list: the person is still told. */
+    @Test
+    fun aSavedAgentClearedByTheOpenChatIsReported() =
+        assertMissingAgentIsReported(savedAfter = null) { state, controller ->
+            val target = rememberAgentMessageTarget(state, controller)
+            rememberComposerAgentRecipientPreviewSlot(controller, target.pubkeyHex) { { true } }
         }
 
     /** The saved agent goes away just as the limit ends: the person is still told once. */
@@ -361,6 +360,27 @@ class ComposerWaitingTapCoverageTest {
         composeRule.mainClock.advanceTimeBy(COMPOSER_WAITING_TAP_MS - PAST_LIMIT_MS)
         assertEquals(1, refreshes)
         assertEquals(0, unresolved)
+    }
+
+    /** Verifies the member list without the saved agent while a tap waits in a composer that uses [slot]. */
+    private fun assertMissingAgentIsReported(
+        savedAfter: String?,
+        slot: @Composable (WhiteNoiseAppState, ConversationController) -> RecipientSlot,
+    ) = withController { state, controller ->
+        val preferences = state.agentMessageTargetPreferences
+        preferences.updateTarget(ACCOUNT, GROUP, AGENT_B)
+        show(attachments = false) { draft -> slot(state, controller)(draft) }
+        tap()
+        waitForProgress()
+        assertProgress(shown = true)
+        assertNull(state.toast)
+        assertEquals(AGENT_B, preferences.targetPubkeyHex(ACCOUNT, GROUP))
+        composeRule.runOnIdle { controller.membersVerified = true }
+        composeRule.waitForIdle()
+        assertEquals(savedAfter, preferences.targetPubkeyHex(ACCOUNT, GROUP))
+        assertProgress(shown = false)
+        assertEquals(emptyList<String>(), sent)
+        assertEquals(AppText.Resource(R.string.toast_send_failed), state.toast?.title)
     }
 
     /** A group whose member list is not verified yet and holds [AGENT_A], but not [AGENT_B]. */
