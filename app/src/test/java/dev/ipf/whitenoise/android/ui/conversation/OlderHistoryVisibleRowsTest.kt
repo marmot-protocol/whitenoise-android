@@ -95,20 +95,14 @@ class OlderHistoryVisibleRowsTest {
         awaitFrame { fixture.cacheReads.get() > readsBeforePage }
         assertFalse(older.last().messageIdHex in timelineMessageIds(fixture.controller))
         // Draw and record frames while the refresh is still held, well inside the second it may take.
-        val framesBeforeRefresh = evidence.frames.size
-        settle(frames = FRAMES_DURING_REFRESH)
-        assertTrue(
-            "the screen was measured during the refresh",
-            evidence.frames.size >= framesBeforeRefresh + FRAMES_DURING_REFRESH,
-        )
+        drawMeasuredFrames(FRAMES_DURING_REFRESH)
         assertFalse(older.last().messageIdHex in timelineMessageIds(fixture.controller))
         refresh.countDown()
         awaitFrame { older.last().messageIdHex in timelineMessageIds(fixture.controller) }
-        settle(frames = FRAMES_AFTER_PAGE)
+        drawMeasuredFrames(FRAMES_AFTER_PAGE)
 
         assertEquals((older + loaded).map { it.messageIdHex }, timelineMessageIds(fixture.controller))
         // At the oldest row the new messages fill the space above it, so compare the rows already being read.
-        assertTrue("the screen was measured with the older page", evidence.frames.size >= FRAMES_AFTER_PAGE)
         evidence.frames.forEachIndexed { frame, rows ->
             val shown = rows.filterKeys { it in reading }
             assertEquals("visible messages moved on frame $frame", messageEdges(reading), messageEdges(shown))
@@ -196,6 +190,15 @@ class OlderHistoryVisibleRowsTest {
         }
     }
 
+    /** Draws until [count] more frames were measured. The screen may skip reporting one that the next one replaces. */
+    private fun drawMeasuredFrames(count: Int) {
+        val wanted = evidence.measuredRevisions.size + count
+        repeat(count * 2) {
+            if (evidence.measuredRevisions.size < wanted) settle(frames = 1)
+        }
+        assertTrue("the screen stopped reporting its frames", evidence.measuredRevisions.size >= wanted)
+    }
+
     /** Draws [frames] frames of the paused screen and lets posted work run between them. */
     private fun settle(frames: Int) {
         repeat(frames) {
@@ -209,6 +212,7 @@ class OlderHistoryVisibleRowsTest {
     /** Keeps where every measured frame drew each message row. */
     private class VisibleRowsEvidence : ConversationScrollEvidenceSink {
         val frames = mutableListOf<Map<String, IntRange>>()
+        val measuredRevisions = mutableSetOf<Long>()
         var latest = emptyMap<String, IntRange>()
         var mode: ConversationScrollMode? = null
 
@@ -218,6 +222,7 @@ class OlderHistoryVisibleRowsTest {
         /** Records the message rows of one measured viewport by their top and bottom edges. */
         override fun onViewport(snapshot: ConversationViewportEvidence) {
             mode = snapshot.mode
+            measuredRevisions += snapshot.captureRevision
             latest =
                 snapshot.visibleItems
                     .filter { conversationAnchorMessageId(it.key) != null }
