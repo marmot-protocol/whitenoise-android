@@ -120,7 +120,7 @@
     <string name="device_action_link_pending">Cihaz henüz kaldırılamıyor</string>
     <string name="device_link_pending_approver_here">White Noise açık kalsın ve çevrimiçi kalın. Bağlantıyı bu cihaz onayladı.</string>
     <string name="device_link_pending_approver_named">Bağlantıyı onaylayan %1$s cihazında White Noise açık kalsın ve çevrimiçi kalın.</string>
-    <string name="device_link_pending_approver_unknown">Onaylayan cihaz bilinmiyor. Bağlama bittiğinde bağlanan cihazı kaldırın.</string>
+    <string name="device_link_pending_approver_unknown">Onaylayan cihaz bilinmiyor veya kaldırılıyor. Bağlama bittiğinde bağlanan cihazı kaldırın.</string>
     <string name="device_link_pending_cleanup_window">Tamamlanmamış bağlantılar, başladıktan yaklaşık bir saat sonra temizlenebilir.</string>
     <string name="device_link_pending_next_step">Bağlama bittiğinde bağlanan cihazı kaldırın. Bağlantı temizlenirse cihazı tekrar bağlayın.</string>
     <string name="device_repair_busy">Cihazlarınız hâlâ önceki bir değişikliği uyguluyor. Daha sonra tekrar deneyin.</string>
