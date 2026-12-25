@@ -205,12 +205,6 @@ internal suspend fun ConversationController.publishTaggedComposerText(
         }.also { appState.completeTaggedComposerDraft(token) }
 }
 
-/** The draft revision and the optional model recovery bound to the same text send. */
-internal data class ComposerTextDraftAdmission(
-    val draft: DraftSendClearToken?,
-    val releasedModelChoices: AgentModelPromptChoices?,
-)
-
 /** The next send stage: already accepted, or the artwork needed for a new submission. */
 internal data class ComposerSendInput(
     val recovered: SendSummaryFfi?,

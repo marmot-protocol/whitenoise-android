@@ -164,7 +164,6 @@ class ConversationDraftProviderStallRegressionTest {
                     emptyMap(),
                     null,
                     emptySet(),
-                    null,
                 ) { true }
             val sizes = resolveCollectionItemSizes(context, request, providerReadTimeoutMs = SHORT_TIMEOUT_MS)
             assertNull("stalled URI size must time out cleanly", sizes[stalledTextUri])

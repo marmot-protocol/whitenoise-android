@@ -145,19 +145,6 @@ internal data class ConversationComposerAttachments(
 
     /** Whether Send has to wait for a pasted image or for picks that are not ready; [isReply] waits for them all. */
     fun holdSend(isReply: Boolean) = imageDropImporting || draftState.blocksSend(mediaSlots, documentUris, isReply)
-
-    /** Checks shelf changes made before recomposition as well as native-backed replacement and edits. */
-    fun captureHeldSendOwner(): () -> Boolean {
-        val media = mediaSlots
-        val documents = documentUris
-        val settlement = draftState.captureSendSettlement()
-        return {
-            val samePicks = mediaSlots === media && documentUris === documents
-            val empty = media.isEmpty() && documents.isEmpty()
-            val settled = samePicks && (empty || settlement())
-            settled && !imageDropImport.isImporting
-        }
-    }
 }
 
 /** The pickers and screen-owned sheets the composer's attachment menu opens. */

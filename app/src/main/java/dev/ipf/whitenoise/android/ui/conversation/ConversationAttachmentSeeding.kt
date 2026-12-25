@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import dev.ipf.marmotkit.LocalSendStatusFfi
-import dev.ipf.whitenoise.android.state.AgentModelPromptChoices
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftSendClearToken
 import dev.ipf.whitenoise.android.state.RetainedMediaUpload
@@ -19,7 +18,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 /** One reply owns one native draft/album; ordinary sends retain the existing document grouping. */
-@Suppress("LongParameterList") // Prepared media, caption, reply target, timing, model choices, and admission guard.
+@Suppress("LongParameterList") // Prepared media, caption, reply target, timing, and admission guard.
 internal suspend fun ConversationMediaSender.seedPreparedAttachments(
     prepared: ConversationMediaSender.PreparedStagedAttachments,
     caption: String?,
@@ -27,7 +26,6 @@ internal suspend fun ConversationMediaSender.seedPreparedAttachments(
     replyTarget: String?,
     replyVersion: Long,
     presentationId: String? = null,
-    releasedModelChoices: AgentModelPromptChoices? = null,
     admission: StagedSendAdmission = StagedSendAdmission(draftCaption = caption),
 ): List<ConversationController.QueuedAttachmentSend> {
     if (replyTarget != null) {
@@ -41,7 +39,7 @@ internal suspend fun ConversationMediaSender.seedPreparedAttachments(
                     replyTarget = replyTarget,
                     replyVersion = replyVersion,
                     draftCaption = admission.draftCaption ?: caption,
-                )?.trackComposerAttachmentPrompt(controller, releasedModelChoices = releasedModelChoices),
+                )?.trackComposerAttachmentPrompt(controller),
         )
     }
     val seeded = mutableListOf<ConversationController.QueuedAttachmentSend>()
@@ -75,13 +73,7 @@ internal suspend fun ConversationMediaSender.seedPreparedAttachments(
                 presentationId = presentationId,
             )?.let(seeded::add)
     }
-    seeded.forEachIndexed { index, send ->
-        send.trackComposerAttachmentPrompt(
-            controller,
-            composerSelection = true,
-            releasedModelChoices = releasedModelChoices.takeIf { index == 0 },
-        )
-    }
+    seeded.forEach { send -> send.trackComposerAttachmentPrompt(controller, composerSelection = true) }
     return seeded
 }
 

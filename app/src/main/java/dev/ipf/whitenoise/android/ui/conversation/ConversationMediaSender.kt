@@ -11,7 +11,6 @@ import dev.ipf.whitenoise.android.audio.VoiceRecorder
 import dev.ipf.whitenoise.android.media.VideoMetadataScrubber
 import dev.ipf.whitenoise.android.share.PrivateShareSendLease
 import dev.ipf.whitenoise.android.state.ATTACHMENT_CHUNK_MAX_ITEMS
-import dev.ipf.whitenoise.android.state.AgentModelPromptChoices
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -208,7 +207,6 @@ internal class ConversationMediaSender(
         onSettled: (lateSettlement: Boolean) -> Unit = {},
         onAfterSend: () -> Unit = {},
         keepPdfMetadata: Set<android.net.Uri> = emptySet(),
-        releasedModelChoices: AgentModelPromptChoices? = null,
         unpreparedPhotoIds: Set<String> = emptySet(),
         admission: StagedSendAdmission = StagedSendAdmission(),
     ) {
@@ -236,7 +234,6 @@ internal class ConversationMediaSender(
                     preparedDocumentAttachments,
                     pendingDraftClear,
                     keepPdfMetadata,
-                    releasedModelChoices,
                     unpreparedPhotoIds,
                     admission.canQueue,
                 )
@@ -272,7 +269,6 @@ internal class ConversationMediaSender(
                         outboundVisibleStartedAtElapsedMs,
                         replyTarget,
                         replyVersion,
-                        releasedModelChoices = releasedModelChoices,
                         admission = admission.copy(draftCaption = admission.draftCaption ?: caption),
                     )
                 adoptedSources = adoptedStagedSources(controller, seeded)

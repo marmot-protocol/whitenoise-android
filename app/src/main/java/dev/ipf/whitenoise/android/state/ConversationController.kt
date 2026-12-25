@@ -519,8 +519,8 @@ class ConversationController(
         internal set
     private var replySelection by mutableStateOf<AppMessageRecordFfi?>(null)
 
-    /** Distinguishes a new selection of the same message from the reply an in-flight send captured, observably. */
-    internal var replySelectionVersion by mutableLongStateOf(0L)
+    /** Distinguishes a new selection of the same message from the reply an in-flight send captured. */
+    internal var replySelectionVersion = 0L
         private set
 
     var replyingTo: AppMessageRecordFfi?
@@ -1545,7 +1545,7 @@ class ConversationController(
         onPresentationAccepted: (String) -> Unit = {},
         consumeReply: Boolean = true,
         allowEdit: Boolean = true,
-        draft: ComposerTextDraftAdmission? = null,
+        draft: DraftSendClearToken? = null,
         onDurablyAccepted: () -> Unit = {},
     ) {
         val trimmed = text.trim()

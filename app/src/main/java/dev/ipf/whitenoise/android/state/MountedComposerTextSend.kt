@@ -22,7 +22,7 @@ internal suspend fun WhiteNoiseAppState.sendConversationText(
     var durablyAccepted = false
     controller.send(
         text = prompt.text,
-        draft = ComposerTextDraftAdmission(pendingClear, composerPrompt?.released?.choices),
+        draft = pendingClear,
         onPresentationAccepted = onPresentationAccepted,
         onAccepted = {
             accepted = true

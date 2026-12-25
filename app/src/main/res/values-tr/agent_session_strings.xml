@@ -120,6 +120,5 @@
     <string name="agent_model_follow_up_selected">Gönderdiğiniz mesaj %1$s adlı ajanın mevcut turuna eklenecek. %2$s modeli bir sonraki turda kullanılacak.</string>
     <string name="agent_model_follow_up">Mevcut turda devam et</string>
     <string name="agent_model_use_current">%1$s modelini kullan</string>
-    <string name="agent_model_send_with_current">%1$s modeliyle gönder</string>
     <string name="agent_model_send_wait">Göndermeden önce ajanın modelini kontrol edin</string>
 </resources>
