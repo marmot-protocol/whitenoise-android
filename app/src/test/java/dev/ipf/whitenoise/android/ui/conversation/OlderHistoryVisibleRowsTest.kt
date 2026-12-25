@@ -94,6 +94,14 @@ class OlderHistoryVisibleRowsTest {
         pageReply.complete(Unit)
         awaitFrame { fixture.cacheReads.get() > readsBeforePage }
         assertFalse(older.last().messageIdHex in timelineMessageIds(fixture.controller))
+        // Draw and record frames while the refresh is still held, well inside the second it may take.
+        val framesBeforeRefresh = evidence.frames.size
+        settle(frames = FRAMES_DURING_REFRESH)
+        assertTrue(
+            "the screen was measured during the refresh",
+            evidence.frames.size >= framesBeforeRefresh + FRAMES_DURING_REFRESH,
+        )
+        assertFalse(older.last().messageIdHex in timelineMessageIds(fixture.controller))
         refresh.countDown()
         awaitFrame { older.last().messageIdHex in timelineMessageIds(fixture.controller) }
         settle(frames = FRAMES_AFTER_PAGE)
@@ -225,6 +233,9 @@ class OlderHistoryVisibleRowsTest {
         const val LOADED_ROWS = 40
         const val OLDER_ROWS = 20
         const val MAX_SWIPES = 20
+
+        /** Frames drawn while the visible cards wait for their refresh. */
+        const val FRAMES_DURING_REFRESH = 5
 
         /** Frames drawn after the older page joined. */
         const val FRAMES_AFTER_PAGE = 30
