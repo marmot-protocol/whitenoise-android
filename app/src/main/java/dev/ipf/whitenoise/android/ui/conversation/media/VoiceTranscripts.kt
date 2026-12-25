@@ -41,7 +41,7 @@ import kotlinx.coroutines.sync.withLock
 @Suppress("TooManyFunctions")
 internal class ReceivedVoiceTranscripts(
     private val capacity: Int = DEFAULT_CAPACITY,
-    private val dictating: () -> Boolean = { false },
+    val dictating: () -> Boolean = { false },
 ) {
     private val results = mutableStateMapOf<String, AudioTranscriptUi>()
     private val recognitionLock = Any()
@@ -411,6 +411,9 @@ internal class VoiceTranscriptionScope(
         return transcripts.result(attachmentKey(attachmentKey))
     }
 
+    /** Whether in-app dictation holds back [attempt], an automatic one whose recognition has not started. */
+    fun holdsBack(attempt: AudioTranscriptUi?): Boolean = attempt?.queued == true && transcripts.dictating()
+
     /** Lets a failed recording run again, for a new request or a new audio copy. */
     fun forgetFailure(attachmentKey: String) {
         if (active) transcripts.forgetFailure(attachmentKey(attachmentKey))
@@ -503,6 +506,7 @@ internal class VoiceTranscriptionScope(
  * Returns the failure, or null for a transcript, a fenced result or an attempt that never started.
  * A busy provider did no work, so its refusal of an automatic attempt goes to [onPending] instead of the cache,
  * and the row tries again when it returns. Every other failure is cached until the person asks again.
+ * An automatic attempt counts as queued until [load] calls back that its recognition starts.
  */
 @Suppress("SuspendFunSwallowedCancellation") // Clears WORKING state before immediately rethrowing cancellation.
 internal suspend fun runRecognizedTranscriptEffect(
@@ -511,17 +515,18 @@ internal suspend fun runRecognizedTranscriptEffect(
     scope: VoiceTranscriptionScope,
     onPending: (AudioTranscriptUi?) -> Unit,
     explicit: Boolean = true,
-    load: suspend () -> AudioTranscriptUi?,
+    load: suspend (onRecognizing: () -> Unit) -> AudioTranscriptUi?,
 ): AudioTranscriptUi? {
     val bodyToken = scope.captureBodyToken() ?: return null
     val owner = file?.let(dev.ipf.whitenoise.android.media.EphemeralPlaybackStore::attachmentOwner)
     val recognitionJob = kotlin.coroutines.coroutineContext[Job]
     if (!scope.beginFencedRecognition(attachmentKey, owner, recognitionJob, bodyToken)) return null
-    onPending(AudioTranscriptUi(AudioTranscriptPhase.WORKING))
+    val recognizing = AudioTranscriptUi(AudioTranscriptPhase.WORKING)
+    onPending(recognizing.copy(queued = !explicit))
     val result =
         try {
             recognitionJob?.ensureActive()
-            load().also { recognitionJob?.ensureActive() }
+            load { onPending(recognizing) }.also { recognitionJob?.ensureActive() }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             onPending(null)
             throw cancelled

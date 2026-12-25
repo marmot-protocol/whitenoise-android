@@ -86,6 +86,8 @@ internal data class AudioTranscriptUi(
     val text: String = "",
     val failure: AttachmentSpeechFailure = AttachmentSpeechFailure.RECOGNITION_FAILED,
     val translated: Boolean = false,
+    /** Marks an automatic attempt until its recognition really starts. */
+    val queued: Boolean = false,
 )
 
 /** One attachment's contribution to its message's transcribe disc. */
@@ -94,6 +96,7 @@ private data class AudioTranscriptSlot(
     val ready: Boolean,
     val working: Boolean,
     val failedAutomatically: Boolean,
+    val waiting: () -> Boolean,
 )
 
 /**
@@ -116,7 +119,10 @@ internal class AudioTranscriptionToggleState(
 
     val present: Boolean get() = slots.isNotEmpty()
     val enabled: Boolean get() = slots.values.any { it.ready }
-    val working: Boolean get() = slots.values.any { it.working }
+    val working: Boolean get() = slots.values.any { it.working && !it.waiting() }
+
+    /** A recording waits for dictation to end and no other is in work, so a tap asks for the transcript now. */
+    val waitsForDictation: Boolean get() = !working && slots.values.any { it.waiting() }
     val automaticFailed: Boolean get() = enabled && slots.values.none { it.ready && !it.failedAutomatically }
 
     fun scope(provided: VoiceTranscriptionScope?): VoiceTranscriptionScope = provided ?: ownScope
@@ -177,14 +183,16 @@ internal class AudioTranscriptionToggleState(
         return { setRequested(provided, true) }
     }
 
+    /** Adds or updates one recording. [waiting] is read live, so the disc never shows an outdated answer. */
     fun register(
         key: Any,
         attachmentKey: String,
         ready: Boolean,
         working: Boolean,
         failedAutomatically: Boolean,
+        waiting: () -> Boolean = { false },
     ) {
-        slots[key] = AudioTranscriptSlot(attachmentKey, ready, working, failedAutomatically)
+        slots[key] = AudioTranscriptSlot(attachmentKey, ready, working, failedAutomatically, waiting)
     }
 
     fun unregister(key: Any) {
@@ -210,7 +218,8 @@ internal fun rememberReceivedAudioTranscription(
  * it scrolls back; asking for the transcript, Retry or a new audio copy clears the failure and starts one attempt.
  * A new copy does so only while the row stays on screen, since a returning row does not know which copy failed.
  * An automatic failure stays quiet and a requested one shows guidance. An automatic attempt waits for in-app
- * dictation to end, and one the provider was too busy for is not cached, so the row tries again when it returns.
+ * dictation to end with the disc off, so a tap requests it at once. One the provider was too busy for is not cached,
+ * so the row tries again when it returns.
  * Transcripts never enter the message store or composer. [file] is read when recognition starts, so a copy prepared
  * or retired for playback leaves a running recognition alone.
  */
@@ -242,8 +251,8 @@ internal fun ReceivedAudioTranscription(
 
     val hasAudioSource = hasTranscriptAudioSource(file, locallyAvailable)
     val ready = scope.active && (hasAudioSource || cached?.phase == AudioTranscriptPhase.COMPLETE)
-    LaunchedEffect(toggle, attachmentKey, ready, working, failedAutomatically) {
-        toggle.register(slotKey, attachmentKey, ready, working, failedAutomatically)
+    LaunchedEffect(toggle, attachmentKey, ready, working, failedAutomatically, pending) {
+        toggle.register(slotKey, attachmentKey, ready, working, failedAutomatically) { scope.holdsBack(pending.state) }
     }
     DisposableEffect(toggle) { onDispose { toggle.unregister(slotKey) } }
 
@@ -271,7 +280,7 @@ internal fun ReceivedAudioTranscription(
                     scope = scope,
                     onPending = pending.newAttempt(),
                     explicit = explicit,
-                    load = { loadAudioTranscript(context, source, scope, explicit, currentRematerialize) },
+                    load = { loadAudioTranscript(context, source, scope, explicit, currentRematerialize, it) },
                 )
             tried.finish(result)
         }
@@ -347,7 +356,7 @@ private class TriedAudioCopy {
 /**
  * Acquires a transcription-specific audio lease (revalidating [file] or rematerializing locally available audio when
  * normal playback completion retired it), covers decoding and recognition, and retires any transcription-created copy
- * on completion, failure, or cancellation.
+ * on completion, failure, or cancellation. [onRecognizing] runs once the recognizer is this attempt's own.
  */
 private suspend fun loadAudioTranscript(
     context: Context,
@@ -355,6 +364,7 @@ private suspend fun loadAudioTranscript(
     scope: VoiceTranscriptionScope,
     explicit: Boolean,
     rematerializeForTranscription: (suspend () -> EphemeralMaterializationResult?)?,
+    onRecognizing: () -> Unit = {},
 ): AudioTranscriptUi? =
     try {
         scope.transcripts.prioritizeRecognition(explicit) {
@@ -367,6 +377,7 @@ private suspend fun loadAudioTranscript(
                 }
                 scope.transcripts.withRecognition(explicit) {
                     if (!scope.active) return@withRecognition null
+                    onRecognizing()
                     AudioTranscriptUi(
                         AudioTranscriptPhase.COMPLETE,
                         transcribeAttachment(context, leased, scope.preferredWords),
@@ -384,7 +395,7 @@ private suspend fun loadAudioTranscript(
         AudioTranscriptUi(AudioTranscriptPhase.FAILED, failure = AttachmentSpeechFailure.AUDIO_REJECTED)
     }
 
-/** The message's side transcribe disc; it emits nothing until a received recording registers with [toggle]. */
+/** The message's side transcribe disc, once a recording registers with [toggle]. It is off while a tap starts work. */
 @Composable
 internal fun AudioTranscriptionToggle(
     toggle: AudioTranscriptionToggleState?,
@@ -392,7 +403,7 @@ internal fun AudioTranscriptionToggle(
 ) {
     if (toggle == null || !toggle.present) return
     val provided = LocalVoiceTranscription.current
-    val on = toggle.requested(provided) && !toggle.automaticFailed
+    val on = toggle.requested(provided) && !toggle.automaticFailed && !toggle.waitsForDictation
     AudioTranscribeDisc(
         on = on,
         working = on && toggle.working,

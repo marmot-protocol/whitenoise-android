@@ -32,11 +32,14 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -279,6 +282,24 @@ class MessageTranslationToggleTest {
         }
         composeRule.onNodeWithTag(MESSAGE_TRANSLATION_PENDING_TEST_TAG).assertExists()
         composeRule.onAllNodesWithTag(MESSAGE_TRANSLATION_TOGGLE_TEST_TAG).assertCountEquals(0)
+    }
+
+    /**
+     * Work that was started automatically shows a ring without an action, so a tap beside the bubble cannot cancel it.
+     * Translate in the menu leaves the same work running.
+     */
+    @Test
+    fun aTapCannotCancelAPendingAutomaticTranslation() {
+        setRow()
+        composeRule.runOnIdle { session.request(source, automatic = true) }
+        val ring = composeRule.onNodeWithTag(MESSAGE_TRANSLATION_PENDING_TEST_TAG)
+        ring.assertHasNoClickAction().performTouchInput { click() }
+        composeRule.runOnIdle {
+            assertEquals(setOf(source), session.pendingSources)
+            session.translateMessage(parts)
+        }
+        ring.assertExists()
+        composeRule.runOnIdle { assertEquals(setOf(source), session.pendingSources) }
     }
 
     /** What the bubble shows translated now: the typed text under null and each recording under its key. */
