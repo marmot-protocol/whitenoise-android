@@ -279,6 +279,155 @@ class VoiceRecordingMicrophoneCoordinatorTest {
             }
         }
 
+    /** A press right after a cancel waits for the first recorder to close, so it can open the microphone and record. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun pressAfterCancellingAnOpeningTakeKeepsTheNewRecording() =
+        runTest {
+            withOpeningTakes { run ->
+                run.whileFirstOpens = {
+                    run.controller.cancel()
+                    run.controller.start()
+                }
+                run.controller.start()
+                run.settle()
+
+                assertEquals("the second press must not fail", emptyList<Throwable>(), run.errors)
+                assertTrue("the second press records", run.controller.isRecording)
+                assertFalse("the second take keeps its recorder", run.second.cancelled)
+                assertEquals(listOf("first opened", "first closed", "second opened"), run.events)
+                assertTrue(run.coordinator.isOwnedBy(run.controller))
+
+                run.controller.cancel()
+                run.settle()
+                assertTrue("the second take still reaches its recorder", run.second.cancelled)
+                assertFalse(run.coordinator.isOwnedBy(run.controller))
+            }
+        }
+
+    /** The same holds when the cancelled take was replacing one that was still being saved. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun pressAfterCancellingAnOpeningRestartKeepsTheNewRecording() =
+        runTest {
+            withOpeningTakes(savedTakeFirst = true) { run ->
+                run.whileFirstOpens = {
+                    run.controller.cancel()
+                    run.controller.start()
+                }
+                run.controller.start()
+                run.settle()
+                run.controller.interrupt()
+                run.controller.start()
+                run.settle()
+
+                assertTrue("the last press records", run.controller.isRecording)
+                assertFalse("the last take keeps its recorder", run.second.cancelled)
+                assertEquals(listOf("first opened", "first closed", "second opened"), run.events)
+                assertTrue(run.coordinator.isOwnedBy(run.controller))
+            }
+        }
+
+    /** Cancelling the second press too keeps the lease until the first take has closed the microphone. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun cancellingBothTakesFreesTheLeaseOnlyAfterTheFirstRecorderCloses() =
+        runTest {
+            withOpeningTakes { run ->
+                run.whileFirstOpens = {
+                    run.controller.cancel()
+                    run.controller.start()
+                    run.controller.cancel()
+                }
+                run.controller.start()
+                runCurrent()
+                run.recorderThread.drain()
+                runCurrent()
+
+                assertFalse(run.first.cancelled)
+                assertTrue("the open recorder still holds the mic", run.coordinator.isOwnedBy(run.controller))
+
+                run.settle()
+                assertTrue(run.first.cancelled)
+                assertFalse(run.second.started)
+                assertFalse(run.controller.isRecording)
+                assertFalse(run.coordinator.isOwnedBy(run.controller))
+            }
+        }
+
+    /** Runs [block] on takes whose recorders open only when the test lets the recorder thread run. */
+    private fun TestScope.withOpeningTakes(
+        savedTakeFirst: Boolean = false,
+        block: (OpeningTakes) -> Unit,
+    ) {
+        val output = Files.createTempDirectory("voice-opening-test").toFile()
+        val run = OpeningTakes(this, output, savedTakeFirst)
+        try {
+            block(run)
+        } finally {
+            run.controller.release()
+            run.settle()
+            output.deleteRecursively()
+        }
+    }
+
+    /**
+     * Two takes, optionally after an earlier saved one; [whileFirstOpens] runs inside the first native open.
+     * The device allows one open recorder, so the second take fails while the first is open.
+     */
+    private class OpeningTakes(
+        private val scope: TestScope,
+        output: File,
+        savedTakeFirst: Boolean,
+    ) {
+        val coordinator = MicrophoneCaptureCoordinator()
+        val recorderThread = QueueDispatcher()
+        val events = mutableListOf<String>()
+        val errors = mutableListOf<Throwable>()
+        var whileFirstOpens: () -> Unit = {}
+        val first =
+            FakeVoiceRecordingSession(
+                onCancel = { events += "first closed" },
+                onStart = {
+                    events += "first opened"
+                    whileFirstOpens()
+                },
+            )
+        val second =
+            FakeVoiceRecordingSession(
+                onCancel = {},
+                onStart = {
+                    events += "second opened"
+                    check(first.cancelled) { "another recorder holds the microphone" }
+                },
+            )
+        private val saved = FakeVoiceRecordingSession(onCancel = {})
+        private val recorders = ArrayDeque(if (savedTakeFirst) listOf(saved, first, second) else listOf(first, second))
+        val controller =
+            VoiceRecordingController(
+                context = ApplicationProvider.getApplicationContext(),
+                outputDirectory = output,
+                scope = scope,
+                onPermissionRequest = { true },
+                onRecordingComplete = { _, _ -> },
+                onError = errors::add,
+                microphoneCaptures = coordinator,
+                recorderFactory = { _, _, _ -> recorders.removeFirst() },
+                mainDispatcher = StandardTestDispatcher(scope.testScheduler),
+                recorderDispatcher = recorderThread,
+            )
+
+        /** Alternates Main and the recorder thread until neither has work left. */
+        @OptIn(ExperimentalCoroutinesApi::class)
+        fun settle() {
+            repeat(SETTLE_ROUNDS) {
+                scope.runCurrent()
+                recorderThread.drain()
+            }
+            scope.runCurrent()
+        }
+    }
+
     /** A controller whose first recorder is [discarded], with Main and recorder work on [dispatcher]. */
     private fun TestScope.discardTestController(
         coordinator: MicrophoneCaptureCoordinator,
@@ -314,6 +463,10 @@ class VoiceRecordingMicrophoneCoordinatorTest {
         fun drain() {
             while (queue.isNotEmpty()) queue.removeFirst().run()
         }
+    }
+
+    private companion object {
+        const val SETTLE_ROUNDS = 8
     }
 
     private class FakeVoiceRecordingSession(

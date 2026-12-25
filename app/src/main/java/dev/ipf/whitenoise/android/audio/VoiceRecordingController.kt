@@ -22,6 +22,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
@@ -122,6 +124,9 @@ class VoiceRecordingController internal constructor(
 
     // A discarded take's native close. A new take waits for it before opening a recorder (#3707).
     private var discardJob: Job? = null
+
+    // Held while a recorder opens. Cancelling cannot interrupt that call, so the next start waits until it has closed.
+    private val opening = Mutex()
     private val startRequests = StalenessGuard()
 
     /** A released recorder cannot request permission or regain the microphone. */
@@ -157,7 +162,7 @@ class VoiceRecordingController internal constructor(
 
         // Ask for focus after permission so a denied prompt leaves playback alone.
         if (!requestRecordingFocus()) {
-            releaseMicrophoneLeaseUnlessDiscarding()
+            releaseMicrophoneLeaseUnlessBusy()
             onError(IllegalStateException("Couldn't start recording — audio is in use"))
             return false
         }
@@ -174,11 +179,8 @@ class VoiceRecordingController internal constructor(
         launched.invokeOnCompletion {
             if (startJob === launched) startJob = null
             val captureStopped = !isRecording && recorder == null
-            val noPendingFinalize =
-                finalizeJob?.isActive != true && restartJob?.isActive != true && discardJob?.isActive != true
-            if (captureStopped && noPendingFinalize) {
-                releaseMicrophoneLease()
-            }
+            val noPendingFinalize = finalizeJob?.isActive != true && restartJob?.isActive != true
+            if (captureStopped && noPendingFinalize) releaseMicrophoneLeaseUnlessBusy()
         }
         return true
     }
@@ -199,8 +201,11 @@ class VoiceRecordingController internal constructor(
         if (!isRecording && recorder == null) releaseMicrophoneLease()
     }
 
+    /** Opens the recorder for [generation] once an earlier cancelled start has closed its own. */
+    private suspend fun beginRecording(generation: Long) = opening.withLock { openRecorder(generation) }
+
     /** Publishes a prepared recorder only if [generation] still owns the start. */
-    private suspend fun beginRecording(generation: Long): Boolean {
+    private suspend fun openRecorder(generation: Long): Boolean {
         val file =
             File(
                 outputDirectory,
@@ -233,7 +238,7 @@ class VoiceRecordingController internal constructor(
 
     /** Releases the recorder, focus and microphone lease after a take fails to start. */
     private suspend fun cleanupFailedStart(r: VoiceRecordingSession) {
-        releaseRecorderAfterStartFailure(r)
+        withContext(NonCancellable + recorderDispatcher) { runCatching { r.cancel() } }
         recorder = null
         if (isRecording) {
             abandonRecordingFocus()
@@ -322,12 +327,6 @@ class VoiceRecordingController internal constructor(
     /** Makes any recorder still preparing in the background ineligible to publish. */
     private fun invalidatePendingStart() {
         startRequests.advance()
-    }
-
-    private suspend fun releaseRecorderAfterStartFailure(recorder: VoiceRecordingSession) {
-        withContext(NonCancellable + recorderDispatcher) {
-            runCatching { recorder.cancel() }
-        }
     }
 
     private fun resetRecordingUiState() {
@@ -455,7 +454,7 @@ class VoiceRecordingController internal constructor(
         if (abortPendingRestart()) return
         val r = recorder
         if (r == null && isRecording) {
-            cancelPendingStart(::releaseMicrophoneLeaseUnlessDiscarding)
+            cancelPendingStart(::releaseMicrophoneLeaseUnlessBusy)
             return
         }
         val pendingControl = pauseResumeJob
@@ -485,7 +484,7 @@ class VoiceRecordingController internal constructor(
             tailCut?.complete(Unit)
             finalizeJob?.cancel()
         } else {
-            releaseMicrophoneLeaseUnlessDiscarding()
+            releaseMicrophoneLeaseUnlessBusy()
         }
     }
 
@@ -530,11 +529,11 @@ class VoiceRecordingController internal constructor(
     }
 
     /**
-     * Releases the lease now unless a discarded take is still closing its recorder, in which case that
-     * cleanup releases it once the microphone is actually free (#3707).
+     * Releases the lease now unless a discarded take is still closing its recorder or a cancelled start is still
+     * opening one, in which case that work releases it once the microphone is actually free (#3707).
      */
-    private fun releaseMicrophoneLeaseUnlessDiscarding() {
-        if (discardJob?.isActive == true) return
+    private fun releaseMicrophoneLeaseUnlessBusy() {
+        if (discardJob?.isActive == true || opening.isLocked) return
         releaseMicrophoneLease()
     }
 
