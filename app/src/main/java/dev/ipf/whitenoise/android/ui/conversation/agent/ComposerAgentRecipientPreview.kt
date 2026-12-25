@@ -50,14 +50,16 @@ internal fun rememberComposerAgentRecipientPreviewSlot(
 }
 
 /** The draft's own state at Send. The roster may change while its recipients are read. */
-private fun ConversationController.captureTap(sameAttachments: () -> Boolean): () -> Boolean {
+internal fun ConversationController.captureTap(sameAttachments: () -> Boolean): () -> Boolean {
     val account = boundAccountRef
     val reply = replySelectionVersion
     val editing = editingMessageId
+    val savedTarget = appState.currentControllerTargetHex(this)?.lowercase()
     return {
         account == boundAccountRef &&
             reply == replySelectionVersion &&
             editing == editingMessageId &&
+            savedTarget == appState.currentControllerTargetHex(this)?.lowercase() &&
             sameAttachments()
     }
 }

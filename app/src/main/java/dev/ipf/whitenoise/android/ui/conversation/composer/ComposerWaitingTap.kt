@@ -43,18 +43,21 @@ internal fun ComposerModelSendHolder.SendWaitingTap(
     submit: () -> Unit,
 ) {
     val tap = waitingTap ?: return
+    val current = tap.isCurrent()
     val sameDraft = recipients == null || recipients.outgoing == tap.outgoing
     val ready = recipients == null || recipients.canSend(tap.outgoing)
     val currentSubmit by rememberUpdatedState(submit)
     val currentRecipients by rememberUpdatedState(recipients)
     key(tap) {
-        LaunchedEffect(sameDraft, ready) {
-            if (sameDraft && !ready && tap.isCurrent()) return@LaunchedEffect
+        LaunchedEffect(sameDraft, ready, current) {
+            if (waitingTap !== tap) return@LaunchedEffect
+            if (sameDraft && !ready && current) return@LaunchedEffect
             waitingTap = null
-            if (ready && tap.isCurrent()) currentSubmit()
+            if (ready && current && tap.isCurrent()) currentSubmit()
         }
         LaunchedEffect(Unit) {
             delay(COMPOSER_WAITING_TAP_MS)
+            if (waitingTap !== tap) return@LaunchedEffect
             waitingTap = null
             if (tap.isCurrent()) currentRecipients?.onUnresolved?.invoke()
         }

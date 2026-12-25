@@ -9,19 +9,34 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MessageTextCopy
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
+import dev.ipf.whitenoise.android.state.InMemoryDraftPersistence
+import dev.ipf.whitenoise.android.state.StateRecords
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.agentMessageTargetPreferences
+import dev.ipf.whitenoise.android.state.currentControllerTargetHex
 import dev.ipf.whitenoise.android.ui.conversation.agent.ComposerAgentRecipientPreview
+import dev.ipf.whitenoise.android.ui.conversation.agent.captureTap
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,7 +51,8 @@ class ComposerWaitingTapCoverageTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val textState = ComposerTextState(TextFieldValue(CAPTION, TextRange(CAPTION.length)))
     private var settled by mutableStateOf(false)
-    private var sameFiles = true
+    private var sameFiles by mutableStateOf(true)
+    private var preparing by mutableStateOf(false)
     private var answerNow = true
     private var answer: ((Boolean) -> Unit)? = null
     private var refreshes = 0
@@ -95,14 +111,105 @@ class ComposerWaitingTapCoverageTest {
         assertEquals(0, unresolvedAfterTheLimit())
     }
 
-    /** The tap was for the files it saw, so other files are never sent by it. */
+    /** The tap was for the files it saw, so other files drop the tap and restore Send at once. */
     @Test
     fun changingTheFilesWithdrawsTheTap() {
         show(attachments = true)
         tap()
-        sameFiles = false
+        waitForProgress()
+        assertProgress(shown = true)
+        composeRule.runOnIdle { sameFiles = false }
+        composeRule.waitForIdle()
+        assertProgress(shown = false)
+        send().assertIsEnabled()
         settle()
         assertEquals(emptyList<String>(), sent)
+    }
+
+    /** Replacing a stale waiting tap starts a fresh wait that the old timeout cannot clear. */
+    @Test
+    fun replacingAStaleTapKeepsTheNewTapAlivePastTheOldTimeout() {
+        show(attachments = true)
+        tap()
+        composeRule.mainClock.advanceTimeBy(COMPOSER_WAITING_TAP_MS - 500)
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { sameFiles = false }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { sameFiles = true }
+        composeRule.waitForIdle()
+        tap()
+        composeRule.mainClock.advanceTimeBy(1_000)
+        composeRule.waitForIdle()
+        settle()
+        assertEquals(listOf(CAPTION), sent)
+        assertEquals(0, unresolved)
+    }
+
+    /** Keyboard Send while attachments are still preparing never starts a waiting tap or shows the ring. */
+    @Test
+    fun keyboardSendWhileAttachmentsArePreparingDoesNotStartAWait() {
+        preparing = true
+        show(attachments = true)
+        composeRule.onNode(hasSetTextAction()).performImeAction()
+        composeRule.waitForIdle()
+        waitForProgress()
+        assertEquals(0, refreshes)
+        assertProgress(shown = false)
+        assertEquals(0, unresolvedAfterTheLimit())
+    }
+
+    /** Changing the reply, edit or saved agent target invalidates the captured tap. */
+    @Test
+    fun captureTapDropsWhenReplyEditOrSavedTargetChanges() {
+        val viewer = "01".repeat(32)
+        val agentA = "aa".repeat(32)
+        val agentB = "bb".repeat(32)
+        val account = "alice"
+        val group = "b2".repeat(32)
+        val state =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore(InMemoryDraftPersistence()),
+                accountIdHexResolver = { viewer },
+                accounts = listOf(StateRecords.accountSummary(label = account, accountIdHex = viewer)),
+                activeAccountRef = account,
+            )
+        state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(0uL, emptyList()), accountRef = account)
+        val controller =
+            ConversationController(
+                appState = state,
+                initialGroup = StateRecords.groupRecord(groupIdHex = group, nostrGroupIdHex = "04".repeat(32)),
+                initialMemberSnapshot =
+                    GroupMemberSnapshot(
+                        listOf(
+                            AppGroupMemberRecordFfi(viewer, account, true),
+                            AppGroupMemberRecordFfi(agentA, null, false),
+                            AppGroupMemberRecordFfi(agentB, null, false),
+                        ),
+                    ),
+            )
+        try {
+            state.agentMessageTargetPreferences.updateTarget(account, group, agentA)
+            assertEquals(agentA, state.currentControllerTargetHex(controller))
+
+            val replyTap = controller.captureTap { true }
+            assertTrue(replyTap())
+            controller.replyingTo = null
+            assertFalse(replyTap())
+
+            val editTap = controller.captureTap { true }
+            assertTrue(editTap())
+            controller.editingMessageId = "edit-1"
+            assertFalse(editTap())
+            controller.editingMessageId = null
+
+            val targetTap = controller.captureTap { true }
+            assertTrue(targetTap())
+            state.agentMessageTargetPreferences.updateTarget(account, group, agentB)
+            assertFalse(targetTap())
+        } finally {
+            controller.onCleared()
+        }
     }
 
     /** The ring appears after a short delay and leaves when the message goes out. */
@@ -190,6 +297,7 @@ class ComposerWaitingTapCoverageTest {
                         },
                         textState = textState,
                         hasPendingAttachments = attachments,
+                        attachmentsPreparing = preparing,
                         onSendAttachments = { prompt, onResult ->
                             sent += prompt.text
                             answer = onResult
