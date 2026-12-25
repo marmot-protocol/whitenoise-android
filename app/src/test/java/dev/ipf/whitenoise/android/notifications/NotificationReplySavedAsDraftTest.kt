@@ -84,6 +84,9 @@ class NotificationReplySavedAsDraftTest {
     @Volatile
     private var onSent: () -> Unit = {}
 
+    @Volatile
+    private var onRuntimeStart: () -> Unit = {}
+
     /** Runs queued work against the fixture app, with shade waits and handoff polls shortened. */
     @Before
     fun setUp() {
@@ -331,7 +334,7 @@ class NotificationReplySavedAsDraftTest {
             assertCardFailed(R.string.notification_reply_saved_as_draft)
         }
 
-    /** When the draft cannot be saved either, the card says that the reply was not sent. */
+    /** When the draft cannot be saved either, the card says so, and opening the chat tries the save again. */
     @Test
     fun unqueuedReplyThatCannotBeSavedRestoresTheCard() =
         runTest {
@@ -340,10 +343,16 @@ class NotificationReplySavedAsDraftTest {
             postRepliableCard()
             rejectQueueing()
 
-            submitReply("lost")
+            submitReply("kept for later")
 
             assertTrue(drafts.drafts.isEmpty())
             assertCardFailed(R.string.toast_send_failed)
+
+            drafts.failBeforeSaveCount = 0
+            fixture.appState.loadDraft(chat.first, chat.second)
+            awaitWorkerCondition("the kept reply must reach the draft") {
+                drafts.drafts[chat]?.content == "kept for later"
+            }
         }
 
     /** The broadcast's deadline can pass during a slow save. The card must not keep looking sent then. */
@@ -351,26 +360,19 @@ class NotificationReplySavedAsDraftTest {
     fun broadcastDeadlineDuringTheSaveStillRestoresTheCard() =
         runTest {
             fixture.bootstrap()
-            val saving = CountDownLatch(1)
-            val release = CountDownLatch(1)
-            drafts.onSaved = {
-                saving.countDown()
-                release.awaitSignal()
-            }
-            postRepliableCard()
-            rejectQueueing()
+            assertDeadlineRestoresTheCard("slow") { hold -> drafts.onSaved = hold }
+        }
 
-            try {
-                submitReplyUntilDeadlineIn(saving, "slow")
-                assertEquals("the save must be running when the broadcast ends", 0L, saving.count)
-                val notice = context.getString(R.string.toast_send_failed)
-                awaitWorkerCondition("the card must be restored") { ShadowToast.getTextOfLatestToast() == notice }
-            } finally {
-                saving.countDown()
-                release.countDown()
-            }
+    /** On a cold start the save can outlast the broadcast before it reaches the draft. It must still finish. */
+    @Test
+    fun replyOutlivesABroadcastThatEndsDuringASlowStart() =
+        runTest {
+            assertDeadlineRestoresTheCard("typed before the start") { hold -> onRuntimeStart = hold }
 
-            assertCardFailed(R.string.toast_send_failed)
+            awaitWorkerCondition("the reply must reach the draft") {
+                drafts.drafts[chat]?.content == "typed before the start"
+            }
+            assertEquals(0, fixture.sendTextCalls.get())
         }
 
     /** A reply that App Lock refuses reaches the draft without the queue too, and is not sent. */
@@ -406,6 +408,7 @@ class NotificationReplySavedAsDraftTest {
                     ),
                 ),
             emitStartupNotification = false,
+            onRuntimeStart = { onRuntimeStart() },
             onSendTextWithClientToken = { _, _, _, token ->
                 sendFailure?.let { throw it }
                 onSent()
@@ -423,6 +426,31 @@ class NotificationReplySavedAsDraftTest {
         )
         val card = repliableConversationCard(context, CARD_CHANNEL, action.target.messageIdHex.orEmpty())
         notifications.notify(action.notificationTag, action.notificationId, card)
+    }
+
+    /** Ends the broadcast while the hook that [install] places holds the save. The card must then look failed. */
+    private suspend fun assertDeadlineRestoresTheCard(
+        text: String,
+        install: (() -> Unit) -> Unit,
+    ) {
+        val reached = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        install {
+            reached.countDown()
+            release.awaitSignal()
+        }
+        postRepliableCard()
+        rejectQueueing()
+        try {
+            submitReplyUntilDeadlineIn(reached, text)
+            assertEquals("the save must be running when the broadcast ends", 0L, reached.count)
+            val notice = context.getString(R.string.toast_send_failed)
+            awaitWorkerCondition("the card must be restored") { ShadowToast.getTextOfLatestToast() == notice }
+            assertCardFailed(R.string.toast_send_failed)
+        } finally {
+            reached.countDown()
+            release.countDown()
+        }
     }
 
     /** Makes every reply fail to be sealed for the queue, like a broken keystore. */

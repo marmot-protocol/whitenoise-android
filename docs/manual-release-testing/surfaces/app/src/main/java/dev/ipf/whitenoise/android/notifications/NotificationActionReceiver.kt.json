@@ -71,7 +71,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationActionReceiver.kt",
         "anchor": "R.string.toast_send_failed",
         "test_ids": [],
-        "coverage_exception": "Shown only when the reply cannot be queued and the draft save fails or is not confirmed in time: encrypting the reply for the job fails (for example, a Keystore error) or WorkManager refuses the job; then the save fails, takes over 5 seconds, or outlasts the broadcast. If the save is only late, it can still finish and leave the text in the draft. Release builds cannot trigger this state on demand. NotificationReplySavedAsDraftTest covers the restored card and the notice."
+        "coverage_exception": "Shown only when the reply cannot be queued and the draft save fails or is not confirmed in time. First, encrypting the reply for the job fails (for example, a Keystore error) or WorkManager refuses the job. Then the save fails, takes over 5 seconds, or outlasts the broadcast. A late save can still finish and leave the text in the draft. A failed save is tried again when the chat opens. Release builds cannot trigger this state on demand. NotificationReplySavedAsDraftTest covers the restored card, notice, late save, and later try."
       }
     ]
   },

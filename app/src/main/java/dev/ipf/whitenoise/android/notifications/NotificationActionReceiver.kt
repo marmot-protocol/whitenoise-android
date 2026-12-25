@@ -18,6 +18,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -218,29 +219,30 @@ class NotificationActionReceiver : BroadcastReceiver() {
             withContext(Dispatchers.IO) {
                 NotificationReplyWorker.enqueue(appContext, action, reply, draftOnly = !sendAllowed)
             }
-        if (!enqueued) keepUnqueuedReply(appContext, action, reply, sendAllowed)
+        if (!enqueued) keepUnqueuedReply(application, action, reply, sendAllowed)
     }
 
     /**
      * Keeps a reply that could not be queued. No work runs for it, so this broadcast puts the text in the chat's
-     * draft and restores the card, which otherwise looks sent. The save is bounded to leave time for the card, and the
-     * card is restored even when the broadcast's own deadline ends the save.
+     * draft and restores the card, which otherwise looks sent. The save belongs to the app: only the wait for it is
+     * bounded, so a slow start can still finish it after the card is restored or the broadcast has ended.
      */
     private suspend fun keepUnqueuedReply(
-        appContext: Context,
+        application: WhiteNoiseApplication,
         action: NotificationAction,
         reply: String,
         sendAllowed: Boolean,
     ) {
         var notice = if (sendAllowed) R.string.toast_send_failed else R.string.notification_action_unlock_required
+        val save =
+            application.appState.mutationsScope.async {
+                saveUnsentReplyAsDraft(application, action.target, UUID.randomUUID().toString(), reply)
+            }
         try {
-            val saved =
-                withTimeoutOrNull(UNQUEUED_REPLY_SAVE_WAIT_MS) {
-                    saveUnsentReplyAsDraft(appContext, action.target, UUID.randomUUID().toString(), reply)
-                } == true
+            val saved = withTimeoutOrNull(UNQUEUED_REPLY_SAVE_WAIT_MS) { save.await() } == true
             if (saved) notice = R.string.notification_reply_saved_as_draft
         } finally {
-            withContext(NonCancellable) { surfaceNotificationReplyFailure(appContext, action, notice) }
+            withContext(NonCancellable) { surfaceNotificationReplyFailure(application, action, notice) }
         }
     }
 
