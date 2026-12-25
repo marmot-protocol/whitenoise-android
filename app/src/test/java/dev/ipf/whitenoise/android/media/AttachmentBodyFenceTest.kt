@@ -69,6 +69,37 @@ class AttachmentBodyFenceTest {
         assertFalse(AttachmentBodyFence.publish(token) { error("late producer published") })
     }
 
+    /** Only removals after a load began count for it, under any known message ID but only in its own slot. */
+    @Test
+    fun removalRecordNamesOnlyTheRemovedSlotSinceTheLoadBegan() {
+        val account = UUID.randomUUID().toString()
+        val owner = PlaybackAttachmentOwner(account, "group", "display", "source", 0)
+        val before = AttachmentBodyFence.removalPosition(account)
+        assertTrue(AttachmentBodyFence.beginReconciliation(account))
+        AttachmentRemovals.record(account, "GROUP", setOf("SOURCE"), 0)
+        val during = AttachmentBodyFence.removalPosition(account)
+        AttachmentBodyFence.endReconciliation(account)
+
+        assertTrue(AttachmentRemovals.containsSince(before, owner))
+        assertTrue(AttachmentRemovals.containsSince(during, owner))
+        assertFalse(AttachmentRemovals.containsSince(AttachmentBodyFence.removalPosition(account), owner))
+        assertFalse(AttachmentRemovals.containsSince(before, owner.copy(attachmentIndex = 1)))
+        assertFalse(AttachmentRemovals.containsSince(before, owner.copy(groupIdHex = "other")))
+        assertFalse(AttachmentRemovals.containsSince(before, owner.copy(account = "$account-other")))
+    }
+
+    /** A record that had to forget removals treats every older load as removed, and later loads normally. */
+    @Test
+    fun forgottenRemovalsCountAsRemoved() {
+        val removed = RemovedAttachments()
+        val unrelated = PlaybackAttachmentOwner("account", "group", "message", "message", 0)
+        repeat(RemovedAttachments.MAX_REMOVALS) { removed.record(1L, "group", setOf("other-$it"), 0) }
+        assertFalse(removed.containsSince(0L, unrelated))
+        removed.record(2L, "group", setOf("another"), 0)
+        assertTrue(removed.containsSince(0L, unrelated))
+        assertFalse(removed.containsSince(2L, unrelated))
+    }
+
     /** Key decoding strips only known tuple suffixes and preserves account labels containing pipes. */
     @Test
     fun accountExtractionPreservesAccountDelimiters() {
