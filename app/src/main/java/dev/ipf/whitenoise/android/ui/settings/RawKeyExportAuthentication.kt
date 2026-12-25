@@ -69,8 +69,8 @@ internal fun rememberRawKeyExportAuthentication(
 
 /**
  * The same one-shot device-credential challenge for another protected action, titled [title]. It is interrupted when
- * the screen stops and cancelled when the caller leaves composition. [onFailed] gets the reason for every unlock that
- * does not go through, including one interrupted by a stop and a missing screen lock.
+ * the screen stops while it is still open, and cancelled when the caller leaves composition. [onFailed] gets the
+ * reason for every unlock that does not go through, including one interrupted by a stop and a missing screen lock.
  */
 @Composable
 internal fun rememberDeviceCredentialChallenge(
@@ -109,7 +109,7 @@ internal fun verifyRawKeyExportCipher(
 /**
  * Uses the framework prompt bound to an auth-per-use Keystore [BiometricPrompt.CryptoObject]. Every unlock that does
  * not go through reports its reason to [onFailed]: a missing screen lock, a Keystore or key check failure, the
- * framework's error, or an interruption when the screen stops (#6219).
+ * framework's error, or an interruption when the screen stops with the prompt still open (#6219).
  */
 internal class RawKeyExportPrompt(
     private val activity: Activity?,
@@ -281,8 +281,8 @@ internal fun RawKeyExportAuthentication.authorize(
 /**
  * Reveal loading and expiry, copied-glyph reset, teardown cleanup, and hiding everything sensitive on stop. A
  * pending unlock is interrupted on stop, after the dialogs close, so its reason shows as the app's notice. A reason an
- * open export dialog already shows, such as one from Home ending the prompt just before the stop, moves to the app's
- * notice as the dialog closes.
+ * open export dialog already shows, such as the cancel Android reports when Home ends the prompt before the stop,
+ * moves to the app's notice as the dialog closes.
  */
 @Composable
 internal fun ProfileKeysEffects(

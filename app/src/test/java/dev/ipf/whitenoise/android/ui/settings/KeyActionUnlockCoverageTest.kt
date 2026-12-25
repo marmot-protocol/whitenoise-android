@@ -40,7 +40,8 @@ class KeyActionUnlockCoverageTest {
 
     /**
      * No screen lock, a broken Keystore, cancel, lockout, timeout, an unavailable sensor, a failed key check and a
-     * stop during the prompt each report their own message. None runs the action, and a cancel reports nothing.
+     * stop that finds the prompt still open each report their own message. None runs the action, and a cancel the app
+     * makes reports nothing.
      */
     @Test
     fun aKeyActionPromptNamesEveryUnlockThatDoesNotGoThrough() {
@@ -121,8 +122,9 @@ class KeyActionUnlockCoverageTest {
     }
 
     /**
-     * Home can end the prompt just before the screen stops, while an export dialog is open. The stop closes that
-     * dialog, so the reason it showed is told as the app's notice instead, and the user still sees it on return.
+     * Android ends the prompt as a cancel when Home is pressed, just before the screen stops, while an export dialog is
+     * open. The stop closes that dialog, so the reason it showed is told as the app's notice instead, and the user
+     * still sees it on return.
      */
     @Test
     fun anExportDialogsReasonOutlivesTheStopThatClosesIt() {
@@ -141,12 +143,12 @@ class KeyActionUnlockCoverageTest {
             ProfileKeysEffects(ui, screen.lifecycle, {}, hasLocalKey = true, appState = appState)
         }
 
-        composeRule.runOnIdle { ui.reportUnlockFailure(R.string.device_unlock_interrupted) { appState.present(it) } }
+        composeRule.runOnIdle { ui.reportUnlockFailure(R.string.device_unlock_cancelled) { appState.present(it) } }
         composeRule.runOnIdle { screen.stop() }
 
         composeRule.runOnIdle {
             assertFalse(ui.rawExportDialog)
-            assertEquals(AppText.Resource(R.string.device_unlock_interrupted), appState.toast?.title)
+            assertEquals(AppText.Resource(R.string.device_unlock_cancelled), appState.toast?.title)
         }
     }
 

@@ -111,7 +111,7 @@ class AccountKeysBackupScreenshotTest : ShotsRobolectricTest() {
         captureUnlockReason("profile_keys_raw_unlock_reason_large_rtl", largeRtl = true)
     }
 
-    /** Captures the raw export dialog after Home ended its unlock, so the dialog says the unlock was interrupted. */
+    /** Captures the raw export dialog after the system cancelled its unlock, so it says the unlock was interrupted. */
     private fun captureUnlockReason(
         name: String,
         largeRtl: Boolean,
