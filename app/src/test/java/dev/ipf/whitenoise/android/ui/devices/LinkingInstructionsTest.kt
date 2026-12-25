@@ -39,7 +39,11 @@ class LinkingInstructionsTest {
         assertEquals("every shipped language is listed", texts.keys, labels.keys)
         labels.forEach { (language, label) ->
             TEXTS.forEach { name ->
-                val text = texts.getValue(language).substringAfter("<string name=\"$name\">").substringBefore("</string>")
+                val text =
+                    texts
+                        .getValue(language)
+                        .substringAfter("<string name=\"$name\">")
+                        .substringBefore("</string>")
                 assertTrue("$language $name lacks $label", label in text)
             }
         }
