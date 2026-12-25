@@ -152,7 +152,8 @@ internal fun LazyListScope.relayHealthSection(
 
 /**
  * The one action for every warning on the screen, below the first group of them: MDK's repair covers all of them, so
- * no warning needs a button of its own. When MDK leaves the decision to the person, a text says what to do instead.
+ * no warning needs a button of its own. When MDK leaves the decision to the person, a text says what to do instead, and
+ * when its repair would cost working posting relays, a text says why there is no button.
  */
 internal fun LazyListScope.relayRepairAction(
     view: RelayHealthView,
@@ -182,12 +183,21 @@ internal fun LazyListScope.relayRepairAction(
                     modifier = Modifier.testTag(RELAY_REPAIR_MANUAL_TAG),
                 )
             }
-        RelayRepairModeFfi.NO_CHANGES, null -> Unit
+        RelayRepairModeFfi.NO_CHANGES, null ->
+            if (view.repairHeldBack) {
+                item(key = RELAY_REPAIR_HELD_BACK_TAG) {
+                    SettingsExplainer(
+                        stringResource(R.string.relay_repair_held_back),
+                        modifier = Modifier.testTag(RELAY_REPAIR_HELD_BACK_TAG),
+                    )
+                }
+            }
     }
 }
 
 internal const val RELAY_REPAIR_TAG = "relay-health.fix-setup"
 internal const val RELAY_REPAIR_MANUAL_TAG = "relay-health.manual-review"
+internal const val RELAY_REPAIR_HELD_BACK_TAG = "relay-health.held-back"
 internal const val RELAY_HEALTH_SECTION_TAG = "relay-health.section"
 internal const val RELAY_HEALTH_ACTIONS_TAG = "relay-health.actions"
 

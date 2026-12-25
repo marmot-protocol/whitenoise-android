@@ -13,7 +13,6 @@ import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.ipf.marmotkit.AccountRelayListsFfi
 import dev.ipf.marmotkit.MissingRelayListKindFfi
 import dev.ipf.whitenoise.android.core.MarmotClient
-import dev.ipf.whitenoise.android.ui.settings.AccountRelayRole
 import dev.ipf.whitenoise.android.ui.settings.AddRelaySheet
 import dev.ipf.whitenoise.android.ui.settings.RelaysContent
 import dev.ipf.whitenoise.android.ui.settings.RelaysUiState
@@ -76,7 +75,7 @@ class RelaysScreenScreenshotTest : ShotsComposeTest() {
             ShotsLook.LargeRtl,
         )
 
-    /** Renders the real sheet with Inbox selected, as opened from an inbox warning. */
+    /** Renders the real sheet as Add relay opens it, with both lists selected. */
     private fun captureInboxSheet(
         name: String,
         suggestions: List<String>,
@@ -90,7 +89,6 @@ class RelaysScreenScreenshotTest : ShotsComposeTest() {
                 rejectedUrls = emptyList(),
                 onDismiss = {},
                 onAdd = { _, _, _ -> },
-                initialRoles = setOf(AccountRelayRole.Inbox),
                 suggestedInboxRelays = suggestions,
             )
         }

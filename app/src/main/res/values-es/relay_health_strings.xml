@@ -75,6 +75,7 @@
     <string name="relay_health_pow_detail">%1$s puede exigir trabajo antispam extra para cada evento, lo que ralentiza o bloquea las publicaciones desde este dispositivo.</string>
     <string name="relay_repair_action">Reparar configuración</string>
     <string name="relay_repair_manual">White Noise no puede resolver esto por ti. Actualiza tus listas publicadas o revisa tus relés abajo.</string>
+    <string name="relay_repair_held_back">No se ofrece «Reparar configuración» porque quitaría relés de «Dónde publico» que siguen funcionando. Puedes cambiar tus relés abajo.</string>
     <string name="relay_repair_publish">Publicar cambios</string>
     <string name="relay_repair_removing">Relés que se quitan</string>
     <string name="relay_repair_adding">Relés que se añaden</string>

@@ -75,6 +75,7 @@
     <string name="relay_health_pow_detail">%1$s voi vaatia jokaiselta tapahtumalta ylimääräistä roskapostisuojaustyötä, mikä hidastaa tai estää julkaisemisen tältä laitteelta.</string>
     <string name="relay_repair_action">Korjaa asetukset</string>
     <string name="relay_repair_manual">White Noise ei voi korjata tätä puolestasi. Päivitä julkaistut listasi tai tarkista releesi alta.</string>
+    <string name="relay_repair_held_back">”Korjaa asetukset” ei ole tarjolla, koska se poistaisi ”Missä julkaisen” -releitä, jotka toimivat edelleen. Voit muokata releitäsi alta.</string>
     <string name="relay_repair_publish">Julkaise muutokset</string>
     <string name="relay_repair_removing">Poistettavat releet</string>
     <string name="relay_repair_adding">Lisättävät releet</string>

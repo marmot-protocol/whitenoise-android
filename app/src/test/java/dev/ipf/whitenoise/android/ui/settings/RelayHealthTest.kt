@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.settings
 
+import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.marmotkit.AccountRelayHealthFfi
 import dev.ipf.marmotkit.AccountRelayWarningFfi
 import dev.ipf.marmotkit.MarmotEventFfi
@@ -221,6 +222,28 @@ class RelayHealthTest {
             assertFalse(state.checkFailed)
             assertSame(current, state.health)
             assertTrue(state.checking)
+        }
+
+    /** A check asked for while one runs about the old lists starts once that one ends, and only then. */
+    @Test fun checkAgainWaitsForARunningCheck() =
+        runTest {
+            val old = CompletableDeferred<AccountRelayHealthFfi>()
+            val answer = health(rows = listOf(healthRow(state = RelayHealthStateFfi.HEALTHY)))
+            var checks = 0
+            val inboxCheck = suspend { if (checks++ == 0) old.await() else answer }
+            val state = AccountRelayHealthState(ACCOUNT, read = { answer }, inboxCheck = inboxCheck)
+            val first = launch { state.check() }
+            runCurrent()
+            val again = launch { state.checkAgain() }
+            runCurrent()
+            assertEquals(1, checks)
+            old.complete(health())
+            Snapshot.sendApplyNotifications()
+            first.join()
+            Snapshot.sendApplyNotifications()
+            again.join()
+            assertEquals(2, checks)
+            assertSame(answer, state.health)
         }
 
     /** Any other check failure is reported, keeping the health MDK still answers. */

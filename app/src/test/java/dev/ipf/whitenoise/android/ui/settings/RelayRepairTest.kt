@@ -12,7 +12,9 @@ import dev.ipf.whitenoise.android.state.RelayListChange
 import dev.ipf.whitenoise.android.state.RelayListKind
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The repair preview's rules: what it offers, what a confirmation publishes and what each result leaves open. */
@@ -91,8 +93,8 @@ class RelayRepairTest {
             openPreview()
             proposals = { NEWER }
             outcome = { throw MarmotKitException.StaleRelayRepairProposal() }
-            assertEquals(RelayRepairNotice.Stale, repair.confirm(BOTH_LISTS))
-            assertEquals(RelayRepairPreview(NEWER, RelayRepairNotice.Stale), repair.preview)
+            assertEquals(STALE, repair.confirm(BOTH_LISTS))
+            assertEquals(RelayRepairPreview(NEWER, STALE, unread = true), repair.preview)
             assertEquals(listOf(BOTH_LISTS), applied)
             assertEquals(emptyList<RelayListChange>(), edits)
         }
@@ -104,12 +106,13 @@ class RelayRepairTest {
             proposals = { NEWER }
             outcome = { repairOutcome(nip65 = true, inboxError = "no relay accepted it") }
             published = mapOf(RelayListKind.Inbox to listOf(KEPT, BROKEN), RelayListKind.Nip65 to listOf(KEPT))
-            assertEquals(RelayRepairNotice.InboxNotPublished, repair.confirm(BOTH_LISTS))
-            assertEquals(RelayRepairPreview(NEWER, RelayRepairNotice.InboxNotPublished), repair.preview)
+            val inboxLeft = RelayRepairProblem(RelayRepairNotice.InboxNotPublished)
+            assertEquals(inboxLeft, repair.confirm(BOTH_LISTS))
+            assertEquals(RelayRepairPreview(NEWER, inboxLeft), repair.preview)
             assertEquals(listOf(RelayListKind.Nip65), edits.map { it.kind })
             outcome = { repairOutcome(inbox = true, nip65Error = "no relay accepted it") }
             published = mapOf(RelayListKind.Inbox to listOf(KEPT, NEW), RelayListKind.Nip65 to listOf(KEPT, BROKEN))
-            assertEquals(RelayRepairNotice.PostingNotPublished, repair.confirm(BOTH_LISTS))
+            assertEquals(RelayRepairNotice.PostingNotPublished, repair.confirm(BOTH_LISTS)?.notice)
         }
 
     /** The one list relays accepted is not called updated when it reads back differently. */
@@ -128,10 +131,39 @@ class RelayRepairTest {
     @Test fun failedRepairCanBeRetried() =
         runTest {
             openPreview()
-            outcome = { error("signer refused") }
-            assertEquals(RelayRepairNotice.Failed, repair.confirm(BOTH_LISTS))
-            assertEquals(RelayRepairPreview(BOTH_LISTS, RelayRepairNotice.Failed), repair.preview)
+            val refused = IllegalStateException("signer refused")
+            outcome = { throw refused }
+            val failed = RelayRepairProblem(RelayRepairNotice.Failed, refused)
+            assertEquals(failed, repair.confirm(BOTH_LISTS))
+            assertEquals(RelayRepairPreview(BOTH_LISTS, failed), repair.preview)
             assertEquals(emptyList<RelayListChange>(), edits)
+        }
+
+    /** A removal or addition the confirmed preview didn't show waits to be read, whatever ended the attempt. */
+    @Test fun changesTheConfirmedPreviewDidNotShowAreUnread() =
+        runTest {
+            openPreview()
+            outcome = { error("signer refused") }
+            listOf(
+                BOTH_LISTS.copy(removing = BOTH_LISTS.removing + repairEntry(KEPT, RelayRepairReasonFfi.FAILING)),
+                BOTH_LISTS.copy(adding = BOTH_LISTS.adding.map { it.copy(roles = EVERY_ROLE) }),
+            ).forEach { changed ->
+                proposals = { changed }
+                repair.confirm(BOTH_LISTS)
+                assertEquals(changed, repair.preview?.proposal)
+                assertEquals(true, repair.preview?.unread)
+            }
+        }
+
+    /** An account this device was unlinked from can't publish, so trying again is not offered. */
+    @Test fun unlinkedAccountGetsNoNewProposal() =
+        runTest {
+            openPreview()
+            val unlinked = MarmotKitException.AccountUnlinked("account")
+            outcome = { throw unlinked }
+            val failed = RelayRepairProblem(RelayRepairNotice.Failed, unlinked)
+            assertEquals(failed, repair.confirm(BOTH_LISTS))
+            assertEquals(RelayRepairPreview(null, failed), repair.preview)
         }
 
     /** Relays accepting the lists is not enough: lists that read back differently are not called fixed. */
@@ -139,9 +171,9 @@ class RelayRepairTest {
         runTest {
             openPreview()
             published = mapOf(RelayListKind.Inbox to listOf(KEPT, BROKEN), RelayListKind.Nip65 to listOf(KEPT))
-            assertEquals(RelayRepairNotice.Unconfirmed, repair.confirm(BOTH_LISTS))
+            assertEquals(RelayRepairNotice.Unconfirmed, repair.confirm(BOTH_LISTS)?.notice)
             published = emptyMap()
-            assertEquals(RelayRepairNotice.Unconfirmed, repair.confirm(BOTH_LISTS))
+            assertEquals(RelayRepairNotice.Unconfirmed, repair.confirm(BOTH_LISTS)?.notice)
         }
 
     /** A problem after the person closed the sheet does not open it again. */
@@ -152,7 +184,7 @@ class RelayRepairTest {
                 repair.close()
                 error("signer refused")
             }
-            assertEquals(RelayRepairNotice.Failed, repair.confirm(BOTH_LISTS))
+            assertEquals(RelayRepairNotice.Failed, repair.confirm(BOTH_LISTS)?.notice)
             assertNull(repair.preview)
         }
 
@@ -187,6 +219,10 @@ class RelayRepairTest {
             assertEquals(RelayRepairScopeFfi.entries, asked)
             assertNull(repair.proposal)
             assertNull(repair.preview)
+            assertTrue(repair.heldBack)
+            proposals = { error("MDK can't make a proposal") }
+            repair.plan(warned = true)
+            assertFalse(repair.heldBack)
         }
 
     /**
@@ -214,8 +250,8 @@ class RelayRepairTest {
             openPreview()
             assertEquals(RelayRepairPreview(inboxOnly), repair.preview)
             outcome = { throw MarmotKitException.StaleRelayRepairProposal() }
-            assertEquals(RelayRepairNotice.Stale, repair.confirm(inboxOnly))
-            assertEquals(RelayRepairPreview(inboxOnly, RelayRepairNotice.Stale), repair.preview)
+            assertEquals(STALE, repair.confirm(inboxOnly))
+            assertEquals(RelayRepairPreview(inboxOnly, STALE, unread = true), repair.preview)
             outcome = { repairOutcome(inbox = true) }
             published = mapOf(RelayListKind.Inbox to listOf(KEPT), RelayListKind.Nip65 to listOf(KEPT, BROKEN))
             assertNull(repair.confirm(inboxOnly))
@@ -241,8 +277,9 @@ class RelayRepairTest {
         ).forEach { (kind, result) ->
             outcome = { result }
             published = readBack(kind)
-            assertEquals(kind.name, RelayRepairNotice.Unconfirmed, repair.confirm(BOTH_LISTS))
-            assertEquals(RelayRepairPreview(BOTH_LISTS, RelayRepairNotice.Unconfirmed), repair.preview)
+            val unconfirmed = RelayRepairProblem(RelayRepairNotice.Unconfirmed)
+            assertEquals(kind.name, unconfirmed, repair.confirm(BOTH_LISTS))
+            assertEquals(RelayRepairPreview(BOTH_LISTS, unconfirmed), repair.preview)
         }
         assertEquals(RelayListKind.entries.toSet(), edits.map { it.kind }.toSet())
     }
@@ -265,6 +302,7 @@ class RelayRepairTest {
                 removing = listOf(repairEntry(BROKEN, RelayRepairReasonFfi.RETIRED, EVERY_ROLE)),
                 retaining = listOf(repairEntry(KEPT, roles = EVERY_ROLE)),
             )
+        val STALE = RelayRepairProblem(RelayRepairNotice.Stale)
         val NEWER = BOTH_LISTS.copy(proposalId = "newer", adding = emptyList())
     }
 }

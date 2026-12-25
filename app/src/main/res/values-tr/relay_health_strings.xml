@@ -75,6 +75,7 @@
     <string name="relay_health_pow_detail">%1$s her olay için ek spam koruması işi isteyebilir, bu da bu cihazdan yayınlamayı yavaşlatır veya engeller.</string>
     <string name="relay_repair_action">Kurulumu düzelt</string>
     <string name="relay_repair_manual">White Noise bunu senin yerine düzeltemez. Yayımlanan listelerini yenile veya aşağıda rölelerini gözden geçir.</string>
+    <string name="relay_repair_held_back">“Kurulumu düzelt”, hâlâ çalışan “Nerede paylaşırım” rölelerini kaldıracağı için sunulmuyor. Aşağıda rölelerini değiştirebilirsin.</string>
     <string name="relay_repair_publish">Değişiklikleri yayımla</string>
     <string name="relay_repair_removing">Kaldırılacak röleler</string>
     <string name="relay_repair_adding">Eklenecek röleler</string>

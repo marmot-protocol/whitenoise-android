@@ -19,6 +19,7 @@ import dev.ipf.whitenoise.android.state.RelayListKind
 import dev.ipf.whitenoise.android.ui.settings.AccountRelay
 import dev.ipf.whitenoise.android.ui.settings.AccountRelayRole
 import dev.ipf.whitenoise.android.ui.settings.RELAY_COUNT_GUIDANCE_TAG
+import dev.ipf.whitenoise.android.ui.settings.RELAY_REPAIR_HELD_BACK_TAG
 import dev.ipf.whitenoise.android.ui.settings.RELAY_REPAIR_MANUAL_TAG
 import dev.ipf.whitenoise.android.ui.settings.RELAY_REPAIR_TAG
 import dev.ipf.whitenoise.android.ui.settings.RelayDetailsScreen
@@ -70,6 +71,18 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
             view = DEFAULT_VIEW.copy(repair = RelayRepairModeFfi.MANUAL_REVIEW),
         )
         composeRule.onNodeWithTag(RELAY_REPAIR_MANUAL_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(RELAY_REPAIR_TAG).assertDoesNotExist()
+    }
+
+    /** The only repair would drop working posting relays: a text says so where Fix setup would be. */
+    @Test fun heldBackRepairLight() {
+        val small = warning(RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL, relays = listOf(WORKING))
+        val health = health(rows = listOf(healthRow(url = WORKING)), warnings = listOf(small))
+        captureList(
+            name = "relay_health_held_back_light.png",
+            view = RelayHealthView(health = health, repairHeldBack = true),
+        )
+        composeRule.onNodeWithTag(RELAY_REPAIR_HELD_BACK_TAG).assertIsDisplayed()
         composeRule.onNodeWithTag(RELAY_REPAIR_TAG).assertDoesNotExist()
     }
 

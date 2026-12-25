@@ -257,6 +257,14 @@
         "test_ids": [
           "SET-130"
         ]
+      },
+      {
+        "surface": "R.string.relay_repair_held_back",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
+        "anchor": "R.string.relay_repair_held_back",
+        "test_ids": [
+          "SET-130"
+        ]
       }
     ],
     "composable_surfaces": [

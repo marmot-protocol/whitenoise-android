@@ -166,7 +166,9 @@ internal fun RelaysScreen(
     repair?.let { flow ->
         RelayRepairFlow(flow, busy, ownerKey = account to feedbackRuntime) { proposal, finish ->
             runEdit {
-                account?.let { ref -> appState.publishRelayRepair(ref, flow, proposal, finish) }
+                val repaired = account?.let { appState.publishRelayRepair(it, flow, proposal, finish) } == true
+                // A relay the repair added has no status until a check reaches it.
+                if (repaired) healthScope.launch { relayHealth?.checkAgain() }
                 // Even a failed attempt may have published a list, so the current ones load either way.
                 null
             }

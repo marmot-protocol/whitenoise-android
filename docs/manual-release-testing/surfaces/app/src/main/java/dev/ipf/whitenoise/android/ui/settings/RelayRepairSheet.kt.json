@@ -42,6 +42,14 @@
         "test_ids": [
           "SET-130"
         ]
+      },
+      {
+        "surface": "ReviewChangesButton",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "fun ReviewChangesButton(",
+        "test_ids": [
+          "SET-130"
+        ]
       }
     ],
     "settings_controls": [
@@ -201,6 +209,38 @@
         "surface": "string:retry",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
         "anchor": "R.string.retry",
+        "test_ids": [
+          "SET-130"
+        ]
+      },
+      {
+        "surface": "string:setup_review_changes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "R.string.setup_review_changes",
+        "test_ids": [
+          "SET-130"
+        ]
+      },
+      {
+        "surface": "string:setup_review_role_both",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "R.string.setup_review_role_both",
+        "test_ids": [
+          "SET-130"
+        ]
+      },
+      {
+        "surface": "string:setup_review_role_read",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "R.string.setup_review_role_read",
+        "test_ids": [
+          "SET-130"
+        ]
+      },
+      {
+        "surface": "string:setup_review_role_write",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "R.string.setup_review_role_write",
         "test_ids": [
           "SET-130"
         ]

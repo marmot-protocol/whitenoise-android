@@ -75,6 +75,7 @@
     <string name="relay_health_pow_detail">%1$s 可能要求每个事件进行额外的反垃圾工作，这会减慢或阻止从此设备发布。</string>
     <string name="relay_repair_action">修复设置</string>
     <string name="relay_repair_manual">White Noise 无法替你解决此问题。请刷新已发布的列表，或在下方检查你的中继器。</string>
+    <string name="relay_repair_held_back">这里不提供“修复设置”，因为它会移除“我发布到哪里”中仍然可用的中继器。你可以在下方更改中继器。</string>
     <string name="relay_repair_publish">发布更改</string>
     <string name="relay_repair_removing">将移除的中继器</string>
     <string name="relay_repair_adding">将添加的中继器</string>

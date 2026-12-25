@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -30,6 +31,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -166,6 +168,12 @@ internal class AccountRelayHealthState(
             requested = false
         }
     }
+
+    /** Checks the inbox relays after their list changed. A check still running covers the old one, so it ends first. */
+    suspend fun checkAgain() {
+        snapshotFlow { checking }.first { !it }
+        check()
+    }
 }
 
 /**
@@ -183,6 +191,7 @@ internal fun AccountRelayHealthState.view(
             checkFailed = checkFailed,
             onCheck = { scope.launch { check() } },
             repair = repair?.proposal?.mode,
+            repairHeldBack = repair?.heldBack == true,
             onFixSetup = { repair?.open() },
             onDismissWarning = { warning -> scope.launch { dismiss(warning) } },
             onRestoreWarnings = { scope.launch { restoreDismissed() } },
@@ -284,7 +293,7 @@ internal suspend fun WhiteNoiseAppState.followRelayLivenessWhileStarted(
 
 /**
  * What the Relays list renders from MDK's health, and what its warnings and check do. [repair] is whether MDK can fix
- * the warnings itself, and null while it has not said so.
+ * the warnings itself, and null while it has not said so or [repairHeldBack] says why it isn't offered.
  */
 internal data class RelayHealthView(
     val health: AccountRelayHealthFfi,
@@ -292,6 +301,7 @@ internal data class RelayHealthView(
     val checkFailed: Boolean = false,
     val onCheck: () -> Unit = {},
     val repair: RelayRepairModeFfi? = null,
+    val repairHeldBack: Boolean = false,
     val onFixSetup: () -> Unit = {},
     val onDismissWarning: (AccountRelayWarningFfi) -> Unit = {},
     val onRestoreWarnings: () -> Unit = {},

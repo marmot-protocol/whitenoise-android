@@ -75,6 +75,7 @@
     <string name="relay_health_pow_detail">%1$s can demand extra spam-protection work for each event, which slows down or blocks publishing from this device.</string>
     <string name="relay_repair_action">Fix setup</string>
     <string name="relay_repair_manual">White Noise can’t fix this for you. Refresh your published lists or review your relays below.</string>
+    <string name="relay_repair_held_back">Fix setup isn’t offered because it would remove “Where I post” relays that still work. You can change your relays below.</string>
     <string name="relay_repair_publish">Publish changes</string>
     <string name="relay_repair_removing">Relays to remove</string>
     <string name="relay_repair_adding">Relays to add</string>

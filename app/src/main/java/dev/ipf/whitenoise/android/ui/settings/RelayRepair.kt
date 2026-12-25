@@ -22,11 +22,13 @@ import dev.ipf.marmotkit.RelayRepairScopeFfi
 import dev.ipf.marmotkit.RelayRepairTagDispositionFfi
 import dev.ipf.marmotkit.RelayRoleFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.RelayListChange
 import dev.ipf.whitenoise.android.state.RelayListKind
 import dev.ipf.whitenoise.android.state.RelayPublicationGuard
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.canonicalRelayForHealth
+import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 
 /** Why the preview is shown again after a confirmed repair. */
@@ -50,10 +52,20 @@ internal enum class RelayRepairNotice(
     Unconfirmed(R.string.relay_repair_unconfirmed_title, R.string.relay_repair_unconfirmed_detail),
 }
 
-/** What the sheet shows: the [proposal] a confirmation would publish, if any, under what the last attempt did. */
+/** What a confirmed repair ran into, with the [error] that ended a [RelayRepairNotice.Failed] attempt. */
+internal data class RelayRepairProblem(
+    val notice: RelayRepairNotice,
+    val error: Throwable? = null,
+)
+
+/**
+ * What the sheet shows: the [proposal] a confirmation would publish, if any, under what the last attempt ran into.
+ * [unread] marks a proposal with changes the person has not seen, which they open before they can publish it.
+ */
 internal data class RelayRepairPreview(
     val proposal: RelayRepairProposalFfi?,
-    val notice: RelayRepairNotice? = null,
+    val problem: RelayRepairProblem? = null,
+    val unread: Boolean = false,
 )
 
 /**
@@ -74,9 +86,15 @@ internal class RelayRepairState(
     var preview by mutableStateOf<RelayRepairPreview?>(null)
         private set
 
+    /** Whether MDK has a repair that isn't offered, because each one [costsPostingRelays]. */
+    var heldBack by mutableStateOf(false)
+        private set
+
     /** Asks MDK for a repair while [warned]; without an active warning there is nothing to offer. */
     suspend fun plan(warned: Boolean) {
-        proposal = if (warned) runCatchingCancellable { proposeAny() }.getOrNull() else null
+        val planned = if (warned) runCatchingCancellable { proposeAny() } else null
+        proposal = planned?.getOrNull()
+        heldBack = planned?.isSuccess == true && proposal == null
     }
 
     /** Opens the preview of the current proposal when MDK can apply it. */
@@ -91,24 +109,28 @@ internal class RelayRepairState(
     /**
      * Publishes [confirmed], the proposal that was on screen, and reads the lists back. Returns null once they match
      * it. Otherwise returns what went wrong, and an open preview then shows that with a new proposal, which needs a
-     * new confirmation.
+     * new confirmation. An account this device was unlinked from can't publish at all, so it gets no new proposal.
      */
-    suspend fun confirm(confirmed: RelayRepairProposalFfi): RelayRepairNotice? {
+    suspend fun confirm(confirmed: RelayRepairProposalFfi): RelayRepairProblem? {
         val attempt = runCatchingCancellable { apply(confirmed) }
-        val notice =
+        val problem =
             attempt.fold(
-                onSuccess = { outcome -> verify(confirmed, outcome) },
+                onSuccess = { outcome -> verify(confirmed, outcome)?.let(::RelayRepairProblem) },
                 onFailure = { error ->
                     if (error is MarmotKitException.StaleRelayRepairProposal) {
-                        RelayRepairNotice.Stale
+                        RelayRepairProblem(RelayRepairNotice.Stale)
                     } else {
-                        RelayRepairNotice.Failed
+                        RelayRepairProblem(RelayRepairNotice.Failed, error)
                     }
                 },
             )
         plan(warned = true)
-        if (notice != null && preview != null) preview = RelayRepairPreview(applicable(), notice)
-        return notice
+        if (problem != null && preview != null) {
+            val next = applicable().takeUnless { problem.error is MarmotKitException.AccountUnlinked }
+            val seen = problem.notice != RelayRepairNotice.Stale && confirmed.shows(next)
+            preview = RelayRepairPreview(next, problem, unread = next != null && !seen)
+        }
+        return problem
     }
 
     /**
@@ -166,6 +188,7 @@ private val RelayRepairProposalFfi.offered: Boolean
  * Whether this repair takes a relay out of Where I post only for its size limit. MDK measures that limit against group
  * events, which posting relays don't carry, so it would drop working relays, including ones new accounts start with.
  * The list's own changes say so; [RelayRepairProposalFfi.removing] merges a relay's reasons from both lists into one.
+ * Goes away once MDK applies the limit to the inbox list only: https://github.com/marmot-protocol/mdk/issues/4947
  */
 private val RelayRepairProposalFfi.costsPostingRelays: Boolean
     get() =
@@ -177,6 +200,17 @@ private val RelayRepairProposalFfi.costsPostingRelays: Boolean
 /** The published lists this entry is about, Inbox first. Reading and posting are both the Where I post list. */
 internal val RelayRepairEntryFfi.lists: List<RelayListKind>
     get() = roles.map { if (it == RelayRoleFfi.INBOX) RelayListKind.Inbox else RelayListKind.Nip65 }.distinct()
+
+/** Every relay and role this repair removes or adds, to tell changes the person has read from new ones. */
+private val RelayRepairProposalFfi.changes: Set<Triple<Boolean, String, RelayRoleFfi>>
+    get() =
+        listOf(false to removing, true to adding)
+            .flatMap { (adds, entries) ->
+                entries.flatMap { entry -> entry.roles.map { Triple(adds, address(entry.url), it) } }
+            }.toSet()
+
+/** Whether a person who read this repair has seen every change of the [next] one. */
+private fun RelayRepairProposalFfi.shows(next: RelayRepairProposalFfi?) = changes.containsAll(next?.changes.orEmpty())
 
 /** The addresses these entries name in one list. */
 private fun List<RelayRepairEntryFfi>.addresses(kind: RelayListKind): Set<String> {
@@ -234,24 +268,37 @@ internal fun rememberRelayRepair(
 /**
  * Publishes the [confirmed] proposal of [repair] for [account]. A finished repair calls [finish] to leave the sheet and
  * says the lists were updated. A problem shows in the open sheet, or as the usual failure message once it is gone.
- * Nothing is shown after the person moved to another account; the publication itself stays with [account].
+ * Nothing is shown after the person moved to another account; the publication itself stays with [account]. Returns
+ * whether the repair finished.
  */
 internal suspend fun WhiteNoiseAppState.publishRelayRepair(
     account: String,
     repair: RelayRepairState,
     confirmed: RelayRepairProposalFfi,
     finish: () -> Unit,
-) {
+): Boolean {
     val guard = RelayPublicationGuard(this, account)
-    val notice = repair.confirm(confirmed)
+    val problem = repair.confirm(confirmed)
     val open = repair.preview != null
     guard.runIfCurrent {
         when {
-            notice == null -> {
+            problem == null -> {
                 if (open) finish()
                 presentTransient(R.string.toast_relay_list_updated)
             }
-            !open -> present(R.string.toast_relay_update_failed, notice.detailRes)
+            open -> Unit
+            problem.error == null -> present(R.string.toast_relay_update_failed, problem.notice.detailRes)
+            else ->
+                presentFailure(
+                    R.string.toast_relay_update_failed,
+                    RELAY_REPAIR_OPERATION,
+                    problem.error,
+                    AppText.Resource(problem.notice.detailRes),
+                )
         }
     }
+    return problem == null
 }
+
+/** Names a failed repair in the report a person can copy. */
+internal const val RELAY_REPAIR_OPERATION = "RELAY_REPAIR"

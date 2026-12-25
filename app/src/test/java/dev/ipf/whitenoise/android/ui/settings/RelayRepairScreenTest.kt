@@ -1,17 +1,21 @@
 package dev.ipf.whitenoise.android.ui.settings
 
+import android.content.ClipboardManager
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountRelayHealthFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.RelayRepairApplyOutcomeFfi
 import dev.ipf.marmotkit.RelayRepairModeFfi
 import dev.ipf.marmotkit.RelayRepairProposalFfi
@@ -55,6 +59,7 @@ class RelayRepairScreenTest {
     private var health = BROKEN_HEALTH
     private var proposal = PROPOSAL
     private var posting = listOf(KEPT)
+    private var checks = 0
 
     /** Every relay in the preview names its lists, every change also its reason, and closing it publishes nothing. */
     @Test fun previewExplainsEveryChangeAndClosingPublishesNothing() {
@@ -72,7 +77,27 @@ class RelayRepairScreenTest {
         assertEquals(emptyList<Any>(), applied)
     }
 
-    /** Confirming publishes the previewed proposal once; the matching lists then close the sheet and the warning. */
+    /** A relay whose Where I post roles are split between two groups names the role each group is about. */
+    @Test fun splitPostingRolesAreNamed() {
+        proposal =
+            PROPOSAL.copy(
+                adding = listOf(repairEntry(KEPT, RelayRepairReasonFfi.RESTORES_MINIMUM_REDUNDANCY, WRITE_ONLY)),
+                retaining = listOf(repairEntry(KEPT, roles = listOf(RelayRoleFfi.INBOX, RelayRoleFfi.READ))),
+            )
+        openPreview()
+        val list = app.getString(R.string.nip_65)
+        val added = row("add.$KEPT")
+        assertTrue(added, "$list (${app.getString(R.string.setup_review_role_write)})" in added)
+        val kept = row("keep.$KEPT")
+        assertTrue(kept, "$list (${app.getString(R.string.setup_review_role_read)})" in kept)
+        val broken = row("remove.$BROKEN")
+        assertTrue(broken, list in broken && "$list (" !in broken)
+    }
+
+    /**
+     * Confirming publishes the previewed proposal once; the matching lists then close the sheet and the warning, and
+     * one check gives the relay it added a status.
+     */
     @Test fun confirmedRepairClearsTheWarning() {
         val appState = openPreview()
         confirm()
@@ -82,6 +107,9 @@ class RelayRepairScreenTest {
         health = health()
         answer(repairOutcome(inbox = true, nip65 = true))
         awaitCondition { !shown(PREVIEW) && !shown(WARNING) && !shown(RELAY_REPAIR_TAG) && shown("relays.row.$NEW") }
+        awaitCondition { checks > 0 }
+        compose.waitForIdle()
+        assertEquals(1, checks)
         assertEquals(AppText.Resource(R.string.toast_relay_list_updated), appState.transientNotice?.title)
         assertEquals(1, applied.size)
     }
@@ -98,6 +126,57 @@ class RelayRepairScreenTest {
         assertNull(appState.transientNotice)
         confirm(attempts = 2)
         assertEquals("rest", applied.last().second.proposalId)
+        assertEquals(0, checks)
+    }
+
+    /** Taps that land after a stale answer publish nothing: the new changes are opened first, then confirmed. */
+    @Test fun tapAfterAStaleAnswerPublishesNothing() {
+        openPreview()
+        confirm()
+        proposal = PROPOSAL.copy(proposalId = "newer", adding = listOf(repairEntry(OTHER, PROPOSAL.adding[0].reason)))
+        fail(MarmotKitException.StaleRelayRepairProposal())
+        awaitCondition { shown("relay.repair.notice.Stale") }
+        repeat(2) { compose.onNodeWithTag("relay.repair.confirm").performClick() }
+        compose.waitForIdle()
+        assertEquals(1, applied.size)
+        assertTrue(!shown("relay.repair.add.$OTHER"))
+        compose.onNodeWithTag("relay.repair.review").performClick()
+        awaitCondition { shown("relay.repair.add.$OTHER") && !shown("relay.repair.review") }
+        confirm(attempts = 2)
+        assertEquals("newer", applied.last().second.proposalId)
+    }
+
+    /** A signer that never answered is named in the open sheet, whose report can be copied, and a retry is offered. */
+    @Test fun unansweredSignerIsNamedAndCopyable() {
+        openPreview()
+        confirm()
+        fail(MarmotKitException.ExternalSignerUnanswered(ACCOUNT_REF))
+        assertFailureShown(R.string.remote_signer_error_timeout, "ExternalSignerUnanswered")
+        confirm(attempts = 2)
+    }
+
+    /** An unlinked account says so with its report, and the button closes the sheet instead of trying again. */
+    @Test fun unlinkedAccountIsNamedAndNotRetried() {
+        openPreview()
+        confirm()
+        fail(MarmotKitException.AccountUnlinked(ACCOUNT_REF))
+        assertFailureShown(R.string.error_account_unlinked, "AccountUnlinked")
+        compose.onNodeWithTag("relay.repair.confirm").performClick()
+        awaitCondition { !shown(PREVIEW) }
+        assertEquals(1, applied.size)
+    }
+
+    /** With the sheet closed, the usual failure message carries the same text and report. */
+    @Test fun failureAfterClosingNamesItsCause() {
+        val appState = openPreview()
+        confirm()
+        compose.onNodeWithContentDescription(app.getString(R.string.close)).performClick()
+        awaitCondition { !shown(PREVIEW) }
+        fail(MarmotKitException.AccountUnlinked(ACCOUNT_REF))
+        awaitCondition { appState.toast != null }
+        assertEquals(AppText.Resource(R.string.error_account_unlinked), appState.toast?.detail)
+        val report = appState.toast?.diagnosticReport.orEmpty()
+        assertTrue(report, RELAY_REPAIR_OPERATION in report && ACCOUNT_REF !in report)
     }
 
     /** After a switch the first account's publication ends quietly, and its preview is gone. */
@@ -109,6 +188,7 @@ class RelayRepairScreenTest {
         answer(repairOutcome(inbox = true, nip65 = true))
         awaitCondition { !appState.relayOperationState(ACCOUNT_REF).busy }
         assertEquals(listOf(ACCOUNT_REF), applied.map { it.first })
+        assertEquals(0, checks)
         assertNull(appState.toast)
         assertNull(appState.transientNotice)
     }
@@ -122,7 +202,7 @@ class RelayRepairScreenTest {
         assertTrue(!shown(RELAY_REPAIR_TAG))
     }
 
-    /** A new account keeps its five default posting relays: a small size limit shows its warning without Fix setup. */
+    /** A new account keeps its five default posting relays: a small size limit says why there is no Fix setup. */
     @Test fun newAccountIsNotOfferedToDropDefaultRelays() {
         inbox = MarmotClient.bootstrapRelays
         posting = MarmotClient.accountRelays
@@ -138,6 +218,7 @@ class RelayRepairScreenTest {
         awaitCondition { shown("relay-warning.RELAY_EVENT_LIMIT_TOO_SMALL.WARNING") && proposed >= 3 }
         compose.waitForIdle()
         assertTrue(!shown(RELAY_REPAIR_TAG) && !shown(RELAY_REPAIR_MANUAL_TAG))
+        assertTrue(shown(RELAY_REPAIR_HELD_BACK_TAG))
     }
 
     /** A repair MDK leaves to the person shows that text, without a button. */
@@ -165,12 +246,31 @@ class RelayRepairScreenTest {
     }
 
     /** Answers the held publication. */
-    private fun answer(outcome: RelayRepairApplyOutcomeFfi) =
+    private fun answer(outcome: RelayRepairApplyOutcomeFfi) = end(Result.success(outcome))
+
+    /** Ends the held publication with [error]. */
+    private fun fail(error: MarmotKitException) = end(Result.failure(error))
+
+    private fun end(result: Result<RelayRepairApplyOutcomeFfi>) =
         compose.runOnIdle {
             val held = checkNotNull(publication)
             publication = null
-            held.resumeWith(Result.success(outcome))
+            held.resumeWith(result)
         }
+
+    /** The open sheet explains a failure with [detail], and Copy puts its report, naming [error], on the clipboard. */
+    private fun assertFailureShown(
+        @StringRes detail: Int,
+        error: String,
+    ) {
+        awaitCondition { shown("relay.repair.notice.Failed") }
+        compose.onNodeWithText(app.getString(detail)).assertExists()
+        compose.onNodeWithContentDescription(app.getString(R.string.copy)).performClick()
+        val clipboard = app.getSystemService(ClipboardManager::class.java)
+        awaitCondition { clipboard.primaryClip != null }
+        val report = checkNotNull(clipboard.primaryClip).getItemAt(0).text.toString()
+        assertTrue(report, RELAY_REPAIR_OPERATION in report && error in report && ACCOUNT_REF !in report)
+    }
 
     /** Everything the preview row tagged [tag] says. */
     private fun row(tag: String): String {
@@ -220,6 +320,7 @@ class RelayRepairScreenTest {
                 "accountRelayLists" -> relayLists(nip65 = posting, inbox = inbox)
                 "accountNip65Relays" -> posting
                 "accountRelayHealth" -> if (args[0] == ACCOUNT_REF) health else health()
+                "checkAccountRelays" -> health.also { checks++ }
                 "proposeRelayRepair" -> proposal.also { proposed++ }
                 "applyRelayRepair" -> {
                     applied += args[0] as String to args[1] as RelayRepairProposalFfi
@@ -249,6 +350,8 @@ class RelayRepairScreenTest {
         const val KEPT = "wss://kept.example.com"
         const val BROKEN = "wss://broken.example.com"
         const val NEW = "wss://new.example.com"
+        const val OTHER = "wss://other.example.com"
+        val WRITE_ONLY = listOf(RelayRoleFfi.WRITE)
         const val WARNING = "relay-warning.INBOX_RELAY_FAILING"
         const val PREVIEW = "relay.repair.preview"
         const val WAIT_MILLIS = 5_000L

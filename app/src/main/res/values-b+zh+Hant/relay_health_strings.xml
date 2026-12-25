@@ -75,6 +75,7 @@
     <string name="relay_health_pow_detail">%1$s 可能要求每個事件進行額外的防垃圾訊息工作，這會減慢或阻止從此裝置發布。</string>
     <string name="relay_repair_action">修復設定</string>
     <string name="relay_repair_manual">White Noise 無法替你解決此問題。請重新整理已發佈的列表，或在下方檢查你的中繼站。</string>
+    <string name="relay_repair_held_back">這裡不提供「修復設定」，因為它會移除「我發布到哪裡」中仍可使用的中繼站。你可以在下方變更中繼站。</string>
     <string name="relay_repair_publish">發佈變更</string>
     <string name="relay_repair_removing">將移除的中繼站</string>
     <string name="relay_repair_adding">將新增的中繼站</string>

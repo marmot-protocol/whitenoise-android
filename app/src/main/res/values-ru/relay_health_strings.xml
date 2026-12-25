@@ -75,6 +75,7 @@
     <string name="relay_health_pow_detail">%1$s может требовать дополнительную антиспам-работу для каждого события, что замедляет или блокирует публикацию с этого устройства.</string>
     <string name="relay_repair_action">Исправить настройку</string>
     <string name="relay_repair_manual">White Noise не может исправить это за вас. Обновите опубликованные списки или проверьте свои реле ниже.</string>
+    <string name="relay_repair_held_back">«Исправить настройку» не предлагается: это действие убрало бы из «Куда я публикую» реле, которые продолжают работать. Вы можете изменить свои реле ниже.</string>
     <string name="relay_repair_publish">Опубликовать изменения</string>
     <string name="relay_repair_removing">Реле будут удалены</string>
     <string name="relay_repair_adding">Реле будут добавлены</string>

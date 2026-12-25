@@ -75,6 +75,7 @@
     <string name="relay_health_pow_detail">%1$s kann für jedes Ereignis zusätzliche Spamschutz-Arbeit verlangen, was das Veröffentlichen von diesem Gerät verlangsamt oder blockiert.</string>
     <string name="relay_repair_action">Einrichtung reparieren</string>
     <string name="relay_repair_manual">White Noise kann das nicht für dich beheben. Aktualisiere deine veröffentlichten Listen oder prüfe unten deine Relays.</string>
+    <string name="relay_repair_held_back">„Einrichtung reparieren“ wird nicht angeboten, weil dabei funktionierende Relays aus „Wo ich poste“ entfernt würden. Du kannst deine Relays unten ändern.</string>
     <string name="relay_repair_publish">Änderungen veröffentlichen</string>
     <string name="relay_repair_removing">Zu entfernende Relays</string>
     <string name="relay_repair_adding">Hinzuzufügende Relays</string>
