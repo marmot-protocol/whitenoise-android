@@ -592,7 +592,7 @@ abstract class NotificationDelayedRosterFixture {
         if (accountRef == TARGET_ACCOUNT) {
             gate.targetRosterReadCount.incrementAndGet()
             gate.targetRosterStarted.countDown()
-            check(gate.releaseTargetRoster.await(ROUTE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) {
+            check(gate.releaseTargetRoster.await(GATE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) {
                 "target roster gate timed out"
             }
             val failsThisAttempt =
@@ -615,7 +615,7 @@ abstract class NotificationDelayedRosterFixture {
         check(groupIdHex == SHARED_GROUP) { "wrong projection group" }
         if (accountRef == TARGET_ACCOUNT) {
             gate.preloadStarted.countDown()
-            check(gate.releasePreload.await(ROUTE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) { "preload gate timed out" }
+            check(gate.releasePreload.await(GATE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) { "preload gate timed out" }
             gate.preloadCompleted.countDown()
         }
         return chatListRow(requireNotNull(groupIdHex))
@@ -629,7 +629,7 @@ abstract class NotificationDelayedRosterFixture {
         val accountRef = arguments?.firstOrNull() as? String
         if (accountRef == TARGET_ACCOUNT) {
             gate.broadBindStarted.countDown()
-            check(gate.releaseActivation.await(ROUTE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) {
+            check(gate.releaseActivation.await(GATE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) {
                 "activation gate timed out"
             }
         }
@@ -894,4 +894,7 @@ private const val RESUMED_BODY = "post-resume body"
 private const val TAP_TOKEN = "trusted-test-token"
 private const val TEST_CHANNEL = "notification-delayed-roster-test"
 private const val ROUTE_TIMEOUT_MILLIS = 30_000L
+
+// Gates must outlast the wait that reports on them, or the report describes a route that has already moved on.
+private const val GATE_TIMEOUT_MILLIS = 2 * ROUTE_TIMEOUT_MILLIS
 private const val POLL_INTERVAL_MILLIS = 20L

@@ -50,7 +50,7 @@ internal class RouteTimeoutReport {
             appendLine("account wipe cleanup locked: ${accountWipeCleanupMutex.isLocked}")
             appendLine("main looper idle: ${shadowOf(Looper.getMainLooper()).isIdle}")
             appendLine("unfinished app work:")
-            append(runCatching { suspendedWork(appState) }.getOrElse { "  unavailable: $it\n" })
+            runCatching { appendSuspendedWork(appState) }.onFailure { appendLine("  stopped early: $it") }
             appendLine("threads running app code:")
             append(threadsInAppCode())
             appendLine("native calls:")
@@ -69,9 +69,9 @@ private fun closedLatches(gate: Any): List<String> =
         .map { it.name }
 
 /** Lists each unfinished coroutine of the app's process scope with the calls it is suspended in. */
-private fun suspendedWork(appState: WhiteNoiseAppState): String {
+private fun StringBuilder.appendSuspendedWork(appState: WhiteNoiseAppState) {
     val scope = appState.readField("mutationsScope") as CoroutineScope
-    return buildString { appendJob(scope.coroutineContext[Job] as Any, depth = 1) }
+    appendJob(scope.coroutineContext[Job] as Any, depth = 1)
 }
 
 /** Job.children omits a coroutine's own suspension point, so this reads the job's node list instead. */
@@ -105,9 +105,13 @@ private fun jobNodes(job: Any): List<Any> {
     if (state.javaClass.simpleName.startsWith("Child")) return listOf(state)
     val head = if (state.hasField("list")) state.readField("list") else state
     if (head == null || !head.hasField("_next\$volatile")) return emptyList()
-    return generateSequence(head.readField("_next\$volatile")) { it.readField("_next\$volatile") }
-        .takeWhile { it !== head }
-        .toList()
+    return generateSequence(nextNode(head)) { nextNode(it) }.takeWhile { it !== head }.toList()
+}
+
+/** Follows one list link. A node whose child has just finished holds its successor in a Removed wrapper. */
+private fun nextNode(node: Any): Any? {
+    val next = node.readField("_next\$volatile")
+    return if (next?.javaClass?.simpleName == "Removed") next.readField("ref") else next
 }
 
 /** Prints each other thread with app or test code on its stack, which leaves out workers that wait for a task. */
