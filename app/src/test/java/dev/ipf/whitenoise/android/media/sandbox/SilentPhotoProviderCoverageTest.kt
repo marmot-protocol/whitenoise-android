@@ -21,6 +21,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowContentResolver
 import java.io.File
+import java.io.FileInputStream
+import java.io.RandomAccessFile
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -62,23 +64,13 @@ class SilentPhotoProviderCoverageTest {
         assertEquals(listOf(null), results.toList())
     }
 
-    /** The same holds for a stream that stops after its first bytes, which closing it does not end on a phone. */
+    /** The same holds for a photo whose stream stops after its first bytes, which closing it does not end. */
     @Test
     fun aStreamThatStopsHalfWayDoesNotRefuseTheOthers() {
-        val reading = CountDownLatch(1)
-        threads +=
-            Thread {
-                MediaSourceAccess(context, providerDeadlineMs = DEADLINE_MS).use { sources ->
-                    sources.withProviderDeadline { _, stream ->
-                        stream.set(AutoCloseable {})
-                        reading.countDown()
-                        provider.release.await(WAIT_MS, TimeUnit.MILLISECONDS)
-                    }
-                }
-            }.apply { start() }
-        assertTrue(reading.await(WAIT_MS, TimeUnit.MILLISECONDS))
+        startSilentRead("stalled")
+        awaitTrue("the first byte is read") { provider.stalled?.let { FileInputStream(it.fd).available() } == 0 }
 
-        assertEquals("first", read("first"))
+        assertEquals(listOf("first", "second"), listOf(read("first"), read("second")))
         finishSilentReads()
     }
 
@@ -125,12 +117,20 @@ class SilentPhotoProviderCoverageTest {
         }
 
     /** Starts reading a photo that never finishes and waits until the provider has the call. */
-    private fun startSilentRead() {
+    private fun startSilentRead(name: String = "silent") {
         val calls = provider.opened.size
-        threads += Thread { results += runCatching { read("silent") }.getOrNull() }.apply { start() }
+        threads += Thread { results += runCatching { read(name) }.getOrNull() }.apply { start() }
+        awaitTrue("the provider has the call") { provider.opened.size == calls + 1 }
+    }
+
+    /** Waits a bounded time for [condition], named by [what]. */
+    private fun awaitTrue(
+        what: String,
+        condition: () -> Boolean,
+    ) {
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(WAIT_MS)
-        while (provider.opened.size == calls && System.nanoTime() < deadline) Thread.sleep(5)
-        assertEquals("the provider has the call", calls + 1, provider.opened.size)
+        while (!condition() && System.nanoTime() < deadline) Thread.sleep(5)
+        assertTrue(what, condition())
     }
 
     /** Lets the provider answer at last and waits for the abandoned reads to end. */
@@ -141,10 +141,13 @@ class SilentPhotoProviderCoverageTest {
         assertTrue(threads.none { it.isAlive })
     }
 
-    /** Serves a photo's name as its content, except for the photo it never opens. */
+    /** Serves a photo's name as its content, except for one photo it never opens and one that stops half-way. */
     class SilentProvider : ContentProvider() {
         val opened = CopyOnWriteArrayList<String>()
         val release = CountDownLatch(1)
+
+        /** The provider's end of the stream that stops half-way. */
+        @Volatile var stalled: RandomAccessFile? = null
 
         /** Blocks inside the open of "silent" until [release]. */
         override fun openFile(
@@ -154,8 +157,22 @@ class SilentPhotoProviderCoverageTest {
             val name = checkNotNull(uri.lastPathSegment)
             opened += name
             if (name == "silent") release.await(WAIT_MS, TimeUnit.MILLISECONDS)
+            if (name == "stalled") return stalledStream()
             val file = File.createTempFile("photo", ".jpg", checkNotNull(context).cacheDir).apply { writeText(name) }
             return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+        }
+
+        /** A stream that delivers one byte and then nothing until [release]. */
+        private fun stalledStream(): ParcelFileDescriptor {
+            val pipe = File(checkNotNull(context).cacheDir, "stalled-photo").apply { delete() }
+            assertEquals(0, ProcessBuilder("mkfifo", pipe.path).start().waitFor())
+            // Opened for both directions, so that neither end waits for the other to be opened.
+            val writer = RandomAccessFile(pipe, "rw").apply { write(1) }.also { stalled = it }
+            Thread {
+                release.await(WAIT_MS, TimeUnit.MILLISECONDS)
+                writer.close()
+            }.start()
+            return ParcelFileDescriptor.open(pipe, ParcelFileDescriptor.MODE_READ_ONLY)
         }
 
         /** The provider needs no set-up. */
