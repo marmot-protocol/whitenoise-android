@@ -199,7 +199,7 @@ private fun decodeStagedPreviewBitmap(
         job?.ensureActive()
         val poster =
             dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
-                .probeUri(context.contentResolver, uri, maxEdgePx)
+                .probeUri(context.contentResolver, uri, maxEdgePx) { job?.isActive != false }
                 ?.poster
         try {
             job?.ensureActive()

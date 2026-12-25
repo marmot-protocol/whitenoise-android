@@ -20,6 +20,7 @@ import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.MediaProbe
 import dev.ipf.whitenoise.android.state.ConversationController
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -36,13 +37,14 @@ internal fun receivedVideoTrustDomain(
         null
     }
 
-/** Decode the already selected cached source at [maxEdgePx] while the caller holds its file-use lease. */
+/** Decode the selected cached source at [maxEdgePx], while [wanted], under the caller's file-use lease. */
 internal fun probeVideoPoster(
     file: File,
     needsPoster: Boolean,
     domain: AutomaticAvDomain?,
     maxEdgePx: Int = MediaPipeline.THUMBNAIL_MAX_EDGE_PX,
-): MediaProbe? = IsolatedMediaDecoder.probe(file, maxEdgePx, needsPoster, domain)
+    wanted: (() -> Boolean)? = null,
+): MediaProbe? = IsolatedMediaDecoder.probe(file, maxEdgePx, needsPoster, domain, wanted)
 
 /** Seeds the epoch-scoped [ThumbnailDecodeRequest] and [VideoTileState] from any cached thumbnail. */
 @Composable
@@ -110,7 +112,7 @@ private fun pendingVideoPosterEffect(
         val bodyToken = AttachmentBodyFence.capture(account) ?: return@LaunchedEffect
         val frame =
             withContext(Dispatchers.IO) {
-                val probed = pendingVideoPosterFrame(bytes, needsPoster, requestedMaxEdgePx)
+                val probed = pendingVideoPosterFrame(bytes, needsPoster, requestedMaxEdgePx) { isActive }
                 probed.copy(bitmap = probed.bitmap?.let(DisplayBitmaps::toHardwareForDisplay))
             }
         var published = false
@@ -149,7 +151,7 @@ private fun materializedVideoPosterEffect(
             withContext(Dispatchers.IO) {
                 holdCacheFileInUse(file)
                 try {
-                    val probed = probeVideoPoster(file, needsPoster, domain, requestedMaxEdgePx)
+                    val probed = probeVideoPoster(file, needsPoster, domain, requestedMaxEdgePx) { isActive }
                     probed?.poster?.let(DisplayBitmaps::toHardwareForDisplay) to (probed?.durationMs ?: 0L)
                 } finally {
                     releaseCacheFileInUse(file)
