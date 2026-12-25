@@ -50,7 +50,7 @@
     <string name="link_device_this_title">Vincular este dispositivo agora</string>
     <string name="link_device_this_detail">Junte-se aos dispositivos já vinculados a esta conta.</string>
     <string name="link_device_add_title">Adicionar um novo dispositivo</string>
-    <string name="link_device_add_steps">Inicie o vínculo somente no novo dispositivo. Entre na conta nele. No Android, abra Configurações → Perfil → Dispositivos e toque em “Vincular este dispositivo agora”. Em um iPhone, abra Configurações → Dispositivos e toque em “Vincular a outro dispositivo”. Em um computador, abra Account &amp; devices → Linked devices → Link to another device → Start linking. Mantenha o White Noise aberto nos dois dispositivos, com Conversas visível aqui. Quando o pedido aparecer aqui, compare os emojis para aprová-lo.</string>
+    <string name="link_device_add_steps">Inicie o vínculo somente no novo dispositivo. Entre na conta nele. No Android, abra Configurações → Perfil → Dispositivos e toque em “Vincular este dispositivo agora”. Em um iPhone, abra Configurações → Dispositivos e toque em “Vincular a outro dispositivo”. Em um computador, abra Account &amp; devices → Linked devices → Link to another device → Start linking. Mantenha o White Noise aberto nos dois dispositivos, com a tela Conversas visível aqui. Quando o pedido aparecer aqui, compare os emojis para aprová-lo.</string>
     <string name="link_device_signer_approves">Seu app de assinatura vai pedir sua aprovação.</string>
     <string name="link_device_waiting_title">Abra o White Noise em outro dispositivo</string>
     <string name="link_device_waiting_detail">Abra o White Noise em outro dispositivo conectado a esta conta. Procure o pedido de vínculo nele e mantenha os dois aplicativos abertos.</string>
@@ -146,7 +146,7 @@
     <string name="sign_in_question_new">Foi você?</string>
     <string name="sign_in_question_before">Este dispositivo é seu?</string>
     <string name="sign_in_reject_title">Outra pessoa entrou na conta?</string>
-    <string name="sign_in_link_there">Para vinculá-lo, comece somente nesse dispositivo. No Android, abra Configurações → Perfil → Dispositivos e toque em “Vincular este dispositivo agora”. Em um iPhone, abra Configurações → Dispositivos e toque em “Vincular a outro dispositivo”. Em um computador, abra Account &amp; devices → Linked devices → Link to another device → Start linking. Mantenha Conversas aberto aqui e depois compare os emojis aqui para aprovar o vínculo.</string>
+    <string name="sign_in_link_there">Para vinculá-lo, comece somente nesse dispositivo. No Android, abra Configurações → Perfil → Dispositivos e toque em “Vincular este dispositivo agora”. Em um iPhone, abra Configurações → Dispositivos e toque em “Vincular a outro dispositivo”. Em um computador, abra Account &amp; devices → Linked devices → Link to another device → Start linking. Mantenha a tela Conversas aberta aqui e depois compare os emojis aqui para aprovar o vínculo.</string>
     <string name="sign_in_link_here">Para vinculá-lo, toque em “Vincular este dispositivo agora” acima.</string>
     <string name="sign_in_previously_linked">Ele já esteve vinculado aqui.</string>
     <string name="sign_in_reject">Não fui eu</string>

@@ -146,7 +146,7 @@
     <string name="sign_in_question_new">¿Fuiste tú?</string>
     <string name="sign_in_question_before">¿Este dispositivo es tuyo?</string>
     <string name="sign_in_reject_title">¿Inició sesión otra persona?</string>
-    <string name="sign_in_link_there">Para vincularlo, empieza solo en ese dispositivo. En Android, abre Configuración → Perfil → Dispositivos y toca «Vincular este dispositivo». En un iPhone, abre Configuración → Dispositivos y toca «Vincular a otro dispositivo». En un ordenador, abre Account &amp; devices → Linked devices → Link to another device → Start linking. Mantén Conversaciones abierto aquí y después compara aquí los emojis para aprobarlo.</string>
+    <string name="sign_in_link_there">Para vincularlo, empieza solo en ese dispositivo. En Android, abre Configuración → Perfil → Dispositivos y toca «Vincular este dispositivo». En un iPhone, abre Configuración → Dispositivos y toca «Vincular a otro dispositivo». En un ordenador, abre Account &amp; devices → Linked devices → Link to another device → Start linking. Mantén abierta aquí la pantalla Conversaciones y después compara aquí los emojis para aprobarlo.</string>
     <string name="sign_in_link_here">Para vincularlo, toca «Vincular este dispositivo» más arriba.</string>
     <string name="sign_in_previously_linked">Ya estuvo vinculado aquí.</string>
     <string name="sign_in_reject">No fui yo</string>
