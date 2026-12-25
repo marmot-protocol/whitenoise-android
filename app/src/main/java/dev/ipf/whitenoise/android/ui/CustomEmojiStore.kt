@@ -175,7 +175,6 @@ internal class CustomEmojiStore(
                 return
             }
             val entries = withContext(Dispatchers.IO) { scanEntries() }
-            Snapshot.notifyObjectsInitialized() // A screen that already read the new store hears about its first list.
             publishEntries(entries)
             loaded = true
         }
@@ -332,6 +331,8 @@ internal class CustomEmojiStore(
                 if (cachedKey !in nextKeys) artworkCache.remove(cachedKey)
             }
         }
+        // A screen that already read the new store must hear about its first list.
+        if (!loaded) Snapshot.notifyObjectsInitialized()
         emoji = CustomEmojiSet(entries)
     }
 
