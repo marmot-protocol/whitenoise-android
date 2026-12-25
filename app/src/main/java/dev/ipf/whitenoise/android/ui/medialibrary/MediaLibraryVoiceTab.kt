@@ -73,6 +73,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.ZoneId
 
 /** Voice tab of the library. */
 @Composable
@@ -90,12 +91,13 @@ internal fun VoiceLibraryTab(
         keyOf = { "${it.messageIdHex}#${it.attachmentIndex}" },
         messageIdOf = { it.messageIdHex },
         onJumpToMessage = onJumpToMessage,
-    ) { row ->
+    ) { row, zone ->
         VoiceLibraryRow(
             row = row,
             controller = controller,
             appState = appState,
             onJumpToMessage = onJumpToMessage,
+            zone = zone,
         )
     }
 }
@@ -207,7 +209,7 @@ private suspend fun libraryClipAtTap(
     return current to onDevice
 }
 
-/** One voice row with playback. */
+/** One voice row with playback, dated in [zone]. */
 @Composable
 @Suppress("LongMethod")
 internal fun VoiceLibraryRow(
@@ -215,6 +217,7 @@ internal fun VoiceLibraryRow(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
     onJumpToMessage: (String) -> Unit,
+    zone: ZoneId = rememberSharedMediaZone(),
 ) {
     val playbackTitleCopy = rememberGroupTitleCopy()
     val context = LocalContext.current
@@ -248,7 +251,7 @@ internal fun VoiceLibraryRow(
             .map { playback -> playback.key == pillKey && playback.isPlaying }
             .distinctUntilChanged()
     }.collectAsState(false)
-    val recordedAtLabel = rememberRelativeTimestamp(row.recordedAt)
+    val recordedAtLabel = rememberRelativeTimestamp(row.recordedAt, zone)
 
     Row(
         modifier =

@@ -113,7 +113,7 @@ class LocalNotificationPresenter(
             activeNotificationsProvider,
             groupReconciliation,
         )
-    private val retirement =
+    internal val retirement =
         ConversationNotificationRetirement(
             context,
             publisher,

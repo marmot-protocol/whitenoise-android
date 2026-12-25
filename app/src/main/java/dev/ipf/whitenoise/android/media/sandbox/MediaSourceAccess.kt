@@ -10,11 +10,15 @@ import java.io.FileNotFoundException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
-/** Source capabilities and bounded provider staging, shared by codec and platform-service adapters. */
+/**
+ * Source capabilities and bounded provider staging, shared by codec and platform-service adapters.
+ * [onCleanupFinished] runs on the timer thread, holding no lock, after each cleanup there returns its credit.
+ */
 internal class MediaSourceAccess(
     private val context: Context,
     private val resources: MediaParentResources? = null,
     private val providerDeadlineMs: Long = MediaDecodePolicy.DEADLINE_MS,
+    private val onCleanupFinished: () -> Unit = {},
 ) : java.io.Closeable {
     @Volatile private var closed = false
     private val sourceTimer =
@@ -58,6 +62,7 @@ internal class MediaSourceAccess(
                             runCatching { source.get()?.close() }
                         } finally {
                             timerCredit?.finish()
+                            onCleanupFinished()
                         }
                     }
                 }
@@ -296,6 +301,7 @@ internal class MediaSourceAccess(
                             sourceWatchdog.shutdown()
                         } finally {
                             credit?.finish()
+                            onCleanupFinished()
                         }
                     }
                 }

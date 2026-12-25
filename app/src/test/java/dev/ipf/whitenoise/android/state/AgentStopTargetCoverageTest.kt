@@ -131,6 +131,31 @@ class AgentStopTargetCoverageTest {
             assertEquals("one search after the replacement left", 2 * older, timeline.olderPages())
         }
 
+    /** New session acts on the current session item whatever its state, and on no other; settings need it open. */
+    @Test
+    fun newSessionIsAcceptedForTheCurrentSessionWhateverItsState() =
+        withOpenChat {
+            assertEquals("accepted", newSession("open"))
+            val item = requireNotNull(session.agentItem)
+            val done = item.copy(state = AgentItemStateFfi.DONE)
+            val closed = listOf(done, item.copy(state = AgentItemStateFfi.CANCELLED), done.copy(session = null))
+            for ((index, agentItem) in closed.withIndex()) {
+                val row = session.copy(agentItem = agentItem)
+                timeline.put(row)
+                history.changed(
+                    agentProjectionEvent(
+                        controller.group.groupIdHex,
+                        TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.AGENT_ITEM, row),
+                    ),
+                )
+                assertEquals("accepted", newSession("closed-$index"))
+                assertNull("a closed session's settings", setModel("closed-model-$index"))
+            }
+
+            timeline.put(agent.session("s2", 9_901), index = 9_901)
+            assertNull("the session was replaced", newSession("replaced"))
+        }
+
     /** A turn or session that MDK has stored refuses the controls of the one it replaced before it is announced. */
     @Test
     fun aStoredReplacementRefusesControlsBeforeItIsAnnounced() =
@@ -382,6 +407,9 @@ class AgentStopTargetCoverageTest {
             val overview = agentOverviews(listOfNotNull(read.session), emptyList(), null, turns).single()
             return overview.session.session to overview.status
         }
+
+        /** Presses the session's New session and returns the sent request, or null when it was refused. */
+        suspend fun newSession(token: String): String? = send(session, AgentRequest.NewSession("New session"), token)
 
         /** Sends [request] for the item shown from [row]. */
         private suspend fun send(

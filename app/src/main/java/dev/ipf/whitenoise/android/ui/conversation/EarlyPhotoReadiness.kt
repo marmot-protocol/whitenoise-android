@@ -22,7 +22,7 @@ import kotlinx.coroutines.coroutineScope
  */
 @Stable
 internal class EarlyPhotoReadiness {
-    private var photos by mutableStateOf<Map<String, Boolean>>(emptyMap())
+    private var types by mutableStateOf<Map<String, String>>(emptyMap())
     private var passes by mutableIntStateOf(0)
 
     /** Whether a pass over the shelf is running, including one still waiting for its turn. */
@@ -30,7 +30,10 @@ internal class EarlyPhotoReadiness {
         get() = passes > 0
 
     /** Whether the provider said the pick in [slotId] is a photo; false until it answered. */
-    fun isPhoto(slotId: String): Boolean = photos[slotId] == true
+    fun isPhoto(slotId: String): Boolean = photoType(slotId) != null
+
+    /** The photo type the provider declared for the pick in [slotId], or null while it is not known to be a photo. */
+    fun photoType(slotId: String): String? = types[slotId]?.takeIf { it.startsWith("image/", ignoreCase = true) }
 
     /** Counts [pass] as running from its start to its end, however it ends. */
     suspend fun duringPass(pass: suspend () -> Unit) {
@@ -52,7 +55,7 @@ internal class EarlyPhotoReadiness {
         slots: List<PendingMediaSlot>,
         providerReadTimeoutMs: Long = DEFAULT_PROVIDER_READ_TIMEOUT_MS,
     ) {
-        val unknown = slots.filter { it.id !in photos }
+        val unknown = slots.filter { it.id !in types }
         if (unknown.isEmpty()) return
         val answers =
             coroutineScope {
@@ -68,7 +71,7 @@ internal class EarlyPhotoReadiness {
                     }.awaitAll()
                     .filterNotNull()
             }
-        photos += answers.associate { (id, type) -> id to type.startsWith("image/", ignoreCase = true) }
+        types += answers
     }
 }
 
@@ -95,10 +98,10 @@ internal fun ConversationMediaDraftState.blocksSend(
         else -> slots.any { !holds(it.id) && !early.isPhoto(it.id) } || documents.any { it !in preparedDocuments }
     }
 
-/** The photos in [slots] a non-reply Send takes over before the composer has prepared them. */
-internal fun ConversationMediaDraftState.unpreparedPhotoIds(slots: List<PendingMediaSlot>): Set<String> =
+/** The declared type of each photo in [slots] a non-reply Send takes over before the composer prepared it, by id. */
+internal fun ConversationMediaDraftState.unpreparedPhotos(slots: List<PendingMediaSlot>): Map<String, String> =
     if (isWorking) {
-        slots.filter { !holds(it.id) && early.isPhoto(it.id) }.mapTo(linkedSetOf()) { it.id }
+        slots.filterNot { holds(it.id) }.mapNotNull { slot -> early.photoType(slot.id)?.let { slot.id to it } }.toMap()
     } else {
-        emptySet()
+        emptyMap()
     }

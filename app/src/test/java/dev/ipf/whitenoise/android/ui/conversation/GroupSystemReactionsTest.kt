@@ -135,15 +135,23 @@ class GroupSystemReactionsTest : GroupSystemReactionTestFixtures(Dispatchers.Unc
         }
     }
 
-    /** Rapid add/remove intent settles without publishing either mutation. */
+    /**
+     * Rapid add/remove intent settles without publishing either mutation. The taps skip the menu: closing and
+     * reopening it takes longer than the quiet period that joins them.
+     */
     @Test fun duplicateTapsConvergeWithoutPublishing() {
-        val item = render()
-        openMenu()
-        composeRule.onNodeWithTag("$MESSAGE_ACTION_REACTION_TEST_TAG:👍").performClick()
-        openMenu()
-        composeRule.onNodeWithTag("$MESSAGE_ACTION_REACTION_TEST_TAG:👍").performClick()
-        settle()
-        composeRule.waitUntil { pollController.reactions[item.record.messageIdHex].isNullOrEmpty() }
+        val item = activity()
+        retain(item)
+        val owner = GroupSystemReactionOwner("personal", item.record.groupIdHex, item.record.messageIdHex)
+        val intents = mutableListOf<Boolean>()
+        val actions =
+            GroupSystemRowActions(pollController, pollState, owner, { false }, { item }) { _, added, _ ->
+                intents += added
+            }
+        repeat(2) { actions.react("👍") }
+        settleMainLooper()
+        assertEquals(listOf(true, false), intents)
+        assertTrue(pollController.reactions[item.record.messageIdHex].isNullOrEmpty())
         val mutations = setOf("reactToMessage", "unreactFromMessageMatching")
         assertTrue(recordedCalls().none { it.first in mutations })
     }

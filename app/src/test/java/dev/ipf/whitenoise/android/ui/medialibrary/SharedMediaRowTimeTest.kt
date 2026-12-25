@@ -99,8 +99,9 @@ class SharedMediaRowTimeTest {
         TimeZone.setDefault(TimeZone.getTimeZone(zone))
         val link = MediaInventory.UrlEntry("link", "alice", sentAt.epochSecond.toULong(), "https://example.org/article")
         val links = buildVisibleSharedMediaTiles(emptyList(), null, emptySet(), emptySet(), 100uL)
-        val linkSections = listOf(MediaMonthSection(monthKey = 0, items = listOf(IndexedValue(0, link))))
         composeRule.setUiOtherContent {
+            val zone = rememberSharedMediaZone()
+            val linkSections = groupIntoMonthSections(listOf(IndexedValue(0, link)), zone) { it.value.recordedAt }
             val scope = rememberCoroutineScope()
             val shares = remember { LibraryFileShares(scope) {} }
             val fallback = rememberDocumentSaveFallback(fixture.state, MediaDownloadIntegrationFixture.GROUP)

@@ -33,6 +33,8 @@ private const val GROUP_LOG_PREFIX_LENGTH = 8
 internal class NotificationUpdateReadScope(
     private val accountRef: String,
     private val groupIdHex: String,
+    /** Whether the conversation has stayed unopened since this update arrived. */
+    val isUnopened: () -> Boolean = { true },
 ) : AbstractCoroutineContextElement(Key) {
     private val lock = Any()
     private var groupMembersDeferred: Deferred<List<AppGroupMemberRecordFfi>>? = null
@@ -122,15 +124,16 @@ internal class NotificationUpdateReadScope(
     companion object Key : CoroutineContext.Key<NotificationUpdateReadScope>
 }
 
-/** Runs [block] with per-update read sharing for [accountRef] and [groupIdHex]. */
+/** Runs [block] with per-update read sharing for [accountRef] and [groupIdHex], noting whether the chat is opened. */
 internal suspend fun <T> withNotificationUpdateReadScope(
     accountRef: String,
     groupIdHex: String,
     block: suspend (NotificationUpdateReadScope) -> T,
-): T {
-    val scope = NotificationUpdateReadScope(accountRef, groupIdHex)
-    return withContext(scope) { block(scope) }
-}
+): T =
+    watchingConversationOpen(accountRef, groupIdHex) { isUnopened ->
+        val scope = NotificationUpdateReadScope(accountRef, groupIdHex, isUnopened)
+        withContext(scope) { block(scope) }
+    }
 
 /** Returns the active per-update read scope when it matches [accountRef] and [groupIdHex]. */
 internal suspend fun currentNotificationUpdateReadScope(

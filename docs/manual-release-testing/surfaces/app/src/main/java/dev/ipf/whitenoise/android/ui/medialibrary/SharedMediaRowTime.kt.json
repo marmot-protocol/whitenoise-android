@@ -4,6 +4,15 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "rememberSharedMediaZone",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedMediaRowTime.kt",
+        "anchor": "fun rememberSharedMediaZone(",
+        "test_ids": [
+          "GRP-018",
+          "GRP-046"
+        ]
+      },
+      {
         "surface": "rememberRelativeTimestamp",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedMediaRowTime.kt",
         "anchor": "fun rememberRelativeTimestamp(",
@@ -16,7 +25,7 @@
       {
         "surface": "Shared media row time follows the current day and time zone",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedMediaRowTime.kt",
-        "anchor": "val clockRevision = DateTimeFormatState.wallClockRevision",
+        "anchor": "remember(recordedAt, zone, locale, display, clockRevision)",
         "test_ids": [
           "GRP-018"
         ]

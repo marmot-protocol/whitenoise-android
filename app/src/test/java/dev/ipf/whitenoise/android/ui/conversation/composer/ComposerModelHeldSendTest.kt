@@ -448,7 +448,7 @@ class ComposerModelHeldSendTest {
                 ComposerAgentRecipientPreview(text, listOf(target.value)) { true }
             }
             ComposerModelSendObserver({ check() }, preview, textState, translation, holder) { released ->
-                check().submission(released.outgoing, released)?.let { sent += it.text }
+                released?.let { check().submission(it.outgoing, it) }?.let { sent += it.text }
             }
             onLabel(if (held.sends(firstChoice, composer)) "send" else "use")
         }

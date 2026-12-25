@@ -513,9 +513,12 @@ internal class StallablePickProvider : ContentProvider() {
     }
 }
 
-/** Waits on [this] latch up to [timeoutSeconds], ignoring interrupts to simulate an uninterruptible provider. */
-internal fun CountDownLatch.awaitUninterruptibly(timeoutSeconds: Long): Boolean {
-    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds)
+/** Waits on [this] latch up to [timeout] in [unit], ignoring interrupts to simulate an uninterruptible provider. */
+internal fun CountDownLatch.awaitUninterruptibly(
+    timeout: Long,
+    unit: TimeUnit = TimeUnit.SECONDS,
+): Boolean {
+    val deadline = System.nanoTime() + unit.toNanos(timeout)
     var done = false
     var expired = false
     while (!done && !expired) {

@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.agent.AgentItem
+import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.state.AGENT_TURN_ITEM
 import dev.ipf.whitenoise.android.state.AgentRowLookup
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -104,6 +105,15 @@ internal class AgentSessionReads {
             expected = null
         }
     }
+
+    /**
+     * Whether a running session may lie further back than the finished or unnamed [session] item, because no read that
+     * looks everywhere has succeeded yet. If one does, the send check refuses New session for that item.
+     */
+    fun mayHideRunningSession(session: AgentItem): Boolean =
+        session.body is AgentItemBody.Session &&
+            !session.sessionCanSend &&
+            latest[session.agentPubkeyHex.lowercase()]?.serial == 0L
 
     /** Starts a read and returns its serial. */
     fun begin(): Long = nextSerial++

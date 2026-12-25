@@ -40,6 +40,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.ZoneId
 import java.util.Locale
 
 /** The calendar offers the filtered grid's loaded days and only moves that grid. */
@@ -157,12 +158,12 @@ class SharedMediaDateJumpTest {
         composeRule.setContent {
             WhiteNoiseTheme {
                 grid =
-                    DateJumpHarness(state, project = { entries, account ->
+                    DateJumpHarness(state, project = { entries, account, zone ->
                         if (entries == refreshed) {
                             finalProjectionStarted.complete(Unit)
                             releaseFinalProjection.await()
                         }
-                        attachmentLibraryTiles(entries, account)
+                        attachmentLibraryTiles(entries, account, zone)
                     })
             }
         }
@@ -253,7 +254,7 @@ class SharedMediaDateJumpTest {
 @Composable
 internal fun DateJumpHarness(
     state: GroupAttachmentState,
-    project: suspend (List<AttachmentEntryFfi>, String?) -> SharedMediaTiles = ::attachmentLibraryTiles,
+    project: suspend (List<AttachmentEntryFfi>, String?, ZoneId) -> SharedMediaTiles = ::attachmentLibraryTiles,
     onLoadMore: () -> Unit = {},
 ): LazyGridState {
     val projection by rememberGroupAttachmentTiles(state, null, project)
@@ -280,7 +281,7 @@ internal fun DateJumpHarness(
 }
 
 /** The lazy grid scrolls whole rows, so a day's first tile lands in the top row beside earlier tiles. */
-private fun assertInTopRow(
+internal fun assertInTopRow(
     grid: LazyGridState,
     index: Int,
 ) {

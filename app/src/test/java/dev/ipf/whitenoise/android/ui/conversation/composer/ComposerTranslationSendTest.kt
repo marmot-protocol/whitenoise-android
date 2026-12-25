@@ -181,7 +181,6 @@ class ComposerTranslationSendTest {
         }
 
         composeRule.onNodeWithText("Addressed to", substring = true).assertDoesNotExist()
-        send.performClick()
         composeRule.runOnIdle { assertEquals(listOf("de:Hello"), sent) }
     }
 

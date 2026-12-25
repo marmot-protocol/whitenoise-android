@@ -52,7 +52,7 @@ internal class ConversationAttachmentReader(
         dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique
     },
     private val providerReadTimeoutMs: Long = DEFAULT_PROVIDER_READ_TIMEOUT_MS,
-    /** How long a composer draft read waits for its open and first byte; a send keeps [providerReadTimeoutMs]. */
+    /** How long a composer draft read waits for its open and first byte; a send gives its own to [readPickedImages]. */
     private val draftFirstByteTimeoutMs: Long = providerReadTimeoutMs,
 ) {
     /**
@@ -397,13 +397,18 @@ internal class ConversationAttachmentReader(
             )
     }
 
-    /** Reads visual picks in order behind a stall watchdog per URI, staging large videos when [fileBacked] is set. */
+    /**
+     * Reads visual picks in order behind a stall watchdog per URI, staging large videos when [fileBacked] is set.
+     * Only a send that no longer holds the composer passes a [firstByteTimeoutMs] longer than the idle limit.
+     */
+    @Suppress("LongParameterList") // The picks, their budgets, the draft and type of a single one, and its patience.
     suspend fun readPickedImages(
         uris: List<android.net.Uri>,
         fileBacked: FileBackedPickBudget? = null,
         inMemoryBytesBudget: Long = MEDIA_ALBUM_MAX_TOTAL_BYTES,
         pick: String? = null,
         ownedMime: String? = null,
+        firstByteTimeoutMs: Long = providerReadTimeoutMs,
     ): VisualReadOutcome {
         require(pick == null || uris.size <= 1) { "One pick names one picked file" }
         val acc = VisualReadAccumulator()
@@ -415,7 +420,12 @@ internal class ConversationAttachmentReader(
                 break
             }
             val outcome =
-                readGuardedVisualOutcome(providerReadTimeoutMs, uri.authority, fileBacked) { handle, workerBudget ->
+                readGuardedVisualOutcome(
+                    providerReadTimeoutMs,
+                    uri.authority,
+                    fileBacked,
+                    firstByteTimeoutMs,
+                ) { handle, workerBudget ->
                     readVisualAttachment(uri, remainingBytes, workerBudget, handle, pick, ownedMime)
                 }
             acc.merge(outcome, fileBacked)
