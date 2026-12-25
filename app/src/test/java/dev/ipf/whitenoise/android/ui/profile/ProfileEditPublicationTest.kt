@@ -187,12 +187,14 @@ class ProfileEditPublicationTest {
         }
     }
 
-    /** A switch while the stored profile is refreshed publishes nothing, for either account. */
+    /** A switch while the stored profile is refreshed asks no more relays and publishes nothing. */
     @Test fun aSwitchWhileTheStoredProfileIsRefreshedPublishesNothing() {
         val requests = CopyOnWriteArrayList<List<Any?>>()
         lateinit var app: WhiteNoiseAppState
+        var lookups = 0
         val marmot =
-            publicationEngine(cached = stored, refresh = {
+            publicationEngine(cached = stored, nip65 = manyRelays, refresh = {
+                lookups++
                 app.clearCrossAccountCachesForTest()
                 app.switchMediaSessionForTest("bob")
                 published
@@ -205,6 +207,7 @@ class ProfileEditPublicationTest {
             val draft = app.profileSave.saves[ACCOUNT]?.draft
             assertEquals("Edited name", draft?.displayName)
             assertEquals(emptyList<Any>(), requests.toList())
+            assertEquals(1, lookups)
         }
     }
 

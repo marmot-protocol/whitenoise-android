@@ -286,9 +286,8 @@ private suspend fun MarmotInterface.lookUpMissingProfile(
         var failure: Throwable? = null
         for (batch in batches) {
             val wanted = current()
-            val lookup = runCatchingCancellable { if (wanted) refreshProfile(owner.accountId, batch) }
+            if (wanted) runCatchingCancellable { refreshProfile(owner.accountId, batch) }.onFailure { failure = it }
             if (!wanted || userProfile(owner.accountId) != null) return wanted
-            failure = lookup.exceptionOrNull() ?: failure
         }
         failure?.let { throw it }
     }
