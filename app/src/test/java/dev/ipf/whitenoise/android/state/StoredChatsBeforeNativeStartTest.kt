@@ -27,7 +27,6 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -235,6 +234,21 @@ class StoredChatsBeforeNativeStartTest {
             fixture.allowSubscriptions()
             bootstrap.await()
             assertEquals(AppPhase.Onboarding, fixture.appState.phase)
+            assertLaterShowsTheSavedProfiles(fixture)
+        }
+
+    /** The same holds when native start was awaited, so the signed-out account never opened. */
+    @Test
+    fun laterInAnotherAccountsSetupDoesNotOpenTheSignedOutAccount() =
+        withHeldStart(
+            listOf(account(signedOut = true), account(SETUP_TEST_ACCOUNT)),
+            onboarding = { label -> setupSnapshot().takeIf { label == SETUP_TEST_ACCOUNT } },
+        ) { fixture, bootstrap ->
+            assertStaysLoading(fixture)
+            fixture.allowRuntimeStart()
+            bootstrap.await()
+            assertTrue("the other account's setup is open", fixture.appState.accountSetup.controller != null)
+            assertLaterShowsTheSavedProfiles(fixture)
         }
 
     /** The next account opens at once, while its notification settings still wait for the notification receiver. */
@@ -550,7 +564,7 @@ class StoredChatsBeforeNativeStartTest {
         }
     }
 
-    /** A recorded wipe that cannot finish keeps the account closed, whether or not native start is over. */
+    /** A recorded wipe that cannot finish keeps the account closed, and its error waits for native start. */
     @Test
     fun anAccountWithAnUnfinishedWipeStaysClosed() {
         val draft = saveVoiceDraft()
@@ -564,11 +578,10 @@ class StoredChatsBeforeNativeStartTest {
                     assertTrue(directory.setWritable(false))
                 },
             ) { fixture, bootstrap ->
-                delay(SETTLE_MS)
-                assertNotEquals(AppPhase.Ready, fixture.appState.phase)
+                assertStaysLoading(fixture)
                 fixture.allowRuntimeStart()
                 bootstrap.await()
-                assertNotEquals(AppPhase.Ready, fixture.appState.phase)
+                assertTrue("the wipe's error follows native start", fixture.appState.phase is AppPhase.Failed)
                 assertTrue(draft.isFile)
             }
         } finally {
@@ -693,6 +706,14 @@ class StoredChatsBeforeNativeStartTest {
     ) {
         withTimeoutOrNull(TIMEOUT_MS) { while (fixture.appState.phase != phase) delay(1L) }
         assertEquals("the phase while native start still runs", phase, fixture.appState.phase)
+    }
+
+    /** "Later" leaves the open setup, and must not return to an account that is signed out. */
+    private suspend fun assertLaterShowsTheSavedProfiles(fixture: NotificationBootstrapTestFixture) {
+        // It waits for setup jobs on the main thread, which only runs them while the fixture pumps its looper.
+        fixture.onMain { fixture.appState.accountSetup.later() }
+        assertNull(fixture.appState.activeAccountRef)
+        assertEquals(AppPhase.Onboarding, fixture.appState.phase)
     }
 
     /** Gives a wrong early open the time a right one needs, several times over. */

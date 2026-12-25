@@ -190,11 +190,15 @@ internal suspend fun WhiteNoiseAppState.loadStartupAccounts(
 
 /**
  * Whether the remembered account is signed in and set up, and every account's signer is known before start. MDK
- * restores remote-signer sessions inside start, so any account that may have one keeps the old order.
+ * restores remote-signer sessions inside start, so any account that may have one keeps the old order. So does an
+ * account whose recorded wipe cannot finish now, because its error must not come before the result of start.
  */
 private suspend fun WhiteNoiseAppState.storedChatsMayOpen(stored: List<AccountSummaryFfi>): Boolean {
     val remembered = stored.firstOrNull { it.label == activeAccountRef } ?: return false
-    return remembered.isSignedInSigningAccount() && accountSetup.eligible(remembered) && signsWithoutNativeStart(stored)
+    return remembered.isSignedInSigningAccount() &&
+        accountSetup.eligible(remembered) &&
+        clearWipedDrafts(remembered.label, reportFailure = false) &&
+        signsWithoutNativeStart(stored)
 }
 
 /**
@@ -233,7 +237,10 @@ internal suspend fun WhiteNoiseAppState.openStartupAccount(awaitPostActivationWo
 internal fun WhiteNoiseAppState.clearChatsLeftByStartup(shown: String) {
     val active = activeAccountRef
     val left = active == null || (active == shown && accounts.none { it.label == shown && !it.signedOut })
-    if (!left || !nativeStart.chatsMayBeInMemory) return
+    if (!left) return
+    // While it stayed selected, "Later" in the other account's setup would open the ended account again.
+    clearActiveAccountForPendingSetup(shown)
+    if (!nativeStart.chatsMayBeInMemory) return
     nativeStart.chatsMayBeInMemory = false
     // Another account's setup opens over the current phase, and Ready would keep the closed chats' screen state.
     if (active != null) leaveStartupChats()
