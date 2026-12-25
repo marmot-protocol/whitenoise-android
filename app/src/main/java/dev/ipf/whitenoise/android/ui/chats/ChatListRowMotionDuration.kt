@@ -324,8 +324,9 @@ internal fun rememberChatListRowPlacementGate(
  * Movements are never blocked. Only the press and its release are consumed, and
  * the release stays available once the list or a row swipe below has consumed a
  * movement of that pointer: the row press is already cancelled then, and the
- * list needs the release to start its fling. ChatSwipeActions itself refuses a
- * swipe that was canceled meanwhile. Row long presses close with the row's own flag.
+ * list needs the release to start its fling. ChatSwipeActions itself refuses the
+ * swipes of a press that lived through a closure. Row long presses close with the
+ * row's own flag.
  *
  * This is one detector on the list container (not one per row). In the steady
  * state it only compares a generation and notes which pointers scroll or swipe.

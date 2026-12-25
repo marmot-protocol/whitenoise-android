@@ -62,14 +62,19 @@ internal fun chatSwipeAllowed(
 internal fun rememberOwner(vararg parts: Any?): List<Any?> = remember(*parts) { parts.toList() }
 
 /**
- * Holds the list guard that was current when a swipe began, or null between swipes. A search or filter change since
- * then refuses the swipe's action.
+ * Holds the list guard that was current when this press began to swipe, or null before that. A search or filter change
+ * since then refuses the swipe's action.
  */
 private class ChatSwipeGuard {
     private val started = AtomicReference<AtomicBoolean?>()
 
-    /** Takes the list guard's place after a cancel, so the same finger can neither move the row nor act on it again. */
+    /** Takes the list guard's place after a cancel, so the same press can neither move the row nor act on it. */
     private val canceled = AtomicBoolean(false)
+
+    /** Forgets the previous press. Nothing else does, so a cancel lasts until the finger lands again. */
+    fun press() {
+        started.set(null)
+    }
 
     /** Starts the swipe under [scope] unless it is already running, and tells whether the row may follow the finger. */
     fun follow(scope: AtomicBoolean): Boolean {
@@ -79,13 +84,9 @@ private class ChatSwipeGuard {
 
     fun allowsAction(): Boolean = started.get()?.get() == true
 
-    /** Refuses a running swipe until its finger lifts. */
+    /** Refuses the running swipe and any that the same press would still start. */
     fun cancel() {
-        started.updateAndGet { running -> running?.let { canceled } }
-    }
-
-    fun end() {
-        started.set(null)
+        started.set(canceled)
     }
 }
 
@@ -123,10 +124,7 @@ internal fun ChatSwipeActions(
     val guard = remember(state) { ChatSwipeGuard() }
     val currentScope by rememberUpdatedState(gestureScope)
     DisposableEffect(state) {
-        onDispose {
-            guard.end()
-            state.cancel()
-        }
+        onDispose { state.cancel() }
     }
     LaunchedEffect(enabled, leftAllowed, rightAllowed) {
         if (!canRecognize(direction)) {
@@ -151,13 +149,10 @@ internal fun ChatSwipeActions(
                 state.release {
                     if (guard.allowsAction() && canRecognize(side)) commit(settings.chatActionOn(side))
                 }
-                guard.end()
             },
-            onCancel = {
-                guard.end()
-                state.cancel()
-            },
+            onCancel = state::cancel,
             canRecognize = { canRecognize(it) },
+            onPress = guard::press,
         ),
     ) {
         if (!state.atRest && action != SwipeAction.Off) {

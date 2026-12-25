@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
@@ -128,6 +129,25 @@ class ChatListScrollInputCoverageTest {
         touch { moveBy(Offset(2f, 0f)) }
         composeRule.mainClock.advanceTimeBy(DRAW_MILLIS)
         composeRule.onNodeWithTag(SWIPE_CUE).assertDoesNotExist()
+        assertOnlyTheNextPressSwipes()
+    }
+
+    /** A press that lies still through the whole change may not start a swipe once the rows have settled. */
+    @Test fun aPressHeldThroughTheChangeStartsNoSwipe() {
+        mountList(swipes = true)
+        touch { down(center) }
+        changeRows { ids -> ids.swapped(24, 27) }
+        composeRule.mainClock.advanceTimeBy(SETTLE_MILLIS)
+        composeRule.runOnIdle { assertTrue("the rows must have settled", rowInputOpen) }
+        touch { moveBy(Offset(SWIPE_PX, 0f)) }
+        composeRule.mainClock.advanceTimeBy(DRAW_MILLIS)
+        val cueShown = composeRule.onAllNodesWithTag(SWIPE_CUE).fetchSemanticsNodes().isNotEmpty()
+        assertOnlyTheNextPressSwipes()
+        assertFalse("the row must not follow the finger", cueShown)
+    }
+
+    /** Lifts the finger without an action, then swipes with a new press, which must act. */
+    private fun assertOnlyTheNextPressSwipes() {
         touch { up() }
         assertNothingOpened()
         assertEquals(emptyList<SwipeAction>(), swipeActions)
