@@ -62,6 +62,8 @@ class ColdOpenAvatarFirstFrameCoverageTest : ShotsComposeV2Test() {
     private val downloads = CopyOnWriteArrayList<String>()
     private val storeReads = CopyOnWriteArrayList<List<String>>()
     private val releaseStore = CountDownLatch(1)
+    private val storeAnswered = CountDownLatch(1)
+    private val storeHeld = AtomicBoolean()
 
     /** Starts as a new process does: no decoded picture in memory. Any download is recorded and fails. */
     @Before
@@ -73,10 +75,11 @@ class ColdOpenAvatarFirstFrameCoverageTest : ShotsComposeV2Test() {
         }
     }
 
-    /** Releases a held store read and leaves no picture or fetcher behind. */
+    /** Releases a held store read, waits for it to end, and leaves no picture or fetcher behind. */
     @After
     fun forgetPictures() {
         releaseStore.countDown()
+        if (storeHeld.get()) storeAnswered.await(STORE_HOLD_SECONDS, TimeUnit.SECONDS)
         AvatarImageLoader.clear()
         AvatarImageLoader.resetProfileImageFetcherForTests()
     }
@@ -116,16 +119,16 @@ class ColdOpenAvatarFirstFrameCoverageTest : ShotsComposeV2Test() {
     /** A store that does not answer in time delays neither startup nor the list, which draws every row without it. */
     @Test
     fun aStoreThatDoesNotAnswerLeavesTheListUsable() {
-        val answered = AtomicBoolean()
         val frame =
-            coldOpen(budgetMillis = null) { reference ->
+            coldOpen(budgetMillis = SHORT_MILLIS) {
+                storeHeld.set(true)
                 releaseStore.await(STORE_HOLD_SECONDS, TimeUnit.SECONDS)
-                answered.set(true)
-                storedBytes(reference)
+                storeAnswered.countDown()
+                null
             }
 
         assertEquals("startup asked the store", 1, storeReads.size)
-        assertFalse("the first frame did not wait for the answer", answered.get())
+        assertEquals("the first frame did not wait for the answer", 1L, storeAnswered.count)
         assertEquals(PICTURE_COLORS.keys, frame.rows.keys)
         assertFalse(frame.shows(GROUP, PICTURE_COLORS.getValue(GROUP)))
     }
@@ -162,14 +165,14 @@ class ColdOpenAvatarFirstFrameCoverageTest : ShotsComposeV2Test() {
 
     /**
      * Starts the app on [readStored] and returns the list's first frame. [budgetMillis] is generous by default, because
-     * these scenarios are about pictures that are ready in time and not about how fast this machine is. Null keeps the
-     * production budget.
+     * these scenarios are about pictures that are ready in time and not about how fast this machine is.
+     * `FirstFrameDurableAvatarsTest` covers the production budget on a test clock.
      */
     private fun coldOpen(
-        budgetMillis: Long? = UNHURRIED_MILLIS,
+        budgetMillis: Long = UNHURRIED_MILLIS,
         readStored: (String) -> AvatarBytesFfi?,
     ): Frame {
-        var starting = true
+        val starting = AtomicBoolean(true)
         val fixture =
             NotificationBootstrapTestFixture(
                 context = context,
@@ -177,7 +180,7 @@ class ColdOpenAvatarFirstFrameCoverageTest : ShotsComposeV2Test() {
                 emitStartupNotification = false,
                 onPresentedRows = { presentedRows() },
                 onReadAvatarAssets = { _, references ->
-                    if (starting) {
+                    if (starting.get()) {
                         storeReads += references
                         references.mapNotNull(readStored)
                     } else {
@@ -186,13 +189,13 @@ class ColdOpenAvatarFirstFrameCoverageTest : ShotsComposeV2Test() {
                 },
             )
         return fixture.use {
-            budgetMillis?.let { fixture.appState.accountSwitchHandoff.firstList.avatarBudgetMillis = it }
+            fixture.appState.accountSwitchHandoff.firstList.avatarBudgetMillis = budgetMillis
             val picture = ContactPictureChange.Replace(contactPicturePng(PICTURE_COLORS.getValue(PRIVATE_PEER)))
             check(fixture.appState.contactPictureStore.save(ACCOUNT, peerOf(PRIVATE_PEER), "", "", picture) { true })
             AvatarImageLoader.clear()
             runBlocking { fixture.bootstrap() }
             assertEquals(AppPhase.Ready, fixture.appState.phase)
-            starting = false
+            starting.set(false)
             firstFrame(fixture)
         }
     }
@@ -240,6 +243,9 @@ class ColdOpenAvatarFirstFrameCoverageTest : ShotsComposeV2Test() {
         val PRIVATE_PEER = "a3".repeat(32)
         val ANIMATED_PEER = "a4".repeat(32)
         const val UNHURRIED_MILLIS = 60_000L
+
+        /** Long enough for startup to ask the store on a slow machine, far shorter than the store is held. */
+        const val SHORT_MILLIS = 2_000L
         const val STORE_HOLD_SECONDS = 60L
         const val AVATAR_AREA_PX = 90
         const val MIN_PICTURE_PX = 400
