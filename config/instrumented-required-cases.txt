@@ -302,7 +302,7 @@ dev.ipf.whitenoise.android.ui.devices.LinkedDeviceQuestionsDeviceTest#hidingACha
 dev.ipf.whitenoise.android.ui.navigation.VisibleMentionReadBackDeviceTest#backClearsTheVisibleLatestMentionWhileEarlierReadIsInFlight
 
 # #2452: a re-invited member is shown as reached only once a relay holds their Welcome, and an account that is not
-# selected gets its invitation from startup and catch-up.
+# selected gets its invitation and a notification naming it, also when the app started offline.
 dev.ipf.whitenoise.android.state.RemovedMemberReinviteDeviceTest#reinvitedMemberIsNotShownAsReachedUntilTheirInvitationIsStored
 dev.ipf.whitenoise.android.state.UnselectedAccountInviteDeviceTest#startupAndCatchUpDeliverAnInvitationToTheUnselectedAccount
-dev.ipf.whitenoise.android.state.UnselectedAccountInviteDeviceTest#catchUpAfterAnOfflineStartDeliversTheInvitationToTheUnselectedAccount
+dev.ipf.whitenoise.android.state.UnselectedAccountInviteDeviceTest#offlineStartDeliversTheInvitationToTheUnselectedAccountAfterReconnecting
