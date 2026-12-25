@@ -52,6 +52,7 @@ internal class ScriptedRosterNative(
                 /** A member row opens a profile, and so can be held, only once the person's public key is known. */
                 override fun npub(accountIdHex: String): String = "npub1$accountIdHex"
 
+                /** Records the call, then replies as the test scripted. */
                 override suspend fun removeMembersDetailed(
                     accountRef: String,
                     groupIdHex: String,
@@ -61,6 +62,7 @@ internal class ScriptedRosterNative(
                     return onRemove(memberRefs)
                 }
 
+                /** The fresh read of members and rights, counted, or an error while the list is unreadable. */
                 override suspend fun groupConversationSnapshot(
                     accountRef: String,
                     groupIdHex: String,
@@ -70,6 +72,7 @@ internal class ScriptedRosterNative(
                     return state().let { GroupConversationSnapshotFfi(it.details, it.managementState) }
                 }
 
+                /** Records the invited people and adds them at once. */
                 override suspend fun inviteMembersWithPlan(
                     accountRef: String,
                     groupIdHex: String,
@@ -81,11 +84,13 @@ internal class ScriptedRosterNative(
                     return state().asTestPlanInviteResult(memberRefs)
                 }
 
+                /** Continue on the device warning always succeeds. */
                 override suspend fun acknowledgeGroupCatchingUp(
                     accountRef: String,
                     groupIdHex: String,
                 ) = true
 
+                /** No delivery is tracked for this group. */
                 override suspend fun groupCommitDelivery(
                     accountRef: String,
                     groupIdHex: String,

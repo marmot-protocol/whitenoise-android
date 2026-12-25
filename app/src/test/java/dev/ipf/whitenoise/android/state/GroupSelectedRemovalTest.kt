@@ -35,7 +35,8 @@ class GroupSelectedRemovalTest {
             assertTrue(controller.removeSelectedMembers(selected))
             assertEquals(listOf(selected), native.calls.toList())
             assertEquals(listOf("alice", ana), controller.members.map { it.memberIdHex })
-            assertEquals(AppText.Plural(R.plurals.toast_members_removed, 40), controller.appState.transientNotice?.title)
+            val removed = AppText.Plural(R.plurals.toast_members_removed, 40)
+            assertEquals(removed, controller.appState.transientNotice?.title)
             assertNull(controller.appState.toast)
         }
 

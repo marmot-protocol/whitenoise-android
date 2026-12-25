@@ -152,7 +152,10 @@ abstract class GroupMemberSelectionPageTest : ShotsComposeV2Test() {
     }
 
     /** The tappable part of [memberIdHex]'s card. */
-    protected fun row(memberIdHex: String): SemanticsNodeInteraction = composeRule.onNode(hasAnyAncestor(hasTestTag(rowTag(memberIdHex))) and hasClickAction())
+    protected fun row(memberIdHex: String): SemanticsNodeInteraction {
+        val inCard = hasAnyAncestor(hasTestTag(rowTag(memberIdHex)))
+        return composeRule.onNode(inCard and hasClickAction())
+    }
 
     /** Holds [memberIdHex]'s row until selection starts. */
     protected fun hold(memberIdHex: String) {
