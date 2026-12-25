@@ -25,6 +25,8 @@ internal class GroupRosterChangeTurn(
     val mutations: List<OptimisticGroupRosterMutation>,
     val pendingInvite: () -> OptimisticGroupRosterMutation.Invite?,
     val handoffInvite: () -> OptimisticGroupRosterMutation.Invite?,
+    /** Takes back a handoff whose invitation did not reach native, so it can start over or be cancelled. */
+    val returnInvite: () -> Unit,
 )
 
 private const val MAX_PENDING_ROSTER_CHANGES = 32
@@ -94,9 +96,12 @@ internal class GroupRosterChangeQueue {
                     }
                 }
                 val turn =
-                    GroupRosterChangeTurn(batch.map(Ticket::mutation), pendingInvite) {
-                        pendingInvite()?.also { ticket.inviteHandedOff = true }
-                    }
+                    GroupRosterChangeTurn(
+                        batch.map(Ticket::mutation),
+                        pendingInvite,
+                        handoffInvite = { pendingInvite()?.also { ticket.inviteHandedOff = true } },
+                        returnInvite = { ticket.inviteHandedOff = false },
+                    )
                 val result = execute(turn, ticket.waited || lane.authorityUncertain)
                 check(result.confirmed.size == batch.size)
                 lane.authorityUncertain = result.authorityUncertain

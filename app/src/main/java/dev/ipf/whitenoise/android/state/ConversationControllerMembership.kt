@@ -143,7 +143,7 @@ private suspend fun ConversationController.commitQueuedInvite(
             check(reviewed.adminsFromSelection) { "Initial admin selection contains an unselected recipient" }
             val reply =
                 appState.withMemberChangeLock(account, owner.groupIdHex) {
-                    withRosterChangeAuthority(owner, refreshAuthority, null, retrySuperseded = refreshAuthority) {
+                    withStartingRosterAuthority(owner, refreshAuthority, retrySuperseded = refreshAuthority) {
                         invokeQueuedInvite(this@commitQueuedInvite, reviewed, turn, progress)
                     }
                 }
@@ -153,8 +153,11 @@ private suspend fun ConversationController.commitQueuedInvite(
             } else {
                 refreshPlanInvitePresentation(account, runtimeGeneration, reply, diagnostic)
                 optimisticGroupRosterMutation.settleMembershipActivity(activityId)
-                if (ownsRosterChange(owner)) {
-                    presentInviteResult(account, runtimeGeneration, reply, progress.memberLabels)
+                val presented =
+                    ownsRosterChange(owner) &&
+                        presentInviteResult(account, runtimeGeneration, reply, progress.memberLabels)
+                if (!presented && !reply.succeeded) {
+                    reportHiddenRosterFailure(owner, R.string.toast_couldnt_add_members)
                 }
                 GroupRosterChangeResult(
                     listOf(reply.succeeded),
@@ -187,7 +190,7 @@ private suspend fun ConversationController.invokeQueuedInvite(
     if (turn.pendingInvite() == null) return null
     reviewed.onCommitReserved()
     val owner = reviewed.owner
-    val stillAuthorized = { origin.maySendRosterChange(owner) && canAdministerMembersFromAuthoritativeRoster() }
+    val stillAuthorized = { origin.mayStartRosterChange(owner) && canAdministerMembersFromAuthoritativeRoster() }
     return if (stillAuthorized()) {
         progress.preExistingPlanIds = snapshotExistingPlanIds()
         val pending = if (stillAuthorized()) turn.pendingInvite() else null
@@ -218,7 +221,7 @@ private suspend fun ConversationController.writeQueuedInvite(
     val admission =
         GroupPlanInviteAdmission(
             stillWanted = { origin.ownsRosterChange(owner) },
-            maySend = { origin.maySendRosterChange(owner) },
+            maySend = { origin.mayStartRosterChange(owner) },
         ) {
             origin.recheckQueuedRosterConsent(owner) {
                 canAdministerMembersFromAuthoritativeRoster() && unrosteredInviteRefs(refs).size == refs.size
@@ -228,8 +231,14 @@ private suspend fun ConversationController.writeQueuedInvite(
     diagnostic.record(DmCreationPhase.CREATE, DmCreationOutcome.START)
     progress.nativeInvoked = true
     val result =
-        initialAdminInviteWriter(owner.accountRef, owner.groupIdHex, refs, progress.adminTargets, admission)
-            .requireAcceptedPlanInvite()
+        try {
+            initialAdminInviteWriter(owner.accountRef, owner.groupIdHex, refs, progress.adminTargets, admission)
+                .requireAcceptedPlanInvite()
+        } catch (paused: MemberChangePausedException) {
+            turn.returnInvite()
+            progress.nativeInvoked = false
+            throw paused
+        }
     progress.nativeAccepted = true
     progress.acceptance = result.inviteAcceptance()
     diagnostic.record(DmCreationPhase.CREATE, DmCreationOutcome.SUCCESS)
@@ -245,7 +254,7 @@ private suspend fun ConversationController.reconcileQueuedInviteFailure(
     failure: Throwable,
 ): GroupRosterChangeResult {
     val owner = reviewed.owner
-    if (!maySendRosterChange(owner)) return GroupRosterChangeResult(listOf(false))
+    if (!keepsRosterChange(owner)) return GroupRosterChangeResult(listOf(false))
     val reconcilable = canReconcileInviteReply(progress.nativeInvoked, progress.absentBefore, failure)
     val context =
         InviteFailureContext(

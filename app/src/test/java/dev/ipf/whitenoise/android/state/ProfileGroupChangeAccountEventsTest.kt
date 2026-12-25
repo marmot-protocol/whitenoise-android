@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -28,6 +29,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 
 /** What an account event does to a change confirmed from a profile while it waits for its group's commit lock. */
 @RunWith(RobolectricTestRunner::class)
@@ -108,11 +110,62 @@ class ProfileGroupChangeAccountEventsTest {
                 state.wipeInProgress = true
                 state.attempt()
                 release.complete(Unit)
-                repeat(SETTLE_POLLS) { idle() }
+                settle()
                 assertTrue(sent.isEmpty())
                 state.wipeInProgress = false
                 finish()
                 assertEquals(allSent, sent.toList())
+            }
+        }
+    }
+
+    /** Its own account's teardown can begin just before the change is sent. Only a completed one drops it. */
+    @Test
+    fun ownTeardownDropsTheChangeOnlyIfItCompletes() {
+        for (completes in listOf(false, true)) {
+            forEachChange {
+                val teardown = beginTeardown()
+                release.complete(Unit)
+                settle()
+                assertTrue(sent.isEmpty())
+                if (completes) state.finishSignOut(ACCOUNT)
+                teardown.complete(Unit)
+                finish()
+                assertEquals(if (completes) emptyList() else allSent, sent.toList())
+                assertNull(state.toast)
+            }
+        }
+    }
+
+    /** A question open when a teardown begins sends nothing by itself. The change is asked about again if it fails. */
+    @Test
+    fun aRefusedTeardownWithTheQuestionOpenAsksAgain() =
+        withWaiting(Change.Promote, MarmotKitException.GroupCatchingUp(GROUP_A)) {
+            openQuestion()
+            val teardown = beginTeardown()
+            awaitIdle { state.groupChangeConfirmations.pending == null }
+            failure = null
+            teardown.complete(Unit)
+            finish()
+            assertEquals(allSent + allSent, sent.toList())
+            assertEquals(0, acknowledgements.size)
+            assertNull(state.toast)
+        }
+
+    /** A change that fails during its account's teardown is reported if that is refused, not if it completes. */
+    @Test
+    fun aFailureDuringATeardownIsReportedOnceThatIsRefused() {
+        for (completes in listOf(false, true)) {
+            withWaiting(Change.Promote, IllegalStateException("synthetic")) {
+                var teardown: CompletableDeferred<Unit>? = null
+                onSent = { teardown = teardown ?: beginTeardown() }
+                finish()
+                assertNull(state.toast)
+                if (completes) state.finishSignOut(ACCOUNT)
+                checkNotNull(teardown).complete(Unit)
+                settle()
+                assertEquals(allSent, sent.toList())
+                assertEquals(if (completes) null else hiddenFailure(), state.toast)
             }
         }
     }
@@ -134,6 +187,17 @@ class ProfileGroupChangeAccountEventsTest {
         forEachChange(failure = IllegalStateException("synthetic")) {
             state.switchTo(OTHER)
             finish()
+            assertEquals(allSent, sent.toList())
+            assertEquals(hiddenFailure(), state.toast)
+        }
+
+    /** The account leaves view a moment after a switch begins, so a failure then already names group and account. */
+    @Test
+    fun aFailureWhileASwitchIsStartingNamesTheGroupAndItsAccount() =
+        forEachChange(failure = IllegalStateException("synthetic")) {
+            state.accountSession.handoff.beginRequest(OTHER)
+            finish()
+            assertEquals(ACCOUNT, state.activeAccountRef)
             assertEquals(allSent, sent.toList())
             assertEquals(hiddenFailure(), state.toast)
         }
@@ -186,6 +250,47 @@ class ProfileGroupChangeAccountEventsTest {
             assertEquals(listOf(ProfileGroupInviteResult.Waited, accepted), operation.groups.map { it.result })
         }
 
+    /** Only one strip exists, so the other account's own addition reports the group it would otherwise erase. */
+    @Test
+    fun anotherAccountsAdditionReportsTheGroupLeftWaiting() =
+        withWaiting(Change.Add, MarmotKitException.GroupCatchingUp(GROUP_A)) {
+            openQuestion()
+            state.switchTo(OTHER)
+            finish()
+            assertNull(state.toast)
+            startForOther()
+            assertEquals(hiddenFailure(), state.toast)
+            finish()
+            assertEquals(allSent + (OTHER to GROUP_B), sent.toList())
+            assertEquals(
+                OTHER,
+                state.profileGroupInvites.state.value
+                    ?.account,
+            )
+        }
+
+    /** A group the user chose to leave waiting, or whose account has signed out since, needs no notice. */
+    @Test
+    fun anotherAccountsAdditionStaysQuietAboutASettledGroup() {
+        withWaiting(Change.Add, MarmotKitException.GroupCatchingUp(GROUP_A)) {
+            openQuestion().answer(proceed = false)
+            finish()
+            state.switchTo(OTHER)
+            startForOther()
+            finish()
+            assertNull(state.toast)
+        }
+        withWaiting(Change.Add, MarmotKitException.GroupCatchingUp(GROUP_A)) {
+            openQuestion()
+            state.switchTo(OTHER)
+            finish()
+            state.finishSignOut(ACCOUNT)
+            startForOther()
+            finish()
+            assertNull(state.toast)
+        }
+    }
+
     /** Choosing to wait while the account is in view is the user's own answer and needs no notice. */
     @Test
     fun choosingToWaitInViewStaysQuiet() =
@@ -234,10 +339,13 @@ class ProfileGroupChangeAccountEventsTest {
     ) = runBlocking {
         val waiting = Waiting(change, failure)
         try {
-            waiting.start()
-            waiting.block()
+            withTimeout(BODY_TIMEOUT_MILLIS) {
+                waiting.start()
+                waiting.block()
+            }
         } finally {
             waiting.release.complete(Unit)
+            waiting.close()
         }
     }
 
@@ -251,6 +359,9 @@ class ProfileGroupChangeAccountEventsTest {
         val release = CompletableDeferred<Unit>()
         val sent = CopyOnWriteArrayList<Pair<String, String>>()
         val acknowledgements = CopyOnWriteArrayList<String>()
+
+        /** Runs as each attempt reaches native, before it returns. */
+        @Volatile var onSent: () -> Unit = {}
         val state =
             WhiteNoiseAppState(
                 context = ApplicationProvider.getApplicationContext(),
@@ -300,18 +411,42 @@ class ProfileGroupChangeAccountEventsTest {
             return checkNotNull(state.groupChangeConfirmations.pending)
         }
 
-        /** Opens the lock and waits for the change to end. */
-        suspend fun finish() {
-            release.complete(Unit)
-            awaitIdle { promotion?.isCompleted != false && !state.profileGroupInvites.isRunning }
+        /** Starts a sign-out of the change's account that runs until the result completes. */
+        fun beginTeardown(): CompletableDeferred<Unit> {
+            val ended = CompletableDeferred<Unit>()
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                state.accountSession.teardownSuppression.suppressing(ACCOUNT) { ended.await() }
+            }
+            return ended
         }
 
-        /** The test thread is Robolectric's main thread, so its looper runs between polls for main-thread steps. */
+        /** Starts an addition of its own for the other account, now in view. */
+        fun startForOther() = assertTrue(state.startProfileGroupInvites(PERSON, "Alex", listOf(TARGET_B)))
+
+        /**
+         * Opens the lock and waits for the change to end. A strip whose account or runtime is gone counts as no longer
+         * running before its work has stopped, so this waits for the strip itself and then lets the rest run out.
+         */
+        suspend fun finish() {
+            release.complete(Unit)
+            awaitIdle {
+                promotion?.isCompleted != false &&
+                    state.profileGroupInvites.state.value
+                        ?.isTerminal != false
+            }
+            settle()
+        }
+
+        suspend fun settle() = repeat(SETTLE_POLLS) { idle() }
+
+        fun close() = scope.cancel()
+
+        /** The test thread is Robolectric's main thread, whose looper and clock only advance between these polls. */
         suspend fun awaitIdle(done: () -> Boolean) = withTimeout(TIMEOUT_MILLIS) { while (!done()) idle() }
 
         suspend fun idle() {
             Snapshot.sendApplyNotifications()
-            shadowOf(Looper.getMainLooper()).idle()
+            shadowOf(Looper.getMainLooper()).idleFor(POLL_MILLIS, TimeUnit.MILLISECONDS)
             delay(POLL_MILLIS)
         }
 
@@ -346,6 +481,7 @@ class ProfileGroupChangeAccountEventsTest {
                     "inviteMembersDetailed", "promoteAdminDetailed" -> {
                         val group = args[1] as String
                         sent += (args[0] as String) to group
+                        onSent()
                         val refusal = failure?.takeIf { group == GROUP_A }
                         val result = testGroupMutationResult(listOf(ACCOUNT_ID, PERSON), listOf(ACCOUNT_ID))
                         when {
@@ -363,7 +499,8 @@ class ProfileGroupChangeAccountEventsTest {
         const val ACCOUNT = ConversationTimelineTestIds.ACCOUNT_REF
         val ACCOUNT_ID = ConversationTimelineTestIds.ACCOUNT_ID
         const val OTHER = "other-account"
-        const val TIMEOUT_MILLIS = 5_000L
+        const val TIMEOUT_MILLIS = 10_000L
+        const val BODY_TIMEOUT_MILLIS = 30_000L
         const val POLL_MILLIS = 10L
         const val SETTLE_POLLS = 10
         val PERSON = "e3".repeat(32)

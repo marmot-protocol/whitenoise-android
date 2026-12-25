@@ -22,11 +22,22 @@ internal fun ConversationController.currentRosterChangeOwner(): GroupRosterQueue
         .takeIf(this::ownsRosterChange)
 }
 
+/** Whether a confirmed change still belongs to its account, even while a sign-out or wipe that may fail is running. */
+internal fun ConversationController.keepsRosterChange(owner: GroupRosterQueueOwner): Boolean =
+    conversationAccountRef == owner.accountRef &&
+        group.groupIdHex == owner.groupIdHex &&
+        appState.keepsMemberChange(owner.accountRef, owner.memberChanges, conversationMarmot)
+
 /** Whether a confirmed change may still be sent for its own account, in view or not. */
 internal fun ConversationController.maySendRosterChange(owner: GroupRosterQueueOwner): Boolean =
     conversationAccountRef == owner.accountRef &&
         group.groupIdHex == owner.groupIdHex &&
         appState.mayStillChangeMembers(owner.accountRef, owner.memberChanges, conversationMarmot)
+
+/** The check just before a confirmed change is sent. See [mayStartMemberChange]. */
+internal fun ConversationController.mayStartRosterChange(owner: GroupRosterQueueOwner): Boolean =
+    keepsRosterChange(owner) &&
+        appState.mayStartMemberChange(owner.accountRef, owner.memberChanges, conversationMarmot)
 
 /** Whether [owner]'s account is also in view, so its change may be confirmed, shown and asked about here. */
 internal fun ConversationController.ownsRosterChange(owner: GroupRosterQueueOwner): Boolean =

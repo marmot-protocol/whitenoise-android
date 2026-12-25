@@ -14,6 +14,7 @@ suspend fun ConversationController.setMemberAdmin(
     admin: Boolean,
 ): Boolean {
     val owner = rosterAdmissionOwner(R.string.toast_couldnt_update_admin) ?: return false
+    if (isMemberMutationPending(member.memberIdHex)) return false
     val change = SetAdmin(member.memberIdHex, admin)
     if (!admin && isAdmin(member) && GroupProjector.revokeWouldDepleteAdmins(group, member, memberCount)) {
         return presentAdminCommitOutcome(GroupAdministrationCommitOutcome.KEEP_ONE_ADMIN, adminAdded = false)
@@ -33,13 +34,16 @@ private suspend fun ConversationController.commitQueuedAdminChange(
     appState.withMemberChangeLock(owner.accountRef, owner.groupIdHex) {
         var invoked = false
         try {
-            withRosterChangeAuthority(owner, refresh, null, retrySuperseded = refresh) {
+            withStartingRosterAuthority(owner, refresh, retrySuperseded = refresh) {
                 val refusal = adminChangeRefusal(change)
                 if (refusal != null) {
                     this@commitQueuedAdminChange.presentAdminRefusal(owner, refusal, change.admin)
-                    return@withRosterChangeAuthority GroupRosterChangeResult(listOf(false))
+                    return@withStartingRosterAuthority GroupRosterChangeResult(listOf(false))
                 }
                 val result = invokeQueuedAdminChange(this@commitQueuedAdminChange, owner, change) { invoked = true }
+                if (!maySendRosterChange(owner)) {
+                    return@withStartingRosterAuthority GroupRosterChangeResult(listOf(false))
+                }
                 if (applyConfirmedAdminChange(owner, change, result)) {
                     if (ownsRosterChange(owner)) {
                         presentAdminCommitOutcome(GroupAdministrationCommitOutcome.COMMITTED, change.admin)
@@ -61,14 +65,13 @@ private suspend fun ConversationController.commitQueuedAdminChange(
         }
     }
 
-/** Applies the response while its change is still wanted and checks that it establishes the reviewed role. */
+/** Applies the response and checks that it establishes the reviewed role. */
 private fun ConversationController.applyConfirmedAdminChange(
     owner: GroupRosterQueueOwner,
     change: SetAdmin,
     result: GroupMutationResultFfi,
 ): Boolean =
-    maySendRosterChange(owner) &&
-        applyMutationDetails(owner.accountRef, result.details) &&
+    applyMutationDetails(owner.accountRef, result.details) &&
         result.summary.acceptDisposition != SendAcceptDispositionFfi.COMPLETION_UNKNOWN &&
         authoritativeAdminRoleMatches(change)
 
@@ -103,7 +106,7 @@ private suspend fun ConversationController.invokeQueuedAdminChange(
 
 /** Checks the originating owner at the first native call, before an acknowledged retry is admitted. */
 private suspend fun ConversationController.requireAdminChangeOwner(owner: GroupRosterQueueOwner) {
-    if (!isAdmittedGroupChange() && !maySendRosterChange(owner)) {
+    if (!isAdmittedGroupChange() && !mayStartRosterChange(owner)) {
         throw CancellationException("Group roster owner changed")
     }
 }

@@ -12,6 +12,7 @@ suspend fun ConversationController.removeMember(
     refreshAuthorityBeforeCommit: Boolean = false,
 ): Boolean {
     val owner = rosterAdmissionOwner(R.string.toast_couldnt_remove_member) ?: return false
+    if (isMemberMutationPending(member.memberIdHex)) return false
     val target = OptimisticGroupRosterMutation.Remove(member.memberIdHex)
     val confirmed =
         submitRosterChange(owner, target) { turn, refreshAuthority ->
@@ -40,27 +41,30 @@ private suspend fun ConversationController.removeQueuedMembers(
         val targets = changes.map(OptimisticGroupRosterMutation.Remove::memberIdHex)
         if (!maySendRosterChange(owner)) return@withMemberChangeLock rejectedRemovals(targets)
         var attempted = emptyList<String>()
+        var accepted = false
         try {
             runCatchingCancellable {
-                withRosterChangeAuthority(
+                withStartingRosterAuthority(
                     owner,
                     refreshAuthorityBeforeCommit || refreshAuthority,
-                    null,
                     retrySuperseded = refreshAuthority,
                 ) {
                     val selected =
                         targets.distinctBy(String::lowercase).filter { authoritativeAdministrationTarget(it) != null }
-                    if (selected.isEmpty()) return@withRosterChangeAuthority rejectedRemovals(targets)
+                    if (selected.isEmpty()) return@withStartingRosterAuthority rejectedRemovals(targets)
                     val result =
                         invokeQueuedRemovals(this@removeQueuedMembers, owner, selected) { attempted = selected }
-                    if (!maySendRosterChange(owner)) return@withRosterChangeAuthority rejectedRemovals(targets)
+                    accepted = result.summary.acceptDisposition != SendAcceptDispositionFfi.COMPLETION_UNKNOWN
+                    if (!maySendRosterChange(owner)) return@withStartingRosterAuthority rejectedRemovals(targets)
                     if (applyConfirmedRemovals(owner, result)) {
                         removalOutcomes(targets, attempted)
                     } else {
                         this@removeQueuedMembers.reconcileRemovals(owner, targets, attempted)
                     }
                 }?.also { result ->
-                    if (!result.confirmed.all { it }) presentRemovalFailure(owner, result.authorityUncertain)
+                    // A removal MDK accepted did not fail when only a teardown kept its roster from being read.
+                    val made = accepted && !maySendRosterChange(owner)
+                    if (!made && !result.confirmed.all { it }) presentRemovalFailure(owner, result.authorityUncertain)
                 } ?: rejectedRemovals(targets, authorityUncertain = true).also {
                     presentRemovalFailure(owner, authorityUncertain = false)
                 }
@@ -114,7 +118,7 @@ private suspend fun ConversationController.invokeQueuedRemovals(
         },
     ) {
         appState.marmotIo(MarmotTraceSection.REMOVE_MEMBERS) {
-            if (!isAdmittedGroupChange() && (this !== conversationMarmot || !origin.maySendRosterChange(owner))) {
+            if (!isAdmittedGroupChange() && (this !== conversationMarmot || !origin.mayStartRosterChange(owner))) {
                 throw CancellationException("Group roster owner changed")
             }
             onInvoked()

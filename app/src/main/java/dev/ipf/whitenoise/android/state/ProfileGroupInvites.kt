@@ -98,8 +98,9 @@ internal class ProfileGroupInvites(
 
     /**
      * Publishes the review immediately and dispatches its first destination after the caller can navigate. The
-     * operation runs for as long as [stillOwned] holds. [isShown] says whether [account] is in view; when it is not,
-     * [reportHidden] gets the destinations that failed once the operation settles.
+     * operation runs for as long as [stillOwned] holds. [isShown] says whether [account] is in view, and [staysInView]
+     * also that no switch is taking it away. Otherwise [reportHidden] gets the destinations that failed once the
+     * operation settles, and those whose question closed unanswered once another account's operation replaces it.
      */
     @Suppress("LongParameterList")
     fun start(
@@ -109,11 +110,13 @@ internal class ProfileGroupInvites(
         targets: List<ProfileGroupInviteTarget>,
         stillOwned: () -> Boolean,
         isShown: () -> Boolean = { true },
-        reportHidden: (failed: List<ProfileGroupInviteTarget>) -> Unit = {},
+        staysInView: () -> Boolean = isShown,
+        reportHidden: (notAdded: List<ProfileGroupInviteTarget>) -> Unit = {},
         invite: suspend (ProfileGroupInviteTarget, stillWanted: () -> Boolean) -> ProfileGroupInviteResult,
     ): Boolean {
         if (isRunning || targets.isEmpty() || !stillOwned()) return false
-        val next = InviteRequest(recipientIdHex, stillOwned, isShown, reportHidden, invite)
+        request?.takeIf { state.value?.account != account }?.reportUnanswered()
+        val next = InviteRequest(recipientIdHex, stillOwned, isShown, staysInView, reportHidden, invite)
         request = next
         val groups = targets.map { ProfileGroupInviteProgress(it) }
         nextId += 1
@@ -183,7 +186,9 @@ internal class ProfileGroupInvites(
                     val result = current.invite(group.target, stillWanted)
                     if (owns(current)) {
                         // Stopping while a question is open cancels that destination too.
-                        val cancelledQuestion = !stillWanted() && result == ProfileGroupInviteResult.Waited
+                        val waited = result == ProfileGroupInviteResult.Waited
+                        val cancelledQuestion = !stillWanted() && waited
+                        if (waited && !cancelledQuestion && !current.staysInView()) current.unanswered += group.target
                         publishResult(index, if (cancelledQuestion) ProfileGroupInviteResult.Cancelled else result)
                     }
                 }
@@ -224,7 +229,7 @@ internal class ProfileGroupInvites(
         val phase = if (cancelled) ProfileGroupInvitePhase.Cancelled else ProfileGroupInvitePhase.Finished
         snapshots.value = current.copy(groups = groups, phase = phase)
         val failed = groups.filter { it.result is ProfileGroupInviteResult.Failed }.map { it.target }
-        if (failed.isNotEmpty() && !request.isShown()) request.reportHidden(failed)
+        if (failed.isNotEmpty() && !request.staysInView()) request.reportHidden(failed)
     }
 
     /** Drops both the visible snapshot and its retained retry handler. */
@@ -245,9 +250,18 @@ internal class ProfileGroupInvites(
         val recipientIdHex: String,
         val stillOwned: () -> Boolean,
         val isShown: () -> Boolean,
-        val reportHidden: (failed: List<ProfileGroupInviteTarget>) -> Unit,
+        val staysInView: () -> Boolean,
+        val reportHidden: (notAdded: List<ProfileGroupInviteTarget>) -> Unit,
         val invite: suspend (ProfileGroupInviteTarget, stillWanted: () -> Boolean) -> ProfileGroupInviteResult,
-    )
+    ) {
+        /** Destinations still waiting although the user never chose to wait, as their account was leaving view. */
+        val unanswered = mutableListOf<ProfileGroupInviteTarget>()
+
+        /** Names those destinations in a notice, as another account's operation replaces the strip that lists them. */
+        fun reportUnanswered() {
+            if (stillOwned() && unanswered.isNotEmpty()) reportHidden(unanswered.toList())
+        }
+    }
 }
 
 /**

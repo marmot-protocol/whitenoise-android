@@ -40,6 +40,7 @@ internal fun ConversationController.canRemoveProfile(person: String): Boolean {
         !group.pendingConfirmation &&
         !group.disbanding &&
         !group.isRetired &&
+        !isMemberMutationPending(person) &&
         GroupMemberMenuAction.RemoveMember in
         profileSheetAdminActions(
             viewerIsMember = isSelfMember,

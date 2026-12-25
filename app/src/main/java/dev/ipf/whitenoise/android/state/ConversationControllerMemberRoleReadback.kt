@@ -35,7 +35,7 @@ internal suspend fun ConversationController.failedAdminChange(
     invoked: Boolean,
     failure: Throwable,
 ): GroupRosterChangeResult {
-    if (!maySendRosterChange(owner)) return GroupRosterChangeResult(listOf(false))
+    if (!keepsRosterChange(owner)) return GroupRosterChangeResult(listOf(false))
     if (invoked) return reconcileAdminChange(owner, change, failure)
     reportRosterFailure(owner, R.string.toast_couldnt_update_admin) {
         recordAdminChangeFailure(failure, uncertain = false)

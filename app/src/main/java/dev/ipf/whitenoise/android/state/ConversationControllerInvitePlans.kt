@@ -81,23 +81,27 @@ internal suspend fun ConversationController.refreshPlanInvitePresentation(
 
 /**
  * Reports an accepted invitation reply while [account] and [runtimeGeneration] still own this conversation: a plan's
- * own notice when MDK persisted one, otherwise the single-commit notice with the people resolution skipped.
+ * own notice when MDK persisted one, otherwise the single-commit notice with the people resolution skipped. False when
+ * they no longer own it, so nothing was shown.
  */
 internal suspend fun ConversationController.presentInviteResult(
     account: String,
     runtimeGeneration: Int,
     result: InviteMembersWithPlanResultFfi,
     memberLabels: Map<String, SubmittedMemberLabel>,
-) {
-    if (!ownsInviteNoticePublication(account, runtimeGeneration)) return
+): Boolean {
+    if (!ownsInviteNoticePublication(account, runtimeGeneration)) return false
     val notice = result.planInviteNotice(appState, account, memberLabels)
-    if (notice == null) {
-        val skipped =
+    val skipped =
+        if (notice == null) {
             result.invite.memberOutcomes.skippedGroupMembersDetailFor(appState, memberLabels, accountRef = account)
-        if (ownsInviteNoticePublication(account, runtimeGeneration)) {
-            presentInviteAccepted(skipped, result.inviteAcceptance())
+        } else {
+            null
         }
-    } else if (ownsInviteNoticePublication(account, runtimeGeneration)) {
+    if (!ownsInviteNoticePublication(account, runtimeGeneration)) return false
+    if (notice == null) {
+        presentInviteAccepted(skipped, result.inviteAcceptance())
+    } else {
         appState.presentConversationTransient(
             account,
             group.groupIdHex,
@@ -106,6 +110,7 @@ internal suspend fun ConversationController.presentInviteResult(
             kind = notice.kind,
         )
     }
+    return true
 }
 
 /** Captured state for reconciling or surfacing a non-cancellation invitation failure. */

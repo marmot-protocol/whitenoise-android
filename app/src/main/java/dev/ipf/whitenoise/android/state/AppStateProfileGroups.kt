@@ -119,9 +119,7 @@ internal fun WhiteNoiseAppState.startProfileGroupInvites(
             .distinctBy { it.groupIdHex.lowercase() }
     // A sign-out of this account may still fail, so only its completion ends the operation. Waiting destinations hold
     // for it to end before they are sent.
-    val stillOwned = {
-        marmotOrNull() === runtime && accountSession.memberChangeLifetimes.isCurrent(account, captured)
-    }
+    val stillOwned = { keepsMemberChange(account, captured, runtime) }
     return profileGroupInvites.start(
         account = account,
         recipientIdHex = ref,
@@ -129,8 +127,10 @@ internal fun WhiteNoiseAppState.startProfileGroupInvites(
         targets = targets,
         stillOwned = stillOwned,
         isShown = { activeAccountRef == account },
-        reportHidden = { failed ->
-            presentHiddenMemberChangeFailure(account, R.string.toast_couldnt_add_members, failed.map { it.title })
+        staysInView = { staysInView(account) },
+        reportHidden = { notAdded ->
+            val titles = notAdded.map { it.title }
+            reportHiddenMemberChangeFailure(account, R.string.toast_couldnt_add_members, titles, stillOwned)
         },
         invite = { group, stillWanted ->
             val result =
@@ -138,7 +138,7 @@ internal fun WhiteNoiseAppState.startProfileGroupInvites(
                     account = account,
                     groupIdHex = group.groupIdHex,
                     ref = ref,
-                    stillWanted = { stillWanted() && mayStillChangeMembers(account, captured, runtime) },
+                    stillWanted = { stillWanted() && mayStartMemberChange(account, captured, runtime) },
                     makeAdmin = group.makeAdmin,
                 )
             result?.fold(
@@ -177,7 +177,7 @@ private suspend fun WhiteNoiseAppState.inviteProfileToGroup(
                     account,
                     groupIdHex,
                     invite = true,
-                    stillWanted = { stillWanted() && mayAskAboutMemberChange(account) },
+                    stillWanted = { mayAskAboutMemberChange(account) && stillWanted() },
                     actionLabel = R.string.group_action_add_members,
                     affectedMemberIds = members,
                     initialAdminIds = admins.toSet(),

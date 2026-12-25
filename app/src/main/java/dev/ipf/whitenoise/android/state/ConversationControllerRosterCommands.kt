@@ -37,12 +37,16 @@ internal fun ConversationController.reportRosterFailure(
     @StringRes title: Int,
     inConversation: () -> Unit,
 ) {
-    if (ownsRosterChange(owner)) {
-        inConversation()
-    } else if (maySendRosterChange(owner)) {
-        val name = this.title(notificationGroupTitleCopy(appState.appContext))
-        appState.presentHiddenMemberChangeFailure(owner.accountRef, title, listOf(name))
-    }
+    if (ownsRosterChange(owner)) inConversation() else reportHiddenRosterFailure(owner, title)
+}
+
+/** Reports a failure app-wide with its group and account named, as neither has to be on screen. */
+internal fun ConversationController.reportHiddenRosterFailure(
+    owner: GroupRosterQueueOwner,
+    @StringRes title: Int,
+) {
+    val name = this.title(notificationGroupTitleCopy(appState.appContext))
+    appState.reportHiddenMemberChangeFailure(owner.accountRef, title, listOf(name)) { keepsRosterChange(owner) }
 }
 
 /**
@@ -87,6 +91,24 @@ internal suspend fun <T> ConversationController.withRosterChangeAuthority(
             withReplacementRosterAuthority(owner, stillWanted, unavailable, retrySuperseded, block)
         else -> unavailable
     }
+}
+
+/**
+ * Supplies authority for a change that is about to be sent, or null when the roster cannot be read. A teardown or a
+ * new runtime generation that interrupted the read says nothing about the change, so the attempt starts over.
+ */
+internal suspend fun <T : Any> ConversationController.withStartingRosterAuthority(
+    owner: GroupRosterQueueOwner,
+    refresh: Boolean,
+    retrySuperseded: Boolean,
+    block: suspend ConversationController.() -> T?,
+): T? {
+    val generation = appState.runtimeGeneration
+    val result = withRosterChangeAuthority(owner, refresh, null, retrySuperseded, block)
+    if (result == null && mayStartRosterChange(owner) && appState.runtimeGeneration != generation) {
+        throw MemberChangePausedException()
+    }
+    return result
 }
 
 /** A mounted successor may supply authority. A disposed controller falls back to one temporary reader. */
