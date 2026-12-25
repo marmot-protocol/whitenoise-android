@@ -18,6 +18,14 @@
         "test_ids": [
           "STB-002"
         ]
+      },
+      {
+        "surface": "Event card author refreshes leave out relays MarmotKit refuses",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventCardResolver.kt",
+        "anchor": "fun WhiteNoiseAppState.publicEventCardRelays(",
+        "test_ids": [
+          "SYS-014"
+        ]
       }
     ]
   },

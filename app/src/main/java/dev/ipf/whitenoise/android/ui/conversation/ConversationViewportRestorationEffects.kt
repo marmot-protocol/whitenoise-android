@@ -9,7 +9,6 @@ import androidx.compose.runtime.withFrameNanos
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.isLoadingPage
 import dev.ipf.whitenoise.android.state.isWithheld
-import dev.ipf.whitenoise.android.state.loadUntilMessageAvailable
 import dev.ipf.whitenoise.android.state.returnToLatestWindow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -26,8 +25,9 @@ internal data class ConversationViewportRestorationInputs(
     // The tapped card's message, already verified against this controller's account and group.
     val notificationTargetMessageId: String? = null,
     val savedBackfillRetryGeneration: Long = 0L,
-    // True once a message sent while the first page loaded has placed the newest edge, read after that page arrives.
+    // True once a message sent while the entry loads takes the newest edge, so no older position is written over it.
     val acceptedSendOwnsEntry: () -> Boolean = { false },
+    val acceptedSendReturning: () -> Boolean = { false },
 )
 
 internal data class ConversationViewportRestorationCallbacks(
@@ -92,8 +92,8 @@ internal fun ConversationViewportStructureEffect(
 
 /**
  * A saved logical position is reapplied after materialization because LazyListState
- * can clamp while the bounded window is empty. It takes precedence over entry unread, and a message sent while
- * the first page loaded takes precedence over both.
+ * can clamp while the bounded window is empty. It takes precedence over entry unread, and a message sent before
+ * the saved position is placed takes precedence over both.
  */
 @Suppress("FunctionNaming") // Compose functions use UpperCamelCase.
 @Composable
@@ -111,25 +111,17 @@ private fun ConversationSavedViewportEffect(
         // this screen has established its current reading position.
         if (restore == null || inputs.presentation.anchored || invitePending) return@LaunchedEffect
         controller.awaitSavedViewportTimeline()
-        val isCurrent = { owner.isActive && !controller.inviteBlocksHistory }
-        if (!isCurrent()) return@LaunchedEffect
-        if (inputs.acceptedSendOwnsEntry()) {
-            ConversationEntryPositioning(controller, viewport, owner, inputs, callbacks).keepAcceptedSend()
-            return@LaunchedEffect
+        val isCurrent = {
+            owner.isActive && !controller.inviteBlocksHistory && !inputs.acceptedSendOwnsEntry()
         }
-        restore.anchorMessageIdHex?.takeIf { it.isNotBlank() }?.let { controller.loadUntilMessageAvailable(it) }
-        val result = backfillSavedViewport(controller, isCurrent)
-        if (!isCurrent()) return@LaunchedEffect
-        val exhausted = result == ConversationInitialTimelineBackfillResult.Exhausted
-        when {
-            exhausted && controller.timeline.none(controller::isVisibleConversationRow) -> {
-                if (owner.completeEmptyPosition(controller.conversationTimelineStructure(), viewport.height())) {
-                    callbacks.onAnchored(null)
-                }
-            }
-            result == ConversationInitialTimelineBackfillResult.Superseded -> Unit
-            else -> controller.commitSavedViewport(restore, viewport, owner, callbacks, isCurrent)
+        val entry = ConversationEntryPositioning(controller, viewport, owner, inputs, callbacks)
+
+        /** Restores the saved position, again when a message sent meanwhile could not reach the newest messages. */
+        suspend fun restoreSaved() {
+            if (isCurrent()) controller.restoreSavedViewport(restore, viewport, owner, callbacks, isCurrent)
+            entry.keepAcceptedSend(::restoreSaved)
         }
+        restoreSaved()
     }
 }
 
@@ -147,7 +139,7 @@ private suspend fun ConversationController.awaitSavedViewportTimeline() {
 }
 
 /** A saved target can load a centered, background-only window. Fall back to visible history, then to Latest. */
-private suspend fun backfillSavedViewport(
+internal suspend fun backfillSavedViewport(
     controller: ConversationController,
     isCurrent: () -> Boolean,
 ): ConversationInitialTimelineBackfillResult {
@@ -182,7 +174,7 @@ private suspend fun backfillSavedViewport(
  * Waits for the saved position to resolve against visible rows, commits it and reports the anchor, retrying each frame
  * until the commit lands or the owner stops being current.
  */
-private suspend fun ConversationController.commitSavedViewport(
+internal suspend fun ConversationController.commitSavedViewport(
     restore: ConversationScrollSnapshot,
     viewport: ConversationTimelineViewport,
     owner: ConversationViewportRestorationOwner,
@@ -310,7 +302,7 @@ private fun ConversationEntryViewportEffect(
             return@LaunchedEffect
         }
         val positioning = ConversationEntryPositioning(controller, viewport, owner, inputs, callbacks)
-        if (inputs.acceptedSendOwnsEntry()) positioning.keepAcceptedSend() else positioning.run()
+        if (!positioning.keepAcceptedSend(positioning::run)) positioning.run()
     }
 }
 
