@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
@@ -22,12 +23,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** The shell and the composer both show dictation while it waits to start, but only one of them announces it. */
 @RunWith(RobolectricTestRunner::class)
 @OptIn(ExperimentalCoroutinesApi::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 internal class DictationShellAnnouncementTest : DictationNavigationRenderFixture() {
     private val target = ConversationDictationTarget(ACCOUNT, GROUP, TextFieldValue(), 0L, ConversationDictationMode.InApp)
@@ -56,7 +55,7 @@ internal class DictationShellAnnouncementTest : DictationNavigationRenderFixture
 
         // One set of commands belongs to the shell control and the other to the composer.
         composeRule
-            .onAllNodes(hasTag(COMPOSER_DICTATION_COMPACT_ACTIONS_TAG), useUnmergedTree = true)
+            .onAllNodes(hasTestTag(COMPOSER_DICTATION_COMPACT_ACTIONS_TAG), useUnmergedTree = true)
             .assertCountEquals(2)
         val polite = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
         composeRule.onAllNodes(polite, useUnmergedTree = true).assertCountEquals(1)
@@ -66,7 +65,4 @@ internal class DictationShellAnnouncementTest : DictationNavigationRenderFixture
             .assert(polite)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, preparing))
     }
-
-    /** Matches a node by its test tag. */
-    private fun hasTag(tag: String) = SemanticsMatcher.expectValue(SemanticsProperties.TestTag, tag)
 }
