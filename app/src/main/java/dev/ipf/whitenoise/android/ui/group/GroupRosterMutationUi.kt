@@ -74,6 +74,7 @@ internal fun PendingGroupInviteRow(
     avatarUrl: String?,
     onClick: (() -> Unit)?,
     status: (@Composable () -> Unit)? = null,
+    allowRemoteAvatarFetch: Boolean = true,
 ) {
     PersonRow(
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -92,6 +93,7 @@ internal fun PendingGroupInviteRow(
             )
         },
         avatarDomain = AvatarImageLoader.publicProfiles(),
+        allowRemoteAvatarFetch = allowRemoteAvatarFetch,
     )
 }
 

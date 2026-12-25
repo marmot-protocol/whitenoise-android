@@ -1,0 +1,9 @@
+appId: dev.ipf.whitenoise.android.maestrolab
+name: presentation-extra-native-dm-add-to-groups
+---
+- runFlow: ../fixtures/emulator-interruption.yaml
+- assertVisible: Add to a group
+- assertVisible: Add Maestro Bob to groups
+- tapOn: Back
+- assertVisible:
+    id: presentation.complete

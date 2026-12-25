@@ -6,9 +6,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.GroupRosterChangeResult
 import dev.ipf.whitenoise.android.state.MessageDeleteCapability
 import dev.ipf.whitenoise.android.state.OptimisticGroupRosterMutation
+import dev.ipf.whitenoise.android.state.ProfileGroupPickerState
 import dev.ipf.whitenoise.android.state.SubmittedMemberLabel
 import dev.ipf.whitenoise.android.state.canAdministerMembersFromAuthoritativeRoster
 import dev.ipf.whitenoise.android.state.cancelPendingInvite
@@ -17,6 +19,7 @@ import dev.ipf.whitenoise.android.state.refreshMembers
 import dev.ipf.whitenoise.android.state.resolveNpubForDisplay
 import dev.ipf.whitenoise.android.ui.conversation.AgentOperationDeleteDialog
 import dev.ipf.whitenoise.android.ui.conversation.share.LocationPickerScreen
+import dev.ipf.whitenoise.android.ui.group.DmAddToGroupsScreen
 import dev.ipf.whitenoise.android.ui.group.GroupPendingInvite
 import dev.ipf.whitenoise.android.ui.group.GroupPendingInviteRow
 import kotlinx.coroutines.CompletableDeferred
@@ -30,6 +33,15 @@ internal fun MaestroNativePresentation(fixture: MaestroPresentationFixture) {
         fixture.scenario == "extra-native-library-menu" -> MaestroLibraryPresentation(fixture)
         fixture.scenario == "extra-native-agent-activity" -> MaestroAgentActivityPresentation(fixture)
         fixture.scenario == "extra-native-pending-invite-menu" -> PendingInviteMenuPresentation(fixture)
+        fixture.scenario == "extra-native-dm-add-to-groups" ->
+            DmAddToGroupsScreen(
+                controller = checkNotNull(fixture.nativeController),
+                target = RecipientSearch.Candidate(fixture.peerAccountIdHex, "Maestro Bob", npub = ""),
+                state = ProfileGroupPickerState.empty(),
+                onClose = { fixture.finish("dismiss") },
+                onRetry = { error("A loaded group list must not offer Retry") },
+                onAdd = { error("Dismissal must not add anyone to a group") },
+            )
         fixture.scenario == "extra-native-location-cancel" ->
             LocationPickerScreen(
                 hasFineGrant = false,
