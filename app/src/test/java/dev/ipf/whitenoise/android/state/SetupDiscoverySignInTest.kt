@@ -278,8 +278,9 @@ class SetupDiscoverySignInTest {
                 arrayOf(MarmotInterface::class.java),
             ) { proxy, method, arguments ->
                 val name = method.name.substringBefore('-')
-                calls += name
+                // Arguments first, so a test that sees the call name can always read them.
                 arguments?.let { callArguments[name] = it.toList() }
+                calls += name
                 when (name) {
                     "accountIdHex" -> SIGN_IN_ACCOUNT_HEX
                     "beginOnboarding" -> {

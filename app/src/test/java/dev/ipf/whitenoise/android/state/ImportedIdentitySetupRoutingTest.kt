@@ -296,8 +296,9 @@ class ImportedIdentitySetupRoutingTest {
         }
 
     /**
-     * Only a sign-in that turns the choice on replaces the saved discovery list, on the nsec and Amber paths. A default
-     * sign-in to an account MDK already keeps restricted runs the saved setup, keeping any relay the person entered.
+     * A sign-in that turns the choice on replaces the saved discovery list, on the nsec and Amber paths. A default
+     * sign-in to an account MDK already keeps restricted, whose checks have started, runs the saved setup and keeps any
+     * relay the person entered. A fresh attempt for such an account is narrowed instead (SetupDiscoverySignInTest).
      */
     @Test
     fun onlyARestrictedSignInReplacesTheSavedDiscoveryList() =
@@ -444,8 +445,9 @@ class ImportedIdentitySetupRoutingTest {
                 arrayOf(MarmotInterface::class.java),
             ) { proxy, method, arguments ->
                 val name = method.name.substringBefore('-')
-                calls += name
+                // Arguments first, so a test that sees the call name can always read them.
                 arguments?.let { callArguments[name] = it.toList() }
+                calls += name
                 when (name) {
                     "accountIdHex" -> imported.accountIdHex
                     "beginExternalSignerOnboarding" -> if (acceptAmberSetup) pending else failSuspendedCall(arguments)
