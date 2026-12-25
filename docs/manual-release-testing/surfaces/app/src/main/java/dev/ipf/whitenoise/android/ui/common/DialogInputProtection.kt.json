@@ -9,7 +9,6 @@
         "anchor": "fun ProtectDialogInput(",
         "test_ids": [
           "SET-079",
-          "SET-074",
           "ACC-010",
           "ONB-001"
         ]

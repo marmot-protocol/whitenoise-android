@@ -11,6 +11,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -136,13 +137,7 @@ internal fun ReceivedContactActions(
         remember(controller, messageIdHex, attachmentIndex, reference.sourceEpoch) {
             mutableStateOf<String?>(null)
         }
-    val labels =
-        ReceivedContactActionLabels(
-            unavailable = stringResource(R.string.media_couldnt_load),
-            invalid = stringResource(R.string.contact_invalid_vcard),
-            failed = stringResource(R.string.contact_action_failed),
-            noHandler = stringResource(R.string.media_no_app_to_open),
-        )
+    val labels = receivedContactActionLabels()
 
     /** Recheck the destination after the potentially slow native fetch and before any external activity. */
     fun ownerCurrent(): Boolean =
@@ -206,8 +201,21 @@ private data class ReceivedContactActionLabels(
     val invalid: String,
     val failed: String,
     val noHandler: String,
+    val storageFull: String,
 )
 
+/** The localized outcomes a contact action can show under the card. */
+@Composable
+private fun receivedContactActionLabels() =
+    ReceivedContactActionLabels(
+        unavailable = stringResource(R.string.media_couldnt_load),
+        invalid = stringResource(R.string.contact_invalid_vcard),
+        failed = stringResource(R.string.contact_action_failed),
+        noHandler = stringResource(R.string.media_no_app_to_open),
+        storageFull = stringResource(R.string.error_storage_full),
+    )
+
+/** Runs one contact action on the exact received file, and returns the failure to show, or null. */
 @Suppress("LongParameterList", "ReturnCount", "CyclomaticComplexMethod")
 private suspend fun executeReceivedContactAction(
     action: ReceivedContactAction,
@@ -243,6 +251,8 @@ private suspend fun executeReceivedContactAction(
         }
     } catch (cancel: CancellationException) {
         throw cancel
+    } catch (_: MarmotKitException.StorageFull) {
+        if (ownerCurrent()) labels.storageFull else null
     } catch (_: java.io.IOException) {
         if (ownerCurrent()) labels.failed else null
     } catch (_: RuntimeException) {

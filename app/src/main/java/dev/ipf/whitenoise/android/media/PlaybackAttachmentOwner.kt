@@ -72,10 +72,16 @@ internal data class EphemeralPlaybackSlot(
             owner = owner,
         )
 
-    /** Stable in-memory coordination key for single-flight and path-lock serialization; never used on disk. */
+    /**
+     * Stable in-memory coordination key for single-flight and path-lock serialization; never used on disk. It includes
+     * the body generation, so a load begun after a cleanup never joins one that the cleanup has already retired.
+     */
     val coordinationKey: String =
         "${key.directoryPath}#${key.messageIdHexLower}#${key.attachmentIndex}#${key.sourceEpoch}" +
-            "#${key.ciphertextSha256Lower.orEmpty()}#$owner"
+            "#${key.ciphertextSha256Lower.orEmpty()}#$owner#${bodyToken?.generation}"
+
+    /** True when a cleanup retired the body this owned slot was captured for. */
+    fun isBodyRetired(): Boolean = owner != null && !AttachmentBodyFence.isCurrentFor(bodyToken, owner.account)
 }
 
 /** One tracked ephemeral playback copy (either in-flight publication or committed for active session use). */

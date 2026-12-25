@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.annotation.StringRes
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppText
-import dev.ipf.whitenoise.android.state.ConversationNoticeDestination
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.state.privacySafeErrorPresentation
@@ -29,24 +28,27 @@ internal fun MessageAttachmentSaveSummary.confirmationPresentation(context: Cont
             },
     )
 
+/**
+ * Shows the result of saving a message's attachments on whatever screen is in front. The user may have left the chat
+ * by then, or opened a profile over it, so the result belongs to the app rather than to the chat.
+ */
 internal fun WhiteNoiseAppState.presentAttachmentSaveOutcome(
     context: Context,
     summary: MessageAttachmentSaveSummary,
-    conversation: ConversationNoticeDestination? = null,
 ) {
     when (summary.outcome) {
         MessageAttachmentSaveOutcome.Complete,
         MessageAttachmentSaveOutcome.Partial,
         -> {
             val presentation = summary.confirmationPresentation(context)
-            presentSaveTransient(presentation.titleRes, conversation, presentation.detail)
+            presentTransient(presentation.titleRes, presentation.detail)
         }
         MessageAttachmentSaveOutcome.Failed ->
             when (val failure = summary.firstFailure) {
                 is DocumentDestinationCancelledException ->
-                    presentSaveTransient(R.string.document_save_cancelled, conversation)
+                    presentTransient(R.string.document_save_cancelled)
                 is DocumentFolderUnavailableException ->
-                    presentSaveTransient(R.string.document_save_folder_unavailable, conversation)
+                    presentTransient(R.string.document_save_folder_unavailable)
                 else ->
                     presentFailure(
                         titleRes = R.string.shared_media_save_failed,
@@ -57,49 +59,21 @@ internal fun WhiteNoiseAppState.presentAttachmentSaveOutcome(
     }
 }
 
-/**
- * Shows a save's result in [conversation] while that chat is open. A save can finish after the user left the chat or
- * switched accounts, and no screen draws that chat's notices then, so the result shows on the current screen instead.
- */
-private fun WhiteNoiseAppState.presentSaveTransient(
-    @StringRes titleRes: Int,
-    conversation: ConversationNoticeDestination?,
-    detail: AppText? = null,
-) {
-    if (conversation == null || !isOpen(conversation)) {
-        presentTransient(titleRes, detail)
-    } else {
-        presentConversationTransient(
-            accountRef = conversation.accountRef,
-            groupIdHex = conversation.groupIdHex,
-            titleRes = titleRes,
-            detail = detail,
-        )
-    }
-}
-
-/** Whether [conversation] is the active account's open chat. A switch changes the account before the chat closes. */
-private fun WhiteNoiseAppState.isOpen(conversation: ConversationNoticeDestination): Boolean =
-    conversation.accountRef == activeAccountRef &&
-        conversation.accountRef == activeConversationAccountRef &&
-        conversation.groupIdHex.equals(activeConversationGroupIdHex, ignoreCase = true)
-
 /** Presents a single MediaStore save without exposing exception text or attachment names. */
 internal fun WhiteNoiseAppState.presentMediaSaveOutcome(
     outcome: Result<Unit>,
     @StringRes successTitleRes: Int,
     @StringRes failureTitleRes: Int,
     operationCode: String,
-    conversation: ConversationNoticeDestination? = null,
 ) {
     outcome.fold(
-        onSuccess = { presentSaveTransient(successTitleRes, conversation) },
+        onSuccess = { presentTransient(successTitleRes) },
         onFailure = { failure ->
             when (failure) {
                 is DocumentDestinationCancelledException ->
-                    presentSaveTransient(R.string.document_save_cancelled, conversation)
+                    presentTransient(R.string.document_save_cancelled)
                 is DocumentFolderUnavailableException ->
-                    presentSaveTransient(R.string.document_save_folder_unavailable, conversation)
+                    presentTransient(R.string.document_save_folder_unavailable)
                 else ->
                     presentFailure(
                         titleRes = failureTitleRes,

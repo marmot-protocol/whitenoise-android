@@ -19,6 +19,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.media.AttachmentBodyFence
+import dev.ipf.whitenoise.android.media.AttachmentBodyRetiredException
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
@@ -300,38 +301,38 @@ internal suspend fun materializeVideoAttachment(
     priority: AttachmentDownloadPriority = AttachmentDownloadPriority.Interactive,
     senderPubkeyHex: String? = null,
     expectedBackgroundGeneration: Long = EphemeralPlaybackStore.currentBackgroundGeneration(),
-): java.io.File {
-    val (owner, token) = controller.capturePlaybackAttachment(messageIdHex, attachmentIndex)
-    val resolvedReference =
-        authoritativeVisualMediaReference(reference, mine) {
-            controller.authoritativeAttachmentReference(messageIdHex, attachmentIndex, reference)
-        }
-    return materializeVideoAttachmentSource(
-        context = context,
-        messageIdHex = messageIdHex,
-        attachmentIndex = attachmentIndex,
-        reference = resolvedReference,
-        expectedBackgroundGeneration = expectedBackgroundGeneration,
-        owner = owner,
-        bodyToken = token,
-        resolveSource = {
-            val retained =
-                if (mine) {
-                    controller.pendingAttachmentsList(messageIdHex).getOrNull(attachmentIndex)?.inMemoryBytes
-                } else {
-                    null
-                }
-            retained?.let(AttachmentPlaintext::Bytes)
-                ?: controller.downloadAttachmentSource(
-                    messageIdHex,
-                    attachmentIndex,
-                    resolvedReference,
-                    priority,
-                    senderPubkeyHex = senderPubkeyHex,
-                )
-        },
-    )
-}
+): java.io.File =
+    controller.loadPlaybackAttachment(messageIdHex, attachmentIndex, reference.ciphertextSha256) { owner, token ->
+        val resolvedReference =
+            authoritativeVisualMediaReference(reference, mine) {
+                controller.authoritativeAttachmentReference(messageIdHex, attachmentIndex, reference)
+            }
+        materializeVideoAttachmentSource(
+            context = context,
+            messageIdHex = messageIdHex,
+            attachmentIndex = attachmentIndex,
+            reference = resolvedReference,
+            expectedBackgroundGeneration = expectedBackgroundGeneration,
+            owner = owner,
+            bodyToken = token,
+            resolveSource = {
+                val retained =
+                    if (mine) {
+                        controller.pendingAttachmentsList(messageIdHex).getOrNull(attachmentIndex)?.inMemoryBytes
+                    } else {
+                        null
+                    }
+                retained?.let(AttachmentPlaintext::Bytes)
+                    ?: controller.downloadAttachmentSource(
+                        messageIdHex,
+                        attachmentIndex,
+                        resolvedReference,
+                        priority,
+                        senderPubkeyHex = senderPubkeyHex,
+                    )
+            },
+        )
+    }
 
 /** Publishes a closeable video source into a randomized ephemeral file and reuses a live in-session file. */
 @VisibleForTesting
@@ -347,7 +348,7 @@ internal suspend fun materializeVideoAttachmentSource(
     resolveSource: suspend () -> AttachmentPlaintext,
 ): java.io.File {
     if (owner != null && !AttachmentBodyFence.isCurrentFor(bodyToken, owner.account)) {
-        throw java.io.IOException("Attachment cleanup is in progress")
+        throw AttachmentBodyRetiredException("Attachment cleanup is in progress")
     }
     val slot =
         videoEphemeralSlot(context, messageIdHex, attachmentIndex, reference)

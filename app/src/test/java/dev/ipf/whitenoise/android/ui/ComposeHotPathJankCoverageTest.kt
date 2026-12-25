@@ -206,6 +206,9 @@ class ComposeHotPathJankCoverageTest {
                     agentModelGate = { outgoing ->
                         ComposerModelSendCheck(outgoing, allowed = false, held, composerOwner, { null }, { null })
                     },
+                    agentRecipientPreview = { draft ->
+                        ComposerAgentRecipientPreview(draft, listOf(draft)) { true }
+                    },
                 )
             }
         }

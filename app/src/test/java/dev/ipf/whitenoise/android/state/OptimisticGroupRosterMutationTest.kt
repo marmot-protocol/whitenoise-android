@@ -1,17 +1,18 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -95,88 +96,6 @@ class OptimisticGroupRosterMutationTest {
             assertEquals(emptyList<String>(), pendingGroupInviteRefs(emptyList(), tracker.pending))
         }
 
-    /** Lookups overlap up to their bound, start in the given order, and answer in it whichever finishes first. */
-    @Test
-    fun inviteLookupsOverlapUpToTheirBoundAndKeepTheGivenOrder() =
-        runTest {
-            val refs = List(INVITE_LOOKUP_PARALLELISM + 2) { "ref-$it" }
-            val answers = refs.associateWith { CompletableDeferred<String>() }
-            val started = mutableListOf<String>()
-            val resolved =
-                backgroundScope.async {
-                    canonicalGroupInviteRefs(refs) { ref ->
-                        started += ref
-                        answers.getValue(ref).await()
-                    }
-                }
-            runCurrent()
-            assertEquals(refs.take(INVITE_LOOKUP_PARALLELISM), started)
-
-            refs.reversed().forEach { ref ->
-                answers.getValue(ref).complete("id-of-$ref")
-                runCurrent()
-            }
-            assertEquals(refs, started)
-            assertEquals(refs.map { "id-of-$it" }, resolved.await())
-        }
-
-    /** The earliest failing invitee decides the error even when a later one fails first, and the rest are stopped. */
-    @Test
-    fun earliestFailingInviteeDecidesTheErrorAndStopsTheOtherLookups() =
-        runTest {
-            val firstAnswer = CompletableDeferred<String?>()
-            var stopped = false
-            val resolved =
-                backgroundScope.async {
-                    runCatching {
-                        canonicalGroupInviteRefs(listOf("unknown", "offline", "slow")) { ref ->
-                            when (ref) {
-                                "unknown" -> firstAnswer.await()
-                                "offline" -> error("offline")
-                                else ->
-                                    try {
-                                        awaitCancellation()
-                                    } finally {
-                                        stopped = true
-                                    }
-                            }
-                        }
-                    }
-                }
-            runCurrent()
-            assertFalse(resolved.isCompleted)
-
-            firstAnswer.complete(null)
-            runCurrent()
-            val error = resolved.await().exceptionOrNull()
-            assertEquals("Invalid member reference", (error as IllegalArgumentException).message)
-            assertTrue(stopped)
-        }
-
-    /** Leaving the screen stops every lookup that is still open. */
-    @Test
-    fun cancelledInviteLookupsAllStop() =
-        runTest {
-            var open = 0
-            val resolved =
-                backgroundScope.launch {
-                    canonicalGroupInviteRefs(listOf("ada", "ben", "cleo")) {
-                        open++
-                        try {
-                            awaitCancellation()
-                        } finally {
-                            open--
-                        }
-                    }
-                }
-            runCurrent()
-            assertEquals(3, open)
-            resolved.cancel()
-            runCurrent()
-            assertEquals(0, open)
-            assertTrue(resolved.isCancelled)
-        }
-
     @Test
     fun inviteReferencesAreCanonicalizedOnceAndDeduplicatedBeforeProjection() =
         runBlocking {
@@ -199,6 +118,52 @@ class OptimisticGroupRosterMutationTest {
                     mutations = listOf(OptimisticGroupRosterMutation.Invite(canonicalRefs)),
                 ),
             )
+        }
+
+    /** Invitees are looked up one after another, and the first that fails decides the error and ends the lookups. */
+    @Test
+    fun firstFailingInviteeDecidesTheErrorAndEndsTheLookups() =
+        runBlocking {
+            val offline = IllegalStateException("offline")
+            for (failure in listOf(null, offline, CancellationException("closed"))) {
+                val lookups = mutableListOf<String>()
+                val caught =
+                    runCatching {
+                        canonicalGroupInviteRefs(listOf("ada", "ben", "cleo")) { ref ->
+                            lookups += ref
+                            if (ref != "ben") ref else failure?.let { throw it }
+                        }
+                    }.exceptionOrNull()
+                assertEquals(listOf("ada", "ben"), lookups)
+                if (failure == null) {
+                    assertEquals("Invalid member reference", (caught as IllegalArgumentException).message)
+                } else {
+                    assertSame(failure, caught)
+                }
+            }
+        }
+
+    /** Leaving the screen stops the open lookup, and nobody else is looked up. */
+    @Test
+    fun cancelledInviteStopsItsOpenLookup() =
+        runBlocking {
+            val lookups = mutableListOf<String>()
+            var stopped = false
+            val resolving =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    canonicalGroupInviteRefs(listOf("ada", "ben")) { ref ->
+                        lookups += ref
+                        try {
+                            awaitCancellation()
+                        } finally {
+                            stopped = true
+                        }
+                    }
+                }
+            assertFalse(stopped)
+            resolving.cancelAndJoin()
+            assertTrue(stopped)
+            assertEquals(listOf("ada"), lookups)
         }
 
     @Test

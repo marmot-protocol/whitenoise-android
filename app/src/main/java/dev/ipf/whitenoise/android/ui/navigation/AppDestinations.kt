@@ -25,7 +25,6 @@ internal enum class SettingsDetail {
     TrustedPeople,
     Profile,
     AccountKeys,
-    HistoryBackups,
     Relays,
     Support,
     SupportRelays,

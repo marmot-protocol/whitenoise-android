@@ -190,6 +190,7 @@ internal class ZapstoreAppSelfUpdateFlow(
         generation: Long,
         onStateChanged: (AppSelfUpdateState) -> Unit,
     ) {
+        var publishedStep = -1L
         val result =
             downloader.downloadVerifiedApk(
                 asset = asset,
@@ -198,26 +199,22 @@ internal class ZapstoreAppSelfUpdateFlow(
                     transitionOperation(AppSelfUpdateState.Verifying(asset), generation, onStateChanged)
                 },
                 onProgress = { bytesRead, totalBytes ->
-                    transitionOperation(
-                        AppSelfUpdateState.Downloading(asset, bytesRead, totalBytes ?: asset.sizeBytes),
-                        generation,
-                        onStateChanged,
-                    )
+                    val step = progressStep(bytesRead, totalBytes)
+                    if (step != publishedStep) {
+                        publishedStep = step
+                        transitionOperation(
+                            AppSelfUpdateState.Downloading(asset, bytesRead, totalBytes),
+                            generation,
+                            onStateChanged,
+                        )
+                    }
                 },
             )
         ensureCurrentOperation(generation)
         val failure = result.exceptionOrNull()
         if (failure != null) {
             if (failure is CancellationException) throw failure
-            fail(
-                if (failure is AppSelfUpdateDownloader.HashMismatchException) {
-                    R.string.app_self_update_hash_mismatch
-                } else {
-                    R.string.app_self_update_download_failed
-                },
-                retryable = true,
-                onStateChanged,
-            )
+            fail(downloadFailureMessage(failure), retryable = true, onStateChanged)
             return
         }
         val trusted =
@@ -242,6 +239,14 @@ internal class ZapstoreAppSelfUpdateFlow(
             }
         transitionOperation(next, generation, onStateChanged)
     }
+
+    /** Names the cause the person can act on: a wrong file, missing storage, or a lost connection. */
+    private fun downloadFailureMessage(failure: Throwable): Int =
+        when (failure) {
+            is AppSelfUpdateDownloader.HashMismatchException -> R.string.app_self_update_hash_mismatch
+            is AppSelfUpdateDownloader.PartWriteException -> R.string.error_storage_full
+            else -> R.string.app_self_update_download_failed
+        }
 
     /** Dispatches UI state on Main and rejects canceled/replaced operations before and after callbacks. */
     private suspend fun transitionOperation(
@@ -552,3 +557,15 @@ internal class ZapstoreAppSelfUpdateFlow(
         onStateChanged?.invoke(next)
     }
 }
+
+private const val PERCENT = 100L
+private const val UNKNOWN_TOTAL_STEP_BYTES = 1024L * 1024L
+
+/**
+ * The visible step [bytesRead] falls in: a whole percent, or a mebibyte when the size is unknown. The app's root
+ * reads the published state, so publishing every network read would re-run it for the whole download.
+ */
+private fun progressStep(
+    bytesRead: Long,
+    totalBytes: Long?,
+): Long = if (totalBytes != null) bytesRead * PERCENT / totalBytes else bytesRead / UNKNOWN_TOTAL_STEP_BYTES

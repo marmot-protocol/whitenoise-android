@@ -37,7 +37,7 @@ import kotlinx.coroutines.launch
 /**
  * Relays: the account's published relay lists with their recovery actions, then every relay the account uses with
  * the lists it serves, an Add relay sheet, a detail page per relay and Restore default relays. MDK's relay health adds
- * a status per relay, warnings about the inbox list with the repair each offers, and an inbox check. Every edit goes
+ * a status per relay, warnings about them with the repair MDK proposes, and an inbox check. Every edit goes
  * through MarmotKit's validated publish path; nothing here mutates group routes (D08).
  *
  * The list and one relay are separate Settings pages (#4095): the list opens a relay through [onOpenRelay], and the
@@ -68,10 +68,12 @@ internal fun RelaysScreen(
     }
     val operations = remember(appState, account) { appState.relayOperationState(account) }
     val busy = operations.busy
-    var addingInboxOnly by rememberSaveable(account) { mutableStateOf<Boolean?>(null) }
+    var adding by rememberSaveable(account) { mutableStateOf(false) }
     var restoreDialog by rememberSaveable(account) { mutableStateOf(false) }
-    var removeInbox by remember(account) { mutableStateOf<List<String>?>(null) }
     val relayHealth = rememberAccountRelayHealth(appState, account, session.confirmed)
+    // A relay's own page shows no warnings, so it has nothing to repair.
+    val repairHealth = relayHealth?.health.takeIf { selectedUrl == null }
+    val repair = rememberRelayRepair(appState, account, repairHealth, session.confirmed)
     // One scope per health holder, so a check is cancelled when the account or runtime changes.
     val healthScope = key(relayHealth) { rememberCoroutineScope() }
 
@@ -155,43 +157,33 @@ internal fun RelaysScreen(
         review = review,
         onBack = onBack,
         onOpenRelay = onOpenRelay,
-        onAdd = { addingInboxOnly = false },
+        onAdd = { adding = true },
         onRefresh = {
             runRefresh { account?.let { appState.refreshAccountRelayLists(it) } }
         },
         onRestore = { restoreDialog = true },
-        health = relayHealth?.view(healthScope, { addingInboxOnly = true }, { removeInbox = it }),
+        health = relayHealth?.view(healthScope, repair),
     )
-    removeInbox?.let { urls ->
-        // A relay also in the profile list stays there; only its inbox entry goes.
-        ConfirmDialog(
-            title = stringResource(R.string.relay_health_remove_title),
-            message = stringResource(R.string.relay_health_remove_detail, relayNames(urls, relayHealth?.health)),
-            confirmLabel = stringResource(R.string.remove),
-            destructive = true,
-            onConfirm = {
-                removeInbox = null
-                runEdit {
-                    var updated = session.confirmed
-                    updated?.let { inboxEntriesFor(it, urls) }.orEmpty().forEach { entry ->
-                        updated = editor.set(RelayListKind.Inbox, entry, present = false) ?: updated
-                    }
-                    updated
-                }
-            },
-            onDismiss = { removeInbox = null },
-        )
+    repair?.let { flow ->
+        RelayRepairFlow(flow, busy, ownerKey = account to feedbackRuntime) { proposal, finish ->
+            runEdit {
+                val repaired = account?.let { appState.publishRelayRepair(it, flow, proposal, finish) } == true
+                // A relay the repair added has no status until a check reaches it.
+                if (repaired) healthScope.launch { relayHealth?.checkAgain() }
+                // Even a failed attempt may have published a list, so the current ones load either way.
+                null
+            }
+        }
     }
-    addingInboxOnly?.let { inboxOnly ->
+    if (adding) {
         RelayAddition(
             appState = appState,
             editor = editor,
             relays = relays,
             busy = busy,
             ownerKey = account to feedbackRuntime,
-            inboxOnly = inboxOnly,
             runEdit = ::runEdit,
-            onDismiss = { addingInboxOnly = null },
+            onDismiss = { adding = false },
         )
     }
     if (restoreDialog) {
@@ -220,42 +212,44 @@ private fun RelayAddition(
     relays: List<AccountRelay>,
     busy: Boolean,
     ownerKey: Any?,
-    inboxOnly: Boolean,
     runEdit: (suspend () -> AccountRelayListsFfi?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var rejectedUrls by remember(ownerKey) { mutableStateOf(emptyList<String>()) }
     var suggestionError by remember(ownerKey) { mutableStateOf<String?>(null) }
+    var confirmNewLists by remember(ownerKey) { mutableStateOf<(() -> Unit)?>(null) }
 
-    /** Sends one edit per missing role and leaves failures visible in this sheet instance. */
+    /**
+     * Sends one edit per missing role and leaves failures visible in this sheet instance. A list that no read found is
+     * published only once the person confirms it, which submits again with it in [newLists] (#3818). The question
+     * waits until this edit has ended, because a confirmation sent while it is still busy would be dropped.
+     */
     fun submitRelayAddition(
         urls: List<String>,
         roles: Set<AccountRelayRole>,
         keepExistingInboxRelays: Boolean,
         finishExit: () -> Unit,
+        newLists: Set<RelayListKind> = emptySet(),
     ) {
         runEdit {
             rejectedUrls = emptyList()
             suggestionError = null
             val previousToast = appState.toast
-            var updated: AccountRelayListsFfi? = null
-            var allAdded = true
-            roles.forEach { role ->
-                val missing = urls.filter { role in missingRelayRoles(relays, it, roles) }
-                if (missing.isEmpty()) return@forEach
-                val result = editor.add(role.kind, missing, keepExistingInboxRelays)
-                if (result == null) allAdded = false else updated = result
-            }
-            if (allAdded) {
-                finishExit()
-            } else {
-                rejectedUrls = urls
-                if (keepExistingInboxRelays) {
-                    val currentToast = appState.toast?.takeIf { it !== previousToast }
+            val result = editor.addRoles(relays, urls, roles, keepExistingInboxRelays, newLists)
+            when (result) {
+                is RelayAdditionResult.Added -> finishExit()
+                is RelayAdditionResult.NewListsNotFound ->
+                    confirmNewLists = {
+                        confirmNewLists = null
+                        submitRelayAddition(urls, roles, keepExistingInboxRelays, finishExit, result.kinds)
+                    }
+                is RelayAdditionResult.Failed -> {
+                    rejectedUrls = urls
+                    val currentToast = appState.toast?.takeIf { keepExistingInboxRelays && it !== previousToast }
                     suggestionError = currentToast?.detail?.resolve(appState.appContext)
                 }
             }
-            updated
+            result.lists
         }
     }
 
@@ -264,7 +258,6 @@ private fun RelayAddition(
         busy = busy,
         rejectedUrls = rejectedUrls,
         ownerKey = ownerKey,
-        initialRoles = if (inboxOnly) setOf(AccountRelayRole.Inbox) else AccountRelayRole.entries.toSet(),
         suggestedInboxRelays = suggestedInboxRelays(relays),
         suggestionError = suggestionError,
         onDismiss = onDismiss,
@@ -273,6 +266,9 @@ private fun RelayAddition(
             submitRelayAddition(urls, setOf(AccountRelayRole.Inbox), true, finishExit)
         },
     )
+    confirmNewLists?.takeIf { !busy }?.let {
+        NewRelayListConfirmDialog(onConfirm = it, onDismiss = { confirmNewLists = null })
+    }
 }
 
 /** Loading frame or Retry fallback while [RelaysScreen] waits for a direct relay detail route's lists. */
@@ -304,7 +300,7 @@ private fun RelayDetailsLoadingOrRetry(
 
 /**
  * The list screen without any state ownership, so tests can render every projection. With [health], invitation delivery
- * leads the screen: MDK's inbox warnings, their repairs and Check inbox relays. Each relay row then carries its status.
+ * leads the screen: MDK's inbox warnings, Fix setup and Check inbox relays. Each relay row then carries its status.
  */
 @Suppress("LongMethod")
 @Composable

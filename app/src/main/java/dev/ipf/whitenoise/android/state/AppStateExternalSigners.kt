@@ -49,8 +49,6 @@ internal suspend fun WhiteNoiseAppState.reregisterExternalSigners() {
                         marmotIo {
                             registerExternalSigner(account.label, amberSigner.buildSigner(account.accountIdHex))
                         }
-                    }.onSuccess {
-                        HistoryBackupScheduleSignals.invalidate()
                     }.onFailure {
                         val label = account.label.take(8)
                         appStateDebug(it) { "external signer re-register failed for $label: ${it.readableMessage()}" }
@@ -182,7 +180,6 @@ private suspend fun WhiteNoiseAppState.reconnectAmberSetupSigner(
         withContext(Dispatchers.IO) {
             runtime.registerExternalSigner(account, amberSigner.buildSigner(account))
         }
-        HistoryBackupScheduleSignals.invalidate()
     }
 }
 
@@ -389,7 +386,6 @@ internal suspend fun WhiteNoiseAppState.resumeRemoteSigner(
             // A runtime replaced while resume ran owns its own handles, so this stale session is closed, not recorded.
             if (marmotOrNull() === runtime) {
                 remoteSigners.adopt(runtime, accountIdHex, session)
-                HistoryBackupScheduleSignals.invalidate()
             } else {
                 session.close()
             }
@@ -434,7 +430,6 @@ internal suspend fun WhiteNoiseAppState.repairRemoteSigner(
     rememberRemoteSignerAccount(accountIdHex, remote = true)
     if (marmotOrNull() === runtime) {
         remoteSigners.adopt(runtime, accountIdHex, session)
-        HistoryBackupScheduleSignals.invalidate()
     }
     watchRemoteSigners()
 }
