@@ -277,6 +277,7 @@ private class StopRefusalReceipts {
             }
         }
 
+    /** The newest page holds only turns. The refusal appears on the next page once the reconnect lists the Stop. */
     private fun history(limit: UInt?): List<AppMessageRecordFfi> {
         if (limit != null) reads.add(limit)
         return when (limit) {
