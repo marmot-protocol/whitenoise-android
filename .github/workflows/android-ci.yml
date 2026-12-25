@@ -196,7 +196,7 @@ jobs:
         run: python3 -B scripts/check_marmotkit_stable_promotion.py --if-stable
 
       - name: Test conservative CI classification
-        run: python3 -m unittest scripts/test_check_ci_changes.py
+        run: python3 -m unittest scripts/test_check_ci_changes.py scripts/test_affected_jvm_tests.py
 
   tooling-contracts:
     needs: changes
