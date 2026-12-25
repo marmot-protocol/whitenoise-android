@@ -90,6 +90,8 @@ import dev.ipf.whitenoise.android.state.settingForDevice
 import dev.ipf.whitenoise.android.translation.MessageSideDiscSpacing
 import dev.ipf.whitenoise.android.translation.MessageTranslationToggle
 import dev.ipf.whitenoise.android.translation.MessageTranslationToggleSlotWidth
+import dev.ipf.whitenoise.android.translation.shownBodyTranslation
+import dev.ipf.whitenoise.android.translation.shownTranscriptTranslations
 import dev.ipf.whitenoise.android.translation.translateMessage
 import dev.ipf.whitenoise.android.translation.translationSourceRevision
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
@@ -434,8 +436,8 @@ internal fun MessageBubble(
     val editState = controller.editsByTarget[record.messageIdHex]
     val audioTranscription = rememberReceivedAudioTranscription(record.messageIdHex, mine)
     val voiceTranscription = LocalVoiceTranscription.current
-    val translationSource =
-        dev.ipf.whitenoise.android.translation.rememberMessageTranslationSource(
+    val translationSources =
+        dev.ipf.whitenoise.android.translation.rememberMessageTranslationSources(
             messageId = record.messageIdHex,
             text =
                 if (record.kind == 9uL && !deleted && !persistedFailure) {
@@ -448,16 +450,17 @@ internal fun MessageBubble(
             automaticEligible = messageBubbleAutomaticTranslationEligible(item, mine, restrictLocalActions),
             incomingRecordedAt = record.recordedAt.takeUnless { mine || restrictLocalActions },
             sourceRevision = translationSourceRevision(record, editState),
+            transcripts =
+                audioTranscription
+                    ?.takeUnless { deleted || persistedFailure }
+                    ?.shownTranscripts(voiceTranscription, messageAttachments.accepted)
+                    .orEmpty(),
         )
     val translationSession = dev.ipf.whitenoise.android.translation.LocalConversationTranslation.current
     val translationPreferences = dev.ipf.whitenoise.android.translation.LocalTranslationPreferences.current
     val translationNoticeOpenState = remember(record.messageIdHex) { mutableStateOf(false) }
     var translationNoticeOpen by translationNoticeOpenState
-    val translateMessage: () -> Unit = {
-        if (translationSource != null && translationSession != null) {
-            translationSession.translateMessage(translationSource)
-        }
-    }
+    val translateMessage: () -> Unit = { translationSession?.translateMessage(translationSources) }
     if (translationNoticeOpen) {
         dev.ipf.whitenoise.android.translation.MessageTranslationNotice(
             onAccept = {
@@ -468,12 +471,9 @@ internal fun MessageBubble(
             onDismiss = { translationNoticeOpen = false },
         )
     }
-    val visibleTranslation =
-        translationSession
-            ?.renditions
-            ?.get(translationSource)
-            ?.takeIf { it.showTranslation }
-            ?.text
+    val visibleTranslation = translationSession?.shownBodyTranslation(translationSources)
+    audioTranscription?.translations =
+        translationSession?.shownTranscriptTranslations(translationSources).orEmpty()
     val displayedBody =
         remember(item, deleted, messageTextCopy, deletedBodyText, invalidatedBodyText, editState) {
             messageBubbleDisplayedBody(
@@ -1199,7 +1199,7 @@ internal fun MessageBubble(
                     verticalArrangement = Arrangement.spacedBy(MessageSideDiscSpacing),
                 ) {
                     AudioTranscriptionToggle(audioTranscription, slot)
-                    MessageTranslationToggle(translationSource, slot)
+                    MessageTranslationToggle(translationSources, slot)
                 }
             }
             if (mine && !selectionMode) translationToggle()
@@ -1540,7 +1540,7 @@ internal fun MessageBubble(
                     )
                 val completedTranscript =
                     footerVoice?.let {
-                        audioTranscription?.completedText(voiceTranscription, it.index, it.value.sourceEpoch)
+                        audioTranscription?.completedTranscript(voiceTranscription, it.index, it.value.sourceEpoch)
                     }
                 val soleCaptionedVisual =
                     if (bubbleMedia.hasConfirmedMedia) {
@@ -2069,7 +2069,7 @@ internal fun MessageBubble(
                             collapsible = collapsible,
                             collapseOverride = collapseOverrideState,
                             onBeforeBodyCollapse = onBeforeBodyCollapse,
-                            translationSource = translationSource,
+                            translationSources = translationSources,
                             translationSession = translationSession,
                             translationPreferences = translationPreferences,
                             translationNoticeOpen = translationNoticeOpenState,
@@ -2103,7 +2103,7 @@ internal fun MessageBubble(
                             replyReceivedEmoji = replyReceivedEmoji,
                             bodyTextToRender = bodyTextToRender,
                             displayedMarkdownDocument = displayedMarkdownDocument,
-                            completedTranscript = completedTranscript,
+                            completedTranscript = completedTranscript?.text,
                             bodyOrWarningInsideBubble = bodyOrWarningInsideBubble,
                             invalidationWarning = invalidationWarning,
                             outerInvalidationWarning = outerInvalidationWarning,

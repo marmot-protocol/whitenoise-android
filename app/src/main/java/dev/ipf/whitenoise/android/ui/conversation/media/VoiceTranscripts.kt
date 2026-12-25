@@ -107,6 +107,16 @@ internal class ReceivedVoiceTranscripts(
 
     fun result(key: String): AudioTranscriptUi? = synchronized(recognitionLock) { results[key] }
 
+    /** The finished transcript kept for one recording of [account]'s chat, whether its message shows or hides it. */
+    fun finishedText(
+        account: String,
+        group: String,
+        attachmentKey: String,
+    ): String? =
+        result(voiceTranscriptKey(account, group, attachmentKey))
+            ?.takeIf { it.phase == AudioTranscriptPhase.COMPLETE }
+            ?.text
+
     fun storeResult(
         key: String,
         value: AudioTranscriptUi,
@@ -327,6 +337,13 @@ internal class ReceivedVoiceTranscripts(
     }
 }
 
+/** Scopes one recording's cached result to its account and chat. */
+private fun voiceTranscriptKey(
+    account: String,
+    group: String,
+    attachmentKey: String,
+) = "$account|$group|a|$attachmentKey"
+
 private fun <T> putVoiceTranscriptEntry(
     map: MutableMap<String, T>,
     order: ArrayDeque<String>,
@@ -477,7 +494,7 @@ internal class VoiceTranscriptionScope(
 
     private fun messageKey(messageIdHex: String) = "${keyPrefix}m|$messageIdHex"
 
-    private fun attachmentKey(key: String) = "${keyPrefix}a|$key"
+    private fun attachmentKey(key: String) = voiceTranscriptKey(account, group, key)
 }
 
 /**

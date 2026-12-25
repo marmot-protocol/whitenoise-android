@@ -81,28 +81,37 @@ internal suspend fun ConversationTranslationSession.observeRenditions(controller
     }
 }
 
+/** The transcript this device still keeps for a [recording] of this conversation, shown or hidden. */
+private fun ConversationController.finishedTranscript(recording: String): String? =
+    appState.receivedVoiceTranscripts.finishedText(boundAccountRef.orEmpty(), group.groupIdHex, recording)
+
 private enum class TranslationDiscardReason {
     LEFT_WINDOW,
     INVALIDATED,
 }
 
-/** Use the loaded row's version and authoritative removals to distinguish a window change from invalidation. */
+/**
+ * Use the loaded row's version and authoritative removals to distinguish a window change from invalidation.
+ * A recording's translation also ends with the [transcript] it was made from, wherever its row is.
+ */
 private fun TranslationSource.discardReason(
     row: TimelineMessage?,
     edit: EditState?,
+    transcript: String?,
     removed: Boolean,
     retainedRowGone: () -> Boolean,
 ): TranslationDiscardReason? =
     when {
         removed || row?.projected?.deleted == true -> TranslationDiscardReason.INVALIDATED
+        recording != null && text != transcript -> TranslationDiscardReason.INVALIDATED
         row == null ->
             if (edit == null && !retainedRowGone()) {
                 TranslationDiscardReason.LEFT_WINDOW
             } else {
                 TranslationDiscardReason.INVALIDATED
             }
-        revision != translationSourceRevision(row.record, edit) ||
-            text != (edit?.latestText ?: row.record.plaintext) -> TranslationDiscardReason.INVALIDATED
+        revision != translationSourceRevision(row.record, edit) -> TranslationDiscardReason.INVALIDATED
+        recording == null && text != (edit?.latestText ?: row.record.plaintext) -> TranslationDiscardReason.INVALIDATED
         else -> null
     }
 
@@ -134,6 +143,7 @@ private suspend fun ConversationTranslationSession.observeTrackedRenditions(
                     source.discardReason(
                         rows[id],
                         edits[id],
+                        source.recording?.let(controller::finishedTranscript),
                         removed = id in removed || MessageProjector.isDeleted(id, deleted),
                     ) { controller.isRetainedRowGone(id) }
                 if (reason != null) put(source, reason)

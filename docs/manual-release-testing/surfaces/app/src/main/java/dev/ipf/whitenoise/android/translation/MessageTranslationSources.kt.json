@@ -1,0 +1,18 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/MessageTranslationSources.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "A caption and its shown transcripts are translated together",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/MessageTranslationSources.kt",
+        "anchor": "fun rememberMessageTranslationSources(",
+        "test_ids": [
+          "MED-115",
+          "SET-033"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

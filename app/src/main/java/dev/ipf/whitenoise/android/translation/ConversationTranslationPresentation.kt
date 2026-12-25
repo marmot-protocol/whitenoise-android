@@ -7,7 +7,46 @@ internal fun ConversationTranslationSession.rowEntered(source: TranslationSource
     }
 }
 
-/** Switch this row between its retained translation and the original text. */
+/** Switch every translated part of this row's message between its retained translation and the original text. */
 internal fun ConversationTranslationSession.toggle(source: TranslationSource) {
-    renditions[source]?.let { renditions[source] = it.copy(showTranslation = !it.showTranslation) }
+    val show = renditions[source]?.showTranslation?.not() ?: return
+    translatedParts(source).forEach { part ->
+        renditions[part]?.let { renditions[part] = it.copy(showTranslation = show) }
+    }
 }
+
+/** The menu's Translate for every part of one message, so a caption and its transcripts change language together. */
+internal fun ConversationTranslationSession.translateMessage(sources: List<TranslationSource>) {
+    sources.forEach { translateMessage(it) }
+}
+
+/** Whether the message of [source] shows its translations. One button switches them all, so its parts agree. */
+internal fun ConversationTranslationSession.messageShowsTranslation(source: TranslationSource): Boolean =
+    translatedParts(source).none { renditions[it]?.showTranslation == false }
+
+/** The finished parts of the same message, revision and target, including a transcript that is hidden for now. */
+private fun ConversationTranslationSession.translatedParts(source: TranslationSource): List<TranslationSource> =
+    renditions.keys.filter {
+        it.messageId == source.messageId && it.revision == source.revision && it.target == source.target
+    }
+
+/** The translation that replaces the typed text among [sources], or null while the original is shown. */
+internal fun ConversationTranslationSession.shownBodyTranslation(sources: List<TranslationSource>): String? =
+    sources.firstOrNull { it.recording == null }?.let(::shownTranslation)
+
+/** The translations that replace finished transcripts among [sources], by attachment key. */
+internal fun ConversationTranslationSession.shownTranscriptTranslations(
+    sources: List<TranslationSource>,
+): Map<String, String> {
+    if (sources.none { it.recording != null }) return emptyMap()
+    return buildMap {
+        sources.forEach { source ->
+            val recording = source.recording ?: return@forEach
+            shownTranslation(source)?.let { put(recording, it) }
+        }
+    }
+}
+
+/** This part's translation while its message shows it. */
+private fun ConversationTranslationSession.shownTranslation(source: TranslationSource): String? =
+    renditions[source]?.takeIf { it.showTranslation }?.text

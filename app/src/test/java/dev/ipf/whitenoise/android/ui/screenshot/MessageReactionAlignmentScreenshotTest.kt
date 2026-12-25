@@ -151,7 +151,7 @@ class MessageReactionAlignmentScreenshotTest : ShotsComposeV2Test() {
                 )
             }
             MessageTranslationToggle(
-                INCOMING_SOURCE,
+                listOf(INCOMING_SOURCE),
                 Modifier.width(MessageTranslationToggleSlotWidth).alignBy { it.measuredHeight },
             )
         }
@@ -166,7 +166,7 @@ class MessageReactionAlignmentScreenshotTest : ShotsComposeV2Test() {
         )
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             MessageTranslationToggle(
-                OUTGOING_SOURCE,
+                listOf(OUTGOING_SOURCE),
                 Modifier.width(MessageTranslationToggleSlotWidth).alignBy { it.measuredHeight },
             )
             Column(

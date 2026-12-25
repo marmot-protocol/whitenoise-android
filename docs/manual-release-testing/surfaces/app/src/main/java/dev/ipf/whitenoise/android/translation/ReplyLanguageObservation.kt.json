@@ -12,6 +12,16 @@
           "SET-033"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "A cleared transcript removes its translation from memory",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ReplyLanguageObservation.kt",
+        "anchor": "fun ConversationController.finishedTranscript(",
+        "test_ids": [
+          "MED-115"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

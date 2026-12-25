@@ -55,7 +55,9 @@ import dev.ipf.whitenoise.android.audio.AttachmentSpeechException
 import dev.ipf.whitenoise.android.audio.AttachmentSpeechFailure
 import dev.ipf.whitenoise.android.audio.OFFLINE_SPEECH_TO_TEXT_PACKAGE
 import dev.ipf.whitenoise.android.audio.transcribeAttachment
+import dev.ipf.whitenoise.android.core.IndexedAttachment
 import dev.ipf.whitenoise.android.media.AttachmentBodyFence
+import dev.ipf.whitenoise.android.media.MediaReferenceSupport
 import dev.ipf.whitenoise.android.translation.MessageSideDisc
 import dev.ipf.whitenoise.android.translation.MessageSideDiscProgress
 import dev.ipf.whitenoise.android.ui.common.APP_MOTION_CLOSE_MILLIS
@@ -78,10 +80,12 @@ internal const val AUDIO_TRANSCRIPT_TEST_TAG = "audio.transcription.body"
 
 internal enum class AudioTranscriptPhase { WORKING, COMPLETE, FAILED }
 
+/** One recording's result. [translated] marks a finished text that was translated for display and is never cached. */
 internal data class AudioTranscriptUi(
     val phase: AudioTranscriptPhase,
     val text: String = "",
     val failure: AttachmentSpeechFailure = AttachmentSpeechFailure.RECOGNITION_FAILED,
+    val translated: Boolean = false,
 )
 
 /** One attachment's contribution to its message's transcribe disc. */
@@ -107,6 +111,9 @@ internal class AudioTranscriptionToggleState(
     }
     private val slots = mutableStateMapOf<Any, AudioTranscriptSlot>()
 
+    /** The translations its bubble shows instead of finished transcripts, by attachment key. */
+    var translations by mutableStateOf(emptyMap<String, String>())
+
     val present: Boolean get() = slots.isNotEmpty()
     val enabled: Boolean get() = slots.values.any { it.ready }
     val working: Boolean get() = slots.values.any { it.working }
@@ -128,17 +135,40 @@ internal class AudioTranscriptionToggleState(
         target.setShown(messageIdHex, value)
     }
 
-    /** Returns the cached transcript for this recording while the message's transcript is shown. */
-    fun completedText(
+    /** The finished transcripts shown now, by attachment key and as recognized, which is what a translation reads. */
+    fun shownTranscripts(
+        provided: VoiceTranscriptionScope?,
+        attachments: List<IndexedAttachment>,
+    ): Map<String, String> {
+        if (attachments.isEmpty() || !requested(provided)) return emptyMap()
+        return buildMap {
+            attachments.filter { MediaReferenceSupport.isAudioMedia(it.value) }.forEach { (index, reference) ->
+                val key = voicePlaybackKey(messageIdHex, index, reference.sourceEpoch)
+                scope(provided).result(key)?.takeIf { it.phase == AudioTranscriptPhase.COMPLETE }?.let {
+                    put(key, it.text)
+                }
+            }
+        }
+    }
+
+    /** This recording's finished transcript as its bubble shows it now, or null while there is none to show. */
+    fun completedTranscript(
         provided: VoiceTranscriptionScope?,
         index: Int,
         epoch: ULong,
-    ): String? {
+    ): AudioTranscriptUi? {
         val key = voicePlaybackKey(messageIdHex, index, epoch)
-        return scope(provided)
-            .result(key)
-            ?.takeIf { it.phase == AudioTranscriptPhase.COMPLETE && requested(provided) }
-            ?.text
+        val finished = scope(provided).result(key)?.takeIf { it.phase == AudioTranscriptPhase.COMPLETE }
+        return displayed(key, finished?.takeIf { requested(provided) })
+    }
+
+    /** Replaces a finished [state] with its translation while the bubble shows one for [attachmentKey]. */
+    fun displayed(
+        attachmentKey: String,
+        state: AudioTranscriptUi?,
+    ): AudioTranscriptUi? {
+        val translation = translations[attachmentKey]?.takeIf { state?.phase == AudioTranscriptPhase.COMPLETE }
+        return if (translation == null) state else state?.copy(text = translation, translated = true)
     }
 
     /** Offers the menu action once a recording is ready, using the same request as the side disc. */
@@ -207,7 +237,7 @@ internal fun ReceivedAudioTranscription(
     val tried = remember(scope, attachmentKey) { TriedAudioCopy() }
     var listingFailed by remember { mutableStateOf(false) }
     val failedAutomatically = shown && !explicit && pending.failed(cached)
-    val ui = (cached ?: pending.state).takeIf { shown && !failedAutomatically }
+    val ui = toggle.displayed(attachmentKey, cached ?: pending.state).takeIf { shown && !failedAutomatically }
     val working = ui?.phase == AudioTranscriptPhase.WORKING
 
     val hasAudioSource = hasTranscriptAudioSource(file, locallyAvailable)
@@ -422,7 +452,6 @@ internal fun AudioTranscriptBody(
     // The last result stays composed while the body collapses away.
     val retained = remember { arrayOfNulls<AudioTranscriptUi>(1) }
     if (visible != null) retained[0] = visible
-    val generated = stringResource(R.string.audio_transcription_generated)
     val motionEnabled = rememberConversationMotionEnabled()
     if (motionEnabled) {
         AnimatedVisibility(
@@ -439,10 +468,10 @@ internal fun AudioTranscriptBody(
                 ) + fadeOut(tween(APP_MOTION_CLOSE_MILLIS, easing = AppMotionCloseEasing)),
         ) {
             val shown = retained[0] ?: return@AnimatedVisibility
-            AudioTranscriptBodyContent(shown, generated, listingError, actions, modifier)
+            AudioTranscriptBodyContent(shown, listingError, actions, modifier)
         }
     } else if (visible != null) {
-        AudioTranscriptBodyContent(visible, generated, listingError, actions, modifier)
+        AudioTranscriptBodyContent(visible, listingError, actions, modifier)
     }
 }
 
@@ -450,11 +479,11 @@ internal fun AudioTranscriptBody(
 @Composable
 private fun AudioTranscriptBodyContent(
     shown: AudioTranscriptUi,
-    generated: String,
     listingError: String?,
     actions: AudioTranscriptActions,
     modifier: Modifier,
 ) {
+    val origin = transcriptOrigin(shown)
     Column(
         modifier =
             modifier
@@ -466,12 +495,19 @@ private fun AudioTranscriptBodyContent(
                     bottom = ConversationMessageMetrics.RichTextBottomAdjustment,
                 ).semantics {
                     liveRegion = LiveRegionMode.Polite
-                    if (shown.phase == AudioTranscriptPhase.COMPLETE) stateDescription = generated
+                    if (shown.phase == AudioTranscriptPhase.COMPLETE) stateDescription = origin
                 }.testTag(AUDIO_TRANSCRIPT_TEST_TAG),
     ) {
         AudioTranscriptResult(shown, listingError, actions)
     }
 }
+
+/** Tells a screen reader that the text was generated or translated on this device, not written by the sender. */
+@Composable
+private fun transcriptOrigin(transcript: AudioTranscriptUi): String =
+    stringResource(
+        if (transcript.translated) R.string.audio_transcription_translated else R.string.audio_transcription_generated,
+    )
 
 /** Keeps the timestamp and transcript in one animated content area. */
 @Composable
@@ -486,12 +522,12 @@ internal fun Modifier.animateTranscriptFooter(enabled: Boolean): Modifier {
 /** Uses the same last-line footer placement as a regular message caption. */
 @Composable
 internal fun AudioTranscriptWithFooter(
-    text: String,
+    transcript: AudioTranscriptUi,
     footer: @Composable () -> Unit,
 ) {
-    val generated = stringResource(R.string.audio_transcription_generated)
+    val origin = transcriptOrigin(transcript)
     val direction = LocalLayoutDirection.current
-    var layout by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
+    var layout by remember(transcript.text) { mutableStateOf<TextLayoutResult?>(null) }
 
     BubbleFooterLayout(
         footer = footer,
@@ -500,7 +536,7 @@ internal fun AudioTranscriptWithFooter(
                 .fillMaxWidth()
                 .semantics {
                     liveRegion = LiveRegionMode.Polite
-                    stateDescription = generated
+                    stateDescription = origin
                 }.testTag(AUDIO_TRANSCRIPT_TEST_TAG),
         lastLineWidth = { layout?.bubbleFooterLastLineWidth(direction) },
         lastLineBaseline = {
@@ -508,7 +544,7 @@ internal fun AudioTranscriptWithFooter(
         },
     ) {
         SelectionContainer {
-            Text(text, style = MaterialTheme.typography.bodyLarge, onTextLayout = { layout = it })
+            Text(transcript.text, style = MaterialTheme.typography.bodyLarge, onTextLayout = { layout = it })
         }
     }
 }

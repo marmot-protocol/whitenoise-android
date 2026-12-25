@@ -60,7 +60,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AudioTranscription.kt",
         "anchor": "fun AudioTranscriptWithFooter(",
         "test_ids": [
-          "MED-038"
+          "MED-038",
+          "MED-115"
         ]
       },
       {
@@ -95,6 +96,14 @@
         "anchor": "R.string.audio_transcription_generated",
         "test_ids": [
           "MED-038"
+        ]
+      },
+      {
+        "surface": "Translated transcript announcement",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AudioTranscription.kt",
+        "anchor": "R.string.audio_transcription_translated",
+        "test_ids": [
+          "MED-115"
         ]
       },
       {
@@ -154,6 +163,14 @@
         "anchor": "scope.transcripts.prioritizeRecognition(explicit)",
         "test_ids": [
           "MED-038"
+        ]
+      },
+      {
+        "surface": "Translation shown in place of its own recording's transcript",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AudioTranscription.kt",
+        "anchor": "fun displayed(",
+        "test_ids": [
+          "MED-115"
         ]
       }
     ]

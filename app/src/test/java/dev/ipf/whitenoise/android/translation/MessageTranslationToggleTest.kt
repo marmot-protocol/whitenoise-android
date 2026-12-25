@@ -71,6 +71,9 @@ class MessageTranslationToggleTest {
     private lateinit var session: ConversationTranslationSession
     private var swipe by mutableIntStateOf(0)
 
+    /** The message's translatable parts, one typed text unless a test adds recordings. */
+    private var parts by mutableStateOf(listOf(source))
+
     private data class RowConfig(
         val mine: Boolean,
         val group: Boolean,
@@ -138,7 +141,7 @@ class MessageTranslationToggleTest {
                 val rowAlignment =
                     if (alignsByBottom) Modifier.alignBy { it.measuredHeight } else Modifier.align(Alignment.Bottom)
                 MessageTranslationToggle(
-                    source = source,
+                    sources = parts,
                     modifier =
                         Modifier
                             .width(MessageTranslationToggleSlotWidth)
@@ -239,6 +242,51 @@ class MessageTranslationToggleTest {
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf(translationLabel)))
     }
+
+    /** One button switches a recording alone, with its caption, or with another recording, and never mixes them. */
+    @Test
+    fun oneButtonSwitchesTheCaptionAndEveryRecording() {
+        val first = source.copy(text = "first", recording = "message#0#1")
+        val second = source.copy(text = "second", recording = "message#1#1")
+        setRow()
+        for (message in listOf(listOf(first), listOf(source, first), listOf(first, second))) {
+            val translated = message.associate { it.recording to "DE:${it.text}" }
+            composeRule.runOnIdle {
+                session.clear()
+                parts = message
+                message.forEach { session.renditions[it] = TranslationRendition("DE:${it.text}") }
+            }
+            composeRule.onAllNodesWithTag(MESSAGE_TRANSLATION_TOGGLE_TEST_TAG).assertCountEquals(1)
+            val toggle = composeRule.onNodeWithTag(MESSAGE_TRANSLATION_TOGGLE_TEST_TAG)
+            for (expected in listOf(translated, emptyMap(), translated)) {
+                composeRule.runOnIdle { assertEquals(expected, shownTranslations()) }
+                val state = if (expected.isEmpty()) ToggleableState.Off else ToggleableState.On
+                toggle.assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, state))
+                toggle.performClick()
+            }
+        }
+    }
+
+    /** The ring stays until every part is ready, also when the caption already is. */
+    @Test
+    fun ringStaysWhileAnyRecordingIsPending() {
+        val recording = source.copy(text = "first", recording = "message#0#1")
+        setRow()
+        composeRule.runOnIdle {
+            parts = listOf(source, recording)
+            session.renditions[source] = TranslationRendition("Eine Zeile")
+            session.request(recording)
+        }
+        composeRule.onNodeWithTag(MESSAGE_TRANSLATION_PENDING_TEST_TAG).assertExists()
+        composeRule.onAllNodesWithTag(MESSAGE_TRANSLATION_TOGGLE_TEST_TAG).assertCountEquals(0)
+    }
+
+    /** What the bubble shows translated now: the typed text under null and each recording under its key. */
+    private fun shownTranslations(): Map<String?, String> =
+        buildMap {
+            session.shownBodyTranslation(parts)?.let { put(null, it) }
+            putAll(session.shownTranscriptTranslations(parts))
+        }
 
     @Test
     fun pendingRingIsLabelledPoliteLiveRegion() {

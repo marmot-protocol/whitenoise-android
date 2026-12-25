@@ -44,7 +44,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/MessageTranslationControls.kt",
         "anchor": "fun MessageTranslationToggle(",
         "test_ids": [
-          "SET-033"
+          "SET-033",
+          "MED-115"
         ]
       },
       {
@@ -114,7 +115,7 @@
       },
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/MessageTranslationControls.kt",
-        "anchor": "if (session == null || source == null) return",
+        "anchor": "if (session == null || sources.isEmpty()) return",
         "surface": "absent translation contributes no toggle slot",
         "test_ids": [
           "SET-033"

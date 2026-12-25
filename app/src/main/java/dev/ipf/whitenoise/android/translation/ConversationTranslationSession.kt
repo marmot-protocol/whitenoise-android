@@ -16,12 +16,17 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.util.concurrent.TimeUnit
 
+/**
+ * One translatable part of a message: its typed text, or the finished transcript of the received [recording] named by
+ * its attachment key. The parts of one message share its id, [revision] and [target].
+ */
 internal data class TranslationSource(
     val messageId: String,
     val text: String,
     val target: String,
     val revision: String = "",
     val incomingRecordedAt: ULong? = null,
+    val recording: String? = null,
 ) {
     /** Use the manual action's configured target or the device language when none is supported. */
     fun manualRequestSource(): TranslationSource =
@@ -32,13 +37,14 @@ internal data class TranslationSource(
         }
 }
 
-/** Names a message, its revision and the target without its text, so it may be remembered after the message expires. */
+/** Names a message part, its revision and the target without its text, so it may outlive an expired message. */
 private data class TranslationAttempt(
     val messageId: String,
     val revision: String,
     val target: String,
+    val recording: String?,
 ) {
-    constructor(source: TranslationSource) : this(source.messageId, source.revision, source.target)
+    constructor(source: TranslationSource) : this(source.messageId, source.revision, source.target, source.recording)
 }
 
 internal data class TranslationRendition(
@@ -121,7 +127,8 @@ internal class ConversationTranslationSession(
                 renditions.remove(oldest)?.let { replyLanguage.retain(oldest, it) }
             }
         }
-        renditions[source] = rendition
+        // A part that finishes after the reader switched its message to the original follows that choice.
+        renditions[source] = rendition.copy(showTranslation = messageShowsTranslation(source))
         renditionOrder.add(source)
     }
 

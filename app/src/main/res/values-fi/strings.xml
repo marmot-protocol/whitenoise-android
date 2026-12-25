@@ -1666,6 +1666,7 @@
     <string name="transcribe_audio">Litteroi</string>
     <string name="audio_transcription_working">Litteroidaan nauhoitetta tällä laitteella…</string>
     <string name="audio_transcription_generated">Luotu litterointi · ei lähettäjän tekstiä</string>
+    <string name="audio_transcription_translated">Käännetty litterointi · ei lähettäjän tekstiä</string>
     <string name="audio_transcription_android_version">Nauhoitteiden litterointi vaatii Android 13:n tai uudemman.</string>
     <string name="audio_transcription_provider_missing">Asenna Offline Speech to Text ja ota puhemalli käyttöön, niin voit litteroida nauhoitteita tällä laitteella.</string>
     <string name="audio_transcription_provider_outdated">Päivitä Offline Speech to Text versioon 0.21.0 tai uudempaan. Aiempia versioita ei ole hyväksytty pelkkien nauhoitteiden litterointiin.</string>

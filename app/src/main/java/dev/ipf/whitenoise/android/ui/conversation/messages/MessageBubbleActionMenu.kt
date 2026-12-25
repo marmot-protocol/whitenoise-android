@@ -75,7 +75,7 @@ internal fun MessageBubbleActionMenuHost(
     var collapseOverride by inputs.collapseOverride
     val collapsible = inputs.collapsible
     val onBeforeBodyCollapse = inputs.onBeforeBodyCollapse
-    val translationSource = inputs.translationSource
+    val translationSources = inputs.translationSources
     val translationSession = inputs.translationSession
     val translationPreferences = inputs.translationPreferences
     val translationNoticeOpen = inputs.translationNoticeOpen
@@ -138,7 +138,7 @@ internal fun MessageBubbleActionMenuHost(
         },
         canTranslate =
             !deleted &&
-                translationSource != null &&
+                translationSources.isNotEmpty() &&
                 translationSession != null &&
                 translationPreferences != null,
         onTranslate = {

@@ -720,33 +720,34 @@ class MessageTranslationStateTest {
             assertEquals(OfflineTranslatorLanguageCatalog.systemTarget(), fallback.target)
             assertEquals("" to fallback.target, pairs.last())
         }
-
-    /** The incoming source a composed bubble would request for [messageId] at its current revision. */
-    private fun ConversationController.translationSource(
-        messageId: String,
-        recordedAt: ULong,
-    ): TranslationSource {
-        val record = timeline.first { it.record.messageIdHex == messageId }.record
-        val revision = translationSourceRevision(record, editsByTarget[messageId])
-        return TranslationSource(messageId, record.plaintext, "en", revision, incomingRecordedAt = recordedAt)
-    }
-
-    /** A controller over a fake core for driving live timeline changes. */
-    private fun conversationController(clockMillis: () -> Long = System::currentTimeMillis): ConversationController {
-        val group = conversationTimelineTestGroup()
-        val subscriptions = ScriptedConversationLiveSubscriptions(emptyList(), group).subscriptions
-        return ConversationController(
-            appState = conversationTimelineTestAppState(subscriptions),
-            initialGroup = group,
-            initialMemberSnapshot = conversationTimelineMemberSnapshot(),
-            initialChatListRow = notificationChatListRow(),
-            accountRefOverride = ConversationTimelineTestIds.ACCOUNT_REF,
-            startOnConstruction = false,
-            groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
-            clockMillis = clockMillis,
-        )
-    }
 }
+
+/** The incoming source a composed bubble would request for [messageId] at its current revision. */
+internal fun ConversationController.translationSource(
+    messageId: String,
+    recordedAt: ULong,
+): TranslationSource {
+    val record = timeline.first { it.record.messageIdHex == messageId }.record
+    val revision = translationSourceRevision(record, editsByTarget[messageId])
+    return TranslationSource(messageId, record.plaintext, "en", revision, incomingRecordedAt = recordedAt)
+}
+
+/** A controller over a fake core for driving live timeline changes. */
+internal fun conversationController(clockMillis: () -> Long = System::currentTimeMillis): ConversationController {
+    val group = conversationTimelineTestGroup()
+    val subscriptions = ScriptedConversationLiveSubscriptions(emptyList(), group).subscriptions
+    return ConversationController(
+        appState = conversationTimelineTestAppState(subscriptions),
+        initialGroup = group,
+        initialMemberSnapshot = conversationTimelineMemberSnapshot(),
+        initialChatListRow = notificationChatListRow(),
+        accountRefOverride = ConversationTimelineTestIds.ACCOUNT_REF,
+        startOnConstruction = false,
+        groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
+        clockMillis = clockMillis,
+    )
+}
+
 
 /** A session whose trusted local translator sends each requested text to [translate]. */
 internal fun translationTestSession(

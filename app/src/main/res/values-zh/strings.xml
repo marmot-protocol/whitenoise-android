@@ -1344,6 +1344,7 @@
     <string name="transcribe_audio">转写</string>
     <string name="audio_transcription_working">正在此设备上转写录音…</string>
     <string name="audio_transcription_generated">自动生成的转写文本 · 并非发送者撰写的文本</string>
+    <string name="audio_transcription_translated">翻译后的转写文本 · 并非发送者撰写的文本</string>
     <string name="audio_transcription_android_version">转写录音需要 Android 13 或更高版本。</string>
     <string name="audio_transcription_provider_missing">请安装 Offline Speech to Text 并设置语音模型，以便在此设备上转写录音。</string>
     <string name="audio_transcription_provider_outdated">请将 Offline Speech to Text 更新至 0.21.0 或更高版本。早期版本尚未通过仅转写现有录音的功能验证。</string>
