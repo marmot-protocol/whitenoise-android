@@ -10,6 +10,8 @@ A failed attempt does not run again when the same row scrolls away and back. An 
 
 An automatic attempt waits while in-app dictation is active and starts when it ends, also after a failure or an account switch. A manual request does not wait for dictation. The button beside the message is off while an attempt only waits, so a tap starts it at once, and a tap during a running recognition still cancels it. [Button coverage](../../app/src/test/java/dev/ipf/whitenoise/android/ui/conversation/media/VoiceTranscriptionDictationButtonTest.kt) When the speech provider refuses an automatic attempt because it is busy, that refusal is not kept, so the row tries again when it returns.
 
+An attempt prepares its decrypted copy only once the recognizer is its own, so it holds none while it waits for dictation, for a manual request or for another recognition. When dictation or a manual request begins during that preparation, an automatic attempt gives the copy back and waits again. [Copy coverage](../../app/src/test/java/dev/ipf/whitenoise/android/ui/conversation/media/VoiceTranscriptionCopyLifetimeTest.kt)
+
 ## Owning primitive or boundary
 
 `ui/conversation/media/AudioTranscription.kt`, `ui/conversation/media/VoiceTranscripts.kt`, `state/AppConversationDictation.kt` and `ui/conversation/media/EphemeralPlaybackLifecycle.kt`
