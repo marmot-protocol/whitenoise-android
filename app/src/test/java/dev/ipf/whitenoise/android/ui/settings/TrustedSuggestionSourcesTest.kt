@@ -155,7 +155,10 @@ class TrustedSuggestionSourcesTest {
         val state = suggestionState(loadedMembersCached = false)
         render(state)
 
-        composeRule.waitUntil(WAIT_MS) { sawFailure || controllers.single().hasMemberSnapshot(LOADED) }
+        // The older chat's list is read on its own, and may arrive after the loaded one's.
+        composeRule.waitUntil(WAIT_MS) {
+            sawFailure || listOf(LOADED, OLDER).all { controllers.single().hasMemberSnapshot(it) }
+        }
         composeRule.waitForIdle()
         assertFalse(sawFailure)
         assertEquals(setOf(PEER_B), suggested(state))
@@ -188,7 +191,10 @@ class TrustedSuggestionSourcesTest {
         readElsewhere(OLDER)
         render(state)
         composeRule.waitUntil(WAIT_MS) { listReads > 0 }
+        awaitReadElsewhere { OLDER !in heldReads }
         composeRule.waitForIdle()
+        // The screen has joined the outside read and started none of its own.
+        assertEquals(1, rosterReads.count { it == OLDER })
 
         composeRule.runOnIdle { held.complete(Unit) }
         // The outside read resumes on the main looper, which only an idle wait drains.
@@ -203,7 +209,8 @@ class TrustedSuggestionSourcesTest {
         olderIsLate = true
         val state = suggestionState()
         readElsewhere(OLDER)
-        composeRule.waitForIdle()
+        awaitReadElsewhere { !controllers.single().memberFetches.isInFlight(OLDER) }
+        assertEquals(1, rosterReads.count { it == OLDER })
 
         render(state)
 
@@ -309,10 +316,7 @@ class TrustedSuggestionSourcesTest {
         val untilDue = memberSnapshotRetryDelayMillis(0) / 2
         passChatListRetryDelay(untilDue)
         readElsewhere(LOADED)
-        composeRule.waitUntil(WAIT_MS) {
-            passChatListRetryDelay(0) // The outside read resumes on the main looper.
-            fetches.isSelfOnlyDirectGraceElapsed(LOADED)
-        }
+        awaitReadElsewhere { fetches.isSelfOnlyDirectGraceElapsed(LOADED) }
 
         passChatListRetryDelay(untilDue)
         assertEquals(2, rosterReads.count { it == LOADED })
@@ -430,6 +434,16 @@ class TrustedSuggestionSourcesTest {
             MainScope().launch(start = CoroutineStart.UNDISPATCHED) {
                 controllers.single().resolveForwardTargetMembers(listOf(directRow(groupIdHex)))
             }
+        }
+
+    /**
+     * Waits for [condition] on a read that [readElsewhere] started. That read passes through a background thread
+     * and then resumes on the main looper, which waitUntil alone does not drain.
+     */
+    private fun awaitReadElsewhere(condition: () -> Boolean) =
+        composeRule.waitUntil(WAIT_MS) {
+            passChatListRetryDelay(0)
+            condition()
         }
 
     /** Holds back the next read of [groupIdHex]'s list until the result is completed. */
