@@ -85,6 +85,7 @@ class AudioTranscriptionScreenshotTest : ShotsRobolectricTest() {
 
     @Test fun idleLight() = capture("idle-light", null)
 
+    /** A transcript that leaves room on its last line keeps the time beside it instead of on a new row. */
     @Test fun shortTranscriptSharesItsLastLineWithTheTimestamp() {
         composeRule.setContent {
             AudioTranscriptWithFooter(AudioTranscriptUi(AudioTranscriptPhase.COMPLETE, "Hello")) {
@@ -510,6 +511,7 @@ class AudioTranscriptionScreenshotTest : ShotsRobolectricTest() {
         composeRule.onNodeWithTag(FRAME).captureRoboImage("src/test/snapshots/audio-transcription-$name.png")
     }
 
+    /** A received voice message with its avatar, bubble and side buttons in the production order. */
     @Composable
     private fun IncomingVoiceMessage(
         state: AudioTranscriptUi?,

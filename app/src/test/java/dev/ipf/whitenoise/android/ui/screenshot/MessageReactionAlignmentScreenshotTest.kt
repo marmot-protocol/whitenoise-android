@@ -157,6 +157,7 @@ class MessageReactionAlignmentScreenshotTest : ShotsComposeV2Test() {
         }
     }
 
+    /** Keep the outgoing bubble at the end of its row, with the translation toggle on its start side. */
     @Composable
     private fun ColumnScope.OutgoingReactionExample() {
         Text(

@@ -494,6 +494,7 @@ internal class VoiceTranscriptionScope(
 
     private fun messageKey(messageIdHex: String) = "${keyPrefix}m|$messageIdHex"
 
+    /** The cache key of one recording in this account's chat. */
     private fun attachmentKey(key: String) = voiceTranscriptKey(account, group, key)
 }
 
