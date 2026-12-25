@@ -177,7 +177,7 @@ object MediaPipeline {
     /** Max longer-edge (px) for animated GIF/WebP decodes in chat attachments. */
     const val ANIMATED_IMAGE_MAX_EDGE_PX: Int = 1080
 
-    /** Bounded prefix used to prove whether a picked image is static or animated. */
+    /** Prefix that shows whether a picked image is static or animated, unless it is a PNG with a longer start. */
     internal const val ANIMATED_SNIFF_MAX_BYTES: Int = 4096
     private const val WEBP_ANIMATION_FLAG: Int = 0x02
     private const val WEBP_FIRST_CHUNK_OFFSET: Int = 12
@@ -333,34 +333,27 @@ object MediaPipeline {
     }
 
     /**
-     * Sniff a bounded source prefix. An unreadable, truncated, or unrecognized
-     * source stays indeterminate so callers can fail closed instead of silently
-     * flattening a possibly animated image.
+     * Sniff a bounded start of the source; a PNG is followed to its first pixel data.
+     * An unreadable, truncated, or unrecognized source stays indeterminate so callers can
+     * fail closed instead of silently flattening a possibly animated image.
      */
     internal fun imageAnimationStatus(
         contentResolver: ContentResolver,
         uri: Uri,
     ): ImageAnimationStatus {
-        val header =
+        val status =
             try {
-                contentResolver.openBoundedInputStream(uri, ProviderReadHandle.current())?.use { stream ->
-                    val buffer = ByteArray(ANIMATED_SNIFF_MAX_BYTES)
-                    var total = 0
-                    while (total < buffer.size) {
-                        val read = stream.read(buffer, total, buffer.size - total)
-                        if (read < 0) break
-                        total += read
-                    }
-                    buffer.copyOf(total)
-                }
+                contentResolver
+                    .openBoundedInputStream(uri, ProviderReadHandle.current())
+                    ?.use { stream -> sniffImageAnimationStatus(stream) }
             } catch (_: java.io.IOException) {
                 null
             } catch (_: SecurityException) {
                 null
             } catch (_: RuntimeException) {
                 null
-            } ?: return ImageAnimationStatus.INDETERMINATE
-        return imageAnimationStatus(header)
+            }
+        return status ?: ImageAnimationStatus.INDETERMINATE
     }
 
     /** Preserve anything not positively proven static off the JPEG recompress path. */
@@ -369,32 +362,17 @@ object MediaPipeline {
         uri: Uri,
     ): Boolean = imageAnimationStatus(contentResolver, uri) != ImageAnimationStatus.STATIC
 
+    /** Classifies an image from its first bytes or its whole body; [header] is all that is looked at. */
     internal fun imageAnimationStatus(header: ByteArray): ImageAnimationStatus =
         when {
             isGif(header) -> ImageAnimationStatus.ANIMATED
             isJpeg(header) -> ImageAnimationStatus.STATIC
-            isPng(header) -> pngAnimationStatus(header)
+            isPng(header) -> pngAnimationStatus(header.inputStream(), header.size.toLong())
             isIsoBmff(header) -> isoBmffAnimationStatus(header)
             !isWebp(header) || header.size < WEBP_FIRST_CHUNK_PAYLOAD_OFFSET ->
                 ImageAnimationStatus.INDETERMINATE
             else -> webpAnimationStatus(header)
         }
-
-    @Suppress("ReturnCount") // Chunk sentinels make the bounded parser's terminal states explicit.
-    private fun pngAnimationStatus(header: ByteArray): ImageAnimationStatus {
-        var offset = PNG_SIGNATURE.size
-        while (offset + PNG_CHUNK_HEADER_BYTES <= header.size) {
-            val length = u32be(header, offset)
-            when (ascii(header, offset + PNG_CHUNK_TYPE_OFFSET, PNG_CHUNK_TYPE_BYTES)) {
-                "acTL" -> return ImageAnimationStatus.ANIMATED
-                "IDAT" -> return ImageAnimationStatus.STATIC
-            }
-            val chunkEnd = offset.toLong() + PNG_CHUNK_OVERHEAD + length
-            if (chunkEnd > header.size.toLong()) break
-            offset = chunkEnd.toInt()
-        }
-        return ImageAnimationStatus.INDETERMINATE
-    }
 
     /** Classify only complete ISO BMFF `ftyp` boxes; unknown brands fail closed. */
     internal fun isoBmffAnimationStatus(header: ByteArray): ImageAnimationStatus {

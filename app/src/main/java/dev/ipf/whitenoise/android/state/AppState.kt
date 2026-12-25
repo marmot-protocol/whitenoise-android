@@ -1028,6 +1028,10 @@ class WhiteNoiseAppState private constructor(
     var toast by mutableStateOf<ToastMessage?>(null)
         private set
 
+    /** Grows with every notice raised, because raising the one already shown again leaves [toast] unchanged. */
+    internal var raisedToasts = 0
+        private set
+
     /** Group-change notices this process has seen and has on screen. Main thread only. */
     internal val groupChangeNotices = GroupChangeNotices()
 
@@ -4688,12 +4692,8 @@ class WhiteNoiseAppState private constructor(
 
     /** Publishes a scoped UI notice through the same privacy-safe copy gate as ordinary errors. */
     internal fun presentText(notice: ToastMessage) {
-        val safeReport = notice.diagnosticReport?.trim()?.takeIf(String::isNotEmpty)
-        toast =
-            notice.copy(
-                copyable = notice.copyable && safeReport != null,
-                diagnosticReport = safeReport,
-            )
+        raisedToasts++
+        toast = notice.withSafeReport()
     }
 
     fun presentTransient(

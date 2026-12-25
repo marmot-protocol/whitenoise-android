@@ -698,6 +698,10 @@
     <string name="relay_list_refreshing">正在刷新…</string>
     <string name="relay_list_publishing">正在发布…</string>
     <string name="relay_list_refresh_failed">无法刷新中继列表。显示上次已知状态。</string>
+    <string name="relay_list_read_failed_kept">无法读取你已发布的中继列表，因此未发布任何内容。你的设置已保留。</string>
+    <string name="relay_list_not_found_kept">未找到已发布的列表，因此未发布任何内容。要新建列表，请使用“添加中继器”。</string>
+    <string name="relay_new_list_title">发布新的中继列表？</string>
+    <string name="relay_new_list_detail">未找到已发布的列表。添加该中继会发布一个新列表，它将替换此设备无法访问的中继上的任何列表。</string>
     <string name="relay_lists_published_help">你的中继列表已发布。</string>
     <string name="relay_lists_missing_help">刷新状态以查找已发布的列表。</string>
     <string name="relay_lists_unavailable_help">中继列表状态不可用。显示你已保存的设置。</string>

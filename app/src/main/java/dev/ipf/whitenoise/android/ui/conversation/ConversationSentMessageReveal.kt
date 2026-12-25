@@ -2,8 +2,11 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.unit.dp
@@ -14,8 +17,54 @@ import dev.ipf.whitenoise.android.state.ensureWindowFollowsLatest
 import dev.ipf.whitenoise.android.ui.navigation.LocalFloatingDictationClearance
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+
+/** True while an accepted send returns to the newest messages. No passive correction may replace that command. */
+internal val ConversationScrollCoordinator.acceptedSendOwnsScroll: Boolean
+    get() =
+        (mode as? ConversationScrollMode.ProgrammaticJump)?.let {
+            it.reason == ConversationScrollReason.Send && it.targetMessageId == null
+        } == true
+
+/**
+ * How the latest accepted send's return to the newest messages stands. A chat that is still opening leaves its
+ * position to that send, and takes it back when the newest messages could not be reached.
+ */
+@Stable
+internal class SentMessageReturn {
+    private var latest: Any? = null
+    var pending by mutableStateOf(false)
+        private set
+    var failed by mutableStateOf(false)
+        private set
+
+    /** Starts the return of a newer send and gives the callback that reports it. Only the newest send is heard. */
+    fun begin(): (reached: Boolean) -> Unit {
+        val send = Any()
+        latest = send
+        pending = true
+        failed = false
+        return { reached ->
+            if (latest === send && pending) {
+                pending = false
+                failed = !reached
+            }
+        }
+    }
+
+    /**
+     * The reader scrolled or jumped, so the opening chat no longer takes its position back: not after a failed return,
+     * and not when a return that is still running fails later.
+     */
+    fun leavePositionToReader() {
+        pending = false
+        failed = false
+    }
+}
 
 /** The previous newest key must still immediately precede the newly appended sends. */
 private fun List<TimelineMessage>.previousTailForPendingAppend(previousNewestId: String): TimelineMessage? {
@@ -64,10 +113,17 @@ internal fun RequestAcceptedSendTailOnFirstMeasure(
 internal suspend fun ConversationScrollCoordinator.revealSentAtLiveTail(
     controller: ConversationController,
     captureLayout: ((tailIndex: Int) -> ConversationTailLayout)? = null,
+    onReturned: (reached: Boolean) -> Unit = {},
     awaitFrame: suspend () -> Unit = { withFrameNanos { } },
 ): Boolean =
     revealSentAtLiveTail(
-        prepareLatest = controller::prepareNewestEdgeForSend,
+        prepareLatest = {
+            val reached = controller.prepareNewestEdgeForSend()
+            // A replaced reveal says nothing about the newest messages.
+            currentCoroutineContext().ensureActive()
+            onReturned(reached)
+            reached
+        },
         resolveTailIndex = {
             val renderedTimelineSize = controller.visibleConversationTimeline().size
             val pendingAttachmentCount = controller.liveCollectionTimeline().pendingRows.size
@@ -130,11 +186,24 @@ private const val SEND_TAIL_LAYOUT_SETTLE_FRAMES = 24
 private const val SEND_TAIL_MINIMUM_SETTLE_FRAMES = 8
 
 /**
- * Prepares the newest edge for a send's reveal (#4805). Under the window guard, after any park in flight, a parked
- * window returns to the latest; when that return is not answered, or newer rows remain, the bounded forward recovery
- * still runs, and the reveal is ready only once the window follows the latest with nothing after it.
+ * Prepares the newest edge for a send's reveal (#4805). An engine that is still busy with the chat it just opened, or
+ * with the send itself, can answer not-ready for longer than one return waits. Giving up there leaves the reader at the
+ * old place without the message they sent, so the send asks again. A drag or navigation cancels it.
  */
 internal suspend fun ConversationController.prepareNewestEdgeForSend(): Boolean {
+    repeat(SEND_NEWEST_EDGE_ATTEMPTS) { attempt ->
+        if (attempt > 0) delay(SEND_NEWEST_EDGE_RETRY_MS)
+        if (returnToNewestEdgeForSend()) return true
+    }
+    return false
+}
+
+/**
+ * Asks once for the newest edge. Under the window guard, after any park in flight, a parked window returns to the
+ * latest; when that return is not answered, or newer rows remain, the bounded forward recovery still runs, and the
+ * reveal is ready only once the window follows the latest with nothing after it.
+ */
+private suspend fun ConversationController.returnToNewestEdgeForSend(): Boolean {
     val following = ensureWindowFollowsLatest(warmEventCards = false)
     return (following && !hasMoreAfterTimeline) ||
         // The reveal follows a send rather than a request for newer pages, so a window the engine cannot answer
@@ -145,6 +214,9 @@ internal suspend fun ConversationController.prepareNewestEdgeForSend(): Boolean 
         )
 }
 
+private const val SEND_NEWEST_EDGE_ATTEMPTS = 8
+private const val SEND_NEWEST_EDGE_RETRY_MS = 250L
+
 /** Follows the transcript tail after a send handoff and records its first visible frame. */
 internal fun launchSendReveal(
     controller: ConversationController,
@@ -154,6 +226,7 @@ internal fun launchSendReveal(
     timelineViewport: ConversationTimelineViewport,
 ) {
     navigationState.cancelForSend() // A send ends a search return or jump still paging (#4224).
+    val onReturned = navigationState.sentReturn.begin() // After the cancel, which also ends an earlier return.
     val visibilityAttempts = controller.claimVisibleHostAttempts()
     val revealJob =
         scope.launch {
@@ -176,6 +249,7 @@ internal fun launchSendReveal(
                                 measuredTailKey = tailInfo?.key,
                             )
                         },
+                        onReturned = onReturned,
                     )
                 if (revealed) {
                     // A send accepted before the first page stays hidden until that page draws with it.
@@ -195,6 +269,8 @@ internal fun launchSendReveal(
     // A launch into an already-cancelled scope never executes its body, so keep the claimed
     // attempts from leaking when the conversation leaves composition at the same instant.
     revealJob.invokeOnCompletion { failure ->
+        // A gesture or newer navigation that ended the reveal keeps the position it chose.
+        onReturned(true)
         if (failure != null) visibilityAttempts.cancel()
     }
 }

@@ -7,13 +7,13 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.OnboardingOptionsFfi
 import dev.ipf.marmotkit.OnboardingSnapshotFfi
-import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.core.linkedDevicesAvailable
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.DeviceLinkOffers
 import dev.ipf.whitenoise.android.state.PendingAmberReconnectSelection
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.appStateDebug
+import dev.ipf.whitenoise.android.state.discoveryRelaysFor
 import dev.ipf.whitenoise.android.state.foundOtherInstallation
 import dev.ipf.whitenoise.android.state.markRemoteSignerPairingEndedIfPresent
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
@@ -138,25 +138,39 @@ internal class AccountSetupCoordinator(
     /** Pending accounts stay visible in the picker but are excluded from normal background work. */
     fun eligible(account: AccountSummaryFfi): Boolean = eligibilityState.eligible(account)
 
-    /** Imports only local identity material and then mounts the saved preflight route. */
+    /**
+     * Imports only local identity material and then mounts the saved preflight route. [selectedRelaysOnly] keeps
+     * the account's setup off public indexers, and MDK saves it with the account for every later retry. A restricted
+     * sign-in — or a fresh attempt opened for an account MDK already keeps restricted — replaces the saved discovery
+     * list on that mount's first run.
+     */
     suspend fun begin(
         nsec: String,
         mayBegin: () -> Boolean = { true },
+        selectedRelaysOnly: Boolean = false,
     ): OnboardingSnapshotFfi {
         val owner = app.setupRuntimeOwner()
-        val snapshot =
+        val (snapshot, replaceSavedDiscovery) =
             app.withAccountLifetime {
                 app.requireSetupOwner(owner)
                 if (!mayBegin()) throw CancellationException("Setup action was replaced")
                 prepareBeforeCheckpointPersistence()
                 // Once MDK may persist the checkpoint, cancellation must not skip publishing it as pending.
                 withContext(NonCancellable) {
-                    val created = withContext(Dispatchers.IO) { owner.runtime.beginOnboarding(nsec, setupOptions()) }
+                    val options = setupOptions(selectedRelaysOnly)
+                    val (created, savedRestricted) =
+                        withContext(Dispatchers.IO) {
+                            val started = owner.runtime.beginOnboarding(nsec, options)
+                            val restricted =
+                                selectedRelaysOnly || owner.runtime.savedSelectedRelaysOnly(started.accountIdHex)
+                            started to restricted
+                        }
                     markPendingForAccount(created.accountIdHex)
-                    created
+                    val shouldReplace = selectedRelaysOnly || (savedRestricted && created.isFreshSetupAttempt())
+                    created to shouldReplace
                 }
             }
-        commands.open(snapshot, owner, mayBegin)
+        commands.open(snapshot, owner, mayBegin, replaceSavedDiscovery = replaceSavedDiscovery)
         return snapshot
     }
 
@@ -203,15 +217,24 @@ internal class AccountSetupCoordinator(
     }
 
     /** Mounts a controller tied to the current runtime and never changes the active account. */
-    suspend fun open(snapshot: OnboardingSnapshotFfi) = commands.open(snapshot, app.setupRuntimeOwner())
+    suspend fun open(snapshot: OnboardingSnapshotFfi) {
+        val owner = app.setupRuntimeOwner()
+        val replaceSavedDiscovery = owner.runtime.shouldReplaceDiscoveryOnResume(snapshot)
+        commands.open(snapshot, owner, replaceSavedDiscovery = replaceSavedDiscovery)
+    }
 
-    /** External signer setup keeps its producer receipt and original selection across controller draining. */
+    /**
+     * External signer setup keeps its producer receipt and original selection across controller draining.
+     * [replaceSavedDiscovery] marks a restricted sign-in or a fresh restricted mount whose first run narrows the saved
+     * discovery list.
+     */
     internal suspend fun open(
         snapshot: OnboardingSnapshotFfi,
         runtime: MarmotInterface,
         epoch: Int,
+        replaceSavedDiscovery: Boolean = false,
         mayMount: () -> Boolean,
-    ) = commands.open(snapshot, SetupRuntimeOwner(runtime, epoch), mayMount)
+    ) = commands.open(snapshot, SetupRuntimeOwner(runtime, epoch), mayMount, replaceSavedDiscovery)
 
     /** Leaves publications intact and returns to the previous usable account or sign-in screen. */
     suspend fun later() {
@@ -227,11 +250,15 @@ internal class AccountSetupCoordinator(
     }
 
     private inner class Commands {
-        /** Drains any prior setup controller and mounts one bound to [snapshot], [owner], and [mayMount]. */
+        /**
+         * Drains any prior setup controller and mounts one bound to [snapshot], [owner], and [mayMount].
+         * [replaceSavedDiscovery] is set for a restricted sign-in or a fresh attempt of an already restricted account.
+         */
         suspend fun open(
             snapshot: OnboardingSnapshotFfi,
             owner: SetupRuntimeOwner,
             mayMount: () -> Boolean = { true },
+            replaceSavedDiscovery: Boolean = false,
         ) {
             app.requireSetupOwner(owner)
             requireSetupAction(mayMount(), "Setup action was replaced")
@@ -251,26 +278,7 @@ internal class AccountSetupCoordinator(
                         app.marmot() === runtime &&
                         mayMount()
                 }
-                val pendingAmberReconnect = PendingAmberReconnectSelection()
-                val client =
-                    MarmotAccountSetupClient(
-                        runtime,
-                        account,
-                        withLifetime = { command ->
-                            app.withAccountLifetime {
-                                if (!isMountCurrent()) throw CancellationException("Setup mount was replaced")
-                                command()
-                            }
-                        },
-                        withOwnedPreviewCleanup = { command ->
-                            app.withAccountLifetime {
-                                // Controller close drains this owned preview before native lifetime can end.
-                                app.requireSetupOwner(owner)
-                                command()
-                            }
-                        },
-                        reconnectSigner = { reconnectSigner(runtime, account, isMountCurrent, pendingAmberReconnect) },
-                    )
+                val client = mountClient(owner, account, isMountCurrent, replaceSavedDiscovery)
                 controller =
                     AccountSetupController(
                         account,
@@ -293,6 +301,38 @@ internal class AccountSetupCoordinator(
                 if (app.phase == AppPhase.Bootstrapping) onPhaseChange(AppPhase.Onboarding)
             }
             controller?.reconnect()
+        }
+
+        /**
+         * The native setup boundary for one mount of [account]; [replaceSavedDiscovery] narrows the saved discovery
+         * list on the first run.
+         */
+        private fun mountClient(
+            owner: SetupRuntimeOwner,
+            account: String,
+            isMountCurrent: () -> Boolean,
+            replaceSavedDiscovery: Boolean,
+        ): MarmotAccountSetupClient {
+            val pendingAmberReconnect = PendingAmberReconnectSelection()
+            return MarmotAccountSetupClient(
+                owner.runtime,
+                account,
+                withLifetime = { command ->
+                    app.withAccountLifetime {
+                        if (!isMountCurrent()) throw CancellationException("Setup mount was replaced")
+                        command()
+                    }
+                },
+                withOwnedPreviewCleanup = { command ->
+                    app.withAccountLifetime {
+                        // Controller close drains this owned preview before native lifetime can end.
+                        app.requireSetupOwner(owner)
+                        command()
+                    }
+                },
+                reconnectSigner = { reconnectSigner(owner.runtime, account, isMountCurrent, pendingAmberReconnect) },
+                replaceSavedDiscovery = replaceSavedDiscovery,
+            )
         }
 
         suspend fun drain(): Long {
@@ -364,13 +404,21 @@ internal fun WhiteNoiseAppState.recordAccountSetupBackground() {
     accountSetup.controller?.foregroundRetry?.onBackgrounded()
 }
 
-/** Discover existing Nostr lists beyond our messaging relays before offering additive defaults. */
-internal fun setupOptions() =
-    OnboardingOptionsFfi(
-        defaultRelays = whiteNoiseNip65Relays,
-        discoveryRelays = MarmotClient.discoveryRelays,
-        inboxRelays = whiteNoiseInboxRelays,
-    )
+/**
+ * Discover existing Nostr lists from our messaging relays, the account's own and, unless [selectedRelaysOnly] or
+ * [restrictDiscovery] keeps the account off them, the public indexers before offering additive defaults. Approved
+ * repairs also publish to these discovery relays, so an unrestricted setup must keep the indexers in the list. MDK
+ * never lifts a saved restriction for a later `false`.
+ */
+internal fun setupOptions(
+    selectedRelaysOnly: Boolean = false,
+    restrictDiscovery: Boolean = selectedRelaysOnly,
+) = OnboardingOptionsFfi(
+    defaultRelays = whiteNoiseNip65Relays,
+    discoveryRelays = discoveryRelaysFor(selectedRelaysOnly || restrictDiscovery),
+    inboxRelays = whiteNoiseInboxRelays,
+    selectedRelaysOnly = selectedRelaysOnly,
+)
 
 private data class SetupRuntimeOwner(
     val runtime: MarmotInterface,
@@ -468,7 +516,10 @@ private suspend fun AccountSetupCoordinator.runLiveSetupRouteCheck(
 
                 snapshot?.requiresSetup() == true -> {
                     if (openPendingSetup) {
-                        open(snapshot, owner.runtime, owner.epoch, mayRoute)
+                        val replaceSavedDiscovery = owner.runtime.shouldReplaceDiscoveryOnResume(snapshot)
+                        if (!superseded()) {
+                            open(snapshot, owner.runtime, owner.epoch, replaceSavedDiscovery, mayMount = mayRoute)
+                        }
                     } else {
                         markPendingForAccount(account)
                     }

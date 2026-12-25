@@ -67,7 +67,7 @@ private class AppRemoteSignerHost(
         if (repairAccountHex != null) {
             appState.repairRemoteSigner(repairAccountHex, native, owner)
         } else {
-            appState.loginWithRemoteSigner(native, owner)
+            appState.loginWithRemoteSigner(native, owner, accountIdHex = userHex)
         }
     }
 }
