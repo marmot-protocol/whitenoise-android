@@ -51,7 +51,6 @@ import dev.ipf.whitenoise.android.state.startProfileGroupInvites
 import dev.ipf.whitenoise.android.ui.chats.newchat.DangerActionRow
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupActingAccountIdentity
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupMemberReviewPair
-import dev.ipf.whitenoise.android.ui.chats.newchat.MemberReviewGroup
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.PreparedGroupAvatarContent
 import dev.ipf.whitenoise.android.ui.common.conversationGroupAvatarAsset
@@ -315,19 +314,10 @@ internal fun GroupDetailsScreen(
         val groupTitleCopy = rememberGroupTitleCopy()
         val actingMemberHex = controller.boundAccountIdHex?.takeIf(String::isNotBlank)
         val reviewIdentity: @Composable (String) -> Unit = { memberHex ->
-            val avatar = rememberConversationGroupAvatar(appState, controller)
-            val reviewTitle = rememberLiveConversationTitle(appState, controller, groupTitleCopy)
             GroupActingAccountIdentity(appState, controller.boundAccountRef)
             GroupMemberReviewPair(
                 appState = appState,
-                group =
-                    MemberReviewGroup(
-                        controller.group.groupIdHex,
-                        reviewTitle,
-                        avatar.pictureUrl,
-                        avatar.image,
-                        groupAnimation = avatar.groupAnimation,
-                    ),
+                group = rememberConversationReviewGroup(appState, controller, groupTitleCopy),
                 member = RecipientSearch.Candidate(memberHex, "", appState.npubForDisplay(memberHex)),
             )
         }
