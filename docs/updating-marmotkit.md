@@ -196,7 +196,11 @@ Snapshot `88d1683e` adds typed outcomes that Android must not collapse into gene
 
 `MarmotKitRecoveryQualificationTest` checks actual decrypted messages against a
 loopback relay that clamps queries to 500 events and either refuses or silently
-ignores history comparison. The October 22 nightly includes MDK #2513's fixes for
+ignores history comparison.
+The recovery test and the stale upload retry phase send media for new groups,
+including large invite trees, to a loopback media server because the campaign
+blocks public servers.
+The October 22 nightly includes MDK #2513's fixes for
 [#2375](https://github.com/marmot-protocol/mdk/issues/2375) and
 [#2381](https://github.com/marmot-protocol/mdk/issues/2381). All seven cases must
 execute: no ignored recovery case can satisfy adoption.
@@ -249,6 +253,8 @@ respecting MDK's URL validation. Before the first candidate launch, the runner
 blocks public IPv4 and IPv6 egress for only the disposable app's UID, while
 retaining loopback access to its relay/blob fixtures. It verifies those rules
 before upgrade and after cold reads so avatar refetch cannot hide migration loss.
+Recovery and stale upload retry never run without the network block. The runner
+applies the block if seeding fails and leaves both unexecuted if it cannot.
 The Android healthy-receive test covers local deletion and restart; MDK's
 exact-source composed tests separately cover hydration quarantine and
 send-before-drain ordering. Keep those evidence boundaries explicit.
