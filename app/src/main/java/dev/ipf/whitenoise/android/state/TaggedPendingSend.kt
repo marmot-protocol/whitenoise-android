@@ -79,8 +79,11 @@ internal suspend fun ConversationController.submitTaggedSend(
         discardCancelledSendAttempt(send.key, send.token)
         false
     } catch (failure: Throwable) {
-        val mayBeDelivered = taggedSendMayBeDelivered(send, failure)
-        if (!mayBeDelivered) {
+        // Submitting stores the send without publishing it, so MDK's answer about it settles every kind of failure.
+        val mayBeDelivered = optimisticSendIsMdkOwnedOrUnknown(send.key)
+        if (mayBeDelivered) {
+            publishTimelineFromIndexes()
+        } else {
             discardOptimisticSend(send.key, send.token, OptimisticSendDiscard.ABANDONED)
             send.restoreReply()
             onNotSent(failure)
@@ -88,20 +91,6 @@ internal suspend fun ConversationController.submitTaggedSend(
         if (failure is CancellationException) throw failure
         mayBeDelivered
     }
-
-/**
- * Whether [send] may reach the group despite [failure], because MDK holds it or a relay may have it. Its row then
- * stays Pending until MDK's own row settles it, since sending again could show it twice.
- */
-private fun ConversationController.taggedSendMayBeDelivered(
-    send: TaggedPendingSend,
-    failure: Throwable,
-): Boolean {
-    if (isAmbiguousRelayDeliveryError(failure)) markTextDeliveryUncertain(send.key, send.token, trace = null)
-    val kept = optimisticSendIsMdkOwnedOrUnknown(send.key)
-    if (kept) publishTimelineFromIndexes()
-    return kept
-}
 
 /**
  * Hands [send] to MDK once the group's commit lock is free, unless the user deleted it while it waited. When that

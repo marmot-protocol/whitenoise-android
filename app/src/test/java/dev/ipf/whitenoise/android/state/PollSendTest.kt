@@ -118,13 +118,57 @@ class PollSendTest {
             assertEquals(listOf(DRAFT, second), controller.retainedPollVotes().unsentPolls)
         }
 
-    /** When a relay may have the poll, or MDK can't say whether it took it, posting again could create a second one. */
+    /** MDK's answer that it holds no such poll settles it, also when the error reads like a relay's. */
+    @Test
+    fun aPollMdkNeverTookIsKeptWhateverTheError() =
+        runTest {
+            listOf(MarmotKitException.TransportClosed(), MarmotKitException.Runtime("send event timed out")).forEach {
+                val controller = controller(appState(PollEngine(failure = it).marmot))
+                assertFalse(controller.post())
+                assertEquals(emptyList<TimelineMessage>(), controller.timeline)
+                assertEquals(listOf(DRAFT), controller.retainedPollVotes().unsentPolls)
+            }
+        }
+
+    /** A poll refused after its account signed out stays forgotten: no draft comes back and no notice shows. */
+    @Test
+    fun aPollRefusedAfterSignOutIsNotKept() =
+        runTest {
+            val state = appState(PollEngine(MarmotKitException.Runtime("signed out")).marmot)
+            val controller = controller(state)
+            withHeldCommitLock(state, controller) { release, send ->
+                state.endMediaSessionSends(endedAccount = TARGET_REF)
+                release()
+                assertFalse(send.await())
+            }
+            assertEquals(emptyList<PollDraft>(), controller.retainedPollVotes().unsentPolls)
+            assertNull(state.toast)
+        }
+
+    /** A poll that waits for the lock is still in its chat after an account switch, and goes out once. */
+    @Test
+    fun aWaitingPollStaysInItsChatAcrossAnAccountSwitch() =
+        runTest {
+            val engine = PollEngine()
+            val state = appState(engine.marmot)
+            val controller = controller(state)
+            withHeldCommitLock(state, controller) { release, send ->
+                state.endMediaSessionSends(endedAccount = null)
+                val rows = state.retainedConversationStates.optimisticMessages(TARGET_REF, GROUP_ID)
+                assertEquals("Lunch?", rows.values.single().poll?.question)
+                release()
+                assertTrue(send.await())
+            }
+            assertEquals(1, engine.submissions.size)
+            assertFalse("a sent poll no longer holds its chat", controller.retainedPollVotes().mustBeRetained())
+        }
+
+    /** When MDK has the poll or can't say whether it took it, posting again could create a second one. */
     @Test
     fun aPollOfUnknownDeliveryStaysPendingAndIsNotOfferedAgain() =
         runTest {
             val unknown =
                 listOf(
-                    PollEngine(failure = MarmotKitException.Runtime("send event timed out")),
                     PollEngine(
                         failure = MarmotKitException.Runtime("lost answer"),
                         status = { throw MarmotKitException.Runtime("status unavailable") },

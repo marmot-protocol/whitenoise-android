@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.state
 
 import android.os.SystemClock
 import android.util.Log
+import dev.ipf.marmotkit.LocalSendAcceptanceFfi
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.PollOptionResultFfi
 import dev.ipf.marmotkit.PollProjectionFfi
 import dev.ipf.marmotkit.PollTypeFfi
@@ -40,7 +42,8 @@ internal fun pollDeadlineEpochSeconds(
  * Returns the send still to run, which reports whether the poll was or may be sent, or null when nothing was shown
  * and the draft must stay open. A private key in the question or an option, and a reply to a message that hasn't been
  * sent yet, are refused with a notice. A poll that certainly was not sent leaves [draft] in this chat's unsent
- * polls, so Create poll opens it again. One whose delivery is unknown never does, because MDK may still send it.
+ * polls, so Create poll opens it again, unless its account signed out meanwhile. One whose delivery is unknown never
+ * does, because MDK may still send it.
  */
 internal fun ConversationController.startPoll(
     draft: PollDraft,
@@ -58,18 +61,10 @@ internal fun ConversationController.startPoll(
             it.copy(plaintext = poll.question, kind = MessageProjector.KindPoll)
         }
     return send?.let { pending ->
+        // Registered with the row, so an account switch keeps both while the poll waits.
+        val polls = retainedPollVotes().also { it.startPosting(pending.token) }
         suspend {
-            submitTaggedSend(
-                pending,
-                maySend = ::maySendPoll,
-                onNotSent = { failure ->
-                    retainedPollVotes().unsentPolls += draft
-                    if (failure !is CancellationException) {
-                        val kept = AppText.Resource(R.string.poll_create_failed_kept)
-                        appState.presentFailure(R.string.poll_create_failed, "POLL_CREATE", failure, kept)
-                    }
-                },
-            ) {
+            postPoll(polls, pending, draft) {
                 // MDK's deadline counts from the submission, so waiting for the lock does not shorten the poll.
                 val endsAt = pollDeadlineEpochSeconds(deadline.durationSeconds, clockMillis())
                 val group = it.record.groupIdHex
@@ -78,6 +73,33 @@ internal fun ConversationController.startPoll(
         }
     }
 }
+
+/**
+ * Submits [pending] and keeps [draft] when it certainly was not sent. [polls] is the state the poll was registered
+ * in, which a sign-out or wipe empties, so a send that ends later neither fills it again nor shows a notice.
+ */
+private suspend fun ConversationController.postPoll(
+    polls: ConversationPollVotes,
+    pending: TaggedPendingSend,
+    draft: PollDraft,
+    submit: suspend MarmotInterface.(TaggedPendingSend) -> LocalSendAcceptanceFfi,
+): Boolean =
+    try {
+        submitTaggedSend(
+            pending,
+            maySend = ::maySendPoll,
+            onNotSent = { failure ->
+                val kept = polls.finishPosting(pending.token, unsent = draft)
+                if (kept && failure !is CancellationException) {
+                    val detail = AppText.Resource(R.string.poll_create_failed_kept)
+                    appState.presentFailure(R.string.poll_create_failed, "POLL_CREATE", failure, detail)
+                }
+            },
+            submit = submit,
+        )
+    } finally {
+        polls.finishPosting(pending.token)
+    }
 
 /** Only a group the user may send to takes a poll. */
 private fun ConversationController.maySendPoll(): Boolean = canSendWithSeededMembership && !isDirectConversation

@@ -216,11 +216,11 @@ class ReplyTaggedSendsTest {
             assertNotNull(state.toast)
         }
 
-    /** When a relay may already have the sticker, it stays Pending, because sending it again could show it twice. */
+    /** When MDK can't say whether it took the sticker, it stays Pending, because another send could show it twice. */
     @Test
     fun aStickerOfUnknownDeliveryStaysPending() =
         runTest {
-            val recorder = SendRecorder(failure = MarmotKitException.Runtime("send event timed out"))
+            val recorder = SendRecorder(MarmotKitException.Runtime("lost answer")) { error("status unavailable") }
             val state = appState(recorder.engine)
             val controller = controller(state)
             controller.replyingTo = record(MESSAGE_ID)
@@ -495,9 +495,10 @@ class ReplyTaggedSendsTest {
         holder.join()
     }
 
-    /** Records poll and sticker sends and answers them with [failure] or success; background reads fail. */
+    /** Records poll and sticker sends and answers them with [failure] or success, and then with [status]. */
     private class SendRecorder(
         private val failure: Throwable? = null,
+        private val status: () -> LocalSendStatusFfi? = { null },
     ) {
         /** Recorded on the native thread and read on the test thread, so copy-on-write. */
         val sends = CopyOnWriteArrayList<Pair<String, List<Any?>>>()
@@ -506,7 +507,7 @@ class ReplyTaggedSendsTest {
         var onSend: () -> Unit = {}
         val engine =
             native { name, args ->
-                if (name == "localSendStatus") return@native null
+                if (name == "localSendStatus") return@native status()
                 if (name !in SEND_CALLS) throw UnsupportedOperationException("Unused native test call: $name")
                 sends += name to args.dropLast(1)
                 onSend()

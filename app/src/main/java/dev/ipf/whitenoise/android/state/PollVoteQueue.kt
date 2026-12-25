@@ -118,11 +118,14 @@ internal class PollVoteQueue {
 }
 
 /**
- * One conversation's running votes and unsent polls, kept while the row or chat is closed. A settled vote belongs only
- * to the card showing it, so a card that opens later starts from MDK's selection.
+ * One conversation's running votes, polls being posted and unsent polls, kept while the row or chat is closed. A
+ * settled vote belongs only to the card showing it, so a card that opens later starts from MDK's selection.
  */
 internal class ConversationPollVotes {
     private val running = ConcurrentHashMap<String, PollVoteQueue>()
+
+    /** Client tokens of the polls whose submission has not ended yet. */
+    private val posting: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     /** This chat's polls that certainly were not sent, oldest first. Create poll opens them again one at a time. */
     val unsentPolls = CopyOnWriteArrayList<PollDraft>()
@@ -130,8 +133,25 @@ internal class ConversationPollVotes {
     /** The running vote for this poll, if any. */
     operator fun get(messageId: String): PollVoteQueue? = running[messageId]
 
-    /** Protects this conversation's retained state while a vote is running or the user can reopen an unsent poll. */
-    fun mustBeRetained(): Boolean = running.isNotEmpty() || unsentPolls.isNotEmpty()
+    /** Protects this conversation's retained state while a vote or post runs, or the user can reopen an unsent poll. */
+    fun mustBeRetained(): Boolean = running.isNotEmpty() || posting.isNotEmpty() || unsentPolls.isNotEmpty()
+
+    /** Keeps the pending row of the poll sent as [token], also across an account switch, until [finishPosting]. */
+    fun startPosting(token: String) {
+        posting += token
+    }
+
+    /**
+     * Ends the post of [token] and keeps [unsent] for Create poll. Returns whether the post was still this chat's:
+     * a sign-out or wipe ends it first, and then nothing is kept.
+     */
+    fun finishPosting(
+        token: String,
+        unsent: PollDraft? = null,
+    ): Boolean {
+        if (unsent != null && token in posting) unsentPolls += unsent
+        return posting.remove(token)
+    }
 
     /** Keeps [queue] reachable for replacement cards and account wipe until its last selection settles. */
     suspend fun drain(
@@ -151,6 +171,7 @@ internal class ConversationPollVotes {
     fun clear() {
         running.values.forEach(PollVoteQueue::clear)
         running.clear()
+        posting.clear()
         unsentPolls.clear()
     }
 }
