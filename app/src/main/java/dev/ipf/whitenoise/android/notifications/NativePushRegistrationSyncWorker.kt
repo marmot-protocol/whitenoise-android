@@ -34,6 +34,13 @@ internal fun nativePushRegistrationSyncGenerationTag(generation: Long): String =
         append(generation)
     }
 
+/** The generation a request with these [tags] was made for, or null when it carries none. */
+private fun requestedNativePushSyncGeneration(tags: Set<String>): Long? =
+    tags
+        .firstOrNull { it.startsWith(NATIVE_PUSH_SYNC_GENERATION_TAG_PREFIX) }
+        ?.removePrefix(NATIVE_PUSH_SYNC_GENERATION_TAG_PREFIX)
+        ?.toLongOrNull()
+
 /** Minimal WorkManager item projection used for generation-aware deduplication and replacement. */
 internal data class NativePushSyncWorkSnapshot(
     val state: WorkInfo.State,
@@ -56,6 +63,7 @@ class NativePushRegistrationSyncWorker(
             loadStore = { withContext(Dispatchers.IO) { PushTokenStore.create(applicationContext) } },
             canPostNotifications = { notificationPermissionGranted(applicationContext) },
             isSyncPending = { store -> withContext(Dispatchers.IO) { store.nativePushRegistrationSyncPending() } },
+            requestedGeneration = requestedNativePushSyncGeneration(tags),
             generation = { store -> withContext(Dispatchers.IO) { store.nativePushRegistrationSyncGeneration() } },
             recordAttempt = { store ->
                 withContext(Dispatchers.IO) { store.recordNativePushRegistrationSyncAttempt() }
@@ -81,13 +89,15 @@ class NativePushRegistrationSyncWorker(
  * Testable worker lifetime contract for durable native-push registration sync.
  * Idle or permission-blocked runs never touch [WhiteNoiseApplication.appState] and end the work. A run that leaves
  * the sync pending retries, at WorkManager's growing interval, for as long as an account still needs the token.
- * A token rotated during the run gets its own request with a fresh interval instead of inheriting this one's.
+ * A token rotated since [requestedGeneration], even just before the run, gets its own request with a fresh interval
+ * instead of inheriting this one's.
  */
 @Suppress("LongParameterList", "TooGenericExceptionCaught")
 internal suspend fun executeNativePushRegistrationSyncWork(
     loadStore: suspend () -> PushTokenStore,
     canPostNotifications: () -> Boolean = { true },
     isSyncPending: suspend (PushTokenStore) -> Boolean = { it.nativePushRegistrationSyncPending() },
+    requestedGeneration: Long? = null,
     generation: suspend (PushTokenStore) -> Long = { it.nativePushRegistrationSyncGeneration() },
     recordAttempt: suspend (PushTokenStore) -> Int = { it.recordNativePushRegistrationSyncAttempt() },
     scheduleSuccessor: suspend () -> Boolean = { false },
@@ -98,7 +108,7 @@ internal suspend fun executeNativePushRegistrationSyncWork(
         if (!isSyncPending(store) || !canPostNotifications()) {
             Result.success()
         } else {
-            val startedGeneration = generation(store)
+            val startedGeneration = requestedGeneration ?: generation(store)
             recordAttempt(store)
             try {
                 syncRegistration()

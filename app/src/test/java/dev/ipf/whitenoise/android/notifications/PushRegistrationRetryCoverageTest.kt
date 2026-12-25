@@ -3,8 +3,10 @@ package dev.ipf.whitenoise.android.notifications
 import android.Manifest
 import androidx.work.ListenableWorker.Result
 import androidx.work.NetworkType
+import androidx.work.WorkManager
 import androidx.work.WorkRequest
 import androidx.work.testing.TestListenableWorkerBuilder
+import androidx.work.testing.WorkManagerTestInitHelper
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.NotificationSettingsFfi
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
@@ -110,6 +112,27 @@ class PushRegistrationRetryCoverageTest {
             assertTrue("token B is still waiting", store.nativePushRegistrationSyncPending())
         }
 
+    /**
+     * The same goes for a token replaced after the retry was queued and before it ran: the retry tries the new token
+     * once, and a failure does not leave that token to the old one's interval.
+     */
+    @Test
+    fun aTokenReplacedBeforeARetryRunsStartsAFreshRequest() =
+        withFixture { fixture, store ->
+            WorkManagerTestInitHelper.initializeTestWorkManager(app)
+            val oldRequest = nativePushRegistrationSyncWorkRequest(store.nativePushRegistrationSyncGeneration())
+            store.recordRotatedTokenAndPendingSync("newer-token")
+            failing += ACCOUNTS
+
+            assertEquals(Result.success(), run(fixture, oldRequest.tags.toList()))
+            assertTrue("the newer token is still waiting", store.nativePushRegistrationSyncPending())
+            val workName = NativePushRegistrationSyncScheduler.WORK_NAME
+            val manager = WorkManager.getInstance(app)
+            val queued = manager.getWorkInfosForUniqueWork(workName).get().single()
+            val newerTag = nativePushRegistrationSyncGenerationTag(store.nativePushRegistrationSyncGeneration())
+            assertTrue("the newer token has its own request", newerTag in queued.tags)
+        }
+
     /** Retries need a connection, and their interval doubles from the first wait to a fixed maximum. */
     @Test
     fun retriesNeedANetworkAndSlowDownToAMaximum() {
@@ -127,10 +150,13 @@ class PushRegistrationRetryCoverageTest {
         assertEquals(TimeUnit.HOURS.toMillis(5), waits.last())
     }
 
-    /** Runs one WorkManager attempt of the production worker. */
-    private suspend fun run(fixture: NotificationBootstrapTestFixture): Result {
+    /** Runs one WorkManager attempt of the production worker, for a request with [tags]. */
+    private suspend fun run(
+        fixture: NotificationBootstrapTestFixture,
+        tags: List<String> = emptyList(),
+    ): Result {
         val workerApp = NotificationWorkerTestApplication(app, fixture.appState)
-        val worker = TestListenableWorkerBuilder<NativePushRegistrationSyncWorker>(workerApp).build()
+        val worker = TestListenableWorkerBuilder<NativePushRegistrationSyncWorker>(workerApp).setTags(tags).build()
         return pumpingMainLooper { worker.doWork() }
     }
 
