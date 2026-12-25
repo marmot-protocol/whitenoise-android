@@ -219,6 +219,7 @@ internal fun CurrentKeyPackageSlotCard(
                             )
                             if (deletableRecord != null) {
                                 KeyPackageSlotOverflowMenu(
+                                    moreTag = "$slotTag.more",
                                     deleteLabel = deleteLabel,
                                     actionsEnabled = actionsEnabled,
                                     onDelete = { onDelete(deletableRecord) },
@@ -237,6 +238,7 @@ internal fun CurrentKeyPackageSlotCard(
 /** Keeps validated slot deletion reachable in a compact overflow menu instead of an inline danger row. */
 @Composable
 private fun KeyPackageSlotOverflowMenu(
+    moreTag: String,
     deleteLabel: String,
     actionsEnabled: Boolean,
     onDelete: () -> Unit,
@@ -246,7 +248,7 @@ private fun KeyPackageSlotOverflowMenu(
         IconButton(
             onClick = { expanded = true },
             enabled = actionsEnabled,
-            modifier = Modifier.testTag("key_packages.slot.more"),
+            modifier = Modifier.testTag(moreTag),
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_more_vert),

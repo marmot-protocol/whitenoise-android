@@ -352,7 +352,7 @@ class PeerKeyReadRecoveryBehaviorTest : ShotsRobolectricTest() {
             declineBounds.bottom <= 340f,
         )
         composeRule.onNodeWithText("Details").performClick()
-        composeRule.onNodeWithText("Before joining, ask", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Before confirming, ask", substring = true).assertIsDisplayed()
     }
 
     /** In 640x360dp with Review + 200dp IME, controls defer and request hide instead of sitting under the keyboard. */
@@ -467,7 +467,7 @@ class PeerKeyReadRecoveryBehaviorTest : ShotsRobolectricTest() {
         assertTrue("Decline >= 48dp height (got ${decline.height})", decline.height >= 48f)
         composeRule.onNodeWithText("Decline").assertIsEnabled()
         composeRule.onNodeWithText("Details").performClick()
-        composeRule.onNodeWithText("Before joining, ask", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Before confirming, ask", substring = true).assertIsDisplayed()
     }
 
     /** PeerKeyWarning shows Checking keys during manual retry and preserves PeerKeyCard on refresh failure. */

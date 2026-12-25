@@ -12,6 +12,14 @@
         ]
       },
       {
+        "surface": "PeerKeyChangedInlineRowBody",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyChangedReview.kt",
+        "anchor": "fun PeerKeyChangedInlineRowBody(",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
         "surface": "PeerKeyChangedInfoDialog",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyChangedReview.kt",
         "anchor": "fun PeerKeyChangedInfoDialog(",
@@ -39,6 +47,14 @@
         "surface": "R.string.close",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyChangedReview.kt",
         "anchor": "R.string.close",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "R.string.cancel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyChangedReview.kt",
+        "anchor": "R.string.cancel",
         "test_ids": [
           "SEC-025"
         ]
@@ -110,17 +126,17 @@
         ]
       },
       {
-        "surface": "R.string.peer_key_dont_join",
+        "surface": "R.string.peer_key_notice_update_failed",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyChangedReview.kt",
-        "anchor": "R.string.peer_key_dont_join",
+        "anchor": "R.string.peer_key_notice_update_failed",
         "test_ids": [
           "SEC-025"
         ]
       },
       {
-        "surface": "R.string.peer_key_failed",
+        "surface": "R.string.peer_key_try_again",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyChangedReview.kt",
-        "anchor": "R.string.peer_key_failed",
+        "anchor": "R.string.peer_key_try_again",
         "test_ids": [
           "SEC-025"
         ]

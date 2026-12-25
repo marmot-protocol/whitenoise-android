@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="group_upgrade_event">此聊天已升级</string>
-    <string name="group_upgrade_history">这个旧聊天现为只读。请让群成员把你添加到新聊天。</string>
+    <string name="group_upgrade_history">此聊天已升级。你仍可以在这里查看过去的消息。</string>
+    <string name="group_upgrade_dismissed_notice">这个旧聊天现为只读。请让群成员把你添加到新聊天。</string>
     <string name="group_upgrade_pending">正在更新聊天加密。发送功能暂时暂停片刻。</string>
     <string name="group_upgrade_missing_title">聊天已升级到新版加密</string>
     <string name="group_upgrade_missing">你的邀请尚未到达。请让群成员邀请你加入新聊天。</string>

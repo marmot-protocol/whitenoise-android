@@ -2688,7 +2688,7 @@
     <string name="media_storage_blocked_short">Espace de stockage insuffisant</string>
     <string name="media_storage_blocked">Espace de stockage insuffisant. Libérez de l’espace, puis touchez pour réessayer.</string>
     <string name="error_obsolete_key_package">Cette personne doit mettre à jour White Noise avant d’être ajoutée. Demandez-lui de le mettre à jour et de l’ouvrir, puis réessayez.</string>
-    <string name="error_obsolete_key_package_for">%1$s doit mettre à jour White Noise avant d’être ajouté. Demandez-lui de le mettre à jour et de l’ouvrir, puis réessayez.</string>
+    <string name="error_obsolete_key_package_for">%1$s doit mettre à jour White Noise avant d’être ajouté·e. Demandez-lui de le mettre à jour et de l’ouvrir, puis réessayez.</string>
     <string name="error_directory_lookup_incomplete">Nous n’avons pas pu vérifier entièrement si cette personne peut être ajoutée. Vérifiez votre connexion, puis réessayez.</string>
     <string name="error_directory_lookup_incomplete_for">Nous n’avons pas pu vérifier entièrement si %1$s peut être ajouté·e. Vérifiez votre connexion, puis réessayez.</string>
     <string name="error_message_not_editable">Ce message ne peut plus être modifié.</string>

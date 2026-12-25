@@ -7,8 +7,9 @@
     <string name="peer_key_missing">Yhteyshenkilön on päivitettävä sovellus</string>
     <string name="peer_key_changed">Yhteyshenkilön salausavain muuttui</string>
     <string name="peer_key_failed">Avainta ei voitu tarkistaa. Yritä uudelleen.</string>
+    <string name="peer_key_notice_update_failed">Tätä ilmoitusta ei voitu päivittää.</string>
+    <string name="peer_key_try_again">Yritä uudelleen</string>
     <string name="peer_key_confirm">Kyllä, hän vahvisti</string>
-    <string name="peer_key_dont_join">Älä liity</string>
     <string name="peer_key_contact_blocked">Avaa tämän yhteystiedon profiili ja tarkista ilmoitus, ennen kuin kutsut hänet.</string>
     <string name="peer_key_changed_named">Käyttäjän %1$s salausavain muuttui</string>
     <string name="peer_key_changed_inline">Yhteyshenkilön salausavain muuttui. Napauta nähdäksesi tiedot.</string>
@@ -16,8 +17,8 @@
     <string name="peer_key_changed_dialog_title">Salausavain muuttui</string>
     <string name="peer_key_changed_info_named">Näin tapahtuu vain, jos %1$s asensi White Noisen uudelleen tai otti uuden puhelimen käyttöön linkittämättä sitä. Varmista sovelluksen ulkopuolella, ettei kukaan muu käytä tiliä.</string>
     <string name="peer_key_changed_info_unnamed">Näin tapahtuu vain, jos tämä yhteyshenkilö asensi White Noisen uudelleen tai otti uuden puhelimen käyttöön linkittämättä sitä. Varmista sovelluksen ulkopuolella, ettei kukaan muu käytä tiliä.</string>
-    <string name="peer_key_changed_confirm_named">Kysy käyttäjältä %1$s sovelluksen ulkopuolella ennen liittymistä: ”Asensitko White Noisen uudelleen tai otitko uuden puhelimen käyttöön linkittämättä sitä?”\n\nJos ei, joku muu saattaa käyttää tiliä.</string>
-    <string name="peer_key_changed_confirm_unnamed">Kysy tältä yhteyshenkilöltä sovelluksen ulkopuolella ennen liittymistä: ”Asensitko White Noisen uudelleen tai otitko uuden puhelimen käyttöön linkittämättä sitä?”\n\nJos ei, joku muu saattaa käyttää tiliä.</string>
+    <string name="peer_key_changed_confirm_named">Ennen kuin vahvistat, kysy käyttäjältä %1$s toisessa kanavassa, vaihtoiko hän laitetta tai asensiko White Noisen uudelleen.</string>
+    <string name="peer_key_changed_confirm_unnamed">Ennen kuin vahvistat, kysy tältä yhteyshenkilöltä toisessa kanavassa, vaihtoiko hän laitetta tai asensiko White Noisen uudelleen.</string>
     <string name="peer_key_missing_named">Käyttäjän %1$s on päivitettävä sovellus</string>
     <string name="peer_key_pinned_missing">Tarkista tämän yhteyshenkilön laitteet</string>
     <string name="peer_key_pinned_missing_named">Tarkista käyttäjän %1$s laitteet</string>

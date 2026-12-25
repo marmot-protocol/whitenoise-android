@@ -7,8 +7,9 @@
     <string name="peer_key_missing">Контакту нужно обновить приложение</string>
     <string name="peer_key_changed">Ключ шифрования контакта изменился</string>
     <string name="peer_key_failed">Не удалось проверить ключ. Повторите попытку.</string>
+    <string name="peer_key_notice_update_failed">Не удалось обновить это уведомление.</string>
+    <string name="peer_key_try_again">Повторить</string>
     <string name="peer_key_confirm">Да, подтверждено</string>
-    <string name="peer_key_dont_join">Не вступать</string>
     <string name="peer_key_contact_blocked">Откройте профиль этого контакта и прочитайте уведомление, прежде чем отправлять приглашение.</string>
     <string name="peer_key_changed_named">Ключ шифрования %1$s изменился</string>
     <string name="peer_key_changed_inline">Ключ шифрования контакта изменился. Нажмите для подробностей.</string>
@@ -16,8 +17,8 @@
     <string name="peer_key_changed_dialog_title">Ключ шифрования изменён</string>
     <string name="peer_key_changed_info_named">Это происходит только если %1$s переустановил White Noise или настроил новый телефон без привязки. Уточните вне приложения, чтобы убедиться, что аккаунтом не пользуется кто-то другой.</string>
     <string name="peer_key_changed_info_unnamed">Это происходит только если этот контакт переустановил White Noise или настроил новый телефон без привязки. Уточните вне приложения, чтобы убедиться, что аккаунтом не пользуется кто-то другой.</string>
-    <string name="peer_key_changed_confirm_named">Перед входом спросите %1$s вне приложения: «Вы переустанавливали White Noise или настраивали новый телефон без привязки?»\n\nЕсли нет, аккаунтом может пользоваться кто-то другой.</string>
-    <string name="peer_key_changed_confirm_unnamed">Перед входом спросите этот контакт вне приложения: «Вы переустанавливали White Noise или настраивали новый телефон без привязки?»\n\nЕсли нет, аккаунтом может пользоваться кто-то другой.</string>
+    <string name="peer_key_changed_confirm_named">Перед подтверждением спросите %1$s по другому каналу, меняли ли они устройство или переустанавливали White Noise.</string>
+    <string name="peer_key_changed_confirm_unnamed">Перед подтверждением спросите этот контакт по другому каналу, меняли ли они устройство или переустанавливали White Noise.</string>
     <string name="peer_key_missing_named">%1$s нужно обновить приложение</string>
     <string name="peer_key_pinned_missing">Проверьте устройства этого контакта</string>
     <string name="peer_key_pinned_missing_named">Проверьте устройства %1$s</string>

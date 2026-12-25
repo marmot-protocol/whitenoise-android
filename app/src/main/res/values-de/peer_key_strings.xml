@@ -7,8 +7,9 @@
     <string name="peer_key_missing">Kontakt muss die App aktualisieren</string>
     <string name="peer_key_changed">Verschlüsselungsschlüssel des Kontakts hat sich geändert</string>
     <string name="peer_key_failed">Der Schlüssel konnte nicht geprüft werden. Versuche es erneut.</string>
+    <string name="peer_key_notice_update_failed">Dieser Hinweis konnte nicht aktualisiert werden.</string>
+    <string name="peer_key_try_again">Erneut versuchen</string>
     <string name="peer_key_confirm">Ja, bestätigt</string>
-    <string name="peer_key_dont_join">Nicht beitreten</string>
     <string name="peer_key_contact_blocked">Öffne das Profil dieses Kontakts und prüfe den Hinweis, bevor du den Kontakt einlädst.</string>
     <string name="peer_key_changed_named">Verschlüsselungsschlüssel von %1$s hat sich geändert</string>
     <string name="peer_key_changed_inline">Verschlüsselungsschlüssel des Kontakts hat sich geändert. Für Details tippen.</string>
@@ -16,8 +17,8 @@
     <string name="peer_key_changed_dialog_title">Verschlüsselungsschlüssel geändert</string>
     <string name="peer_key_changed_info_named">Das passiert nur, wenn %1$s White Noise neu installiert oder ein neues Telefon ohne Verknüpfung eingerichtet hat. Frag außerhalb der App nach, um sicherzugehen, dass niemand sonst das Konto nutzt.</string>
     <string name="peer_key_changed_info_unnamed">Das passiert nur, wenn dieser Kontakt White Noise neu installiert oder ein neues Telefon ohne Verknüpfung eingerichtet hat. Frag außerhalb der App nach, um sicherzugehen, dass niemand sonst das Konto nutzt.</string>
-    <string name="peer_key_changed_confirm_named">Frag %1$s vor dem Beitreten außerhalb der App: „Hast du White Noise neu installiert oder ein neues Telefon ohne Verknüpfung eingerichtet?“\n\nFalls nicht, nutzt vielleicht jemand anderes das Konto.</string>
-    <string name="peer_key_changed_confirm_unnamed">Frag diesen Kontakt vor dem Beitreten außerhalb der App: „Hast du White Noise neu installiert oder ein neues Telefon ohne Verknüpfung eingerichtet?“\n\nFalls nicht, nutzt vielleicht jemand anderes das Konto.</string>
+    <string name="peer_key_changed_confirm_named">Bevor du bestätigst, frag %1$s über einen anderen Kanal, ob er oder sie das Gerät gewechselt oder White Noise neu installiert hat.</string>
+    <string name="peer_key_changed_confirm_unnamed">Bevor du bestätigst, frag diesen Kontakt über einen anderen Kanal, ob er oder sie das Gerät gewechselt oder White Noise neu installiert hat.</string>
     <string name="peer_key_missing_named">%1$s muss die App aktualisieren</string>
     <string name="peer_key_pinned_missing">Geräte dieses Kontakts prüfen</string>
     <string name="peer_key_pinned_missing_named">Geräte von %1$s prüfen</string>

@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="group_upgrade_event">此聊天室已升級</string>
-    <string name="group_upgrade_history">這個舊聊天為唯讀狀態。請讓成員將你加入新聊天。</string>
+    <string name="group_upgrade_history">此聊天室已升級。你仍可在這裡查看過去的訊息。</string>
+    <string name="group_upgrade_dismissed_notice">這個舊聊天為唯讀狀態。請讓成員將你加入新聊天。</string>
     <string name="group_upgrade_pending">正在更新聊天加密。傳送功能暫停片刻。</string>
     <string name="group_upgrade_missing_title">聊天已移至新版加密</string>
     <string name="group_upgrade_missing">你的邀請尚未送達。請讓成員邀請你加入新聊天。</string>

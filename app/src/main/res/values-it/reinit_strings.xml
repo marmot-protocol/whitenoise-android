@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="group_upgrade_event">Questa chat è stata aggiornata</string>
-    <string name="group_upgrade_history">Questa vecchia chat è di sola lettura. Chiedi a un membro di aggiungerti alla nuova chat.</string>
+    <string name="group_upgrade_history">Questa chat è stata aggiornata. Puoi ancora leggere qui i messaggi precedenti.</string>
+    <string name="group_upgrade_dismissed_notice">Questa vecchia chat è di sola lettura. Chiedi a un membro di aggiungerti alla nuova chat.</string>
     <string name="group_upgrade_pending">Aggiornamento della crittografia della chat. L’invio è in pausa per un momento.</string>
     <string name="group_upgrade_missing_title">La chat usa una crittografia più recente</string>
     <string name="group_upgrade_missing">Il tuo invito non è ancora arrivato. Chiedi a un membro di invitarti nella nuova chat.</string>

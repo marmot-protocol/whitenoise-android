@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="group_upgrade_event">Чат обновлён</string>
-    <string name="group_upgrade_history">Этот старый чат доступен только для чтения. Попросите участника добавить вас в новый чат.</string>
+    <string name="group_upgrade_history">Этот чат обновлён. Прошлые сообщения по-прежнему можно читать здесь.</string>
+    <string name="group_upgrade_dismissed_notice">Этот старый чат доступен только для чтения. Попросите участника добавить вас в новый чат.</string>
     <string name="group_upgrade_pending">Обновление шифрования чата. Отправка ненадолго приостановлена.</string>
     <string name="group_upgrade_missing_title">Чат перешёл на новое шифрование</string>
     <string name="group_upgrade_missing">Ваше приглашение ещё не пришло. Попросите участника пригласить вас в новый чат.</string>

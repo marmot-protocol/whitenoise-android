@@ -7,8 +7,9 @@
     <string name="peer_key_missing">El contacto necesita actualizar la app</string>
     <string name="peer_key_changed">Cambió la clave de cifrado del contacto</string>
     <string name="peer_key_failed">No se pudo comprobar la clave. Inténtalo de nuevo.</string>
+    <string name="peer_key_notice_update_failed">No se pudo actualizar este aviso.</string>
+    <string name="peer_key_try_again">Reintentar</string>
     <string name="peer_key_confirm">Sí, lo confirmó</string>
-    <string name="peer_key_dont_join">No unirse</string>
     <string name="peer_key_contact_blocked">Abre el perfil de este contacto y revisa el aviso antes de enviarle una invitación.</string>
     <string name="peer_key_changed_named">Cambió la clave de cifrado de %1$s</string>
     <string name="peer_key_changed_inline">Cambió la clave de cifrado del contacto. Toca para ver detalles.</string>
@@ -16,8 +17,8 @@
     <string name="peer_key_changed_dialog_title">Cambió la clave de cifrado</string>
     <string name="peer_key_changed_info_named">Esto solo ocurre si %1$s reinstaló White Noise o configuró un teléfono nuevo sin vincularlo. Compruébalo fuera de la app para asegurarte de que nadie más usa su cuenta.</string>
     <string name="peer_key_changed_info_unnamed">Esto solo ocurre si este contacto reinstaló White Noise o configuró un teléfono nuevo sin vincularlo. Compruébalo fuera de la app para asegurarte de que nadie más usa su cuenta.</string>
-    <string name="peer_key_changed_confirm_named">Antes de unirte, pregunta a %1$s fuera de la app: «¿Reinstalaste White Noise o configuraste un teléfono nuevo sin vincularlo?»\n\nSi no, puede que otra persona esté usando su cuenta.</string>
-    <string name="peer_key_changed_confirm_unnamed">Antes de unirte, pregunta a este contacto fuera de la app: «¿Reinstalaste White Noise o configuraste un teléfono nuevo sin vincularlo?»\n\nSi no, puede que otra persona esté usando su cuenta.</string>
+    <string name="peer_key_changed_confirm_named">Antes de confirmar, pregúntale a %1$s por otro canal si cambió de dispositivo o reinstaló White Noise.</string>
+    <string name="peer_key_changed_confirm_unnamed">Antes de confirmar, pregúntale a este contacto por otro canal si cambió de dispositivo o reinstaló White Noise.</string>
     <string name="peer_key_missing_named">%1$s necesita actualizar la app</string>
     <string name="peer_key_pinned_missing">Revisa los dispositivos de este contacto</string>
     <string name="peer_key_pinned_missing_named">Revisa los dispositivos de %1$s</string>

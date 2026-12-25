@@ -119,7 +119,6 @@ fun WhiteNoiseCallout(
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val style = calloutStyle(isError)
-    val bottomPadding = if (content != null) Dimens.spaceXs else Dimens.spaceMd
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = style.containerColor,
@@ -130,10 +129,8 @@ fun WhiteNoiseCallout(
         Row(
             modifier =
                 Modifier.padding(
-                    start = WhiteNoiseSpacing.CompactScreenMargin,
-                    end = WhiteNoiseSpacing.CompactScreenMargin,
-                    top = Dimens.spaceMd,
-                    bottom = bottomPadding,
+                    horizontal = WhiteNoiseSpacing.CompactScreenMargin,
+                    vertical = Dimens.spaceMd,
                 ),
             horizontalArrangement = Arrangement.spacedBy(Dimens.spaceMd),
             verticalAlignment = Alignment.Top,

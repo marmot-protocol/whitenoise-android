@@ -158,11 +158,12 @@ internal fun PeerKeyWarningCard(warning: PeerKeyWarningState?) {
     }
     key(current) {
         PeerKeyCard(
-            current.first,
-            current.second,
-            warning.busy,
-            warning.readFailed || warning.decisionFailed,
-            warning.contactName,
+            notice = current.first,
+            npub = current.second,
+            busy = warning.busy,
+            failed = warning.readFailed || warning.decisionFailed,
+            contactName = warning.contactName,
+            onRetry = warning.retry,
         ) {
             warning.decide(it) {}
         }
@@ -286,6 +287,7 @@ internal fun PeerKeyCard(
     busy: Boolean,
     failed: Boolean,
     contactName: String? = null,
+    onRetry: (() -> Unit)? = null,
     decide: (PeerKeyDecision) -> Unit,
 ) {
     val missing = notice.alert.observedPqKeyHashHex == null
@@ -293,7 +295,7 @@ internal fun PeerKeyCard(
     val enabled = !busy && npub.isNotEmpty()
     val name = warningDisplayName(contactName)
     if (!missing && !notice.held) {
-        PeerKeyChangedInlineNotice(notice, npub, name, enabled, failed, decide)
+        PeerKeyChangedInlineNotice(notice, npub, contactName, name, busy, failed, onRetry, decide)
         return
     }
     var reviewOpen by remember(notice) { mutableStateOf(false) }

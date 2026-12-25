@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="group_upgrade_event">Cette discussion a été mise à niveau</string>
-    <string name="group_upgrade_history">Cette ancienne discussion est en lecture seule. Demandez à un membre de vous ajouter à la nouvelle discussion.</string>
+    <string name="group_upgrade_history">Cette discussion a été mise à niveau. Vous pouvez toujours y lire les anciens messages.</string>
+    <string name="group_upgrade_dismissed_notice">Cette ancienne discussion est en lecture seule. Demandez à un membre de vous ajouter à la nouvelle discussion.</string>
     <string name="group_upgrade_pending">Mise à jour du chiffrement de la discussion. L’envoi est en pause un instant.</string>
     <string name="group_upgrade_missing_title">Discussion passée à un chiffrement plus récent</string>
     <string name="group_upgrade_missing">Votre invitation n’est pas encore arrivée. Demandez à un membre de vous inviter dans la nouvelle discussion.</string>

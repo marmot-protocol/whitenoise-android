@@ -7,8 +7,9 @@
     <string name="peer_key_missing">联系人需要更新应用</string>
     <string name="peer_key_changed">联系人的加密密钥已更改</string>
     <string name="peer_key_failed">无法检查密钥。请重试。</string>
+    <string name="peer_key_notice_update_failed">无法更新此提示。</string>
+    <string name="peer_key_try_again">重试</string>
     <string name="peer_key_confirm">是的，对方已确认</string>
-    <string name="peer_key_dont_join">不加入</string>
     <string name="peer_key_contact_blocked">邀请对方前，请先打开此联系人的个人资料并查看提示。</string>
     <string name="peer_key_changed_named">%1$s 的加密密钥已更改</string>
     <string name="peer_key_changed_inline">联系人的加密密钥已更改。点击查看详情。</string>
@@ -16,8 +17,8 @@
     <string name="peer_key_changed_dialog_title">加密密钥已更改</string>
     <string name="peer_key_changed_info_named">只有在 %1$s 重新安装 White Noise，或未关联设备就设置了新手机时才会出现此情况。请在应用外向对方核实，确保没有其他人使用该账号。</string>
     <string name="peer_key_changed_info_unnamed">只有在此联系人重新安装 White Noise，或未关联设备就设置了新手机时才会出现此情况。请在应用外向对方核实，确保没有其他人使用该账号。</string>
-    <string name="peer_key_changed_confirm_named">加入前，请在应用外向 %1$s 确认：“你是否重新安装了 White Noise，或未关联设备就设置了新手机？”\n\n如果没有，可能是他人在使用该账号。</string>
-    <string name="peer_key_changed_confirm_unnamed">加入前，请在应用外向此联系人确认：“你是否重新安装了 White Noise，或未关联设备就设置了新手机？”\n\n如果没有，可能是他人在使用该账号。</string>
+    <string name="peer_key_changed_confirm_named">确认前，请通过其他渠道向 %1$s 核实对方是否更换了设备或重新安装了 White Noise。</string>
+    <string name="peer_key_changed_confirm_unnamed">确认前，请通过其他渠道向此联系人核实对方是否更换了设备或重新安装了 White Noise。</string>
     <string name="peer_key_missing_named">%1$s 需要更新应用</string>
     <string name="peer_key_pinned_missing">检查此联系人的设备</string>
     <string name="peer_key_pinned_missing_named">检查 %1$s 的设备</string>

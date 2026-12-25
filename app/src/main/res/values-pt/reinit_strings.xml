@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="group_upgrade_event">Esta conversa foi atualizada</string>
-    <string name="group_upgrade_history">Esta conversa antiga é somente leitura. Peça a um membro para adicionar você à nova conversa.</string>
+    <string name="group_upgrade_history">Esta conversa foi atualizada. Você ainda pode ler as mensagens anteriores aqui.</string>
+    <string name="group_upgrade_dismissed_notice">Esta conversa antiga é somente leitura. Peça a um membro para adicionar você à nova conversa.</string>
     <string name="group_upgrade_pending">Atualizando a criptografia da conversa. O envio está pausado por um momento.</string>
     <string name="group_upgrade_missing_title">A conversa mudou para criptografia mais recente</string>
     <string name="group_upgrade_missing">Seu convite ainda não chegou. Peça a um membro para convidar você para a nova conversa.</string>

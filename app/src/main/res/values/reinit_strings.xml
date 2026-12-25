@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="group_upgrade_event">This chat was upgraded</string>
-    <string name="group_upgrade_history">This old chat is read-only. Ask a member to add you to the new chat.</string>
+    <string name="group_upgrade_history">This chat was upgraded. You can still read past messages here.</string>
+    <string name="group_upgrade_dismissed_notice">This old chat is read-only. Ask a member to add you to the new chat.</string>
     <string name="group_upgrade_pending">Updating chat encryption. Sending is paused for a moment.</string>
     <string name="group_upgrade_missing_title">Chat moved to newer encryption</string>
     <string name="group_upgrade_missing">Your invite hasn’t arrived yet. Ask a member to invite you to the new chat.</string>

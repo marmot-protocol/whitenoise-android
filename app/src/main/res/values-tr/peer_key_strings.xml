@@ -7,8 +7,9 @@
     <string name="peer_key_missing">Kişinin uygulamayı güncellemesi gerekiyor</string>
     <string name="peer_key_changed">Kişinin şifreleme anahtarı değişti</string>
     <string name="peer_key_failed">Anahtar kontrol edilemedi. Tekrar deneyin.</string>
+    <string name="peer_key_notice_update_failed">Bu bildirim güncellenemedi.</string>
+    <string name="peer_key_try_again">Tekrar dene</string>
     <string name="peer_key_confirm">Evet, onayladı</string>
-    <string name="peer_key_dont_join">Katılma</string>
     <string name="peer_key_contact_blocked">Davet etmeden önce bu kişinin profilini açın ve bildirimi inceleyin.</string>
     <string name="peer_key_changed_named">%1$s adlı kişinin şifreleme anahtarı değişti</string>
     <string name="peer_key_changed_inline">Kişinin şifreleme anahtarı değişti. Ayrıntılar için dokunun.</string>
@@ -16,8 +17,8 @@
     <string name="peer_key_changed_dialog_title">Şifreleme anahtarı değişti</string>
     <string name="peer_key_changed_info_named">Bu durum yalnızca %1$s, White Noise’u yeniden yüklediğinde veya yeni bir telefonu bağlamadan kurduğunda olur. Hesabını başkasının kullanmadığından emin olmak için uygulama dışında doğrulayın.</string>
     <string name="peer_key_changed_info_unnamed">Bu durum yalnızca bu kişi White Noise’u yeniden yüklediğinde veya yeni bir telefonu bağlamadan kurduğunda olur. Hesabını başkasının kullanmadığından emin olmak için uygulama dışında doğrulayın.</string>
-    <string name="peer_key_changed_confirm_named">Katılmadan önce %1$s adlı kişiye uygulama dışında sorun: “White Noise’u yeniden mi yükledin veya yeni bir telefonu bağlamadan mı kurdun?”\n\nHayır derse hesabını başka biri kullanıyor olabilir.</string>
-    <string name="peer_key_changed_confirm_unnamed">Katılmadan önce bu kişiye uygulama dışında sorun: “White Noise’u yeniden mi yükledin veya yeni bir telefonu bağlamadan mı kurdun?”\n\nHayır derse hesabını başka biri kullanıyor olabilir.</string>
+    <string name="peer_key_changed_confirm_named">Onaylamadan önce %1$s adlı kişiye başka bir kanaldan cihaz değiştirip değiştirmediğini veya White Noise’u yeniden yükleyip yüklemediğini sorun.</string>
+    <string name="peer_key_changed_confirm_unnamed">Onaylamadan önce bu kişiye başka bir kanaldan cihaz değiştirip değiştirmediğini veya White Noise’u yeniden yükleyip yüklemediğini sorun.</string>
     <string name="peer_key_missing_named">%1$s uygulamasını güncellemeli</string>
     <string name="peer_key_pinned_missing">Bu kişinin cihazlarını kontrol edin</string>
     <string name="peer_key_pinned_missing_named">%1$s adlı kişinin cihazlarını kontrol edin</string>

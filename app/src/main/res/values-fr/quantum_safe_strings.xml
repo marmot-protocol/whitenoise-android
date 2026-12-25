@@ -6,7 +6,7 @@
     <string name="classical_badge">Standard</string>
     <string name="key_package_current_slots">Cet appareil</string>
     <string name="key_package_device_checking">Vérification de cet appareil…</string>
-    <string name="key_package_device_ready_detail">Les discussions passent à niveau dès que tout le monde a mis à jour chaque appareil.</string>
+    <string name="key_package_device_ready_detail">Les discussions sont automatiquement mises à niveau quand tout le monde est à jour.</string>
     <string name="key_package_device_not_published">Pas encore mis à niveau vers la sécurité quantique</string>
     <string name="key_package_device_not_published_detail">Gardez White Noise ouvert et en ligne pendant la mise à niveau de cet appareil.</string>
     <string name="key_package_device_unavailable">Statut de l’appareil indisponible</string>

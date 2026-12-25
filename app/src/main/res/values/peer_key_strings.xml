@@ -16,11 +16,12 @@
     <string name="peer_key_changed_dialog_title">Encryption key changed</string>
     <string name="peer_key_changed_info_named">This only happens if %1$s reinstalled White Noise or set up a new phone without linking. Check with them outside the app to be sure no one else is using their account.</string>
     <string name="peer_key_changed_info_unnamed">This only happens if this contact reinstalled White Noise or set up a new phone without linking. Check with them outside the app to be sure no one else is using their account.</string>
-    <string name="peer_key_changed_confirm_named">Before joining, ask %1$s outside the app: “Did you reinstall White Noise or set up a new phone without linking?”\n\nIf not, someone else may be using their account.</string>
-    <string name="peer_key_changed_confirm_unnamed">Before joining, ask this contact outside the app: “Did you reinstall White Noise or set up a new phone without linking?”\n\nIf not, someone else may be using their account.</string>
+    <string name="peer_key_changed_confirm_named">Before confirming, ask %1$s on another channel if they changed devices or reinstalled White Noise.</string>
+    <string name="peer_key_changed_confirm_unnamed">Before confirming, ask this contact on another channel if they changed devices or reinstalled White Noise.</string>
     <string name="peer_key_failed">Couldn’t check the key. Try again.</string>
+    <string name="peer_key_notice_update_failed">Couldn’t update this notice.</string>
+    <string name="peer_key_try_again">Try again</string>
     <string name="peer_key_confirm">Yes, they confirmed</string>
-    <string name="peer_key_dont_join">Don’t join</string>
     <string name="peer_key_contact_blocked">Open this contact’s profile and check the notice before you invite them.</string>
     <string name="peer_key_hide_notice">Hide</string>
     <string name="peer_key_details">Details</string>

@@ -122,7 +122,7 @@ class QuantumSafeUiCoverageTest {
         composeRule.onNodeWithTag("key_packages.published.$pqEvent").assertDoesNotExist()
         composeRule.onAllNodesWithText(app.getString(R.string.key_package_local_state_current))[0].assertExists()
         composeRule.onNodeWithText(app.getString(R.string.developer_delete_package)).assertDoesNotExist()
-        composeRule.onNodeWithTag("key_packages.slot.more").performClick()
+        composeRule.onNodeWithTag("key_packages.slot.0020.more").performClick()
         composeRule.onNodeWithText(app.getString(R.string.developer_delete_package)).assertIsDisplayed()
         composeRule.onNodeWithText(app.getString(R.string.developer_delete_package)).performClick()
         val previousKeyLabel = app.getString(R.string.key_package_previous_key)

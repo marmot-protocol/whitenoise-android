@@ -2688,7 +2688,7 @@
     <string name="media_storage_blocked_short">Armazenamento insuficiente</string>
     <string name="media_storage_blocked">Armazenamento insuficiente. Libere espaço e toque para tentar novamente.</string>
     <string name="error_obsolete_key_package">Esta pessoa precisa atualizar o White Noise antes de ser adicionada. Peça para atualizar e abrir, depois tente novamente.</string>
-    <string name="error_obsolete_key_package_for">%1$s precisa atualizar o White Noise antes de ser adicionada. Peça para atualizar e abrir, depois tente novamente.</string>
+    <string name="error_obsolete_key_package_for">%1$s precisa atualizar o White Noise antes de ser adicionado(a). Peça para atualizar e abrir, depois tente novamente.</string>
     <string name="error_directory_lookup_incomplete">Não conseguimos concluir a verificação de que esta pessoa pode ser adicionada. Verifique sua conexão e tente novamente.</string>
     <string name="error_directory_lookup_incomplete_for">Não conseguimos concluir a verificação de que %1$s pode ser adicionado(a). Verifique sua conexão e tente novamente.</string>
     <string name="error_message_not_editable">Esta mensagem não pode mais ser editada.</string>

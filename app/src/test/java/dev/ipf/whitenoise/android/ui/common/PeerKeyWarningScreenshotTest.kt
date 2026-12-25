@@ -32,18 +32,18 @@ import org.robolectric.annotation.Config
 class PeerKeyWarningScreenshotTest : ShotsComposeTest() {
     private val decisions = mutableListOf<PeerKeyDecision>()
 
-    /** A blocked invite asks directly whether the contact confirmed reinstalling or setting up a new phone. */
+    /** A held changed-key alert asks directly whether the contact confirmed on another channel. */
     @Test
     fun changedKeyOnHeldInviteRequiresDirectConfirmation() {
         render(PeerKeyNotice(observedPeerKey(), true))
         composeRule.onAllNodesWithText("Ada", substring = true).onFirst().assertIsDisplayed()
         composeRule.onNodeWithText("Compare keys").assertDoesNotExist()
         composeRule.onNodeWithText("Details").performClick()
-        composeRule.onNodeWithText("Before joining, ask", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Before confirming, ask", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Developer tools", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("b".repeat(64), substring = true).assertDoesNotExist()
         composeRule.onNodeWithText(IdentityFormatter.short(NPUB)).assertExists()
-        composeRule.onNodeWithText("Don’t join").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel").assertIsDisplayed()
         composeRule.onNodeWithText("Yes, they confirmed").assertIsDisplayed()
         composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/peer_key_compare_dialog.png")
         composeRule.onNodeWithTag("confirmation.cancel").performClick()
@@ -125,7 +125,7 @@ class PeerKeyWarningScreenshotTest : ShotsComposeTest() {
         composeRule.onAllNodesWithText("安…", substring = true).onFirst().assertIsDisplayed()
         composeRule.onNodeWithText("Details").performClick()
         composeRule.onNodeWithText("Yes, they confirmed").assertIsDisplayed()
-        composeRule.onNodeWithText("Don’t join").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel").assertIsDisplayed()
     }
 
     /** A missing profile must never attribute an alert to the inviter or interpolate an empty identity. */
@@ -151,6 +151,31 @@ class PeerKeyWarningScreenshotTest : ShotsComposeTest() {
         }
         composeRule.onNodeWithText("encryption key changed. Tap for details.", substring = true).assertIsDisplayed()
         composeRule.onNodeWithTag("peer.key.warning").captureRoboImage("src/test/snapshots/peer_key_changed_amoled.png")
+    }
+
+    /** Quiet inline notice keeps showing the changed-key warning and Retry on update failure. */
+    @Test
+    fun changedKeyInlineNoticeFailureKeepsWarningAndOffersRetry() {
+        var retries = 0
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = true) {
+                Surface {
+                    PeerKeyCard(
+                        notice = PeerKeyNotice(observedPeerKey(), false),
+                        npub = NPUB,
+                        busy = false,
+                        failed = true,
+                        contactName = "Ada",
+                        onRetry = { retries++ },
+                    ) { decisions += it }
+                }
+            }
+        }
+        composeRule.onNodeWithText("Ada", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("encryption key changed", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Couldn’t update this notice.").assertIsDisplayed()
+        composeRule.onNodeWithText("Try again").assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertEquals(1, retries) }
     }
 
     /** Exhausted key-check failures explain what happened alongside the retry control in light theme. */

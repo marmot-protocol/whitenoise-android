@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="group_upgrade_event">Keskustelu päivitettiin</string>
-    <string name="group_upgrade_history">Tämä vanha keskustelu on vain luku -tilassa. Pyydä jäsentä lisäämään sinut uuteen keskusteluun.</string>
+    <string name="group_upgrade_history">Tämä keskustelu päivitettiin. Voit edelleen lukea aiempia viestejä täällä.</string>
+    <string name="group_upgrade_dismissed_notice">Tämä vanha keskustelu on vain luku -tilassa. Pyydä jäsentä lisäämään sinut uuteen keskusteluun.</string>
     <string name="group_upgrade_pending">Keskustelun salausta päivitetään. Lähettäminen on hetken tauolla.</string>
     <string name="group_upgrade_missing_title">Keskustelu siirtyi uudempaan salaukseen</string>
     <string name="group_upgrade_missing">Kutsusi ei ole vielä saapunut. Pyydä jäsentä kutsumaan sinut uuteen keskusteluun.</string>

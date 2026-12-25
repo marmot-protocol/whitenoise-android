@@ -2688,7 +2688,7 @@
     <string name="media_storage_blocked_short">Spazio di archiviazione insufficiente</string>
     <string name="media_storage_blocked">Spazio di archiviazione insufficiente. Libera spazio, poi tocca per riprovare.</string>
     <string name="error_obsolete_key_package">Questa persona deve aggiornare White Noise prima di poter essere aggiunta. Chiedi di aggiornarlo e aprirlo, poi riprova.</string>
-    <string name="error_obsolete_key_package_for">%1$s deve aggiornare White Noise prima di poter essere aggiunta. Chiedi di aggiornarlo e aprirlo, poi riprova.</string>
+    <string name="error_obsolete_key_package_for">%1$s deve aggiornare White Noise prima di poter essere aggiunto/a. Chiedi di aggiornarlo e aprirlo, poi riprova.</string>
     <string name="error_directory_lookup_incomplete">Non siamo riusciti a completare il controllo per capire se questa persona può essere aggiunta. Controlla la connessione, poi riprova.</string>
     <string name="error_directory_lookup_incomplete_for">Non siamo riusciti a completare il controllo per capire se %1$s può essere aggiunto/a. Controlla la connessione, poi riprova.</string>
     <string name="error_message_not_editable">Questo messaggio non può più essere modificato.</string>
