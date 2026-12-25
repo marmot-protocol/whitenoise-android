@@ -50,7 +50,7 @@
     <string name="link_device_this_title">Collega questo dispositivo</string>
     <string name="link_device_this_detail">Unisciti ai dispositivi già collegati a questo account.</string>
     <string name="link_device_add_title">Aggiungi un nuovo dispositivo</string>
-    <string name="link_device_add_steps">Avvia il collegamento solo sul nuovo dispositivo. Accedi da lì. Su un telefono, apri Impostazioni → Profilo → Dispositivi e tocca «Collega questo dispositivo». Su un computer, apri Account e dispositivi → Dispositivi collegati → Collega a un altro dispositivo → Avvia il collegamento. Tieni White Noise aperto su entrambi i dispositivi, con Conversazioni visibile qui. Quando la richiesta appare qui, confronta le emoji per approvarla.</string>
+    <string name="link_device_add_steps">Avvia il collegamento solo sul nuovo dispositivo. Accedi da lì. Su un telefono, apri Impostazioni → Profilo → Dispositivi e tocca «Collega questo dispositivo». Su un computer, apri Account &amp; devices → Linked devices → Link to another device → Start linking. Tieni White Noise aperto su entrambi i dispositivi, con Conversazioni visibile qui. Quando la richiesta appare qui, confronta le emoji per approvarla.</string>
     <string name="link_device_signer_approves">La tua app di firma ti chiederà di approvare.</string>
     <string name="link_device_waiting_title">Apri White Noise su un altro dispositivo</string>
     <string name="link_device_waiting_detail">Apri White Noise su un altro dispositivo connesso a questo account. Cerca lì la richiesta di collegamento e tieni aperte entrambe le app.</string>
@@ -146,7 +146,7 @@
     <string name="sign_in_question_new">Eri tu?</string>
     <string name="sign_in_question_before">Questo dispositivo è tuo?</string>
     <string name="sign_in_reject_title">Qualcun altro ha effettuato l’accesso?</string>
-    <string name="sign_in_link_there">Per collegarlo, inizia solo su quel dispositivo. Su un telefono, apri Impostazioni → Profilo → Dispositivi e tocca «Collega questo dispositivo». Su un computer, apri Account e dispositivi → Dispositivi collegati → Collega a un altro dispositivo → Avvia il collegamento. Tieni Conversazioni aperto qui, poi confronta qui le emoji per approvarlo.</string>
+    <string name="sign_in_link_there">Per collegarlo, inizia solo su quel dispositivo. Su un telefono, apri Impostazioni → Profilo → Dispositivi e tocca «Collega questo dispositivo». Su un computer, apri Account &amp; devices → Linked devices → Link to another device → Start linking. Tieni Conversazioni aperto qui, poi confronta qui le emoji per approvarlo.</string>
     <string name="sign_in_link_here">Per collegarlo, tocca «Collega questo dispositivo» qui sopra.</string>
     <string name="sign_in_previously_linked">In precedenza era collegato qui.</string>
     <string name="sign_in_reject">Non ero io</string>
