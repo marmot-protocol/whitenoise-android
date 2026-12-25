@@ -55,6 +55,8 @@ internal fun ConversationDictationNotificationNotice(modifier: Modifier = Modifi
         onOpenSettings = {
             val appNotificationsEnabled =
                 context.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() == true
+            // Before the first dictation of this version the category may still be the earlier one.
+            ConversationDictationForegroundService.ensureChannel(context)
             runCatching {
                 context.startActivity(
                     Intent(

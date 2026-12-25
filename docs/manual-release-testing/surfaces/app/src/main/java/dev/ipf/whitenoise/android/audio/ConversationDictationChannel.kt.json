@@ -1,0 +1,52 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationChannel.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "settings_controls": [
+      {
+        "surface": "string:notification_channel_dictation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationChannel.kt",
+        "anchor": "R.string.notification_channel_dictation",
+        "test_ids": [
+          "DIC-002"
+        ]
+      }
+    ],
+    "composable_surfaces": [
+      {
+        "surface": "string:notification_channel_dictation_description",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationChannel.kt",
+        "anchor": "R.string.notification_channel_dictation_description",
+        "test_ids": [
+          "SET-129"
+        ]
+      },
+      {
+        "surface": "Dictation category name follows the app language",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationChannel.kt",
+        "anchor": "manager.renameChannel(ConversationDictationForegroundService.CHANNEL_ID, name, description)",
+        "test_ids": [
+          "SET-129"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Dictation card shows on the lock screen without sound",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationChannel.kt",
+        "anchor": "NotificationManager.IMPORTANCE_DEFAULT",
+        "test_ids": [
+          "DIC-036"
+        ]
+      },
+      {
+        "surface": "Earlier dictation category is replaced and its settings are kept",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationChannel.kt",
+        "anchor": "private fun NotificationChannel.chosenImportance(",
+        "test_ids": [
+          "DIC-036"
+        ]
+      }
+    ]
+  }
+}

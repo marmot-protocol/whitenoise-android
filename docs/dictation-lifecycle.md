@@ -14,7 +14,8 @@ ownership on Main, leaves a queued microphone start alone, and is fenced by
 newer connection requests; an old User toggle cannot bootstrap after it was
 disabled while the host was still being created.
 
-The ongoing notification retains ID 1001. Active capture and final transcription
+The dictation card has ID 1003 and its own channel; the connection card keeps
+ID 1001. Active capture and final transcription
 show dictation controls; failed recovery shows Open app, Retry and Discard. After successful
 completion, dismissal or recovery expiry, it shows the ordinary connection card,
 or is removed if no foreground work remains. Every promotion and removal uses
@@ -162,6 +163,16 @@ speech is never released like this: without a result or without room, the dictat
 ends visibly and keeps its recording. After Paste, Send or automatic completion
 nothing is released this way, because the last part may be a quiet word. The
 65-minute limit of one dictation still applies.
+
+Android hides notifications of silent channels on the lock screen by default. The
+card's channel therefore has default importance, so that Cancel stays in reach while
+the microphone is on. It has no sound, vibration, light or badge, which would also
+end up in the recording. The card carries generic text only. Cancel works while
+locked; Paste, Send, Retry and Discard need an unlocked device. An app cannot raise
+an existing channel, so this one replaces the earlier `composer_dictation` channel
+the first time it is needed. A channel that was turned off, minimized or set to
+Silent in Android's settings keeps that choice. The connection card stays on its own
+low-importance channel.
 
 Recovery is volatile and never writes raw audio to disk. Force-stop, reboot,
 Android Task Manager Stop or exceptional process termination can lose it; foreground

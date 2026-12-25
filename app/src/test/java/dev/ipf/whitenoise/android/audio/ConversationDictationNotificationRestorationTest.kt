@@ -55,7 +55,8 @@ internal class ConversationDictationNotificationRestorationTest : ConversationDi
         val channel = requireNotNull(manager.getNotificationChannel(ConversationDictationForegroundService.CHANNEL_ID))
         assertFalse(channel.canShowBadge())
         assertEquals(context.getString(R.string.notification_channel_dictation_description), channel.description)
-        assertEquals(NotificationManager.IMPORTANCE_LOW, channel.importance)
+        assertEquals(NotificationManager.IMPORTANCE_DEFAULT, channel.importance)
+        assertNull(channel.sound)
         val notice = shadowOf(manager).allNotifications.single()
         assertEquals(
             context.getString(R.string.dictation_recovery_expired_text),
