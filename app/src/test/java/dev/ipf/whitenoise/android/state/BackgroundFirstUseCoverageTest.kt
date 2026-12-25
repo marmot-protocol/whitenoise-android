@@ -75,7 +75,7 @@ class BackgroundFirstUseCoverageTest {
         val upgraded = "bb22"
         val key = checkNotNull(MessageHidePreferences.preferenceKey(ACCOUNT, upgraded))
         val changed = mutableSetOf<Any>()
-        val observer = Snapshot.registerApplyObserver { states, _ -> changed += states }
+        val observer = Snapshot.registerApplyObserver { states, _ -> changed.addAll(states) }
         try {
             runBlocking {
                 assertTrue(app.hideMessageForMe(ACCOUNT, group, "1111111111111111"))
