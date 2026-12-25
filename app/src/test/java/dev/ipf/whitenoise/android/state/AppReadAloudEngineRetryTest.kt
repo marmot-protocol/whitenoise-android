@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.audio.tts.TtsEngineResolver
 import dev.ipf.whitenoise.android.audio.tts.TtsFactory
 import dev.ipf.whitenoise.android.state.AppReadAloudLanguageRecheckTest.RecheckHost
 import dev.ipf.whitenoise.android.state.AppReadAloudLanguageRecheckTest.SwitchableCatalog
+import dev.ipf.whitenoise.android.ui.settings.needsSpeechEngineChoice
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -49,6 +50,9 @@ class AppReadAloudEngineRetryTest {
 
     /** How many of the first connections report an initialization error. */
     private var failures = 1
+
+    /** Set to [ApplicationInfo.FLAG_SYSTEM] before [install] for engines that came with the phone. */
+    private var engineFlags = 0
 
     /** When set, holds the first connection open until a test answers it. */
     private var heldConnection: CompletableDeferred<TextToSpeech.OnInitListener>? = null
@@ -103,6 +107,36 @@ class AppReadAloudEngineRetryTest {
             assertNull(readAloud.attachedTtsHandle)
             assertTrue("Speak must stay offered for a later try", readAloud.ttsCanOfferPlayback)
             assertEquals(ENGINE, readAloud.resolvedTtsEnginePackage())
+        }
+
+    /**
+     * Without a usable default in Android's settings, Android reads with its first-ranked system engine. A failed
+     * search must name that engine, or the notice after a tap asks for a choice that nobody has to make.
+     */
+    @Test
+    fun failedSearchWithoutASavedDefaultAsksForNoEngineChoice() =
+        runBlocking {
+            engineFlags = ApplicationInfo.FLAG_SYSTEM
+            install(ENGINE, OTHER_ENGINE)
+            failures = 2
+            for (savedDefault in listOf(null, "test.removed.engine")) {
+                saveAndroidDefault(savedDefault)
+                tap()
+                assertNull(readAloud.attachedTtsHandle)
+                assertFalse("default $savedDefault", engineChoiceIsDue())
+                assertEquals(ENGINE, readAloud.resolvedTtsEnginePackage())
+            }
+        }
+
+    /** Android has no engine of its own to read with here, so no later tap can work until the person chooses one. */
+    @Test
+    fun failedSearchWithOnlyAddedEnginesAsksForAnEngineChoice() =
+        runBlocking {
+            install(ENGINE, OTHER_ENGINE)
+            saveAndroidDefault(null)
+            tap()
+            assertNull(readAloud.attachedTtsHandle)
+            assertTrue(engineChoiceIsDue())
         }
 
     /** With no engine installed Speak is hidden, and a tap that was already on its way still finds a new engine. */
@@ -179,7 +213,18 @@ class AppReadAloudEngineRetryTest {
             Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE),
             engines.map(::speechService),
         )
-        Settings.Secure.putString(context.contentResolver, Settings.Secure.TTS_DEFAULT_SYNTH, engines.first())
+        saveAndroidDefault(engines.first())
+    }
+
+    /** Saves [engine] as the default in Android's settings, or clears that setting. */
+    private fun saveAndroidDefault(engine: String?) {
+        Settings.Secure.putString(context.contentResolver, Settings.Secure.TTS_DEFAULT_SYNTH, engine)
+    }
+
+    /** Whether the notice after a refused start asks the person to choose an engine. */
+    private fun engineChoiceIsDue(): Boolean {
+        val enginePackage = readAloud.resolvedTtsEnginePackage()
+        return needsSpeechEngineChoice(readAloud.ttsEngineChoice(), enginePackage)
     }
 
     /** One installed speech engine as the package manager lists it. */
@@ -189,7 +234,11 @@ class AppReadAloudEngineRetryTest {
                 ServiceInfo().apply {
                     packageName = engine
                     name = "$engine.Service"
-                    applicationInfo = ApplicationInfo().apply { packageName = engine }
+                    applicationInfo =
+                        ApplicationInfo().apply {
+                            packageName = engine
+                            flags = engineFlags
+                        }
                 }
         }
 
