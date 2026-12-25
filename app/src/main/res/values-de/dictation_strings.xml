@@ -13,4 +13,7 @@
     <string name="dictation_original_conversation">Beende das Diktat im ursprünglichen Gespräch.</string>
     <string name="dictation_provider_missing">Installiere Offline Speech to Text, um auf diesem Gerät zu diktieren.</string>
     <string name="dictation_provider_setup_needed">Öffne Offline Speech to Text einmal, um die Einrichtung abzuschließen, und versuche es dann erneut.</string>
+    <string name="speech_model_needed">Richte in Offline Speech to Text ein Spracherkennungsmodell ein und versuche es dann erneut.</string>
+    <string name="speech_model_downloading">Spracherkennungsmodell wird noch heruntergeladen. Versuche es erneut, sobald der Download abgeschlossen ist.</string>
+    <string name="speech_language_unsupported">Sprache wird vom ausgewählten Spracherkennungsmodell nicht unterstützt.</string>
 </resources>

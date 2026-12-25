@@ -336,6 +336,20 @@ open class ConversationDictationControllerHarness {
             return ConversationDictationTimeoutHandle { readinessCancelled = true }
         }
 
+        /** Answers the readiness question at once, or leaves it open when null. */
+        var speechModel: OfflineSpeechModelReadiness? = OfflineSpeechModelReadiness.Unknown
+        val speechModelQuestions = mutableListOf<(OfflineSpeechModelReadiness) -> Unit>()
+        var speechModelQuestionsCancelled = 0
+            private set
+
+        /** Records the question so a test can answer it later, twice or never. */
+        @Suppress("MaxLineLength")
+        override fun checkSpeechModel(onAnswer: (OfflineSpeechModelReadiness) -> Unit): ConversationDictationTimeoutHandle {
+            speechModelQuestions += onAnswer
+            speechModel?.let(onAnswer)
+            return ConversationDictationTimeoutHandle { speechModelQuestionsCancelled += 1 }
+        }
+
         override fun callerAudioRequirement(): ConversationDictationCallerAudioRequirement = callerAudio
 
         /** Lets lifecycle tests retain caller PCM independently of recognizer readiness. */

@@ -23,4 +23,7 @@
     <string name="dictation_original_conversation">Viimeistele sanelu alkuperäisessä keskustelussa.</string>
     <string name="dictation_provider_missing">Asenna Offline Speech to Text sanellaksesi tällä laitteella.</string>
     <string name="dictation_provider_setup_needed">Avaa Offline Speech to Text kerran viimeistelläksesi asetukset ja yritä sitten uudelleen.</string>
+    <string name="speech_model_needed">Ota puhemalli käyttöön Offline Speech to Textissä ja yritä sitten uudelleen.</string>
+    <string name="speech_model_downloading">Puhemallia ladataan vielä. Yritä uudelleen, kun lataus on valmis.</string>
+    <string name="speech_language_unsupported">Kieltä ei tueta valitussa puhemallissa.</string>
 </resources>

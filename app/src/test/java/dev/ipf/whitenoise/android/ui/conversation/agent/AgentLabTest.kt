@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
+import dev.ipf.whitenoise.android.ui.settings.agentHarnessName
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -73,6 +74,14 @@ class AgentLabTest {
         )
         assertNull(agentLabFor("opencode", emptyList()))
         assertNull(agentLabFor("", emptyList()))
+    }
+
+    /** An Antigravity session is named Antigravity for either id it reports, and an unknown id has no name. */
+    @Test
+    fun antigravityIdsShareOneName() {
+        assertEquals("Antigravity", agentHarnessName("antigravity"))
+        assertEquals("Antigravity", agentHarnessName("antigravity-acp-server"))
+        assertNull(agentHarnessName("antigravity-other"))
     }
 
     /** Other names, and names that only look alike, fall back to the contact avatar. */

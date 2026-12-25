@@ -23,6 +23,8 @@ import dev.ipf.marmotkit.AttachmentTransferSubscription
 import dev.ipf.marmotkit.AutomaticAttachmentRequestFfi
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
+import dev.ipf.marmotkit.EventsSubscription
+import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
@@ -256,6 +258,26 @@ internal class MediaDownloadIntegrationFixture(
     /** Counts attachment history page lookups so tests can prove blocked/pending work stops before lookup. */
     val historyPageReads = AtomicInteger()
 
+    /** Answers attachment history reads in one page; defaults to 32 photos sent at the same second. */
+    @Volatile var historyEntries: List<AttachmentEntryFfi> =
+        List(32) { index ->
+            val request = qualifiedRequest(index)
+            AttachmentEntryFfi(
+                request.messageIdHex,
+                checkNotNull(request.sourceMessageIdHex),
+                "sender",
+                1u,
+                1u,
+                1u,
+                AttachmentCategoryFfi.IMAGE,
+                AttachmentRoleFfi.SHARED,
+                MediaAttachmentOutcomeFfi.Accepted(0u, reference(index)),
+            )
+        }
+
+    /** When set, `subscribeEvents` opens a feed that stays silent; otherwise the call is unexpected. */
+    @Volatile var allowsQuietEvents = false
+
     private val handoffScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val handoffLeaseSeq = AtomicInteger()
     private val handoffLeaseFiles = ConcurrentHashMap<String, File>()
@@ -359,20 +381,7 @@ internal class MediaDownloadIntegrationFixture(
                     historyPageReads.incrementAndGet()
                     AttachmentPageReadFfi.Page(
                         AttachmentPageFfi(
-                            (0 until 32).map { index ->
-                                val request = qualifiedRequest(index)
-                                AttachmentEntryFfi(
-                                    request.messageIdHex,
-                                    checkNotNull(request.sourceMessageIdHex),
-                                    "sender",
-                                    1u,
-                                    1u,
-                                    1u,
-                                    AttachmentCategoryFfi.IMAGE,
-                                    AttachmentRoleFfi.SHARED,
-                                    MediaAttachmentOutcomeFfi.Accepted(0u, reference(index)),
-                                )
-                            },
+                            historyEntries,
                             historyVersion(),
                             null,
                             false,
@@ -506,6 +515,10 @@ internal class MediaDownloadIntegrationFixture(
                 "fetchStickerAsset" ->
                     onFetchStickerAsset(args!![0] as String, args[1] as dev.ipf.marmotkit.StickerRefFfi)
                 "timelineMessages" -> onTimelineMessages(args!![1] as TimelineMessageQueryFfi)
+                "subscribeEvents" -> {
+                    check(allowsQuietEvents) { "Unexpected native method: subscribeEvents" }
+                    nativeStub(QuietEvents::class.java)
+                }
                 "downloadMedia" -> error("Legacy network fallback is forbidden")
                 "toString" -> "SyntheticMediaBoundary"
                 "hashCode" -> System.identityHashCode(proxy)
@@ -528,6 +541,18 @@ internal class MediaDownloadIntegrationFixture(
         /** Every local history read observes this fixture's immutable generation. */
         override fun changeSince(previous: AttachmentHistoryVersion) = AttachmentHistoryChangeFfi.UNCHANGED
 
+        override fun close() = Unit
+    }
+
+    /** Delivers no event and holds no native handle, so an observer neither wakes nor retries. */
+    private class QuietEvents : EventsSubscription(NoPointer) {
+        /** Waits until the observer is cancelled. */
+        override suspend fun next(): MarmotEventFfi? = awaitCancellation()
+
+        /** Has no native handle to release. */
+        override fun destroy() = Unit
+
+        /** Has no native handle to release. */
         override fun close() = Unit
     }
 

@@ -19,9 +19,9 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.CivilDatePickerDialog
 import java.time.LocalDate
 
-/** Days with media loaded under the current filter, in the zone that buckets the grid's months. */
+/** Days with media loaded under the current filter, in the zone that put each tile under its month. */
 internal fun List<MediaMonthSection<SharedMediaTile>>.mediaDays(): Set<LocalDate> =
-    flatMapTo(HashSet()) { section -> section.items.map { mediaDayForMedia(it.recordedAt) } }
+    flatMapTo(HashSet()) { section -> section.items.map { mediaDayForMedia(it.recordedAt, section.zone) } }
 
 /**
  * Grid index of the first loaded tile from [day] in [MediaTileGrid]'s header-then-tiles layout. A day
@@ -30,7 +30,7 @@ internal fun List<MediaMonthSection<SharedMediaTile>>.mediaDays(): Set<LocalDate
 internal fun List<MediaMonthSection<SharedMediaTile>>.dayIndex(day: LocalDate): Int? {
     var header = 0
     for (section in this) {
-        val offset = section.items.indexOfFirst { mediaDayForMedia(it.recordedAt) == day }
+        val offset = section.items.indexOfFirst { mediaDayForMedia(it.recordedAt, section.zone) == day }
         if (offset >= 0) return if (offset == 0) header else header + 1 + offset
         header += 1 + section.items.size
     }
@@ -44,7 +44,7 @@ internal fun List<MediaMonthSection<SharedMediaTile>>.dayAt(index: Int): LocalDa
         val end = header + 1 + section.items.size
         if (index < end) {
             val tile = section.items.getOrNull((index - header - 1).coerceAtLeast(0))
-            return tile?.let { mediaDayForMedia(it.recordedAt) }
+            return tile?.let { mediaDayForMedia(it.recordedAt, section.zone) }
         }
         header = end
     }

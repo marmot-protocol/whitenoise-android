@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.ui.conversation.agent.FakeAgentTimeline
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -89,6 +90,38 @@ class AgentModelPromptAdmissionTest {
                         }
                     }.exceptionOrNull()
                 assertTrue("admission must refuse before publishing", failure is AgentModelPromptHeld)
+            } finally {
+                controller.onCleared()
+            }
+        }
+
+    /** A dictation taken back at its handover leaves the chosen model for the next prompt (#5926). */
+    @Test
+    fun aTextTakenBackAtItsHandoverLeavesTheModelChoiceUnused() =
+        runTest {
+            val agent = AgentHistoryRows()
+            val timeline = FakeAgentTimeline()
+            timeline.records = listOf(agent.session("s", 1, "gpt-5.2-codex"))
+            val native = countingNative(mutableListOf(), timeline::read)
+            val app = scriptedMediaSendAppState(StandardTestDispatcher(testScheduler), native)
+            val controller = fileBackedController(app) { _, _ -> error("unused") }
+            try {
+                val progress = controller.retainedAgentRequestProgress()
+                val target = AgentRequestTarget(timeline.records.first().messageIdHex, agent.sender, isSession = true)
+                val confirmed = AgentModelChangeStatus.Confirmed
+                val choice = AgentModelChange(target, "s", "gpt-5.2-codex", "token", status = confirmed)
+                progress.beginModelChange(choice, answersUnaddressed = true)
+                var handovers = 0
+                val refuse = {
+                    handovers += 1
+                    false
+                }
+
+                assertFalse(app.sendConversationText(controller, "prompt", claimHandover = refuse))
+
+                assertEquals("the model was admitted before the text was taken back", 1, handovers)
+                assertEquals("gpt-5.2-codex", progress.modelChange(agent.sender)?.value)
+                assertEquals(0, controller.timeline.size)
             } finally {
                 controller.onCleared()
             }

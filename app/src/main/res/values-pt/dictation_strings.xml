@@ -35,4 +35,7 @@
     <string name="dictation_original_conversation">Termine o ditado na conversa original.</string>
     <string name="dictation_provider_missing">Instala o Offline Speech to Text para ditar neste dispositivo.</string>
     <string name="dictation_provider_setup_needed">Abre o Offline Speech to Text uma vez para concluir a configuração e tenta novamente.</string>
+    <string name="speech_model_needed">Configure um modelo de voz no Offline Speech to Text e tente novamente.</string>
+    <string name="speech_model_downloading">O modelo de voz ainda está sendo baixado. Tente novamente quando o download terminar.</string>
+    <string name="speech_language_unsupported">Idioma não compatível com o modelo de voz selecionado.</string>
 </resources>

@@ -77,7 +77,7 @@ class LinkedDevicesActivityContentTest {
             .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnLongClick))
     }
 
-    /** Every nonterminal status and every terminal reason uses its own localized, noninteractive row label. */
+    /** Every status and end reason uses its own localized, noninteractive row label, and a blocked one says why. */
     @Test fun allStatesAndEndReasonsRenderTheirLabels() {
         val state = mutableStateOf<DeviceLinkAttemptStateFfi>(DeviceLinkAttemptStateFfi.Pending)
         content {
@@ -93,9 +93,12 @@ class LinkedDevicesActivityContentTest {
             ) + endedLabels().map { (reason, label) -> DeviceLinkAttemptStateFfi.Ended(reason) to label }
         states.forEach { (next, label) ->
             compose.runOnIdle { state.value = next }
+            val reason = R.string.link_request_blocked_reason.takeIf { label == R.string.link_request_blocked_title }
+            val time = linkActivityTime(NOW.toULong())
+            val texts = listOfNotNull(context.getString(label), time, reason?.let { context.getString(it) })
             compose
                 .onNodeWithTag(rowTag("status"))
-                .assertTextEquals(context.getString(label), linkActivityTime(NOW.toULong()))
+                .assertTextEquals(*texts.toTypedArray())
                 .assertHasNoClickAction()
                 .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnLongClick))
         }
@@ -151,7 +154,7 @@ class LinkedDevicesActivityContentTest {
             DeviceLinkEndReasonFfi.ANSWERED_ELSEWHERE to R.string.link_activity_ended_answered_elsewhere,
             DeviceLinkEndReasonFfi.CANNOT_LINK to R.string.link_activity_ended_cannot_link,
             DeviceLinkEndReasonFfi.UPDATE_OTHER_DEVICE to R.string.link_activity_ended_update_other,
-            DeviceLinkEndReasonFfi.REJECTED to R.string.link_activity_ended_rejected,
+            DeviceLinkEndReasonFfi.REJECTED to R.string.link_request_blocked_title,
             DeviceLinkEndReasonFfi.LINK_FAILED to R.string.link_activity_ended_link_failed,
         )
 

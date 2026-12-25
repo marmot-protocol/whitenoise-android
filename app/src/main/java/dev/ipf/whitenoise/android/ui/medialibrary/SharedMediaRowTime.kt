@@ -13,24 +13,40 @@ import java.time.format.FormatStyle
 import java.util.Locale
 
 /**
- * The time on a shared file, link or voice row, for [recordedAt] in epoch seconds. A row that stays on screen gets a
- * new label when the date, the clock or the time zone changes.
+ * The phone's time zone for shared media: its months, its row times and its calendar days. The value changes only with
+ * the zone, so a new day alone does not group anything again.
  */
 @Composable
-internal fun rememberRelativeTimestamp(recordedAt: ULong): String {
+internal fun rememberSharedMediaZone(): ZoneId {
+    val clockRevision = DateTimeFormatState.wallClockRevision
+    return remember(clockRevision) { ZoneId.systemDefault() }
+}
+
+/**
+ * The time on a shared file, link or voice row, for [recordedAt] in epoch seconds. A row that stays on screen gets a
+ * new label when the date, the clock or the time zone changes. A row under a month heading passes the [zone] of its
+ * section, so both change together.
+ */
+@Composable
+internal fun rememberRelativeTimestamp(
+    recordedAt: ULong,
+    zone: ZoneId = rememberSharedMediaZone(),
+): String {
     val locale = LocalConfiguration.current.locales[0]
     val display = currentDateTimeDisplay()
     val clockRevision = DateTimeFormatState.wallClockRevision
-    return remember(recordedAt, locale, display, clockRevision) { relativeTimestamp(recordedAt, locale, display) }
+    return remember(recordedAt, zone, locale, display, clockRevision) {
+        relativeTimestamp(recordedAt, zone, locale, display)
+    }
 }
 
-/** The clock time for a stamp from today and the calendar date for an older one. */
+/** The clock time for a stamp from today in [zone] and the calendar date for an older one. */
 private fun relativeTimestamp(
     recordedAtSeconds: ULong,
+    zone: ZoneId,
     locale: Locale,
     display: DateTimeDisplay,
 ): String {
-    val zone = ZoneId.systemDefault()
     val sameDay = IdentityFormatter.localDate(recordedAtSeconds, zone) == LocalDate.now(zone)
     return IdentityFormatter.dateTime(
         recordedAtSeconds,

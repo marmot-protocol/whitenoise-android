@@ -29,6 +29,7 @@ import dev.ipf.whitenoise.android.state.FileBackedReplyFixtures.realAdmissionCon
 import dev.ipf.whitenoise.android.state.FileBackedReplyFixtures.replyAppState
 import dev.ipf.whitenoise.android.state.FileBackedReplyFixtures.storedDescriptor
 import dev.ipf.whitenoise.android.state.StagedAttachmentSendClaim
+import dev.ipf.whitenoise.android.state.StagedSendHandover
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatListItemFromProjection
 import dev.ipf.whitenoise.android.state.fakeFileTransferControl
@@ -45,6 +46,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -100,13 +102,19 @@ class AttachmentSendFeedbackCoverageTest {
             assertEquals(AppText.Resource(R.string.message_discard_still_sending), shelf.state.toast?.title)
         }
 
-    /** A dictation Send goes through the registered sender without a duplicate generic toast on refusal. */
+    /** A refused dictation Send raises no second notice, and its caption is never handed over. */
     @Test
     fun aQuietRefusalForDictationLeavesNoDuplicateToast() =
         eachDocument { shelf ->
             assertNotNull(shelf.claim.tryClaim())
-            shelf.tapRegisteredSend()
+            var handedOver = false
+            val claimHandover = {
+                handedOver = true
+                true
+            }
+            shelf.tapRegisteredSend(StagedSendHandover(claimHandover))
             assertEquals(listOf(false), shelf.results)
+            assertFalse("a refused send leaves the caption with the dictation", handedOver)
             assertNull(shelf.state.toast)
         }
 
@@ -312,8 +320,8 @@ private class StagedDocumentShelf(
     }
 
     /** Sends through the registered non-composer sender path (dictation). */
-    fun tapRegisteredSend() {
-        attachments.dispatchRegisteredSend("") { results += it }
+    fun tapRegisteredSend(handover: StagedSendHandover) {
+        attachments.dispatchRegisteredSend("", handover) { results += it }
         settleSend()
     }
 

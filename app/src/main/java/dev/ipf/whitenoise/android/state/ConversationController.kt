@@ -1553,7 +1553,7 @@ class ConversationController(
         if (allowEdit) {
             editingMessageId?.let { return submitComposerEdit(it, trimmed) }
         }
-        val replyTarget = replyTargetForSend(replyingTo?.messageIdHex?.takeIf { consumeReply }).getOrElse { return }
+        val replyTarget = replyTargetForHandover(consumeReply, draft).getOrElse { return }
         val sendHostAttempt = appState.beginHostPerformance(HostPerformanceOperationFfi.MESSAGE_SEND)
         val outboundVisibleAttempt = appState.beginHostPerformance(HostPerformanceOperationFfi.OUTBOUND_MESSAGE_VISIBLE)
 

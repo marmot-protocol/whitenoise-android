@@ -353,7 +353,7 @@ class ConversationDictationControllerCompletionModeTest : ConversationDictationC
                     targetValidationScope = this,
                     sendTranscriptIfOriginUnchanged = { request ->
                         sends++
-                        assertTrue(request.beginDispatch())
+                        assertTrue(request.reserveDispatch())
                         locked = true
                         request.onDispatchRejectedBeforeTransport()
                         request.onDispatchRejectedBeforeTransport()
@@ -387,7 +387,7 @@ class ConversationDictationControllerCompletionModeTest : ConversationDictationC
                     targetValidationScope = this,
                     sendTranscriptIfOriginUnchanged = { request ->
                         sends++
-                        assertTrue(request.beginDispatch())
+                        assertTrue(request.reserveDispatch())
                         locked = true
                         request.onDispatchRejectedBeforeTransport()
                         request.onDispatchRejectedBeforeTransport()

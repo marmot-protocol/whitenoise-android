@@ -53,7 +53,7 @@ internal data class CollectionSendRequest(
     val keepPdfMetadata: Set<Uri> = emptySet(),
     /** The declared types of the photos Send took before the composer prepared them, by slot id. */
     val unpreparedPhotos: Map<String, String> = emptyMap(),
-    val canQueue: () -> Boolean = { true },
+    val sendAdmission: StagedSendAdmission = StagedSendAdmission(),
 ) {
     /** The slot ids of [unpreparedPhotos]. */
     val unpreparedPhotoIds: Set<String> get() = unpreparedPhotos.keys
@@ -158,8 +158,7 @@ internal fun ConversationMediaSender.startCollectionSend(
                     holdEarlyPhotos(context, copied, request, permit, shared)
                 }
             // Keep Main-confined route/caption checks on Main before and after the IO journal handoff.
-            val outcome =
-                appState.admitCollectionOperation(account, sessionEpoch, operation, admission, request.canQueue)
+            val outcome = appState.admitCollectionOperation(request, operation, sessionEpoch, admission)
             if (outcome == CollectionAdmissionResult.STORAGE_FAILED) appState.present(R.string.share_import_storage)
             started = outcome == CollectionAdmissionResult.ADMITTED
             if (!started) return@launchMutation

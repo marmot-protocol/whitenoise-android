@@ -157,14 +157,10 @@ class ConversationDraftProviderStallRegressionTest {
 
             val request =
                 CollectionSendRequest(
-                    emptyList(),
-                    listOf(stalledTextUri, healthyDocUri),
-                    "hello",
-                    emptyMap(),
-                    emptyMap(),
-                    null,
-                    emptySet(),
-                ) { true }
+                    imageSlots = emptyList(),
+                    documentUris = listOf(stalledTextUri, healthyDocUri),
+                    caption = "hello",
+                )
             val sizes = resolveCollectionItemSizes(context, request, providerReadTimeoutMs = SHORT_TIMEOUT_MS)
             assertNull("stalled URI size must time out cleanly", sizes[stalledTextUri])
             assertEquals("hello-send".length.toLong(), sizes[healthyDocUri])
