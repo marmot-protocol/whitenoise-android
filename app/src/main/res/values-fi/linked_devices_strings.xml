@@ -244,6 +244,10 @@
     <string name="link_activity_ended_answered_elsewhere">Vastattu muualla</string>
     <string name="link_activity_ended_cannot_link">Linkitys ei onnistunut</string>
     <string name="link_activity_ended_update_other">Sovellus on päivitettävä</string>
-    <string name="link_activity_ended_rejected">Linkityspyyntö hylätty</string>
+    <string name="link_request_blocked_title">Linkityspyyntö estetty</string>
+    <string name="link_request_blocked_title_other_profile">Linkityspyyntö profiiliin %1$s estetty</string>
+    <string name="link_request_blocked_reason">Tämä kirjautuminen on merkitty vieraaksi tai sen laite on poistettu.</string>
+    <string name="link_request_blocked_if_yours">Jos tämä on sinun laitteesi, poista siltä tämä profiili ja sen keskustelut White Noisesta. Pelkkä uloskirjautuminen ei riitä. Kirjaudu sitten uudelleen linkittääksesi sen.</string>
+    <string name="link_request_blocked_if_not">Jos se ei ole sinun, jollakulla voi olla salainen avaimesi.</string>
     <string name="link_activity_ended_link_failed">Linkitys ei valmistunut</string>
 </resources>

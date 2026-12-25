@@ -244,6 +244,10 @@
     <string name="link_activity_ended_answered_elsewhere">Başka bir yerde yanıtlandı</string>
     <string name="link_activity_ended_cannot_link">Bağlanamadı</string>
     <string name="link_activity_ended_update_other">Uygulama güncellemesi gerekiyor</string>
-    <string name="link_activity_ended_rejected">Bağlama isteği reddedildi</string>
+    <string name="link_request_blocked_title">Bağlama isteği engellendi</string>
+    <string name="link_request_blocked_title_other_profile">%1$s profiline bağlama isteği engellendi</string>
+    <string name="link_request_blocked_reason">Bu oturum size ait değil olarak işaretlendi veya cihazı kaldırıldı.</string>
+    <string name="link_request_blocked_if_yours">Bu sizin cihazınızsa o cihazdaki White Noise’dan bu profili ve sohbetlerini kaldırın. Yalnızca oturumu kapatmak yeterli değildir. Ardından cihazı bağlamak için yeniden oturum açın.</string>
+    <string name="link_request_blocked_if_not">Sizin değilse gizli anahtarınız başka birinde olabilir.</string>
     <string name="link_activity_ended_link_failed">Bağlama tamamlanmadı</string>
 </resources>

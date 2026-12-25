@@ -243,6 +243,10 @@
     <string name="link_activity_ended_answered_elsewhere">已在别处答复</string>
     <string name="link_activity_ended_cannot_link">未能关联</string>
     <string name="link_activity_ended_update_other">需要更新应用</string>
-    <string name="link_activity_ended_rejected">关联请求被拒绝</string>
+    <string name="link_request_blocked_title">关联请求已被阻止</string>
+    <string name="link_request_blocked_title_other_profile">关联到 %1$s 的请求已被阻止</string>
+    <string name="link_request_blocked_reason">此次登录已被标记为不属于你，或其设备已被移除。</string>
+    <string name="link_request_blocked_if_yours">如果这是你的设备，请在该设备的 White Noise 中移除此个人资料及其聊天。仅退出登录是不够的。然后重新登录即可关联。</string>
+    <string name="link_request_blocked_if_not">如果不是你的设备，可能有人掌握了你的私钥。</string>
     <string name="link_activity_ended_link_failed">关联未完成</string>
 </resources>
