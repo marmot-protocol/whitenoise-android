@@ -4,6 +4,8 @@ import android.net.Uri
 import android.os.SystemClock
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
 import dev.ipf.whitenoise.android.state.CollectionChunk
+import dev.ipf.whitenoise.android.state.CollectionItem
+import dev.ipf.whitenoise.android.state.CollectionItemKind
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentCollections
@@ -59,7 +61,8 @@ internal suspend fun WhiteNoiseAppState.restoreCollectionOperations(
 
 /**
  * Probes unsettled URIs concurrently under a shared wall-clock [deadlineNanos] without holding draft admission locks.
- * Only confirmed unreadable or timed-out URIs become unrecoverable; [ProviderReadResult.Saturated] stays retryable.
+ * Only confirmed unreadable or timed-out URIs become unrecoverable; [ProviderReadResult.Saturated] stays retryable, and
+ * so does a timed-out photo of an early send, which Resume reads with the wait a slow cloud provider needs.
  */
 private suspend fun probeUnrecoverableCollectionItems(
     operation: AttachmentCollectionOperation,
@@ -93,7 +96,7 @@ private suspend fun probeUnrecoverableCollectionItems(
                                     }
                                 when (read) {
                                     is ProviderReadResult.Completed -> if (read.value) null else item.id
-                                    ProviderReadResult.TimedOut -> item.id
+                                    ProviderReadResult.TimedOut -> operation.lostToTimeout(item)
                                     ProviderReadResult.Saturated -> null
                                 }
                             }
@@ -104,6 +107,12 @@ private suspend fun probeUnrecoverableCollectionItems(
             .filterNotNull()
             .toSet()
     }
+}
+
+/** The id of [item] after its probe timed out, or null when Resume still gives it the long wait for a slow provider. */
+private fun AttachmentCollectionOperation.lostToTimeout(item: CollectionItem): String? {
+    val readsPatiently = sentEarly && item.kind == CollectionItemKind.MEDIA
+    return item.id.takeUnless { readsPatiently }
 }
 
 /** Reconciles the native send tokens and retains accepted records until any selected-draft cleanup succeeds. */

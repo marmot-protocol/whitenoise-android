@@ -5,7 +5,7 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.confirmTtsPlaybackTrust
+import dev.ipf.whitenoise.android.state.confirmTappedTtsPlayback
 import dev.ipf.whitenoise.android.state.ttsStartFailureText
 import dev.ipf.whitenoise.android.ui.conversation.messages.RenderedTextHit
 import dev.ipf.whitenoise.android.ui.conversation.messages.preparedHitFromRenderedHit
@@ -37,7 +37,7 @@ internal suspend fun WhiteNoiseAppState.speakTextAttachment(
     val preparedHit = hit?.let { preparedHitFromRenderedHit(entry, it) }
     if (!actions.isCurrent() || (hit != null && preparedHit == null)) return
     val locale = Locale.getDefault()
-    if (entry.text.isNotBlank() && !confirmTtsPlaybackTrust(locale, actions::isCurrent)) return
+    if (entry.text.isNotBlank() && !confirmTappedTtsPlayback(locale, actions::isCurrent)) return
     val started =
         entry.text.isNotBlank() &&
             speakAloudPrepared(

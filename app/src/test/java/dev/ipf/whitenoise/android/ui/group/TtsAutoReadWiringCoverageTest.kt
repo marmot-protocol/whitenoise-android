@@ -255,13 +255,16 @@ class TtsAutoReadWiringCoverageTest {
                 "speakAloudAutoRead( groupIdHex, entries, locale," in helper,
         )
         assertTrue("canCommit = canCommit" in helper && "capturedLiveTailId = capturedLiveTailId" in helper)
+        // Only a start the person asked for may search again after a failed search, never an automatic read.
+        assertFalse("confirmTappedTtsPlayback" in effects)
+        assertFalse("confirmTappedTtsPlayback" in source("ui/conversation/ConversationLiveAutoRead.kt"))
         val message = source("ui/conversation/messages/MessageBubbleReadAloud.kt").functionBody("startSpeakAloud")
         val reader = source("ui/conversation/media/TextAttachmentSpeech.kt")
-        val messageConsent = message.indexOf("confirmTtsPlaybackTrust(locale, entriesCanCommit)")
+        val messageConsent = message.indexOf("confirmTappedTtsPlayback(locale, entriesCanCommit)")
         assertTrue(messageConsent in 0 until message.indexOf("speakAloudAutoRead("))
         assertTrue("controller.areCapturedTtsEntriesCurrent(" in message)
         assertTrue("capturedLiveTailId = capturedTail" in message)
-        assertTrue(reader.indexOf("confirmTtsPlaybackTrust(") in 0 until reader.indexOf("speakAloudPrepared("))
+        assertTrue(reader.indexOf("confirmTappedTtsPlayback(") in 0 until reader.indexOf("speakAloudPrepared("))
         // Long-press only captures its start; speech begins in startSpeakAloud(press = ...), which confirms first.
         val longPress = source("ui/conversation/messages/TtsLongPressStart.kt")
         assertFalse("long-press capture must not start speech itself", "speakAloud" in longPress)
