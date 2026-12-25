@@ -215,7 +215,9 @@ class KeyPackagesDeletionFlowTest {
             loadDeviceSecurityStatus = { status },
         )
         composeRule.onNodeWithTag("key_packages.slot.0020").assertExists()
-        confirmDeletion()
+        composeRule.onNodeWithTag("key_packages.slot.more").performClick()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.delete_key_package)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.delete)).performClick()
         composeRule.runOnIdle { assertEquals(target.eventIdHex, deletedEventId) }
     }
 
