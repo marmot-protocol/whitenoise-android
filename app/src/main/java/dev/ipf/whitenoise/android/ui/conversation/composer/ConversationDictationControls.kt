@@ -33,11 +33,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -179,7 +177,11 @@ internal fun ConversationDictationPersistentControl(
     }
 }
 
-/** Compact Cancel/Paste/Send controls shared by the origin composer and floating capsule. */
+/**
+ * Compact Cancel/Paste/Send controls shared by the origin composer and floating capsule.
+ * The shell always renders [ConversationDictationPersistentControl] beside them, and only that control announces the
+ * status, so TalkBack speaks a change once.
+ */
 @Composable
 internal fun ConversationDictationCompactActions(
     state: ConversationDictationState,
@@ -212,10 +214,7 @@ internal fun ConversationDictationCompactActions(
                     val placeable = measurable.measure(constraints.copy(minWidth = widthPx, maxWidth = widthPx))
                     layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
                 }.testTag(COMPOSER_DICTATION_COMPACT_ACTIONS_TAG)
-                .semantics {
-                    if (state.announcesStatusChanges) liveRegion = LiveRegionMode.Polite
-                    stateDescription = status
-                },
+                .semantics { stateDescription = status },
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),

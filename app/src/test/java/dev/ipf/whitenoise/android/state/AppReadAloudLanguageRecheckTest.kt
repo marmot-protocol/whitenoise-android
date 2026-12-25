@@ -172,7 +172,7 @@ class AppReadAloudLanguageRecheckTest {
     }
 
     /** An engine catalogue whose installed packages and Android default a test can change between discoveries. */
-    private class SwitchableCatalog(
+    internal class SwitchableCatalog(
         var defaultPackage: String,
     ) : TtsEngineCatalog {
         var packages = listOf(defaultPackage)
@@ -197,7 +197,7 @@ class AppReadAloudLanguageRecheckTest {
     }
 
     /** A signed-in account with no conversation history or auto-read, enough for discovery and consent. */
-    private class RecheckHost : AppReadAloudHost {
+    internal class RecheckHost : AppReadAloudHost {
         private val scopes = mutableListOf<CoroutineScope>()
 
         override var activeAccountRef: String? = "account-a"

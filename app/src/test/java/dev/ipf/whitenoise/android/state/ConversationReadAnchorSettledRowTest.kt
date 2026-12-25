@@ -31,6 +31,7 @@ internal class ConversationReadAnchorSettledRowTest : ConversationVisibleReadTes
     @get:Rule val rule = createComposeRule()
     private var rows by mutableStateOf<List<TimelineMessage>>(emptyList())
     private val readAnchor = mutableStateOf<String?>(null)
+    private val readable = mutableStateOf(true)
     private lateinit var list: LazyListState
 
     /** The list first keeps the previous row in place, so the new one lies below the edge until the list follows. */
@@ -47,6 +48,46 @@ internal class ConversationReadAnchorSettledRowTest : ConversationVisibleReadTes
     /** A full window drops its oldest row as the new one arrives, so the number of rows gives no hint of the change. */
     @Test
     fun newestMessageBelowASlidingWindowStaysUnread() = arrival(earlier = 30, follow = false, dropsOldest = true)
+
+    /** Rows a hidden first landing rests on stay unread, also once its older window has replaced them. */
+    @Test
+    fun rowsHiddenBehindAPendingLandingStayUnread() = hiddenLanding(replacedByOlderWindow = true)
+
+    /** When the hidden landing ends where it started, the rows it uncovers count from then on. */
+    @Test
+    fun rowsUncoveredWhenTheLandingEndsCountAsRead() = hiddenLanding(replacedByOlderWindow = false)
+
+    /** Rests on unread rows while not readable, then uncovers either an older window or those same rows. */
+    private fun hiddenLanding(replacedByOlderWindow: Boolean) {
+        val row = reminderRow()
+        val fixture = fixture(row) { row }
+        try {
+            val controller = controller(fixture.appState, row)
+            val ids = (1..60).map { it.toString(16).padStart(64, '0') }
+            val messages = ids.mapIndexed { i, id -> localTimelineMessage(timelineAppMessage(id, (i + 1).toULong())) }
+            val readBefore = ids[39]
+            controller.lastReadMessageId = readBefore
+            readAnchor.value = readBefore
+            readable.value = false
+            rows = messages.drop(30)
+            controller.timeline = rows
+            show(controller, follow = true)
+            assertEquals("the hidden rows are not read", readBefore, readAnchor.value)
+            rule.runOnIdle {
+                if (replacedByOlderWindow) {
+                    rows = messages.take(30)
+                    controller.timeline = rows
+                    controller.hasMoreAfter = true
+                }
+            }
+            rule.waitForIdle()
+            rule.runOnIdle { readable.value = true }
+            rule.waitForIdle()
+            assertEquals(if (replacedByOlderWindow) readBefore else ids.last(), readAnchor.value)
+        } finally {
+            closeFixture(fixture)
+        }
+    }
 
     /** Publishes one message after [earlier] read ones; it counts as read only if the list [follow]s it. */
     private fun arrival(
@@ -93,6 +134,7 @@ internal class ConversationReadAnchorSettledRowTest : ConversationVisibleReadTes
                 timelineViewport = remember(list) { ConversationTimelineViewport(list) },
                 trailingRowCount = 0,
                 initialTimelineAnchored = true,
+                readable = { readable.value },
                 projectionUnread = null,
                 readAnchor = readAnchor,
                 badge = remember { mutableStateOf(ConversationUnreadBadge()) },
