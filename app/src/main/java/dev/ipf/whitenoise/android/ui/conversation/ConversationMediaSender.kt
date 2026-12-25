@@ -342,7 +342,7 @@ internal class ConversationMediaSender(
      * re-checked for private video metadata before anything reuses them, visual drafts by reported type and
      * Files drafts by content. A video that cannot be cleaned is refused, never sent as saved. [pickKey] turns
      * a slot id or document URI into the pick its draft is looked up by, so a resumed collection's items never
-     * take a composer pick's draft.
+     * take a composer pick's draft. [firstByteMs] is how long an unprepared visual pick may take to open.
      */
     @Suppress("LongParameterList") // The shelf, its prepared bytes, its file budget, staging and its draft keys.
     internal suspend fun prepareStagedAttachments(
@@ -355,11 +355,12 @@ internal class ConversationMediaSender(
         keepPdfMetadata: Set<android.net.Uri> = emptySet(),
         pickKey: (String) -> String = { it },
         ownedMime: Map<android.net.Uri, String> = emptyMap(),
+        firstByteMs: Long = providerReadTimeoutMs,
     ): PreparedStagedAttachments {
         val albumFileBudget =
             if (allowFileBacked) withContext(Dispatchers.IO) { attachmentReader.fileBackedBudget(staging) } else null
         val checkedImages = withContext(Dispatchers.IO) { removePreparedVideoMetadata(preparedImageAttachments) }
-        val rawImages = readStagedImages(imageSlots, checkedImages, albumFileBudget, pickKey, ownedMime)
+        val rawImages = readStagedImages(imageSlots, checkedImages, albumFileBudget, pickKey, ownedMime, firstByteMs)
         val images = limitAttachmentsToBudget(rawImages.attachments, MEDIA_ALBUM_MAX_TOTAL_BYTES)
         val documentBudget = (MEDIA_ALBUM_MAX_TOTAL_BYTES - images.totalBytes).coerceAtLeast(0L)
         val documents =
@@ -494,12 +495,14 @@ internal class ConversationMediaSender(
      * for its private metadata is reported, never re-read or sent as saved. Each slot decodes in the draft of
      * its pick, [pickKey] of its id.
      */
+    @Suppress("LongParameterList") // The slots, what is prepared, the file budget, their draft keys and their patience.
     private suspend fun readStagedImages(
         imageSlots: List<PendingMediaSlot>,
         preparedImages: PreparedVideoCheck<String>,
         fileBacked: FileBackedPickBudget?,
         pickKey: (String) -> String,
         ownedMime: Map<android.net.Uri, String>,
+        firstByteTimeoutMs: Long,
     ): VisualReadOutcome {
         val acc = VisualReadAccumulator()
         imageSlots.forEach { slot ->
@@ -533,6 +536,7 @@ internal class ConversationMediaSender(
                         if (fileBacked == null) MEDIA_ALBUM_MAX_TOTAL_BYTES else remaining,
                         pick,
                         ownedMime[slot.uri],
+                        firstByteTimeoutMs,
                     )
                 acc.mergeOutcome(read, domain)
             }

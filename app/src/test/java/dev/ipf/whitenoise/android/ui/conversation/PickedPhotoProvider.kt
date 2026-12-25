@@ -12,7 +12,9 @@ import androidx.exifinterface.media.ExifInterface
 import java.io.File
 import java.io.FileNotFoundException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 
 /** A photo picker's provider whose picks can stall while they are read, or refuse to be read at all. */
@@ -62,9 +64,17 @@ internal class PickedPhotoProvider : ContentProvider() {
     ): ParcelFileDescriptor {
         stall?.acquire()
         val name = requireNotNull(uri.lastPathSegment)
+        download(name)
         if (name in refused) throw FileNotFoundException(name)
         val file = File(requireNotNull(context).cacheDir, "picked-$name")
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+    }
+
+    /** Blocks through the pick's download, deaf to cancellation as a cloud provider can be; later opens are fast. */
+    private fun download(name: String) {
+        val millis = downloads[name] ?: return
+        CountDownLatch(1).awaitUninterruptibly(millis, TimeUnit.MILLISECONDS)
+        downloads.remove(name)
     }
 
     /** Reports the pick's size, as the system picker does. */
@@ -104,6 +114,9 @@ internal class PickedPhotoProvider : ContentProvider() {
         /** The picks the provider refuses to open, as after its grant ended. */
         val refused: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+        /** How many milliseconds each pick is downloaded for inside its open, until one open has finished. */
+        val downloads = ConcurrentHashMap<String, Long>()
+
         /** Holds reads back, and lets the longest waiting one go per permit; null reads at once. */
         @Volatile
         var stall: Semaphore? = null
@@ -111,6 +124,16 @@ internal class PickedPhotoProvider : ContentProvider() {
         /** Holds every read from now on. */
         fun stallReads() {
             stall = Semaphore(0, true)
+        }
+
+        /** Whether a read is waiting to be let go. */
+        val readsHeld: Boolean
+            get() = stall?.hasQueuedThreads() == true
+
+        /** Lets waiting reads go and holds none from now on. */
+        fun stopStalling() {
+            releaseReads()
+            stall = null
         }
 
         /** Lets every read go, waiting ones included. */
@@ -127,10 +150,10 @@ internal class PickedPhotoProvider : ContentProvider() {
 
         /** Returns the provider to a working one with no picks. */
         fun reset() {
-            releaseReads()
-            stall = null
+            stopStalling()
             types.clear()
             refused.clear()
+            downloads.clear()
         }
     }
 }
