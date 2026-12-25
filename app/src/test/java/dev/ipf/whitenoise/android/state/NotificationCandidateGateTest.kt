@@ -215,14 +215,33 @@ class NotificationCandidateGateTest {
         assertEquals(2, host.hiddenReads.get())
     }
 
-    /** A hide list that stays unreadable through every attempt withholds the first post as Unknown (#5909). */
+    /** An unread message whose hide list stays unreadable through every attempt is told apart from Unknown (#5909). */
     @Test
-    fun hideListUnreadableOnEveryAttemptIsUnknown() {
+    fun anUnreadMessageBehindAnUnreadableHideListIsToldApart() {
         val host = FakeHost(hiddenRead = { null })
 
-        assertEquals(NotificationCandidateState.Unknown, host.stateOf(message()))
+        assertEquals(NotificationCandidateState.UnreadHiddenListUnavailable, host.stateOf(message()))
         assertEquals(2, host.hiddenReads.get())
-        assertEquals(0, host.rowReads.get())
+    }
+
+    /** MDK's own state settles a candidate without the hide list, on the first attempt. */
+    @Test
+    fun anUnreadableHideListStillSettlesWhatMdkKnows() {
+        val page = listOf(record(MESSAGE_ID, 12uL))
+        val read = FakeHost(hiddenRead = { null }, row = row(marker = MESSAGE_ID), pages = { page })
+        assertEquals(NotificationCandidateState.Read, read.stateOf(message()))
+        val pending = FakeHost(hiddenRead = { null }, row = row(pending = true), groupPending = { true })
+        assertEquals(NotificationCandidateState.PendingInvite, pending.stateOf(message()))
+        assertEquals(listOf(1, 1), listOf(read, pending).map { it.hiddenReads.get() })
+    }
+
+    /** When MDK cannot be read either, nothing is known about the message. */
+    @Test
+    fun anUnreadableHideListAndChatIsUnknown() {
+        val host = FakeHost(hiddenRead = { null }, rowRead = { error("unreadable") })
+
+        assertEquals(NotificationCandidateState.Unknown, host.stateOf(message()))
+        assertEquals(2, host.rowReads.get())
     }
 
     /** A host whose reads answer from fixed state and count every call. */

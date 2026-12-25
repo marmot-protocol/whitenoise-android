@@ -318,23 +318,12 @@ private fun WhiteNoiseAppState.isNotificationEntryStillShowable(
  * Durable engine mute for the update's conversation, resolved once per
  * update in [processNotificationUpdate] and threaded through the initial
  * post, optional enrichment, and the presenter's sync post-time re-check (which
- * cannot suspend). Prefers the active account's loaded projection;
- * otherwise reads the engine's notification settings directly, which also covers the
- * cold FCM process with no UI-owned controllers. Fail-open on errors: a
- * spurious notification from a muted chat beats a silently swallowed
- * real one.
+ * cannot suspend). Fail-open on errors: a spurious notification from a muted
+ * chat beats a silently swallowed real one.
  */
-internal suspend fun WhiteNoiseAppState.engineNotificationMuted(update: NotificationUpdateFfi): Boolean {
-    // Hex ids compare case-insensitively (projector idiom): a casing
-    // drift here would silently fail open as a missed mute.
-    // The backing row, not the published list, which pauses while the app is in the background.
-    if (activeAccountRef == update.accountRef) {
-        chatsController?.chatItemForGroup(update.groupIdHex)?.let { return it.engineMuted() }
-    }
-    return runCatchingCancellable {
-        chatMuteRepository.settings(update.accountRef, update.groupIdHex).getOrThrow().muted
-    }.getOrDefault(false)
-}
+internal suspend fun WhiteNoiseAppState.engineNotificationMuted(update: NotificationUpdateFfi): Boolean =
+    engineNotificationMutedOrNull(update)
+        ?: false
 
 /** Writes one silent matching correction under the captured post generation. */
 private suspend fun WhiteNoiseAppState.postNotificationLateCorrection(
@@ -636,12 +625,7 @@ internal suspend fun WhiteNoiseAppState.writeInitialNotification(
     val redactContent = appLock.screenVisible
     val onNotificationWritten = {
         onWritten()
-        notificationProfileRepeats.finish(update, posted = true, nowMs = System.currentTimeMillis())
-        recordNotificationFirstPostTiming(
-            stage = NotificationFirstPostTimingStage.NotifyWritten,
-            receivedAtElapsedMs = receivedAtElapsedMs,
-            outcome = "posted",
-        )
+        noteNotificationWritten(update, receivedAtElapsedMs)
     }
     var posted = showInitialNotificationUpdate(update, firstPost, redactContent, onNotificationWritten)
     var postedRedacted = redactContent
@@ -700,8 +684,8 @@ private suspend fun WhiteNoiseAppState.showInitialNotificationUpdate(
         )
     }
 
-/** Retries a lock-raced initial write without carrying any decrypted content. */
-private suspend fun WhiteNoiseAppState.showRedactedNotificationUpdate(
+/** Writes a first card without any decrypted content, for a lock race or an unreadable hide list. */
+internal suspend fun WhiteNoiseAppState.showRedactedNotificationUpdate(
     update: NotificationUpdateFfi,
     firstPost: NotificationFirstPost,
     onNotificationWritten: () -> Unit,
