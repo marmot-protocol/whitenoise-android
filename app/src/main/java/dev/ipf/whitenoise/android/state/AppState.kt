@@ -2522,8 +2522,9 @@ class WhiteNoiseAppState private constructor(
                 "accounts loaded count=${accounts.size} active=$activeAccountRef labels=$labels"
             }
             runStartupPreActivationPhases(refreshedAccounts)
-            openStartupAccount(::completeReceiverGatedStartup)
-            recheckStartupAccount(::refreshAccountSnapshot, ::completeReceiverGatedStartup)
+            openStartupAccount(::completeStartupAfterNativeStart)
+            nativeStart.signerRegistration?.join()
+            resumeBlockListMirror()
             bootstrapCompleted = true
             scheduleDisplayThumbnailReconciliation()
             scheduleAttachmentRemovalDrain()
@@ -2539,12 +2540,13 @@ class WhiteNoiseAppState private constructor(
         }
     }
 
-    /** Publishes the saved-profile entry after receiver setup while this bootstrap owns selection. */
+    /** Publishes the saved-profile entry after receiver setup, or before it to close chats native start ended. */
     internal suspend fun completeStartupWithoutAccount() {
         val startupRuntime = marmotRuntime
         val startupEpoch = runtimeGeneration
         val startupSelection = accountSession.handoff.capture()
-        completeReceiverGatedStartup()
+        val left = activeAccountRef.takeIf { phase == AppPhase.Ready }
+        if (left == null) completeStartupAfterNativeStart()
         withAccountLifetime {
             if (marmotRuntime !== startupRuntime ||
                 runtimeGeneration != startupEpoch ||
@@ -2558,7 +2560,9 @@ class WhiteNoiseAppState private constructor(
             notificationDelivery.localNotificationSettings = null
             pendingStartupUnreadRefresh = null
             phase = AppPhase.Onboarding
+            if (left != null) clearChatsLeftByStartup(left)
         }
+        if (left != null) completeStartupAfterNativeStart()
     }
 
     /** Closes chats opened before start whose account is gone, for another account's setup to open instead. */
@@ -2583,6 +2587,13 @@ class WhiteNoiseAppState private constructor(
     internal fun startupAccount(): AccountSummaryFfi? =
         accounts.firstOrNull { it.label == activeAccountRef && !it.signedOut }
             ?: accounts.firstOrNull { !it.signedOut }
+
+    /** Finishes native start and leaves an account it ended before waiting for the notification receiver. */
+    private suspend fun completeStartupAfterNativeStart() {
+        finishNativeStart()
+        val left = leaveAccountEndedByNativeStart(::refreshAccountSnapshot, ::completeStartupAfterNativeStart)
+        if (!left) completeReceiverGatedStartup()
+    }
 
     /**
      * Starts the process-owned listener with Marmot while deferring only its bounded readiness wait until a safe

@@ -26,7 +26,7 @@ internal class NativeStart {
     /** Observed by screens whose reads need a started runtime. */
     private var pending by mutableStateOf<CompletableDeferred<Result<Unit>>?>(null)
 
-    /** Whether the chats now shown were opened before start returned, on the account list from before it. */
+    /** Whether chats were opened on the account list from before start, which has not been read again since. */
     @Volatile
     var openedStoredChats = false
 
@@ -171,6 +171,7 @@ internal suspend fun WhiteNoiseAppState.loadStartupAccounts(
     finishNativeStart: suspend () -> Unit,
 ): List<AccountSummaryFfi> {
     nativeStart.openedStoredChats = false
+    nativeStart.signerRegistration = null
     if (!nativeStart.isFinished()) {
         // Not reported as a failed startup: the read after start decides, and fails startup if it fails too.
         val stored =
@@ -219,7 +220,7 @@ internal suspend fun WhiteNoiseAppState.openStartupAccount(awaitPostActivationWo
         }
         if (shown != null) clearChatsLeftByStartup(shown)
         // A path that ends in account setup does not wait for start itself.
-        awaitPostActivationWork.takeUnless { nativeStart.isFinished() }?.invoke()
+        awaitPostActivationWork.takeIf { nativeStart.openedStoredChats }?.invoke()
         failedStart.join()
     }
 }
@@ -229,7 +230,7 @@ internal suspend fun WhiteNoiseAppState.openStartupAccount(awaitPostActivationWo
  * an open account: on the saved-profile entry, or in another account's setup, which does not select that account.
  * Opening another account clears it as every switch does.
  */
-private fun WhiteNoiseAppState.clearChatsLeftByStartup(shown: String) {
+internal fun WhiteNoiseAppState.clearChatsLeftByStartup(shown: String) {
     val active = activeAccountRef
     val left = active == null || (active == shown && accounts.none { it.label == shown && !it.signedOut })
     if (!left || !nativeStart.chatsMayBeInMemory) return
@@ -245,21 +246,20 @@ private fun WhiteNoiseAppState.clearChatsLeftByStartup(shown: String) {
 }
 
 /**
- * Reads the accounts again after native start, and leaves an account that start signed out or removed. Chats kept
- * from an earlier runtime that failed to start get their block list back.
+ * Reads the accounts again once native start returned, and leaves the shown account if start signed it out or removed
+ * it. Returns whether it did. Opening what comes next has then run [awaitPostActivationWork] where that is needed.
+ * This comes before any wait for the notification receiver or a signer app, so the chats do not stay open meanwhile.
  */
-internal suspend fun WhiteNoiseAppState.recheckStartupAccount(
+internal suspend fun WhiteNoiseAppState.leaveAccountEndedByNativeStart(
     refresh: suspend () -> List<AccountSummaryFfi>,
     awaitPostActivationWork: suspend () -> Unit,
-) {
-    resumeBlockListMirror()
-    if (!nativeStart.openedStoredChats) return
+): Boolean {
+    if (!nativeStart.openedStoredChats) return false
     nativeStart.openedStoredChats = false
-    nativeStart.signerRegistration?.join()
     refresh()
     renewStartupUnreadRefresh()
-    val shown = activeAccountRef
-    if (shown != null && accounts.none { it.label == shown && !it.signedOut }) {
-        openStartupAccount(awaitPostActivationWork)
-    }
+    val shownEnded = { activeAccountRef?.let { shown -> accounts.none { it.label == shown && !it.signedOut } } == true }
+    // An account the person already chose replaces the shown one itself, and startup must not choose another.
+    if (shownEnded()) accountSwitchHandoff.awaitPendingLanding()
+    return shownEnded().also { if (it) openStartupAccount(awaitPostActivationWork) }
 }

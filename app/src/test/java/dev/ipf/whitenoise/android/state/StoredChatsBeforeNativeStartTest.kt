@@ -170,17 +170,50 @@ class StoredChatsBeforeNativeStartTest {
             assertNull(fixture.appState.activeAccountRef)
         }
 
-    /** The onboarding screen must not hold what the chats opened before start had loaded. */
+    /** The account is left, and what its chats had loaded is gone, however long the notification receiver takes. */
     @Test
     fun anAccountSignedOutDuringNativeStartLeavesNothingInMemory() =
-        withHeldStart(listOf(account()), onRuntimeStart = { it.signOut(SELF) }) { fixture, bootstrap ->
+        withHeldStart(
+            listOf(account()),
+            onRuntimeStart = { it.signOut(SELF) },
+            receiverHeld = true,
+        ) { fixture, bootstrap ->
             awaitPhase(fixture, AppPhase.Ready)
             val memory = memoryOfTheOpenChats(fixture)
             fixture.allowRuntimeStart()
+            awaitMeanwhile("the account is left before the receiver runs") {
+                fixture.appState.phase == AppPhase.Onboarding
+            }
+            assertNull(fixture.appState.activeAccountRef)
+            assertFalse(SELF in memory)
+            fixture.allowSubscriptions()
             bootstrap.await()
             assertEquals(AppPhase.Onboarding, fixture.appState.phase)
-            assertFalse(SELF in memory)
         }
+
+    /** Amber may never answer, and its registration ends only after start. */
+    @Test
+    fun anAccountSignedOutDuringNativeStartIsLeftWhileAmberIsSilent() {
+        val endRegistration = CountDownLatch(1)
+        withHeldStart(
+            listOf(account(external = true)),
+            onRuntimeStart = { it.signOut(SELF) },
+            prepare = {
+                recordAmber()
+                it.onSignerRegistration = { signer ->
+                    signer.publicKey()
+                    endRegistration.await(2 * TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                }
+            },
+        ) { fixture, bootstrap ->
+            awaitPhase(fixture, AppPhase.Ready)
+            fixture.allowRuntimeStart()
+            awaitMeanwhile("the account is left before Amber answers") { fixture.appState.activeAccountRef == null }
+            endRegistration.countDown()
+            bootstrap.await()
+            assertEquals(AppPhase.Onboarding, fixture.appState.phase)
+        }
+    }
 
     /** The next account's unfinished setup opens without selecting that account. */
     @Test
@@ -189,30 +222,73 @@ class StoredChatsBeforeNativeStartTest {
             listOf(account(), account(SETUP_TEST_ACCOUNT)),
             onRuntimeStart = { it.signOut(SELF) },
             onboarding = { label -> setupSnapshot().takeIf { label == SETUP_TEST_ACCOUNT } },
+            receiverHeld = true,
         ) { fixture, bootstrap ->
             awaitPhase(fixture, AppPhase.Ready)
             val memory = memoryOfTheOpenChats(fixture)
             fixture.allowRuntimeStart()
-            bootstrap.await()
+            awaitMeanwhile("the account is left before the receiver runs") {
+                fixture.appState.phase == AppPhase.Onboarding
+            }
             assertTrue("the other account's setup is open", fixture.appState.accountSetup.controller != null)
             assertFalse(SELF in memory)
+            fixture.allowSubscriptions()
+            bootstrap.await()
             assertEquals(AppPhase.Onboarding, fixture.appState.phase)
         }
 
-    /** Moving on to another account clears the first one's data as any switch does. */
+    /** The next account opens at once, while its notification settings still wait for the notification receiver. */
     @Test
-    fun anAccountSignedOutDuringNativeStartLeavesNothingInMemoryForTheNextAccount() =
+    fun anAccountSignedOutDuringNativeStartLeavesNothingInMemoryForTheNextAccount() {
+        val settingsReads = CopyOnWriteArrayList<String>()
         withHeldStart(
             listOf(account(), account(OTHER)),
             onRuntimeStart = { it.signOut(SELF) },
+            onNotificationSettings = { settingsReads += it },
+            receiverHeld = true,
         ) { fixture, bootstrap ->
             awaitPhase(fixture, AppPhase.Ready)
             val memory = memoryOfTheOpenChats(fixture)
             fixture.allowRuntimeStart()
+            awaitMeanwhile("the next account opens before the receiver runs") {
+                fixture.appState.activeAccountRef == OTHER
+            }
+            assertFalse(SELF in memory)
+            delay(SETTLE_MS)
+            assertFalse("its notification settings wait for the receiver", OTHER in settingsReads)
+            fixture.allowSubscriptions()
             bootstrap.await()
             assertEquals(OTHER, fixture.appState.activeAccountRef)
-            assertFalse(SELF in memory)
+            assertTrue("notification settings of the open account", OTHER in settingsReads)
         }
+    }
+
+    /** A choice still landing when start signs the open account out is not replaced by the account startup picks. */
+    @Test
+    fun anAccountChosenBeforeNativeStartSignsTheOpenOneOutStaysOpen() {
+        val landing = CountDownLatch(1)
+        val opened = CopyOnWriteArrayList<String>()
+        withHeldStart(
+            listOf(account(), account(THIRD), account(OTHER)),
+            onRuntimeStart = { it.signOut(SELF) },
+            onRows = {
+                opened += it
+                if (it == OTHER) landing.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            },
+        ) { fixture, bootstrap ->
+            awaitPhase(fixture, AppPhase.Ready)
+            val chosen = async { select(fixture, OTHER) }
+            awaitMeanwhile("the choice starts to land") { OTHER in opened }
+            fixture.allowRuntimeStart()
+            delay(SETTLE_MS)
+            landing.countDown()
+            bootstrap.await()
+            assertTrue("the choice lands", chosen.await())
+            assertEquals(AppPhase.Ready, fixture.appState.phase)
+            assertEquals(OTHER, fixture.appState.activeAccountRef)
+            assertFalse("startup opened an account of its own", THIRD in opened)
+        }
+    }
 
     /** The retry never opens the account, so it cannot tell from its own run that the chats were shown. */
     @Test
@@ -521,7 +597,9 @@ class StoredChatsBeforeNativeStartTest {
         onRuntimeStart: (MutableList<AccountSummaryFfi>) -> Unit = {},
         onRows: (String) -> Unit = {},
         onboarding: ((String) -> OnboardingSnapshotFfi?)? = null,
+        onNotificationSettings: (String) -> Unit = {},
         wipeCompletes: Boolean = true,
+        receiverHeld: Boolean = false,
         prepare: (NotificationBootstrapTestFixture) -> Unit = {},
         check: suspend CoroutineScope.(NotificationBootstrapTestFixture, Deferred<Unit>) -> Unit,
     ) = runBlocking {
@@ -529,12 +607,18 @@ class StoredChatsBeforeNativeStartTest {
         NotificationBootstrapTestFixture(
             context = context,
             initiallyBlockRuntimeStartSynchronously = true,
+            initiallyBlockSubscriptions = receiverHeld,
+            receiverTimeoutMillis = if (receiverHeld) RECEIVER_HELD_MS else RECEIVER_TIMEOUT_MS,
             accounts = stored,
             emitStartupNotification = false,
             localDisplayName = null,
             onRuntimeStart = { onRuntimeStart(stored) },
             onOnboardingSnapshot = onboarding,
             onUserProfile = { null },
+            onNotificationSettings = {
+                onNotificationSettings(it)
+                null
+            },
             onSignOutAccount = { stored.signOut(it) },
             onSignOutAndWipe = { label ->
                 if (wipeCompletes) stored.removeAll { it.label == label }
@@ -554,6 +638,15 @@ class StoredChatsBeforeNativeStartTest {
                 fixture.allowRuntimeStart()
             }
         }
+    }
+
+    /** Waits for [reached], which must not depend on what the test still holds. */
+    private suspend fun awaitMeanwhile(
+        what: String,
+        reached: () -> Boolean,
+    ) {
+        withTimeoutOrNull(TIMEOUT_MS) { while (!reached()) delay(1L) }
+        assertTrue(what, reached())
     }
 
     /** Account data the open chats loaded into memory, with an entry of [SELF]. */
@@ -628,6 +721,8 @@ class StoredChatsBeforeNativeStartTest {
     private companion object {
         const val TIMEOUT_MS = 5_000L
         const val SETTLE_MS = 500L
+        const val RECEIVER_TIMEOUT_MS = 100L
+        const val RECEIVER_HELD_MS = 60_000L
         val SELF = "11".repeat(32)
         val OTHER = "22".repeat(32)
         val THIRD = "33".repeat(32)

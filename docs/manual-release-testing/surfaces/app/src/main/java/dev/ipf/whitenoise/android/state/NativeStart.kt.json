@@ -15,7 +15,7 @@
       {
         "surface": "Startup leaves an account that MarmotKit's start signed out",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NativeStart.kt",
-        "anchor": "suspend fun WhiteNoiseAppState.recheckStartupAccount(",
+        "anchor": "suspend fun WhiteNoiseAppState.leaveAccountEndedByNativeStart(",
         "test_ids": [
           "INT-015"
         ]
