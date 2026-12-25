@@ -148,7 +148,7 @@ internal fun ChatsController.rejectStaleInitialMemberFallbackResults(
 ): Boolean {
     val stale = !initialMemberProjectionIsCurrent(account, epoch, cacheEpoch)
     if (stale && isActiveBindEpoch(epoch)) {
-        memberFetches.finishInFlight(results.map { it.groupIdHex })
+        memberFetches.finishInFlight(results.map { it.groupIdHex }, read = false)
         memberFetches.schedulePendingMemberFetches(results.map { it.groupIdHex })
     }
     return stale

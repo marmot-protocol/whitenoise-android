@@ -205,18 +205,24 @@ internal class AccountWideForwardTargets(
 
     /**
      * Reads the requested rosters from local storage, for chats the retained window holds as well, and returns
-     * the groups that still have none. Unlike the chat list's roster reads, it requests nobody's profile. A
-     * direct chat with only this account left is read twice, as the chat list does, because the first such
-     * roster can be incomplete; the second is accepted, so the chat is not reported as unreadable.
+     * the groups that still have none. Unlike the chat list's roster reads, it requests nobody's profile, and
+     * it starts no chat-list retry, which would request profiles later. A direct chat with only this account
+     * left is read twice, as the chat list does, because the first such roster can be incomplete; the second is
+     * accepted, so the chat is not reported as unreadable.
      */
     suspend fun readMembersLocally(groupIds: Set<String>): Set<String> {
         if (!isCurrent) return emptySet()
         val requested = presented.filter { it.row.groupIdHex in groupIds }
-        controller.resolveForwardTargetMembers(requested, awaitInFlight = true)
+        controller.resolveForwardTargetMembers(
+            requested,
+            awaitInFlight = true,
+            retryIncomplete = false,
+            leaveSelfOnly = true,
+        )
         val selfOnly = controller.memberFetches.awaitSelfOnlyDirectConfirmation(groupIds)
         if (selfOnly.isNotEmpty()) {
             val unconfirmed = requested.filter { it.row.groupIdHex in selfOnly }
-            controller.resolveForwardTargetMembers(unconfirmed, awaitInFlight = true)
+            controller.resolveForwardTargetMembers(unconfirmed, awaitInFlight = true, retryIncomplete = false)
         }
         return groupIds.filterTo(linkedSetOf()) { isCurrent && !controller.hasMemberSnapshot(it) }
     }

@@ -66,6 +66,9 @@ internal class ComposerModelSendHolder {
     var recipientPreview: ComposerAgentRecipientPreview? = null
         private set
 
+    /** The Send that waits for [recipientPreview]. */
+    var waitingTap by mutableStateOf<ComposerWaitingTap?>(null)
+
     /** The agents the agent button marks. It keeps the last resolved recipients while a new draft resolves. */
     var agentMention by mutableStateOf<ComposerAgentMention?>(null)
         private set
@@ -94,7 +97,8 @@ internal class ComposerModelSendHolder {
 
 /**
  * Observes the model gate and recipient preview outside [ComposerBar]'s restart scope. [holder] supplies the
- * current results to submission callbacks and lets the agent button update independently of Send.
+ * current results to submission callbacks and lets the agent button update independently of Send. A Send tapped
+ * before its recipients were known calls [submit] again once they settle, which rechecks the model.
  */
 @Composable
 internal fun ComposerModelSendObserver(
@@ -103,11 +107,13 @@ internal fun ComposerModelSendObserver(
     textState: ComposerTextState,
     translation: ComposerTranslationState?,
     holder: ComposerModelSendHolder,
+    submit: () -> Unit,
 ) {
     val check = composerModelSendCheck(gate, textState, translation)
     val recipients = composerRecipientPreview(preview, textState, translation)
     holder.seedInitial(check, recipients)
     SideEffect { holder.commit(check, recipients) }
+    holder.SendWaitingTap(recipients, submit)
 }
 
 /** Evaluates the active draft or translated text for model-aware Send. */

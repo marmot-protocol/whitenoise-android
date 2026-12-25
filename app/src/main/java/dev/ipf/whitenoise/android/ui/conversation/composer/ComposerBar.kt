@@ -668,10 +668,10 @@ internal fun ComposerBar(
         val acceptanceToken = textState.acceptanceToken()
         // Translate mode sends only a current translation of this exact text, never the source text instead.
         val outgoing = translation.outgoingForSubmission(acceptanceToken.text) ?: return@submit
-        val recipientPreview = modelCheck.recipientPreview
-        if (!recipientPreview.allowsSubmission(outgoing)) return@submit
         val sendsAttachments = hasPendingAttachments && editingMessageId == null
         if (!composerSendGoesOut(acceptanceToken.text, sendsAttachments, attachmentSendEnabled())) return@submit
+        val recipientPreview = modelCheck.recipientPreview
+        if (!modelCheck.admitsTap(outgoing, textState)) return@submit
         val prompt = modelCheck.submissionFor(outgoing, acceptanceToken.text, recipientPreview) ?: return@submit
         if (sendsAttachments && onSendAttachments != null) {
             attachmentSendInFlight = true
@@ -719,7 +719,7 @@ internal fun ComposerBar(
             }
         }
     }
-    ComposerModelSendObserver(agentModelGate, agentRecipientPreview, textState, translation, modelCheck)
+    ComposerModelSendObserver(agentModelGate, agentRecipientPreview, textState, translation, modelCheck, submitMessage)
     val agentCommandState = remember(draftKey, draftAccountRef, draftGroupIdHex) { ComposerAgentCommandState() }
 
     /** Updates the active text owner and publishes a draft only when this is not an edit. */
@@ -1317,8 +1317,8 @@ internal fun ComposerBar(
                 val sendAction: @Composable () -> Unit = {
                     ComposerSendSlot(
                         stop = agentStopShown,
-                        translationHidden = translationSendHidden,
-                        translationPending = translation?.pending == true,
+                        translationPending = translation?.pending?.takeIf { translationSendHidden },
+                        waiting = rememberSendWaiting(attachmentSendInFlight || modelCheck.waitingTap != null),
                         enabled = primaryActionEnabled,
                         width = actionTargetWidth,
                         actionColors = actionColors,
