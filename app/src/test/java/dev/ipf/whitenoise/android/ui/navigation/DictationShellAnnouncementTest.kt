@@ -29,7 +29,8 @@ import org.robolectric.annotation.Config
 @OptIn(ExperimentalCoroutinesApi::class)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 internal class DictationShellAnnouncementTest : DictationNavigationRenderFixture() {
-    private val target = ConversationDictationTarget(ACCOUNT, GROUP, TextFieldValue(), 0L, ConversationDictationMode.InApp)
+    private val target =
+        ConversationDictationTarget(ACCOUNT, GROUP, TextFieldValue(), 0L, ConversationDictationMode.InApp)
 
     /** Releases the preview voice controller the production shell holds between tests. */
     @After
@@ -37,15 +38,21 @@ internal class DictationShellAnnouncementTest : DictationNavigationRenderFixture
 
     /** Waiting for the microphone permission is announced once. */
     @Test
-    fun waitingForPermissionAnnouncesOnce() = assertAnnouncesOnceBesideTheComposer(ConversationDictationState.PermissionRequired(1L, target))
+    fun waitingForPermissionAnnouncesOnce() {
+        assertAnnouncesOnceBesideTheComposer(ConversationDictationState.PermissionRequired(1L, target))
+    }
 
     /** Waiting for the user to pick a speech service is announced once. */
     @Test
-    fun waitingForAServiceChoiceAnnouncesOnce() = assertAnnouncesOnceBesideTheComposer(ConversationDictationState.ProviderSelectionRequired(1L, target))
+    fun waitingForAServiceChoiceAnnouncesOnce() {
+        assertAnnouncesOnceBesideTheComposer(ConversationDictationState.ProviderSelectionRequired(1L, target))
+    }
 
     /** Waiting for the disclosure to be accepted is announced once. */
     @Test
-    fun waitingForTheDisclosureAnnouncesOnce() = assertAnnouncesOnceBesideTheComposer(ConversationDictationState.DisclosureRequired(1L, target))
+    fun waitingForTheDisclosureAnnouncesOnce() {
+        assertAnnouncesOnceBesideTheComposer(ConversationDictationState.DisclosureRequired(1L, target))
+    }
 
     /** Renders [state] in its own open chat, where the composer has the commands and the shell has the announcement. */
     private fun assertAnnouncesOnceBesideTheComposer(state: ConversationDictationState) {
