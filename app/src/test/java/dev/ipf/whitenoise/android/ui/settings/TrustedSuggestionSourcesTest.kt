@@ -36,6 +36,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.TimeUnit
 
 /** Trusted people suggests direct chats that the loaded chat-list window does not hold. */
 @RunWith(RobolectricTestRunner::class)
@@ -57,6 +59,9 @@ class TrustedSuggestionSourcesTest {
     /** Whether [OLDER]'s list holds only this account until the wait before a second read is over. */
     private var olderIsLate = false
     private var firstOlderReadAt: Long? = null
+
+    /** Whether every read of [OLDER]'s list after the first one fails. */
+    private var olderFailsAfterFirstRead = false
 
     /** Holds back the next read of [OLDER]'s list until completed. */
     private var heldOlderRead: CompletableDeferred<Unit>? = null
@@ -233,6 +238,73 @@ class TrustedSuggestionSourcesTest {
         composeRule.waitUntil(WAIT_MS) { !controllers.single().memberFetches.isInFlight(OLDER) }
     }
 
+    /** A retry the chat list scheduled, due during the wait, survives leaving the screen. */
+    @Test
+    fun aRetryDueDuringTheWaitSurvivesLeavingTheScreen() {
+        rosters[LOADED] = roster()
+        val state = suggestionState(loadedMembersCached = false)
+        val fetches = controllers.single().memberFetches
+        composeRule.runOnUiThread { controllers.single().requestMemberSnapshots(listOf(LOADED)) }
+        composeRule.waitUntil(WAIT_MS) {
+            fetches.isSelfOnlyDirectGraceElapsed(LOADED) && fetches.hasActiveRetry(LOADED)
+        }
+        val shown = mutableStateOf(true)
+        composeRule.setContent {
+            if (shown.value) rememberTrustedSuggestionSources(state, state.activeAccountRef, state.runtimeGeneration)
+        }
+        awaitWaitForSecondRead(LOADED)
+        composeRule.mainClock.autoAdvance = false
+
+        // The chat list's retry runs on the main looper, apart from the screen's test clock.
+        composeRule.runOnUiThread {
+            ShadowLooper.idleMainLooper(memberSnapshotRetryDelayMillis(0), TimeUnit.MILLISECONDS)
+            shown.value = false
+        }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+
+        assertTrue(controllers.single().hasMemberSnapshot(LOADED) || fetches.isFetchPending(LOADED))
+    }
+
+    /** A screen that finds another one waiting leaves the second read to it, even when that read fails. */
+    @Test
+    fun aFailedSecondReadElsewhereIsNotRepeated() {
+        olderIsLate = true
+        olderFailsAfterFirstRead = true
+        val state = suggestionState()
+        composeRule.setContent {
+            repeat(2) {
+                val sources = rememberTrustedSuggestionSources(state, state.activeAccountRef, state.runtimeGeneration)
+                sawFailure = sawFailure || sources.failed
+            }
+        }
+
+        composeRule.waitUntil(WAIT_MS) { sawFailure }
+        composeRule.mainClock.advanceTimeBy(WAIT_MS)
+        composeRule.waitForIdle()
+
+        assertEquals(2, rosterReads.count { it == OLDER })
+    }
+
+    /** A screen that was waiting for another one takes the second read over when that one is left. */
+    @Test
+    fun aSecondReadAbandonedElsewhereIsTakenOver() {
+        olderIsLate = true
+        val state = suggestionState()
+        val firstShown = mutableStateOf(true)
+        composeRule.setContent {
+            if (firstShown.value) {
+                rememberTrustedSuggestionSources(state, state.activeAccountRef, state.runtimeGeneration)
+            }
+            latest = rememberTrustedSuggestionSources(state, state.activeAccountRef, state.runtimeGeneration)
+        }
+        awaitWaitForSecondRead()
+
+        composeRule.runOnIdle { firstShown.value = false }
+
+        awaitOlderSuggestion(state)
+    }
+
     /** Chats of a controller that still belongs to the previous account are not suggested. */
     @Test
     fun anotherAccountsChatsAreNotSuggested() {
@@ -318,6 +390,8 @@ class TrustedSuggestionSourcesTest {
                     rosterReads += groupIdHex
                     val incomplete = groupIdHex == OLDER && olderIsLate && !retryDelayPassed()
                     heldOlderRead?.takeIf { groupIdHex == OLDER }?.also { heldOlderRead = null }?.await()
+                    val failing = olderFailsAfterFirstRead && rosterReads.count { it == OLDER } > 1
+                    check(!(groupIdHex == OLDER && failing)) { "second read failed" }
                     if (incomplete) roster() else rosters.getValue(groupIdHex)
                 },
             ).also(controllers::add)
@@ -327,12 +401,12 @@ class TrustedSuggestionSourcesTest {
         return state
     }
 
-    /** Waits until [OLDER]'s first member list was incomplete and its second read is being delayed. */
-    private fun awaitWaitForSecondRead() {
+    /** Waits until [groupIdHex]'s first member list was incomplete and its second read is being delayed. */
+    private fun awaitWaitForSecondRead(groupIdHex: String = OLDER) {
         val fetches = controllers.single().memberFetches
         composeRule.waitUntil(WAIT_MS) {
             Snapshot.sendApplyNotifications() // The reads write state outside composition.
-            fetches.isSelfOnlyDirectGraceElapsed(OLDER) && fetches.isInFlight(OLDER)
+            fetches.isSelfOnlyDirectGraceElapsed(groupIdHex) && fetches.isInFlight(groupIdHex)
         }
     }
 

@@ -7,6 +7,8 @@ import dev.ipf.whitenoise.android.core.GroupProjector
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 
 /** Publish the applied roster for other screens and request the members' display profiles. */
 internal fun cacheAppliedGroupMembers(
@@ -68,10 +70,11 @@ internal suspend fun ChatsController.resolveForwardTargetMembers(
         val pending = needingFetch.filterNot { memberFetches.isInFlight(it.row.groupIdHex) || left(it.row.groupIdHex) }
         val ids = pending.map { it.row.groupIdHex }
         memberFetches.markInFlight(ids)
+        val reader = currentCoroutineContext().job
         try {
             if (pending.isNotEmpty()) loadForwardTargetMembers(account, pending, epoch, cacheEpoch, retryIncomplete)
         } finally {
-            if (isActiveBindEpoch(epoch)) memberFetches.finishInFlight(ids)
+            if (isActiveBindEpoch(epoch)) memberFetches.finishInFlight(ids, read = reader.isActive)
         }
         if (alreadyInFlight.isNotEmpty() && isActiveBindEpoch(epoch)) {
             memberFetches.awaitInFlight(alreadyInFlight)

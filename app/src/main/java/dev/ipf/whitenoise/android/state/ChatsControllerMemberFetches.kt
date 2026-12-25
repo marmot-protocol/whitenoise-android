@@ -73,7 +73,7 @@ internal class ChatListMemberFetches(
     // `finally`. Failed or transiently-empty loads schedule a backoff retry;
     // `bind()` clears the set alongside the cache to reset both at once.
     private val inFlightMemberFetches = mutableSetOf<String>()
-    private val inFlightCompletions = mutableMapOf<String, CompletableDeferred<Unit>>()
+    private val inFlightCompletions = mutableMapOf<String, CompletableDeferred<Boolean>>()
 
     // Exponential-backoff tier per group for roster reads that fail or return a
     // roster too incomplete to cache (e.g. empty while catch-up is still
@@ -118,12 +118,14 @@ internal class ChatListMemberFetches(
      * Waits the first retry delay for those of [groupIds] whose last read returned only this account, then
      * returns the ones still without a roster, whose next read is final. They count as in flight while they
      * wait, so no other read takes that final one early. Their mark is renewed because [retainOnly] drops it
-     * for chats without a row. Empty when no group waits or the account changed.
+     * for chats without a row. While other readers hold every one of them, their reads are awaited instead.
+     * Empty when no group is left to read or the account changed.
      */
     suspend fun awaitSelfOnlyDirectConfirmation(groupIds: Set<String>): Set<String> {
         val epoch = host.bindEpoch
-        val selfOnly = groupIds.filter { isSelfOnlyDirectGraceElapsed(it) && host.memberSnapshotNeedsFetch(it) }
-        if (selfOnly.isEmpty()) return emptySet()
+        val elapsed = groupIds.filter { isSelfOnlyDirectGraceElapsed(it) && host.memberSnapshotNeedsFetch(it) }
+        val selfOnly = awaitOtherReaders(elapsed)
+        if (selfOnly.isEmpty() || !host.isActiveBindEpoch(epoch)) return emptySet()
         val claimed = selfOnly.filterNot(::isInFlight)
         markInFlight(claimed)
         val claims = claimed.associateWith(inFlightCompletions::get)
@@ -131,12 +133,26 @@ internal class ChatListMemberFetches(
             delay(memberSnapshotRetryDelay(0))
         } finally {
             // Compared by claim, not by epoch: a rebind that keeps the loaded chats keeps their claims as well.
-            claims.forEach { (id, claim) -> if (inFlightCompletions[id] === claim) finishInFlight(id) }
+            claims.forEach { (id, claim) -> if (inFlightCompletions[id] === claim) finishInFlight(id, read = false) }
         }
         if (!host.isActiveBindEpoch(epoch)) return emptySet()
         return selfOnly
             .filterTo(linkedSetOf(), host::memberSnapshotNeedsFetch)
             .also { selfOnlyDirectGraceRetryGroups.addAll(it) }
+    }
+
+    /**
+     * Waits while other readers hold every one of [groupIds], and returns those they did not read: a reader
+     * that only waited, or left, hands its chat over, but a read that failed is not repeated.
+     */
+    private suspend fun awaitOtherReaders(groupIds: List<String>): List<String> {
+        var unread = groupIds
+        while (unread.isNotEmpty() && unread.all(::isInFlight)) {
+            val claims = unread.associateWith(inFlightCompletions::getValue)
+            val read = claims.filterValues { it.await() }.keys
+            unread = unread.filter { it !in read && host.memberSnapshotNeedsFetch(it) }
+        }
+        return unread
     }
 
     /**
@@ -150,15 +166,21 @@ internal class ChatListMemberFetches(
         }
     }
 
-    /** Releases a claim taken by [markInFlight]. */
-    fun finishInFlight(groupIdHex: String) {
+    /** Releases a claim taken by [markInFlight]; [read] is false when its holder did not finish a read. */
+    fun finishInFlight(
+        groupIdHex: String,
+        read: Boolean = true,
+    ) {
         inFlightMemberFetches.remove(groupIdHex)
-        inFlightCompletions.remove(groupIdHex)?.complete(Unit)
+        inFlightCompletions.remove(groupIdHex)?.complete(read)
     }
 
     /** Releases the claims taken by [markInFlight] for [groupIds]. */
-    fun finishInFlight(groupIds: Iterable<String>) {
-        groupIds.forEach(::finishInFlight)
+    fun finishInFlight(
+        groupIds: Iterable<String>,
+        read: Boolean = true,
+    ) {
+        groupIds.forEach { finishInFlight(it, read) }
     }
 
     /** Suspends until any currently in-flight roster fetch for [groupIds] completes or is cancelled. */
@@ -199,7 +221,7 @@ internal class ChatListMemberFetches(
     /** Resets every group's fetch state with the backing projection. */
     fun clear() {
         inFlightMemberFetches.clear()
-        inFlightCompletions.values.forEach { it.complete(Unit) }
+        inFlightCompletions.values.forEach { it.complete(false) }
         inFlightCompletions.clear()
         memberFetchRetryJobsByGroup.values.forEach(Job::cancel)
         memberFetchRetryJobsByGroup.clear()
@@ -328,6 +350,8 @@ internal class ChatListMemberFetches(
                 val shouldFetch =
                     try {
                         delay(memberSnapshotRetryDelay(backoffTier))
+                        // Another reader may leave or fail, so a due retry outlasts its claim.
+                        while (isInFlight(groupIdHex)) awaitInFlight(listOf(groupIdHex))
                         host.isActiveBindEpoch(epoch) &&
                             host.memberSnapshotNeedsFetch(groupIdHex) &&
                             host.hasChatRow(groupIdHex)
