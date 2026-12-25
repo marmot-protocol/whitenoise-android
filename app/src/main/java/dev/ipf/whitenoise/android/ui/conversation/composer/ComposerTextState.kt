@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -32,7 +33,8 @@ internal class ComposerTextState(
     internal val captureAnswerDraft: (String) -> () -> Boolean = { { true } },
     private val unsavedEdits: ConversationUnsavedEdits = ConversationUnsavedEdits(),
 ) : MessageRevisionEditor {
-    private var contentRevision = 0L
+    // Snapshot state, so a held Send's owner sees an edit even when the text returns to the same value in one frame.
+    private var contentRevision by mutableLongStateOf(0L)
     override val contentGeneration: Long get() = contentRevision
 
     /** Keep both composer surfaces in step with dictation while a tapped option is being addressed. */
