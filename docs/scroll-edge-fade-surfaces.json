@@ -2706,7 +2706,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementPendingInvites.kt",
       "calls": {
         "SettingsList": 1
       },
