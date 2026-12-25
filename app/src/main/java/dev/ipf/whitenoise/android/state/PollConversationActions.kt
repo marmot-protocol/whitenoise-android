@@ -61,7 +61,7 @@ internal fun ConversationController.startPoll(
             it.copy(plaintext = poll.question, kind = MessageProjector.KindPoll)
         }
     return send?.let { pending ->
-        // Registered with the row, so an account switch keeps both while the poll waits.
+        // Registered with the row, so a sign-out or wipe before the submission ends forgets both.
         val polls = retainedPollVotes().also { it.startPosting(pending.token) }
         suspend {
             postPoll(polls, pending, draft) {

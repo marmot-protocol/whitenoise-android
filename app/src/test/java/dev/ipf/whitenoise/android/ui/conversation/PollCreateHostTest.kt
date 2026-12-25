@@ -121,6 +121,21 @@ class PollCreateHostTest : PollMessageTestFixtures(Dispatchers.Unconfined) {
         composeRule.onNodeWithText("Second?").assertExists()
     }
 
+    /** Posting one of two identical unsent polls leaves the other for the next Create poll. */
+    @Test
+    fun postingAnUnsentPollKeepsAnIdenticalOne() {
+        val held = holdCommitLock()
+        val polls = pollController.retainedPollVotes().unsentPolls
+        val options = listOf("Library", "Cafe")
+        polls += listOf(PollDraft("Where to?", options), PollDraft("Where to?", options))
+        showChat()
+        composeRule.onNodeWithText("Post poll").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("poll.create.form").assertDoesNotExist()
+        assertEquals(1, polls.size)
+        held.complete(Unit)
+    }
+
     /** Shows the chat's rows with the poll dialog over them while [open]. */
     private fun showChat() {
         composeRule.setContent {

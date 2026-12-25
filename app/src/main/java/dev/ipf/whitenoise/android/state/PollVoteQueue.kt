@@ -124,7 +124,7 @@ internal class PollVoteQueue {
 internal class ConversationPollVotes {
     private val running = ConcurrentHashMap<String, PollVoteQueue>()
 
-    /** Client tokens of the polls whose submission has not ended yet. */
+    /** Client tokens of the polls whose submission has not ended yet, so a refused one is still this chat's to keep. */
     private val posting: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     /** This chat's polls that certainly were not sent, oldest first. Create poll opens them again one at a time. */
@@ -133,10 +133,10 @@ internal class ConversationPollVotes {
     /** The running vote for this poll, if any. */
     operator fun get(messageId: String): PollVoteQueue? = running[messageId]
 
-    /** Protects this conversation's retained state while a vote or post runs, or the user can reopen an unsent poll. */
-    fun mustBeRetained(): Boolean = running.isNotEmpty() || posting.isNotEmpty() || unsentPolls.isNotEmpty()
+    /** Protects this conversation's retained state while a vote runs or the user can reopen an unsent poll. */
+    fun mustBeRetained(): Boolean = running.isNotEmpty() || unsentPolls.isNotEmpty()
 
-    /** Keeps the pending row of the poll sent as [token], also across an account switch, until [finishPosting]. */
+    /** Registers the poll sent as [token] until [finishPosting]. */
     fun startPosting(token: String) {
         posting += token
     }

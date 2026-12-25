@@ -154,14 +154,12 @@ class PollSendTest {
             val controller = controller(state)
             withHeldCommitLock(state, controller) { release, send ->
                 state.endMediaSessionSends(endedAccount = null)
-                val rows = state.retainedConversationStates.optimisticMessages(TARGET_REF, GROUP_ID)
-                val row = rows.values.single()
+                val row = pendingRows(state).single()
                 assertEquals("Lunch?", row.poll?.question)
                 release()
                 assertTrue(send.await())
             }
             assertEquals(1, engine.submissions.size)
-            assertFalse("a sent poll no longer holds its chat", controller.retainedPollVotes().mustBeRetained())
         }
 
     /** When MDK has the poll or can't say whether it took it, posting again could create a second one. */
@@ -187,6 +185,8 @@ class PollSendTest {
                 assertEquals(MessageStatus.Pending, controller.timeline.single().status)
                 assertEquals(emptyList<PollDraft>(), controller.retainedPollVotes().unsentPolls)
                 assertNull(state.toast)
+                state.endMediaSessionSends(endedAccount = null)
+                assertEquals("an account switch keeps its row", 1, pendingRows(state).size)
             }
         }
 
@@ -229,7 +229,8 @@ class PollSendTest {
     fun theProjectedPollReplacesItsPendingRow() =
         runTest {
             val engine = PollEngine()
-            val controller = controller(appState(engine.marmot))
+            val state = appState(engine.marmot)
+            val controller = controller(state)
             assertTrue(controller.post())
             val local = checkNotNull(controller.timeline.single().poll)
             val confirmed = local.copy(options = local.options.map { it.copy(id = "native-${it.id}") })
@@ -250,6 +251,8 @@ class PollSendTest {
             val row = controller.timeline.single()
             assertEquals(MESSAGE_ID, row.record.messageIdHex)
             assertEquals(confirmed, row.poll)
+            state.endMediaSessionSends(endedAccount = null)
+            assertEquals("MDK's row no longer holds the chat", emptyList<TimelineMessage>(), pendingRows(state))
         }
 
     /** Posts [draft] and waits until its submission ends. */
@@ -270,6 +273,12 @@ class PollSendTest {
         val submit = checkNotNull(controller.startPoll(draft, controller.snapshotReply()))
         block({ held.complete(Unit) }, async(start = CoroutineStart.UNDISPATCHED) { submit() })
         holder.join()
+    }
+
+    /** The rows this chat keeps for sends MDK has not projected yet. */
+    private fun pendingRows(state: WhiteNoiseAppState): List<TimelineMessage> {
+        val rows = state.retainedConversationStates.optimisticMessages(TARGET_REF, GROUP_ID)
+        return rows.values.toList()
     }
 
     /** An ordinary message of the group, used as a reply target. */
