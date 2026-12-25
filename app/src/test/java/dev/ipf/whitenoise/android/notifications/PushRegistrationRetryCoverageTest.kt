@@ -39,6 +39,8 @@ class PushRegistrationRetryCoverageTest {
 
     private val app = RuntimeEnvironment.getApplication() as WhiteNoiseApplication
     private val failing = mutableSetOf<String>()
+    private val platform = RecordingNativePushFallbackPlatform(app)
+    private var capability = NativePushCapability.Available
 
     /** Starts on Push with notifications allowed and no token waiting. */
     @Before
@@ -133,6 +135,24 @@ class PushRegistrationRetryCoverageTest {
             assertTrue("the newer token has its own request", newerTag in queued.tags)
         }
 
+    /** Where Push is unavailable and Firebase cannot be turned off, the retry slows down instead of restarting. */
+    @Test
+    fun anUnfinishedRunWithoutPushKeepsItsSlowedRetry() =
+        withFixture { fixture, store ->
+            WorkManagerTestInitHelper.initializeTestWorkManager(app)
+            ACCOUNTS.forEach { fixture.replaceNotificationSettings(settings(it, push = false)) }
+            capability = NativePushCapability.FirebaseUnavailable
+            platform.failAutoInitWrites = true
+            val generation = store.nativePushRegistrationSyncGeneration()
+
+            repeat(2) { assertEquals(Result.retry(), run(fixture)) }
+            assertEquals("no new token, so no fresh request", generation, store.nativePushRegistrationSyncGeneration())
+
+            platform.failAutoInitWrites = false
+            assertEquals(Result.success(), run(fixture))
+            assertFalse(store.nativePushRegistrationSyncPending())
+        }
+
     /** Retries need a connection, and their interval doubles from the first wait to a fixed maximum. */
     @Test
     fun retriesNeedANetworkAndSlowDownToAMaximum() {
@@ -169,9 +189,9 @@ class PushRegistrationRetryCoverageTest {
                 initialNotificationSettings = settings(ACCOUNTS.first(), push = true),
                 emitStartupNotification = false,
                 onUpsertPushRegistration = { account -> if (account in failing) throw IOException("relay outage") },
-                nativePushFallbackPlatform = RecordingNativePushFallbackPlatform(app),
+                nativePushFallbackPlatform = platform,
                 pushServerConfigProvider = { PushServerConfig("0".repeat(64), null) },
-                nativePushCapabilityResolver = { NativePushCapability.Available },
+                nativePushCapabilityResolver = { capability },
                 fcmTokenReader = { "rotated-token" },
             ).use { fixture ->
                 ACCOUNTS.forEach { fixture.replaceNotificationSettings(settings(it, push = true)) }

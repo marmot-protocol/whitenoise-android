@@ -106,16 +106,13 @@ private suspend fun NotificationDeliveryController.syncNativePushRegistrationIfE
     val config = pushServerConfigProvider()
     val capability = nativePushCapability(config)
     if (!capability.isAvailable) {
+        var reconciled = false
         try {
-            return reconcileUnavailableNativePushFallback(capability, accountRefs)
+            reconciled = reconcileUnavailableNativePushFallback(capability, accountRefs)
+            return reconciled
         } finally {
-            // Once the fallback has moved every account off native push, Firebase must stop refreshing a
-            // token. A cancelled fallback may already have committed a native disable, so this always runs.
-            // Unreadable demand records a pending sync retry since the fallback may have cleared the marker.
-            withContext(NonCancellable) {
-                val demand = disableFcmAutoInitWithoutNativeDemand(accountRefs)
-                if (demand == NativePushDemand.Unknown || demand == null) recordPendingRegistrationSync()
-            }
+            // A cancelled fallback may already have committed a native disable, so this always runs.
+            withContext(NonCancellable) { settleUnavailableNativePushSync(accountRefs, reconciled) }
         }
     }
     config ?: return false
