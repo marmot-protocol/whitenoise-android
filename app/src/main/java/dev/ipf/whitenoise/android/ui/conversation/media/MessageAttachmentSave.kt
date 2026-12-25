@@ -11,6 +11,7 @@ import kotlinx.coroutines.withContext
 /**
  * Saves every accepted attachment under its protocol index; one failure does not stop the rest. Retiring the
  * conversation's account cancels the batch, removing an entry still being written and keeping completed saves.
+ * Switching to another account does not stop it.
  */
 internal suspend fun saveMessageMediaAttachments(
     context: Context,
@@ -20,7 +21,10 @@ internal suspend fun saveMessageMediaAttachments(
     mine: Boolean,
     documentSaveFallback: DocumentSaveFallback? = null,
 ): MessageAttachmentSaveSummary =
-    trackAttachmentSave(controller.conversationAccountRef) {
+    trackAttachmentSave(
+        account = controller.conversationAccountRef,
+        attachments = attachments.mapTo(mutableSetOf()) { controller.savedAttachmentKey(messageIdHex, it.index) },
+    ) {
         var savedCount = 0
         var firstFailure: Throwable? = null
         val saveContext =
