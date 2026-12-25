@@ -39,40 +39,42 @@ internal fun pollDeadlineEpochSeconds(
  * Checks [draft] and shows it in the group as a Pending poll, as a reply to [reply]'s message when one is selected.
  * Returns the send still to run, which reports whether the poll was or may be sent, or null when nothing was shown
  * and the draft must stay open. A private key in the question or an option, and a reply to a message that hasn't been
- * sent yet, are refused with a notice. A poll that certainly was not sent leaves [draft] as this chat's unsent poll,
- * so Create poll opens it again. One whose delivery is unknown never does, because MDK may still send it.
+ * sent yet, are refused with a notice. A poll that certainly was not sent leaves [draft] in this chat's unsent
+ * polls, so Create poll opens it again. One whose delivery is unknown never does, because MDK may still send it.
  */
 internal fun ConversationController.startPoll(
     draft: PollDraft,
     reply: ReplySnapshot,
 ): (suspend () -> Boolean)? {
-    val account = boundAccountRef?.takeIf { maySendPoll() } ?: return null
+    val account = boundAccountRef?.takeIf { maySendPoll() }
     val poll = validatePollDraft(draft.question, draft.options)
     val deadline = validatePollDeadlineSelection(draft.deadline)
-    if (poll.issue?.isPrivateKey == true) appState.present(R.string.send_private_key_blocked)
-    if (poll.issue != null || deadline.issue != null) return null
+    if (account != null && poll.issue?.isPrivateKey == true) appState.present(R.string.send_private_key_blocked)
+    if (account == null || poll.issue != null || deadline.issue != null) return null
     val pollType = if (draft.multiple) PollTypeFfi.MULTIPLE_CHOICE else PollTypeFfi.SINGLE_CHOICE
     val shown = pendingPollProjection(poll, pollType, pollDeadlineEpochSeconds(deadline.durationSeconds, clockMillis()))
     val send =
         showTaggedSend(account, reply, shown) {
             it.copy(plaintext = poll.question, kind = MessageProjector.KindPoll)
-        } ?: return null
-    return {
-        submitTaggedSend(
-            send,
-            maySend = ::maySendPoll,
-            onNotSent = { failure ->
-                retainedPollVotes().unsentPoll = draft
-                if (failure !is CancellationException) {
-                    val kept = AppText.Resource(R.string.poll_create_failed_kept)
-                    appState.presentFailure(R.string.poll_create_failed, "POLL_CREATE", failure, kept)
-                }
-            },
-        ) {
-            // MDK's deadline counts from the submission, so waiting for the lock does not shorten the poll.
-            val endsAt = pollDeadlineEpochSeconds(deadline.durationSeconds, clockMillis())
-            val group = it.record.groupIdHex
-            submitTaggedPoll(it.account, group, poll.question, poll.options, pollType, endsAt, it.tags, it.token)
+        }
+    return send?.let { pending ->
+        suspend {
+            submitTaggedSend(
+                pending,
+                maySend = ::maySendPoll,
+                onNotSent = { failure ->
+                    retainedPollVotes().unsentPolls += draft
+                    if (failure !is CancellationException) {
+                        val kept = AppText.Resource(R.string.poll_create_failed_kept)
+                        appState.presentFailure(R.string.poll_create_failed, "POLL_CREATE", failure, kept)
+                    }
+                },
+            ) {
+                // MDK's deadline counts from the submission, so waiting for the lock does not shorten the poll.
+                val endsAt = pollDeadlineEpochSeconds(deadline.durationSeconds, clockMillis())
+                val group = it.record.groupIdHex
+                submitTaggedPoll(it.account, group, poll.question, poll.options, pollType, endsAt, it.tags, it.token)
+            }
         }
     }
 }

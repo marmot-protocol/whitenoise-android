@@ -71,7 +71,7 @@ import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import java.util.Locale
 
 /**
- * Shows the poll dialog for [controller]'s chat until [onClose], filled in with the chat's unsent poll if there is one.
+ * Shows the poll dialog for [controller]'s chat until [onClose], filled in with the chat's oldest unsent poll if any.
  * Posting closes it at once, because the poll is then in the chat as Pending. The unsent poll is forgotten when the
  * user posts or cancels what was opened, but not when another poll fails meanwhile.
  */
@@ -82,10 +82,10 @@ internal fun PollCreateHost(
     onClose: () -> Unit,
 ) {
     val polls = remember(controller) { controller.retainedPollVotes() }
-    val unsent = remember(polls) { polls.unsentPoll }
+    val unsent = remember(polls) { polls.unsentPolls.firstOrNull() }
 
     fun forgetOpened() {
-        if (polls.unsentPoll === unsent) polls.unsentPoll = null
+        unsent?.let { polls.unsentPolls.remove(it) }
     }
     PollCreateDialog(
         draft = unsent ?: PollDraft(),

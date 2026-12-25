@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.ui.conversation.PollDraft
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** A complete replacement selection, the options it is still changing and the older selections it replaces. */
 internal class PollVoteIntent(
@@ -117,21 +118,20 @@ internal class PollVoteQueue {
 }
 
 /**
- * One conversation's running votes and unsent poll, kept while the row or chat is closed. A settled vote belongs only
+ * One conversation's running votes and unsent polls, kept while the row or chat is closed. A settled vote belongs only
  * to the card showing it, so a card that opens later starts from MDK's selection.
  */
 internal class ConversationPollVotes {
     private val running = ConcurrentHashMap<String, PollVoteQueue>()
 
-    /** The last poll of this chat that certainly was not sent, which Create poll opens again. */
-    @Volatile
-    var unsentPoll: PollDraft? = null
+    /** This chat's polls that certainly were not sent, oldest first. Create poll opens them again one at a time. */
+    val unsentPolls = CopyOnWriteArrayList<PollDraft>()
 
     /** The running vote for this poll, if any. */
     operator fun get(messageId: String): PollVoteQueue? = running[messageId]
 
-    /** Protects this conversation's retained state until its last vote settles. */
-    fun isRunning(): Boolean = running.isNotEmpty()
+    /** Protects this conversation's retained state while a vote is running or the user can reopen an unsent poll. */
+    fun mustBeRetained(): Boolean = running.isNotEmpty() || unsentPolls.isNotEmpty()
 
     /** Keeps [queue] reachable for replacement cards and account wipe until its last selection settles. */
     suspend fun drain(
@@ -151,6 +151,6 @@ internal class ConversationPollVotes {
     fun clear() {
         running.values.forEach(PollVoteQueue::clear)
         running.clear()
-        unsentPoll = null
+        unsentPolls.clear()
     }
 }

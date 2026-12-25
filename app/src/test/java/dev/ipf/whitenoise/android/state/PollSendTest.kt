@@ -101,10 +101,21 @@ class PollSendTest {
             controller.replyingTo = selected
             assertFalse(controller.post())
             assertEquals(emptyList<TimelineMessage>(), controller.timeline)
-            assertSame(DRAFT, controller.retainedPollVotes().unsentPoll)
+            assertEquals(listOf(DRAFT), controller.retainedPollVotes().unsentPolls)
             assertSame(selected, controller.replyingTo)
             assertEquals(AppText.Resource(R.string.poll_create_failed), state.toast?.title)
             assertEquals(AppText.Resource(R.string.poll_create_failed_kept), state.toast?.detail)
+        }
+
+    /** Two polls that are both refused are both kept, so neither notice promises a draft that is gone. */
+    @Test
+    fun everyRefusedPollIsKept() =
+        runTest {
+            val controller = controller(appState(PollEngine(MarmotKitException.Runtime("refused")).marmot))
+            val second = DRAFT.copy(question = "Dinner?")
+            assertFalse(controller.post())
+            assertFalse(controller.post(second))
+            assertEquals(listOf(DRAFT, second), controller.retainedPollVotes().unsentPolls)
         }
 
     /** When a relay may have the poll, or MDK can't say whether it took it, posting again could create a second one. */
@@ -129,7 +140,7 @@ class PollSendTest {
                 assertTrue(controller.post())
                 assertEquals(1, engine.submissions.size)
                 assertEquals(MessageStatus.Pending, controller.timeline.single().status)
-                assertNull(controller.retainedPollVotes().unsentPoll)
+                assertEquals(emptyList<PollDraft>(), controller.retainedPollVotes().unsentPolls)
                 assertNull(state.toast)
             }
         }
@@ -147,7 +158,7 @@ class PollSendTest {
                 assertFalse(send.await())
             }
             assertEquals(emptyList<List<Any?>>(), engine.submissions)
-            assertSame(DRAFT, controller.retainedPollVotes().unsentPoll)
+            assertEquals(listOf(DRAFT), controller.retainedPollVotes().unsentPolls)
         }
 
     /** Deleting a poll that waits for the lock takes it back for good, without offering it again. */
@@ -164,7 +175,7 @@ class PollSendTest {
                 assertFalse(send.await())
             }
             assertEquals(emptyList<List<Any?>>(), engine.submissions)
-            assertNull(controller.retainedPollVotes().unsentPoll)
+            assertEquals(emptyList<PollDraft>(), controller.retainedPollVotes().unsentPolls)
             assertNull(state.toast)
         }
 
@@ -196,8 +207,8 @@ class PollSendTest {
             assertEquals(confirmed, row.poll)
         }
 
-    /** Posts [DRAFT] and waits until its submission ends. */
-    private suspend fun ConversationController.post(): Boolean = checkNotNull(startPoll(DRAFT, snapshotReply())).invoke()
+    /** Posts [draft] and waits until its submission ends. */
+    private suspend fun ConversationController.post(draft: PollDraft = DRAFT) = startPoll(draft, snapshotReply())!!()
 
     /** Posts [draft] while another action holds the group's commit lock, until [block] calls its release. */
     private suspend fun TestScope.withHeldCommitLock(

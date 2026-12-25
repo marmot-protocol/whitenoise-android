@@ -266,7 +266,7 @@ class PollConversationActionsTest {
             assertNull(drain.await())
             assertEquals(listOf(listOf("first"), listOf("last")), selections)
             assertNull("A settled vote leaves nothing for a later card", origin.retainedPollVotes()[MESSAGE_ID])
-            assertFalse(origin.retainedPollVotes().isRunning())
+            assertFalse(origin.retainedPollVotes().mustBeRetained())
         }
 
     /** A normal account switch preserves a running vote, and wiping that account clears its captured queue. */
@@ -400,7 +400,7 @@ class PollConversationActionsTest {
         }
 
     /** Shows [draft] as a Pending poll and waits until its submission ends. */
-    private suspend fun ConversationController.post(draft: PollDraft): Boolean = checkNotNull(startPoll(draft, snapshotReply())).invoke()
+    private suspend fun ConversationController.post(draft: PollDraft) = startPoll(draft, snapshotReply())!!()
 
     /** MDK's local receipt for the poll submitted with [args], whose token comes before the continuation. */
     private fun accepted(args: Array<out Any?>) = LocalSendAcceptanceFfi(args[args.lastIndex - 1] as String, MESSAGE_ID)

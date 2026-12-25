@@ -27,7 +27,6 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -90,7 +89,7 @@ class PollCreateHostTest : PollMessageTestFixtures(Dispatchers.Unconfined) {
         fillIn()
         // The fixture's MDK gives no receipt and holds no such send, so the poll certainly was not sent.
         composeRule.onNodeWithText("Post poll").performClick()
-        composeRule.waitUntil { pollController.retainedPollVotes().unsentPoll != null }
+        composeRule.waitUntil { pollController.retainedPollVotes().unsentPolls.isNotEmpty() }
         composeRule.waitForIdle()
         assertEquals(emptyList<TimelineMessage>(), pollController.timeline)
 
@@ -100,11 +99,26 @@ class PollCreateHostTest : PollMessageTestFixtures(Dispatchers.Unconfined) {
         composeRule.onNodeWithText("1 Day").assertIsSelected()
         composeRule.onNodeWithText("Cancel").performClick()
         composeRule.waitForIdle()
-        assertNull(pollController.retainedPollVotes().unsentPoll)
+        assertEquals(emptyList<PollDraft>(), pollController.retainedPollVotes().unsentPolls)
 
         composeRule.runOnIdle { open = true }
         composeRule.onNodeWithText("Where to?").assertDoesNotExist()
         composeRule.onNodeWithText("Multiple choice").assertIsNotSelected()
+    }
+
+    /** Several unsent polls open one at a time, oldest first, and Cancel forgets only the one it showed. */
+    @Test
+    fun unsentPollsOpenOneAtATime() {
+        val polls = pollController.retainedPollVotes().unsentPolls
+        polls += listOf(PollDraft("First?"), PollDraft("Second?"))
+        showChat()
+        composeRule.onNodeWithText("First?").assertExists()
+        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(PollDraft("Second?")), polls)
+
+        composeRule.runOnIdle { open = true }
+        composeRule.onNodeWithText("Second?").assertExists()
     }
 
     /** Shows the chat's rows with the poll dialog over them while [open]. */
