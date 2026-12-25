@@ -136,9 +136,10 @@ internal fun DeviceLinkConsentDialog(
 /**
  * Presents the anti-scam consent step before revealing the emoji comparison, requiring fresh biometric-or-PIN
  * verification when a screen lock is configured while allowing phones without a screen lock to proceed. An unlock
- * that does not go through names its reason, and a stop during the prompt is an interruption. A finished unlock
- * stays with the request and its emoji while competing requests briefly take it out of comparison. Leaving the app
- * locks it again, and the page says so (#6219).
+ * that does not go through names its reason, and a stop that finds the prompt still open, as when a dark mode change
+ * recreates the page, is an interruption. Android ends the prompt itself on Home and screen off, as a cancel. A
+ * finished unlock stays with the request and its emoji while competing requests briefly take it out of comparison.
+ * Leaving the app locks it again, and the page says so (#6219).
  */
 @Suppress("LongParameterList")
 @Composable

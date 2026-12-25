@@ -214,8 +214,9 @@ internal class DeviceLinkCredentialPrompt(
 /**
  * Names why the framework prompt ended with [errorCode]. Every outcome fails closed:
  * [CredentialOutcome.NoCredentialConfigured] is only reachable from the pre-prompt `!isDeviceSecure(host)` check, so a
- * prompt error can never bypass the bound cipher. A system cancel, as when the screen turns off, is an interruption
- * rather than the user's choice.
+ * prompt error can never bypass the bound cipher. A system cancel, as when another operation takes the sensor, is an
+ * interruption rather than the user's choice. Android ends the prompt on Home and when the screen turns off with the
+ * same user-cancel code as the Cancel button, so those read as cancelled.
  */
 internal fun credentialPromptErrorOutcome(errorCode: Int): CredentialOutcome =
     when (errorCode) {
@@ -270,7 +271,7 @@ internal fun interface DeviceLinkActionAuth {
 /**
  * Coordinates one active [DeviceLinkCredentialPrompt] across a screen's protected device-linking actions. Cancels
  * pending challenges cleanly, drops late callbacks once [canCommit] turns false, and passes every unlock that does
- * not go through to [onFailed], including one [interrupt]ed when the screen stops.
+ * not go through to [onFailed], including one still open when the screen stops, which it [interrupt]s.
  */
 internal class DeviceLinkActionGate(
     private val createPrompt: (Int) -> DeviceLinkCredentialPrompt,

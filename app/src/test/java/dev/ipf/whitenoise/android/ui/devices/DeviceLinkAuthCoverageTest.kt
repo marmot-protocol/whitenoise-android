@@ -384,8 +384,8 @@ class DeviceLinkAuthCoverageTest {
 
     /**
      * Every consent unlock that does not succeed names its own reason in a polite live region and keeps the emoji
-     * hidden: cancel, lockout, timeout, an unavailable sensor, a system cancel, a failed key check and a stop during
-     * the prompt (#6219).
+     * hidden: cancel, lockout, timeout, an unavailable sensor, a system cancel, a failed key check and a stop that
+     * finds the prompt still open, as a dark mode change does (#6219).
      */
     @Test
     fun consentGateNamesEveryUnlockThatDoesNotSucceed() {
@@ -466,8 +466,8 @@ class DeviceLinkAuthCoverageTest {
 
     /**
      * Starting a link reports each unlock that does not go through with its own reason: cancel, lockout, timeout, an
-     * unavailable sensor, a failed key check and a stop during the prompt. None starts a link, and a success that
-     * arrives after the stop starts nothing either (#6219).
+     * unavailable sensor, a failed key check and a stop that finds the prompt still open. None starts a link, and a
+     * success that arrives after the stop starts nothing either (#6219).
      */
     @Test
     fun startingALinkReportsEveryUnlockThatDoesNotGoThrough() =
