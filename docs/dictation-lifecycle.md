@@ -151,6 +151,18 @@ is refused and the waiting one is shown. Only a finished Retry, Discard, or the 
 of its account or chat removes a recording from a running app. Recordings that were set aside hold no
 foreground lease, so Android may still end the process and lose them.
 
+Silence does not end a manual dictation. A provider that hears only room noise
+answers with no words, again and again. Retrying or keeping that audio would use up
+the retry budget or fill the 90-second buffer, and either would end the recording.
+While the microphone is open, a chunk that never reached the level the app counts
+as speech is therefore released once the provider has finished it without a word.
+When the words before it are still at hand, it is first heard once more together
+with them. Quiet audio that finds the buffer full is left out as well. Audible
+speech is never released like this: without a result or without room, the dictation
+ends visibly and keeps its recording. After Paste, Send or automatic completion
+nothing is released this way, because the last part may be a quiet word. The
+65-minute limit of one dictation still applies.
+
 Recovery is volatile and never writes raw audio to disk. Force-stop, reboot,
 Android Task Manager Stop or exceptional process termination can lose it; foreground
 protection does not promise persistence across those operations. Removing the

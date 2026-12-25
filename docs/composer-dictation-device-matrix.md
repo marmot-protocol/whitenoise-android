@@ -173,7 +173,10 @@ volatile and can be lost if Android stops the app; successfully saved draft text
 persists. A service restart must not resume old capture. Neither a 119 ms final
 NoMatch nor repeated long empty decodes prove silence, audio loss, or a native
 crash. Keep their exact unresolved PCM under the existing finite retry and buffer
-policy until acknowledgment or the user's explicit discard.
+policy until acknowledgment or the user's explicit discard. The one exception
+needs both signs at once: while the microphone is still open, a chunk that never
+reached speech level and that the provider finished without a word is released, so
+a long pause cannot end the dictation.
 
 ## Android 17 multi-provider acceptance matrix (not device results)
 

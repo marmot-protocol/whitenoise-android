@@ -692,6 +692,9 @@ open class ConversationDictationControllerHarness {
     internal companion object {
         const val ACCOUNT = "account"
         const val GROUP = "group"
+
+        /** A PCM byte that makes samples with a peak of 0.25, well above the level the app counts as speech. */
+        const val AUDIBLE_PCM: Byte = 32
         val REPLY_MESSAGE_ID = "ab".repeat(32)
         const val OTHER_ACCOUNT = "other-account"
         const val OTHER_GROUP = "other-group"

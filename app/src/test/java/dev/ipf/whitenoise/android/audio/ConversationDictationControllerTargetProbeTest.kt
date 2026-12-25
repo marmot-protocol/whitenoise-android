@@ -668,12 +668,12 @@ class ConversationDictationControllerTargetProbeTest : ConversationDictationCont
         assertEquals(2, platform.sessions.size)
     }
 
-    /** A claimed chunk ending empty after a long generation still exhausts at its bound and keeps its PCM. */
+    /** A claimed audible chunk ending empty after a long generation still exhausts at its bound and keeps its PCM. */
     @Test
     fun claimedChunkLongEmptyEndsStillExhaustAndRetainAudio() {
         val f = fixture(draft = TextFieldValue(""))
         val buffer = ConversationDictationAudioChunkBuffer(1L, chunkBytes = 8, requestBytes = 16, maxBufferedBytes = 24)
-        assertTrue(buffer.append(ByteArray(8) { 1 }, 8, hasSpeech = true))
+        assertTrue(buffer.append(ByteArray(8) { AUDIBLE_PCM }, 8, hasSpeech = true))
         buffer.finish()
         f.platform.audioBuffer = buffer
         f.platform.pendingCallerAudio = true

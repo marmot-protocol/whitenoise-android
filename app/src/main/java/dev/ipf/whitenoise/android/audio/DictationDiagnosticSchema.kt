@@ -296,6 +296,7 @@ internal object DictationDiagnosticSchema {
             "buffer_full",
             "stopped",
             "stop_capture",
+            "skip_quiet",
             "read_failed",
             "requeue",
             "IOException",

@@ -254,6 +254,7 @@ internal fun ConversationDictationController.startRecognition(
                         ConversationDictationRecognitionCoordinator.FailureInput(
                             session = currentSession,
                             empty = error.isEmptyRecognition,
+                            recordingOpen = !finishRequested,
                             callerAudioPending = callerAudioPending,
                             countInputRetry =
                                 (finishRequested || error.isEmptyRecognition) &&
@@ -264,12 +265,8 @@ internal fun ConversationDictationController.startRecognition(
                         ),
                     )
                 if (resolution ==
-                    ConversationDictationRecognitionCoordinator.FailureResolution.ConfirmedDigitalSilence
+                    ConversationDictationRecognitionCoordinator.FailureResolution.ConfirmedSilence
                 ) {
-                    if (unresolvedRecognitionFailure?.isEmptyRecognition == true) {
-                        unresolvedRecognitionFailure = null
-                    }
-                    clearRecognitionGeneration(cancel = false)
                     advancePastConfirmedSilentCallerAudio(sessionId, target)
                     return
                 }
@@ -374,11 +371,13 @@ internal fun ConversationDictationController.deferRecognitionUntilTeardownSettle
     return true
 }
 
-/** Advances after acknowledging one fully supplied, digitally silent chunk. */
+/** Retires the generation whose silent chunk was released, then goes on with the audio recorded after it. */
 internal fun ConversationDictationController.advancePastConfirmedSilentCallerAudio(
     sessionId: Long,
     target: ConversationDictationTarget,
 ) {
+    if (unresolvedRecognitionFailure?.isEmptyRecognition == true) unresolvedRecognitionFailure = null
+    clearRecognitionGeneration(cancel = false)
     conversationDictationDiagnostic("event=caller_audio_silence_acknowledged action=advance")
     recognition.resetFailure()
     when {
@@ -409,7 +408,6 @@ internal fun ConversationDictationController.dropSilentFinalTail(
     if (!runCatching(session::acknowledgeCallerAudio).getOrDefault(false)) return false
     conversationDictationDiagnostic("event=caller_audio_tail_dropped failure=${failure.name} reason=silence")
     unresolvedRecognitionFailure = null
-    clearRecognitionGeneration(cancel = false)
     advancePastConfirmedSilentCallerAudio(sessionId, target)
     return true
 }

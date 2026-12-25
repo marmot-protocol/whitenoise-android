@@ -80,14 +80,14 @@ class ConversationDictationControllerParkingTest : ConversationDictationControll
             assertEquals(listOf(Triple(ACCOUNT, GROUP, "turn right.")), sent)
         }
 
-    /** Blank finals and provider no-match share one budget for the same unresolved PCM in both modes. */
+    /** Blank finals and provider no-match share one budget for the same audible, unresolved PCM in both modes. */
     @Test
     fun blankAndNoMatchExhaustSameRealBufferInputInLiveAndFinishModes() {
         listOf(false, true).forEach { finishBeforeFailure ->
             val f = fixture(draft = TextFieldValue(""))
             val buffer =
                 ConversationDictationAudioChunkBuffer(1L, chunkBytes = 8, requestBytes = 16, maxBufferedBytes = 24)
-            assertTrue(buffer.append(ByteArray(8) { 1 }, 8, hasSpeech = true))
+            assertTrue(buffer.append(ByteArray(8) { AUDIBLE_PCM }, 8, hasSpeech = true))
             buffer.finish()
             f.platform.audioBuffer = buffer
             f.platform.pendingCallerAudio = true
