@@ -355,7 +355,8 @@ private class TriedAudioCopy {
 /**
  * Acquires a transcription-specific audio lease (revalidating [file] or rematerializing locally available audio when
  * normal playback completion retired it), covers decoding and recognition, and retires any transcription-created copy
- * on completion, failure, or cancellation. [onRecognizing] runs once the recognizer is this attempt's own.
+ * on completion, failure, or cancellation. The lease begins once the recognizer is this attempt's own, and an
+ * automatic attempt that must yield again ends it before it waits. [onRecognizing] runs when recognition starts.
  */
 private suspend fun loadAudioTranscript(
     context: Context,
@@ -367,15 +368,11 @@ private suspend fun loadAudioTranscript(
 ): AudioTranscriptUi? =
     try {
         scope.transcripts.prioritizeRecognition(explicit) {
-            withTranscriptionAudioLease(file, rematerializeForTranscription) { leased ->
-                if (leased == null) {
-                    return@withTranscriptionAudioLease AudioTranscriptUi(
-                        AudioTranscriptPhase.FAILED,
-                        failure = AttachmentSpeechFailure.AUDIO_REJECTED,
-                    )
-                }
-                scope.transcripts.withRecognition(explicit) {
-                    if (!scope.active) return@withRecognition null
+            scope.transcripts.withRecognition(explicit) { yields ->
+                if (!scope.active) return@withRecognition null
+                withTranscriptionAudioLease(file, rematerializeForTranscription) { leased ->
+                    if (leased == null) throw AttachmentSpeechException(AttachmentSpeechFailure.AUDIO_REJECTED)
+                    if (!scope.active || yields()) return@withTranscriptionAudioLease null
                     onRecognizing()
                     AudioTranscriptUi(
                         AudioTranscriptPhase.COMPLETE,

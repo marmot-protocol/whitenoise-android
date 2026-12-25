@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
 import android.content.Context
+import android.os.Looper
+import android.speech.SpeechRecognizer
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -21,6 +23,7 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationFollowUpOwner
 import dev.ipf.whitenoise.android.audio.ConversationDictationMode
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
 import dev.ipf.whitenoise.android.audio.ConversationDictationTarget
+import dev.ipf.whitenoise.android.audio.OfflineSpeechProviderFixture
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.audio.VoicePlaybackSource
 import dev.ipf.whitenoise.android.media.AttachmentBodyFence
@@ -55,7 +58,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSpeechRecognizer
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
@@ -63,8 +68,8 @@ import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Playing a voice note while it is being transcribed (#5961). The tests hold the recognition queue, so a started
- * recognition stays in flight with its own audio copy. A restart would release that copy, which retires it.
+ * Playing a voice note while it is being transcribed (#5961). The tests install a speech app that does not answer, so
+ * a started recognition stays in flight with its own audio copy. A restart would release that copy, which retires it.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-rUS-w320dp-h640dp-mdpi")
@@ -252,7 +257,7 @@ class VoiceTranscriptionPlaybackCoverageTest {
         assertTrue("both attempts read their offered playback copies", runtime.copies.isEmpty())
     }
 
-    /** A cancelled attempt that ends after its replacement has started leaves the replacement shown as working. */
+    /** A cancelled attempt that ends after its replacement was asked for leaves the replacement shown as working. */
     @Test
     fun aRestartedRecognitionKeepsShowingProgressWhenTheCancelledOneEndsLate() {
         val cancelledCleanup = CompletableDeferred<Unit>()
@@ -265,8 +270,10 @@ class VoiceTranscriptionPlaybackCoverageTest {
             assertTrue(AttachmentBodyFence.beginReconciliation("alice"))
             AttachmentBodyFence.endReconciliation("alice")
         }
-        composeRule.waitUntil(WAIT_MS) { runtime.copies.size == 1 }
+        settle()
+        assertTrue("the replacement waits for the recognizer", toggle.working)
         cancelledCleanup.complete(Unit)
+        composeRule.waitUntil(WAIT_MS) { runtime.materializationAttempts.get() == 2 }
         settle()
 
         assertTrue("the replacement recognition is still running", toggle.working)
@@ -329,13 +336,13 @@ class VoiceTranscriptionPlaybackCoverageTest {
         awaitTranscriptionCopy()
         finishRecognition()
         deferredDeletes.drain()
-        assertFailureShown(R.string.audio_transcription_provider_missing)
+        assertFailureShown(R.string.speech_language_unsupported)
 
         holdRecognition()
         remountRow()
         assertFalse("returning to the row starts nothing", toggle.working)
         assertEquals(1, runtime.materializationAttempts.get())
-        assertFailureShown(R.string.audio_transcription_provider_missing)
+        assertFailureShown(R.string.speech_language_unsupported)
         assertTrue("a waiting automatic request goes next", automaticRequestRunsNext())
 
         holdRecognition()
@@ -347,7 +354,7 @@ class VoiceTranscriptionPlaybackCoverageTest {
         finishRecognition()
         settle()
         assertEquals("one request starts one attempt", 2, runtime.materializationAttempts.get())
-        assertFailureShown(R.string.audio_transcription_provider_missing)
+        assertFailureShown(R.string.speech_language_unsupported)
     }
 
     /** Retry on a returned row starts one attempt, and its failure stays put after the next return. */
@@ -384,7 +391,7 @@ class VoiceTranscriptionPlaybackCoverageTest {
         remountRow()
         composeRule.waitUntil(WAIT_MS) { runtime.materializationAttempts.get() == 2 && toggle.working }
         finishRecognition()
-        assertFailureShown(R.string.audio_transcription_provider_missing)
+        assertFailureShown(R.string.speech_language_unsupported)
     }
 
     /** A manual failure still earns one attempt for a new copy, and none when that copy is offered again. */
@@ -526,14 +533,26 @@ class VoiceTranscriptionPlaybackCoverageTest {
         assertFalse(transcribed.exists())
     }
 
-    /** Keeps the next recognition waiting in the queue every recording shares. */
-    private fun holdRecognition() = assertTrue(scope.transcripts.gate.tryLock())
-
-    /** Lets the waiting recognition run. This device has no speech app, so it fails. */
-    private fun finishRecognition() {
-        scope.transcripts.gate.unlock()
-        composeRule.waitUntil(WAIT_MS) { !toggle.working }
+    /** Installs a speech app that does not answer the next recognition, which then keeps its copy and the queue. */
+    private fun holdRecognition() {
+        OfflineSpeechProviderFixture(ApplicationProvider.getApplicationContext()).installOffline()
+        ShadowSpeechRecognizer.reset()
     }
+
+    /** Lets the speech app answer the running recognition that it has no model for the language, so it fails. */
+    private fun finishRecognition() {
+        awaitOnMainThread { ShadowSpeechRecognizer.getLatestSpeechRecognizer() != null }
+        shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+            .triggerSupportError(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED)
+        awaitOnMainThread { !toggle.working }
+    }
+
+    /** Waits for [done] while running the main thread, where the speech app is asked and answers. */
+    private fun awaitOnMainThread(done: () -> Boolean) =
+        composeRule.waitUntil(WAIT_MS) {
+            shadowOf(Looper.getMainLooper()).idle()
+            done()
+        }
 
     /** Turns automatic transcription off, so only a request starts recognition. */
     private fun useManualTranscription() {
@@ -567,7 +586,7 @@ class VoiceTranscriptionPlaybackCoverageTest {
         assertTrue("the recording can still be transcribed", toggle.enabled)
     }
 
-    /** Lets the held queue go and reports whether a waiting automatic request ran before any new row attempt. */
+    /** Reports whether an automatic request runs now, before any new row attempt. */
     private fun automaticRequestRunsNext(): Boolean =
         runBlocking {
             val attempts = runtime.materializationAttempts.get()
@@ -577,7 +596,6 @@ class VoiceTranscriptionPlaybackCoverageTest {
                         !toggle.working && runtime.materializationAttempts.get() == attempts
                     }
                 }
-            scope.transcripts.gate.unlock()
             withTimeoutOrNull(WAIT_MS) { automatic.await() } ?: false.also { automatic.cancel() }
         }
 

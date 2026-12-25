@@ -60,18 +60,12 @@ internal class ReceivedVoiceTranscripts(
     val gate = Mutex()
     private val manualRequests = MutableStateFlow(0)
 
-    /**
-     * Registers manual priority before an audio copy is prepared and releases it even on cancellation.
-     * An automatic request waits for dictation here, so no decrypted copy is held meanwhile.
-     */
+    /** Registers manual priority before an audio copy is prepared and releases it even on cancellation. */
     suspend fun <T> prioritizeRecognition(
         manual: Boolean,
         block: suspend () -> T,
     ): T {
-        if (!manual) {
-            awaitDictationEnd()
-            return block()
-        }
+        if (!manual) return block()
         manualRequests.update { it + 1 }
         try {
             return block()
@@ -80,25 +74,31 @@ internal class ReceivedVoiceTranscripts(
         }
     }
 
-    /** Lets queued automatic requests yield the recognizer to a waiting manual request and to dictation. */
+    /**
+     * Runs [block] once the recognizer is its own. A queued automatic request yields it to a waiting manual request and
+     * to dictation. [block] prepares its audio copy itself, so no decrypted copy exists during the wait, and asks its
+     * argument just before it recognizes. After a true answer it gives the copy back and runs again at its next turn.
+     */
     suspend fun <T> withRecognition(
         manual: Boolean,
-        block: suspend () -> T,
+        block: suspend (yields: () -> Boolean) -> T,
     ): T {
-        if (manual) return gate.withLock { block() }
-        do {
+        if (manual) return gate.withLock { block { false } }
+        while (true) {
             manualRequests.first { it == 0 }
             awaitDictationEnd()
-            gate.lock()
-            if (manualRequests.value == 0 && !dictating()) break
-            gate.unlock()
-        } while (true)
-        try {
-            return block()
-        } finally {
-            gate.unlock()
+            gate.withLock {
+                var yielded = automaticYields()
+                if (!yielded) {
+                    val result = block { automaticYields().also { yielded = it } }
+                    if (!yielded) return result
+                }
+            }
         }
     }
+
+    /** Whether a manual request or dictation goes before every automatic request now. */
+    private fun automaticYields(): Boolean = manualRequests.value > 0 || dictating()
 
     /** Returns once no in-app dictation is active, whether it delivered, failed or was cancelled. */
     private suspend fun awaitDictationEnd() {
