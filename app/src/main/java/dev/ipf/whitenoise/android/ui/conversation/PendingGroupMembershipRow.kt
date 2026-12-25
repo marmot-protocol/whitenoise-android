@@ -36,7 +36,9 @@ internal fun PendingGroupMembershipRow(
         when (val mutation = activity.mutation) {
             is OptimisticGroupRosterMutation.Invite ->
                 stringResource(R.string.invite_pending, mutation.memberRefs.joinToString(", ") { displayName(it) })
-            is OptimisticGroupRosterMutation.Removal ->
+            is OptimisticGroupRosterMutation.Remove ->
+                stringResource(R.string.member_removal_pending, displayName(mutation.memberIdHex))
+            is OptimisticGroupRosterMutation.RemoveSelected ->
                 stringResource(
                     R.string.member_removal_pending,
                     namedPeople(mutation.memberIds, displayName).resolve(LocalContext.current),

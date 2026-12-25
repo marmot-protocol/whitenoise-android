@@ -7,10 +7,15 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -18,13 +23,17 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.DpRect
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.switchActiveAccountForTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsLook
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
@@ -82,6 +91,26 @@ class GroupMemberSelectionTest : GroupMemberSelectionPageTest() {
         composeRule.runOnIdle { assertTrue(actions.getValue("Select")()) }
         count("1 selected")
         row(NAMELESS).assertIsSelected()
+    }
+
+    /** At double text size on a narrow screen the heading still fits beside Select, the filter and search. */
+    @Config(qualifiers = "en-w320dp-h600dp-mdpi")
+    @Test
+    fun theHeadingStaysWholeBesideTheControlsOnANarrowScreen() {
+        openAtDoubleTextSize()
+        val heading = headingWithWholeWords()
+        val select = composeRule.onNodeWithContentDescription("Select").getUnclippedBoundsInRoot()
+        assertTrue("the controls stay on the heading's line", select.top < heading.bottom)
+    }
+
+    /** Russian has the longest heading. It stays whole too, with every control still on the screen. */
+    @Config(qualifiers = "ru-w320dp-h600dp-mdpi")
+    @Test
+    fun theLongestHeadingStaysWholeOnANarrowScreen() {
+        openAtDoubleTextSize()
+        headingWithWholeWords()
+        composeRule.onNodeWithTag(MEMBER_SELECTION_START_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(MEMBER_LIST_VIEW_BUTTON_TAG).assertIsDisplayed()
     }
 
     /** Someone who is not an admin sees the ordinary Members page. */
@@ -270,5 +299,19 @@ class GroupMemberSelectionTest : GroupMemberSelectionPageTest() {
         composeRule.onNodeWithTag(REMOVE).assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Disabled))
         row(ANA).performClick()
         composeRule.onNodeWithTag(REMOVE).assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Disabled))
+    }
+
+    /** Opens the page with text at 200%, where three controls leave the heading the least room. */
+    private fun openAtDoubleTextSize() = open(listOf(ANA, BEN), look = ShotsLook.DarkLargeRtl)
+
+    /** Asserts that the list's own heading is one line, so no word in it is broken, and returns its bounds. */
+    private fun headingWithWholeWords(): DpRect {
+        val members = ApplicationProvider.getApplicationContext<Context>().getString(R.string.members)
+        val inList = hasAnyAncestor(hasTestTag("chat_info.members_list"))
+        val heading = composeRule.onNode(hasText(members) and isHeading() and inList, useUnmergedTree = true)
+        val layouts = mutableListOf<TextLayoutResult>()
+        heading.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertEquals("the heading breaks inside a word", 1, layouts.single().lineCount)
+        return heading.getUnclippedBoundsInRoot()
     }
 }
