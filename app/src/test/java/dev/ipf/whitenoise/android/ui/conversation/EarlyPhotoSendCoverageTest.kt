@@ -226,6 +226,7 @@ class EarlyPhotoSendCoverageTest {
         val prepared = estimatedPreparedPhotoBytes(large, "image/jpeg", MediaQuality.Standard)
         assertEquals(2048L * 2048L, prepared)
         assertEquals(large, estimatedPreparedPhotoBytes(large, "image/jpeg", MediaQuality.Original))
+        assertNull(estimatedPreparedPhotoBytes(null, "image/jpeg", MediaQuality.Original))
         assertEquals(large, estimatedPreparedPhotoBytes(large, "image/gif", MediaQuality.Standard))
         assertEquals(2048L * 2048L, estimatedPreparedPhotoBytes(null, "image/jpeg", MediaQuality.Standard))
         assertNull(estimatedPreparedPhotoBytes(null, "image/png", MediaQuality.Standard))
