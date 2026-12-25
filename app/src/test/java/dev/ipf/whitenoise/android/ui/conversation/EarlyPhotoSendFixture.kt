@@ -83,6 +83,13 @@ internal class EarlyPhotoFixture(
             events.any { it.startsWith("accepted") } &&
                 (operation == null || operation?.phase == CollectionOperationPhase.BLOCKED)
 
+    @Volatile
+    private var opensBeforeAcceptance = Int.MAX_VALUE
+
+    /** Whether the accepted send is waiting in a read of its own, not in one Send gave up on before. */
+    val readsAfterAcceptance: Boolean
+        get() = PickedPhotoProvider.opens.get() > opensBeforeAcceptance && PickedPhotoProvider.readsHeld
+
     /** The operation's private copies still on disk. */
     val copies: List<String>
         get() {
@@ -121,9 +128,10 @@ internal class EarlyPhotoFixture(
     /** Writes the record an early send of [slots] leaves on disk when the process ends before it is prepared. */
     suspend fun journalEarlySend(slots: List<PendingMediaSlot>) {
         val context = state.appContext
-        val request = CollectionSendRequest(slots, emptyList(), null, unpreparedPhotoIds = slots.map { it.id }.toSet())
+        val request = CollectionSendRequest(slots, emptyList(), null, unpreparedPhotos = declaredTypes(slots))
         val plan = planCollectionOperation(context, account, group, request, System.currentTimeMillis())
-        val held = holdEarlyPhotos(context, plan, request, captureSharedPlaintextWrite(account))
+        val shared = SharedReadDeadline(sender.providerReadTimeoutMs)
+        val held = holdEarlyPhotos(context, plan, request, captureSharedPlaintextWrite(account), shared)
         check(AttachmentCollectionJournal(context.noBackupFilesDir).write(held))
     }
 
@@ -138,6 +146,9 @@ internal class EarlyPhotoFixture(
     /** Stages a photo whose width tells it apart in the upload. */
     fun photo(index: Int) = PendingMediaSlot("slot-$index", picker.add("$index", width = PICKED_WIDTH + index))
 
+    /** The type the picker declares for each of [slots], as the composer passes it to Send. */
+    private fun declaredTypes(slots: List<PendingMediaSlot>) = slots.associate { it.id to "${picker.getType(it.uri)}" }
+
     /** Sends [slots] while [prepared] holds the only ones the composer finished. */
     fun send(
         slots: List<PendingMediaSlot>,
@@ -148,8 +159,11 @@ internal class EarlyPhotoFixture(
         documentUris = emptyList(),
         caption = caption,
         preparedImageAttachments = prepared,
-        unpreparedPhotoIds = slots.map { it.id }.toSet() - prepared.keys,
-        onAccepted = { events += "accepted" },
+        unpreparedPhotos = declaredTypes(slots) - prepared.keys,
+        onAccepted = {
+            opensBeforeAcceptance = PickedPhotoProvider.opens.get()
+            events += "accepted"
+        },
         onRejected = { events += "rejected" },
     )
 

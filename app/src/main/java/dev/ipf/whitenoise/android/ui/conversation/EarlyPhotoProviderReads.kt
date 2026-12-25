@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import dev.ipf.whitenoise.android.media.MediaPipeline
@@ -12,61 +11,17 @@ import dev.ipf.whitenoise.android.ui.conversation.media.openBoundedInputStream
 import dev.ipf.whitenoise.android.ui.conversation.media.queryBoundedContentSize
 import dev.ipf.whitenoise.android.ui.conversation.media.runBoundedProviderRead
 import dev.ipf.whitenoise.android.ui.conversation.media.safeGetType
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import java.util.concurrent.TimeUnit
 
 /**
- * How [planCollectionOperation] sizes its picks: the [quality] unprepared photos will be sent at, and the sizes and
- * types already read from their providers within a deadline. Null tables mean the plan asks the provider itself, which
- * only tests and trusted local sources do.
+ * How [planCollectionOperation] sizes its picks: the [quality] unprepared photos will be sent at, and the [sizes]
+ * already read from their providers within a deadline. A null table means the plan asks the provider itself, which only
+ * tests and trusted local sources do.
  */
 internal data class CollectionSizing(
     val quality: MediaQuality = MediaQuality.Original,
     val sizes: Map<Uri, Long?>? = null,
-    val types: Map<Uri, String>? = null,
-) {
-    /** The declared type of [uri]: the bounded answer when one was read, an empty type when its provider stalled. */
-    fun typeOf(
-        resolver: ContentResolver,
-        uri: Uri,
-    ): String = if (types != null) types[uri].orEmpty() else safeGetType(resolver, uri)
-}
-
-/**
- * Asks the providers of the photos Send takes before they are prepared for their declared types, all within one
- * [providerReadTimeoutMs] deadline, so a stalled provider cannot hold Send's planning step (#5847). A provider that
- * does not answer in time counts as an unknown type, which plans the photo at its full size.
- */
-internal suspend fun resolveUnpreparedPhotoTypes(
-    context: Context,
-    request: CollectionSendRequest,
-    providerReadTimeoutMs: Long = DEFAULT_PROVIDER_READ_TIMEOUT_MS,
-): Map<Uri, String>? {
-    val uris =
-        request.imageSlots
-            .filter { it.id in request.unpreparedPhotoIds }
-            .map { it.uri }
-            .distinct()
-    if (uris.isEmpty()) return null
-    val resolver = context.contentResolver
-    return coroutineScope {
-        uris
-            .map { uri ->
-                async {
-                    val read =
-                        runBoundedProviderRead(
-                            timeoutMs = providerReadTimeoutMs,
-                            maxTotalMs = providerReadTimeoutMs,
-                            authority = uri.authority,
-                        ) { safeGetType(resolver, uri) }
-                    uri to ((read as? ProviderReadResult.Completed)?.value ?: "")
-                }
-            }.awaitAll()
-            .toMap()
-    }
-}
+)
 
 /**
  * Reads the picked photo at [uri] for an early send on a stall-watched provider worker. Returns its bytes, a marker to
@@ -120,13 +75,14 @@ internal suspend fun declaredPhotoSize(
     return ((read as? ProviderReadResult.Completed)?.value ?: 0L).coerceAtLeast(0L)
 }
 
-/** One limit of [limitMs] for all the provider reads of a step that holds Send, however many picks it covers. */
+/** One limit of [limitMs] for all the provider reads that hold Send, however many picks and steps they cover. */
 internal class SharedReadDeadline(
     private val limitMs: Long,
 ) {
     private val endNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(limitMs)
 
-    private val leftMs: Long
+    /** The milliseconds that are left, zero or less once none are. */
+    val leftMs: Long
         get() = TimeUnit.NANOSECONDS.toMillis(endNanos - System.nanoTime())
 
     /**
@@ -137,6 +93,12 @@ internal class SharedReadDeadline(
         val shareMs = if (othersWait) limitMs / PICK_SHARES else limitMs
         return SharedReadDeadline(minOf(leftMs, shareMs))
     }
+
+    /**
+     * The limit for the size reads that plan [request]. Only a send that still has photos to copy after them keeps the
+     * rest for that; without an answer such a photo counts with the size its type allows.
+     */
+    fun forSizes(request: CollectionSendRequest) = forPick(othersWait = request.unpreparedPhotos.isNotEmpty())
 
     /** Gives [read] the milliseconds that are left, or returns null without a read once none are. */
     suspend fun <T> withTimeLeft(read: suspend (Long) -> T): T? = leftMs.let { if (it > 0L) read(it) else null }

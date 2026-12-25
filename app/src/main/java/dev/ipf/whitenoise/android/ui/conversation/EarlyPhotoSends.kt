@@ -21,7 +21,6 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.state.skipItems
 import dev.ipf.whitenoise.android.state.withFailedItems
-import dev.ipf.whitenoise.android.ui.conversation.media.DEFAULT_PROVIDER_READ_TIMEOUT_MS
 import dev.ipf.whitenoise.android.ui.conversation.media.FILE_BACKED_DISK_RESERVE_BYTES
 import dev.ipf.whitenoise.android.ui.conversation.media.FileBackedSendStaging
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
@@ -65,21 +64,20 @@ internal fun estimatedPreparedPhotoBytes(
  * picker, so the send survives the composer, the picker's grant and the process. A photo is read before the shared
  * write lock is taken, because a slow provider must not hold up other files.
  *
- * Send is held until this returns, so all the photos share one [providerReadTimeoutMs], of which a photo gets only a
- * part while others wait behind it. One that is not copied by then keeps its picker URI and is read again with the
- * composer's patience once the send is accepted, see [ChunkItemReads]. Photos are copied one at a time: a read given up
- * on can keep its worker, and several would leave none for that.
+ * Send is held until this returns, so all the photos use what planning left of the send's one [shared] limit, of which
+ * a photo gets only a part while others wait behind it. One that is not copied by then keeps its picker URI and is read
+ * again with the composer's patience once the send is accepted, see [ChunkItemReads]. Photos are copied one at a time:
+ * a read given up on can keep its worker, and several would leave none for that.
  */
 internal suspend fun holdEarlyPhotos(
     context: Context,
     operation: AttachmentCollectionOperation,
     request: CollectionSendRequest,
     permit: SharedPlaintextWrite,
-    providerReadTimeoutMs: Long = DEFAULT_PROVIDER_READ_TIMEOUT_MS,
+    shared: SharedReadDeadline,
 ): AttachmentCollectionOperation {
     if (request.unpreparedPhotoIds.isEmpty()) return operation
     val files = CollectionDraftSourceFiles(context.cacheDir)
-    val shared = SharedReadDeadline(providerReadTimeoutMs)
     val lastToRead = operation.items.indexOfLast { it.id in request.unpreparedPhotoIds }
     val items =
         operation.items.mapIndexed { index, item ->

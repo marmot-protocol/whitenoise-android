@@ -405,7 +405,8 @@ internal suspend fun <T> runBoundedProviderRead(
     val waitedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAtNanos)
     val remainingTotalMs = (maxTotalMs.coerceAtLeast(timeoutMs) - waitedMs).coerceAtLeast(1L)
     val idleTimeoutMs = minOf(timeoutMs, remainingTotalMs)
-    val limits = WatchdogLimits(idleTimeoutMs, minOf(firstByteTimeoutMs.coerceAtLeast(timeoutMs), remainingTotalMs))
+    val firstByteLeftMs = (firstByteTimeoutMs - waitedMs).coerceAtLeast(timeoutMs)
+    val limits = WatchdogLimits(idleTimeoutMs, minOf(firstByteLeftMs, remainingTotalMs))
     val handoff = AtomicReference<Any?>(null)
     return try {
         val result = awaitBoundedProviderRead(limits, remainingTotalMs, permit, handoff, onAbandoned, block)

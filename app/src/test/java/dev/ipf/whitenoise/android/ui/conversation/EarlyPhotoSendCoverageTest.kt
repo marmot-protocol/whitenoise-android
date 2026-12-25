@@ -7,9 +7,13 @@ import dev.ipf.whitenoise.android.state.CollectionItemState
 import dev.ipf.whitenoise.android.state.CollectionOperationPhase
 import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.state.PendingAttachment
+import dev.ipf.whitenoise.android.ui.conversation.media.MAX_WORKERS_PER_AUTHORITY
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
+import dev.ipf.whitenoise.android.ui.conversation.media.runBoundedProviderRead
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -19,6 +23,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /** Sends photos the composer has not prepared (#5944) through the shipping sender, with scripted native calls. */
@@ -134,6 +139,31 @@ class EarlyPhotoSendCoverageTest {
             assertEquals(listOf(upload(0, 1), "publish null"), fixture.events)
             assertTrue(fixture.copies.isEmpty())
             assertNull(fixture.state.toast)
+        }
+
+    /** After a restart a slow cloud photo is not taken for one the app may no longer read, and Resume sends it. */
+    @Test
+    fun aRestartKeepsASlowPhotoAndSkipsOnlyOneItMayNotRead() =
+        earlyPhotoConversation(providerReadTimeoutMs = IDLE_MS) { fixture ->
+            val slots = List(3) { fixture.photo(it) }
+            val context = fixture.state.appContext
+            PickedPhotoProvider.refused += listOf("0", "2")
+            fixture.journalEarlySend(slots)
+            PickedPhotoProvider.refused -= "0"
+            PickedPhotoProvider.downloads["0"] = 3 * IDLE_MS
+
+            fixture.state.restoreCollectionOperations(
+                fixture.account,
+                fixture.group,
+                readable = { uri -> canReadCollectionUri(context, uri) },
+                providerReadTimeoutMs = IDLE_MS,
+            )
+            val restored = requireNotNull(fixture.operation) { "the send is kept" }
+            assertEquals(setOf("slot-2"), restored.unrecoverableItemIds)
+
+            fixture.sender.resumeCollection(restored.id)
+            awaitUntil("operation finished", PATIENT_ROUNDS) { fixture.events.size == 2 && fixture.operation == null }
+            assertEquals(listOf(upload(0, 1), "publish null"), fixture.events)
         }
 
     /** A composer Android saved before the send was accepted does not offer the same photos again after a restart. */
@@ -285,17 +315,74 @@ class EarlyPhotoSendCoverageTest {
             assertEquals(listOf("accepted true", upload(0, 1, 2, 3, 4), "publish holiday"), fixture.events)
         }
 
-    /** However many photos stall, Send is held for one limit in total, not one for each photo. */
+    /** Runs [block] while [count] of the provider's workers are busy with other reads, until it lets them go. */
+    private suspend fun TestScope.holdingWorkers(
+        count: Int,
+        block: suspend (letGo: () -> Unit) -> Unit,
+    ) {
+        val busy = CountDownLatch(1)
+        val holding = CountDownLatch(count)
+        repeat(count) {
+            launch(Dispatchers.IO) {
+                runBoundedProviderRead(PATIENT_ROUNDS.toLong(), authority = PickedPhotoProvider.AUTHORITY) {
+                    holding.countDown()
+                    busy.await()
+                }
+            }
+        }
+        try {
+            awaitUntil("$count workers busy") { holding.count == 0L }
+            block(busy::countDown)
+        } finally {
+            busy.countDown()
+        }
+    }
+
+    /**
+     * However many photos stall, Send is held for one limit in total, not one for each photo or step. The composer is
+     * still reading three of them, and another read holds the provider's last worker, so not even a photo's size is
+     * answered. The album they make still stays together.
+     */
     @Test
     fun stalledPhotosHoldSendForOneSharedLimit() =
-        earlyPhotoConversation(providerReadTimeoutMs = IDLE_MS) { fixture ->
-            val slots = List(6) { fixture.photo(it) }
+        earlyPhotoConversation(providerReadTimeoutMs = COPY_MS) { fixture ->
+            val slots = List(6) { PendingMediaSlot("slot-$it", fixture.picker.add("$it", mediaType = "image/jpeg")) }
             PickedPhotoProvider.stallReads()
-            val startedAt = System.nanoTime()
-            fixture.send(slots)
-            awaitUntil("the send accepted", PATIENT_ROUNDS) { "accepted" in fixture.events }
-            val heldMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
-            assertTrue("Send was held for ${heldMs}ms by six stalled photos", heldMs < 4 * IDLE_MS)
+            val composer = fixture.composerWith(slots)
+            val draft = composer.mediaDraftState
+            awaitUntil("Send available") {
+                draft.isPreparing && !draft.blocksSend(composer.pendingMediaSlots, emptyList(), isReply = false)
+            }
+            awaitUntil("the composer reading") { PickedPhotoProvider.opens.get() == MAX_WORKERS_PER_AUTHORITY - 1 }
+            holdingWorkers(1) {
+                val startedAt = System.nanoTime()
+                composer.sendWithCaption("holiday", { fixture.events += "accepted $it" }, keepPdfMetadata = emptySet())
+                awaitUntil("the send accepted", PATIENT_ROUNDS) { "accepted true" in fixture.events }
+                val heldMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
+                assertTrue("Send was held for ${heldMs}ms by six stalled photos", heldMs < 2 * COPY_MS)
+                assertEquals("one message", 1, requireNotNull(fixture.operation).chunks.size)
+            }
+        }
+
+    /** The wait for a free worker counts toward the first byte's limit, so the two never add up to two long waits. */
+    @Test
+    fun waitingForAWorkerAndTheFirstByteShareOneLimit() =
+        earlyPhotoConversation(providerReadTimeoutMs = IDLE_MS) { fixture ->
+            holdingWorkers(MAX_WORKERS_PER_AUTHORITY) { letGo ->
+                PickedPhotoProvider.stallReads()
+                fixture.send(listOf(fixture.photo(0)))
+                awaitUntil("the send accepted", PATIENT_ROUNDS) { "accepted" in fixture.events }
+                val acceptedAt = System.nanoTime()
+                val waitedMs = { TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - acceptedAt) }
+                val limitMs = composerFirstByteTimeoutMs(IDLE_MS)
+                awaitUntil("half the limit spent waiting", PATIENT_ROUNDS) { waitedMs() >= limitMs / 2 }
+                assertEquals("no worker was free", 0, PickedPhotoProvider.opens.get())
+                letGo()
+                awaitUntil("message held", PATIENT_ROUNDS) { fixture.hasEnded }
+                val endedMs = waitedMs()
+                assertTrue("the photo was read once a worker was free", PickedPhotoProvider.opens.get() > 0)
+                assertTrue("the failure took ${endedMs}ms to show", endedMs < limitMs + 2 * IDLE_MS)
+            }
         }
 
     /** One slow cloud photo does not use up the limit: those behind it still get private copies while Send is held. */
@@ -346,9 +433,7 @@ class EarlyPhotoSendCoverageTest {
         earlyPhotoConversation(providerReadTimeoutMs = IDLE_MS) { fixture ->
             PickedPhotoProvider.stallReads()
             fixture.send(listOf(fixture.photo(0)))
-            awaitUntil("the photo read again after acceptance", PATIENT_ROUNDS) {
-                "accepted" in fixture.events && PickedPhotoProvider.readsHeld
-            }
+            awaitUntil("the photo read again after acceptance", PATIENT_ROUNDS) { fixture.readsAfterAcceptance }
             val startedAt = System.nanoTime()
             fixture.controller.cancelCollection(requireNotNull(fixture.operation).id)
             awaitUntil("the cancelled send ended", PATIENT_ROUNDS) {
@@ -365,9 +450,7 @@ class EarlyPhotoSendCoverageTest {
         earlyPhotoConversation(providerReadTimeoutMs = IDLE_MS) { fixture ->
             PickedPhotoProvider.stallReads()
             fixture.send(listOf(fixture.photo(0)))
-            awaitUntil("the photo read again after acceptance", PATIENT_ROUNDS) {
-                "accepted" in fixture.events && PickedPhotoProvider.readsHeld
-            }
+            awaitUntil("the photo read again after acceptance", PATIENT_ROUNDS) { fixture.readsAfterAcceptance }
             val startedAt = System.nanoTime()
             fixture.activateAccount("another account")
             awaitUntil("the send paused and its read stopped", PATIENT_ROUNDS) {

@@ -15,6 +15,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
 
 /** A photo picker's provider whose picks can stall while they are read, or refuse to be read at all. */
@@ -62,6 +63,7 @@ internal class PickedPhotoProvider : ContentProvider() {
         uri: Uri,
         mode: String,
     ): ParcelFileDescriptor {
+        opens.incrementAndGet()
         stall?.acquire()
         val name = requireNotNull(uri.lastPathSegment)
         download(name)
@@ -117,6 +119,9 @@ internal class PickedPhotoProvider : ContentProvider() {
         /** How many milliseconds each pick is downloaded for inside its open, until one open has finished. */
         val downloads = ConcurrentHashMap<String, Long>()
 
+        /** How often a pick was opened, counted before the open can stall. */
+        val opens = AtomicInteger()
+
         /** Holds reads back, and lets the longest waiting one go per permit; null reads at once. */
         @Volatile
         var stall: Semaphore? = null
@@ -154,6 +159,7 @@ internal class PickedPhotoProvider : ContentProvider() {
             types.clear()
             refused.clear()
             downloads.clear()
+            opens.set(0)
         }
     }
 }

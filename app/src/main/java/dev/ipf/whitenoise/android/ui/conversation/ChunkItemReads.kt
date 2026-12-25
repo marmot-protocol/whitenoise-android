@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
-import java.util.concurrent.TimeUnit
 
 /**
  * Reads the items of chunk [chunkId] in turn, until its send is cancelled, paused or discarded, or [sessionHolds] ends.
@@ -56,7 +55,8 @@ internal class ChunkItemReads(
 
     /**
      * Prepares [item]. The reads that the composer and Send gave up on keep their workers until the provider returns,
-     * which can be all it has, so a patient read that finds none free waits for one.
+     * which can be all it has, so a patient read that finds none free waits for one. All its tries share one allowance:
+     * one that finds a worker late has only the rest for the first byte, and none starts too late to fit.
      */
     private suspend fun readToEnd(
         item: CollectionItem,
@@ -64,11 +64,11 @@ internal class ChunkItemReads(
     ): ConversationMediaSender.PreparedStagedAttachments {
         val idleMs = sender.providerReadTimeoutMs
         val firstByteMs = if (patient) composerFirstByteTimeoutMs(idleMs) else idleMs
-        val slotDeadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(firstByteMs)
+        val allowance = SharedReadDeadline(firstByteMs)
         var prepared = sender.prepareItem(run, item, staged, firstByteMs)
-        while (patient && prepared.providerSaturated && System.nanoTime() < slotDeadlineNanos) {
+        while (patient && prepared.providerSaturated && allowance.leftMs >= idleMs * LIMITS_PER_TRY) {
             withContext(Dispatchers.IO) { delay(WORKER_RETRY_MS) }
-            prepared = sender.prepareItem(run, item, staged, firstByteMs)
+            prepared = sender.prepareItem(run, item, staged, allowance.leftMs)
         }
         patient = patient && !prepared.providerTimedOut
         return prepared
@@ -76,5 +76,8 @@ internal class ChunkItemReads(
 
     private companion object {
         const val WORKER_RETRY_MS = 250L
+
+        /** The least a try can take without a first byte: one idle limit for a worker and one for the provider. */
+        const val LIMITS_PER_TRY = 2
     }
 }

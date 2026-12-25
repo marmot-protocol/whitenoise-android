@@ -194,7 +194,7 @@ internal class ConversationMediaSender(
      * bounded chunks carry the caption on chunk 1 only. The picks keep their draft's outgoing worker for the whole
      * send, its reads, pending previews and just-sent thumbnails, while a pick made after this call starts a new
      * draft. The draft's worker retires once the send has ended and no sent pick remains staged. A send with
-     * [unpreparedPhotoIds] is always a collection, which copies those photos and prepares them after acceptance.
+     * [unpreparedPhotos] is always a collection, which copies those photos and prepares them after acceptance.
      */
     @Suppress("LongMethod") // The collection hand-off precedes the unchanged single-message path.
     fun sendStagedAttachments(
@@ -209,7 +209,7 @@ internal class ConversationMediaSender(
         onAfterSend: () -> Unit = {},
         keepPdfMetadata: Set<android.net.Uri> = emptySet(),
         releasedModelChoices: AgentModelPromptChoices? = null,
-        unpreparedPhotoIds: Set<String> = emptySet(),
+        unpreparedPhotos: Map<String, String> = emptyMap(),
         admission: StagedSendAdmission = StagedSendAdmission(),
     ) {
         val replyTarget = controller.replyingTo?.messageIdHex
@@ -225,7 +225,7 @@ internal class ConversationMediaSender(
         val trimmedCaption = caption.trim().takeIf { it.isNotBlank() }
         val sendDrafts = controller.beginOutgoingSend(imageSlots.map { it.id } + documentUris.map { it.toString() })
         val pickCount = imageSlots.size + documentUris.size
-        if (replyTarget == null && sendsAsCollection(pickCount, unpreparedPhotoIds)) {
+        if (replyTarget == null && sendsAsCollection(pickCount, unpreparedPhotos.keys)) {
             // Several picks become one ordered collection operation, sent as bounded chunks (#2576).
             val request =
                 CollectionSendRequest(
@@ -237,7 +237,7 @@ internal class ConversationMediaSender(
                     pendingDraftClear,
                     keepPdfMetadata,
                     releasedModelChoices,
-                    unpreparedPhotoIds,
+                    unpreparedPhotos,
                     admission.canQueue,
                 )
             return startCollectionSend(request, completion, onAfterSend, sendDrafts)
