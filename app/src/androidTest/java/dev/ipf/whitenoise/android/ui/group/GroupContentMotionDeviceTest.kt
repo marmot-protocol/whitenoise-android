@@ -50,6 +50,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.time.ZoneId
 
 /** Mounted group routes use a scripted roster and a gallery with no media source. */
 @ManualDeviceFixture
@@ -203,7 +204,7 @@ private fun SelectionGallery() {
     val sections =
         remember {
             val tiles = List(6, ::sampleTile)
-            listOf(MediaMonthSection(monthKeyForMedia(tiles.first().recordedAt), tiles))
+            listOf(MediaMonthSection(monthKeyForMedia(tiles.first().recordedAt), tiles, ZoneId.systemDefault()))
         }
     SharedContentScaffold(
         category = SharedContentCategory.Media,
