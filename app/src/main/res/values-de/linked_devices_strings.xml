@@ -50,7 +50,7 @@
     <string name="link_device_this_title">Dieses Gerät verknüpfen</string>
     <string name="link_device_this_detail">Tritt den Geräten bei, die bereits mit diesem Konto verknüpft sind.</string>
     <string name="link_device_add_title">Neues Gerät hinzufügen</string>
-    <string name="link_device_add_steps">Starte die Verknüpfung nur auf dem neuen Gerät. Melde dich dort an. Öffne auf einem Smartphone Einstellungen → Profil → Geräte und tippe auf „Dieses Gerät verknüpfen“. Öffne auf einem Computer Account &amp; devices → Linked devices → Link to another device → Start linking. Lass White Noise auf beiden Geräten geöffnet, hier mit der Ansicht „Unterhaltungen“. Wenn die Anfrage hier erscheint, vergleiche die Emojis, um sie zu bestätigen.</string>
+    <string name="link_device_add_steps">Starte die Verknüpfung nur auf dem neuen Gerät. Melde dich dort an. Öffne unter Android Einstellungen → Profil → Geräte und tippe auf „Dieses Gerät verknüpfen“. Öffne auf einem iPhone Einstellungen → Geräte und tippe auf „Mit anderem Gerät verknüpfen“. Öffne auf einem Computer Konto &amp; Geräte → Verknüpfte Geräte → Mit einem anderen Gerät verknüpfen → Verknüpfung starten. Lass White Noise auf beiden Geräten geöffnet, hier mit der Ansicht „Unterhaltungen“. Wenn die Anfrage hier erscheint, vergleiche die Emojis, um sie zu bestätigen.</string>
     <string name="link_device_signer_approves">Deine Signier-App wird dich um Bestätigung bitten.</string>
     <string name="link_device_waiting_title">Öffne White Noise auf einem anderen Gerät</string>
     <string name="link_device_waiting_detail">Öffne White Noise auf einem anderen Gerät, auf dem du mit diesem Konto angemeldet bist. Suche dort nach der Verknüpfungsanfrage und lass beide Apps geöffnet.</string>
@@ -146,7 +146,7 @@
     <string name="sign_in_question_new">Warst du das?</string>
     <string name="sign_in_question_before">Ist das dein Gerät?</string>
     <string name="sign_in_reject_title">Hat sich jemand anderes angemeldet?</string>
-    <string name="sign_in_link_there">Um es zu verknüpfen, starte nur auf jenem Gerät. Öffne auf einem Smartphone Einstellungen → Profil → Geräte und tippe auf „Dieses Gerät verknüpfen“. Öffne auf einem Computer Account &amp; devices → Linked devices → Link to another device → Start linking. Lass hier „Unterhaltungen“ geöffnet und vergleiche dann hier die Emojis, um die Anfrage zu bestätigen.</string>
+    <string name="sign_in_link_there">Um es zu verknüpfen, starte nur auf jenem Gerät. Öffne unter Android Einstellungen → Profil → Geräte und tippe auf „Dieses Gerät verknüpfen“. Öffne auf einem iPhone Einstellungen → Geräte und tippe auf „Mit anderem Gerät verknüpfen“. Öffne auf einem Computer Konto &amp; Geräte → Verknüpfte Geräte → Mit einem anderen Gerät verknüpfen → Verknüpfung starten. Lass hier „Unterhaltungen“ geöffnet und vergleiche dann hier die Emojis, um die Anfrage zu bestätigen.</string>
     <string name="sign_in_link_here">Um es zu verknüpfen, tippe oben auf „Dieses Gerät verknüpfen“.</string>
     <string name="sign_in_previously_linked">Es war hier schon einmal verknüpft.</string>
     <string name="sign_in_reject">Das war ich nicht</string>

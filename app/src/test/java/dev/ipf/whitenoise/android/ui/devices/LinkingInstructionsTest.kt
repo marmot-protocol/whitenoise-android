@@ -4,24 +4,56 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.io.File
 
-/** The linking instructions name buttons of White Noise for Linux, which is in English in every language. */
+/** The linking instructions name buttons of the iPhone and Linux apps, so they must use those apps' own labels. */
 class LinkingInstructionsTest {
-    /** Every language gives the computer's path as that app labels it, in both texts that explain linking. */
-    @Test
-    fun everyLanguageKeepsTheComputersLabels() {
-        val files =
-            listOf(File("src/main/res"), File("app/src/main/res"))
-                .first(File::isDirectory)
-                .walk()
-                .filter { it.name == "linked_devices_strings.xml" }
-                .toList()
-        val counts = files.associate { it.parentFile.name to it.readText().split(COMPUTER_PATH).size - 1 }
+    private val texts =
+        listOf(File("src/main/res"), File("app/src/main/res"))
+            .first(File::isDirectory)
+            .walk()
+            .filter { it.name == "linked_devices_strings.xml" }
+            .associate { it.parentFile.name to it.readText() }
 
-        assertEquals(files.associate { it.parentFile.name to 2 }, counts)
-        assertEquals("English and ten translations", 11, files.size)
+    /** White Noise for Linux has three translations. Every other language names its English labels. */
+    @Test
+    fun everyLanguageGivesTheComputersLabels() {
+        val translated =
+            mapOf(
+                "values-de" to
+                    "Konto &amp; Geräte → Verknüpfte Geräte → Mit einem anderen Gerät verknüpfen → Verknüpfung starten",
+                "values-fi" to "Tili ja laitteet → Linkitetyt laitteet → Linkitä toiseen laitteeseen → Aloita linkitys",
+                "values-it" to
+                    "Account e dispositivi → Dispositivi collegati → Collega a un altro dispositivo → " +
+                    "Avvia il collegamento",
+            )
+        val english = "Account &amp; devices → Linked devices → Link to another device → Start linking"
+        assertInBothTexts(IPHONE_LABELS.keys.associateWith { translated[it] ?: english })
+    }
+
+    /** White Noise for iPhone is in every language, with its own name for the button. */
+    @Test
+    fun everyLanguageGivesTheIphonesLabel() = assertInBothTexts(IPHONE_LABELS)
+
+    /** Checks that each language's file has its label once in each of the two texts that explain linking. */
+    private fun assertInBothTexts(labels: Map<String, String>) {
+        assertEquals("every shipped language is listed", texts.keys, labels.keys)
+        val counts = labels.mapValues { (language, label) -> texts.getValue(language).split(label).size - 1 }
+        assertEquals(labels.mapValues { 2 }, counts)
     }
 
     private companion object {
-        const val COMPUTER_PATH = "Account &amp; devices → Linked devices → Link to another device → Start linking"
+        val IPHONE_LABELS =
+            mapOf(
+                "values" to "Link to Another Device",
+                "values-b+zh+Hant" to "「連結到另一台裝置」",
+                "values-de" to "„Mit anderem Gerät verknüpfen“",
+                "values-es" to "«Vincular a otro dispositivo»",
+                "values-fi" to "Yhdistä toiseen laitteeseen",
+                "values-fr" to "« Associer à un autre appareil »",
+                "values-it" to "«Collega a un altro dispositivo»",
+                "values-pt" to "“Vincular a outro dispositivo”",
+                "values-ru" to "«Привязать к другому устройству»",
+                "values-tr" to "“Başka Bir Cihaza Bağla”",
+                "values-zh" to "“关联到另一台设备”",
+            )
     }
 }

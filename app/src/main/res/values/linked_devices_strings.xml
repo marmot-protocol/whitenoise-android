@@ -50,8 +50,8 @@
     <string name="link_device_this_title">Link this device</string>
     <string name="link_device_this_detail">Join the devices already linked to this account.</string>
     <string name="link_device_add_title">Add a new device</string>
-    <!-- "Account &amp; devices → … → Start linking" are the labels of White Noise for Linux, which is in English only. Keep them in English. -->
-    <string name="link_device_add_steps">Start linking on the new device only. Sign in there, then on a phone open Settings → Account → Devices and tap Link this device. On a computer, open Account &amp; devices → Linked devices → Link to another device → Start linking. Keep White Noise open on both devices, with Chats showing here. When the request appears here, compare the emoji to approve it.</string>
+    <!-- The iPhone and computer paths use those apps' own labels. White Noise for iPhone has every language here; White Noise for Linux has German, Finnish and Italian, so keep its labels in English elsewhere. -->
+    <string name="link_device_add_steps">Start linking on the new device only. Sign in there, then on Android open Settings → Account → Devices and tap Link this device. On an iPhone, open Settings → Devices and tap Link to Another Device. On a computer, open Account &amp; devices → Linked devices → Link to another device → Start linking. Keep White Noise open on both devices, with Chats showing here. When the request appears here, compare the emoji to approve it.</string>
     <string name="link_device_signer_approves">Your signer app will ask you to approve.</string>
     <string name="link_device_waiting_title">Open White Noise on another device</string>
     <string name="link_device_waiting_detail">Open White Noise on another device signed in to this account. Look for the link request there and keep both apps open.</string>
@@ -148,8 +148,8 @@
     <string name="sign_in_question_new">Was this you?</string>
     <string name="sign_in_question_before">Is this device yours?</string>
     <string name="sign_in_reject_title">Someone else signed in?</string>
-    <!-- "Account &amp; devices → … → Start linking" are the labels of White Noise for Linux, which is in English only. Keep them in English. -->
-    <string name="sign_in_link_there">To link it, start on that device only. On a phone, open Settings → Account → Devices and tap Link this device. On a computer, open Account &amp; devices → Linked devices → Link to another device → Start linking. Keep Chats open here, then compare the emoji here to approve it.</string>
+    <!-- The iPhone and computer paths use those apps' own labels. White Noise for iPhone has every language here; White Noise for Linux has German, Finnish and Italian, so keep its labels in English elsewhere. -->
+    <string name="sign_in_link_there">To link it, start on that device only. On Android, open Settings → Account → Devices and tap Link this device. On an iPhone, open Settings → Devices and tap Link to Another Device. On a computer, open Account &amp; devices → Linked devices → Link to another device → Start linking. Keep Chats open here, then compare the emoji here to approve it.</string>
     <string name="sign_in_link_here">To link it, tap Link this device above.</string>
     <string name="sign_in_previously_linked">It was linked here before.</string>
     <string name="sign_in_reject">It wasn’t me</string>
