@@ -13,7 +13,7 @@ class InviteFailureLocalizationTest(unittest.TestCase):
         self.assertIsNotNone(node)
         assert node is not None
         message = node.text or ""
-        self.assertIn("publicada desta pessoa.", message)
+        self.assertIn("Esta pessoa precisa atualizar e abrir o White Noise", message)
         self.assertNotIn("de esta pessoa", message)
 
 
