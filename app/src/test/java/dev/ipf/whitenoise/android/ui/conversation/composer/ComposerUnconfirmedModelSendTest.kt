@@ -86,8 +86,8 @@ class ComposerUnconfirmedModelSendTest {
 }
 
 /**
- * An agent's model choice that the agent left unconfirmed, tracked by a real [AgentRequestProgress], and the session the
- * agent reports. The composer's check uses the production predicate, [AgentModelChange.allowsPrompt].
+ * An agent's model choice that the agent left unconfirmed, tracked by a real [AgentRequestProgress], and the session
+ * the agent reports. The composer's check uses the production predicate, [AgentModelChange.allowsPrompt].
  */
 internal class UnconfirmedAgentModel {
     private val progress = AgentRequestProgress()

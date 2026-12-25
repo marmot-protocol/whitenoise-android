@@ -125,7 +125,11 @@ internal fun composerModelSendCheck(
 
 /** The text Send delivers for [draft]: the draft itself, or its current translation, or null while none is ready. */
 internal fun ComposerTranslationState?.outgoingForSubmission(draft: String): String? =
-    if (this == null) draft else outgoingFor(draft)
+    if (this == null) {
+        draft
+    } else {
+        outgoingFor(draft)
+    }
 
 /**
  * True when Send would dispatch the draft now: a new message with attachments needs [attachmentSendEnabled], and

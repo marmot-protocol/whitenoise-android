@@ -113,7 +113,7 @@ class AgentModelComposerNoticeScreenshotTest : ShotsComposeV2Test() {
         composeRule.runOnIdle { assertTrue(used) }
     }
 
-    /** A long model id stays inside the notice beside Retry at the largest font scale in right-to-left AMOLED. */
+    /** A long model id in the Use button stays inside the notice at the largest RTL font scale in AMOLED. */
     @Test
     fun useKeepsALongModelInsideTheNoticeAtLargeRightToLeftText() {
         val model = "claude-sonnet-4-5-20250929"
@@ -124,6 +124,9 @@ class AgentModelComposerNoticeScreenshotTest : ShotsComposeV2Test() {
         val notice = composeRule.onNodeWithTag(AGENT_MODEL_NOTICE_TAG).getUnclippedBoundsInRoot()
         val use = composeRule.onNodeWithText("Use $model").assertIsDisplayed().getUnclippedBoundsInRoot()
         assertTrue("the Use label stays inside the notice", use.left >= notice.left && use.right <= notice.right)
+        composeRule
+            .onNodeWithTag(AGENT_MODEL_NOTICE_TAG)
+            .captureRoboImage("src/test/snapshots/agent_model_recovery_use_long_amoled_rtl_large.png")
     }
 
     /** A blank reported model names nothing to use, so only Retry and Dismiss remain. */
