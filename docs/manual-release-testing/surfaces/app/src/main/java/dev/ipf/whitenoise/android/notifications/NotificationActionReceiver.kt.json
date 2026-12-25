@@ -60,11 +60,18 @@
         "coverage_exception": "Shown only when the reaction cannot be persisted or queued on the device, which a release build cannot trigger on demand. NotificationQuickReactionTest covers the PersistenceFailed outcome."
       },
       {
-        "surface": "Notification quick reply could not be queued",
+        "surface": "Notification quick reply that could not be queued is kept as a draft",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationActionReceiver.kt",
+        "anchor": "R.string.notification_reply_saved_as_draft",
+        "test_ids": [],
+        "coverage_exception": "Shown only when the reply cannot be queued: encrypting it for the job fails (for example a Keystore error) or WorkManager refuses the job. A release build cannot trigger either on demand. NotificationReplySavedAsDraftTest covers the draft, the restored card and the notice."
+      },
+      {
+        "surface": "Notification quick reply could neither be queued nor saved",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationActionReceiver.kt",
         "anchor": "R.string.toast_send_failed",
         "test_ids": [],
-        "coverage_exception": "Shown only when the reply cannot be queued: encrypting it for the job fails (for example a Keystore error) or WorkManager refuses the job. A release build cannot trigger either on demand. FreshSweepCoverageTest pins the enqueue-failure notice."
+        "coverage_exception": "Shown only when the reply cannot be queued and the draft save fails or is not confirmed in time: encrypting the reply for the job fails (for example, a Keystore error) or WorkManager refuses the job; then the save fails, takes over 5 seconds, or outlasts the broadcast. If the save is only late, it can still finish and leave the text in the draft. Release builds cannot trigger this state on demand. NotificationReplySavedAsDraftTest covers the restored card and the notice."
       }
     ]
   },

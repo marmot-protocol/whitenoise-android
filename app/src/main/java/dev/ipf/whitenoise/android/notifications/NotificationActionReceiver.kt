@@ -23,6 +23,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -182,7 +184,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
 
     /**
      * Queues a typed reply. While App Lock refuses it, the queued work only saves the text to the chat's draft
-     * (#5977), and that work shows the notice, so the refusal shows one here only when there is no such work.
+     * (#5977), and that work shows the notice. This shows one only when nothing was queued.
      */
     private suspend fun enqueueReplyAction(
         appContext: Context,
@@ -216,10 +218,29 @@ class NotificationActionReceiver : BroadcastReceiver() {
             withContext(Dispatchers.IO) {
                 NotificationReplyWorker.enqueue(appContext, action, reply, draftOnly = !sendAllowed)
             }
-        when {
-            enqueued -> Unit
-            sendAllowed -> showNotificationActionToast(appContext, R.string.toast_send_failed)
-            else -> surfaceNotificationReplyFailure(appContext, action, R.string.notification_action_unlock_required)
+        if (!enqueued) keepUnqueuedReply(appContext, action, reply, sendAllowed)
+    }
+
+    /**
+     * Keeps a reply that could not be queued. No work runs for it, so this broadcast puts the text in the chat's
+     * draft and restores the card, which otherwise looks sent. The save is bounded to leave time for the card, and the
+     * card is restored even when the broadcast's own deadline ends the save.
+     */
+    private suspend fun keepUnqueuedReply(
+        appContext: Context,
+        action: NotificationAction,
+        reply: String,
+        sendAllowed: Boolean,
+    ) {
+        var notice = if (sendAllowed) R.string.toast_send_failed else R.string.notification_action_unlock_required
+        try {
+            val saved =
+                withTimeoutOrNull(UNQUEUED_REPLY_SAVE_WAIT_MS) {
+                    saveUnsentReplyAsDraft(appContext, action.target, UUID.randomUUID().toString(), reply)
+                } == true
+            if (saved) notice = R.string.notification_reply_saved_as_draft
+        } finally {
+            withContext(NonCancellable) { surfaceNotificationReplyFailure(appContext, action, notice) }
         }
     }
 
@@ -513,6 +534,7 @@ internal fun notificationReplySendPhaseBudgetMs(
 // Keep under the manifest receiver's ~10s goAsync() deadline, leaving margin for
 // pending.finish() so a slow/cold send can't get the process killed mid-reply.
 private const val GO_ASYNC_BUDGET_MS = 8_000L
+private const val UNQUEUED_REPLY_SAVE_WAIT_MS = 5_000L
 private const val GO_ASYNC_FINISH_MARGIN_MS = 300L
 private const val LOGGED_GROUP_ID_PREFIX = 8
 internal const val REPLY_DISMISS_RETRIES = 6
