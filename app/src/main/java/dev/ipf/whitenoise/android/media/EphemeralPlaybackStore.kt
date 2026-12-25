@@ -407,10 +407,14 @@ internal object EphemeralPlaybackStore {
         return shouldDelete
     }
 
-    /** Retires the committed ephemeral copy for [slot] if no consumer has adopted or looked it up yet. */
+    /**
+     * Retires the committed ephemeral copy for [slot] if no consumer has adopted or looked it up yet. A copy that
+     * another body generation committed belongs to a newer load and stays.
+     */
     fun retireIfUnadopted(slot: EphemeralPlaybackSlot): Boolean {
-        val file = synchronized(lock) { committedByKey[slot.key]?.takeIf { it.lookupCount == 0 }?.file } ?: return false
-        return retireIfUnadopted(file)
+        val entry = synchronized(lock) { committedByKey[slot.key]?.takeIf { it.lookupCount == 0 } } ?: return false
+        if (entry.bodyToken?.generation != slot.bodyToken?.generation) return false
+        return retireIfUnadopted(entry.file)
     }
 
     /**

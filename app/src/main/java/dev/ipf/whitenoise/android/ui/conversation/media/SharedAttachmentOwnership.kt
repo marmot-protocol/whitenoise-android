@@ -14,6 +14,8 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.OwnedAttachmentHandoff
 import dev.ipf.whitenoise.android.state.nativeAttachmentSourceId
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /** Returns the conversation's owning account or cancels outbound staging cleanly when unavailable. */
 internal fun ConversationController.requireShareAccountRef(): String {
@@ -70,11 +72,28 @@ internal suspend fun stageMessageShareStreams(
             bodyToken,
             writePermit,
             messageFence,
-            acquireHandoff,
+            acquireHandoff?.let { acquire -> { source -> acquireAcrossReset(bodyToken) { acquire(source) } } },
             resolveSource,
         )
     }
 }
+
+/**
+ * Runs [acquire] for one staging pass. An account-wide reset also cancels a handoff that is still opening, which
+ * would end the share without a message, so that is reported as a cleanup that retired [bodyToken].
+ */
+@Suppress("SuspendFunSwallowedCancellation") // The share's own cancellation is rethrown before the token is read.
+private suspend fun acquireAcrossReset(
+    bodyToken: AttachmentBodyFence.Token,
+    acquire: suspend () -> OwnedAttachmentHandoff?,
+): OwnedAttachmentHandoff? =
+    try {
+        acquire()
+    } catch (cancelled: CancellationException) {
+        currentCoroutineContext().ensureActive()
+        if (AttachmentBodyFence.isCurrent(bodyToken)) throw cancelled
+        throw AttachmentBodyRetiredException("shared attachment cleanup cancelled this handoff")
+    }
 
 /** Identifies the attachment behind [this] source by its original slot, or null when its owner is unknown. */
 internal fun MessageShareAttachmentSource.loadTarget(): AttachmentLoadTarget? =
