@@ -95,6 +95,8 @@ class AvatarCachedPublicationCoverageTest {
     @Test fun unrelatedPublicationLeavesThePlaceholderAlone() {
         composeRule.setContent { Avatar(title = "Alice", seed = "alice", size = 48.dp, pictureUrl = URL) }
         composeRule.waitUntil(5_000) { fetches.get() == 1 }
+        // Joins the placeholder's request, so it has failed before the fetcher starts succeeding.
+        assertNull(runBlocking { AvatarImageLoader.load(URL, owner = "alice") })
         composeRule.waitForIdle()
         online.set(true)
         runBlocking { checkNotNull(AvatarImageLoader.load("$URL/other")) }
