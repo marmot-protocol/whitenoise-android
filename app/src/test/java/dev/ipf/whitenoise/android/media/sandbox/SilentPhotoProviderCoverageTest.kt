@@ -158,10 +158,13 @@ class SilentPhotoProviderCoverageTest {
             return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
         }
 
+        /** The provider needs no set-up. */
         override fun onCreate() = true
 
+        /** Every file it offers is a photo. */
         override fun getType(uri: Uri) = "image/jpeg"
 
+        /** A read asks for no file name or size. */
         override fun query(
             uri: Uri,
             projection: Array<out String>?,
