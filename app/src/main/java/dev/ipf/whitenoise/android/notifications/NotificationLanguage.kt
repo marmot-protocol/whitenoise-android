@@ -4,7 +4,12 @@ import android.app.NotificationManager
 import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.res.Configuration
+import android.os.LocaleList
 import androidx.annotation.StringRes
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationForegroundService
 import dev.ipf.whitenoise.android.audio.VoiceNoteForegroundService
@@ -17,14 +22,17 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * Renames this app's notification categories when the language they were written in is no longer current. Android
- * reports a new device language to it, and from API 33 also a new app language.
+ * Follows the language Android has given the application, for text that stays outside the app: it renames the
+ * notification categories itself, and placed widgets are drawn again when [locales] changes. Android reports a new
+ * device language to it, and from API 33 also a new app language.
  */
 internal class NotificationLanguage(
     private val context: Context,
     private val scope: CoroutineScope,
 ) : ComponentCallbacks {
-    private var written = context.resources.configuration.locales
+    /** The application's languages as last reported. Snapshot state, so the widget observer sees a change. */
+    var locales: LocaleList by mutableStateOf(context.resources.configuration.locales)
+        private set
 
     /**
      * Call on Main when the app's or the device's language may have changed. Returns the renaming it started, or
@@ -32,8 +40,10 @@ internal class NotificationLanguage(
      */
     fun refreshIfChanged(): Job? {
         val current = context.resources.configuration.locales
-        if (current == written) return null
-        written = current
+        if (current == locales) return null
+        locales = current
+        // Compose passes writes on only once a screen has started it, and the app may be running without one.
+        Snapshot.sendApplyNotifications()
         return scope.launch(Dispatchers.IO) { renameNotificationChannels(context) }
     }
 

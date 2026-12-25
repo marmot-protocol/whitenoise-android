@@ -4,9 +4,9 @@
   "categories": {
     "composable_surfaces": [
       {
-        "surface": "Placed widget redraws when the app language changes",
+        "surface": "Placed widget redraws when the app or device language changes",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/widget/WidgetRefreshSignal.kt",
-        "anchor": "state.languageTag,",
+        "anchor": "notificationLanguage?.locales,",
         "test_ids": [
           "SET-129"
         ]

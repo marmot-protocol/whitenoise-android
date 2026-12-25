@@ -1,28 +1,42 @@
 package dev.ipf.whitenoise.android.ui.group
 
+import android.content.Context
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.UserProfileMetadataFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
+import dev.ipf.whitenoise.android.ui.chats.newchat.GROUP_REVIEW_ACTOR_HEX
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupActingAccountIdentity
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupMemberReviewPair
 import dev.ipf.whitenoise.android.ui.chats.newchat.MemberReviewGroup
 import dev.ipf.whitenoise.android.ui.chats.newchat.withGroupReviewActorNpub
+import dev.ipf.whitenoise.android.ui.common.avatarPaletteIndex
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
+import dev.ipf.whitenoise.android.ui.share.chatRow
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
+import dev.ipf.whitenoise.android.ui.share.group
+import dev.ipf.whitenoise.android.ui.share.member
 import dev.ipf.whitenoise.android.ui.share.testAccount
+import dev.ipf.whitenoise.android.ui.theme.AvatarPalette
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -72,6 +86,51 @@ class GroupActionIdentityScreenshotTest : ShotsComposeV2Test() {
     /** Keeps warning, identity and buttons reachable with large RTL text. */
     @Test fun transferIdentityLargeRtl() = capture("large_rtl", rtl = true)
 
+    /** Leaving a direct chat from chat details shows it in its row's color, which is the peer's. */
+    @Test fun leaveDirectChatLight() = captureLeaveFromDetails("light")
+
+    /** The same question in dark mode. */
+    @Test fun leaveDirectChatDark() = captureLeaveFromDetails("dark", dark = true)
+
+    /** Opens the leave question in the real chat details of a direct chat whose group id has another color. */
+    private fun captureLeaveFromDetails(
+        name: String,
+        dark: Boolean = false,
+    ) {
+        val colors = AvatarPalette.colors.size
+        assertNotEquals(
+            "the group id must have its own color for this picture to show anything",
+            avatarPaletteIndex(PEER.hashCode(), colors),
+            avatarPaletteIndex(DIRECT_CHAT.hashCode(), colors),
+        )
+        val state =
+            emptyAppState(
+                profiles =
+                    mutableMapOf(PEER to UserProfileMetadataFfi("maya", "Maya", null, null, null, null, null)),
+                accounts = listOf(testAccount("Owner", GROUP_REVIEW_ACTOR_HEX)),
+                activeAccountRef = "Owner",
+                accountIdHex = { GROUP_REVIEW_ACTOR_HEX },
+            ).withGroupReviewActorNpub()
+        val members = listOf(member(GROUP_REVIEW_ACTOR_HEX, local = true), member(PEER, local = false))
+        val controller =
+            ConversationController(
+                state,
+                group(DIRECT_CHAT).copy(name = ""),
+                initialMemberSnapshot = GroupMemberSnapshot(members),
+                initialChatListRow = chatRow(DIRECT_CHAT).copy(title = "", groupName = ""),
+                initialIsDm = true,
+            )
+        composeRule.setContent {
+            ShotsTheme(darkTheme = dark) { GroupDetailsScreen(state, controller, onBack = {}, onLeft = {}) }
+        }
+        val leave = ApplicationProvider.getApplicationContext<Context>().getString(R.string.leave_chat)
+        composeRule.onNodeWithText(leave).performScrollTo().performClick()
+        val chatName = hasText("Maya") and hasAnyAncestor(isDialog())
+        composeRule.waitUntil(WAIT_MS) { composeRule.onAllNodes(chatName).fetchSemanticsNodes().size == 1 }
+        composeRule.onNode(chatName).assertIsDisplayed()
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/group_action_leave_direct_chat_$name.png")
+    }
+
     private fun capture(
         name: String,
         dark: Boolean = false,
@@ -99,7 +158,7 @@ class GroupActionIdentityScreenshotTest : ShotsComposeV2Test() {
                         GroupActingAccountIdentity(state)
                         GroupMemberReviewPair(
                             appState = state,
-                            group = MemberReviewGroup("garden", "Garden club"),
+                            group = MemberReviewGroup("garden", "Garden club", colorSeed = "garden"),
                             member =
                                 RecipientSearch.Candidate(
                                     hex,
@@ -125,5 +184,11 @@ class GroupActionIdentityScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithTag("confirmation.confirm").performClick()
         composeRule.waitForIdle()
         assertEquals(1, submitted)
+    }
+
+    private companion object {
+        const val WAIT_MS = 5_000L
+        val PEER = "44".repeat(32)
+        val DIRECT_CHAT = "33".repeat(32)
     }
 }
