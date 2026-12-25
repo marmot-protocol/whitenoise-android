@@ -261,21 +261,27 @@ class InviteAccountChatsTest {
         }
         // The conversation covers the chat list, which would otherwise read this member list itself. There is no
         // older chat either: its member list arriving would read the loaded one again before a retry could.
-        val state = inviteState(loadedRow = unnamedRow(LOADED), listVisible = false) { listOf(unnamedRow(LOADED)) }
+        val chatList = CompletableDeferred<List<PresentedChatRowFfi>>()
+        val state = inviteState(loadedRow = unnamedRow(LOADED), listVisible = false) { chatList.await() }
         val controller = controllers.single()
         controller.setChatListHostStarted(false)
         assertFalse(controller.pendingStoppedProfileRefresh)
         var latest = InviteAccountChats()
         composeRule.setContent { latest = rememberInviteAccountChats(state, PEER_A, enabled = true) }
 
+        // The chat list arrives only once the card is waiting for it. If it were there at once, the card would read
+        // the member list twice, and the result settles after the first read while the second may still be running.
+        composeRule.waitForIdle()
+        assertEquals(1, listReads)
+        assertEquals(0, loadedReads)
+        chatList.complete(listOf(unnamedRow(LOADED)))
         awaitApplied { latest.settled }
         // A later read would now succeed and request the member's profile.
         complete = true
         ShadowLooper.idleMainLooper(WAIT_MS, TimeUnit.MILLISECONDS)
         composeRule.waitForIdle()
         assertFalse(controller.pendingStoppedProfileRefresh)
-        // The card starts its read again as the chat list arrives, and that one reads once more.
-        assertEquals(2, loadedReads)
+        assertEquals(1, loadedReads)
         assertEquals(setOf(LOADED), latest.missingMemberGroupIds)
     }
 
