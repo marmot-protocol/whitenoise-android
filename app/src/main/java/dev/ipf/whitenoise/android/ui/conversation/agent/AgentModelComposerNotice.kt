@@ -235,6 +235,7 @@ internal fun ComposerAgentModelStatus(
             } else {
                 null
             },
+        sendsHeldDraft = progress.recoverySends(selected, textState, recipients),
     )
 }
 
@@ -262,7 +263,10 @@ private fun rememberModelRetry(
     return { sender.send(AgentRequest.Set(model.id, change.value, "${model.label} · ${change.value}")) }
 }
 
-/** Renders one model choice's status and the actions that apply to it. */
+/**
+ * Renders one model choice's status and the actions that apply to it. [sendsHeldDraft] names the current-model action
+ * as a send when accepting that model also releases the draft a Send held.
+ */
 @Composable
 @Suppress("LongParameterList")
 internal fun AgentModelComposerNotice(
@@ -276,10 +280,12 @@ internal fun AgentModelComposerNotice(
     onUseCurrent: (() -> Unit)?,
     onRetry: (() -> Unit)?,
     onDismiss: (() -> Unit)? = null,
+    sendsHeldDraft: Boolean = false,
 ) {
     val text = modelNoticeText(status, freshTurnRequired, followUpSelected)
     val recovering = status == AgentModelChangeStatus.Unconfirmed
-    val canUseCurrent = recovering && currentModel != null && onUseCurrent != null
+    // A blank report names no model, so it offers no action that would accept or send with it.
+    val canUseCurrent = recovering && !currentModel.isNullOrBlank() && onUseCurrent != null
     val retry = onRetry.takeIf { recovering }
     val dismiss = onDismiss.takeIf { recovering && !canUseCurrent }
     val useCurrent = onUseCurrent.takeIf { canUseCurrent }
@@ -302,6 +308,7 @@ internal fun AgentModelComposerNotice(
                         dismiss,
                         currentModel,
                         useCurrent,
+                        sendsHeldDraft,
                     )
                 }
             } else {
@@ -327,7 +334,10 @@ private fun modelNoticeText(
             }
     }
 
-/** Displays the actions applicable to the selected agent and the composer draft. */
+/**
+ * Displays the actions applicable to the selected agent and the composer draft. The current-model action reads "Send
+ * with" when [sendsHeldDraft], since that tap also sends the held draft, and "Use" when it only accepts the model.
+ */
 @Composable
 private fun AgentModelNoticeActions(
     followUpSelected: Boolean,
@@ -336,6 +346,7 @@ private fun AgentModelNoticeActions(
     onDismiss: (() -> Unit)?,
     currentModel: String?,
     onUseCurrent: (() -> Unit)?,
+    sendsHeldDraft: Boolean,
 ) {
     FlowRow {
         if (onToggleFollowUp != null) {
@@ -350,9 +361,8 @@ private fun AgentModelNoticeActions(
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.dismiss)) }
         }
         if (onUseCurrent != null && currentModel != null) {
-            TextButton(onClick = onUseCurrent) {
-                Text(stringResource(R.string.agent_model_use_current, currentModel))
-            }
+            val label = if (sendsHeldDraft) R.string.agent_model_send_with_current else R.string.agent_model_use_current
+            TextButton(onClick = onUseCurrent) { Text(stringResource(label, currentModel)) }
         }
     }
 }

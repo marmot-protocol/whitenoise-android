@@ -123,5 +123,6 @@
     <string name="agent_model_follow_up_selected">Il messaggio verrà aggiunto al turno in corso con %1$s. %2$s verrà usato nel prossimo turno.</string>
     <string name="agent_model_follow_up">Continua nel turno in corso</string>
     <string name="agent_model_use_current">Usa %1$s</string>
+    <string name="agent_model_send_with_current">Invia con %1$s</string>
     <string name="agent_model_send_wait">Controlla il modello dell’agente prima di inviare</string>
 </resources>

@@ -334,13 +334,7 @@ private fun LoadedNotificationCategories(
         alertDetails =
             settings.associate { prepared ->
                 val channel = prepared.setting.channel
-                channel to
-                    when {
-                        channel in blockedChannels -> stringResource(R.string.notification_system_blocked)
-                        isMuted && channel != NotificationChannelSpec.MENTIONS ->
-                            stringResource(R.string.notification_alert_paused)
-                        else -> ""
-                    }
+                channel to alertStoppedLabel(channel, blockedChannels, isMuted)?.let { stringResource(it) }.orEmpty()
             },
         alertEnabled =
             settings
@@ -436,7 +430,7 @@ private fun mutedUntilLabel(expiryMillis: Long): String =
         ),
     )
 
-/** Renders the durable mute switch with the direct-mention exception visible in every state. */
+/** Renders the durable mute switch, whose text says in every state that mentions are silenced too. */
 @Composable
 internal fun ConversationMuteSettingsSwitch(
     rowContext: SettingsRowContext,

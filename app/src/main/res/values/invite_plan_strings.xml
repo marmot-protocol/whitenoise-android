@@ -48,6 +48,8 @@
     <string name="group_invite_plan_failed_event_too_large">%1$s — group change too large for relays</string>
     <!-- One person (%1$s) could not be added: uploading invitation data failed. -->
     <string name="group_invite_plan_failed_upload">%1$s — couldn’t upload invitation data</string>
+    <!-- Failure detail after starting a chat, creating a group or inviting people: the invitation data could not be uploaded to a media server. Nothing was sent. -->
+    <string name="error_invite_upload_failed">Couldn’t upload the invitation data, so no invitation was sent. Try again later.</string>
     <!-- One person (%1$s) could not be added: no relay could take the change. -->
     <string name="group_invite_plan_failed_no_relay">%1$s — no usable relay</string>
     <!-- One person (%1$s) could not be added: you are no longer an admin. -->

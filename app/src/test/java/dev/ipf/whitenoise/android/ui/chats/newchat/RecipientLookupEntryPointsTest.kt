@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
@@ -115,6 +116,26 @@ class RecipientLookupEntryPointsTest(
         composeRule.runOnIdle { state.bumpFollowRevision() }
         composeRule.waitUntil(TIMEOUT) { source.deviceQueries.size > searches }
         composeRule.waitForIdle()
+        assertListedInOrder("Natalie", "Ali Baba")
+        assertEquals(listOf("ali"), source.external)
+    }
+
+    /** Typing the same text again keeps a followed person above a better name match the directory left stored. */
+    @Test fun storedDirectoryPeopleStayBelowKnownPeopleWhenTypedAgain() {
+        onDevice.setAll(searchRow(natalie, "Natalie", followed = true))
+        open()
+        type("ali")
+        tap(DIRECTORY)
+        awaitDirectory(1)
+        source.directoryStreams.single().complete(searchRow(bob, "Ali Baba"))
+        awaitText("Ali Baba")
+
+        onDevice.setAll(searchRow(natalie, "Natalie", followed = true), searchRow(bob, "Ali Baba"))
+        type("nobody")
+        awaitOffer(DIRECTORY)
+        composeRule.onNodeWithText("Ali Baba").assertDoesNotExist()
+        type("ali")
+        awaitText("Ali Baba")
         assertListedInOrder("Natalie", "Ali Baba")
         assertEquals(listOf("ali"), source.external)
     }
@@ -294,7 +315,7 @@ class RecipientLookupEntryPointsTest(
         composeRule.setContent {
             WhiteNoiseTheme {
                 CompositionLocalProvider(LocalRecipientSearchSource provides source) {
-                    val selected = mutableStateListOf<RecipientSearch.Candidate>()
+                    val selected = remember { mutableStateListOf<RecipientSearch.Candidate>() }
                     if (visible.value) {
                         when (entry) {
                             Entry.NewMessage -> NewMessageScreen(state, {}, {}, { _, _ -> })

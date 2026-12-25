@@ -54,7 +54,6 @@
     <string name="learn_screen_privacy_block">在對方的個人檔案中&lt;b&gt;封鎖對方&lt;/b&gt;，或從訊息選單中&lt;b&gt;檢舉訊息&lt;/b&gt;。</string>
     <string name="learn_screen_account_title">你的帳戶</string>
     <string name="learn_screen_account_key">如果你的金鑰由 White Noise 保管，請&lt;b&gt;儲存一份加密副本&lt;/b&gt;，而且絕對不要分享金鑰。</string>
-    <string name="learn_screen_account_history">&lt;b&gt;備份你的聊天記錄&lt;/b&gt;，之後可用 12 個復原詞還原。</string>
     <string name="learn_screen_account_device">要&lt;b&gt;使用另一支手機&lt;/b&gt;，請在該手機上登入，選擇「連結此裝置」，然後檢查兩支手機上的表情符號是否相同。</string>
     <string name="learn_screen_account_profiles">&lt;b&gt;新增另一個個人資料&lt;/b&gt;，將工作聊天與私人聊天分開，每個資料都有自己的名稱和頭像。</string>
     <string name="learn_screen_yours_title">隨心自訂</string>

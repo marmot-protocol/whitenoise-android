@@ -82,6 +82,32 @@ internal class NotificationCardPublisher
             }
 
         /**
+         * Waits for a slot to update a card, and only counts the write when the card is new. Android sheds updates
+         * above its rate limit, never a first card.
+         */
+        suspend fun takePostSlot(
+            pacer: NotificationPostPacer,
+            tag: String,
+            id: Int,
+        ) {
+            if (isFirstCard(tag, id)) pacer.recordUnpaced() else pacer.awaitSlot()
+        }
+
+        /**
+         * True only when the tray was read without this card and the app holds no accepted write for it. An accepted
+         * write may not be visible yet, and Android 16 can still treat a card the user swiped away as an update.
+         */
+        private fun isFirstCard(
+            tag: String,
+            id: Int,
+        ): Boolean {
+            if (ConversationCardPostedRegistry.hasPostedAfter(tag, id, cutoffMs = Long.MIN_VALUE)) return false
+            val manager = context.getSystemService(NotificationManager::class.java)
+            val active = manager?.let(::readActiveNotifications) ?: return false
+            return active.none { it.tag == tag && it.id == id }
+        }
+
+        /**
          * Writes one card and reports success without allowing observer failures to alter delivery.
          * The existing write fences stay explicit named arguments at every call.
          */

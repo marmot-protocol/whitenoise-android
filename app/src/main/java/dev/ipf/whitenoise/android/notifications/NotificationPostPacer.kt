@@ -6,16 +6,21 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlin.math.ceil
 
 /**
  * Keeps notification writes under Android's per-app notification rate limit.
  *
- * NotificationManagerService sheds `notify` and `cancel` calls above roughly five per second per package,
- * silently: a shed update leaves the old card content on screen and a shed cancel leaves a card the app
- * believes it removed. Bursts of live updates for one busy conversation reached eight to eleven calls per
- * second in the field. This is a token bucket: a short burst passes untouched, and beyond it every write
- * waits for the next token instead of being dropped. A superseded write is still skipped afterwards by the
- * card's own generation checks, so waiting never changes what ends up on screen, only when.
+ * NotificationManagerService silently sheds an update of a card that is already posted while the package is above
+ * five accepted posts and updates per second, which leaves the old card content on screen. Bursts of live updates
+ * for one busy conversation reached eight to eleven calls per second in the field. This is a token bucket: a short
+ * burst passes untouched, and beyond it every update waits for the next token instead of being dropped. A
+ * superseded write is still skipped afterwards by the card's own generation checks, so waiting never changes what
+ * ends up on screen, only when.
+ *
+ * Android never sheds a card's first post for its rate, but counts it, so [recordUnpaced] takes a token without
+ * waiting. It neither sheds nor counts a cancel; group dismissals wait for a slot only to stay in step with the
+ * summary writes.
  */
 class NotificationPostPacer(
     private val refillIntervalMillis: Long = REFILL_INTERVAL_MILLIS,
@@ -23,6 +28,7 @@ class NotificationPostPacer(
     private val nowMillis: () -> Long = { System.nanoTime() / NANOS_PER_MILLI },
     private val sleep: suspend (Long) -> Unit = { delay(it) },
 ) {
+    private val turns = Mutex()
     private val mutex = Mutex()
     private var tokens = burstCapacity.toDouble()
     private var lastRefillAtMillis = Long.MIN_VALUE
@@ -30,26 +36,46 @@ class NotificationPostPacer(
     @Volatile
     private var unpacedForTests = false
 
-    /** Takes one write token, waiting for the bucket to refill when a burst has used them up; returns the wait. */
-    suspend fun awaitSlot(): Long {
-        if (unpacedForTests) return 0L
-        val wait =
-            mutex.withLock {
-                val now = nowMillis()
-                if (lastRefillAtMillis == Long.MIN_VALUE) lastRefillAtMillis = now
-                refill(now)
-                if (tokens >= 1.0) {
-                    tokens -= 1.0
-                    0L
-                } else {
-                    val wait = ((1.0 - tokens) * refillIntervalMillis).toLong().coerceAtLeast(1L)
-                    tokens -= 1.0
-                    wait
-                }
+    /**
+     * Takes one write token, waiting for the bucket to refill when a burst has used them up; returns the wait.
+     * Waiting writes go in turn, and each looks again after its wait: first cards posted meanwhile count toward
+     * Android's rate, so a write that ignored them could be shed.
+     */
+    suspend fun awaitSlot(): Long =
+        turns.withLock {
+            var waited = 0L
+            var wait = takeTokenOrWait()
+            while (wait > 0L) {
+                sleep(wait)
+                waited += wait
+                wait = takeTokenOrWait()
             }
-        if (wait > 0) sleep(wait)
-        return wait
+            waited
+        }
+
+    /**
+     * Counts a write Android accepts at any rate, without waiting. The debt stops at [MAX_UNPACED_DEBT], so however
+     * many first cards arrive together, the next update waits at most five refill intervals after the last one.
+     */
+    suspend fun recordUnpaced() {
+        mutex.withLock {
+            refill(nowMillis())
+            tokens = (tokens - 1.0).coerceAtLeast(-MAX_UNPACED_DEBT)
+        }
     }
+
+    /** Takes a token and returns zero, or returns how long until one is due. */
+    private suspend fun takeTokenOrWait(): Long =
+        mutex.withLock {
+            if (unpacedForTests) return@withLock 0L
+            refill(nowMillis())
+            if (tokens >= 1.0) {
+                tokens -= 1.0
+                0L
+            } else {
+                ceil((1.0 - tokens) * refillIntervalMillis).toLong().coerceAtLeast(1L)
+            }
+        }
 
     /**
      * Lets every write through at once while a test fixture owns [shared], and restores a full burst either way, so
@@ -67,7 +93,9 @@ class NotificationPostPacer(
         }
     }
 
+    /** Adds the tokens earned since the last look, up to the burst capacity. */
     private fun refill(now: Long) {
+        if (lastRefillAtMillis == Long.MIN_VALUE) lastRefillAtMillis = now
         val elapsed = (now - lastRefillAtMillis).coerceAtLeast(0L)
         if (elapsed <= 0L) return
         tokens = minOf(burstCapacity.toDouble(), tokens + elapsed.toDouble() / refillIntervalMillis)
@@ -80,6 +108,12 @@ class NotificationPostPacer(
 
         /** Writes that may go out back to back before pacing starts; the platform tolerates a short burst. */
         const val BURST_CAPACITY = 4
+
+        /**
+         * Tokens first cards may owe. Android's rate estimate needs up to one second of quiet after an unlimited
+         * burst before it accepts an update; repaying four tokens and earning one takes 1.1 seconds.
+         */
+        private const val MAX_UNPACED_DEBT = 4.0
         private const val NANOS_PER_MILLI = 1_000_000L
 
         /** The process-wide pacer every presenter shares, because the platform limit is per package. */

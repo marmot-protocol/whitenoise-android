@@ -142,7 +142,11 @@ private fun ContactPresentation(
         confirmLabel = "Fixture next",
         reviewGroup =
             if (fixture.scenario == "surface-contact-group-selected") {
-                MemberReviewGroup("fixture-review-destination", "Fixture destination")
+                MemberReviewGroup(
+                    "fixture-review-destination",
+                    "Fixture destination",
+                    colorSeed = "fixture-review-destination",
+                )
             } else {
                 null
             },

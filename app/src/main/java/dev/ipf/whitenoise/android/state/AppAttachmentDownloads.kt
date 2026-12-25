@@ -6,6 +6,7 @@ import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.whitenoise.android.media.AttachmentBodyFence
 import dev.ipf.whitenoise.android.media.DiskByteCache
+import dev.ipf.whitenoise.android.media.attachmentCacheAccount
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -86,14 +87,20 @@ internal class AppAttachmentDownloads(
 
     /**
      * Cancels every in-flight download (their Deferred may hold plaintext or a retained-media outcome) and drops
-     * both indexes so the next session starts cold.
+     * both indexes so the next session starts cold. Only a fetch that a running Save needs goes on: an account switch
+     * does not stop a Save, while Sign out and Sign Out & Wipe have stopped the account's Saves by now.
      */
     internal fun cancelAll() {
         synchronized(inFlightDownloadsLock) {
             inFlightDownloads.values.forEach { it.cancel() }
             inFlightDownloads.clear()
         }
-        inFlightAttachmentAcquisitions.cancelAll()
+        inFlightAttachmentAcquisitions.cancelAll(keep = AttachmentSaveSettlement::needsFetch)
+    }
+
+    /** Cancels the fetches of [accountRef], which is wiped while another account is on screen. */
+    internal fun cancelAccount(accountRef: String) {
+        inFlightAttachmentAcquisitions.cancelAll(keep = { attachmentCacheAccount(it) != accountRef })
     }
 
     /**

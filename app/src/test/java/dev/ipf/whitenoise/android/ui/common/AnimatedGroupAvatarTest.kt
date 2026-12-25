@@ -167,6 +167,7 @@ class AnimatedGroupAvatarTest {
                                 reads++
                                 twoFrameGif()
                             },
+                        colorSeed = "group",
                     ),
                 )
             }

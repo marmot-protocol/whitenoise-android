@@ -10,7 +10,6 @@ import dev.ipf.marmotkit.OnboardingSnapshotFfi
 import dev.ipf.whitenoise.android.core.linkedDevicesAvailable
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.DeviceLinkOffers
-import dev.ipf.whitenoise.android.state.HistoryBackupScheduleSignals
 import dev.ipf.whitenoise.android.state.PendingAmberReconnectSelection
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.appStateDebug
@@ -45,8 +44,9 @@ internal class AccountSetupCoordinator(
     var controller by mutableStateOf<AccountSetupController?>(null)
         private set
     private var generation = 0L
-    internal val appStateForBackupSetup: WhiteNoiseAppState get() = app
+    internal val appStateForSetup: WhiteNoiseAppState get() = app
     internal val eligibilityState = AccountSetupEligibilityState()
+    internal val readRetry = AccountSetupReadRetry(this, scope)
     private val commands = Commands()
 
     /** Account-scoped setup eligibility returned from one runtime generation. */
@@ -128,6 +128,7 @@ internal class AccountSetupCoordinator(
             confirmedRuntime = if (matchesRuntime) state.runtime else null,
             expectedEpoch = state.invalidationEpoch,
         )
+        readRetry.restart()
     }
 
     /** Whether MDK requires explicit destructive recovery before this account can resume setup. */
@@ -135,14 +136,6 @@ internal class AccountSetupCoordinator(
 
     /** Pending accounts stay visible in the picker but are excluded from normal background work. */
     fun eligible(account: AccountSummaryFfi): Boolean = eligibilityState.eligible(account)
-
-    /**
-     * Three-valued setup eligibility for backup scheduling: rereads MDK onboarding state when a previous read failed
-     * transiently so observer backoff and worker retries recover without an external account refresh.
-     */
-    val backupScheduleEligibility: suspend (AccountSummaryFfi) -> Boolean? = { account ->
-        resolveBackupScheduleEligibility(account)
-    }
 
     /**
      * Imports only local identity material and then mounts the saved preflight route. [selectedRelaysOnly] keeps
@@ -412,7 +405,7 @@ private data class SetupRuntimeOwner(
     val epoch: Int,
 )
 
-/** Applies an atomic setup-eligibility update and invalidates backup scheduling whenever Compose sets change. */
+/** Applies an atomic setup-eligibility update. */
 @Suppress("LongParameterList") // Carries the atomic eligibility transition and epoch guard in one call.
 internal fun AccountSetupCoordinator.updateEligibility(
     nextPending: (Set<String>) -> Set<String> = { it },
@@ -425,19 +418,17 @@ internal fun AccountSetupCoordinator.updateEligibility(
     bumpInvalidationEpoch: Boolean = false,
     expectedEpoch: Long? = null,
 ) {
-    val changed =
-        eligibilityState.applyEligibilityUpdate(
-            nextPending = nextPending,
-            nextRecoveryRequired = nextRecoveryRequired,
-            nextReadFailed = nextReadFailed,
-            confirmedReady = confirmedReady,
-            confirmedRuntimeGeneration = confirmedRuntimeGeneration,
-            confirmedRuntime = confirmedRuntime,
-            invalidateConfirmedReady = invalidateConfirmedReady,
-            bumpInvalidationEpoch = bumpInvalidationEpoch,
-            expectedEpoch = expectedEpoch,
-        )
-    if (changed) HistoryBackupScheduleSignals.invalidate()
+    eligibilityState.applyEligibilityUpdate(
+        nextPending = nextPending,
+        nextRecoveryRequired = nextRecoveryRequired,
+        nextReadFailed = nextReadFailed,
+        confirmedReady = confirmedReady,
+        confirmedRuntimeGeneration = confirmedRuntimeGeneration,
+        confirmedRuntime = confirmedRuntime,
+        invalidateConfirmedReady = invalidateConfirmedReady,
+        bumpInvalidationEpoch = bumpInvalidationEpoch,
+        expectedEpoch = expectedEpoch,
+    )
 }
 
 /** Returns true when [account] is signed in and already confirmed ready for [owner] without pending setup. */
@@ -447,7 +438,7 @@ private fun AccountSetupCoordinator.isConfirmedReadyForSwitch(
 ): Boolean {
     val keys = accountKeys(account)
     return controller?.account !in keys &&
-        appStateForBackupSetup.accounts.firstOrNull { it.label == account }?.signedOut == false &&
+        appStateForSetup.accounts.firstOrNull { it.label == account }?.signedOut == false &&
         eligibilityState.isConfirmedReady(account, owner.epoch, owner.runtime, keys)
 }
 
@@ -460,7 +451,7 @@ private suspend fun AccountSetupCoordinator.runLiveSetupRouteCheck(
 ): Boolean {
     /** Cancels once the runtime is replaced, and reports whether a newer selection retired this route. */
     fun superseded(): Boolean {
-        appStateForBackupSetup.requireSetupOwner(owner)
+        appStateForSetup.requireSetupOwner(owner)
         return !mayRoute()
     }
     val startEpoch = eligibilityState.invalidationEpoch

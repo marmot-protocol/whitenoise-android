@@ -121,7 +121,7 @@
     <string name="device_link_pending_approver_here">Keep White Noise open and stay online. This device approved the link.</string>
     <!-- %1$s is the displayed name of the device that approved the link. -->
     <string name="device_link_pending_approver_named">Keep White Noise open and stay online on %1$s, which approved the link.</string>
-    <string name="device_link_pending_approver_unknown">The approving device is unknown. Remove the pending device once linking finishes.</string>
+    <string name="device_link_pending_approver_unknown">The approving device is unknown or being removed. Remove the pending device once linking finishes.</string>
     <string name="device_link_pending_cleanup_window">Unfinished links can clear about an hour after they start.</string>
     <string name="device_link_pending_next_step">Once linking finishes, remove the device being linked. If the link clears, link the device again.</string>
     <string name="device_repair_busy">Your devices are still applying an earlier change. Try again later.</string>

@@ -262,7 +262,6 @@ private fun GroupDetailsNoticesSection(
         GroupPendingCommitNoticeHost(controller, Modifier.padding(horizontal = Dimens.spaceLg).padding(top = 8.dp))
     }
     inputs.leaveBlockedNotice(Modifier.padding(horizontal = Dimens.spaceLg).padding(top = 8.dp))
-    ChatHistoryBackupHint(inputs.sheets.appState, controller)
     inputs.members.rosterLoadError()
     GroupExpiredInvitesNotice(inputs.members.expiredInvites().count, onOpen = inputs.members.openMembers)
     if (!inputs.sheets.isDm && controller.isSelfMember) {

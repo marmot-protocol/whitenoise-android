@@ -6,6 +6,9 @@ import android.content.pm.PackageManager
 import androidx.startup.InitializationProvider
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
@@ -25,6 +28,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
@@ -109,9 +113,9 @@ class WorkManagerStartupInitializationTest {
         assertEquals(2, invocations.get())
     }
 
-    /** The first-frame hook keeps app updates independent of a still-unread account inventory. */
+    /** The first-frame hook cancels the retired history backup job and keeps app updates scheduled (#6247). */
     @Test
-    fun periodicWorkInitializationWaitsForAnAuthoritativeBackupInventory() {
+    fun periodicWorkInitializationCancelsRetiredHistoryBackupWork() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         WorkManagerTestInitHelper.initializeTestWorkManager(
             context,
@@ -120,12 +124,20 @@ class WorkManagerStartupInitializationTest {
         val application = context.applicationContext as WhiteNoiseApplication
         val dispatcher = StandardTestDispatcher()
         val scope = TestScope(dispatcher)
+        val workManager = WorkManager.getInstance(context)
+        val retired =
+            PeriodicWorkRequestBuilder<NotificationMarkReadWorker>(1, TimeUnit.DAYS)
+                .setInitialDelay(1, TimeUnit.DAYS)
+                .build()
+        workManager
+            .enqueueUniquePeriodicWork("history_backup", ExistingPeriodicWorkPolicy.KEEP, retired)
+            .result
+            .get()
 
         application.ensurePeriodicWorkScheduled(scope)
         scope.advanceUntilIdle()
 
-        val workManager = WorkManager.getInstance(context)
-        assertEquals(0, workManager.getWorkInfosForUniqueWork("history_backup").get().size)
+        assertEquals(WorkInfo.State.CANCELLED, workManager.getWorkInfoById(retired.id).get()?.state)
         assertEquals(0, workManager.getWorkInfosForUniqueWork("disappearing_message_sweep").get().size)
         assertEquals(
             if (BuildConfig.SELF_UPDATE_ENABLED) 1 else 0,

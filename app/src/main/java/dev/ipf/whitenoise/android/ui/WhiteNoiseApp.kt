@@ -74,6 +74,7 @@ import dev.ipf.whitenoise.android.ui.common.TopNoticeSnackbarTimeoutEffect
 import dev.ipf.whitenoise.android.ui.common.WarmResumeUsefulSurface
 import dev.ipf.whitenoise.android.ui.common.peopleRelationshipsFor
 import dev.ipf.whitenoise.android.ui.common.rememberExplanationHostState
+import dev.ipf.whitenoise.android.ui.common.rememberOnScreen
 import dev.ipf.whitenoise.android.ui.common.rememberTopNoticeSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.LocalExternalOpenSettings
 import dev.ipf.whitenoise.android.ui.conversation.media.SHARED_MEDIA_MAX_AGE_MS
@@ -201,7 +202,6 @@ internal fun WhiteNoiseApp(
                 present = { titleRes, kind -> appState.presentTransient(titleRes, kind = kind) },
             )
         }
-    val transientNotice = appState.transientNotice
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val shareImport =
@@ -381,7 +381,7 @@ internal fun WhiteNoiseApp(
         appState.enableDefaultNotificationsIfReady()
     }
     RootToastSnackbarEffect(appState, snackbarHostState, retryLabel = stringResource(R.string.retry))
-    TransientNoticeTimeoutEffect(transientNotice, appState::clearTransientNotice)
+    TransientNoticeTimeoutEffect(appState.transientNotice, rememberOnScreen(appState), appState::clearTransientNotice)
     // Snackbars time out here, at the root, so a slot that is hidden by app lock or replaced by a modal
     // cannot pause the clock and show a confirmation for its full length a second time.
     TopNoticeSnackbarTimeoutEffect(snackbarHostState)
