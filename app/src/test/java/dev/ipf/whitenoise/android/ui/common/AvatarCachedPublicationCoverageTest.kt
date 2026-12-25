@@ -75,8 +75,9 @@ class AvatarCachedPublicationCoverageTest {
         }
         composeRule.waitUntil(5_000) { fetches.get() == 1 }
         composeRule.onNodeWithText("A").assertExists()
-        // Joins A's request, so its failure is recorded before the cooldown is expired below.
-        assertNull(runBlocking { AvatarImageLoader.load(URL) })
+        // Joins A's request, so its failure is recorded before the cooldown is expired below. Requests are shared
+        // per account and owner, so without A's own values this would download again.
+        assertNull(runBlocking { AvatarImageLoader.load(URL, AvatarImageLoader.publicProfiles(), owner = "alice") })
         composeRule.runOnIdle {
             AvatarImageLoader.expireFailureCooldownForTests()
             online.set(true)
