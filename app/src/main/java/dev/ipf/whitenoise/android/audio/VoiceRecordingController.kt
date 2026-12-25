@@ -206,11 +206,7 @@ class VoiceRecordingController internal constructor(
 
     /** Publishes a prepared recorder only if [generation] still owns the start. */
     private suspend fun openRecorder(generation: Long): Boolean {
-        val file =
-            File(
-                outputDirectory,
-                "voice-${System.currentTimeMillis()}.${VoiceRecorder.FILE_EXTENSION}",
-            )
+        val file = File(outputDirectory, "voice-${System.currentTimeMillis()}.${VoiceRecorder.FILE_EXTENSION}")
         val r = recorderFactory(context, file, bitrateProvider())
         return try {
             withContext(recorderDispatcher) { r.start() }
@@ -226,26 +222,30 @@ class VoiceRecordingController internal constructor(
             startTick(r, baseElapsedMs = 0L)
             true
         } catch (c: CancellationException) {
-            cleanupFailedStart(r)
+            cleanupFailedStart(r, generation)
             throw c
         } catch (t: Throwable) {
-            val reportError = isRecording
-            cleanupFailedStart(r)
-            if (reportError) onError(t)
+            if (cleanupFailedStart(r, generation)) onError(t)
             false
         }
     }
 
-    /** Releases the recorder, focus and microphone lease after a take fails to start. */
-    private suspend fun cleanupFailedStart(r: VoiceRecordingSession) {
+    /** Closes [r], then ends its take unless a cancel or newer press took over. Returns whether it was wanted. */
+    private suspend fun cleanupFailedStart(
+        r: VoiceRecordingSession,
+        generation: Long,
+    ): Boolean {
         withContext(NonCancellable + recorderDispatcher) { runCatching { r.cancel() } }
+        if (!startRequests.isCurrent(generation)) return false
         recorder = null
-        if (isRecording) {
+        val wasWanted = isRecording
+        if (wasWanted) {
             abandonRecordingFocus()
             isRecording = false
             resetRecordingUiState()
         }
         releaseMicrophoneLease()
+        return wasWanted
     }
 
     /** Publishes captured time from [baseElapsedMs] and stops the take at its limit or interruption. */
