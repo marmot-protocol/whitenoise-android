@@ -125,7 +125,7 @@ private fun WhiteNoiseAppState.isReadAgain(state: NotificationCandidateState): B
     }
 
 /**
- * Whether a write under [epoch] was turned down by the app being opened, left or locked, or by a sweep of expired
+ * Whether a write under [epoch] was turned down by the app being opened or left, or by a sweep of expired
  * messages since [sweeps], not by the message. A sweep of another chat counts too and costs at most one more read.
  */
 private fun WhiteNoiseAppState.isRefusalPassing(
@@ -133,7 +133,6 @@ private fun WhiteNoiseAppState.isRefusalPassing(
     sweeps: Long,
 ): Boolean =
     !notificationPostEpoch.isCurrent(epoch) ||
-        appLock.coversApp ||
         ConversationCardPostSynchronizer.sweepGeneration != sweeps
 
 /** Writes the card [candidateState] allows. */

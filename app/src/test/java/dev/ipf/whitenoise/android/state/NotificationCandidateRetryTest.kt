@@ -277,6 +277,20 @@ internal class NotificationCandidateRetryTest : NotificationCandidateRetryTestBa
             assertFalse("the text stays behind the lock", "text" in cardMessages())
         }
 
+    /** Muting the chat ends the retry behind the lock screen too. */
+    @Test
+    fun mutingTheChatEndsTheRetryBehindTheLockScreen() =
+        withFixture { fixture ->
+            withheldMessage(fixture)
+            muteRead.set { _, _ -> muteSettings(muted = true) }
+            fixture.onMain {
+                fixture.appState.setAppInForeground(true)
+                showAppLock(fixture.appState)
+            }
+            awaitMain("the retry to end") { !fixture.retryPending() }
+            assertFalse("a muted chat stays silent", cardActive())
+        }
+
     /** #6351: leaving the lock screen without unlocking keeps the retry, which then posts the message in full. */
     @Test
     fun leavingTheLockScreenKeepsTheRetry() =
