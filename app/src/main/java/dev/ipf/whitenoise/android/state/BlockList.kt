@@ -10,7 +10,6 @@ import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.BlockListSubscriptionInterface
 import dev.ipf.marmotkit.BlockedUserFfi
 import dev.ipf.marmotkit.MarmotKitException
-import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.MdkReferenceDecoder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -48,8 +47,8 @@ internal class RuntimeMirrors(
     /** Advances on each runtime publication, the first attach included, which `runtimeGeneration` does not cover. */
     val externalTreeInviteRuntime = mutableIntStateOf(0)
 
-    /** Objects that create Compose state as they load. Listing them loads them before background work can. */
-    val screenStateObjects: List<Any> = listOf(AvatarImageLoader, MdkReferenceDecoder)
+    /** Creates Compose state as it loads. Holding it here loads it before background work can. */
+    val referenceDecoder = MdkReferenceDecoder
 }
 
 /** Outcome of a block or unblock request, as the UI must present it. */

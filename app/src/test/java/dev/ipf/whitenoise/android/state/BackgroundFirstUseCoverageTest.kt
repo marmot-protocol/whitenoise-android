@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.compose.runtime.snapshots.Snapshot
-import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.MdkReferenceDecoder
 import dev.ipf.whitenoise.android.mainKotlinFiles
 import dev.ipf.whitenoise.android.mainSourceFile
@@ -13,6 +12,7 @@ import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -109,10 +109,12 @@ class BackgroundFirstUseCoverageTest {
         }
     }
 
-    /** Background work uses these objects too, so the app state loads them before any screen or background work. */
+    /** Warming a message's mentions can be the first use. The field is read directly, so a lazy one fails here. */
     @Test
-    fun objectsThatCreateStateAsTheyLoadAreLoadedWithTheAppState() {
-        assertEquals(listOf(AvatarImageLoader, MdkReferenceDecoder), appState().runtimeMirrors.screenStateObjects)
+    fun referenceDecoderIsLoadedWithTheAppState() {
+        val field = RuntimeMirrors::class.java.getDeclaredField("referenceDecoder").apply { isAccessible = true }
+
+        assertSame(MdkReferenceDecoder, field.get(appState().runtimeMirrors))
     }
 
     /**
