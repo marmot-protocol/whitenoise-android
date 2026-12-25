@@ -247,7 +247,7 @@
     <string name="link_request_blocked_title">Verknüpfungsanfrage blockiert</string>
     <string name="link_request_blocked_title_other_profile">Verknüpfungsanfrage an %1$s blockiert</string>
     <string name="link_request_blocked_reason">Diese Anmeldung wurde als fremd markiert oder ihr Gerät wurde entfernt.</string>
-    <string name="link_request_blocked_if_yours">Wenn das dein Gerät ist, entferne dort dieses Profil und seine Chats aus White Noise. Nur abmelden reicht nicht. Melde dich danach erneut an, um es zu verknüpfen.</string>
+    <string name="link_request_blocked_if_yours">Wenn das dein Gerät ist, entferne dort dieses Profil und seine Chats aus White Noise. Abmelden allein reicht nicht. Melde dich danach erneut an, um es zu verknüpfen.</string>
     <string name="link_request_blocked_if_not">Wenn es nicht deins ist, hat möglicherweise jemand deinen geheimen Schlüssel.</string>
     <string name="link_activity_ended_link_failed">Verknüpfung nicht abgeschlossen</string>
 </resources>
