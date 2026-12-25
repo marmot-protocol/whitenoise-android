@@ -107,6 +107,7 @@ class ChatOpenFirstHistoryTest {
         opens.forEach { open ->
             open.release()
             open.releaseOlder()
+            open.releaseDeferredJump()
             open.controller.onCleared()
         }
         TimeZone.setDefault(originalTimeZone)
@@ -514,6 +515,70 @@ class ChatOpenFirstHistoryTest {
         assertTrue("the chat must stay at the older message", key(20) in draws.last().messageKeys())
     }
 
+    /** A reader who scrolls while the return to the newest messages runs keeps that position once it is refused. */
+    @Test
+    fun scrollDuringAReturnThatIsRefusedKeepsTheReadersPosition() {
+        val open = openWithDeferredJump(firstUnread = 20)
+        val latestGate = CompletableDeferred<Unit>()
+        open.timeline.beforeLatestReply = { latestGate.await() }
+        sendDuringTheDeferredJump(open)
+        settleUntil { open.timeline.returnToLatestCallCount == 1 }
+        val chosen = scrollBack()
+        latestGate.complete(Unit)
+        open.releaseOlder()
+        assertStaysAt(chosen)
+    }
+
+    /** A reader who scrolls after the refused return, while the unread message loads, keeps that position. */
+    @Test
+    fun scrollWhileTheUnreadMessageLoadsAfterARefusedReturnKeepsTheReadersPosition() {
+        assertScrollDuringTheReentryStays(openWithDeferredJump(firstUnread = 20))
+    }
+
+    /** A reader who scrolls after the refused return, while the saved position loads, keeps that position. */
+    @Test
+    fun scrollWhileTheSavedPositionLoadsAfterARefusedReturnKeepsTheReadersPosition() {
+        assertScrollDuringTheReentryStays(openWithDeferredJump(savedAt = 20))
+    }
+
+    /**
+     * A chat whose first page has neither the newest messages nor its entry message, with an engine that is not ready
+     * for the first jump to that message and refuses every return to the newest messages.
+     */
+    private fun openWithDeferredJump(
+        firstUnread: Int? = null,
+        savedAt: Int? = null,
+    ) = HeldOpen(
+        records = history(120),
+        preview = null,
+        firstUnread = firstUnread,
+        failure = null,
+        savedAt = savedAt,
+        firstPageSize = 60,
+        parkedRows = 65..105,
+        returnFails = true,
+        defersFirstJump = true,
+    ).also { opens += it }
+
+    /** Mounts [open] and sends while the engine still holds the first jump, which then answers not-ready. */
+    private fun sendDuringTheDeferredJump(open: HeldOpen) {
+        mount(open)
+        open.release()
+        settleUntil { open.timeline.jumpCallCount == 1 }
+        send(open)
+        open.releaseDeferredJump()
+    }
+
+    /** Scrolls while the entry message loads again after the refused return and checks that the reader stays there. */
+    private fun assertScrollDuringTheReentryStays(open: HeldOpen) {
+        sendDuringTheDeferredJump(open)
+        settleUntil { open.timeline.jumpCallCount == 2 }
+        assertTrue("the return must have been refused first", open.timeline.returnToLatestCallCount > 0)
+        val chosen = scrollBack()
+        open.releaseOlder()
+        assertStaysAt(chosen)
+    }
+
     /** Drags the messages down as a reader does and returns the rows that then rest in view. */
     private fun scrollBack(): List<String> {
         drawHeldSteps()
@@ -754,9 +819,11 @@ class ChatOpenFirstHistoryTest {
         parkedRows: IntRange? = null,
         busyReplies: Int = 0,
         returnFails: Boolean = false,
+        defersFirstJump: Boolean = false,
     ) {
         private val gate = CountDownLatch(1)
         private val olderGate = CompletableDeferred<Unit>()
+        private val deferredJumpGate = CompletableDeferred<Unit>()
         private val historyIds = records.map { it.messageIdHex }
         val saved = savedAt?.let { ConversationScrollSnapshot(it, 0, key(it), messageId(it)) }
         private val row =
@@ -785,7 +852,7 @@ class ChatOpenFirstHistoryTest {
             }
         private val parkedWindow =
             parkedRows?.let {
-                agentStartupWindow(records.slice(it), firstUnreadId = messageId(checkNotNull(firstUnread)))
+                agentStartupWindow(records.slice(it), firstUnreadId = messageId(checkNotNull(firstUnread ?: savedAt)))
             }
         private val busy = TimelinePageOutcome.Unchanged(ConversationWindowUnchangedReason.NOT_READY, null)
         private val refused = TimelinePageOutcome.Unchanged(ConversationWindowUnchangedReason.TERMINAL, null)
@@ -797,15 +864,20 @@ class ChatOpenFirstHistoryTest {
                         if (returnFails) refused else busy
                     },
                 jumpOutcomes =
-                    listOfNotNull(olderWindow, olderWindow)
-                        .map { ConversationJumpOutcome.Window(TimelinePageOutcome.Advanced(it.page)) }
+                    listOfNotNull(busy.takeIf { defersFirstJump })
+                        .plus(listOfNotNull(olderWindow, olderWindow).map { TimelinePageOutcome.Advanced(it.page) })
+                        .map(ConversationJumpOutcome::Window)
                         .toMutableList(),
             ).apply {
                 if (!returnFails) latestReplies += latestWindow
                 latestOutcomes += List(busyReplies) { busy }
                 beforeJumpReply = {
-                    olderGate.await()
-                    installedWindow = olderWindow
+                    if (defersFirstJump && jumpCallCount == 1) {
+                        deferredJumpGate.await()
+                    } else {
+                        olderGate.await()
+                        installedWindow = olderWindow
+                    }
                 }
                 beforeSnapshotReply = {
                     gate.await()
@@ -855,6 +927,9 @@ class ChatOpenFirstHistoryTest {
 
         /** Lets the window around the older unread or saved message reply. */
         fun releaseOlder() = olderGate.complete(Unit)
+
+        /** Lets the first jump answer not-ready. */
+        fun releaseDeferredJump() = deferredJumpGate.complete(Unit)
     }
 
     private companion object {

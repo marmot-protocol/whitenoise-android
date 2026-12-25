@@ -152,6 +152,7 @@ internal class ConversationNavigationState(
         searchJob?.cancel()
         targetHighlight.clear()
         transcriptNavigationJob?.cancel()
+        sentReturn.leavePositionToReader()
         beforeClaim()
         return targetNavigation.begin()
     }
@@ -170,6 +171,7 @@ internal class ConversationNavigationState(
         val previousSearchJob = searchJob
         previousSearchJob?.cancel()
         transcriptNavigationJob?.cancel()
+        sentReturn.leavePositionToReader()
         targetHighlight.clear()
         val navigationRequest = targetNavigation.begin()
         searchJob =
@@ -200,6 +202,7 @@ internal class ConversationNavigationState(
     fun cancelForReaderScroll() {
         transcriptNavigationJob?.cancel()
         targetNavigation.cancel()
+        sentReturn.leavePositionToReader()
     }
 
     /**

@@ -55,6 +55,11 @@ internal class SentMessageReturn {
             }
         }
     }
+
+    /** The reader scrolled or jumped after a failed return, so the opening chat no longer takes its position back. */
+    fun leavePositionToReader() {
+        failed = false
+    }
 }
 
 /** The previous newest key must still immediately precede the newly appended sends. */

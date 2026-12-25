@@ -16,10 +16,29 @@ import dev.ipf.whitenoise.android.state.loadConversationEntryUnreadMessageAvaila
 import dev.ipf.whitenoise.android.state.loadMessageAvailability
 import dev.ipf.whitenoise.android.state.loadUntilMessageAvailable
 import dev.ipf.whitenoise.android.state.lookupMessageRecord
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.merge
 
 /** Frames a hidden landing may spend retrying an unmeasurable row before the ordinary entry takes over. */
 private const val MAX_LANDING_COMMIT_ATTEMPTS = 24
+
+/**
+ * Runs [enter] until it ends, which gives false, or until [stopped] holds, which gives true. Stopping also ends a load
+ * in flight, whose window would otherwise replace the messages under a reader who scrolled or jumped.
+ */
+private suspend fun enterUntil(
+    stopped: () -> Boolean,
+    enter: suspend () -> Unit,
+): Boolean {
+    val entered =
+        flow {
+            enter()
+            emit(false)
+        }
+    return merge(entered, snapshotFlow(stopped).filter { it }).first()
+}
 
 /**
  * A notification card's captured destination, paired with the account and group it was issued for so
@@ -191,16 +210,15 @@ internal class ConversationEntryPositioning(
 
     /**
      * Leaves the transcript at a message sent while this entry loaded, whose reveal places the newest edge. When that
-     * reveal cannot reach the newest messages, [enterAgain] runs instead. Without such a message it returns false.
+     * reveal cannot reach the newest messages, [enterAgain] runs instead, until the reader scrolls or jumps. Without
+     * such a message it returns false.
      */
     suspend fun keepAcceptedSend(enterAgain: suspend () -> Unit): Boolean {
         if (!inputs.acceptedSendOwnsEntry()) return false
         snapshotFlow { inputs.acceptedSendReturning() }.first { !it }
-        when {
-            !owner.isActive -> Unit
-            !inputs.acceptedSendOwnsEntry() -> enterAgain()
-            else -> yieldLanding(controller.conversationTimelineStructure(), renderedTimeline())
-        }
+        val transcriptKeepsItsPlace = { inputs.acceptedSendOwnsEntry() && !inputs.acceptedSendReturning() }
+        val keeps = !owner.isActive || transcriptKeepsItsPlace() || enterUntil(transcriptKeepsItsPlace, enterAgain)
+        if (keeps && owner.isActive) yieldLanding(controller.conversationTimelineStructure(), renderedTimeline())
         return true
     }
 

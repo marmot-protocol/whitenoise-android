@@ -53,7 +53,8 @@ private const val FOREGROUND_PRESENTATION_SETTLE_TIMEOUT_MS = 1_500L
  *
  * A keyboard that rises while an accepted send still returns to the newest messages waits for that send, because
  * restoring the old reading position would cancel it. The position is restored only if the return did not get there
- * and the reader neither drags nor jumps elsewhere meanwhile.
+ * and the reader neither drags nor jumps elsewhere meanwhile. Leaving the app during either wait hands the position to
+ * the foreground restore, which this effect must not replace.
  */
 @Suppress("FunctionNaming") // Jetpack Compose functions use UpperCamelCase.
 @OptIn(ExperimentalLayoutApi::class)
@@ -91,6 +92,8 @@ internal fun ConversationImeReanchorEffect(
             val placedElsewhere = scrollCoordinator.isFollowingTail || scrollCoordinator.mode.ownsListMovement
             if (placedElsewhere || scrollCoordinator.userGestureInProgress) return@LaunchedEffect
         }
+        // Leaving the app ends the send, and can also come while the keyboard still rises.
+        if (scrollCoordinator.foregroundRestorePending) return@LaunchedEffect
         val snapshot = imeTransitionBookmark.value ?: scrollCoordinator.bookmark(currentScrollAnchor())
         when (snapshot.settledMode) {
             ConversationScrollMode.FollowingTail ->

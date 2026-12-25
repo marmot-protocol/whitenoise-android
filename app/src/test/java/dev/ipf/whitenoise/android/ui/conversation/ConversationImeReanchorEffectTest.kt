@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * What an opened keyboard does with the reading position once the accepted send it waited for has ended: it restores
- * the position after a failed return, and writes nothing over a jump or drag that took the transcript over.
+ * the position after a failed return, and writes nothing over a jump, drag or foreground restore that took over.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -149,6 +149,22 @@ class ConversationImeReanchorEffectTest {
         }
         composeRule.waitForIdle()
         assertTrue("nothing may scroll under the finger: $writes", writes.isEmpty())
+    }
+
+    /** Leaving the app ends the send. The foreground restore that begins then keeps the reading position. */
+    @Test
+    fun leavingTheAppDuringTheSendLeavesThePositionToTheForegroundRestore() {
+        composeRule.runOnIdle {
+            coordinator.beginForegroundRestore(
+                ConversationForegroundSnapshot(
+                    scrollBookmark = coordinator.bookmark(anchor(READING)),
+                    geometry = ConversationForegroundGeometry(800, imeBottomPx = 300, bottomChromeHeightPx = 60),
+                ),
+            )
+        }
+        composeRule.waitForIdle()
+        assertTrue("the keyboard may not scroll: $writes", writes.isEmpty())
+        assertTrue("the foreground restore must go on", coordinator.foregroundRestorePending)
     }
 
     /** The scroll anchor at the message numbered [index]. */
