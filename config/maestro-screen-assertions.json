@@ -5391,6 +5391,24 @@
       "remaining": "SET-093 covers successful Inbox publication, retry after a failed attempt and adding only one missing relay."
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+      "symbol": "RelayRepairSheet",
+      "bindings": [
+        {
+          "case": "presentation-extra-relay-repair",
+          "selector": {
+            "text": "Relays to remove"
+          },
+          "scope": "Relay repair preview displays a synthetic proposal and verifies that the confirmation hands back exactly that proposal. No native relay list is published.",
+          "entry_assertion": {
+            "text": "Fix setup"
+          },
+          "visible_on_entry": true
+        }
+      ],
+      "remaining": "Publishing, stale and partial results, closing without publishing and account switches are covered by RelayRepairScreenTest, RelayRepairTest, RelayRepairSheetScreenshotTest and manual SET-130."
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
       "symbol": "RelayDetailsScreen",
       "bindings": [

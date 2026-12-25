@@ -1,0 +1,19 @@
+appId: dev.ipf.whitenoise.android.maestrolab
+name: presentation-extra-relay-repair
+---
+- runFlow: ../fixtures/emulator-interruption.yaml
+- assertVisible:
+    text: Fix setup
+- assertVisible:
+    text: Relays to remove
+- assertVisible:
+    text: retired.example.invalid
+- assertVisible:
+    text: White Noise no longer uses this relay.
+- assertVisible:
+    text: Relays to add
+- assertVisible:
+    text: new.example.invalid
+- tapOn: Publish changes
+- assertVisible:
+    id: presentation.complete

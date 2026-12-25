@@ -46,7 +46,6 @@ internal fun AddRelaySheet(
     onDismiss: () -> Unit,
     onAdd: (List<String>, Set<AccountRelayRole>, () -> Unit) -> Unit,
     ownerKey: Any? = Unit,
-    initialRoles: Set<AccountRelayRole> = AccountRelayRole.entries.toSet(),
     suggestedInboxRelays: List<String> = emptyList(),
     suggestionError: String? = null,
     onAddSuggested: (List<String>, () -> Unit) -> Unit = { urls, close ->
@@ -54,7 +53,7 @@ internal fun AddRelaySheet(
     },
 ) {
     val value: TextFieldState = rememberTextFieldState()
-    var roles by rememberSaveable { mutableStateOf(initialRoles) }
+    var roles by rememberSaveable { mutableStateOf(AccountRelayRole.entries.toSet()) }
     val currentValue = value.text.toString().trim()
     val attention = relayAddressAttention(currentValue)
     val onion = attention == RelayAddressAttention.OnionRequiresTor
