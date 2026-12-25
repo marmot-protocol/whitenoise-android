@@ -76,7 +76,8 @@ internal suspend fun LocalNotificationPresenter.publishReactionShortcutBeforePos
  * Resolves the post's target channel and its quietness off-main while rechecking [isWriteAllowed]
  * inside the channel creation lock so a locally deleted conversation or departed account cannot
  * materialize a named child channel. A card posted without its content uses the general channel, so it is dropped when
- * the chat's own channel is off and silent when that channel makes no sound. It is never louder than the chat (#6351).
+ * the chat's own channel is off and silent when that channel makes no sound. It is never louder than the chat (#6351),
+ * unless the user gave the sender alerts of their own, which win over the chat here as for any other card.
  */
 @Suppress("LongParameterList") // Post-routing parameters shared with LocalNotificationPresenter.show().
 internal suspend fun LocalNotificationPresenter.resolvePostChannel(
@@ -90,23 +91,24 @@ internal suspend fun LocalNotificationPresenter.resolvePostChannel(
     isWriteAllowed: () -> Boolean,
 ): ResolvedPostChannel? =
     withContext(Dispatchers.Default) {
-        val hiddenChat = if (redactContent) chatChannel(update, vibrationPattern) else null
-        if (isTurnedOff(hiddenChat) || !isWriteAllowed()) return@withContext null
+        if (!isWriteAllowed()) return@withContext null
+        val author = profileNotificationSoundAuthor(update)
+        val person =
+            author
+                ?.let { profileNotificationOverrides.get(update.accountRef, it) }
+                ?.takeIf { it.mode == ProfileNotificationMode.CUSTOM }
+        val hiddenChat = if (redactContent && person == null) chatChannel(update, vibrationPattern) else null
+        if (isTurnedOff(hiddenChat)) return@withContext null
         val channelId =
-            existingCardChannel ?: profileNotificationSoundAuthor(update)?.let { author ->
-                val selection = profileNotificationOverrides.get(update.accountRef, author)
-                if (selection.mode == ProfileNotificationMode.CUSTOM) {
-                    profileNotificationChannels.existing(
-                        accountRef = update.accountRef,
-                        author = author,
-                        pattern = selection.vibration,
-                        title = senderNameOverride ?: update.sender.displayName,
-                        redact = redactContent,
-                        isWriteAllowed = isWriteAllowed,
-                    )
-                } else {
-                    null
-                }
+            existingCardChannel ?: person?.let {
+                profileNotificationChannels.existing(
+                    accountRef = update.accountRef,
+                    author = checkNotNull(author),
+                    pattern = it.vibration,
+                    title = senderNameOverride ?: update.sender.displayName,
+                    redact = redactContent,
+                    isWriteAllowed = isWriteAllowed,
+                )
             } ?: conversationNotificationRouting
                 .resolveForPost(
                     channel = NotificationChannelSpec.forUpdate(update),

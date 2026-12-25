@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.notifications
 
 import android.Manifest
+import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import androidx.core.app.NotificationCompat
@@ -170,6 +171,25 @@ class ProfileNotificationPresenterTest {
                     .orEmpty()
                     .none { it.person?.key == alice },
             )
+        }
+
+    /** A sender's own alerts also win over a chat that Android has turned off when the card hides who wrote. */
+    @Test
+    fun redactionKeepsPersonPolicyOverATurnedOffChat() =
+        runBlocking {
+            val id = customize(alice)
+            val update = update()
+            val shortcut = checkNotNull(conversationShortcutId(update.accountRef, update.groupIdHex))
+            val chat =
+                ConversationNotificationChannels.conversationChannelId(
+                    NotificationChannelSpec.forUpdate(update).id,
+                    shortcut,
+                )
+            manager.createNotificationChannel(NotificationChannel(chat, "Chat", NotificationManager.IMPORTANCE_NONE))
+
+            assertTrue(presenter.show(update, redactContent = true, shortNpub = { it }))
+
+            assertEquals(id, card(update).channelId)
         }
 
     /** A settings change while a first post is queued wins at the final platform write. */

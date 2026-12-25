@@ -673,7 +673,7 @@ class LocalNotificationPresenter(
                             writeObserver = writeObserver,
                             hiddenShortcut = hiddenShortcut,
                             heldAlert = resolvedChannel.heldRing(heldAlert),
-                            silentPost = silentPost,
+                            silentPost = silentPost || quietChannel,
                             mustBeLive = rewriteGeneration != null,
                             redactContent = redactContent,
                             replaceCurrentMessage = replaceCurrentMessage,
