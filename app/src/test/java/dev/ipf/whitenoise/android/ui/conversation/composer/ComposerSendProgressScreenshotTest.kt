@@ -62,9 +62,9 @@ class ComposerSendProgressScreenshotTest : ShotsComposeTest() {
             }
         }
         val context = ApplicationProvider.getApplicationContext<Context>()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.send)).performClick()
         composeRule.waitForIdle()
         composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithContentDescription(context.getString(R.string.send)).performClick()
         composeRule.mainClock.advanceTimeBy(1_000L)
         composeRule.onNodeWithContentDescription(context.getString(R.string.sending)).assertIsDisplayed()
         composeRule.onNodeWithTag(SURFACE).captureRoboImage("src/test/snapshots/composer_send_progress_$name.png")

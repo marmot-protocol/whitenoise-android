@@ -13,19 +13,24 @@ import kotlinx.coroutines.delay
 /** How long a tapped Send waits for its recipients before the person is told. */
 internal const val COMPOSER_WAITING_TAP_MS = 3_000L
 
-/** One Send tapped before its recipients were known. [isCurrent] ends with the reply, edit or files it had. */
+/**
+ * One Send tapped before its recipients were known. [isCurrent] ends with the draft state it captured, and
+ * [targetLost] tells that it ended because the saved agent can no longer be addressed.
+ */
 internal class ComposerWaitingTap(
     val outgoing: String,
     val isCurrent: () -> Boolean,
+    val targetLost: () -> Boolean,
+    val onUnresolved: () -> Unit,
 )
 
 /**
  * Lets Send go once its recipients are known. Until then the tap waits, so it is neither lost nor sent to the wrong
- * agent. Tapping again keeps the running read and its time limit. [sameText] fails once the draft text is edited.
+ * agent. Tapping again keeps the running read and its time limit. Any edit to [textState] invalidates the waiting tap.
  */
 internal fun ComposerModelSendHolder.admitsTap(
     outgoing: String,
-    sameText: () -> Boolean = { true },
+    textState: ComposerTextState,
 ): Boolean {
     val preview = recipientPreview
     if (preview == null || preview.canSend(outgoing)) {
@@ -33,14 +38,25 @@ internal fun ComposerModelSendHolder.admitsTap(
         return true
     }
     if (waitingTap?.let { it.outgoing == outgoing && it.isCurrent() } != true) {
-        val captured = preview.captureTap()
-        waitingTap = ComposerWaitingTap(outgoing) { captured() && sameText() }
+        val sameTap = preview.captureTap()
+        val targetLost = preview.captureTargetLost()
+        val revision = textState.contentGeneration
+        waitingTap =
+            ComposerWaitingTap(
+                outgoing = outgoing,
+                isCurrent = { textState.contentGeneration == revision && sameTap() },
+                targetLost = { textState.contentGeneration == revision && targetLost() },
+                onUnresolved = preview.onUnresolved,
+            )
         preview.refresh()
     }
     return false
 }
 
-/** Sends the waiting tap when [recipients] settle for the same draft, and drops it when the draft moves on. */
+/**
+ * Sends the waiting tap when [recipients] settle for the same draft, and drops it when the draft moves on. A tap that
+ * ends for a reason the person did not cause is reported.
+ */
 @Composable
 internal fun ComposerModelSendHolder.SendWaitingTap(
     recipients: ComposerAgentRecipientPreview?,
@@ -51,19 +67,21 @@ internal fun ComposerModelSendHolder.SendWaitingTap(
     val sameDraft = recipients == null || recipients.outgoing == tap.outgoing
     val ready = recipients == null || recipients.canSend(tap.outgoing)
     val currentSubmit by rememberUpdatedState(submit)
-    val currentRecipients by rememberUpdatedState(recipients)
     key(tap) {
         LaunchedEffect(sameDraft, ready, current) {
             if (waitingTap !== tap) return@LaunchedEffect
             if (sameDraft && !ready && current) return@LaunchedEffect
             waitingTap = null
-            if (ready && current && tap.isCurrent()) currentSubmit()
+            when {
+                ready && current && tap.isCurrent() -> currentSubmit()
+                tap.targetLost() -> tap.onUnresolved()
+            }
         }
         LaunchedEffect(Unit) {
             delay(COMPOSER_WAITING_TAP_MS)
             if (waitingTap !== tap) return@LaunchedEffect
             waitingTap = null
-            if (tap.isCurrent()) currentRecipients?.onUnresolved?.invoke()
+            if (tap.isCurrent() || tap.targetLost()) tap.onUnresolved()
         }
     }
 }

@@ -3,10 +3,13 @@ package dev.ipf.whitenoise.android.ui.conversation.composer
 import android.content.Context
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasSetTextAction
@@ -23,6 +26,7 @@ import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MessageTextCopy
+import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
@@ -33,9 +37,12 @@ import dev.ipf.whitenoise.android.state.agentMessageTargetPreferences
 import dev.ipf.whitenoise.android.state.currentControllerTargetHex
 import dev.ipf.whitenoise.android.ui.conversation.agent.ComposerAgentRecipientPreview
 import dev.ipf.whitenoise.android.ui.conversation.agent.captureTap
+import dev.ipf.whitenoise.android.ui.conversation.agent.captureTargetLost
+import dev.ipf.whitenoise.android.ui.conversation.agent.rememberComposerAgentRecipientPreviewSlot
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -51,7 +58,9 @@ class ComposerWaitingTapCoverageTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val textState = ComposerTextState(TextFieldValue(CAPTION, TextRange(CAPTION.length)))
     private var settled by mutableStateOf(false)
-    private var sameFiles by mutableStateOf(true)
+    private var files by mutableStateOf(1)
+    private var onSettledFrame: (() -> Unit)? = null
+    private var targetLost by mutableStateOf(false)
     private var preparing by mutableStateOf(false)
     private var answerNow = true
     private var answer: ((Boolean) -> Unit)? = null
@@ -118,7 +127,7 @@ class ComposerWaitingTapCoverageTest {
         tap()
         waitForProgress()
         assertProgress(shown = true)
-        composeRule.runOnIdle { sameFiles = false }
+        composeRule.runOnIdle { files++ }
         composeRule.waitForIdle()
         assertProgress(shown = false)
         send().assertIsEnabled()
@@ -126,20 +135,18 @@ class ComposerWaitingTapCoverageTest {
         assertEquals(emptyList<String>(), sent)
     }
 
-    /** Replacing a stale waiting tap starts a fresh wait that the old timeout cannot clear. */
+    /**
+     * The old limit ends after a new tap took over but before the next frame. The new tap keeps waiting. The limit
+     * starts one frame after the tap, and 3000 ms is not a whole number of 16 ms frames, so it ends between two frames.
+     */
     @Test
-    fun replacingAStaleTapKeepsTheNewTapAlivePastTheOldTimeout() {
+    fun theOldLimitDoesNotEndANewerTap() {
         show(attachments = true)
-        tap()
-        composeRule.mainClock.advanceTimeBy(COMPOSER_WAITING_TAP_MS - 500)
-        composeRule.waitForIdle()
-        composeRule.runOnIdle { sameFiles = false }
-        composeRule.waitForIdle()
-        composeRule.runOnIdle { sameFiles = true }
-        composeRule.waitForIdle()
-        tap()
-        composeRule.mainClock.advanceTimeBy(1_000)
-        composeRule.waitForIdle()
+        tapUntilJustBeforeTheLimit()
+        files++
+        sendAction()()
+        composeRule.mainClock.advanceTimeBy(PAST_LIMIT_MS, ignoreFrameDuration = true)
+        composeRule.mainClock.autoAdvance = true
         settle()
         assertEquals(listOf(CAPTION), sent)
         assertEquals(0, unresolved)
@@ -158,54 +165,66 @@ class ComposerWaitingTapCoverageTest {
         assertEquals(0, unresolvedAfterTheLimit())
     }
 
-    /** Editing the draft as recipients resolve drops the waiting tap instead of sending the edited text. */
+    /** An edit after the frame that settles the recipients, but before the waiting Send runs, is never sent. */
     @Test
-    fun editingTextAsRecipientsResolveDropsTheWaitingTap() {
+    fun editingTheTextAsTheReadSettlesWithdrawsTheTap() {
         show(attachments = true)
         tap()
-        composeRule.mainClock.autoAdvance = false
-        composeRule.runOnUiThread { settled = true }
-        composeRule.mainClock.advanceTimeByFrame()
-        composeRule.runOnUiThread { textState.updateValue(TextFieldValue("Edited caption")) }
-        composeRule.mainClock.autoAdvance = true
-        composeRule.waitForIdle()
+        onSettledFrame = { textState.updateValue(TextFieldValue("Other")) }
+        settle()
         assertEquals(emptyList<String>(), sent)
-        assertEquals(1, refreshes)
+        assertEquals("the edited text starts no wait of its own", 1, refreshes)
     }
 
-    /** Changing the reply, edit or saved agent target invalidates the captured tap. */
+    /** A second Send after the frame that settles the recipients, but before the waiting Send runs, is the only one. */
     @Test
-    fun captureTapDropsWhenReplyEditOrSavedTargetChanges() {
-        val viewer = "01".repeat(32)
-        val agentA = "aa".repeat(32)
-        val agentB = "bb".repeat(32)
-        val account = "alice"
-        val group = "b2".repeat(32)
-        val state =
-            WhiteNoiseAppState(
-                context = context,
-                draftStore = DraftStore(InMemoryDraftPersistence()),
-                accountIdHexResolver = { viewer },
-                accounts = listOf(StateRecords.accountSummary(label = account, accountIdHex = viewer)),
-                activeAccountRef = account,
-            )
-        state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(0uL, emptyList()), accountRef = account)
-        val controller =
-            ConversationController(
-                appState = state,
-                initialGroup = StateRecords.groupRecord(groupIdHex = group, nostrGroupIdHex = "04".repeat(32)),
-                initialMemberSnapshot =
-                    GroupMemberSnapshot(
-                        listOf(
-                            AppGroupMemberRecordFfi(viewer, account, true),
-                            AppGroupMemberRecordFfi(agentA, null, false),
-                            AppGroupMemberRecordFfi(agentB, null, false),
-                        ),
-                    ),
-            )
-        try {
-            state.agentMessageTargetPreferences.updateTarget(account, group, agentA)
-            assertEquals(agentA, state.currentControllerTargetHex(controller))
+    fun aSecondSendAsTheReadSettlesSendsOnce() {
+        show(attachments = false, clearOnSend = false)
+        tap()
+        val sendAgain = sendAction()
+        onSettledFrame = { sendAgain() }
+        settle()
+        assertEquals(listOf(CAPTION), sent)
+    }
+
+    /** The verified member list no longer has the saved agent: nothing is sent, and the person is told at once. */
+    @Test
+    fun aSavedAgentMissingFromTheVerifiedListIsReported() =
+        withController { state, controller ->
+            state.agentMessageTargetPreferences.updateTarget(ACCOUNT, GROUP, AGENT_B)
+            show(attachments = false) { draft ->
+                rememberComposerAgentRecipientPreviewSlot(controller, AGENT_B) { { true } }(draft)
+            }
+            tap()
+            waitForProgress()
+            assertProgress(shown = true)
+            assertNull(state.toast)
+            composeRule.runOnIdle { controller.membersVerified = true }
+            composeRule.waitForIdle()
+            assertProgress(shown = false)
+            assertEquals(emptyList<String>(), sent)
+            assertEquals(AppText.Resource(R.string.toast_send_failed), state.toast?.title)
+        }
+
+    /** The saved agent goes away just as the limit ends: the person is still told once. */
+    @Test
+    fun aSavedAgentLostAtTheLimitIsReportedOnce() {
+        show(attachments = true)
+        tapUntilJustBeforeTheLimit()
+        targetLost = true
+        composeRule.mainClock.advanceTimeBy(PAST_LIMIT_MS, ignoreFrameDuration = true)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        assertEquals(1, unresolved)
+        assertEquals(emptyList<String>(), sent)
+    }
+
+    /** Changing the reply, edit or saved agent ends the captured tap. Only an agent lost to the roster is reported. */
+    @Test
+    fun captureTapDropsWhenReplyEditOrSavedTargetChanges() =
+        withController { state, controller ->
+            state.agentMessageTargetPreferences.updateTarget(ACCOUNT, GROUP, AGENT_A)
+            assertEquals(AGENT_A, state.currentControllerTargetHex(controller))
 
             val replyTap = controller.captureTap { true }
             assertTrue(replyTap())
@@ -218,14 +237,22 @@ class ComposerWaitingTapCoverageTest {
             assertFalse(editTap())
             controller.editingMessageId = null
 
-            val targetTap = controller.captureTap { true }
-            assertTrue(targetTap())
-            state.agentMessageTargetPreferences.updateTarget(account, group, agentB)
-            assertFalse(targetTap())
-        } finally {
-            controller.onCleared()
+            val chosenTap = controller.captureTap { true }
+            val chosenLost = controller.captureTargetLost { true }
+            assertTrue(chosenTap())
+            state.agentMessageTargetPreferences.updateTarget(ACCOUNT, GROUP, null)
+            assertFalse(chosenTap())
+            assertFalse("the person removed the agent", chosenLost())
+
+            state.agentMessageTargetPreferences.updateTarget(ACCOUNT, GROUP, AGENT_B)
+            val rosterTap = controller.captureTap { true }
+            val rosterLost = controller.captureTargetLost { true }
+            assertTrue(rosterTap())
+            assertFalse(rosterLost())
+            controller.membersVerified = true
+            assertFalse(rosterTap())
+            assertTrue(rosterLost())
         }
-    }
 
     /** The ring appears after a short delay and leaves when the message goes out. */
     @Test
@@ -297,33 +324,93 @@ class ComposerWaitingTapCoverageTest {
         return unresolved
     }
 
-    /** Shows the production composer with a recipient preview the test controls. */
-    private fun show(attachments: Boolean) =
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface(Modifier.width(360.dp)) {
-                    ComposerBar(
-                        replyingTo = null,
-                        messageTextCopy = MessageTextCopy.Default,
-                        onCancelReply = {},
-                        onSend = { text, onAccepted ->
-                            sent += text
-                            onAccepted()
-                        },
-                        textState = textState,
-                        hasPendingAttachments = attachments,
-                        attachmentsPreparing = preparing,
-                        onSendAttachments = { prompt, onResult ->
-                            sent += prompt.text
-                            answer = onResult
-                            if (answerNow) onResult(true)
-                        },
-                        agentRecipientPreview = { draft -> preview(draft, settled) },
-                    )
-                }
+    /** What a tap on Send runs, so that a test can run it at one exact point of a frame. */
+    private fun sendAction(): () -> Unit {
+        val action = requireNotNull(send().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        return { action() }
+    }
+
+    /** Taps Send and stops between the last frame before the limit of the wait and the limit itself. */
+    private fun tapUntilJustBeforeTheLimit() {
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+        sendAction()()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeBy(COMPOSER_WAITING_TAP_MS - PAST_LIMIT_MS)
+        assertEquals(1, refreshes)
+        assertEquals(0, unresolved)
+    }
+
+    /** A group whose member list is not verified yet and holds [AGENT_A], but not [AGENT_B]. */
+    private fun withController(block: (WhiteNoiseAppState, ConversationController) -> Unit) {
+        val viewer = "01".repeat(32)
+        val state =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore(InMemoryDraftPersistence()),
+                accountIdHexResolver = { viewer },
+                accounts = listOf(StateRecords.accountSummary(label = ACCOUNT, accountIdHex = viewer)),
+                activeAccountRef = ACCOUNT,
+            )
+        state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(0uL, emptyList()), accountRef = ACCOUNT)
+        val members =
+            listOf(
+                AppGroupMemberRecordFfi(viewer, ACCOUNT, true),
+                AppGroupMemberRecordFfi(AGENT_A, null, false),
+                AppGroupMemberRecordFfi("cc".repeat(32), null, false),
+            )
+        val controller =
+            ConversationController(
+                appState = state,
+                initialGroup = StateRecords.groupRecord(groupIdHex = GROUP, nostrGroupIdHex = "04".repeat(32)),
+                initialMemberSnapshot = GroupMemberSnapshot(members),
+            )
+        try {
+            block(state, controller)
+        } finally {
+            controller.onCleared()
+        }
+    }
+
+    /** Shows the production composer. By default the test controls the recipient preview. */
+    private fun show(
+        attachments: Boolean,
+        clearOnSend: Boolean = true,
+        recipients: @Composable (String) -> ComposerAgentRecipientPreview? = { draft -> preview(draft, settled) },
+    ) = composeRule.setContent {
+        WhiteNoiseTheme {
+            Surface(Modifier.width(360.dp)) {
+                ComposerBar(
+                    replyingTo = null,
+                    messageTextCopy = MessageTextCopy.Default,
+                    onCancelReply = {},
+                    onSend = { text, onAccepted ->
+                        sent += text
+                        if (clearOnSend) onAccepted()
+                    },
+                    textState = textState,
+                    hasPendingAttachments = attachments,
+                    attachmentsPreparing = preparing,
+                    onSendAttachments = { prompt, onResult ->
+                        sent += prompt.text
+                        answer = onResult
+                        if (answerNow) onResult(true)
+                    },
+                    agentRecipientPreview = recipients,
+                )
+                AfterComposer(settled)
             }
         }
+    }
 
+    /** Runs [onSettledFrame] in the frame that shows the settled recipients, before effects launched there start. */
+    @Composable
+    private fun AfterComposer(known: Boolean) =
+        SideEffect {
+            if (known) onSettledFrame?.also { onSettledFrame = null }?.invoke()
+        }
+
+    /** The recipients of [draft] as the test sets them. */
     private fun preview(
         draft: String,
         known: Boolean,
@@ -331,12 +418,23 @@ class ComposerWaitingTapCoverageTest {
         outgoing = draft,
         addressed = emptyList<String>().takeIf { known },
         refresh = { refreshes++ },
-        captureTap = { { sameFiles } },
+        captureTap = {
+            val tapped = files
+            { tapped == files && !targetLost }
+        },
+        captureTargetLost = { { targetLost } },
         onUnresolved = { unresolved++ },
         isCurrent = { known },
     )
 
     private companion object {
         const val CAPTION = "Caption"
+        const val ACCOUNT = "alice"
+
+        /** From the last frame before the limit of the wait to the limit: 3000 ms is 187 frames of 16 ms and 8 ms. */
+        const val PAST_LIMIT_MS = COMPOSER_WAITING_TAP_MS % 16
+        val GROUP = "b2".repeat(32)
+        val AGENT_A = "aa".repeat(32)
+        val AGENT_B = "bb".repeat(32)
     }
 }

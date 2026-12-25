@@ -8,6 +8,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.agentMessageTargetPreferences
 import dev.ipf.whitenoise.android.state.currentControllerTargetHex
 import dev.ipf.whitenoise.android.state.hasVerifiedRoster
 
@@ -23,8 +24,10 @@ internal data class ComposerAgentRecipientPreview(
     val outgoing: String?,
     val addressed: List<String>?,
     val refresh: () -> Unit = {},
-    /** Captured at Send. Its result turns false once the reply, edit or files are no longer the ones tapped. */
+    /** Captured at Send. Its result turns false once the reply, edit, files or saved agent change. */
     val captureTap: () -> () -> Boolean = { { true } },
+    /** Captured at Send. Its result turns true if the saved agent can no longer be addressed. */
+    val captureTargetLost: () -> () -> Boolean = { { false } },
     /** Tells the person that the recipients of a tapped Send could not be read. */
     val onUnresolved: () -> Unit = {},
     val isCurrent: () -> Boolean,
@@ -44,23 +47,41 @@ internal fun rememberComposerAgentRecipientPreviewSlot(
     return remember(controller, target) {
         { outgoing ->
             rememberComposerAgentRecipientPreview(controller, target, outgoing)
-                ?.copy(captureTap = { controller.captureTap(latestCapture()) })
+                ?.copy(
+                    captureTap = { controller.captureTap(latestCapture()) },
+                    captureTargetLost = { controller.captureTargetLost(latestCapture()) },
+                )
         }
     }
 }
 
-/** The draft's own state at Send. The roster may change while its recipients are read. */
-internal fun ConversationController.captureTap(sameAttachments: () -> Boolean): () -> Boolean {
-    val account = boundAccountRef
+/** The reply, edit and files at Send. The account and group cannot change: they belong to this controller. */
+private fun ConversationController.captureDraft(sameAttachments: () -> Boolean): () -> Boolean {
     val reply = replySelectionVersion
     val editing = editingMessageId
-    val savedTarget = appState.currentControllerTargetHex(this)?.lowercase()
+    return { reply == replySelectionVersion && editing == editingMessageId && sameAttachments() }
+}
+
+/** The draft and the saved agent at Send. The roster may change while its recipients are read. */
+internal fun ConversationController.captureTap(sameAttachments: () -> Boolean): () -> Boolean {
+    val sameDraft = captureDraft(sameAttachments)
+    val target = appState.currentControllerTargetHex(this)
+    return { sameDraft() && target == appState.currentControllerTargetHex(this) }
+}
+
+/** True once the agent saved at Send can no longer be addressed, though nobody changed the draft or the choice. */
+internal fun ConversationController.captureTargetLost(sameAttachments: () -> Boolean): () -> Boolean {
+    val sameDraft = captureDraft(sameAttachments)
+    val target = appState.currentControllerTargetHex(this)
+    val savedTarget = {
+        appState.agentMessageTargetPreferences.targetPubkeyHex(conversationAccountRef, group.groupIdHex)
+    }
+    val saved = savedTarget()
     return {
-        account == boundAccountRef &&
-            reply == replySelectionVersion &&
-            editing == editingMessageId &&
-            savedTarget == appState.currentControllerTargetHex(this)?.lowercase() &&
-            sameAttachments()
+        target != null &&
+            sameDraft() &&
+            saved == savedTarget() &&
+            appState.currentControllerTargetHex(this) == null
     }
 }
 
