@@ -62,7 +62,6 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationLoadFailureEdge
 import dev.ipf.whitenoise.android.state.QUICK_REACTION_SETTING
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.collapseLongMessagesInGroup
 import dev.ipf.whitenoise.android.state.createPoll
 import dev.ipf.whitenoise.android.state.headerShortcutsForChat
@@ -72,6 +71,7 @@ import dev.ipf.whitenoise.android.state.loadTeamReporting
 import dev.ipf.whitenoise.android.state.logUnreadCountDivergence
 import dev.ipf.whitenoise.android.state.reconcile
 import dev.ipf.whitenoise.android.state.recordProductObservation
+import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
 import dev.ipf.whitenoise.android.state.sendSticker
 import dev.ipf.whitenoise.android.state.settingForChat
@@ -2343,7 +2343,7 @@ internal fun ConversationScreen(
                 senderDisplayName = appState.displayName(infoRecord.sender),
                 senderNpub = appState.npubForDisplay(infoRecord.sender),
                 senderAvatarUrl = messageDetailsSenderAvatarUrl(controller, appState, infoRecord.sender),
-                allowSenderRemoteAvatarFetch = !controller.automaticMediaBlockedFor(infoRecord.sender),
+                allowSenderRemoteAvatarFetch = !controller.remotePictureBlockedFor(infoRecord.sender),
                 reactions = controller.reactions[infoRecord.messageIdHex].orEmpty(),
                 recipients = messageDetailsRecipients(controller, appState, infoMine),
                 attachmentLabels = remember(infoRecord) { messageDetailsAttachmentLabels(infoRecord) },

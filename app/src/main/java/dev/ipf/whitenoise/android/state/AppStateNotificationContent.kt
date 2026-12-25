@@ -486,7 +486,7 @@ private suspend fun WhiteNoiseAppState.prepareLateNotificationIdentity(
     val storedShown = firstPost.avatars.storedConversationBitmap != null
     val row = if (storedShown) null else storedConversationIdentity(update)
     val storedSender = firstPost.avatars.storedSenderPicture(row, update.sender.accountIdHex)
-    val warmed = notificationAvatarCoordinator.preWarm(update, firstPost.engineMuted, storedSender.held)
+    val warmed = preWarmNotificationPictures(update, firstPost.engineMuted, storedSender.held)
     val pictures =
         firstPost.avatars
             .lateIdentitySources(
@@ -563,10 +563,7 @@ internal fun WhiteNoiseAppState.contactPictureOverride(
 
 /** #3311: resolves cached URL or encrypted group pictures while gating Blossom downloads on device and App Lock. */
 internal suspend fun WhiteNoiseAppState.encryptedGroupIdentityLoader(update: NotificationUpdateFfi): AvatarLoader? {
-    val group =
-        runCatchingCancellable { marmotIo { groupDetails(update.accountRef, update.groupIdHex) }.group }
-            .getOrNull()
-            ?.takeUnless { it.pendingConfirmation }
+    val group = notificationPictureGroup(update)
     val cachedUrl = group?.let(::cachedGroupUrlNotificationBitmap)
     val key = if (cachedUrl == null) group?.let { encryptedGroupAvatarCacheKey(update.accountRef, it) } else null
     val groupId = group?.groupIdHex

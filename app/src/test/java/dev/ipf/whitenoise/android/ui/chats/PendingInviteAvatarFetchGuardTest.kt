@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.chats
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -16,6 +17,7 @@ import dev.ipf.marmotkit.AvatarAvailabilityFfi
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.BlockedUserFfi
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.EMPTY_MARKDOWN_DOCUMENT
@@ -64,9 +66,11 @@ import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * Verifies pending invites never trigger speculative remote HTTP(S) avatar pre-warming or Compose avatar
- * fetches for inviter profile URLs or legacy group URLs, also in the inviter's profile opened from the invite,
- * while accepted chats continue fetching normally. [PendingInviteProfilePathsTest] opens that profile every other way.
+ * Verifies pending invites and chats the user left, declined invites included, never trigger speculative remote
+ * HTTP(S) avatar pre-warming or Compose avatar fetches for a person's profile URLs or legacy group URLs, also in a
+ * profile opened from such a chat, while joined chats continue fetching normally. [PendingInviteProfilePathsTest]
+ * opens an inviter's profile every other way, and [LeftChatPicturesTest] and [LeftChatProfilePicturesTest] draw every
+ * place of a chat that was left.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -98,9 +102,9 @@ class PendingInviteAvatarFetchGuardTest {
         fetchedUrls.clear()
     }
 
-    /** Pending invites skip all remote HTTP(S) pre-warming in [preWarmNotificationAvatars]. */
+    /** Pending invites and left chats skip all remote HTTP(S) pre-warming in [preWarmNotificationAvatars]. */
     @Test
-    fun preWarmNotificationAvatarsSkipsPendingInvite() =
+    fun preWarmNotificationAvatarsSkipsPendingInviteAndLeftChat() =
         runBlocking {
             val state = warmedAppStateWithInviterProfile()
             val controller = ChatsController(state, ACCOUNT_REF, memberSnapshotLoader = { _, _ -> emptyList() })
@@ -110,8 +114,10 @@ class PendingInviteAvatarFetchGuardTest {
                         pendingConfirmation = true,
                         groupAvatarUrl = GROUP_AVATAR_URL,
                         otherMemberAccount = INVITER_HEX,
+                        latestSender = INVITER_HEX,
                     )
                 controller.preWarmNotificationAvatars(pendingItem)
+                controller.preWarmNotificationAvatars(pendingItem.left())
                 delay(150L)
                 assertEquals(emptyList<String>(), fetchedUrls.toList())
             } finally {
@@ -314,6 +320,12 @@ class PendingInviteAvatarFetchGuardTest {
             },
         )
 
+    /** The same chat after the user left it. */
+    private fun ChatListItem.left(): ChatListItem =
+        copy(
+            group = group.copy(pendingConfirmation = false, selfMembership = SelfMembershipFfi.LEFT),
+        )
+
     private fun optimisticJoinChatItem(): ChatListItem =
         chatItem(
             pendingConfirmation = false,
@@ -322,9 +334,9 @@ class PendingInviteAvatarFetchGuardTest {
             latestSender = INVITER_HEX,
         )
 
-    /** Pending invite rows in [ChatListItemAvatar] never fetch inviter picture URLs or legacy group URLs. */
+    /** Rows of pending invites and left chats in [ChatListItemAvatar] never fetch person or legacy group URLs. */
     @Test
-    fun chatListItemAvatarSkipsRemoteFetchForPendingInvite() {
+    fun chatListItemAvatarSkipsRemoteFetchForPendingInviteAndLeftChat() {
         val state = runBlocking { warmedAppStateWithInviterProfile() }
         val pendingDmInvite =
             chatItem(
@@ -335,14 +347,13 @@ class PendingInviteAvatarFetchGuardTest {
                 memberCount = 2,
                 selectedAvatarAsset = missingDurableAvatar(),
             )
+        val leftWithoutAsset = pendingDmInvite.left().copy(selectedAvatarAsset = null)
         composeRule.setContent {
-            ChatListItemAvatar(
-                item = pendingDmInvite,
-                appState = state,
-                accountRef = ACCOUNT_REF,
-                title = "Alice",
-                size = 48.dp,
-            )
+            Column {
+                listOf(pendingDmInvite, pendingDmInvite.left(), leftWithoutAsset).forEach { item ->
+                    ChatListItemAvatar(item, state, ACCOUNT_REF, title = "Alice", size = 48.dp)
+                }
+            }
         }
         settleComposeEffects()
         assertEquals(emptyList<String>(), fetchedUrls.toList())

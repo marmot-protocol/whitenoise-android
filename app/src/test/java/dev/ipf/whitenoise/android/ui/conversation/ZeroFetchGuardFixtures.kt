@@ -35,6 +35,8 @@ import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.stateBAccount
 import dev.ipf.whitenoise.android.ui.autolinkFixture
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentOverview
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentStatus
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
@@ -186,6 +188,28 @@ internal object ZeroFetchGuardFixtures {
             turn = null,
             body = AgentItemBody.Task("Inspect", "subagent"),
         )
+
+    /** An agent overview for one running session of [SENDER_HEX]. */
+    fun sampleAgentOverview(): AgentOverview {
+        val sessionBody = AgentItemBody.Session(settings = emptyList(), title = "Session")
+        return AgentOverview(
+            session =
+                AgentItem(
+                    rowId = "session-1",
+                    agentPubkeyHex = SENDER_HEX,
+                    version = 1,
+                    state = AgentItemState.Running,
+                    title = "Session",
+                    text = "",
+                    itemId = "session-1",
+                    session = "s1",
+                    turn = null,
+                    body = sessionBody,
+                ),
+            body = sessionBody,
+            status = AgentStatus.Idle,
+        )
+    }
 
     fun sampleReactionEntry(sender: String = SENDER_HEX): AttachmentEntryFfi =
         AttachmentEntryFfi(

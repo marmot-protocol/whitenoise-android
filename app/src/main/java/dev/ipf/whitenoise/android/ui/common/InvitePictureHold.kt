@@ -14,7 +14,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.holdsInvitePictures
 
 /**
- * Keeps one person's published pictures from loading while the user has not joined the [invite] their profile was
+ * Keeps one person's published pictures from loading while the user is not in the [invite] chat their profile was
  * opened from (#6279). [personHex] is null while that person's key is still being read, and then everyone's pictures
  * wait.
  */
@@ -24,10 +24,10 @@ internal data class InvitePictureHold(
     val personHex: String?,
     private val sheet: PendingProfileSheet,
 ) {
-    /** Whether a picture of [owner] waits for the answer. */
+    /** Whether a picture of [owner] waits for the user to join. */
     fun covers(owner: String?): Boolean = personHex == null || personHex.equals(owner, ignoreCase = true)
 
-    /** Runs [open] for [owner]'s profile, which belongs to the invitation while their pictures wait for it. */
+    /** Runs [open] for [owner]'s profile, which belongs to the same chat while their pictures wait for it. */
     fun openingProfile(
         owner: String,
         open: () -> Unit,
@@ -38,8 +38,9 @@ internal data class InvitePictureHold(
 internal val LocalInvitePictureHold = staticCompositionLocalOf<InvitePictureHold?> { null }
 
 /**
- * Draws [content] with [personHex]'s pictures held while [invite] is unanswered. Joining releases them in place, and
- * the user's own pictures never wait. [conversation] is the open page, which knows the answer before the chat list.
+ * Draws [content] with [personHex]'s pictures held while [invite] is unanswered or a chat the user has left. Leaving
+ * holds them and joining releases them in place, and the user's own pictures never wait. [conversation] is the open
+ * page, which knows the answer before the chat list.
  */
 @Suppress("FunctionNaming")
 @Composable
@@ -54,6 +55,8 @@ internal fun HoldInvitePictures(
         derivedStateOf { invite != null && appState.holdsInvitePictures(invite, conversation) }
     }
     val self = personHex != null && personHex.equals(appState.activeAccount?.accountIdHex, ignoreCase = true)
-    val hold = invite?.takeIf { held && !self }?.let { InvitePictureHold(it, personHex, appState.pendingProfileSheet) }
+    // A profile opened from here starts withheld, also when the user left only after this one opened.
+    val origin = invite?.takeIf { held && !self }?.copy(withheldAtOpening = true)
+    val hold = origin?.let { InvitePictureHold(it, personHex, appState.pendingProfileSheet) }
     CompositionLocalProvider(LocalInvitePictureHold provides hold, content = content)
 }

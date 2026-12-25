@@ -365,8 +365,8 @@ internal fun ChatsController.retainedGroupIds(): Set<String> = chatRowsByGroup.k
 /**
  * Warms the pictures a row's next notification may show, in this controller's own account's workers: a
  * replaced controller recomputing after an account switch never decodes its rows in the new account's worker.
- * Pending/unresolved invites, blocked DM peers, unavailable block state, and blocked latest senders are skipped
- * both immediately and on deferred profile-URL arrival. A direct chat whose peer's picture MDK already stores
+ * Pending/unresolved invites, left chats, blocked DM peers, unavailable block state, and blocked latest senders are
+ * skipped both immediately and on deferred profile-URL arrival. A direct chat whose peer's picture MDK already stores
  * downloads nothing for that peer; [warmStoredNotificationPictures] decodes the stored copy instead (#6081).
  */
 internal fun ChatsController.preWarmNotificationAvatars(
@@ -376,7 +376,7 @@ internal fun ChatsController.preWarmNotificationAvatars(
     if (!lockChecked && !appState.notificationRemoteAvatarFetchAllowed()) return
     val blocks = appState.runtimeMirrors.blocks
     val eligibility = appState.chatListAvatarFetchEligibility(item, accountRef)
-    if (eligibility.pendingInvite) return
+    if (eligibility.picturesWithheld) return
     val profiles =
         dev.ipf.whitenoise.android.media.MediaTrustDomain
             .publicProfiles(accountRef)

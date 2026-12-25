@@ -113,8 +113,10 @@ class NotificationAvatarLockCoverageTest {
         assertTrue("fails closed on read failure", ".getOrDefault(false)" in policy)
         assertTrue(
             "the late refresh tells the coordinator whether MDK stores the sender's picture (#6081)",
-            "preWarm(update, firstPost.engineMuted, storedSender.held)" in
-                mainSource("state/AppStateNotificationContent.kt").functionBody("prepareLateNotificationIdentity"),
+            "preWarmNotificationPictures(update, firstPost.engineMuted, storedSender.held)" in
+                mainSource("state/AppStateNotificationContent.kt").functionBody("prepareLateNotificationIdentity") &&
+                "notificationAvatarCoordinator.preWarm(update, engineMuted, senderStored)" in
+                mainSource("state/NotificationPictureHold.kt"),
         )
 
         val appLock = mainSource("state/AppLockController.kt").functionBody("isNotificationActionsAllowedAt")

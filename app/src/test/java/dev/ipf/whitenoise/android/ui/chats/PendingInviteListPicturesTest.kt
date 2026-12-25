@@ -4,32 +4,16 @@ import android.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import dev.ipf.marmotkit.MarmotInterface
-import dev.ipf.marmotkit.PollOptionResultFfi
-import dev.ipf.marmotkit.PollProjectionFfi
-import dev.ipf.marmotkit.PollTypeFfi
-import dev.ipf.marmotkit.PollVoteFfi
-import dev.ipf.marmotkit.PollVotePageFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
-import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ContactPictureChange
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.acceptInvite
 import dev.ipf.whitenoise.android.state.contactPicturePng
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.ACCOUNT_REF
-import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.GROUP
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.INVITER
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.PICTURE_URL
-import dev.ipf.whitenoise.android.ui.conversation.PollMessageActionOwner
-import dev.ipf.whitenoise.android.ui.conversation.PollVotesSheet
-import dev.ipf.whitenoise.android.ui.group.GroupPendingInvite
-import dev.ipf.whitenoise.android.ui.group.GroupPendingInviteRow
-import dev.ipf.whitenoise.android.ui.medialibrary.SharedMediaRow
-import dev.ipf.whitenoise.android.ui.medialibrary.VoiceLibraryRow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -45,7 +29,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.lang.reflect.Proxy
 
 /**
  * Draws the lists that show a person's picture inside an unanswered invitation, without opening their profile, and
@@ -57,7 +40,7 @@ import java.lang.reflect.Proxy
 class PendingInviteListPicturesTest {
     @get:Rule
     val composeRule = createComposeRule()
-    private val invited = InvitedProfileFixture(runtime = AppMarmotRuntime("poll-votes", pollVotes()))
+    private val invited = InvitedProfileFixture(runtime = PictureRequestRuntime().runtime)
     private val conversation = invited.conversation()
     private val scope = CoroutineScope(Dispatchers.Main.immediate + Job())
 
@@ -66,7 +49,7 @@ class PendingInviteListPicturesTest {
     fun tearDown() {
         scope.cancel()
         conversation.onCleared()
-        savePrivatePhoto(ContactPictureChange.Clear)
+        invited.savePrivatePhoto(ContactPictureChange.Clear)
         invited.close()
     }
 
@@ -112,7 +95,7 @@ class PendingInviteListPicturesTest {
         person: SemanticsMatcher,
         list: @Composable (ConversationController) -> Unit,
     ) {
-        savePrivatePhoto(ContactPictureChange.Replace(contactPicturePng(Color.BLUE)))
+        invited.savePrivatePhoto(ContactPictureChange.Replace(contactPicturePng(Color.BLUE)))
         val photo = checkNotNull(invited.state.contactAvatarSource(INVITER, ACCOUNT_REF))
         assertTrue(PrivateContactAvatarLoader.isPrivate(photo))
         AvatarImageLoader.clearStoredAvatars()
@@ -135,82 +118,6 @@ class PendingInviteListPicturesTest {
         settle()
     }
 
-    /** The sheet behind View votes, with one vote from the inviter. */
-    @Composable
-    @Suppress("FunctionNaming")
-    private fun PollVotes(page: ConversationController) =
-        PollVotesSheet(
-            poll =
-                PollProjectionFfi(
-                    question = "Lunch?",
-                    options = listOf(PollOptionResultFfi(OPTION, "Soup", 1uL)),
-                    pollType = PollTypeFfi.SINGLE_CHOICE,
-                    participants = 1uL,
-                    localSelection = emptyList(),
-                    creator = INVITER,
-                    endsAt = null,
-                    open = true,
-                ),
-            owner = PollMessageActionOwner(ACCOUNT_REF, GROUP, MESSAGE),
-            controller = page,
-            appState = invited.state,
-            onDismissRequest = {},
-        )
-
-    /** A voice message from the inviter, as shared content lists it. */
-    @Composable
-    @Suppress("FunctionNaming")
-    private fun VoiceMessage(page: ConversationController) =
-        VoiceLibraryRow(
-            row =
-                SharedMediaRow(
-                    messageIdHex = MESSAGE,
-                    attachmentIndex = 0,
-                    reference =
-                        MediaDownloadIntegrationFixture
-                            .reference(0)
-                            .copy(mediaType = "audio/ogg", fileName = "note.ogg"),
-                    mine = false,
-                    recordedAt = 1uL,
-                    sender = INVITER,
-                ),
-            controller = page,
-            appState = invited.state,
-            onJumpToMessage = {},
-        )
-
-    /** A person the reader invited to this group during an earlier membership, who has not joined yet. */
-    @Composable
-    @Suppress("FunctionNaming")
-    private fun WaitingPerson(page: ConversationController) =
-        GroupPendingInviteRow(
-            appState = invited.state,
-            invite = GroupPendingInvite(INVITER, queued = true),
-            controller = page,
-            onCopy = {},
-            onCancel = {},
-        )
-
-    /** Applies [change] to the reader's own photo of the inviter. */
-    private fun savePrivatePhoto(change: ContactPictureChange) {
-        invited.state.contactPictureStore.save(ACCOUNT_REF, INVITER, "", "", change) { true }
-    }
-
-    /** A runtime that answers only the poll's votes, so any other read fails as it does without one. */
-    private fun pollVotes(): MarmotInterface =
-        Proxy.newProxyInstance(
-            MarmotInterface::class.java.classLoader,
-            arrayOf(MarmotInterface::class.java),
-        ) { proxy, method, args ->
-            when (method.name.substringBefore('-')) {
-                "pollVotes" -> PollVotePageFfi(listOf(PollVoteFfi(INVITER, listOf(OPTION), 1uL)), false)
-                "toString" -> "PollVotes"
-                "hashCode" -> System.identityHashCode(proxy)
-                "equals" -> proxy === args?.firstOrNull()
-                else -> throw IllegalArgumentException("Marmot is not initialized")
-            }
-        } as MarmotInterface
-
     /** Lets image loads that already started reach the recorder. */
     private fun settle() {
         repeat(5) {
@@ -221,9 +128,6 @@ class PendingInviteListPicturesTest {
     }
 
     private companion object {
-        const val OPTION = "soup"
-        val MESSAGE = "55".repeat(32)
         val voter = hasTestTag("poll-voter-$INVITER")
-        val alice = hasText("Alice")
     }
 }

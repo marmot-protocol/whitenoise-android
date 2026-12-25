@@ -1,0 +1,148 @@
+package dev.ipf.whitenoise.android.ui.chats
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.marmotkit.AppGroupRecordFfi
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.GROUP_PICTURE_URL
+import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.PICTURE_URL
+import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsLook
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.robolectric.annotation.Config
+import java.io.ByteArrayOutputStream
+
+/**
+ * A chat the user left beside one that is still joined, whose pictures come from the same hosts (#6279). Every frame
+ * first checks which pictures were really requested, so initials cannot be a picture that is still loading.
+ */
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class LeftChatPicturesScreenshotTest : ShotsComposeV2Test() {
+    private val direct = InvitedProfileFixture(image = ::publishedImage)
+    private val group = InvitedProfileFixture(directMessage = false, image = ::publishedImage)
+    private var conversation: ConversationController? = null
+
+    /** Closes the open chat and restores the process-wide image loader. */
+    @After
+    fun tearDown() {
+        conversation?.onCleared()
+        group.close()
+        direct.close()
+    }
+
+    /** Archived with a left group and a left direct chat above a joined group, in light. */
+    @Test
+    fun archivedLight() = captureArchived(ShotsLook.Light, "light")
+
+    /** The same rows in dark. */
+    @Test
+    fun archivedDark() = captureArchived(ShotsLook.Dark, "dark")
+
+    /** The same rows on a narrow right-to-left screen with large text. */
+    @Test
+    @Config(qualifiers = "en-w320dp-h780dp-mdpi")
+    fun archivedNarrowLargeRtl() = captureArchived(ShotsLook.LargeRtl, "narrow_large_rtl")
+
+    /** Chat info of a group the user left. */
+    @Test
+    fun chatInfoLight() = captureChatInfo(group.left(), emptySet(), "chat_info_light")
+
+    /** Chat info of the same group while the user is in it, whose picture the frame above withholds. */
+    @Test
+    fun joinedChatInfoLight() = captureChatInfo(group.accepted(), setOf(GROUP_PICTURE_URL), "chat_info_joined_light")
+
+    /** Records the rows of Archived in [look]. Only the joined group asks for its picture. */
+    private fun captureArchived(
+        look: ShotsLook,
+        name: String,
+    ) {
+        composeRule.setContent {
+            group.Shell(conversation = null, look) {
+                Page {
+                    Row(group, group.left().copy(avatarUrl = LEFT_GROUP_PICTURE_URL))
+                    Row(direct, direct.left())
+                    Row(group, group.accepted().copy(name = "Cinema", groupIdHex = "88".repeat(32)))
+                }
+            }
+        }
+        settle()
+        composeRule.onNodeWithText("Cinema").assertExists()
+        assertEquals(setOf(GROUP_PICTURE_URL), (group.requests + direct.requests).toSet())
+        capture("archived_$name")
+    }
+
+    /** Records chat info of [record] after it asked for exactly [requested]. */
+    private fun captureChatInfo(
+        record: AppGroupRecordFfi,
+        requested: Set<String>,
+        name: String,
+    ) {
+        val chat = group.conversation(record.copy(avatarUrl = GROUP_PICTURE_URL)).also { conversation = it }
+        composeRule.setContent {
+            group.Shell(chat) { Page { GroupDetailsScreen(group.state, chat, onBack = {}, onLeft = {}) } }
+        }
+        settle()
+        assertEquals(requested, group.requests.toSet())
+        capture(name)
+    }
+
+    /** One archived row of [fixture]'s account. */
+    @Composable
+    @Suppress("FunctionNaming")
+    private fun Row(
+        fixture: InvitedProfileFixture,
+        record: AppGroupRecordFfi,
+    ) {
+        val pictured = if (record.avatarUrl == null && record.name.isNotEmpty()) GROUP_PICTURE_URL else record.avatarUrl
+        val item = fixture.row(record.copy(archived = true, avatarUrl = pictured))
+        ChatRow(item = item, appState = fixture.state, onClick = {}, onOpenProfile = {})
+    }
+
+    /** The app's page background behind [content]. */
+    @Composable
+    @Suppress("FunctionNaming")
+    private fun Page(content: @Composable () -> Unit) = Surface(Modifier.fillMaxSize()) { Column { content() } }
+
+    /** Records the whole page. */
+    private fun capture(name: String) {
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/left_chat_$name.png")
+    }
+
+    /** Lets image loads that already started reach the page. */
+    private fun settle() {
+        repeat(10) {
+            composeRule.waitForIdle()
+            Thread.sleep(30L)
+        }
+        composeRule.waitForIdle()
+    }
+
+    /** A plain picture with a dot, which cannot be mistaken for initials. */
+    private fun publishedImage(url: String): ByteArray {
+        val bitmap = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888)
+        Canvas(bitmap).run {
+            drawColor(if (url == PICTURE_URL) Color.rgb(200, 80, 30) else Color.rgb(20, 90, 160))
+            drawCircle(100f, 100f, 50f, Paint().apply { color = Color.WHITE })
+        }
+        return ByteArrayOutputStream()
+            .also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            .toByteArray()
+    }
+
+    private companion object {
+        const val LEFT_GROUP_PICTURE_URL = "https://pictures.example/left-book-club.png"
+    }
+}

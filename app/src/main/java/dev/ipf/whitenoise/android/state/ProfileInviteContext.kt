@@ -4,43 +4,45 @@ import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 
 /**
- * The unanswered invitation a profile was opened from (#6279): the account that received it and its group. It travels
- * with that presentation like [ProfileGroupContext], so a profile opened from anywhere else carries none.
+ * The chat a profile was opened from (#6279): its account, its group, and whether the chat withheld its pictures then,
+ * as an unanswered invitation or a chat the user has left. It travels with that presentation like
+ * [ProfileGroupContext], so a profile opened from a search, a link or a code carries none.
  */
 internal data class ProfileInviteContext(
     val accountRef: String?,
     val groupIdHex: String,
+    val withheldAtOpening: Boolean,
 )
 
-/** The invitation the presented profile was opened from, or null for any other profile. */
+/** The chat the presented profile was opened from, or null for any other profile. */
 internal val WhiteNoiseAppState.pendingProfileInvite: ProfileInviteContext?
     get() = pendingProfileSheet.pendingProfileInvite
 
-/** This conversation as the invitation a profile is opened from, or null once the user has joined it. */
-internal val ConversationController.profileInvite: ProfileInviteContext?
-    get() = ProfileInviteContext(boundAccountRef, group.groupIdHex).takeIf { automaticMediaBlockedByPendingInvite }
+/** This conversation as the chat a profile is opened from. */
+internal val ConversationController.profileInvite: ProfileInviteContext
+    get() = ProfileInviteContext(boundAccountRef, group.groupIdHex, withheldAtOpening = withholdsPictures)
 
-/** Runs [present], so a profile it opens, at once or after a key lookup, belongs to this conversation's invitation. */
+/** Runs [present], so a profile it opens, at once or after a key lookup, belongs to this conversation. */
 internal fun ConversationController.openingProfile(present: () -> Unit) {
     appState.pendingProfileSheet.openedFrom(profileInvite, present)
 }
 
-/** Opens the person of a chat-list row, as part of the invitation while [item] is an unanswered one. */
+/** Opens the person of a chat-list row, as part of the chat [item] shows. */
 internal fun WhiteNoiseAppState.openChatRowProfile(
     item: ChatListItem,
     accountRef: String?,
     accountIdHex: String,
     onOpenProfile: (String) -> Unit,
 ) {
-    val invite =
-        ProfileInviteContext(accountRef, item.group.groupIdHex)
-            .takeIf { chatListAvatarFetchEligibility(item, accountRef).pendingInvite }
+    val withheld = chatListAvatarFetchEligibility(item, accountRef).picturesWithheld
+    val invite = ProfileInviteContext(accountRef, item.group.groupIdHex, withheldAtOpening = withheld)
     pendingProfileSheet.openedFrom(invite) { openAccountProfileWith(accountIdHex, onOpenProfile) }
 }
 
 /**
- * Whether the people of [invite] still show initials. Only a joined chat ends that: a declined invitation is no longer
- * pending either, and a group that is not loaded right now may still be unanswered. [conversation] is the open page.
+ * Whether the people of [invite] show initials now. Leaving the chat starts that at once. Once pictures were withheld,
+ * only a joined chat ends it, and a group that is not loaded right now keeps what it had when the profile opened.
+ * [conversation] is the open page.
  */
 internal fun WhiteNoiseAppState.holdsInvitePictures(
     invite: ProfileInviteContext,
@@ -52,15 +54,18 @@ internal fun WhiteNoiseAppState.holdsInvitePictures(
         }
     if (page != null) {
         val confirmed = page.inviteConfirmationAuthority.isConfirmed(page.group)
-        return page.automaticMediaBlockedByPendingInvite || !page.group.isJoined(confirmed)
+        return page.withholdsPictures || (invite.withheldAtOpening && !page.group.isJoined(confirmed))
     }
-    val row = attachedChatList.forAccount(invite.accountRef)?.currentChatListItemForPreWarm(invite.groupIdHex)
-    return row == null || chatListAvatarFetchEligibility(row, invite.accountRef).pendingInvite || !row.group.isJoined()
+    val row =
+        attachedChatList.forAccount(invite.accountRef)?.currentChatListItemForPreWarm(invite.groupIdHex)
+            ?: return invite.withheldAtOpening
+    return chatListAvatarFetchEligibility(row, invite.accountRef).picturesWithheld ||
+        (invite.withheldAtOpening && !row.group.isJoined())
 }
 
 /**
- * Whether the user is in this group. A decline archives the group before MDK reports that the user left, so an
- * archived group counts only when MDK [confirmed] the Join.
+ * Whether the user is in this group. A declined invitation is archived, so an archived group counts only when MDK
+ * [confirmed] the Join.
  */
 private fun AppGroupRecordFfi.isJoined(confirmed: Boolean = false): Boolean =
     when (selfMembership) {

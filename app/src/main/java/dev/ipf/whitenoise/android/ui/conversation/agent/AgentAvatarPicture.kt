@@ -6,7 +6,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.Dp
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
+import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.ui.conversation.messages.rememberConversationSenderAvatarPicture
 
 /**
@@ -22,7 +22,7 @@ internal fun rememberAgentAvatarPicture(
     size: Dp,
 ): ImageBitmap? =
     key(pubkeyHex) {
-        val allowRemoteFetch = !controller.automaticMediaBlockedFor(pubkeyHex)
+        val allowRemoteFetch = !controller.remotePictureBlockedFor(pubkeyHex)
         rememberConversationSenderAvatarPicture(pubkeyHex, controller, appState, allowRemoteFetch, size)
     }
 

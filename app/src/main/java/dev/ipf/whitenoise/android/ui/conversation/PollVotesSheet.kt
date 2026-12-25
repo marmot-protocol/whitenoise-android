@@ -41,12 +41,12 @@ import dev.ipf.whitenoise.android.state.PollVoteRow
 import dev.ipf.whitenoise.android.state.PollVotesPager
 import dev.ipf.whitenoise.android.state.PollVotesPhase
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.observePollProjection
 import dev.ipf.whitenoise.android.state.pollProjectionEnded
 import dev.ipf.whitenoise.android.state.pollProjectionTouched
 import dev.ipf.whitenoise.android.state.pollVoteRows
 import dev.ipf.whitenoise.android.state.pollVotesPage
+import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.subscribeEventsOwned
 import dev.ipf.whitenoise.android.ui.EmojiLabel
@@ -107,7 +107,7 @@ internal fun PollVotesSheet(
             avatarUrl = { voter ->
                 allowedAvatarSource(
                     appState.contactAvatarSource(voter, owner.accountRef),
-                    allowRemoteFetch = !controller.automaticMediaBlockedFor(voter),
+                    allowRemoteFetch = !controller.remotePictureBlockedFor(voter),
                 )
             },
             // Reading the mirror's observable list subscribes the sheet to live block changes.

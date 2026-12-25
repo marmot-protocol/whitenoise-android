@@ -10,6 +10,7 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.ChatRowAvatarPixels
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
+import dev.ipf.whitenoise.android.core.withholdsPictures
 import dev.ipf.whitenoise.android.state.ChatListAvatarSeed
 import dev.ipf.whitenoise.android.state.ChatListAvatarSource
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -125,9 +126,9 @@ internal fun WhiteNoiseAppState.ownsPrivateAvatarSource(
         PrivateContactAvatarLoader.belongsToAccount(source, accountRef)
 
 /**
- * Filters [fallbackPictureUrl] for [group]: unowned private handles are always dropped, and while [group] still
- * awaits confirmation or [allowRemoteFetch] is false, remote HTTP(S) fallback URLs are dropped and owned private
- * handles have any embedded published HTTP(S) fallback stripped so pending invites and blocked peers never fetch
+ * Filters [fallbackPictureUrl] for [group]: unowned private handles are always dropped, and while [group] withholds
+ * its pictures or [allowRemoteFetch] is false, remote HTTP(S) fallback URLs are dropped and owned private handles have
+ * any embedded published HTTP(S) fallback stripped so pending invites, left chats and blocked peers never fetch
  * remote media.
  */
 internal fun allowedGroupAvatarFallback(
@@ -135,10 +136,10 @@ internal fun allowedGroupAvatarFallback(
     group: AppGroupRecordFfi,
     accountRef: String?,
     fallbackPictureUrl: String?,
-    allowRemoteFetch: Boolean = !group.pendingConfirmation,
+    allowRemoteFetch: Boolean = !group.withholdsPictures,
 ): String? {
     val source = fallbackPictureUrl ?: return null
-    val remoteAllowed = allowRemoteFetch && !group.pendingConfirmation
+    val remoteAllowed = allowRemoteFetch && !group.withholdsPictures
     return if (PrivateContactAvatarLoader.isPrivate(source)) {
         when {
             !appState.ownsPrivateAvatarSource(source, accountRef) -> null

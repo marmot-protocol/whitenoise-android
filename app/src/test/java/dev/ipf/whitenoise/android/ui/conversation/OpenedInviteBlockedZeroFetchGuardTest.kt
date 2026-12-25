@@ -489,19 +489,19 @@ class OpenedInviteBlockedZeroFetchGuardTest {
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentLabAvatar.kt" to
                     "allowRemoteFetch = entry.allowRemoteAvatarFetch",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentComposerSelector.kt" to
-                    "val allowRemoteAvatar = !controller.automaticMediaBlockedFor(hex)",
+                    "val allowRemoteAvatar = !controller.remotePictureBlockedFor(hex)",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverview.kt" to
-                    "val allowFetchOf: (String) -> Boolean = { !controller.automaticMediaBlockedFor(it) }",
+                    "val allowFetchOf: (String) -> Boolean = { !controller.remotePictureBlockedFor(it) }",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverviewSwitcher.kt" to
                     "allowRemoteAvatarFetch = allowRemoteAvatarFetchOf(hex)",
                 "src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberRoster.kt" to
-                    "allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(member.memberIdHex)",
+                    "allowRemoteAvatarFetch = !controller.remotePictureBlockedFor(member.memberIdHex)",
                 "src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMembers.kt" to
-                    "allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(member.memberIdHex)",
+                    "allowRemoteAvatarFetch = !controller.remotePictureBlockedFor(member.memberIdHex)",
                 "src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMembers.kt" to
                     "allowRemoteFetch = appState.allowsRemoteMemberAvatar(member.memberIdHex)",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/CompleteReactionDetailsSheet.kt" to
-                    "allowRemoteAvatarFetch = { sender -> !controller.automaticMediaBlockedFor(sender) }",
+                    "allowRemoteAvatarFetch = { sender -> !controller.remotePictureBlockedFor(sender) }",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/Reactions.kt" to
                     "allowRemoteFetch = allowRemoteAvatarFetch",
             )

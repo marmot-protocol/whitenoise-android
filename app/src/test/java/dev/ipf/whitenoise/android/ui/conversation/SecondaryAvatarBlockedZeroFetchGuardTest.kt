@@ -28,9 +28,6 @@ import dev.ipf.marmotkit.SelectedAvatarFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.ChatRowAvatarPixels
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
-import dev.ipf.whitenoise.android.core.agent.AgentItem
-import dev.ipf.whitenoise.android.core.agent.AgentItemBody
-import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MarmotWindowTestFakes
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
@@ -39,6 +36,7 @@ import dev.ipf.whitenoise.android.state.ReactionParticipant
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.cacheKey
+import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.ACCOUNT_ID
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.SECOND_MEMBER_HEX
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.SENDER_HEX
@@ -48,6 +46,7 @@ import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.group
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.installBlockedSender
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.membersSnapshot
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.sampleAgentItem
+import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.sampleAgentOverview
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.sampleOperation
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.timelineMessage
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentItemRowContext
@@ -441,7 +440,7 @@ class SecondaryAvatarBlockedZeroFetchGuardTest {
                     status = AgentStatus.Idle,
                     lab = null,
                     settings = emptyList(),
-                    allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(SENDER_HEX),
+                    allowRemoteAvatarFetch = !controller.remotePictureBlockedFor(SENDER_HEX),
                 ),
             size = 24.dp,
         )
@@ -468,7 +467,7 @@ class SecondaryAvatarBlockedZeroFetchGuardTest {
             participants = listOf(ReactionParticipant(SENDER_HEX, "👍", 1uL)),
             appState = state,
             onRemoveOwnReaction = null,
-            allowRemoteAvatarFetch = { sender -> !controller.automaticMediaBlockedFor(sender) },
+            allowRemoteAvatarFetch = { sender -> !controller.remotePictureBlockedFor(sender) },
         )
     }
 
@@ -491,27 +490,6 @@ class SecondaryAvatarBlockedZeroFetchGuardTest {
                 initialMemberSnapshot = membersSnapshot(SENDER_HEX, SECOND_MEMBER_HEX),
             ),
         ).onEach { trackedControllers += it }
-
-    private fun sampleAgentOverview(): AgentOverview {
-        val sessionBody = AgentItemBody.Session(settings = emptyList(), title = "Session")
-        return AgentOverview(
-            session =
-                AgentItem(
-                    rowId = "session-1",
-                    agentPubkeyHex = SENDER_HEX,
-                    version = 1,
-                    state = AgentItemState.Running,
-                    title = "Session",
-                    text = "",
-                    itemId = "session-1",
-                    session = "s1",
-                    turn = null,
-                    body = sessionBody,
-                ),
-            body = sessionBody,
-            status = AgentStatus.Idle,
-        )
-    }
 
     private companion object {
         const val AGENT_ROW_TAG = "agent-row"

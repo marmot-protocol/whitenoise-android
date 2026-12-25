@@ -31,7 +31,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentSessionRights
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
+import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
@@ -111,7 +111,7 @@ internal fun AgentOverviews(
     AgentOverviewLayout(onOpenActivity) {
         val nameOf: (String) -> String = { appState.displayNameForAccount(account, it) }
         val pictureOf: (String) -> String? = { conversationSenderAvatarUrl(it, controller, appState) }
-        val allowFetchOf: (String) -> Boolean = { !controller.automaticMediaBlockedFor(it) }
+        val allowFetchOf: (String) -> Boolean = { !controller.remotePictureBlockedFor(it) }
         val storedPictures =
             rememberAgentAvatarPictures(overviews, unavailableHex, controller, appState, AgentOverviewAvatarSize)
         if (overviews.size > 1 || (unavailableHex != null && overviews.isNotEmpty())) {

@@ -18,6 +18,7 @@ import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
 import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.encryptedGroupAvatarCacheKey
+import dev.ipf.whitenoise.android.core.withholdsPictures
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.ChatListAvatarSeed
 import dev.ipf.whitenoise.android.state.ChatListAvatarSource
@@ -49,11 +50,11 @@ internal fun rememberGroupAvatarPresentation(
     firstFrameAvatar: ChatListAvatarSeed? = null,
     durableAvatarIsPersonPicture: Boolean = false,
     compatibility: RetainedGroupCompatibilityPixels? = null,
-    allowRemoteFetch: Boolean = !group.pendingConfirmation,
+    allowRemoteFetch: Boolean = !group.withholdsPictures,
     profileOwner: String? = null,
     rowCopyEdgePx: Int? = null,
 ): GroupAvatarPresentation {
-    val effectiveAllowRemoteFetch = allowRemoteFetch && !group.pendingConfirmation
+    val effectiveAllowRemoteFetch = allowRemoteFetch && !group.withholdsPictures
     val ownedFallback =
         allowedGroupAvatarFallback(appState, group, accountRef, fallbackPictureUrl, effectiveAllowRemoteFetch)
     val groupOwnsPicture =
@@ -86,7 +87,7 @@ internal fun rememberGroupAvatarPresentation(
     // When remote fetches are off, a missing/corrupt local override renders the monogram without remote fallback.
     if (privateSource != null && !effectiveAllowRemoteFetch) return GroupAvatarPresentation(null, null)
     // A missing/corrupt local image may still use this account's native public-avatar selection.
-    val allowLocalDurable = !group.pendingConfirmation
+    val allowLocalDurable = !group.withholdsPictures
     val ownedSeed =
         firstFrameAvatar?.takeIf { allowLocalDurable && it.matchesAvatarPresentationOwner(accountRef) }
     if (durableAvatar != null && allowLocalDurable) {
@@ -379,10 +380,10 @@ internal fun rememberEncryptedGroupAvatar(
     group: AppGroupRecordFfi,
     accountRef: String? = appState.activeAccountRef,
     retained: ImageBitmap? = null,
-    allowRemoteFetch: Boolean = !group.pendingConfirmation,
+    allowRemoteFetch: Boolean = !group.withholdsPictures,
 ): ImageBitmap? {
     val cacheKey =
-        encryptedGroupAvatarCacheKey(accountRef, group).takeIf { allowRemoteFetch && !group.pendingConfirmation }
+        encryptedGroupAvatarCacheKey(accountRef, group).takeIf { allowRemoteFetch && !group.withholdsPictures }
     val image by key(appState, appState.runtimeGeneration, AvatarImageLoader.currentCacheLifetime(), cacheKey) {
         rememberRecoverableAvatar(
             initialImage = GroupAvatarImageLoader.peek(cacheKey) ?: retained,
@@ -424,10 +425,10 @@ internal fun GroupAvatar(
     followedAccount: String? = null,
     // The profile that owns a fallback picture can differ from the monogram seed and the follow badge.
     profileOwner: String? = followedAccount,
-    allowRemoteFetch: Boolean = !group.pendingConfirmation,
+    allowRemoteFetch: Boolean = !group.withholdsPictures,
     openedPeerPicture: ImageBitmap? = null,
 ) {
-    val effectiveAllowRemoteFetch = allowRemoteFetch && !group.pendingConfirmation
+    val effectiveAllowRemoteFetch = allowRemoteFetch && !group.withholdsPictures
     val compatibility =
         if (retainCompatibility && durableAvatar == null) {
             LocalPreparedGroupAvatarPixels.current

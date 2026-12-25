@@ -20,6 +20,7 @@ import dev.ipf.marmotkit.PresentationSourceFfi
 import dev.ipf.marmotkit.PresentationTextFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
 import dev.ipf.marmotkit.SelectedAvatarFfi
+import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import kotlinx.coroutines.delay
@@ -27,6 +28,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -99,10 +101,38 @@ class NotificationStoredSenderPictureTest {
             }
         }
 
-    /** Posts the fixture's direct message, whose chat row selects [asset] and whose store returns [storedBytes]. */
+    /**
+     * MDK can still deliver a message of a chat the user left, until the group commits their leave. Its card shows
+     * initials and contacts no picture host, for the sender or the chat (#6279).
+     */
+    @Test
+    fun aLeftChatContactsNoPictureHost() =
+        runBlocking {
+            withNotification(held(), storedBytes = null, membership = SelfMembershipFfi.LEFT) {
+                settle()
+                assertEquals(emptyList<String>(), downloads.toList())
+                assertNotEquals(Color.MAGENTA, senderPixel(checkNotNull(liveCard())))
+            }
+        }
+
+    /** Without the chat's row its membership is unknown, so no picture host is contacted either. */
+    @Test
+    fun anUnreadableChatContactsNoPictureHost() =
+        runBlocking {
+            withNotification(held(), storedBytes = null, membership = null) {
+                settle()
+                assertEquals(emptyList<String>(), downloads.toList())
+            }
+        }
+
+    /**
+     * Posts the fixture's direct message, whose chat row selects [asset] and whose store returns [storedBytes]. The
+     * row reports [membership], or MDK holds no row for the chat when it is null.
+     */
     private suspend fun withNotification(
         asset: AvatarAssetFfi,
         storedBytes: ByteArray?,
+        membership: SelfMembershipFfi? = SelfMembershipFfi.MEMBER,
         block: suspend () -> Unit,
     ) {
         val published = png(Color.MAGENTA)
@@ -112,7 +142,8 @@ class NotificationStoredSenderPictureTest {
                 context = context,
                 isDm = true,
                 senderPictureUrl = PICTURE_URL,
-                onPresentedRows = { listOf(directRow(asset, peer)) },
+                onPresentedRows = { listOfNotNull(membership?.let { directRow(asset, peer, it) }) },
+                onChatListRow = { _, _ -> membership?.let { directRow(asset, peer, it).row } },
                 onReadAvatarAssets = { _, _ -> listOfNotNull(storedBytes?.let(::storedPayload)) },
                 profileImageDownload = { url, _ ->
                     downloads += url
@@ -127,10 +158,11 @@ class NotificationStoredSenderPictureTest {
         }
     }
 
-    /** MDK's presented direct chat with [peer], drawn from [asset]. */
+    /** MDK's presented direct chat with [peer], drawn from [asset], in which the account has [membership]. */
     private fun directRow(
         asset: AvatarAssetFfi,
         peer: String,
+        membership: SelfMembershipFfi,
     ) = PresentedChatRowFfi(
         null,
         emptyChatRowPreview(),
@@ -140,6 +172,7 @@ class NotificationStoredSenderPictureTest {
             groupName = "",
             title = "",
             conversationKind = ChatConversationKindFfi.DIRECT,
+            selfMembership = membership,
         ),
         ConversationPresentationFfi(
             title = PresentationTextFfi.Literal("Alice"),

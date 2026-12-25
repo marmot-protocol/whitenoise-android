@@ -15,6 +15,7 @@ import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.ContactPictureChange
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
@@ -69,6 +70,11 @@ internal class InvitedProfileFixture(
         AvatarImageLoader.resetProfileImageFetcherForTests()
     }
 
+    /** Applies [change] to the user's own photo of the inviter. */
+    fun savePrivatePhoto(change: ContactPictureChange) {
+        state.contactPictureStore.save(ACCOUNT_REF, INVITER, "", "", change) { true }
+    }
+
     /** The invitation as MDK stores it before an answer. */
     fun invitation(): AppGroupRecordFfi =
         ShotsFixtures
@@ -90,6 +96,15 @@ internal class InvitedProfileFixture(
     /** The same group after MDK declined the invitation. */
     fun declined(): AppGroupRecordFfi = accepted().copy(archived = true, selfMembership = SelfMembershipFfi.LEFT)
 
+    /** The same group after the user joined it and left it later. */
+    fun left(): AppGroupRecordFfi = accepted().copy(selfMembership = SelfMembershipFfi.LEFT)
+
+    /** The same group after another member removed the user. */
+    fun removed(): AppGroupRecordFfi = accepted().copy(selfMembership = SelfMembershipFfi.REMOVED)
+
+    /** A second invitation, which arrives after the user declined the first one or left the group. */
+    fun reinvited(): AppGroupRecordFfi = invitation().copy(viaWelcomeMessageIdHex = "welcome-2")
+
     /** The open conversation of [group]. */
     fun conversation(group: AppGroupRecordFfi = invitation()): ConversationController =
         ConversationController(
@@ -109,7 +124,7 @@ internal class InvitedProfileFixture(
             group = group,
             latest = null,
             otherMemberAccount = INVITER.takeIf { directMessage },
-            memberCount = if (directMessage) 2 else 3,
+            memberCount = members().members.size,
             memberSnapshot = members(),
         )
 
@@ -144,13 +159,15 @@ internal class InvitedProfileFixture(
             roster.copy(members = roster.members.map { it.copy(isSelf = it.memberIdHex == ACCOUNT) })
         }
 
-    /** This account and the inviter, and one more person in a group. */
+    /** This account and the inviter, and two more people in a group, so it stays a group when the user leaves. */
     private fun members(): GroupMemberSnapshot =
         GroupMemberSnapshot(
             listOfNotNull(
                 AppGroupMemberRecordFfi(memberIdHex = ACCOUNT, account = ACCOUNT_REF, local = true),
                 AppGroupMemberRecordFfi(memberIdHex = INVITER, account = null, local = false),
                 AppGroupMemberRecordFfi(memberIdHex = OTHER_MEMBER, account = null, local = false)
+                    .takeUnless { directMessage },
+                AppGroupMemberRecordFfi(memberIdHex = FOURTH_MEMBER, account = null, local = false)
                     .takeUnless { directMessage },
             ),
         )
@@ -177,12 +194,19 @@ internal class InvitedProfileFixture(
         val ACCOUNT = "aa".repeat(32)
         val INVITER = "bb".repeat(32)
         val OTHER_MEMBER = "cc".repeat(32)
+        val FOURTH_MEMBER = "dd".repeat(32)
         val GROUP = "44".repeat(32)
         val INVITER_NPUB = "npub1" + "a".repeat(58)
         const val PICTURE_URL = "https://profiles.example/inviter-alice.png"
         const val BANNER_URL = "https://profiles.example/inviter-alice-banner.png"
+        const val GROUP_PICTURE_URL = "https://pictures.example/book-club.png"
         private val PEOPLE =
-            mapOf(ACCOUNT_REF to ACCOUNT, INVITER_NPUB to INVITER, "npub1" + "c".repeat(58) to OTHER_MEMBER)
+            mapOf(
+                ACCOUNT_REF to ACCOUNT,
+                INVITER_NPUB to INVITER,
+                "npub1" + "c".repeat(58) to OTHER_MEMBER,
+                "npub1" + "d".repeat(58) to FOURTH_MEMBER,
+            )
         private val PROFILE =
             UserProfileMetadataFfi(
                 name = "alice",

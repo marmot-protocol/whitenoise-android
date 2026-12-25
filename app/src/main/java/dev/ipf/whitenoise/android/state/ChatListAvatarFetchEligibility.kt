@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import dev.ipf.whitenoise.android.core.withholdsPictures
 import java.util.Locale
 
 /**
@@ -54,30 +55,30 @@ internal class UnconfirmedInviteJoinTracker {
  * prewarming, and deferred prewarm admission.
  */
 internal data class ChatListAvatarFetchEligibility(
-    val pendingInvite: Boolean,
+    val picturesWithheld: Boolean,
     val peerBlocked: Boolean,
 ) {
     /** Whether remote fetches for the conversation's own/peer avatar are allowed. */
-    val allowConversationRemoteFetch: Boolean get() = !pendingInvite && !peerBlocked
+    val allowConversationRemoteFetch: Boolean get() = !picturesWithheld && !peerBlocked
 }
 
 /**
  * Evaluates whether [item] may trigger remote avatar fetches under [accountRef]'s live block-list state:
- * fails closed for pending invites, unresolved confirmation snapshots, unconfirmed optimistic or
- * awaiting-authority Joins, blocked DM peers, and unavailable or unresolved block-list state.
+ * fails closed for pending invites, chats the user has left, unresolved confirmation snapshots, unconfirmed optimistic
+ * or awaiting-authority Joins, blocked DM peers, and unavailable or unresolved block-list state.
  */
 internal fun BlockListMirror.chatListAvatarFetchEligibility(
     item: ChatListItem,
     accountRef: String?,
     unconfirmedInviteJoin: Boolean = false,
 ): ChatListAvatarFetchEligibility {
-    val pendingInvite =
-        item.group.pendingConfirmation ||
+    val picturesWithheld =
+        item.group.withholdsPictures ||
             item.inviteConfirmationUnresolved ||
             unconfirmedInviteJoin
     val peerBlocked = item.isDm() && isBlockedOrUnresolved(accountRef, item.avatarAccount)
     return ChatListAvatarFetchEligibility(
-        pendingInvite = pendingInvite,
+        picturesWithheld = picturesWithheld,
         peerBlocked = peerBlocked,
     )
 }

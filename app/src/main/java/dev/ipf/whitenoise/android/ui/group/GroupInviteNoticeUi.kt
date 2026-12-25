@@ -39,11 +39,11 @@ import dev.ipf.whitenoise.android.state.GroupInviteNotices
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.allowExpiredInviteAvatarFetch
-import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.changesPendingWelcomes
 import dev.ipf.whitenoise.android.state.expiredInvitePlacement
 import dev.ipf.whitenoise.android.state.openRuntimeEventStream
 import dev.ipf.whitenoise.android.state.recipientKey
+import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.toRecord
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
@@ -312,7 +312,7 @@ internal fun GroupExpiredInviteRow(
         dismissing = notices?.dismissing.orEmpty().contains(row.key),
         onDismiss = { onDismissExpired(row.key) },
         allowRemoteAvatarFetch =
-            allowExpiredInviteAvatarFetch(ownDevice, controller.automaticMediaBlockedFor(row.inviteeHex)),
+            allowExpiredInviteAvatarFetch(ownDevice, controller.remotePictureBlockedFor(row.inviteeHex)),
     )
 }
 

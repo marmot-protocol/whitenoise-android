@@ -1,0 +1,241 @@
+package dev.ipf.whitenoise.android.ui.chats
+
+import android.content.Context
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsConfiguration
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AppGroupRecordFfi
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.ChatsController
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.acceptInvite
+import dev.ipf.whitenoise.android.state.applyGroupState
+import dev.ipf.whitenoise.android.state.presentAccountProfileAsync
+import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.ACCOUNT_REF
+import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.BANNER_URL
+import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.INVITER
+import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.PICTURE_URL
+import dev.ipf.whitenoise.android.ui.conversation.messages.openSenderProfile
+import dev.ipf.whitenoise.android.ui.profile.PROFILE_SHEET_CONTENT_TAG
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import org.junit.After
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * The profile of a person opened from a chat the user left asks for neither their picture nor their banner (#6279),
+ * and follows that chat while it is open. [PendingInviteAvatarFetchGuardTest] is the gate that owns the rule.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+class LeftChatProfilePicturesTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+    private val native = PictureRequestRuntime()
+    private val scope = CoroutineScope(Dispatchers.Main.immediate + Job())
+    private val invited: InvitedProfileFixture =
+        InvitedProfileFixture(joined = { joinedAgain() }, runtime = native.runtime)
+    private val checks = PictureRequestChecks(composeRule, invited, native)
+    private var conversation: ConversationController? = null
+
+    /** Releases the open chat and the image loader. */
+    @After
+    fun tearDown() {
+        scope.cancel()
+        conversation?.onCleared()
+        invited.close()
+    }
+
+    /** Opened from a message in a left chat, the profile asks for nothing. */
+    @Test
+    fun profileOpenedFromALeftChatRequestsNothing() {
+        openFromChat(invited.left())
+        assertHeld()
+    }
+
+    /** A declined invitation is a left chat, so its people stay held too. */
+    @Test
+    fun profileOpenedFromADeclinedInvitationRequestsNothing() {
+        openFromChat(invited.declined())
+        assertHeld()
+    }
+
+    /** Leaving while the profile is open stops the requests of the profile as well. */
+    @Test
+    fun leavingWhileTheProfileIsOpenStopsRequests() {
+        val chat = openFromChat(invited.accepted())
+        checks.await(PICTURE_URL, BANNER_URL)
+
+        composeRule.runOnIdle { chat.applyGroupState(invited.left()) }
+        checks.startOver()
+        assertHeld()
+    }
+
+    /** With the profile open, a new invitation keeps it held and joining again loads both images there. */
+    @Test
+    fun joiningAgainLoadsTheOpenProfile() {
+        val chat = openFromChat(invited.left())
+        assertHeld()
+        composeRule.runOnIdle { chat.applyGroupState(invited.reinvited()) }
+        assertHeld()
+
+        composeRule.runOnIdle { scope.launch { chat.acceptInvite(notify = false) } }
+        checks.await(PICTURE_URL, BANNER_URL)
+    }
+
+    /** The row of a left chat opens the profile held, and the profile then follows that row. */
+    @Test
+    fun profileOpenedFromALeftChatsRowFollowsTheRow() =
+        withChatList { chats ->
+            chats.publishItemsForTest(emptyList(), listOf(invited.row(invited.left().copy(archived = true))))
+            openFromRow(chats)
+            assertHeld()
+
+            composeRule.runOnIdle { chats.publishItemsForTest(emptyList(), listOf(invited.row(invited.reinvited()))) }
+            assertHeld()
+            composeRule.runOnIdle { chats.publishItemsForTest(listOf(invited.row(joinedAgain()))) }
+            checks.await(PICTURE_URL, BANNER_URL)
+        }
+
+    /** Leaving from the chat list stops a profile that a joined chat's row opened. */
+    @Test
+    fun leavingFromTheChatListStopsTheOpenProfile() =
+        withChatList { chats ->
+            chats.items = listOf(invited.row(invited.accepted()))
+            openFromRow(chats)
+            checks.await(PICTURE_URL, BANNER_URL)
+
+            composeRule.runOnIdle { chats.items = listOf(invited.row(invited.left())) }
+            checks.startOver()
+            assertHeld()
+        }
+
+    /** A recreated screen keeps a left chat's profile held before the chat and the chat list are back. */
+    @Test
+    fun recreatedProfileOfALeftChatStaysHeld() {
+        recreateProfileOf(invited.left())
+        assertHeld()
+    }
+
+    /** The same moment for a joined chat loads as before, instead of showing initials until the chat is back. */
+    @Test
+    fun recreatedProfileOfAJoinedChatLoads() {
+        recreateProfileOf(invited.accepted())
+        checks.settle()
+        assertTrue("the picture is requested again", PICTURE_URL in checks.all())
+    }
+
+    /** The same person opened from outside the chat loads both images, with the left chat still open. */
+    @Test
+    fun profileOpenedFromElsewhereStillLoads() {
+        show(invited.left())
+        composeRule.runOnIdle { invited.state.presentAccountProfileAsync(INVITER) }
+        awaitProfile()
+        checks.await(PICTURE_URL, BANNER_URL)
+    }
+
+    /** A chat another member removed the user from is not part of this rule. */
+    @Test
+    fun profileOpenedFromAChatTheUserWasRemovedFromStillLoads() {
+        openFromChat(invited.removed())
+        checks.await(PICTURE_URL, BANNER_URL)
+    }
+
+    /** The chat after the user joined it a second time. */
+    private fun joinedAgain(): AppGroupRecordFfi = invited.reinvited().copy(pendingConfirmation = false)
+
+    /** Opens the inviter's profile from a message in the chat of [group]. */
+    private fun openFromChat(group: AppGroupRecordFfi): ConversationController {
+        val chat = show(group)
+        composeRule.runOnIdle { invited.state.openSenderProfile(chat, INVITER) }
+        awaitProfile()
+        return chat
+    }
+
+    /** Opens the inviter's profile through the row of the only chat in [chats], as a tap and a screen reader do. */
+    private fun openFromRow(chats: ChatsController) {
+        composeRule.setContent {
+            invited.Shell(conversation = null) {
+                val row = (chats.items + chats.archivedItems).single()
+                ChatRow(row, invited.state, onClick = {}, onOpenProfile = invited.state::presentProfile)
+            }
+        }
+        val label =
+            ApplicationProvider
+                .getApplicationContext<Context>()
+                .getString(R.string.chat_list_search_open_profile)
+        val action =
+            composeRule
+                .onNode(SemanticsMatcher("has $label") { row -> row.config.customActions().any { it.label == label } })
+                .fetchSemanticsNode()
+                .config
+                .customActions()
+                .first { it.label == label }
+        composeRule.runOnIdle { action.action() }
+        awaitProfile()
+    }
+
+    /** Opens the profile from the chat of [group] and restores it without that chat or a chat list. */
+    private fun recreateProfileOf(group: AppGroupRecordFfi) {
+        val chat = invited.conversation(group).also { conversation = it }
+        var recreated = false
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent { invited.Shell(conversation = chat.takeUnless { recreated }) {} }
+        composeRule.runOnIdle { invited.state.openSenderProfile(chat, INVITER) }
+        awaitProfile()
+        recreated = true
+        restoration.emulateSavedInstanceStateRestore()
+        checks.startOver()
+        awaitProfile()
+    }
+
+    /** Shows the conversation of [group] under the shell's profile layer. */
+    private fun show(group: AppGroupRecordFfi): ConversationController {
+        val chat = invited.conversation(group).also { conversation = it }
+        composeRule.setContent { invited.Shell(chat) {} }
+        return chat
+    }
+
+    /** Runs [check] with a chat list of the account attached to the app. */
+    private fun withChatList(check: (ChatsController) -> Unit) {
+        val chats = ChatsController(invited.state, ACCOUNT_REF, memberSnapshotLoader = { _, _ -> emptyList() })
+        invited.state.attachChatsController(chats)
+        try {
+            check(chats)
+        } finally {
+            invited.state.attachChatsController(null)
+            chats.onCleared()
+        }
+    }
+
+    /** Waits for the profile, which can follow a key lookup. */
+    private fun awaitProfile() {
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            composeRule.onAllNodes(hasTestTag(PROFILE_SHEET_CONTENT_TAG)).fetchSemanticsNodes().size == 1
+        }
+    }
+
+    /** Checks that the open profile asks for neither image. */
+    private fun assertHeld() {
+        awaitProfile()
+        checks.assertNone()
+    }
+
+    /** The extra actions a screen reader offers on a node. */
+    private fun SemanticsConfiguration.customActions() = getOrNull(SemanticsActions.CustomActions).orEmpty()
+}

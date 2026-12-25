@@ -34,11 +34,11 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupInviteDeliveries
 import dev.ipf.whitenoise.android.state.InviteDeliveryNote
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.canCancelPendingInvite
 import dev.ipf.whitenoise.android.state.inviteDeliveryNote
 import dev.ipf.whitenoise.android.state.pendingInviteLabel
 import dev.ipf.whitenoise.android.state.queuedInviteesWithoutRow
+import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.toRecord
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
@@ -197,7 +197,7 @@ internal fun GroupPendingInviteRow(
             avatarUrl = appState.contactAvatarSource(invite.memberRef),
             onClick = null,
             status = invitationStatusLine(InviteDeliveryNote.Queued),
-            allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(invite.memberRef),
+            allowRemoteAvatarFetch = !controller.remotePictureBlockedFor(invite.memberRef),
         )
         return
     }
@@ -218,7 +218,7 @@ internal fun GroupPendingInviteRow(
                     inviteNpub.isNotBlank() -> ({ onCopy(inviteNpub) })
                     else -> null
                 },
-            allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(invite.memberRef),
+            allowRemoteAvatarFetch = !controller.remotePictureBlockedFor(invite.memberRef),
         )
         if (canCancel) {
             WhiteNoiseDropdownMenu(

@@ -42,9 +42,9 @@ import dev.ipf.whitenoise.android.core.withoutAccents
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.accountDisplayNameCachedOrNull
-import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.cachedNpub
 import dev.ipf.whitenoise.android.state.cachedUnnamedTitle
+import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.chats.newchat.personKeyPlacement
@@ -150,7 +150,7 @@ internal fun TransferAdminSheet(
                 publicKey = keys.publicKey,
                 publicKeyInTitle = keys.inTitle,
                 avatarDomain = AvatarImageLoader.publicProfiles(),
-                allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(member.memberIdHex),
+                allowRemoteAvatarFetch = !controller.remotePictureBlockedFor(member.memberIdHex),
                 modifier = Modifier.testTag("entity.choice.${member.memberIdHex}"),
             )
         }

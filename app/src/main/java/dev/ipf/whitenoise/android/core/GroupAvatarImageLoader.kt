@@ -46,13 +46,14 @@ internal fun encryptedGroupAvatarDomain(key: String): dev.ipf.whitenoise.android
     }
 }
 
+/** The cache key of [group]'s encrypted image, or null when it has none or the chat withholds its pictures. */
 internal fun encryptedGroupAvatarCacheKey(
     accountRef: String?,
     group: AppGroupRecordFfi,
 ): String? {
     val hash =
         group.imageHashHex
-            ?.takeIf { !group.pendingConfirmation && group.avatarUrl.isNullOrBlank() }
+            ?.takeIf { !group.withholdsPictures && group.avatarUrl.isNullOrBlank() }
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
     return if (accountRef != null && hash != null) {
