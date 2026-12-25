@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.compose.runtime.snapshots.Snapshot
+import dev.ipf.whitenoise.android.mainKotlinFiles
+import dev.ipf.whitenoise.android.mainSourceFile
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.ACCOUNT
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.appState
 import kotlinx.coroutines.Dispatchers
@@ -20,7 +22,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
-class BackgroundFirstUseCompositionTest {
+class BackgroundFirstUseCoverageTest {
     private val group = "aa11"
 
     /** The chat list's upgrade check looks up saved agent targets while the opened conversation reads its own. */
@@ -50,6 +52,35 @@ class BackgroundFirstUseCompositionTest {
         readDuringComposition(first = { app.publishExternalTreeInviteRuntime {} }) {
             app.externalTreeInviteRuntimeSignal().value
         }
+    }
+
+    /**
+     * A registry that creates its holder on first use lets a background thread create it during a composition. Each one
+     * left either holds no Compose state or is only looked up by screens and main-thread work. Put a new holder of
+     * Compose state in [RuntimeMirrors] instead of adding it here.
+     */
+    @Test
+    fun firstUseRegistriesStayWithTheReviewedOwners() {
+        val withoutComposeState =
+            setOf(
+                "state/AttachmentCollectionRegistry.kt",
+                "state/AttachmentHandoffState.kt",
+                "ui/chats/newchat/LeftCreation.kt",
+            )
+        val lookedUpByScreensOnly =
+            setOf(
+                "ui/settings/AuditLogExportState.kt",
+                "ui/settings/KeyPackageDeletionState.kt",
+                "ui/settings/RelayListModel.kt",
+                "ui/settings/RelayListSession.kt",
+            )
+        val root = mainSourceFile()
+        val registries =
+            mainKotlinFiles()
+                .filter { "WeakHashMap<WhiteNoiseAppState," in it.readText() }
+                .mapTo(mutableSetOf()) { it.relativeTo(root).invariantSeparatorsPath }
+
+        assertEquals(withoutComposeState + lookedUpByScreensOnly, registries)
     }
 
     /** Takes a composition's snapshot, runs [first] on a background thread, then runs [read] in that snapshot. */
