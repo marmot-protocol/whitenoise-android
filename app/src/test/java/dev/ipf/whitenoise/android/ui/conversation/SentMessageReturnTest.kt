@@ -35,6 +35,24 @@ class SentMessageReturnTest {
             assertFalse(navigation.sentReturn.failed)
         }
 
+    /** Jump to newest, which cancels every navigation job, counts as the reader's move as well. */
+    @Test
+    fun aJumpToNewestAfterAFailedReturnKeepsThePosition() {
+        failTheReturn()
+        navigation.cancelJobs()
+        assertFalse(navigation.sentReturn.failed)
+    }
+
+    /** A message jump that starts while the return still runs keeps the position when that return fails later. */
+    @Test
+    fun aMessageJumpDuringAReturnIgnoresItsLateFailure() {
+        val report = navigation.sentReturn.begin()
+        navigation.beginTranscriptTarget()
+        assertFalse(navigation.sentReturn.pending)
+        report(false)
+        assertFalse(navigation.sentReturn.failed)
+    }
+
     /** Ends a send that could not reach the newest messages, which gives the position back to the opening chat. */
     private fun failTheReturn() {
         navigation.sentReturn.begin()(false)

@@ -220,6 +220,7 @@ internal class ConversationNavigationState(
         searchJob?.cancel()
         transcriptNavigationJob?.cancel()
         targetNavigation.cancel()
+        sentReturn.leavePositionToReader()
         targetHighlight.clear()
     }
 }

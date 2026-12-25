@@ -56,8 +56,12 @@ internal class SentMessageReturn {
         }
     }
 
-    /** The reader scrolled or jumped after a failed return, so the opening chat no longer takes its position back. */
+    /**
+     * The reader scrolled or jumped, so the opening chat no longer takes its position back: not after a failed return,
+     * and not when a return that is still running fails later.
+     */
     fun leavePositionToReader() {
+        pending = false
         failed = false
     }
 }
@@ -221,8 +225,8 @@ internal fun launchSendReveal(
     scrollCoordinator: ConversationScrollCoordinator,
     timelineViewport: ConversationTimelineViewport,
 ) {
-    val onReturned = navigationState.sentReturn.begin()
     navigationState.cancelForSend() // A send ends a search return or jump still paging (#4224).
+    val onReturned = navigationState.sentReturn.begin() // After the cancel, which also ends an earlier return.
     val visibilityAttempts = controller.claimVisibleHostAttempts()
     val revealJob =
         scope.launch {

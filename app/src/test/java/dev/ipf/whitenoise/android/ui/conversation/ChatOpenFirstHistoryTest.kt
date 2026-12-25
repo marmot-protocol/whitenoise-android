@@ -541,6 +541,25 @@ class ChatOpenFirstHistoryTest {
         assertScrollDuringTheReentryStays(openWithDeferredJump(savedAt = 20))
     }
 
+    /** Jump to newest, tapped after the refused return while the unread message loads, ends at the newest messages. */
+    @Test
+    fun jumpToNewestAfterARefusedReturnEndsAtTheNewestMessages() {
+        val open = openWithDeferredJump(firstUnread = 20)
+        sendDuringTheDeferredJump(open)
+        settleUntil { open.timeline.jumpCallCount == 2 }
+        drawHeldSteps()
+        open.allowReturn()
+        composeRule
+            .onNodeWithContentDescription(context.getString(R.string.jump_to_newest), substring = true)
+            .performClick()
+        drawHeldSteps()
+        open.releaseOlder()
+        drawPastEveryRetry()
+        val last = draws.last().messageKeys()
+        assertFalse("the older message must not take the chat back: $last", key(20) in last)
+        assertTrue("the chat must end at the newest messages: $last", key(119) in last)
+    }
+
     /**
      * A chat whose first page has neither the newest messages nor its entry message, with an engine that is not ready
      * for the first jump to that message and refuses every return to the newest messages.
@@ -927,6 +946,11 @@ class ChatOpenFirstHistoryTest {
 
         /** Lets the window around the older unread or saved message reply. */
         fun releaseOlder() = olderGate.complete(Unit)
+
+        /** Lets the next return to the newest messages reach them. */
+        fun allowReturn() {
+            timeline.latestReplies += latestWindow
+        }
 
         /** Lets the first jump answer not-ready. */
         fun releaseDeferredJump() = deferredJumpGate.complete(Unit)
