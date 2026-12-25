@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
+import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
@@ -22,6 +24,7 @@ import java.util.Locale
 
 /** Runtime-wide live mirrors of MDK summaries that outlive individual screens. */
 internal class RuntimeMirrors(
+    preferences: SharedPreferences,
     val attention: AccountAttentionMirror = AccountAttentionMirror(),
     val blocks: BlockListMirror = BlockListMirror(),
     val trustedFetch: TrustedFetchPolicyMirror = TrustedFetchPolicyMirror(),
@@ -33,6 +36,15 @@ internal class RuntimeMirrors(
     currentRuntimeGeneration: () -> Int,
 ) {
     val groupSync = GroupSyncStatus(currentRuntimeGeneration = currentRuntimeGeneration)
+
+    // Background work can use these holders before any screen does. They exist from the start because a screen that is
+    // already being composed crashes when it reads Compose state another thread created after that composition began.
+    val agentMessageTargets = AgentMessageTargetPreferences(preferences)
+    val hiddenMessageStoreRecovery = HiddenMessageStoreRecovery()
+    val externalTreeInviteOwners = PendingExternalTreeInviteOwners()
+
+    /** Advances on each runtime publication, the first attach included, which `runtimeGeneration` does not cover. */
+    val externalTreeInviteRuntime = mutableIntStateOf(0)
 }
 
 /** Outcome of a block or unblock request, as the UI must present it. */
