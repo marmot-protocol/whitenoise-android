@@ -1,8 +1,10 @@
 package dev.ipf.whitenoise.android.media.sandbox
 
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.appMainKotlinFiles
 import dev.ipf.whitenoise.android.audio.VoiceDurationCache
+import dev.ipf.whitenoise.android.kotlinBlockFrom
+import dev.ipf.whitenoise.android.mainSourceFile
 import dev.ipf.whitenoise.android.ui.settings.decodeStoredVideoPoster
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -149,24 +151,31 @@ internal class AutomaticAvLineWaitTest : AutomaticMediaBindingTestBase() {
         runBlocking { withTimeout(JOIN_MS) { row.join() } }
     }
 
-    /** Every place that decodes for a tile on screen says how long the result is wanted. */
+    /**
+     * Every place that decodes for a tile on screen says how long the result is wanted. A new caller must do so too, or
+     * be added to [TIME_LIMITED_CALLS] with the reason why it keeps the time limit.
+     */
     @Test
     fun everyTileOnScreenKeepsItsPlace() {
-        val media = "ui/conversation/media"
-        val calls =
-            listOf(
-                "$media/ReceivedVideoPoster.kt" to "probeVideoPoster(file, needsPoster, domain, requestedMaxEdgePx) {",
-                "$media/ReceivedVideoPoster.kt" to "pendingVideoPosterFrame(bytes, needsPoster, requestedMaxEdgePx) {",
-                "$media/PendingVideoPosterFrame.kt" to "wanted = {",
-                "$media/MediaPreview.kt" to ".probeUri(context.contentResolver, uri, maxEdgePx) {",
-                "ui/settings/StoredAttachmentThumbnails.kt" to
-                    ".probe(file, STORED_THUMBNAIL_EDGE_PX, poster = true, domain = null) {",
-                "audio/VoiceDurationCache.kt" to ".probe(file, 1, false, domain) {",
-            )
-        calls.forEach { (path, call) ->
-            val source = appModuleSource("src/main/java/dev/ipf/whitenoise/android/$path")
-            assertTrue("$path must keep its place in line with `$call`", call in source)
-        }
+        val root = mainSourceFile()
+        val timeLimited =
+            appMainKotlinFiles().flatMap { file ->
+                val source = file.readText()
+                PROBE_CALL
+                    .findAll(source)
+                    .filterNot { call -> source.passesWanted(call.range.last) }
+                    .map { call -> "${file.toRelativeString(root)} ${call.groupValues[1]}" }
+                    .toList()
+            }
+
+        assertEquals(TIME_LIMITED_CALLS.keys.toList(), timeLimited)
+    }
+
+    /** Whether the call whose arguments open at [open] names `wanted` or passes it as the trailing lambda. */
+    private fun String.passesWanted(open: Int): Boolean {
+        val arguments = kotlinBlockFrom(open, "probe arguments", opening = '(', closing = ')')
+        return Regex("""\bwanted\b(?!\s*=\s*null)""").containsMatchIn(arguments) ||
+            startsWith(" {", open + arguments.length)
     }
 
     /** Asks for the length of a voice message on screen, as its bubble does. */
@@ -197,5 +206,22 @@ internal class AutomaticAvLineWaitTest : AutomaticMediaBindingTestBase() {
         const val NO_WORKER_MS = 1_000L
         const val JOIN_MS = 5_000L
         const val LENGTH_MS = 1_000
+
+        /** A probe of the decoder, or of one of the two functions that hand `wanted` on to it. */
+        val PROBE_CALL =
+            Regex(
+                """(?:\bIsolatedMediaDecoder\s*\.\s*(?=probe)|""" +
+                    """(?<!fun )\b(?=probeVideoPoster\b|pendingVideoPosterFrame\b))(\w+)\(""",
+            )
+
+        /** The calls that keep the time limit, in path order, with the reason. */
+        val TIME_LIMITED_CALLS =
+            mapOf(
+                "media/MediaPipeline.kt probe" to "Reads the size of a video for its upload.",
+                "media/sandbox/RawAvPausedPoster.kt probeUriAt" to "Shows the frame a paused player was moved to.",
+                "media/sandbox/RawAvPlaybackEngine.kt probeUri" to "Prepares playback, which reports its own failure.",
+                "state/ConversationControllerMediaCacheKeys.kt pendingVideoPosterFrame" to
+                    "Fills the cache after a send. The sent tile asks for its own poster.",
+            )
     }
 }
