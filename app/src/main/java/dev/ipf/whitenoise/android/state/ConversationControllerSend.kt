@@ -336,7 +336,7 @@ internal suspend fun ConversationController.publishTextWithRetry(
     trace: PerformanceTrace?,
     clientToken: String,
     optimisticKey: String,
-    admissionDraft: DraftSendClearToken? = null,
+    admissionDraft: ComposerTextDraftAdmission? = null,
     retrying: Boolean = false,
 ): SendSummaryFfi {
     // Resolve inside the ordered retry so later sends cannot overtake the lookup.
@@ -356,7 +356,7 @@ internal suspend fun ConversationController.publishTextWithRetry(
             onTransientFailure = { attempt, _ -> logSendRetry(trace, clientToken, attempt) },
         ) { attempt ->
             val input =
-                composerInput(optimisticKey, admissionDraft, trimmed, replyTarget, clientToken, artwork)
+                composerInput(optimisticKey, admissionDraft?.draft, trimmed, replyTarget, clientToken, artwork)
             // Serialize only this commit-producing FFI attempt. Releasing the
             // commit lock before retry backoff keeps reactions and other
             // mutations usable; the outer text-order lock keeps later text

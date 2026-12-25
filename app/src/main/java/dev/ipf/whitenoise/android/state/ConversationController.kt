@@ -1545,7 +1545,7 @@ class ConversationController(
         onPresentationAccepted: (String) -> Unit = {},
         consumeReply: Boolean = true,
         allowEdit: Boolean = true,
-        draft: DraftSendClearToken? = null,
+        draft: ComposerTextDraftAdmission? = null,
         onDurablyAccepted: () -> Unit = {},
     ) {
         val trimmed = text.trim()
