@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import dev.ipf.whitenoise.android.state.ComposerAgentPrompt
-import dev.ipf.whitenoise.android.state.StagedSendHandover
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -32,23 +31,24 @@ class StagedSendTakenBackTest {
     fun anAcceptedHandoverPrecedesTheUpload() =
         earlyPhotoConversation { fixture ->
             val composer = fixture.preparedComposer(this, photos = 2)
-            composer.sendCaption(fixture, claim = true)
+            fixture.dictateWith(composer, this, claim = true)
             awaitUntil("the photos to be published") { "publish spoken" in fixture.events }
 
-            assertEquals(listOf("claimed", "accepted true"), fixture.events.take(2))
+            assertEquals(listOf("claimed", "published"), fixture.events.take(2))
+            assertTrue("accepted true" in fixture.events)
             assertEquals(1, fixture.events.count { it == "claimed" })
             assertEquals(1, fixture.events.count { it.startsWith("publish ") })
             assertTrue(composer.pendingMediaSlots.isEmpty())
         }
 
-    /** Refuses the handover of [photos] sent with a dictated caption, and expects the chat to look untouched. */
+    /** Refuses the handover of [photos] sent with a dictated caption, and expects an untouched chat and no notice. */
     private fun EarlyPhotoFixture.assertTakenBack(
         scope: TestScope,
         photos: Int,
     ) {
         val composer = preparedComposer(scope, photos)
         val staged = composer.pendingMediaSlots
-        composer.sendCaption(this, claim = false)
+        dictateWith(composer, scope, claim = false)
         scope.awaitUntil("the send to be refused") { "accepted false" in events }
 
         assertEquals(listOf("claimed", "accepted false"), events)
@@ -57,6 +57,7 @@ class StagedSendTakenBackTest {
         assertNull(operation)
         assertTrue("the send's own copies are deleted", copies.isEmpty())
         assertEquals(0, controller.timeline.size)
+        assertNull("the dictation reports its own outcome", state.toast)
     }
 
     /** A composer whose [photos] are ready to send. */
@@ -70,19 +71,21 @@ class StagedSendTakenBackTest {
         return composer
     }
 
-    /** Sends the staged photos as a dictation does, noting when its owner is asked and told. */
-    private fun ConversationStagedAttachments.sendCaption(
-        fixture: EarlyPhotoFixture,
+    /** Dictates over the staged photos through the sender [composer] registers, noting what its owner is asked. */
+    private fun EarlyPhotoFixture.dictateWith(
+        composer: ConversationStagedAttachments,
+        scope: TestScope,
         claim: Boolean,
     ) {
-        val handover =
-            StagedSendHandover(
-                claimHandover = {
-                    fixture.events += "claimed"
-                    claim
-                },
-                onPublished = { fixture.events += "published" },
-            )
-        confirmAndSend(ComposerAgentPrompt("spoken"), { fixture.events += "accepted $it" }, handover = handover)
+        val drops = ComposerImageDropImport(scope.backgroundScope, { "" }, { uri, _ -> uri }, {})
+        val claimHandover = {
+            events += "claimed"
+            claim
+        }
+        scope.launch {
+            val accepted =
+                composer.registeredSender(drops).sendWithCaption("spoken", claimHandover) { events += "published" }
+            events += "accepted $accepted"
+        }
     }
 }

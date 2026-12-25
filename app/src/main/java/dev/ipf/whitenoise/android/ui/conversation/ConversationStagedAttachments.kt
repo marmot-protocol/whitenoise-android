@@ -544,6 +544,30 @@ internal fun ConversationStagedAttachments.dispatchRegisteredSend(
     onResult: (Boolean) -> Unit,
 ) = confirmAndSend(ComposerAgentPrompt(caption), onResult, handover = handover, announceRefusal = false)
 
+/**
+ * The send this composer offers to senders that bypass it. [newest] names the staged attachments at dispatch time,
+ * which keeps a sender that outlives a media owner on the current one.
+ */
+internal fun ConversationStagedAttachments.registeredSender(
+    imageDropImport: ComposerImageDropImport,
+    newest: () -> ConversationStagedAttachments = { this },
+): StagedAttachmentSender {
+    val controller = owner.controller
+    return StagedAttachmentSender(
+        hasStaged = {
+            val hasMedia = pendingMediaSlots.isNotEmpty() || pendingDocumentUris.isNotEmpty()
+            controller.editingMessageId == null && (hasMedia || imageDropImport.isImporting)
+        },
+        isBusy = {
+            val isReply = controller.replyingTo != null
+            sendClaim.isHeld ||
+                imageDropImport.isImporting ||
+                mediaDraftState.blocksSend(pendingMediaSlots, pendingDocumentUris, isReply = isReply)
+        },
+        dispatch = { caption, handover, onResult -> newest().dispatchRegisteredSend(caption, handover, onResult) },
+    )
+}
+
 /** Offers the staged send to senders that bypass the composer, such as dictation, while the screen is composed. */
 @Suppress("FunctionNaming")
 @Composable
@@ -554,25 +578,7 @@ private fun StagedAttachmentSenderRegistration(
     val controller = staged.owner.controller
     val currentStaged by rememberUpdatedState(staged)
     DisposableEffect(controller) {
-        val sender =
-            StagedAttachmentSender(
-                hasStaged = {
-                    val hasMedia = staged.pendingMediaSlots.isNotEmpty() || staged.pendingDocumentUris.isNotEmpty()
-                    controller.editingMessageId == null && (hasMedia || imageDropImport.isImporting)
-                },
-                isBusy = {
-                    staged.sendClaim.isHeld ||
-                        imageDropImport.isImporting ||
-                        staged.mediaDraftState.blocksSend(
-                            staged.pendingMediaSlots,
-                            staged.pendingDocumentUris,
-                            isReply = controller.replyingTo != null,
-                        )
-                },
-                dispatch = { caption, handover, onResult ->
-                    currentStaged.dispatchRegisteredSend(caption, handover, onResult)
-                },
-            )
+        val sender = staged.registeredSender(imageDropImport) { currentStaged }
         controller.stagedAttachmentSender = sender
         onDispose { if (controller.stagedAttachmentSender === sender) controller.stagedAttachmentSender = null }
     }
