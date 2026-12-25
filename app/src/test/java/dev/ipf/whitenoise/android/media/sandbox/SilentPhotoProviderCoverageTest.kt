@@ -20,9 +20,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowContentResolver
+import org.robolectric.shadows.ShadowSystemClock
 import java.io.File
 import java.io.FileInputStream
 import java.io.RandomAccessFile
+import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -75,6 +77,20 @@ class SilentPhotoProviderCoverageTest {
         assertEquals("half a photo is not a photo", listOf(null), results.toList())
     }
 
+    /** A late end is refused even when the timer that should have cancelled the read never ran. */
+    @Test
+    fun aStreamThatEndsLateIsRefusedWithoutItsTimer() {
+        startSilentRead("stalled", deadlineMs = WAIT_MS)
+        awaitTrue("the first byte is read") { provider.stalled?.let { FileInputStream(it.fd).available() } == 0 }
+        // Lets the read take its start time, which it does right after the first byte.
+        Thread.sleep(DEADLINE_MS)
+
+        ShadowSystemClock.advanceBy(Duration.ofMillis(WAIT_MS + 1))
+        finishSilentReads()
+
+        assertEquals(listOf(null), results.toList())
+    }
+
     /** Given-up reads keep a thread each, so only a few may exist, and reading works again when they return. */
     @Test
     fun silentReadsStayBounded() {
@@ -109,18 +125,24 @@ class SilentPhotoProviderCoverageTest {
         assertNull(admission.acquire(SHORT_READ_MS))
     }
 
-    /** Reads a photo of [name] with a short deadline and returns its bytes as text. */
-    private fun read(name: String): String? =
-        MediaSourceAccess(context, providerDeadlineMs = DEADLINE_MS).use { sources ->
+    /** Reads a photo of [name] within [deadlineMs] and returns its bytes as text. */
+    private fun read(
+        name: String,
+        deadlineMs: Long = DEADLINE_MS,
+    ): String? =
+        MediaSourceAccess(context, providerDeadlineMs = deadlineMs).use { sources ->
             sources.withUriInput(resolver, Uri.parse("content://$AUTHORITY/$name")) { input ->
                 ParcelFileDescriptor.AutoCloseInputStream(input).use { it.readBytes().decodeToString() }
             }
         }
 
     /** Starts reading a photo that never finishes and waits until the provider has the call. */
-    private fun startSilentRead(name: String = "silent") {
+    private fun startSilentRead(
+        name: String = "silent",
+        deadlineMs: Long = DEADLINE_MS,
+    ) {
         val calls = provider.opened.size
-        threads += Thread { results += runCatching { read(name) }.getOrNull() }.apply { start() }
+        threads += Thread { results += runCatching { read(name, deadlineMs) }.getOrNull() }.apply { start() }
         awaitTrue("the provider has the call") { provider.opened.size == calls + 1 }
     }
 

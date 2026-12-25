@@ -227,7 +227,8 @@ internal class MediaSourceAccess(
             writer.write(chunk, 0, count)
             count = source.read(chunk)
         }
-        return count < 0 && total > 0L
+        // Checked here too, because the timer that cancels the read can itself be held up by another provider.
+        return count < 0 && total > 0L && android.os.SystemClock.elapsedRealtime() <= deadline
     }
 
     /**
