@@ -266,14 +266,28 @@ internal class NotificationCardPublisher
             NotificationGroupReconciler.mutate(context, groupReconciliation) { notificationCanceller(manager, tag, id) }
         }
 
-        /** Cancels a completed write when its conversation was dismissed during the platform call. */
+        /**
+         * Cancels a completed write of [posted] when its conversation was dismissed during the platform call. A sweep
+         * of expired messages in that moment leaves a card whose messages can all be looked up: the sweep checks them
+         * one by one after this write, so the unread ones stay notified.
+         */
         fun retainPostedCardUnlessDismissed(
             showToken: ConversationCardShowToken,
             manager: NotificationManagerCompat,
-            tag: String,
-            id: Int,
+            posted: Notification,
         ): Boolean {
-            if (ConversationCardPostSynchronizer.isShowNotDismissed(showToken)) return true
+            val tag = showToken.notificationTag
+            val id = showToken.notificationId
+            val checkedBySweep =
+                NotificationDismissalKey(tag, id).listsMessages &&
+                    LocalNotificationFormatter.conversationScopeOfCard(tag, id) != null &&
+                    retainedEntryGroups(posted).all { entryMessageId(it) != null }
+            if (
+                ConversationCardPostSynchronizer.isShowNotDismissed(showToken) ||
+                (checkedBySweep && ConversationCardPostSynchronizer.isShowOnlySwept(showToken))
+            ) {
+                return true
+            }
             ConversationCardPostedRegistry.clearPosted(tag, id)
             cancelNotification(manager, tag, id)
             NotificationTapTokens.create(context).removeAction(tag)

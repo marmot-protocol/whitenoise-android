@@ -28,6 +28,7 @@ internal data class ConversationCardShowToken(
     val notificationId: Int,
     val conversationScope: ConversationCardScope,
     val dismissalGeneration: Long,
+    val sweepGeneration: Long,
     val showGeneration: Long,
     val notificationGeneration: NotificationCardGeneration,
 )
@@ -112,6 +113,7 @@ internal object ConversationCardPostSynchronizer {
                     notificationId = notificationId,
                     conversationScope = conversationScope,
                     dismissalGeneration = state.dismissals.capture(),
+                    sweepGeneration = state.sweeps.capture(),
                     showGeneration = state.shows.advance(),
                     notificationGeneration = NotificationCardGenerations.register(),
                 )
@@ -129,7 +131,7 @@ internal object ConversationCardPostSynchronizer {
             val state = inFlightShows[NotificationCardKey(token.notificationTag, token.notificationId)]
             val current =
                 state != null &&
-                    state.dismissals.isCurrent(token.dismissalGeneration) &&
+                    state.isUndismissed(token) &&
                     state.shows.isCurrent(token.showGeneration)
             (current && NotificationCardGenerations.retain(token.notificationGeneration)).also { retained ->
                 if (retained) requireNotNull(state).increment(token.conversationScope)
@@ -158,7 +160,7 @@ internal object ConversationCardPostSynchronizer {
         synchronized(inFlightShowsLock) {
             inFlightShows[NotificationCardKey(token.notificationTag, token.notificationId)]
                 ?.let { state ->
-                    state.dismissals.isCurrent(token.dismissalGeneration) &&
+                    state.isUndismissed(token) &&
                         state.shows.isCurrent(token.showGeneration) &&
                         !token.notificationGeneration.dismissed.get()
                 } == true
@@ -168,8 +170,20 @@ internal object ConversationCardPostSynchronizer {
     fun isShowNotDismissed(token: ConversationCardShowToken): Boolean =
         synchronized(inFlightShowsLock) {
             inFlightShows[NotificationCardKey(token.notificationTag, token.notificationId)]
-                ?.dismissals
-                ?.isCurrent(token.dismissalGeneration) == true &&
+                ?.isUndismissed(token) == true &&
+                !token.notificationGeneration.dismissed.get()
+        }
+
+    /**
+     * Whether only a sweep of expired messages invalidated [token]. That refuses a write not made yet, because its
+     * content may predate the sweep, but says nothing about whether the message itself is still wanted.
+     */
+    fun isShowOnlySwept(token: ConversationCardShowToken): Boolean =
+        synchronized(inFlightShowsLock) {
+            val state = inFlightShows[NotificationCardKey(token.notificationTag, token.notificationId)]
+            state != null &&
+                !state.sweeps.isCurrent(token.sweepGeneration) &&
+                state.dismissals.isCurrent(token.dismissalGeneration) &&
                 !token.notificationGeneration.dismissed.get()
         }
 
@@ -195,7 +209,9 @@ internal object ConversationCardPostSynchronizer {
             if (!endsWaits) sweepGeneration += 1L
             inFlightShows.forEach { (key, state) ->
                 val keepsWaiting = !endsWaits && key.tag.startsWith(WAIT_TAG_PREFIX)
-                if (!keepsWaiting && state.activeScopes.containsKey(scope)) state.dismissals.advance()
+                if (!keepsWaiting && state.activeScopes.containsKey(scope)) {
+                    (if (endsWaits) state.dismissals else state.sweeps).advance()
+                }
             }
         }
     }
@@ -237,6 +253,7 @@ internal object ConversationCardPostSynchronizer {
         var activeShows: Int = 0,
         val activeScopes: MutableMap<ConversationCardScope, Int> = mutableMapOf(),
         val dismissals: StalenessGuard = StalenessGuard(),
+        val sweeps: StalenessGuard = StalenessGuard(),
         val shows: StalenessGuard = StalenessGuard(),
     ) {
         /** Counts one more active show, overall and for [scope]. */
@@ -244,6 +261,10 @@ internal object ConversationCardPostSynchronizer {
             activeShows += 1
             activeScopes[scope] = activeScopes.getOrDefault(scope, 0) + 1
         }
+
+        /** Whether neither a dismissal nor a sweep has invalidated [token]. */
+        fun isUndismissed(token: ConversationCardShowToken): Boolean =
+            dismissals.isCurrent(token.dismissalGeneration) && sweeps.isCurrent(token.sweepGeneration)
     }
 }
 

@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import dev.ipf.whitenoise.android.notifications.ConversationDismissalRequest
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
@@ -36,7 +35,7 @@ internal suspend fun ConversationController.runForegroundDisappearingMessageSwee
             // Engine-owned gate + prune: the account worker runs the
             // skew/unread deferrals atomically with the prune, serialized
             // against this conversation's own sends. Android applies the
-            // pruned outcome — tray-card dismissal (#333) and media-cache
+            // pruned outcome — tray-card cleanup (#333) and media-cache
             // eviction (#334) — for this group here, with precise keys
             // from the loaded timeline; any other pruned group of the
             // account goes through the shared closed-conversation path.
@@ -52,7 +51,7 @@ internal suspend fun ConversationController.runForegroundDisappearingMessageSwee
                 val outcome = appState.runRetentionSweep(account, nowMillis, handledGroupIdHex = group.groupIdHex)
                 if (outcome != null) {
                     if (outcome.prunedMessages > 0uL && dismissal != null) {
-                        appState.dismissPrunedConversationCards(dismissal)
+                        appState.removePrunedNotificationContent(dismissal, clockMillis)
                     }
                     evictExpiredMediaCaches(account, outcome.mediaCiphertextSha256.toSet())
                 }
@@ -208,12 +207,3 @@ internal fun ConversationController.signalForegroundSweepScheduleChanged() {
 internal fun ConversationController.nowSeconds(): ULong = (clockMillis() / MILLIS_PER_SECOND).toULong()
 
 private const val MILLIS_PER_SECOND = 1_000L
-
-/** Clears the conversation's cards posted up to [request]'s boundary; later cards are left in place. */
-internal suspend fun WhiteNoiseAppState.dismissPrunedConversationCards(request: ConversationDismissalRequest) {
-    runCatchingCancellable {
-        localNotificationPresenter.dismissConversationMessages(request, notificationCardCancellationDispatcher)
-    }.onFailure {
-        appStateDebug { "notification dismiss failed after an expiry sweep" }
-    }
-}

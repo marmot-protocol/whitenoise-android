@@ -39,12 +39,25 @@ internal data class ConversationDismissalResult(
                 }
 }
 
-/** Opening-time boundary used to keep queued cleanup from consuming later notifications. */
+/**
+ * Opening-time boundary used to keep queued cleanup from consuming later notifications. [sparesMessageCards] leaves
+ * the cards that [listsMessages] to a caller that checks their messages one by one.
+ */
 internal data class ConversationDismissalRequest(
     val accountRef: String,
     val groupIdHex: String,
     val cutoffMs: Long,
+    val sparesMessageCards: Boolean = false,
 )
+
+/**
+ * Whether this conversation card lists messages it can name. A reaction card quotes a message it does not name, and a
+ * membership card shows none.
+ */
+internal val NotificationDismissalKey.listsMessages: Boolean
+    get() =
+        id != LocalNotificationFormatter.REACTION_NOTIFICATION_ID &&
+            id != LocalNotificationFormatter.GROUP_MEMBERSHIP_NOTIFICATION_ID
 
 /**
  * Invalidates and cancels existing cards through their shared tag/id synchronization.
@@ -94,7 +107,7 @@ internal class ConversationNotificationRetirement(
     ): Boolean =
         withContext(dispatcher) {
             if (!shouldContinue()) return@withContext false
-            var result = dismissConversationMessagesOnce(request.accountRef, request.groupIdHex, request.cutoffMs)
+            var result = dismissConversationMessagesOnce(request)
             var attempts = 1
             var retryOwned = shouldContinue()
             while (!result.complete && attempts < CONVERSATION_DISMISSAL_MAX_ATTEMPTS && retryOwned) {
@@ -102,7 +115,7 @@ internal class ConversationNotificationRetirement(
                 currentCoroutineContext().ensureActive()
                 retryOwned = shouldContinue()
                 if (retryOwned) {
-                    result = dismissConversationMessagesOnce(request.accountRef, request.groupIdHex, request.cutoffMs)
+                    result = dismissConversationMessagesOnce(request)
                     attempts += 1
                 }
             }
@@ -119,7 +132,7 @@ internal class ConversationNotificationRetirement(
         groupIdHex: String,
     ): Boolean {
         val request = captureConversationDismissal(accountRef, groupIdHex) ?: return false
-        val result = dismissConversationMessagesOnce(request.accountRef, request.groupIdHex, request.cutoffMs)
+        val result = dismissConversationMessagesOnce(request)
         logConversationDismissal(groupIdHex, attempts = 1, result)
         return result.complete
     }
@@ -132,17 +145,16 @@ internal class ConversationNotificationRetirement(
     }
 
     /** Runs one cancellation and verification pass without invalidating genuinely later registrations. */
-    private fun dismissConversationMessagesOnce(
-        accountRef: String,
-        groupIdHex: String,
-        cutoffMs: Long,
-    ): ConversationDismissalResult {
+    private fun dismissConversationMessagesOnce(request: ConversationDismissalRequest): ConversationDismissalResult {
+        val (accountRef, groupIdHex, cutoffMs) = request
         val platform = context.getSystemService(NotificationManager::class.java)
         val compat = NotificationManagerCompat.from(context)
         val initial = platform?.let(publisher::readActiveNotifications)
         var inspectionFailed = platform == null
         val outcomes = linkedMapOf<NotificationDismissalKey, ConversationCardDismissalOutcome>()
-        val deterministicKeys = conversationDismissalKeys(accountRef, groupIdHex)
+        val deterministicKeys =
+            conversationDismissalKeys(accountRef, groupIdHex)
+                .filterNot { request.sparesMessageCards && it.listsMessages }
         deterministicKeys.forEach { key -> outcomes[key] = dismissDeterministicCard(compat, key, initial, cutoffMs) }
         initial
             ?.asSequence()

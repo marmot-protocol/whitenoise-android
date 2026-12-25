@@ -283,11 +283,6 @@ private fun LocalNotificationPresenter.postEnrichedAvatarCard(
             mustBeLive = true,
         ) == NotificationCardWriteResult.WRITTEN
     ) {
-        publisher.retainPostedCardUnlessDismissed(
-            showToken,
-            manager,
-            content.notificationTag,
-            content.notificationId,
-        )
+        publisher.retainPostedCardUnlessDismissed(showToken, manager, enriched)
     }
 }

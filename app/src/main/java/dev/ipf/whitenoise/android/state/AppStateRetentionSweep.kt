@@ -121,18 +121,19 @@ internal suspend fun WhiteNoiseAppState.applyRetentionSweepOutcomes(
 
 /**
  * Evicts the media caches of one swept group's pruned rows: the group's in-memory slice, disk entries and playback
- * copies by ciphertext hash, and dismisses its notifications. Groups the open conversation already handled skip it.
+ * copies by ciphertext hash, and takes the rows off its notifications. Groups the open conversation already handled
+ * skip it.
  */
 private suspend fun WhiteNoiseAppState.processRetentionSweepOutcome(
     accountRef: String,
     outcome: RetentionSweepGroupOutcomeFfi,
 ) {
-    // When the engine actually pruned rows, clear the conversation's tray
-    // card so it can't keep pointing at a now-vanished message.
+    // When the engine actually pruned rows, take them off the conversation's
+    // tray cards so none keeps pointing at a now-vanished message.
     if (outcome.prunedMessages > 0uL) {
         localNotificationPresenter.retirement
             .captureConversationDismissal(accountRef, outcome.groupIdHex, endsWaits = false)
-            ?.let { dismissPrunedConversationCards(it) }
+            ?.let { removePrunedNotificationContent(it) }
     }
     val expiredCiphertextSha256 = outcome.mediaCiphertextSha256.toSet()
     if (expiredCiphertextSha256.isEmpty()) return

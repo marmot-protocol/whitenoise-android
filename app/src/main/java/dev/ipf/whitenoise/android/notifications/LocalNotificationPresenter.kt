@@ -122,7 +122,7 @@ class LocalNotificationPresenter(
             dismissalRetryDelay,
             activeNotificationsProvider,
         )
-    private val reconciler = ConversationNotificationContentReconciler(context, publisher, retirement, interactions)
+    internal val reconciler = ConversationNotificationContentReconciler(context, publisher, retirement, interactions)
     private val replyCompletion = NotificationReplyCompletion(context, publisher)
     private val senderNameRefresh =
         NotificationSenderNameRefresh(
@@ -959,7 +959,7 @@ class LocalNotificationPresenter(
         }
         if (result != NotificationCardWriteResult.WRITTEN) return false
         awaitShowBarrier(ConversationCardBarrier.AFTER_WRITE, plan.tag, plan.id)
-        return publisher.retainPostedCardUnlessDismissed(plan.showToken, notificationManager, plan.tag, plan.id)
+        return publisher.retainPostedCardUnlessDismissed(plan.showToken, notificationManager, primaryNotification)
     }
 
     /**

@@ -92,7 +92,7 @@ internal class ConversationNotificationContentReconciler(
                         } else {
                             CardContentOutcome.UNCHANGED
                         }
-                    else -> reconcileCard(compat, key, isEntryValid)
+                    else -> reconcileCard(compat, key, isEntryValid = isEntryValid)
                 }
             }
         notificationDebug {
@@ -104,10 +104,45 @@ internal class ConversationNotificationContentReconciler(
         return outcomes.values.none { it == CardContentOutcome.FAILED }
     }
 
-    /** Reconciles one card under its lock: unchanged, rewritten with its valid entries, or cancelled. */
+    /**
+     * Drops the messages a sweep pruned from the conversation's cards that [listsMessages], keeping each one that
+     * [mayShowMessage] confirms. A message without an id cannot be checked, so it stays only if it was shown, and its
+     * card written, after [request]'s boundary. An accepted card the tray does not list is cancelled when
+     * [cancelsUnlistedCard] is set. False means a card could not be read or written and may still show pruned text.
+     */
+    fun removePrunedMessages(
+        request: ConversationDismissalRequest,
+        cancelsUnlistedCard: Boolean,
+        mayShowMessage: (messageIdHex: String) -> Boolean,
+    ): Boolean {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        if (manager?.let(publisher::readActiveNotifications) == null) return false
+        val compat = NotificationManagerCompat.from(context)
+        val outcomes =
+            retirement
+                .conversationDismissalKeys(request.accountRef, request.groupIdHex)
+                .filter { it.listsMessages }
+                .map { key ->
+                    reconcileCard(compat, key, cancelsUnlistedCard) { id, shownAtMs ->
+                        if (id != null) {
+                            mayShowMessage(id)
+                        } else {
+                            shownAtMs > request.cutoffMs &&
+                                ConversationCardPostedRegistry.hasPostedAfter(key.tag, key.id, request.cutoffMs)
+                        }
+                    }
+                }
+        return CardContentOutcome.FAILED !in outcomes
+    }
+
+    /**
+     * Reconciles one card under its lock: unchanged, rewritten with its valid entries, or cancelled. An accepted card
+     * the tray does not list yet is cancelled too, or reported as failed when [cancelsUnlistedCard] is false.
+     */
     private fun reconcileCard(
         compat: NotificationManagerCompat,
         key: NotificationDismissalKey,
+        cancelsUnlistedCard: Boolean = true,
         isEntryValid: (entryMessageIdHex: String?, shownAtMs: Long) -> Boolean,
     ): CardContentOutcome =
         // This label groups dismiss/reconcile test barriers only. Ordering uses the same tag/id lock;
@@ -122,6 +157,7 @@ internal class ConversationNotificationContentReconciler(
             if (liveCard == null || (latestGeneration != null && latestGeneration != observedGeneration)) {
                 // Android can omit an accepted post or expose an older sibling. Without the actual latest payload
                 // there is no safe way to reconstruct its content: cancel rather than overwrite or report ABSENT.
+                if (!cancelsUnlistedCard && latestGeneration != null) return@withLock CardContentOutcome.FAILED
                 return@withLock cancelUnverifiedContentCard(compat, key, liveCard != null)
             }
             val live = liveCard.notification
