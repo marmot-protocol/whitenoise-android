@@ -262,6 +262,18 @@ class ProfileEditPublicationTest {
         }
     }
 
+    /** Native code keeps the published banner when it gets none, so a removed one is published as empty text. */
+    @Test fun removingTheBannerIsPublished() {
+        val requests = CopyOnWriteArrayList<List<Any?>>()
+        val latest = profilePortTestMetadata("Alice").copy(banner = "https://images.example/banner.jpg")
+        val marmot = publicationEngine(latest) { requests.add(it.take(2)) }
+        val app = profilePortTestState(context, "alice", ACCOUNT, marmot, marmotIoDispatcher = Dispatchers.Unconfined)
+        val shown = profileEditDraft(latest)
+        composeRule.runOnIdle { submit(app, shown, shown.copy(banner = "")) }
+        composeRule.waitUntil { app.profileSave.presentation?.pending == false }
+        composeRule.runOnIdle { assertEquals(latest.copy(banner = ""), requests.single()[1]) }
+    }
+
     /** A switch during Lightning preflight keeps the active profile's edit and reports refusal. */
     @Test fun refusedCurrentAccountSaveShowsFailureWithoutPublishing() {
         val checking = CompletableDeferred<Unit>()
