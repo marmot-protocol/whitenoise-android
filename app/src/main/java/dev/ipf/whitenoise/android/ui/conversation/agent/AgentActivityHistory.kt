@@ -24,6 +24,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import dev.ipf.marmotkit.ConversationAnchorKindFfi
 import dev.ipf.marmotkit.ConversationOpenModeFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.TimelineMessageChangeFfi
@@ -418,8 +419,9 @@ internal class ActivityHistoryWindow(
 
     /**
      * Paginates the active subscription, anchoring its oldest row first for an Older request, and installs the advanced
-     * page, returning false when the request fails or does not advance while its subscription is still current. A
-     * request interrupted by a stop returns true.
+     * page. A Newer page that reaches the newest rows then follows the latest again, so live rows keep joining it.
+     * Returns false when the request fails or does not advance while its subscription is still current. A request
+     * interrupted by a stop returns true.
      */
     private suspend fun page(
         active: ConversationTimelineSubscriptionHandle,
@@ -439,6 +441,7 @@ internal class ActivityHistoryWindow(
             return when {
                 result is TimelinePageOutcome.Advanced -> {
                     install(active, result.page)
+                    if (!older && !result.page.hasMoreAfter) followLatest(active)
                     true
                 }
                 // A stop or a new subscription interrupted the request, which is not a failed page.
@@ -461,6 +464,22 @@ internal class ActivityHistoryWindow(
         val oldest = installed.page.messages.firstOrNull() ?: return
         if (installed.keepsNewestInView(oldest.messageIdHex, newestWhenSeen = false)) return
         active.setVisibleAnchor(oldest.messageIdHex)?.let { install(active, it) }
+    }
+
+    /**
+     * Puts a window that paged back to the newest rows into follow mode again. MDK stops following the latest after any
+     * anchor or page until `returnToLatest`, so a full window would otherwise hold each new row back as more after
+     * (#6156). As with the chat's return to the latest, a stale answer never replaces a newer window. The command
+     * quotes the installed revision, so a live window installed meanwhile makes MDK answer superseded. [paging] stays
+     * set until it ends, so no Older or Newer page lands meanwhile, and [install] ignores a result that ends after a
+     * stop or a new subscription. A failed or unchanged answer leaves the window as it is, and the next Newer page that
+     * reaches the end asks again.
+     */
+    private suspend fun followLatest(active: ConversationTimelineSubscriptionHandle) {
+        val seen = active.latestInstalledWindow() ?: return
+        if (seen.frame.anchor.kind == ConversationAnchorKindFfi.LATEST) return
+        val outcome = runCatchingCancellable { active.returnToLatest() }.getOrNull()
+        (outcome as? TimelinePageOutcome.Advanced)?.let { install(active, it.page) }
     }
 
     /**
