@@ -28,7 +28,7 @@ internal abstract class NotificationDeliveryModeTestBase {
     @Before
     fun resetDeliveryState() {
         BackgroundConnectionPreferences.setEnabledDurably(context, false)
-        BackgroundConnectionPreferences.setReplacesPush(context, false)
+        BackgroundConnectionPreferences.setReplacedPushAccounts(context, emptySet())
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
     }
 

@@ -23,8 +23,9 @@ internal suspend fun NotificationDeliveryController.rememberPushBeforeFallback(
     if (backgroundConnectionEnabled) return
     val onPush =
         withContext(Dispatchers.IO) {
+            val unavailable = !nativePushCapability().isAvailable
             accountRefs.filterTo(mutableSetOf()) { account ->
-                !nativePushCapability().isAvailable &&
+                unavailable &&
                     runCatchingCancellable { runtime.marmot.notificationSettings(account).nativePushEnabled }
                         .getOrDefault(false)
             }
