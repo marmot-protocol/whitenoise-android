@@ -96,6 +96,17 @@ class AttachmentSendFeedbackCoverageTest {
             assertNotNull(shelf.claim.tryClaim())
             shelf.tapSend()
             shelf.assertRefusedWithNotice()
+            assertEquals(AppText.Resource(R.string.message_discard_still_sending), shelf.state.toast?.title)
+        }
+
+    /** Dictation reports its own blocked-send notice, so a quiet refusal leaves no duplicate toast. */
+    @Test
+    fun aQuietRefusalForDictationLeavesNoDuplicateToast() =
+        eachDocument { shelf ->
+            assertNotNull(shelf.claim.tryClaim())
+            shelf.tapSend(announceRefusal = false)
+            assertEquals(listOf(false), shelf.results)
+            assertNull(shelf.state.toast)
         }
 
     /** The composer closes while the send still waits for the document to be inspected. */
@@ -105,7 +116,18 @@ class AttachmentSendFeedbackCoverageTest {
             shelf.waitForInspection()
             shelf.tapSend()
             assertTrue("the send waits", shelf.results.isEmpty())
-            shelf.sender.pdfChoices.cancel()
+            shelf.sender.pdfChoices.cancel(asRefusal = true)
+            shelf.assertRefusedWithNotice()
+        }
+
+    /** Re-reading or leaving the shelf while the PDF question is open reports a refusal instead of staying silent. */
+    @Test
+    fun droppingAnOpenPdfQuestionReportsARefusal() =
+        eachDocument { shelf ->
+            shelf.inspected(PdfMetadataResult.Refused(PdfMetadataRefusal.Unsupported))
+            shelf.tapSend()
+            assertNotNull("the question is open", shelf.sender.pdfChoices.decision)
+            shelf.sender.pdfChoices.cancel(asRefusal = true)
             shelf.assertRefusedWithNotice()
         }
 
@@ -260,8 +282,12 @@ private class StagedDocumentShelf(
     }
 
     /** Taps Send and runs the work for a bounded time, because a send that waits never becomes idle. */
-    fun tapSend() {
-        attachments.confirmAndSend(ComposerAgentPrompt(""), onResult = { results += it })
+    fun tapSend(announceRefusal: Boolean = true) {
+        attachments.confirmAndSend(
+            ComposerAgentPrompt(""),
+            onResult = { results += it },
+            announceRefusal = announceRefusal,
+        )
         repeat(SETTLE_ROUNDS) {
             scope.testScheduler.advanceTimeBy(SETTLE_STEP_MS)
             scope.testScheduler.runCurrent()

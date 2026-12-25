@@ -122,7 +122,7 @@ internal fun ComposerPdfShelfEffects(
         preparedDocuments[uri]?.attachment?.fileName ?: metadata[uri]?.displayName ?: uri.lastPathSegment
     }
     ComposerPdfMetadataDialog(choices)
-    DisposableEffect(choices) { onDispose { choices.cancel() } }
+    DisposableEffect(choices) { onDispose { choices.cancel(asRefusal = true) } }
 }
 
 /** Marks every new document as pending before starting background reads, including drafts still preparing. */

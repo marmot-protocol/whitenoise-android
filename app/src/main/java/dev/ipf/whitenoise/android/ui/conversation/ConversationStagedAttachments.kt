@@ -260,8 +260,9 @@ internal class ConversationStagedAttachments(
         prompt: ComposerAgentPrompt,
         onResult: (Boolean) -> Unit,
         onCaptionSettled: () -> Boolean = { true },
+        announceRefusal: Boolean = true,
     ) {
-        val attempt = AttachmentSendAttempt(owner.appState, states.sendClaim, prompt, onResult)
+        val attempt = AttachmentSendAttempt(owner.appState, states.sendClaim, prompt, announceRefusal, onResult)
         val caption = attempt.caption
         val media = pendingMediaSlots
         val documents = pendingDocumentUris
@@ -537,7 +538,7 @@ private fun StagedAttachmentSenderRegistration(
 ) {
     val controller = staged.owner.controller
     val stagedAttachmentDispatch by rememberUpdatedState<(String, (Boolean) -> Unit) -> Unit> { caption, onResult ->
-        staged.confirmAndSend(ComposerAgentPrompt(caption), onResult)
+        staged.confirmAndSend(ComposerAgentPrompt(caption), onResult, announceRefusal = false)
     }
     DisposableEffect(controller) {
         val sender =

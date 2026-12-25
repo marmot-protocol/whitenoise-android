@@ -43,6 +43,7 @@ internal class ComposerPdfDecision(
     internal val sendUris: List<Uri>,
     internal val send: (Set<Uri>) -> Unit,
     internal val cancel: () -> Unit,
+    internal val onRefused: () -> Unit = cancel,
 )
 
 /** A send waiting until every staged PDF has been read. */
@@ -83,7 +84,7 @@ internal class ComposerPdfMetadataChoices(
     fun reading(uri: Uri) {
         keepMetadata -= uri
         reading[uri] = Unit
-        if (decision?.sendUris?.contains(uri) == true) cancel()
+        if (decision?.sendUris?.contains(uri) == true) cancel(asRefusal = true)
     }
 
     fun record(
@@ -122,7 +123,7 @@ internal class ComposerPdfMetadataChoices(
         reading.keys.filter { it !in staged }.forEach(reading::remove)
         if (!staged.containsAll(keepMetadata)) keepMetadata = keepMetadata intersect staged
         if (pendingSend?.uris?.any { it !in staged } == true || decision?.sendUris?.any { it !in staged } == true) {
-            cancel()
+            cancel(asRefusal = true)
         } else {
             resumeWaitingSend()
         }
@@ -153,7 +154,7 @@ internal class ComposerPdfMetadataChoices(
             refused.isEmpty() -> send(selected)
             else ->
                 decision =
-                    decisionFor(refused.mapNotNull(states::get), refused, uris, onCancel) { approved ->
+                    decisionFor(refused.mapNotNull(states::get), refused, uris, onCancel, onRefused) { approved ->
                         send(selected + approved)
                     }
         }
@@ -166,13 +167,16 @@ internal class ComposerPdfMetadataChoices(
         waiting.send(waiting.uris.toSet())
     }
 
-    /** Keeps the waiting send on the shelf, including one still waiting for a PDF to be read. */
-    fun cancel() {
+    /**
+     * Ends any waiting send or open dialog. A user cancel stays quiet ([asRefusal] = false); a shelf change or
+     * disposal reports the refusal ([asRefusal] = true).
+     */
+    fun cancel(asRefusal: Boolean = false) {
         val waiting = decision
         val queued = pendingSend
         decision = null
         pendingSend = null
-        waiting?.cancel?.invoke()
+        if (asRefusal) waiting?.onRefused?.invoke() else waiting?.cancel?.invoke()
         queued?.onRefused?.invoke()
     }
 }
@@ -196,6 +200,7 @@ private fun decisionFor(
     undecided: List<Uri>,
     sendUris: List<Uri>,
     onCancel: () -> Unit,
+    onRefused: () -> Unit,
     send: (Set<Uri>) -> Unit,
 ) = ComposerPdfDecision(
     names = pending.map { it.name },
@@ -204,4 +209,5 @@ private fun decisionFor(
     sendUris = sendUris,
     send = send,
     cancel = onCancel,
+    onRefused = onRefused,
 )

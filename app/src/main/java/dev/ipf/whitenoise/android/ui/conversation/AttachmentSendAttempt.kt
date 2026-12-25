@@ -15,6 +15,7 @@ internal class AttachmentSendAttempt(
     private val appState: WhiteNoiseAppState,
     private val claim: StagedAttachmentSendClaim,
     prompt: ComposerAgentPrompt,
+    private val announceRefusal: Boolean = true,
     private val onResult: (accepted: Boolean) -> Unit,
 ) {
     private val noticesAtTap = appState.raisedToasts
@@ -41,7 +42,7 @@ internal class AttachmentSendAttempt(
     /** Settles the tap, telling the person about a refusal that nothing else explained since the tap. */
     fun settle(accepted: Boolean) {
         val explained = shown || heldForModel || appState.raisedToasts != noticesAtTap
-        if (!accepted && !explained) {
+        if (!accepted && announceRefusal && !explained) {
             appState.present(if (claim.isHeld) R.string.message_discard_still_sending else R.string.toast_send_failed)
         }
         onResult(accepted)
