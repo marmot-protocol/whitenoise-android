@@ -4,7 +4,7 @@
 
 ## Invariant
 
-A screen can read Compose state that background work was the first to create, even when the screen began drawing earlier. App-wide holders exist before any screen composes. State made later for one chat, draft or profile, and the state of objects that background work can load first, is created through `createStateForRunningScreens`. A new registry that creates a holder for `WhiteNoiseAppState` on first use fails the gate until its creating thread is reviewed.
+A screen can read Compose state that background work was the first to create, even when the screen began drawing earlier. App-wide holders, and objects that create state as they load, exist before any screen composes. State made later for one chat or profile is created through `createStateForRunningScreens`. Clearing a draft creates no state. A new registry that creates a holder for `WhiteNoiseAppState` on first use fails the gate until its creating thread is reviewed.
 
 ## Owning primitive or boundary
 

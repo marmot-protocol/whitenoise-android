@@ -142,7 +142,7 @@ internal class ProfileAccountRevisions(
             state =
                 bumpedStates.remove(normalized)
                     ?: observedStates.remove(normalized)?.get()
-                    ?: createStateForRunningScreens { mutableIntStateOf(0) }.also { hasUnpublishedState = true }
+                    ?: mutableIntStateOf(0).also { hasUnpublishedState = true }
             bumpedStates[normalized] = state
             evictedState = evictOldestIfOverCapacityLocked()
             shouldNotifyInitialized = hasUnpublishedState

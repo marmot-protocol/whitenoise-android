@@ -68,6 +68,29 @@ class BackgroundFirstUseCoverageTest {
         }
     }
 
+    /** A screen that read the moved list must hear about the next hide, even one made right after the move. */
+    @Test
+    fun nextHideAfterAnUpgradeReachesTheScreen() {
+        val app = appState()
+        val upgraded = "bb22"
+        val key = checkNotNull(MessageHidePreferences.preferenceKey(ACCOUNT, upgraded))
+        val changed = mutableSetOf<Any>()
+        val observer = Snapshot.registerApplyObserver { states, _ -> changed += states }
+        try {
+            runBlocking {
+                assertTrue(app.hideMessageForMe(ACCOUNT, group, "1111111111111111"))
+                app.moveHiddenMessagesForGroup(ACCOUNT, group, upgraded)
+                changed.clear()
+                assertTrue(app.hideMessageForMe(ACCOUNT, upgraded, "2222222222222222"))
+            }
+            Snapshot.sendApplyNotifications()
+        } finally {
+            observer.dispose()
+        }
+        val list = checkNotNull(app.hiddenMessageIdsByAccountGroup[key])
+        assertTrue(list in changed)
+    }
+
     /** Removing a group from this device clears its draft in the background while the chat list shows it. */
     @Test
     fun chatListReadsADraftThatBackgroundRemovalClears() {
@@ -86,16 +109,10 @@ class BackgroundFirstUseCoverageTest {
         }
     }
 
-    /** Background work loads the reference decoder first; a separate class loader repeats that first load. */
+    /** Background work uses these objects too, so the app state loads them before any screen or background work. */
     @Test
-    fun screenReadsTheReferenceDecoderWhenBackgroundWorkLoadsIt() {
-        readFreshObject(MdkReferenceDecoder::class.java, "observeProseRevision")
-    }
-
-    /** Attaching the runtime loads the avatar loader first, while a chat list may be drawing avatars. */
-    @Test
-    fun screenReadsTheAvatarLoaderWhenTheRuntimeAttachLoadsIt() {
-        readFreshObject(AvatarImageLoader::class.java, "currentCacheLifetime")
+    fun objectsThatCreateStateAsTheyLoadAreLoadedWithTheAppState() {
+        assertEquals(listOf(AvatarImageLoader, MdkReferenceDecoder), appState().runtimeMirrors.screenStateObjects)
     }
 
     /**
@@ -125,33 +142,6 @@ class BackgroundFirstUseCoverageTest {
                 .mapTo(mutableSetOf()) { it.relativeTo(root).invariantSeparatorsPath }
 
         assertEquals(withoutComposeState + lookedUpByScreensOnly, registries)
-    }
-
-    /** Loads a new copy of the Kotlin object [type] on a background thread, then calls its [reader]. */
-    private fun readFreshObject(
-        type: Class<*>,
-        reader: String,
-    ) {
-        val loader =
-            object : ClassLoader(type.classLoader) {
-                override fun loadClass(
-                    name: String,
-                    resolve: Boolean,
-                ): Class<*> {
-                    if (name != type.name && !name.startsWith("${type.name}$")) return super.loadClass(name, resolve)
-                    return findLoadedClass(name) ?: run {
-                        val path = name.replace('.', '/') + ".class"
-                        val bytes = checkNotNull(type.classLoader).getResourceAsStream(path).use { it.readBytes() }
-                        defineClass(name, bytes, 0, bytes.size)
-                    }
-                }
-            }
-        lateinit var fresh: Class<*>
-        readDuringComposition(first = { fresh = Class.forName(type.name, true, loader) }) {
-            // Kotlin appends the module name to an internal function's name.
-            val method = fresh.methods.first { it.name.substringBefore('$') == reader }
-            method.invoke(fresh.getField("INSTANCE").get(null))
-        }
     }
 
     /** Takes a composition's snapshot, runs [first] on a background thread, then runs [read] in that snapshot. */

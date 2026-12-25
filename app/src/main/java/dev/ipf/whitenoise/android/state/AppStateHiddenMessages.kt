@@ -2,7 +2,9 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import android.content.SharedPreferences
-import dev.ipf.whitenoise.android.core.stateForRunningScreens
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
+import dev.ipf.whitenoise.android.core.createStateForRunningScreens
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -67,6 +69,21 @@ internal fun WhiteNoiseAppState.hiddenMessageIdsInGroupOrNull(
 }
 
 /**
+ * Stores the hide list for [key]. A chat upgrade does this on a background thread while the conversation can be drawn,
+ * so a drawing that began earlier must still be able to read a list created here and hear of the next change to it.
+ */
+private fun WhiteNoiseAppState.publishHiddenMessageIds(
+    key: String,
+    ids: Set<String>,
+) {
+    hiddenMessageIdsByAccountGroup.getOrPut(key) { hiddenMessageIdsState(ids) }.value = ids
+    Snapshot.notifyObjectsInitialized()
+}
+
+/** Creates one cached hide list that a drawing already under way can read. */
+internal fun hiddenMessageIdsState(ids: Set<String>) = createStateForRunningScreens { mutableStateOf(ids) }
+
+/**
  * Hides one message on this device only, persisting it encrypted for its account and conversation, and retracts
  * any notification content that carried it (#3323). [requireOwner] can cancel a queued hide for a retired account.
  * Returns whether the hide was stored.
@@ -91,7 +108,7 @@ suspend fun WhiteNoiseAppState.hideMessageForMe(
                         MessageHidePreferences.hideMessage(hiddenMessagesStore, accountRef, groupIdHex, messageIdHex)
                     } ?: return@withContext false
                 if (mayPublish()) {
-                    hiddenMessageIdsByAccountGroup.getOrPut(key) { stateForRunningScreens(updated) }.value = updated
+                    publishHiddenMessageIds(key, updated)
                 }
                 true
             }
@@ -150,7 +167,7 @@ internal suspend fun WhiteNoiseAppState.moveHiddenMessagesForGroup(
                     }
                 if (merged != null) {
                     hiddenMessageIdsByAccountGroup.remove(oldKey)
-                    hiddenMessageIdsByAccountGroup.getOrPut(newKey) { stateForRunningScreens(merged) }.value = merged
+                    publishHiddenMessageIds(newKey, merged)
                     true
                 } else {
                     false
