@@ -26,7 +26,7 @@ internal data class ComposerAgentRecipientPreview(
     val refresh: () -> Unit = {},
     /** Captured at Send. Its result turns false once the reply, edit, files or saved agent change. */
     val captureTap: () -> () -> Boolean = { { true } },
-    /** Captured at Send. Its result turns true if the saved agent can no longer be addressed. */
+    /** Captured at Send. Its result turns true if only the saved agent's eligibility changed. */
     val captureTargetLost: () -> () -> Boolean = { { false } },
     /** Tells the person that the recipients of a tapped Send could not be read. */
     val onUnresolved: () -> Unit = {},
@@ -69,7 +69,7 @@ internal fun ConversationController.captureTap(sameAttachments: () -> Boolean): 
     return { sameDraft() && target == appState.currentControllerTargetHex(this) }
 }
 
-/** True once the agent saved at Send can no longer be addressed, though nobody changed the draft or the choice. */
+/** True once the saved agent became or stopped being addressable, though nobody changed the draft or the choice. */
 internal fun ConversationController.captureTargetLost(sameAttachments: () -> Boolean): () -> Boolean {
     val sameDraft = captureDraft(sameAttachments)
     val target = appState.currentControllerTargetHex(this)
@@ -78,10 +78,9 @@ internal fun ConversationController.captureTargetLost(sameAttachments: () -> Boo
     }
     val saved = savedTarget()
     return {
-        target != null &&
-            sameDraft() &&
+        sameDraft() &&
             saved == savedTarget() &&
-            appState.currentControllerTargetHex(this) == null
+            target != appState.currentControllerTargetHex(this)
     }
 }
 

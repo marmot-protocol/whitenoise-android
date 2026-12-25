@@ -254,6 +254,23 @@ class ComposerWaitingTapCoverageTest {
             assertTrue(rosterLost())
         }
 
+    /** A saved agent that only becomes addressable during the wait ends the tap too, so that is also reported. */
+    @Test
+    fun aSavedAgentThatBecomesAddressableDuringTheWaitIsReported() =
+        withController { state, controller ->
+            state.agentMessageTargetPreferences.updateTarget(ACCOUNT, GROUP, AGENT_B)
+            controller.membersVerified = true
+            assertEquals(null, state.currentControllerTargetHex(controller))
+            val tap = controller.captureTap { true }
+            val targetChanged = controller.captureTargetLost { true }
+            assertTrue(tap())
+            assertFalse(targetChanged())
+            controller.membersVerified = false
+            assertEquals(AGENT_B, state.currentControllerTargetHex(controller))
+            assertFalse(tap())
+            assertTrue(targetChanged())
+        }
+
     /** The ring appears after a short delay and leaves when the message goes out. */
     @Test
     fun aTapWaitingForItsRecipientsShowsProgress() {
