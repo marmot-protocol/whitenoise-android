@@ -7,7 +7,6 @@ import android.system.Os
 import android.system.OsConstants
 import java.io.File
 import java.io.FileNotFoundException
-import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
@@ -15,6 +14,7 @@ import java.util.concurrent.atomic.AtomicReference
 internal class MediaSourceAccess(
     private val context: Context,
     private val resources: MediaParentResources? = null,
+    private val providerDeadlineMs: Long = MediaDecodePolicy.DEADLINE_MS,
 ) : java.io.Closeable {
     @Volatile private var closed = false
     private val sourceTimer =
@@ -31,18 +31,16 @@ internal class MediaSourceAccess(
     /**
      * Reserves process-wide provider admission through the block and its cleanup.
      * The watchdog cancels the signal and closes the capability published through the atomic reference;
-     * providers may ignore cancellation, so this does not promise a hard return deadline.
+     * providers may ignore cancellation, so this does not promise a hard return deadline. A read past the deadline
+     * hands its admission on, see [ProviderAdmission], so that one silent provider does not refuse every later read.
      * Retirement or refused admission returns null; the block must close capabilities it opens.
      */
     @Suppress("ReturnCount") // Refuse expired or retired provider reads before holding scarce staging admission.
     fun <T> withProviderDeadline(block: (CancellationSignal, AtomicReference<AutoCloseable?>) -> T?): T? {
-        if (closed ||
-            !providerAdmission.tryAcquire(MediaDecodePolicy.DEADLINE_MS, TimeUnit.MILLISECONDS)
-        ) {
-            return null
-        }
+        if (closed) return null
+        val admitted = providerAdmission.acquire(providerDeadlineMs) ?: return null
         if (closed) {
-            providerAdmission.release()
+            admitted.end()
             return null
         }
         val signal = CancellationSignal()
@@ -54,6 +52,7 @@ internal class MediaSourceAccess(
         return try {
             timer =
                 registerTimeout {
+                    admitted.abandon() // First, because cancelling calls into the silent provider.
                     if (timerCredit == null || timerCredit.start()) {
                         try {
                             runCatching { signal.cancel() }
@@ -74,7 +73,7 @@ internal class MediaSourceAccess(
             timerCredit?.cancelBeforeStart()
             activeCancellation.compareAndSet(signal, null)
             activeSource.compareAndSet(source, null)
-            providerAdmission.release()
+            admitted.end()
         }
     }
 
@@ -91,7 +90,7 @@ internal class MediaSourceAccess(
             } else {
                 sourceWatchdog.schedule(
                     Runnable(block),
-                    MediaDecodePolicy.DEADLINE_MS,
+                    providerDeadlineMs,
                     TimeUnit.MILLISECONDS,
                 )
             }
@@ -310,7 +309,7 @@ internal class MediaSourceAccess(
     }
 
     companion object {
-        private val providerAdmission = Semaphore(1)
+        private val providerAdmission = ProviderAdmission()
     }
 }
 
