@@ -116,14 +116,23 @@ internal class ChatListMemberFetches(
 
     /**
      * Waits the first retry delay for those of [groupIds] whose last read returned only this account, then
-     * returns the ones still without a roster, whose next read is final. Their mark is renewed because
-     * [retainOnly] drops it for chats without a row. Empty when no group waits or the account changed.
+     * returns the ones still without a roster, whose next read is final. They count as in flight while they
+     * wait, so no other read takes that final one early. Their mark is renewed because [retainOnly] drops it
+     * for chats without a row. Empty when no group waits or the account changed.
      */
     suspend fun awaitSelfOnlyDirectConfirmation(groupIds: Set<String>): Set<String> {
         val epoch = host.bindEpoch
         val selfOnly = groupIds.filter { isSelfOnlyDirectGraceElapsed(it) && host.memberSnapshotNeedsFetch(it) }
         if (selfOnly.isEmpty()) return emptySet()
-        delay(memberSnapshotRetryDelay(0))
+        val claimed = selfOnly.filterNot(::isInFlight)
+        markInFlight(claimed)
+        val claims = claimed.associateWith(inFlightCompletions::get)
+        try {
+            delay(memberSnapshotRetryDelay(0))
+        } finally {
+            // Compared by claim, not by epoch: a rebind that keeps the loaded chats keeps their claims as well.
+            claims.forEach { (id, claim) -> if (inFlightCompletions[id] === claim) finishInFlight(id) }
+        }
         if (!host.isActiveBindEpoch(epoch)) return emptySet()
         return selfOnly
             .filterTo(linkedSetOf(), host::memberSnapshotNeedsFetch)

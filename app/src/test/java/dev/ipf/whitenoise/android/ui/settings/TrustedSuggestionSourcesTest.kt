@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.ui.settings
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.BlockListSnapshotFfi
@@ -9,7 +11,10 @@ import dev.ipf.whitenoise.android.state.AccountSwitchLocalSnapshot
 import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.advanceBindEpoch
+import dev.ipf.whitenoise.android.state.memberSnapshotRetryDelayMillis
 import dev.ipf.whitenoise.android.state.presentedRow
+import dev.ipf.whitenoise.android.state.resolveForwardTargetMembers
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_HEX
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
 import dev.ipf.whitenoise.android.ui.share.PEER_A
@@ -18,7 +23,11 @@ import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.share.group
 import dev.ipf.whitenoise.android.ui.share.member
 import dev.ipf.whitenoise.android.ui.share.testAccount
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -44,6 +53,13 @@ class TrustedSuggestionSourcesTest {
 
     /** The member lists local storage returns; reading any other chat's list fails. */
     private val rosters = mutableMapOf(LOADED to roster(PEER_A), OLDER to roster(PEER_B))
+
+    /** Whether [OLDER]'s list holds only this account until the wait before a second read is over. */
+    private var olderIsLate = false
+    private var firstOlderReadAt: Long? = null
+
+    /** Holds back the next read of [OLDER]'s list until completed. */
+    private var heldOlderRead: CompletableDeferred<Unit>? = null
     private var latest = TrustedSuggestionSources(emptyList(), emptyList(), failed = false, retry = {})
 
     /** Stops controller scopes before the next test. */
@@ -140,6 +156,83 @@ class TrustedSuggestionSourcesTest {
         assertEquals(setOf(PEER_B), suggested(state))
     }
 
+    /** Another chat's member list arriving first does not cut the wait before the second read short. */
+    @Test
+    fun aLateMemberListIsStillReadAfterAnotherOneArrives() {
+        olderIsLate = true
+        presented = presented + directRow(SECOND_OLDER)
+        rosters[SECOND_OLDER] = roster(PEER_C)
+        val state = suggestionState()
+        render(state)
+
+        composeRule.waitUntil(WAIT_MS) {
+            Snapshot.sendApplyNotifications() // The reads write state outside composition.
+            controllers.single().hasMemberSnapshot(OLDER)
+        }
+        composeRule.waitForIdle()
+        assertEquals(setOf(PEER_A, PEER_B, PEER_C), suggested(state))
+        assertFalse(sawFailure)
+    }
+
+    /** Joining a read that does not wait itself, such as the profile picker's, keeps the wait as well. */
+    @Test
+    fun joiningAnotherReadStillWaitsBeforeTheSecondRead() {
+        olderIsLate = true
+        val held = CompletableDeferred<Unit>().also { heldOlderRead = it }
+        val state = suggestionState()
+        readOlderElsewhere()
+        render(state)
+        composeRule.waitUntil(WAIT_MS) { listReads > 0 }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle { held.complete(Unit) }
+        // The outside read resumes on the main looper, which only an idle wait drains.
+        composeRule.waitForIdle()
+
+        awaitOlderSuggestion(state)
+    }
+
+    /** A read that starts after another one found only this account waits before it reads again. */
+    @Test
+    fun aMemberListFoundIncompleteElsewhereIsReadAfterTheWait() {
+        olderIsLate = true
+        val state = suggestionState()
+        readOlderElsewhere()
+        composeRule.waitForIdle()
+
+        render(state)
+
+        awaitOlderSuggestion(state)
+    }
+
+    /** Leaving the screen during the wait frees the member list, so that a later read is not blocked. */
+    @Test
+    fun leavingDuringTheWaitLeavesTheMemberListReadable() {
+        olderIsLate = true
+        val state = suggestionState()
+        val shown = mutableStateOf(true)
+        composeRule.setContent {
+            if (shown.value) rememberTrustedSuggestionSources(state, state.activeAccountRef, state.runtimeGeneration)
+        }
+        awaitWaitForSecondRead()
+
+        composeRule.runOnIdle { shown.value = false }
+        composeRule.waitForIdle()
+        assertFalse(controllers.single().hasMemberSnapshot(OLDER))
+        assertFalse(controllers.single().memberFetches.isInFlight(OLDER))
+    }
+
+    /** Binding the account again keeps the loaded chats; it must not keep the member list blocked. */
+    @Test
+    fun bindingAgainDuringTheWaitLeavesTheMemberListReadable() {
+        olderIsLate = true
+        render(suggestionState())
+        awaitWaitForSecondRead()
+
+        composeRule.runOnIdle { controllers.single().advanceBindEpoch() }
+        composeRule.waitUntil(WAIT_MS) { !controllers.single().memberFetches.isInFlight(OLDER) }
+    }
+
     /** Chats of a controller that still belongs to the previous account are not suggested. */
     @Test
     fun anotherAccountsChatsAreNotSuggested() {
@@ -150,6 +243,24 @@ class TrustedSuggestionSourcesTest {
         composeRule.waitForIdle()
         assertTrue(latest.chats.isEmpty())
         assertTrue(suggested(state).isEmpty())
+    }
+
+    /** Starts a read of [OLDER]'s list outside the screen, as the profile picker does. */
+    private fun readOlderElsewhere() =
+        composeRule.runOnUiThread {
+            MainScope().launch(start = CoroutineStart.UNDISPATCHED) {
+                controllers.single().resolveForwardTargetMembers(listOf(directRow(OLDER)))
+            }
+        }
+
+    /** Waits for [OLDER]'s list and expects its member among the suggestions. */
+    private fun awaitOlderSuggestion(state: WhiteNoiseAppState) {
+        composeRule.waitUntil(WAIT_MS) {
+            Snapshot.sendApplyNotifications() // The reads write state outside composition.
+            controllers.single().hasMemberSnapshot(OLDER)
+        }
+        composeRule.waitForIdle()
+        assertEquals(setOf(PEER_A, PEER_B), suggested(state))
     }
 
     /** Keeps the newest sources for [state] in [latest]. */
@@ -205,13 +316,31 @@ class TrustedSuggestionSourcesTest {
                     ),
                 memberSnapshotLoader = { _, groupIdHex ->
                     rosterReads += groupIdHex
-                    rosters.getValue(groupIdHex)
+                    val incomplete = groupIdHex == OLDER && olderIsLate && !retryDelayPassed()
+                    heldOlderRead?.takeIf { groupIdHex == OLDER }?.also { heldOlderRead = null }?.await()
+                    if (incomplete) roster() else rosters.getValue(groupIdHex)
                 },
             ).also(controllers::add)
         controller.applyChatListRow(directRow(LOADED).row)
         if (loadedMembersCached) controller.applyLocalGroupDetails(group(LOADED), roster(PEER_A))
         state.attachChatsController(controller)
         return state
+    }
+
+    /** Waits until [OLDER]'s first member list was incomplete and its second read is being delayed. */
+    private fun awaitWaitForSecondRead() {
+        val fetches = controllers.single().memberFetches
+        composeRule.waitUntil(WAIT_MS) {
+            Snapshot.sendApplyNotifications() // The reads write state outside composition.
+            fetches.isSelfOnlyDirectGraceElapsed(OLDER) && fetches.isInFlight(OLDER)
+        }
+    }
+
+    /** Whether the wait before a second read is over, counted from the first call. */
+    private fun retryDelayPassed(): Boolean {
+        val now = composeRule.mainClock.currentTime
+        val firstRead = firstOlderReadAt ?: now.also { firstOlderReadAt = it }
+        return now - firstRead >= memberSnapshotRetryDelayMillis(0)
     }
 
     /** A direct chat as the complete list presents it. */
@@ -231,6 +360,8 @@ class TrustedSuggestionSourcesTest {
         val LOADED = "c2".repeat(32)
         val OLDER = "c3".repeat(32)
         val GROUP = "c4".repeat(32)
+        val SECOND_OLDER = "c5".repeat(32)
+        val PEER_C = "b3".repeat(32)
         val GROUP_KIND = ChatConversationKindFfi.GROUP
     }
 }
