@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentSendAttempt.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "R.string.message_discard_still_sending",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentSendAttempt.kt",
+        "anchor": "R.string.message_discard_still_sending",
+        "test_ids": [
+          "MED-113"
+        ]
+      },
+      {
+        "surface": "R.string.toast_send_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentSendAttempt.kt",
+        "anchor": "R.string.toast_send_failed",
+        "test_ids": [
+          "MED-113"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

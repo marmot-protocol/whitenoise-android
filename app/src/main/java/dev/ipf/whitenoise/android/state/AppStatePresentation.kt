@@ -118,6 +118,12 @@ data class ToastMessage(
     val unlinkedAccount: String? = null,
 )
 
+/** This notice with a blank report dropped, offering Copy only when a report is left to copy. */
+internal fun ToastMessage.withSafeReport(): ToastMessage {
+    val safeReport = diagnosticReport?.trim()?.takeIf(String::isNotEmpty)
+    return copy(copyable = copyable && safeReport != null, diagnosticReport = safeReport)
+}
+
 enum class TransientNoticeKind {
     Confirmation,
     Information,
