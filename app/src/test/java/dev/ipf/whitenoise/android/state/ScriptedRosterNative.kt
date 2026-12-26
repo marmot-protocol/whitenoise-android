@@ -37,7 +37,10 @@ internal class ScriptedRosterNative(
     /** Real public keys by member id, for a test that shows or copies one. Everyone else gets a placeholder. */
     @Volatile var npubs = emptyMap<String, String>()
 
-    /** Runs whenever the group is read again, so a test can change the app while that read is still on its way. */
+    /**
+     * Runs whenever the group is read again, after the answer is settled and before it arrives. So a test can change
+     * the app or the group while that answer is still on its way.
+     */
     @Volatile var onRead: () -> Unit = {}
 
     @Volatile var onRemove: suspend (List<String>) -> GroupMutationResultFfi = { remove(it) }
@@ -132,9 +135,10 @@ internal class ScriptedRosterNative(
                     accountRef: String,
                     groupIdHex: String,
                 ): GroupDetailsFfi {
+                    val answer = state().details
                     onRead()
                     if (!readable) throw MarmotKitException.Runtime("unreadable")
-                    return state().details
+                    return answer
                 }
 
                 /** The fresh read of members and rights, counted, or an error while the list is unreadable. */
@@ -143,9 +147,10 @@ internal class ScriptedRosterNative(
                     groupIdHex: String,
                 ): GroupConversationSnapshotFfi {
                     reads += 1
+                    val answer = state()
                     onRead()
                     if (!readable) throw MarmotKitException.Runtime("unreadable")
-                    return state().let { GroupConversationSnapshotFfi(it.details, it.managementState) }
+                    return GroupConversationSnapshotFfi(answer.details, answer.managementState)
                 }
 
                 /** Records the invited people and adds them at once. */
@@ -191,4 +196,13 @@ internal fun WhiteNoiseAppState.switchActiveAccountForTest(accountRef: String) {
     val field = WhiteNoiseAppState::class.java.getDeclaredField("activeAccountRef\$delegate")
     field.isAccessible = true
     (field.get(this) as MutableState<String?>).value = accountRef
+}
+
+/** Goes to bob's account and back, each as its own request. The label is alice's again, in a later activation. */
+internal fun WhiteNoiseAppState.visitAnotherAccountForTest() {
+    for (account in listOf("bob", "alice")) {
+        val request = accountSwitchHandoff.beginRequest(account)
+        switchActiveAccountForTest(account)
+        accountSwitchHandoff.finishRequest(request)
+    }
 }

@@ -56,7 +56,8 @@ private suspend fun ConversationController.removeQueuedMembers(
                     if (selected.isEmpty()) return@withRosterChangeAuthority rejectedRemovals(targets)
                     val result =
                         invokeQueuedRemovals(this@removeQueuedMembers, owner, selected) { attempted = selected }
-                    settleKeptRosterChange(owner, result, targets.size)?.let { return@withRosterChangeAuthority it }
+                    settleKeptRosterChange(owner, result, submittedRemovals(targets, attempted))
+                        ?.let { return@withRosterChangeAuthority it }
                     if (!ownsRosterChange(owner)) return@withRosterChangeAuthority rejectedRemovals(targets)
                     if (applyMutationDetails(owner.accountRef, result.details)) {
                         removalOutcomes(targets, attempted)
@@ -64,9 +65,7 @@ private suspend fun ConversationController.removeQueuedMembers(
                         this@removeQueuedMembers.reconcileRemovals(owner, targets, attempted)
                     }
                 }?.also { result ->
-                    if (result.failed && ownsRosterChange(owner)) {
-                        presentRemovalFailure(result.authorityUncertain)
-                    }
+                    if (ownsRosterChange(owner)) presentRemovalFailure(result)
                 } ?: rejectedRemovals(targets, authorityUncertain = true).also {
                     if (ownsRosterChange(owner)) presentRosterChanged(R.string.toast_couldnt_remove_member)
                 }
@@ -85,7 +84,7 @@ private suspend fun ConversationController.handleRemovalFailure(
 ): GroupRosterChangeResult =
     when (failure) {
         is QueuedRosterChangedException -> {
-            if (ownsRosterChange(owner)) presentRemovalFailure(authorityUncertain = false)
+            if (ownsRosterChange(owner)) presentRosterChanged(R.string.toast_couldnt_remove_member)
             rejectedRemovals(targets, authorityUncertain = true)
         }
         else -> reconcileRemovalFailure(owner, targets, attempted, failure)
@@ -129,7 +128,9 @@ private suspend fun ConversationController.reconcileRemovalFailure(
     val result = reconcileRemovals(owner, targets, attempted)
     val gone = targets.filterIndexed { index, _ -> result.confirmed[index] }
     if (groupChangeStillSending(failure, shown = attempted.isNotEmpty() && gone.containsAll(attempted))) {
-        return stillSendingRosterChange(owner, targets.size)
+        return stillSendingRosterChange(owner, submittedRemovals(targets, attempted)).also {
+            if (ownsRosterChange(owner)) presentRemovalFailure(it)
+        }
     }
     if (result.failed && ownsRosterChange(owner)) {
         val detail =
@@ -144,14 +145,24 @@ private suspend fun ConversationController.reconcileRemovalFailure(
     return result
 }
 
-/** Reports whether the current administrator must retry or wait for confirmed membership. */
-private fun ConversationController.presentRemovalFailure(authorityUncertain: Boolean) {
-    if (authorityUncertain) {
+/**
+ * Reports whether the current administrator must retry or wait for confirmed membership. Someone whose removal was not
+ * sent with the ones that MDK keeps was no longer there to be removed, so for them the group has changed.
+ */
+private fun ConversationController.presentRemovalFailure(result: GroupRosterChangeResult) {
+    if (!result.failed) return
+    if (result.authorityUncertain && result.stillSending.none { it }) {
         presentUnconfirmedRosterChange(R.string.toast_couldnt_remove_member, "GROUP_REMOVE_MEMBER")
     } else {
         presentRosterChanged(R.string.toast_couldnt_remove_member)
     }
 }
+
+/** Says for each confirmed removal whether it was among those handed to MDK. */
+private fun submittedRemovals(
+    targets: List<String>,
+    attempted: List<String>,
+): List<Boolean> = targets.map { ref -> attempted.any { it.equals(ref, ignoreCase = true) } }
 
 /** Preserves one result per original confirmation when the batch cannot proceed. */
 private fun rejectedRemovals(
@@ -179,8 +190,7 @@ private fun ConversationController.removalOutcomes(
     attempted: List<String>,
 ): GroupRosterChangeResult =
     GroupRosterChangeResult(
-        targets.map { ref ->
-            attempted.any { it.equals(ref, ignoreCase = true) } &&
-                members.none { it.memberIdHex.equals(ref, ignoreCase = true) }
+        targets.zip(submittedRemovals(targets, attempted)) { ref, submitted ->
+            submitted && members.none { it.memberIdHex.equals(ref, ignoreCase = true) }
         },
     )

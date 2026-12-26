@@ -58,24 +58,27 @@ internal fun WhiteNoiseAppState.presentGroupChangeStillSendingOutsideChat() =
         TransientNoticeKind.Information,
     )
 
-/** Settles [count] queue entries as still being sent, with one notice. The next change reads the roster first. */
+/**
+ * Settles queue entries whose change MDK keeps, with one notice. [submitted] says for each entry whether it was part of
+ * that change. One that was not is neither done nor on its way. The next change reads the roster first.
+ */
 internal fun ConversationController.stillSendingRosterChange(
     owner: GroupRosterQueueOwner,
-    count: Int = 1,
+    submitted: List<Boolean> = listOf(true),
 ): GroupRosterChangeResult {
     if (ownsRosterChange(owner)) appState.presentGroupChangeStillSending(owner.accountRef, owner.groupIdHex)
-    return GroupRosterChangeResult(List(count) { false }, authorityUncertain = true, stillSending = true)
+    return GroupRosterChangeResult(submitted.map { false }, authorityUncertain = true, stillSending = submitted)
 }
 
-/** Shows [result] and settles its [count] queue entries when MDK keeps the change. Null when a relay has it. */
+/** Shows [result] and settles its entries as [stillSendingRosterChange] does. Null when a relay has the change. */
 internal fun ConversationController.settleKeptRosterChange(
     owner: GroupRosterQueueOwner,
     result: GroupMutationResultFfi,
-    count: Int = 1,
+    submitted: List<Boolean> = listOf(true),
 ): GroupRosterChangeResult? {
     if (!groupChangeStillSending(result)) return null
     if (ownsRosterChange(owner)) applyMutationDetails(owner.accountRef, result.details)
-    return stillSendingRosterChange(owner, count)
+    return stillSendingRosterChange(owner, submitted)
 }
 
 /**
@@ -101,7 +104,10 @@ internal suspend fun ConversationController.presentRoleChangeFailure(
     return false
 }
 
-/** The same for a role change made from a profile. Says nothing once [stillCurrent] is no longer true. */
+/**
+ * The same for a role change made from a profile. The chat list shows the group read again, unless it knows a newer
+ * one. Says nothing once [stillCurrent] is no longer true.
+ */
 internal suspend fun WhiteNoiseAppState.presentProfileRoleFailure(
     accountRef: String,
     groupIdHex: String,
@@ -109,10 +115,8 @@ internal suspend fun WhiteNoiseAppState.presentProfileRoleFailure(
     failure: Throwable,
     stillCurrent: () -> Boolean,
 ): TransientNotice? {
+    val details = readGroupBackForProfile(accountRef, groupIdHex, stillCurrent)
     if (!stillCurrent()) return null
-    val details = runCatchingCancellable { marmotIo { groupDetails(accountRef, groupIdHex) } }.getOrNull()
-    if (!stillCurrent()) return null
-    details?.let { chatsController?.applyProfileGroupDetails(accountRef, it) }
     if (groupChangeStillSending(failure, shown = details?.shows(change) == true)) {
         return presentGroupChangeStillSending(accountRef, groupIdHex)
     }

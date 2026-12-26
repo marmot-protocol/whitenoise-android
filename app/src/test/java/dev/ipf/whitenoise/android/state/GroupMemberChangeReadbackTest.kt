@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import android.os.Looper
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.R
@@ -11,6 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -44,8 +46,24 @@ class GroupMemberChangeReadbackTest {
     private val departures: Map<String, WhiteNoiseAppState.() -> Unit> =
         mapOf(
             "account switch" to { switchActiveAccountForTest("bob") },
+            "account switch and back" to { visitAnotherAccountForTest() },
             "sign-out" to { signOutInProgress = true },
             "wipe" to { wipeInProgress = true },
+        )
+
+    /** The ways the chat list learns of a newer group while it is bound to the same visit. */
+    private val overtakings: Map<String, ScriptedRosterNative.(ChatsController, String) -> Unit> =
+        mapOf(
+            "an update" to { chats, person ->
+                makeAdmin(person)
+                chats.foldGroupRecordForTest(state().details.group)
+            },
+            "a reconnect" to { chats, person ->
+                val joins = person !in roster
+                makeAdmin(person)
+                chats.installGroupRecordSnapshot(mapOf("group" to state().details.group))
+                if (joins) chats.memberCacheByGroup += "group" to people()
+            },
         )
 
     /** Every change that a screen offers for one person, with the call behind it. */
@@ -202,27 +220,181 @@ class GroupMemberChangeReadbackTest {
     /** The chat list shows the role a profile has just read, so the profile does not offer the group again. */
     @Test
     fun theChatListShowsTheRoleAProfileReadAfterALostReply() =
+        listed { native, controller, chats ->
+            assertFalse(ANA in adminsInChatList(chats))
+            native.loseReply(shown = true)
+            controller.appState.promoteProfileInGroup(ANA, "group")
+            assertStillSending(controller)
+            assertTrue(ANA in adminsInChatList(chats))
+        }
+
+    /**
+     * The list learns of a newer group while the answer is on its way, however that happens. The answer is old by then,
+     * so the list keeps the newer roles and people, also when the group keeps changing.
+     */
+    @Test
+    fun theChatListKeepsANewerGroupThanTheOneReadAfterALostReply() {
+        for ((name, call) in everyCall) {
+            for ((news, overtake) in overtakings) {
+                for (changes in 1..3) {
+                    listed { native, controller, chats ->
+                        native.loseReply(shown = true, before = {
+                            native.whileRead(times = changes) { person -> native.overtake(chats, person) }
+                        })
+                        call(controller)
+                        assertListed(native, chats, "$name, $news, $changes changes")
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * The same when only the people changed, which the group's record does not show. A list that holds them gives them
+     * up. One that holds nobody at that moment has nothing to give up, and one that was bound again reads them later.
+     */
+    @Test
+    fun anAnswerWithFormerPeopleIsNotListed() {
+        val update: (ChatsController) -> Unit = { chats ->
+            chats.foldGroupRecordForTest(chats.groupRecordsById.getValue("group").copy())
+        }
+        val news =
+            listOf(
+                Triple("an update", true, update),
+                Triple("an update while the list holds nobody", false, update),
+                Triple("a rebind while the list holds nobody", false) { chats: ChatsController ->
+                    chats.bindLifetime.advance()
+                },
+            )
+        for ((name, call) in everyCall) {
+            for ((what, held, arrive) in news) {
+                listed { native, controller, chats ->
+                    native.loseReply(shown = false, before = {
+                        if (!held) chats.memberCacheByGroup -= "group"
+                        native.whileRead(times = 1) {
+                            native.roster -= CLEO
+                            arrive(chats)
+                        }
+                    })
+                    call(controller)
+                    assertListed(native, chats, "$name, $what")
+                }
+            }
+        }
+    }
+
+    /**
+     * News of another chat is no reason to miss the role. While the list holds no people of this group it cannot tell
+     * the two apart, so the group is read again.
+     */
+    @Test
+    fun theRoleIsListedAlthoughAnotherChatChangedMeanwhile() {
+        for (held in listOf(true, false)) {
+            listed { native, controller, chats ->
+                val other = native.state().details.let { it.copy(group = it.group.copy(groupIdHex = "other")) }
+                chats.applyChatListRow(UiOtherFixtures.chatListRow("other", "Other Group"))
+                chats.applyProfileGroupDetails("alice", other)
+                native.loseReply(shown = true, before = {
+                    if (!held) chats.memberCacheByGroup -= "group"
+                    native.whileRead(times = 1) { chats.foldGroupRecordForTest(other.group.copy(description = "New")) }
+                })
+                controller.appState.promoteProfileInGroup(ANA, "group")
+                assertStillSending(controller)
+                assertTrue("held=$held", ANA in adminsInChatList(chats))
+                assertListed(native, chats, "held=$held, after news of another chat")
+            }
+        }
+    }
+
+    /** Alice went away and came back, and her new chat list already knows more than the answer to her first visit. */
+    @Test
+    fun anAnswerForAnEarlierVisitIsNotListed() {
+        for ((name, call) in everyCall) {
+            listed { native, controller, _ ->
+                val state = controller.appState
+                val later = chatList(state, native)
+                try {
+                    native.loseReply(shown = true, before = {
+                        native.whileRead(times = 1) { person ->
+                            state.visitAnotherAccountForTest()
+                            native.makeAdmin(person)
+                            later.list(native)
+                            state.attachChatsController(later)
+                        }
+                    })
+                    call(controller)
+                    assertSilent(controller, "$name: the answer came for an earlier visit")
+                    assertListed(native, later, "$name, after the switches")
+                } finally {
+                    later.onCleared()
+                }
+            }
+        }
+    }
+
+    /** Whether the app answers [refusal] with its question about the state of the group. */
+    private fun asksFirst(refusal: MarmotKitException): Boolean =
+        refusal is MarmotKitException.GroupCatchingUp || refusal is MarmotKitException.GroupCommitUndelivered
+
+    /** Runs [body] beside a chat list that shows the test group with its people. */
+    private fun listed(body: suspend (ScriptedRosterNative, ConversationController, ChatsController) -> Unit) =
         changing { native, controller ->
             val state = controller.appState
-            val chats = ChatsController(state, "alice") { _, _ -> emptyList() }
+            val chats = chatList(state, native)
             state.attachChatsController(chats)
             try {
-                chats.applyChatListRow(UiOtherFixtures.chatListRow("group", "Test Group"))
-                chats.applyProfileGroupDetails("alice", native.state().details)
-                assertFalse(ANA in adminsInChatList(chats))
-                native.loseReply(shown = true)
-                state.promoteProfileInGroup(ANA, "group")
-                assertStillSending(controller)
-                assertTrue(ANA in adminsInChatList(chats))
+                chats.list(native)
+                body(native, controller, chats)
             } finally {
                 state.attachChatsController(null)
                 chats.onCleared()
             }
         }
 
-    /** Whether the app answers [refusal] with its question about the state of the group. */
-    private fun asksFirst(refusal: MarmotKitException): Boolean =
-        refusal is MarmotKitException.GroupCatchingUp || refusal is MarmotKitException.GroupCommitUndelivered
+    /** A chat list that reads the people of a group from [native] when it holds none. */
+    private fun chatList(
+        state: WhiteNoiseAppState,
+        native: ScriptedRosterNative,
+    ) = ChatsController(state, "alice") { _, _ -> native.people() }
+
+    /** The people of the group as the chat list keeps them. */
+    private fun ScriptedRosterNative.people() = applyAuthoritativeGroupDetails(state().details).members
+
+    /** Shows the group in this list as [native] holds it now. */
+    private fun ChatsController.list(native: ScriptedRosterNative) {
+        applyChatListRow(UiOtherFixtures.chatListRow("group", "Test Group"))
+        applyProfileGroupDetails("alice", native.state().details)
+    }
+
+    /** Someone else makes [person] an admin, and adds them first when they are not in the group. */
+    private fun ScriptedRosterNative.makeAdmin(person: String) {
+        if (person !in roster) roster += person
+        admins = (admins + person).distinct()
+    }
+
+    /** Runs [action] during each of the next [times] reads, before their answers arrive, with a new person each time. */
+    private fun ScriptedRosterNative.whileRead(
+        times: Int,
+        action: (person: String) -> Unit,
+    ) {
+        val people = listOf(CLEO, DEE, BEN).take(times).iterator()
+        onRead = { if (people.hasNext()) action(people.next()) }
+    }
+
+    /** Asserts that [chats] shows the group as [native] holds it now, and that no read of its people is left open. */
+    private fun assertListed(
+        native: ScriptedRosterNative,
+        chats: ChatsController,
+        message: String,
+    ) {
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(message, native.admins, adminsInChatList(chats))
+        assertEquals(message, native.roster, chats.peopleInChatList())
+        assertFalse(message, chats.memberFetches.isInFlight("group"))
+    }
+
+    /** The people of the test group as the chat list holds them, or null when it has to read them. */
+    private fun ChatsController.peopleInChatList(): List<String>? = memberCacheByGroup["group"]?.map { it.memberIdHex }
 
     /** The admins of the test group as the chat list holds them. */
     private fun adminsInChatList(chats: ChatsController): List<String> = chats.groupRecordsById.getValue("group").admins

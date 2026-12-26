@@ -103,9 +103,15 @@ suspend fun WhiteNoiseAppState.promoteProfileInGroup(
     val groupId = groupIdHex.trim()
     val account = activeAccountRef
     if (target.isEmpty() || groupId.isEmpty() || account == null) return null
+    val activation = accountSwitchHandoff.captureForAccount(account) ?: return null
     val runtime = runtimeGeneration
+    // The account's name alone would also hold after a switch away and back, which starts a new activation.
     val stillCurrent = {
-        activeAccountRef == account && runtimeGeneration == runtime && !signOutInProgress && !wipeInProgress
+        activeAccountRef == account &&
+            runtimeGeneration == runtime &&
+            accountSwitchHandoff.isCurrent(activation) &&
+            !signOutInProgress &&
+            !wipeInProgress
     }
     return runCatchingCancellable {
         // The lock is released only while the user decides, and held again for the acknowledgement and retry.

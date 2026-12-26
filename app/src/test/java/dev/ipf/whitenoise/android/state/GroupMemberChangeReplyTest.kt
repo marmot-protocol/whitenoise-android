@@ -174,6 +174,46 @@ class GroupMemberChangeReplyTest {
             assertEquals(before + 1, controller.appState.transientNotice?.id)
         }
 
+    /**
+     * Ana leaves by herself while her removal waits, so only Ben's reaches MDK. Ana's caller must not hear that hers is
+     * on its way. It ends as it does beside a published removal: not removed, because the group changed.
+     */
+    @Test
+    fun aPersonWhoLeftBeforeTheRemovalsWereSentIsNotStillBeingSent() {
+        for (ending in unconfirmedEndings) {
+            changing { native, controller ->
+                val entered = CompletableDeferred<Unit>()
+                val release = CompletableDeferred<Unit>()
+                native.onRemove = { ids ->
+                    entered.complete(Unit)
+                    release.await()
+                    native.remove(ids).also {
+                        native.ending()
+                        native.roster -= ANA
+                    }
+                }
+                val first = async { controller.removeMember(controller.person(CLEO)) }
+                entered.await()
+                val told = mutableListOf<String>()
+                val waiting =
+                    listOf(ANA, BEN).map { id ->
+                        async(start = CoroutineStart.UNDISPATCHED) {
+                            controller.removeMember(controller.person(id), onStillSending = { told += id })
+                        }
+                    }
+                release.complete(Unit)
+                assertTrue(first.await())
+                assertEquals(listOf(false, false), waiting.map { it.await() })
+                assertEquals(listOf(listOf(CLEO), listOf(BEN)), native.calls.toList())
+                assertEquals("only what was sent is still being sent", listOf(BEN), told.toList())
+                val sending = AppText.Resource(R.string.group_pending_commit_sending_title)
+                assertEquals(sending, controller.appState.transientNotice?.title)
+                assertEquals(AppText.Resource(R.string.toast_couldnt_remove_member), controller.appState.toast?.title)
+                assertEquals(AppText.Resource(R.string.toast_group_roster_changed), controller.appState.toast?.detail)
+            }
+        }
+    }
+
     /** Both halves of a transfer are published, so it is done. */
     @Test
     fun aPublishedTransferIsDone() =

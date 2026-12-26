@@ -476,11 +476,15 @@ private fun ConversationController.resolveGroupDetails(details: GroupDetailsFfi)
     }
 }
 
-/** Returns whether committed details were applied, invalidating any roster refresh launched earlier. */
+/**
+ * Returns whether committed details were applied, invalidating any roster refresh launched earlier. The chat list shows
+ * them as well unless [list] is false.
+ */
 internal fun ConversationController.applyMutationDetails(
     account: String,
     details: GroupDetailsFfi,
     freshLeaveReadback: Boolean = false,
+    list: Boolean = true,
 ): Boolean {
     memberRosterRefreshGeneration.advance()
     val resolution = resolveGroupDetails(details)
@@ -493,6 +497,6 @@ internal fun ConversationController.applyMutationDetails(
             settledDeparture = details.group.hasSettledDeparture(),
             freshLeaveReadback = freshLeaveReadback,
         ) ?: return false
-    publishAppliedGroupDetailsToChatList(account, applied)
+    if (list) publishAppliedGroupDetailsToChatList(account, applied)
     return true
 }

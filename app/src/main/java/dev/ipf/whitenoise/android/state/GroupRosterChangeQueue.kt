@@ -16,13 +16,17 @@ internal data class GroupRosterQueueOwner(
     val activationGeneration: Long,
 )
 
-/** One result per queued change. [stillSending] says that MDK keeps an unconfirmed change, so it has not failed. */
+/**
+ * One result per queued change. [stillSending] says for each whether MDK keeps it unconfirmed, so it has not failed. A
+ * change that was never handed to MDK is not one of those, also when it was batched with one that was.
+ */
 internal data class GroupRosterChangeResult(
     val confirmed: List<Boolean>,
     val authorityUncertain: Boolean = false,
-    val stillSending: Boolean = false,
+    val stillSending: List<Boolean> = confirmed.map { false },
 ) {
-    val failed: Boolean get() = !stillSending && !confirmed.all { it }
+    /** Whether any of these changes is neither done nor still being sent. */
+    val failed: Boolean get() = confirmed.zip(stillSending).any { (done, sending) -> !done && !sending }
 }
 
 /** A running turn may still shed local invite targets until its first handoff. */
@@ -75,7 +79,7 @@ internal class GroupRosterChangeQueue {
 
     /**
      * Publishes locally before invoking [onAdmitted]. The executor returns one outcome for every confirmed action, and
-     * [onStillSending] runs before this one returns when MDK keeps it, also when it went out with an earlier entry.
+     * [onStillSending] runs before this one returns when MDK keeps this very change, also one sent by an earlier entry.
      */
     suspend fun submit(
         owner: GroupRosterQueueOwner,
@@ -110,8 +114,8 @@ internal class GroupRosterChangeQueue {
                 val result = execute(turn, ticket.waited || lane.authorityUncertain)
                 check(result.confirmed.size == batch.size)
                 lane.authorityUncertain = result.authorityUncertain
-                batch.zip(result.confirmed).forEach { (item, confirmed) ->
-                    if (item.result == null) settle(lane, item, confirmed, result.stillSending)
+                batch.forEachIndexed { index, item ->
+                    if (item.result == null) settle(lane, item, result.confirmed[index], result.stillSending[index])
                 }
             } finally {
                 val unconfirmed = batch.filter { it.result == null }
