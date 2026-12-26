@@ -14,7 +14,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,7 +31,6 @@ import dev.ipf.whitenoise.android.state.hideCompromiseWarning
 import dev.ipf.whitenoise.android.state.signInAlerts
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
-import kotlinx.coroutines.launch
 
 internal const val SIGN_IN_REVIEW_BANNER_TAG = "sign_in_alert.review_banner"
 internal const val SIGN_IN_REVIEW_BANNER_OPEN_TAG = "sign_in_alert.review_banner.open"
@@ -50,7 +48,6 @@ internal const val COMPROMISE_CARD_HIDE_TAG = "sign_in_alert.compromise_card.hid
 internal fun SignInAlertChatListNotice(appState: WhiteNoiseAppState) {
     val accountRef = appState.activeAccountRef?.takeIf { linkedDevicesAvailable() } ?: return
     val snapshot = appState.signInAlerts.snapshot(accountRef) ?: return
-    val scope = rememberCoroutineScope()
     var hiding by remember(accountRef) { mutableStateOf(false) }
     SignInAlertBanner(
         tier = snapshot.tier,
@@ -59,7 +56,8 @@ internal fun SignInAlertChatListNotice(appState: WhiteNoiseAppState) {
         onReview = { appState.signInAlerts.requestDevices(accountRef) },
         onHide = {
             hiding = true
-            scope.launch {
+            // The app owns the hide, so leaving the chat list cannot cancel it or lose its failure message.
+            appState.launchMutation {
                 if (!appState.hideCompromiseWarning(accountRef)) {
                     appState.present(R.string.compromise_warning_hide_failed)
                 }

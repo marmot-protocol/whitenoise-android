@@ -101,6 +101,41 @@ class AccountKeysBackupScreenshotTest : ShotsRobolectricTest() {
             largeRtl = true,
         )
 
+    /** An unlock that did not go through is named inside the raw export dialog, above its actions (#6219). */
+    @Test fun rawExportUnlockReasonLight() {
+        captureUnlockReason("profile_keys_raw_unlock_reason_light", largeRtl = false)
+    }
+
+    /** The unlock reason wraps in the dark raw export dialog at large RTL scale without hiding Cancel. */
+    @Test fun rawExportUnlockReasonLargeRtl() {
+        captureUnlockReason("profile_keys_raw_unlock_reason_large_rtl", largeRtl = true)
+    }
+
+    /** Captures the raw export dialog after the system cancelled its unlock, so it says the unlock was interrupted. */
+    private fun captureUnlockReason(
+        name: String,
+        largeRtl: Boolean,
+    ) {
+        val ui =
+            ProfileKeysUiState().apply {
+                openRawExport()
+                exportUnlockFailure = R.string.device_unlock_interrupted
+            }
+        composeRule.setContent {
+            ShotsTheme(darkTheme = largeRtl, fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
+                ProfileKeysDialogs(
+                    ui = ui,
+                    canExport = true,
+                    onExport = { _, _ -> },
+                    onCopyBackup = {},
+                    onExportBackup = {},
+                    cancelRawAuthentication = {},
+                )
+            }
+        }
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/$name.png")
+    }
+
     /** Feedback dismissal and post-wipe dismissal carry matching close/acknowledgment glyphs. */
     @Test fun feedbackActionsLight() = captureFeedback(largeRtl = false, outcome = false)
 

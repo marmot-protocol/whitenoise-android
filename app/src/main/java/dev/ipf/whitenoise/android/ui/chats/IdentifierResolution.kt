@@ -150,19 +150,23 @@ internal data class GlobalSearchLookupResult<T>(
     val error: ErrorPresentation? = null,
 )
 
-/** Complete loading on failure, but never publish work cancelled by a newer query or account. */
+/**
+ * Complete loading on failure, but never publish work cancelled by a newer query or account. [pauseMillis] is asked
+ * once for each request, also a disabled one, how long its lookup waits.
+ */
 @Composable
 internal fun <T> rememberGlobalSearchLookup(
     request: Any,
     enabled: Boolean,
     operationCode: String,
-    debounceMillis: Long = CHAT_LIST_SEARCH_DEBOUNCE_MS,
+    pauseMillis: () -> Long = { 0L },
     lookup: suspend () -> T,
 ): GlobalSearchLookupResult<T>? {
     var result by remember(request, enabled) { mutableStateOf<GlobalSearchLookupResult<T>?>(null) }
     LaunchedEffect(request, enabled) {
+        val wait = pauseMillis()
         if (!enabled) return@LaunchedEffect
-        delay(debounceMillis)
+        delay(wait)
         val completed =
             runCatchingCancellable { lookup() }.fold(
                 onSuccess = { GlobalSearchLookupResult<T>(request, value = it) },
