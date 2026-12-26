@@ -119,9 +119,10 @@ internal fun pushWakeSuccessorDelayMs(
 
 /**
  * A queued request owns a newer wake only while its runs left cover the episode's attempts left, that is, while it has
- * run no more often than the episode has spent [attempts], since it exits at the worker's run cap without reading the
- * store. One that already ran four times, left by a system stop during its fourth run or by an older install, never
- * does. Nor does one that retried more often, as after an edge reopened the episode once its cooldown ended.
+ * run no more often than the episode has spent [attempts], since a run past the worker's run cap makes no attempt and
+ * only hands the episode on. One that already ran four times, left by a system stop during its fourth run or by an
+ * older install, never does. Nor does one that retried more often, as after an edge reopened the episode once its
+ * cooldown ended.
  */
 private fun ownsPushWake(
     info: WorkInfo,

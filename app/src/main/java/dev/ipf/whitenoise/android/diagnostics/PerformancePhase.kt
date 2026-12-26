@@ -23,6 +23,7 @@ internal enum class PerformancePhase(
     PUSH_SERVICE_STARTED("push_service_started"),
     PUSH_SCHEDULED("push_scheduled"),
     PUSH_SCHEDULE_FAILED("push_schedule_failed"),
+    PUSH_HANDOFFS_SPENT("push_handoffs_spent"),
     PUSH_PERSISTENCE_FAILED("push_persistence_failed"),
     PUSH_WORKER_STARTED("push_worker_started"),
     PUSH_ATTEMPT_STARTED("push_attempt_started"),

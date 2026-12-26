@@ -22,13 +22,15 @@ internal fun PushTokenStore.pushWakeRecoveryOwed(): Boolean =
     }
 
 /**
- * Admits a spent episode for an external wake or lifecycle edge, in [editor] and under the caller's
- * [PushTokenStore.LOCK]. After the cooldown it reopens the episode at once, during it it records the owed reopen.
+ * Admits the episode for an external wake or lifecycle edge, in [editor] and under the caller's [PushTokenStore.LOCK].
+ * The edge refills the workers' hand-off budget. A spent episode reopens at once after its cooldown, and during it the
+ * edge records the owed reopen.
  */
 internal fun PushTokenStore.admitSpentPushWakeEpisodeLocked(
     editor: SharedPreferences.Editor,
     nowMs: Long,
 ) {
+    editor.remove(KEY_WAKE_HANDOFFS)
     if (pushWakeAttempts() < PUSH_WAKE_MAX_ATTEMPTS) return
     if (pushWakeRetryDelay(nowMs) == 0L) {
         editor.clearPushWakeEpisode()
@@ -54,8 +56,9 @@ internal fun PushTokenStore.reopenRequestedPushWakeEpisode(nowMs: Long): Boolean
         preferences.edit().clearPushWakeEpisode().commit()
     }
 
-/** Ends the episode in this editor: its attempt count, its backoff or cooldown and any reopen it owes. */
+/** Ends the episode in this editor: its attempts, its backoff or cooldown, any reopen it owes and its hand-offs. */
 internal fun SharedPreferences.Editor.clearPushWakeEpisode(): SharedPreferences.Editor {
+    remove(KEY_WAKE_HANDOFFS)
     remove(KEY_WAKE_ATTEMPTS)
     remove(KEY_WAKE_RETRY_AT)
     remove(KEY_WAKE_REOPEN_REQUESTED)

@@ -185,8 +185,10 @@ class PushWakeRunCapMatrixTest {
         }
 
         /** True while a wake is pending and the episode still has native attempts left. */
-        private fun owedWithAttemptsLeft(): Boolean =
-            store.pushWakeCatchUpPending() && store.pushWakeAttempts() < PUSH_WAKE_MAX_ATTEMPTS
+        private fun owedWithAttemptsLeft(): Boolean {
+            val attemptsLeft = store.pushWakeAttempts() < PUSH_WAKE_MAX_ATTEMPTS
+            return store.pushWakeCatchUpPending() && attemptsLeft
+        }
     }
 
     private companion object {
@@ -209,7 +211,9 @@ class PushWakeRunCapMatrixTest {
         const val MAX_WORKER_SCHEDULES = PUSH_WAKE_MAX_HANDOFFS * (PUSH_WAKE_MAX_ATTEMPTS + 2)
 
         /** WorkManager's exponential backoff before run [runs], as push-wake requests configure it. */
-        fun backoffMs(runs: Int): Long =
-            minOf(PUSH_WAKE_BACKOFF_MS shl (runs - 1).coerceIn(0, 20), WorkRequest.MAX_BACKOFF_MILLIS)
+        fun backoffMs(runs: Int): Long {
+            val exponentialMs = PUSH_WAKE_BACKOFF_MS shl (runs - 1).coerceIn(0, 20)
+            return minOf(exponentialMs, WorkRequest.MAX_BACKOFF_MILLIS)
+        }
     }
 }

@@ -312,12 +312,16 @@ class PushTokenStore(
                 }.commit()
         }
 
-    /** Persists backoff for every owner, including pushes arriving during a failing episode. */
+    /** Persists backoff for every owner and refills the workers' hand-off budget, since a failed attempt settled. */
     @SuppressLint("ApplySharedPref")
     internal fun deferPushWakeRetry(nowMs: Long): Boolean =
         synchronized(LOCK) {
             val delayMs = PUSH_WAKE_BACKOFF_MS * (1L shl (pushWakeAttempts() - 1).coerceIn(0, 3))
-            preferences.edit().putLong(KEY_WAKE_RETRY_AT, nowMs + delayMs).commit()
+            preferences
+                .edit()
+                .putLong(KEY_WAKE_RETRY_AT, nowMs + delayMs)
+                .remove(KEY_WAKE_HANDOFFS)
+                .commit()
         }
 
     /** Successful native settlement ends the failing episode even if a newer wake still needs a fresh fetch. */

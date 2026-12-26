@@ -158,14 +158,23 @@ class PushWakeRecoveryWorkerTest {
             assertEquals(2, store.pushWakeAttempts())
         }
 
-    /** Repeated storage failures remain within a WorkSpec retry limit and cannot grow an append chain. */
+    /**
+     * Failures before any attempt retry within each request, and each run cap hands the pending episode on, but every
+     * hand-off spends the persisted budget, so the chain stops after [PUSH_WAKE_MAX_HANDOFFS] fresh requests and leaves
+     * the episode pending for the next external edge.
+     */
     @Test
     fun bootstrapAndStorageErrorsCannotAppendForever() =
         runTest {
             store.recordPendingPushWakeCatchUp()
-            repeat(4) { attempt -> assertEquals(Result.retry(), execute(attempt) { error("failure") }) }
-            assertEquals(Result.success(), execute(4) { error("must not run") })
-            assertEquals(0, schedules)
+            repeat(PUSH_WAKE_MAX_HANDOFFS + 1) {
+                repeat(PUSH_WAKE_MAX_ATTEMPTS) { attempt ->
+                    assertEquals(Result.retry(), execute(attempt) { error("failure") })
+                }
+                assertEquals(Result.success(), execute(PUSH_WAKE_MAX_ATTEMPTS) { error("must not run") })
+            }
+            assertEquals(PUSH_WAKE_MAX_HANDOFFS, schedules)
+            assertEquals(0, store.pushWakeAttempts())
             assertTrue(store.pushWakeCatchUpPending())
         }
 
@@ -189,7 +198,7 @@ class PushWakeRecoveryWorkerTest {
             assertEquals(0, schedules)
         }
 
-    /** Store construction failures retry the same WorkSpec four times without appending successors. */
+    /** Store construction failures retry the same WorkSpec four times, then end it at the run cap without appending. */
     @Test
     fun storeInitializationFailureHasIndependentFiniteBound() =
         runTest {
@@ -211,7 +220,7 @@ class PushWakeRecoveryWorkerTest {
                 Result.success(),
                 executePushWakeWork(
                     runAttemptCount = PUSH_WAKE_MAX_ATTEMPTS,
-                    loadStore = { error("exhaustion must not reopen storage") },
+                    loadStore = { throw IOException("keystore still unavailable") },
                     recoveryAllowed = { error("exhaustion must not evaluate eligibility") },
                     recover = { error("exhaustion must not recover") },
                     schedule = { error("exhaustion must not append") },

@@ -43,7 +43,7 @@ class PushWakeRecoveryWorker(
  * Every non-fatal initialization/runtime exception consumes the same bounded retry budget, except a failed attempt
  * that spent the durable budget, which parks as any spent run does.
  * A reopen owed by a wake, unlock or network return during the exhausted cooldown is spent here once it ends (#6391).
- * On a request's last run, a pending backoff goes to a fresh request, since the run cap would end this one unread.
+ * The run cap never ends owed work unread: a run past it reads the store and hands the episode to a fresh request.
  */
 @Suppress("TooGenericExceptionCaught")
 internal suspend fun executePushWakeWork(
@@ -54,7 +54,7 @@ internal suspend fun executePushWakeWork(
     schedule: () -> Boolean,
     nowMs: () -> Long = System::currentTimeMillis,
 ): Result {
-    if (runAttemptCount >= PUSH_WAKE_MAX_ATTEMPTS) return Result.success()
+    if (runAttemptCount >= PUSH_WAKE_MAX_ATTEMPTS) return handOffAtRunCap(loadStore, schedule)
     var loaded: PushTokenStore? = null
     return try {
         val store = loadStore().also { loaded = it }
@@ -62,7 +62,7 @@ internal suspend fun executePushWakeWork(
         reopenOwedPushWakeEpisode(store, runAttemptCount, nowMs(), schedule) ?: when {
             !store.pushWakeCatchUpPending() -> Result.success()
             store.pushWakeAttempts() >= PUSH_WAKE_MAX_ATTEMPTS -> parkSpentPushWake(store, schedule)
-            store.pushWakeRetryDelay(nowMs()) > 0L -> retryOrHandOff(runAttemptCount, schedule)
+            store.pushWakeRetryDelay(nowMs()) > 0L -> retryOrHandOff(store, runAttemptCount, schedule)
             !recoveryAllowed() -> Result.success()
             else -> finishPushWakeWork(store, runAttemptCount, recover, schedule, nowMs)
         }
@@ -81,7 +81,7 @@ internal suspend fun executePushWakeWork(
  * that has already retried has fewer runs left than the new episode's four attempts, so it hands the episode to a
  * fresh request instead of starting it. It hands off only after the reopen commits, so a reopen that fails to persist
  * retries within this request's runs and never chains fresh requests. If the hand-off fails, this request runs it, and
- * a failed attempt on its last run retries the hand-off through [retryOrHandOff].
+ * the run cap hands on whatever it leaves.
  */
 private fun reopenOwedPushWakeEpisode(
     store: PushTokenStore,
@@ -95,7 +95,7 @@ private fun reopenOwedPushWakeEpisode(
             PushWakeDiagnostics.event(PushWakeEvent.PersistenceFailed)
             Result.retry()
         }
-        handOff && schedule() -> Result.success()
+        handOff && store.handOffPushWake(schedule) == PushWakeHandOff.Queued -> Result.success()
         else -> null
     }
 }
@@ -115,21 +115,49 @@ private fun retryUnlessSpent(
         when {
             store == null -> Result.retry()
             store.pushWakeAttempts() >= PUSH_WAKE_MAX_ATTEMPTS -> parkSpentPushWake(store, schedule)
-            store.pushWakeRetryDelay(nowMs()) > 0L -> retryOrHandOff(runAttemptCount, schedule)
+            store.pushWakeRetryDelay(nowMs()) > 0L -> retryOrHandOff(store, runAttemptCount, schedule)
             else -> Result.retry()
         }
     }.getOrDefault(Result.retry())
 
 /**
+ * The run cap ends a request whatever the store says, so a run past it reads the store before it exits. An episode
+ * still owed recovery goes to a fresh request, and an enqueue WorkManager rejects is retried by another run past the
+ * cap, which never reaches native work. Each try spends the persisted hand-off budget, so these runs stop once it is
+ * spent, leaving the logged, pending episode for the next external edge. A store that cannot load ends the request,
+ * since a retry could not read it either.
+ */
+@Suppress("TooGenericExceptionCaught")
+private suspend fun handOffAtRunCap(
+    loadStore: suspend () -> PushTokenStore,
+    schedule: () -> Boolean,
+): Result =
+    try {
+        val store = loadStore()
+        if (store.pushWakeRecoveryOwed()) store.handOffPushWake(schedule).result() else Result.success()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (fatal: Error) {
+        throw fatal
+    } catch (_: Exception) {
+        PushWakeDiagnostics.event(PushWakeEvent.PersistenceFailed)
+        Result.success()
+    }
+
+/**
  * Waits out a pending backoff in this request while it has a run left after this one. On its last run it hands the
- * episode's remaining attempts to a fresh request instead, because the run cap ends this request without reading the
- * store. A backoff is pending only after a failed attempt, so each hand-off follows a spent attempt and the chain ends
- * with the episode's budget. If the hand-off fails, the request retries as before.
+ * episode's remaining attempts to a fresh request at once, instead of waiting out WorkManager's longer backoff before
+ * the run cap would. A rejected enqueue retries past the cap.
  */
 private fun retryOrHandOff(
+    store: PushTokenStore,
     runAttemptCount: Int,
     schedule: () -> Boolean,
-): Result = if (runAttemptCount >= PUSH_WAKE_MAX_ATTEMPTS - 1 && schedule()) Result.success() else Result.retry()
+): Result =
+    when {
+        runAttemptCount < PUSH_WAKE_MAX_ATTEMPTS - 1 -> Result.retry()
+        else -> store.handOffPushWake(schedule).result()
+    }
 
 /** Converts one attempt into a terminal result or backoff without growing a chain on failure. */
 private suspend fun finishPushWakeWork(
@@ -144,10 +172,9 @@ private suspend fun finishPushWakeWork(
     return when {
         !store.pushWakeCatchUpPending() -> Result.success()
         store.pushWakeAttempts() >= PUSH_WAKE_MAX_ATTEMPTS -> parkSpentPushWake(store, schedule)
-        store.pushWakeRetryDelay(nowMs()) > 0L -> retryOrHandOff(runAttemptCount, schedule)
+        store.pushWakeRetryDelay(nowMs()) > 0L -> retryOrHandOff(store, runAttemptCount, schedule)
         // A newer wake after success needs an immediate fresh successor, not an artificial debounce.
-        schedule() -> Result.success()
-        else -> Result.retry()
+        else -> store.handOffPushWake(schedule).result()
     }
 }
 
@@ -158,9 +185,4 @@ private suspend fun finishPushWakeWork(
 private fun parkSpentPushWake(
     store: PushTokenStore,
     schedule: () -> Boolean,
-): Result =
-    when {
-        !store.pushWakeReopenRequested() -> Result.success()
-        schedule() -> Result.success()
-        else -> Result.retry()
-    }
+): Result = if (store.pushWakeReopenRequested()) store.handOffPushWake(schedule).result() else Result.success()

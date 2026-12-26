@@ -9,6 +9,7 @@ import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
 import dev.ipf.whitenoise.android.diagnostics.PerformanceTrigger
 import dev.ipf.whitenoise.android.notifications.NotificationCatchUpWindow
 import dev.ipf.whitenoise.android.notifications.PUSH_WAKE_MAX_ATTEMPTS
+import dev.ipf.whitenoise.android.notifications.PUSH_WAKE_MAX_HANDOFFS
 import dev.ipf.whitenoise.android.notifications.PushTokenStore
 import dev.ipf.whitenoise.android.notifications.PushWakeAdmission
 import dev.ipf.whitenoise.android.notifications.PushWakeAttemptBudget
@@ -16,6 +17,7 @@ import dev.ipf.whitenoise.android.notifications.PushWakeAttemptClaim
 import dev.ipf.whitenoise.android.notifications.PushWakeDiagnostics
 import dev.ipf.whitenoise.android.notifications.PushWakeEvent
 import dev.ipf.whitenoise.android.notifications.hasExplicitPushRegistrationObligation
+import dev.ipf.whitenoise.android.notifications.pushWakeHandOffs
 import dev.ipf.whitenoise.android.notifications.pushWakeRecoveryOwed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -332,16 +334,19 @@ internal class PushWakeRecoveryController(
 
     /**
      * Keeps storage failure in recovery bookkeeping from interrupting unlock or connectivity handling. When the edge
-     * makes a spent episode owe recovery again, durable scheduling is confirmed here, whatever owner the caller finds
-     * next: a background transfer may have read the store before this admission committed (#6391).
+     * makes a spent episode owe recovery again, or finds that workers spent their hand-offs on a pending one, durable
+     * scheduling is confirmed here, whatever owner the caller finds next: a background transfer may have read the
+     * store before this admission committed (#6391).
      */
     private suspend fun admitPushWakeEpisodeFromLifecycle() {
         val admission =
             withContext(pushWakeStorageDispatcher) {
                 observePushState {
-                    val spent = pushTokenStore.pushWakeAttempts() >= PUSH_WAKE_MAX_ATTEMPTS
+                    val stalled =
+                        pushTokenStore.pushWakeAttempts() >= PUSH_WAKE_MAX_ATTEMPTS ||
+                            pushTokenStore.pushWakeHandOffs() >= PUSH_WAKE_MAX_HANDOFFS
                     val admitted = pushTokenStore.admitPushWakeEpisode(pushWakeNowMs())
-                    admitted to (admitted && spent && pushTokenStore.pushWakeRecoveryOwed())
+                    admitted to (admitted && stalled && pushTokenStore.pushWakeRecoveryOwed())
                 }
             }
         if (admission?.first != true) {
