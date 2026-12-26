@@ -65,6 +65,18 @@ private fun ComposerModelSendCheck?.knowsRecipientsOf(outgoing: String): Boolean
     return recipientsKnown || this.outgoing != outgoing
 }
 
+/**
+ * False once this check reads other text than [outgoing], as after translate mode closes or changes language. A Send
+ * that waits is for the text it was pressed on, so it ends then. No check at all leaves the Send to the preview.
+ */
+private fun ComposerModelSendCheck?.reads(outgoing: String): Boolean = this == null || this.outgoing == outgoing
+
+/** True once this check knows which agents [outgoing], the text it reads, addresses. */
+private fun ComposerModelSendCheck?.hasRead(outgoing: String): Boolean {
+    if (this == null) return true
+    return this.outgoing == outgoing && recipientsKnown
+}
+
 /** Sends a [sendable] tap unless its draft changed since that frame. An end the person did not cause is reported. */
 private fun ComposerWaitingTap.finish(
     sendable: Boolean,
@@ -78,7 +90,7 @@ private fun ComposerWaitingTap.finish(
 
 /**
  * Sends the waiting tap when [recipients] and the [model] check's read of them settle for the same draft, and drops it
- * when the draft moves on. A tap that ends for a reason the person did not cause is reported.
+ * when the draft moves on, including when either of them starts reading other text than the tap's. A tap that ends for a reason the person did not cause is reported.
  */
 @Composable
 internal fun ComposerModelSendHolder.SendWaitingTap(
@@ -88,8 +100,8 @@ internal fun ComposerModelSendHolder.SendWaitingTap(
 ) {
     val tap = waitingTap ?: return
     val current = tap.isCurrent()
-    val sameDraft = recipients == null || recipients.outgoing == tap.outgoing
-    val ready = (recipients == null || recipients.canSend(tap.outgoing)) && model.knowsRecipientsOf(tap.outgoing)
+    val sameDraft = (recipients == null || recipients.outgoing == tap.outgoing) && model.reads(tap.outgoing)
+    val ready = (recipients == null || recipients.canSend(tap.outgoing)) && model.hasRead(tap.outgoing)
     val currentSubmit by rememberUpdatedState(submit)
     key(tap) {
         LaunchedEffect(sameDraft, ready, current) {
