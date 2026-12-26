@@ -17,8 +17,15 @@ class InlineAnimationCoverageTest {
     @Test
     fun imageLoadHolderAnimatesOnlyFromLocalBytes() {
         val holder = source("MediaImageBubbles.kt").functionBody("rememberImageLoadState")
-        assertTrue("The image load holder must bind account/runtime", "rememberInlineAnimationSource(" in holder)
-        assertTrue("The image load holder promotion must only read local bytes", "localAttachmentBytes(" in holder)
+        val loadState = source("ImageLoadState.kt")
+        assertTrue(
+            "The image load holder must bind account/runtime",
+            "rememberAttachmentInlineAnimationSource(" in holder && "rememberInlineAnimationSource(" in loadState,
+        )
+        assertTrue(
+            "The image load holder promotion must only read local bytes",
+            "localAttachmentBytes(" in loadState,
+        )
     }
 
     @Test
@@ -44,6 +51,7 @@ class InlineAnimationCoverageTest {
     @Test
     fun overBudgetGifPlaybackKeepsBubbleAndViewerIdleUntilExplicitSinglePass() {
         val bubble = source("MediaImageBubbles.kt").functionBody("rememberImageLoadState")
+        val loadState = source("ImageLoadState.kt")
         val viewer = source("MediaViewerPage.kt").functionBody("ViewerPage")
         val budget = source("ViewerGifPreviewBudget.kt")
         val worker = mainSource("media/sandbox/WorkerAnimation.kt")
@@ -51,7 +59,7 @@ class InlineAnimationCoverageTest {
         val playback = mainSource("media/ViewerGifPlayback.kt")
         val decoder = mainSource("media/sandbox/IsolatedMediaDecoder.kt")
         val session = mainSource("media/sandbox/IsolatedAnimationSession.kt")
-        assertTrue("decodeBubbleAttachmentImage(" in bubble)
+        assertTrue("decodeTargetImage(" in bubble && "decodeBubbleAttachmentImage(" in loadState)
         assertTrue("loadViewerPageOutcome(" in viewer)
         assertTrue("ViewerPageLoadOutcome.GifPlaybackFailed" in viewer)
         assertTrue("admitAttachmentAnimation" in budget)

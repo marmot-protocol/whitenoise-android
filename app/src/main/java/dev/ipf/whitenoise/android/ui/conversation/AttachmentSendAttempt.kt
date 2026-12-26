@@ -19,20 +19,10 @@ internal class AttachmentSendAttempt(
     private val onResult: (accepted: Boolean) -> Unit,
 ) {
     private val noticesAtTap = appState.raisedToasts
-    private var heldForModel = false
     private var shown = false
 
-    /** The tapped caption. A send held for a model choice shows its own notice in the composer. */
-    val caption =
-        prompt.copy(
-            onHeld =
-                prompt.onHeld?.let { showHeld ->
-                    { choices ->
-                        heldForModel = true
-                        showHeld(choices)
-                    }
-                },
-        )
+    /** The tapped caption. A model the agent hasn't confirmed refuses it with its own notice, counted below. */
+    val caption = prompt
 
     /** The message row is on screen, so its own progress and failure states report the rest of this send. */
     fun markShown() {
@@ -41,7 +31,7 @@ internal class AttachmentSendAttempt(
 
     /** Settles the tap, telling the person about a refusal that nothing else explained since the tap. */
     fun settle(accepted: Boolean) {
-        val explained = shown || heldForModel || appState.raisedToasts != noticesAtTap
+        val explained = shown || appState.raisedToasts != noticesAtTap
         if (!accepted && announceRefusal && !explained) {
             appState.present(if (claim.isHeld) R.string.message_discard_still_sending else R.string.toast_send_failed)
         }
