@@ -173,7 +173,10 @@ internal class AttachmentCollectionRegistry(
      * unreadable, so no send can be journaled between that read and a deletion. Blocks; call from I/O, and do not
      * call back into the registry from [effect].
      */
-    fun <T> withJournaledOriginals(effect: (Set<String>?) -> T): T = onAttachmentCollectionJournal { effect(journal.originalNames()) }
+    fun <T> withJournaledOriginals(effect: (Set<String>?) -> T): T =
+        onAttachmentCollectionJournal {
+            effect(journal.originalNames())
+        }
 
     /**
      * Journaled operations of one conversation that this process does not already run, with expired
