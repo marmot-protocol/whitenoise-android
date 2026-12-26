@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.media.OutgoingMediaDirs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -132,7 +133,7 @@ class ConversationCameraCaptureKindTest {
         context.contentResolver.openOutputStream(uri)!!.use { it.write(byteArrayOf(1, 2, 3)) }
     }
 
-    private fun output(uri: Uri): File = File(context.cacheDir, "camera/${uri.lastPathSegment}")
+    private fun output(uri: Uri): File = File(OutgoingMediaDirs.camera(context.noBackupFilesDir), "${uri.lastPathSegment}")
 
     @Test
     fun captureRotationFollowsHowThePhoneIsHeld() {

@@ -203,7 +203,7 @@ internal suspend fun ownCollectionDraftSources(
     val prepared =
         request.imageSlots.map { request.preparedImages[it.id] } +
             request.documentUris.map { request.preparedDocuments[it] }
-    val files = CollectionDraftSourceFiles(context.cacheDir)
+    val files = CollectionDraftSourceFiles(context)
     val owned =
         operation.items.zip(prepared).mapIndexed { index, (item, body) ->
             val descriptor = body?.draftFile

@@ -94,8 +94,8 @@ internal class EarlyPhotoFixture(
     val copies: List<String>
         get() {
             awaitAttachmentCollectionJournal()
-            return state.appContext.cacheDir
-                .walkTopDown()
+            return sequenceOf(state.appContext.cacheDir, state.appContext.noBackupFilesDir)
+                .flatMap { it.walkTopDown() }
                 .map(File::getName)
                 .filter { "collection-" in it }
                 .toList()

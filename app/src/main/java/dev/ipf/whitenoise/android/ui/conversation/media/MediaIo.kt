@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.core.ConversationTranscriptExport
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.MediaPipeline
+import dev.ipf.whitenoise.android.media.OutgoingMediaDirs
 import dev.ipf.whitenoise.android.media.pruneMissingSharedMediaIndexEntries
 import dev.ipf.whitenoise.android.media.retireUnindexedLegacySharedAttachments
 import dev.ipf.whitenoise.android.media.revokeSharedPlaintextGrant
@@ -15,7 +16,9 @@ import dev.ipf.whitenoise.android.media.sweepEphemeralPlaybackPlaintext
 import dev.ipf.whitenoise.android.media.sweepOrphanedTranscriptSaves
 import dev.ipf.whitenoise.android.share.ForeignContentSource
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.attachmentCollectionJournalDirectory
 import dev.ipf.whitenoise.android.state.isCollectionDraftSource
+import dev.ipf.whitenoise.android.state.journaledOriginalNames
 import dev.ipf.whitenoise.android.ui.conversation.nostr.sweepOrphanedNostrVideoFiles
 import java.io.File
 
@@ -54,26 +57,26 @@ internal fun validatedAttachmentCacheFile(file: java.io.File?): java.io.File? =
         ?.takeIf { it.isFile && it.length() > 0L }
         ?.also(AttachmentPlaintextCache::touch)
 
-/** Create a cache file for a camera photo. Returns null if it can't be made. */
+/** Create a private file for a camera photo. Returns null if it can't be made. */
 internal fun createImageCaptureFile(context: Context): File? = createCaptureFile(context, ".jpg")
 
-/** Create a cache file for a camera video, whose `.mp4` name gives it a video type, or null if it can't be made. */
+/** Create a private file for a camera video, whose `.mp4` name gives it a video type, or null if it can't be made. */
 internal fun createVideoCaptureFile(context: Context): File? = createCaptureFile(context, ".mp4")
 
-/** Create an empty file in the camera cache directory the file provider shares, or null if it can't be made. */
+/** Create an empty file in the durable camera directory the file provider shares, or null if it can't be made. */
 private fun createCaptureFile(
     context: android.content.Context,
     suffix: String,
 ): java.io.File? =
     try {
-        val dir = java.io.File(context.cacheDir, MediaCacheDirs.CAMERA).apply { mkdirs() }
+        val dir = OutgoingMediaDirs.camera(context.noBackupFilesDir).apply { mkdirs() }
         java.io.File.createTempFile("capture_", suffix, dir)
     } catch (_: Throwable) {
         null
     }
 
 /**
- * Copy a receive-content image into app-owned cache while the platform's
+ * Copy a receive-content image into app-owned storage while the platform's
  * URI read grant is still active.
  *
  * The provider may revoke access once the drop's grant ends. The composer
@@ -95,7 +98,7 @@ internal fun materializeReceiveContentImageUri(
         if (!ForeignContentSource.isForeign(uri, isAppOwnedProvider)) return@runCatching null
         val resolver = context.contentResolver
         val suffix = receiveContentImageCacheSuffix(resolvedMime)
-        val dir = java.io.File(context.cacheDir, MediaCacheDirs.COMPOSER_PASTE).apply { mkdirs() }
+        val dir = OutgoingMediaDirs.composerPaste(context.noBackupFilesDir).apply { mkdirs() }
         val file = java.io.File.createTempFile("paste_", suffix, dir)
         var handedOff = false
         try {
@@ -136,7 +139,8 @@ internal fun fileProviderUri(
         .getUriForFile(context, "${context.packageName}.fileprovider", file)
 
 /**
- * Best-effort wipe of decrypted camera-capture temp files from cache.
+ * Best-effort wipe of camera-capture and paste files the composer no longer holds. A file that a journaled
+ * collection send still points to is kept.
  *
  * Intentionally does NOT touch `shared_media`. Those entries back live
  * FileProvider URIs the system may still be reading after the user backs
@@ -147,8 +151,20 @@ internal fun fileProviderUri(
  * startup, and Sign Out & Wipe explicitly revokes access and deletes them.
  */
 internal fun clearMediaTempFiles(context: android.content.Context) {
-    runCatching { AttachmentPlaintextCache.clearUnheldFiles(java.io.File(context.cacheDir, MediaCacheDirs.CAMERA)) }
-    runCatching { java.io.File(context.cacheDir, MediaCacheDirs.COMPOSER_PASTE).deleteRecursively() }
+    val journal = attachmentCollectionJournalDirectory(context.noBackupFilesDir)
+    val kept = runCatching { journaledOriginalNames(journal) }.getOrDefault(emptySet())
+    listOf(
+        java.io.File(context.cacheDir, MediaCacheDirs.CAMERA),
+        OutgoingMediaDirs.camera(context.noBackupFilesDir),
+    ).forEach { directory ->
+        runCatching { AttachmentPlaintextCache.clearUnheldFiles(directory, shouldSkip = { it.name in kept }) }
+    }
+    listOf(
+        java.io.File(context.cacheDir, MediaCacheDirs.COMPOSER_PASTE),
+        OutgoingMediaDirs.composerPaste(context.noBackupFilesDir),
+    ).forEach { directory ->
+        runCatching { directory.walkBottomUp().filter { it.name !in kept }.forEach(java.io.File::delete) }
+    }
 }
 
 /**
@@ -226,7 +242,26 @@ internal fun sweepStaleSharedMedia(
     runCatching { sweepOrphanedNostrVideoFiles(context.cacheDir) }
     runCatching { sweepOrphanedTranscriptSaves(context.cacheDir) }
     runCatching { sweepOrphanedVoiceDraftPlaybacks(context.cacheDir) }
+    runCatching { sweepAgedOutgoingOriginals(context) }
 }
+
+/**
+ * Android never evicts the durable camera and paste folders, so age bounds what a stopped process left there. Files
+ * that a journaled collection send points to stay, since a send holding unprepared photos never expires.
+ */
+private fun sweepAgedOutgoingOriginals(context: android.content.Context) {
+    val cutoff = System.currentTimeMillis() - OUTGOING_ORIGINAL_MAX_AGE_MS
+    val kept = journaledOriginalNames(attachmentCollectionJournalDirectory(context.noBackupFilesDir))
+    listOf(
+        OutgoingMediaDirs.camera(context.noBackupFilesDir),
+        OutgoingMediaDirs.composerPaste(context.noBackupFilesDir),
+    ).flatMap { it.listFiles().orEmpty().asList() }
+        .filter { it.isFile && it.lastModified() < cutoff && it.name !in kept }
+        .forEach(AttachmentPlaintextCache::deleteNowOrOnRelease)
+}
+
+/** How long an unsent capture or pasted picture is kept before the startup sweep deletes it. */
+internal const val OUTGOING_ORIGINAL_MAX_AGE_MS: Long = 7L * 24 * 60 * 60 * 1000
 
 /** Files in `shared_media` older than this are considered safe to delete —
  *  any external reader has had ample time to finish loading the bytes. */

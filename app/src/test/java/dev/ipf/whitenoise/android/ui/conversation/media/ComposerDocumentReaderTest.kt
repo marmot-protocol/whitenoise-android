@@ -172,7 +172,7 @@ class ComposerDocumentReaderTest {
                 assertFalse(earlier.exists())
                 assertTrue("an open reader keeps its copy", open.exists())
 
-                wipeSessionAttachmentPlaintext(cache) { name, failure -> throw AssertionError(name, failure) }
+                wipeSessionAttachmentPlaintext(cache, File(cache, "no-backup")) { name, failure -> throw AssertionError(name, failure) }
 
                 assertFalse(root.exists())
             }

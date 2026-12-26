@@ -159,7 +159,7 @@ class AndroidManifestShareTargetTest {
         assertTrue(!manifest.contains("android:taskAffinity="))
     }
 
-    /** Checks provider exposure and keeps its default export paths confined to cache. */
+    /** Checks provider exposure and keeps its default export paths to cache and outgoing media. */
     @Test
     fun privateIntakeCannotBeExported() {
         val context = RuntimeEnvironment.getApplication()
@@ -176,7 +176,9 @@ class AndroidManifestShareTargetTest {
                 .documentElement.childNodes
         for (index in 0 until paths.length) {
             val node = paths.item(index)
-            if (node.nodeType == org.w3c.dom.Node.ELEMENT_NODE) assertEquals("cache-path", node.nodeName)
+            if (node.nodeType != org.w3c.dom.Node.ELEMENT_NODE) continue
+            val name = node.attributes.getNamedItem("name").nodeValue
+            assertEquals(if (name == "outgoing_media") "files-path" else "cache-path", node.nodeName)
         }
     }
 

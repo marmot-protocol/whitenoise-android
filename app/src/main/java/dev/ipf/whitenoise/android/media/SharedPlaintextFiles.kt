@@ -169,15 +169,18 @@ private fun removePendingWipe(
     return remaining == pending || preferences.edit().putStringSet(PENDING_WIPES, remaining).commit()
 }
 
-/** Lists both private share roots and attempts every matching file even after an individual failure. */
+/** Lists every private share root and attempts every matching file even after an individual failure. */
 private fun deleteSharedPlaintext(
     context: Context,
     prefixes: Set<String>,
     includeUnscoped: Boolean,
     onFailure: (String, Throwable) -> Unit,
 ) {
-    for (name in listOf(MediaCacheDirs.SHARED, ConversationTranscriptExport.CacheDirName)) {
-        val directory = File(context.cacheDir, name)
+    val roots =
+        listOf(MediaCacheDirs.SHARED, ConversationTranscriptExport.CacheDirName)
+            .map { name -> name to File(context.cacheDir, name) } +
+            (OutgoingMediaDirs.ROOT to OutgoingMediaDirs.collections(context.noBackupFilesDir))
+    for ((name, directory) in roots) {
         val entries =
             runCatching {
                 if (directory.exists()) {

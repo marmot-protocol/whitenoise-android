@@ -324,7 +324,7 @@ internal val WhiteNoiseAppState.attachmentCollections: AttachmentCollectionRegis
     get() =
         synchronized(registries) {
             registries.getOrPut(this) {
-                val sources = CollectionDraftSourceFiles(appContext.cacheDir)
+                val sources = CollectionDraftSourceFiles(appContext)
                 val journal = AttachmentCollectionJournal(appContext.noBackupFilesDir, draftSources = sources)
                 AttachmentCollectionRegistry(journal)
             }

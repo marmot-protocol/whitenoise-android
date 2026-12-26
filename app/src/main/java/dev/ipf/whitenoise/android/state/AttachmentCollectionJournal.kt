@@ -18,6 +18,23 @@ private const val JOURNAL_DIRECTORY = "attachment_collections"
 private const val JOURNAL_SUFFIX = ".json"
 private const val JOURNAL_NAME_HEX_CHARS = 32
 
+/** The names `createTempFile` gives camera captures and pasted pictures. */
+private val originalName = Regex("""(?:capture|paste)_-?[0-9]+\.[a-zA-Z0-9]+""")
+
+/**
+ * Camera and paste files that records at or under [directory] still point to, so cleanup of composer files and age
+ * sweeps leave them for their send. An unreadable record names nothing.
+ */
+internal fun journaledOriginalNames(directory: File): Set<String> =
+    directory
+        .walkBottomUp()
+        .filter(File::isFile)
+        .flatMap { file -> originalName.findAll(runCatching(file::readText).getOrDefault("")).map { it.value } }
+        .toSet()
+
+/** The folder under `noBackupFilesDir` that holds every collection record. */
+internal fun attachmentCollectionJournalDirectory(noBackupDirectory: File): File = File(noBackupDirectory, JOURNAL_DIRECTORY)
+
 /**
  * Metadata-only record of in-progress collection sends, so a restarted process can tell what MDK already
  * accepted and what still needs sending. It holds ids, provider URIs, states, MDK send tokens and the save times
@@ -182,8 +199,10 @@ internal class AttachmentCollectionJournal(
 
     /** Releases every operation-owned body before removing the enclosing account or conversation metadata. */
     private fun deleteRecordsUnder(directory: File) {
+        val released = journaledOriginalNames(directory)
         directory.walkBottomUp().filter(File::isFile).forEach(::deleteRecord)
         directory.deleteRecursively()
+        draftSources?.deleteOriginals(released - journaledOriginalNames(root))
     }
 
     /** The directory that holds one conversation's records, named by hashes rather than raw ids. */

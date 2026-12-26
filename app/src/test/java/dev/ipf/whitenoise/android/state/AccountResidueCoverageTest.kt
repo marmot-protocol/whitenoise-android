@@ -233,6 +233,7 @@ class AccountResidueCoverageTest {
             "noBackupFilesDir/dm-create-diagnostics" to Decision.Registry("DmCreationDiagnostics.wipe("),
             "noBackupFilesDir/inbound-share-files" to Decision.Own("shareFiles.leases.releaseAccount(account)"),
             "noBackupFilesDir/local-group-delete-cleanup" to Decision.Registry("localGroupDeleteCleanupJournal.run {"),
+            "noBackupFilesDir/outgoing_media" to Decision.Own("deleteOwnedBy(sharedPlaintextPrefix(appContext"),
             "noBackupFilesDir/pending-forward-requests" to
                 Decision.Own("forwardRequestPersistence.removeForAccount(wipedAccountRef)"),
             "noBackupFilesDir/pending-share-requests" to Decision.Device("one inbound share awaiting a destination"),

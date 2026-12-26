@@ -9,6 +9,7 @@ import dev.ipf.whitenoise.android.media.discardSharedPlaintextWipe
 import dev.ipf.whitenoise.android.media.publicJpegPreviewPreferences
 import dev.ipf.whitenoise.android.media.recordSharedPlaintextWipe
 import dev.ipf.whitenoise.android.media.remoteGiphyAutoLoadPreferences
+import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
 import dev.ipf.whitenoise.android.media.wipeSessionAttachmentPlaintext
 import dev.ipf.whitenoise.android.media.wipeSharedPlaintext
 import dev.ipf.whitenoise.android.share.PrivateShareFiles
@@ -76,7 +77,7 @@ internal suspend fun WhiteNoiseAppState.wipeDecryptedMediaFromDisk(
             try {
                 val reportDiskFailure: (Throwable) -> Unit = { onFailure("disk media cache", it) }
                 runCatching { clearMediaDiskCaches(reportDiskFailure) }.onFailure(reportDiskFailure)
-                wipeSessionAttachmentPlaintext(appContext.cacheDir, onFailure)
+                wipeSessionAttachmentPlaintext(appContext.cacheDir, appContext.noBackupFilesDir, onFailure)
                 if (wipedAccountRef == null) {
                     runCatching { forwardRequestPersistence.clear() }
                         .onFailure { onFailure("pending forward request", it) }
@@ -86,7 +87,7 @@ internal suspend fun WhiteNoiseAppState.wipeDecryptedMediaFromDisk(
             }
         } else if (wipedAccountRef != null) {
             retained =
-                runCatching { clearInactivePlaybackAndCheckRemaining(appContext.cacheDir) }
+                runCatching { clearInactivePlaybackAndCheckRemaining(appContext.cacheDir, appContext.noBackupFilesDir) }
                     .onFailure { onFailure("unattributed media", it) }
                     .getOrDefault(true)
         }
@@ -190,8 +191,14 @@ internal suspend fun WhiteNoiseAppState.wipeSignedOutMedia(accountRef: String): 
         }
     }
     val handoffsCleared = attachmentHandoffs.retireAccountAndAwait(accountRef)
+    val copiesCleared =
+        withContext(NonCancellable + Dispatchers.IO) {
+            attemptResidueCleanup("outgoing collection copy") {
+                CollectionDraftSourceFiles(appContext).deleteOwnedBy(sharedPlaintextPrefix(appContext, accountRef))
+            }
+        }
     val mediaWiped = wipeDecryptedMediaFromDisk() == null
-    return !avatarFailed && handoffsCleared && mediaWiped
+    return !avatarFailed && handoffsCleared && copiesCleared && mediaWiped
 }
 
 /** Replays deferred derivative cleanup only for a successful, still-current native inventory. */

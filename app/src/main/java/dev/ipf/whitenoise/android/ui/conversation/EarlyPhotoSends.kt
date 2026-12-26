@@ -77,7 +77,7 @@ internal suspend fun holdEarlyPhotos(
     shared: SharedReadDeadline,
 ): AttachmentCollectionOperation {
     if (request.unpreparedPhotoIds.isEmpty()) return operation
-    val files = CollectionDraftSourceFiles(context.cacheDir)
+    val files = CollectionDraftSourceFiles(context)
     val lastToRead = operation.items.indexOfLast { it.id in request.unpreparedPhotoIds }
     val items =
         operation.items.mapIndexed { index, item ->

@@ -10,6 +10,7 @@ import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
 import dev.ipf.whitenoise.android.media.ImageSearchCache
+import dev.ipf.whitenoise.android.media.OutgoingMediaDirs
 import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
 import dev.ipf.whitenoise.android.notifications.cancelAccountNotificationActions
 import dev.ipf.whitenoise.android.notifications.clearNotificationEmojiArtwork
@@ -204,6 +205,9 @@ internal fun clearLastAccountDeviceResidue(context: Context): Boolean {
             "performance diagnostics" to { PerformanceDiagnostics.clearStoredLog(context.filesDir) },
             "startup diagnostics" to { StartupDiagnostics.clear(context) },
             "notification emoji" to { clearNotificationEmojiArtwork(context) },
+            "outgoing media" to {
+                check(OutgoingMediaDirs.root(context.noBackupFilesDir).deleteRecursively())
+            },
         )
     var allSucceeded = true
     steps.forEach { (area, cleanup) ->

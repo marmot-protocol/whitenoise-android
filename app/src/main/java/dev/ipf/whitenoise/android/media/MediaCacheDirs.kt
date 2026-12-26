@@ -39,6 +39,7 @@ object MediaCacheDirs {
 /** Deletes session-owned plaintext directories while keeping shared-reader leases alive. */
 internal fun wipeSessionAttachmentPlaintext(
     cacheRoot: File,
+    noBackupRoot: File,
     onFailure: (String, Throwable) -> Unit,
 ) {
     EphemeralPlaybackStore.forgetUnder(cacheRoot)
@@ -51,20 +52,27 @@ internal fun wipeSessionAttachmentPlaintext(
         MediaCacheDirs.DOCUMENT_READER,
         MediaCacheDirs.NOSTR_VIDEO,
         MediaCacheDirs.CAMERA,
-    ).forEach { name ->
-        runCatching {
-            check(File(cacheRoot, name).deleteRecursively()) {
-                "failed to delete session plaintext directory"
-            }
-        }.onFailure { failure -> onFailure(name, failure) }
-    }
+    ).map { name -> name to File(cacheRoot, name) }
+        .plus(
+            listOf(
+                MediaCacheDirs.CAMERA to OutgoingMediaDirs.camera(noBackupRoot),
+                MediaCacheDirs.COMPOSER_PASTE to OutgoingMediaDirs.composerPaste(noBackupRoot),
+            ),
+        ).forEach { (name, directory) ->
+            runCatching {
+                check(directory.deleteRecursively()) { "failed to delete session plaintext directory" }
+            }.onFailure { failure -> onFailure(name, failure) }
+        }
 }
 
 /**
  * Evicts disposable playback copies while respecting reader and publication holds. Persistent encrypted envelopes and
  * session-owned working files carry no account identifier, so a remaining file keeps an inactive wipe partial.
  */
-internal fun clearInactivePlaybackAndCheckRemaining(cacheRoot: File): Boolean {
+internal fun clearInactivePlaybackAndCheckRemaining(
+    cacheRoot: File,
+    noBackupRoot: File,
+): Boolean {
     listOf(MediaCacheDirs.VOICE, MediaCacheDirs.VIDEO).forEach { name ->
         AttachmentPlaintextCache.clearUnheldFiles(File(cacheRoot, name))
     }
@@ -82,13 +90,22 @@ internal fun clearInactivePlaybackAndCheckRemaining(cacheRoot: File): Boolean {
             MediaCacheDirs.UPLOAD_SOURCES,
             MediaCacheDirs.CAMERA,
         )
+    // Captures and pastes carry no owner either. Collection copies are prefixed, so the account wipe removes them.
+    val durable = listOf(OutgoingMediaDirs.camera(noBackupRoot), OutgoingMediaDirs.composerPaste(noBackupRoot))
     return (privateCaches + exported).any { name ->
-        val root = File(cacheRoot, name).toPath()
-        !Files.notExists(root) &&
-            Files.walk(root).use { entries ->
-                entries.anyMatch { file ->
-                    Files.isRegularFile(file) && (name !in exported || isUnownedPrivateShare(file.fileName.toString()))
-                }
-            }
-    }
+        hasFile(File(cacheRoot, name)) { name !in exported || isUnownedPrivateShare(it) }
+    } ||
+        durable.any { directory -> hasFile(directory) { true } }
+}
+
+/** Whether [directory] holds a regular file whose name [counts]. */
+private fun hasFile(
+    directory: File,
+    counts: (String) -> Boolean,
+): Boolean {
+    val root = directory.toPath()
+    return !Files.notExists(root) &&
+        Files.walk(root).use { entries ->
+            entries.anyMatch { Files.isRegularFile(it) && counts(it.fileName.toString()) }
+        }
 }

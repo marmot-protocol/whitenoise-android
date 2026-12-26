@@ -182,7 +182,7 @@ internal fun ConversationMediaSender.startCollectionSend(
             if (!started) {
                 stagedOperation?.let { plan ->
                     withContext(NonCancellable + Dispatchers.IO) {
-                        CollectionDraftSourceFiles(context.cacheDir).deleteKey(journalHash(plan.id))
+                        CollectionDraftSourceFiles(context).deleteKey(journalHash(plan.id))
                     }
                 }
                 completion.reject()

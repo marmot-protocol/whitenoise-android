@@ -260,7 +260,7 @@ class EphemeralPlaybackEdgeHardeningTest {
             deferredDeletes.drain()
             assertTrue("background sweep must preserve allowWhileBackgrounded autoplay file", chainedFile.exists())
             assertEquals(chainedFile, cachedVoiceAttachmentFile(context, "bg-autoplay-voice", 0, voiceRef))
-            wipeSessionAttachmentPlaintext(context.cacheDir) { _, err -> throw err }
+            wipeSessionAttachmentPlaintext(context.cacheDir, context.noBackupFilesDir) { _, err -> throw err }
             deferredDeletes.drain()
             assertFalse("session wipe must delete allowWhileBackgrounded autoplay file", chainedFile.exists())
 

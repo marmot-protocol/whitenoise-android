@@ -345,7 +345,7 @@ class AttachmentCollectionJournalTest {
     fun transientReadFailurePreservesJournalRecordAndDraftSourcesAcrossReadAndSweep() {
         now = 2L * ATTACHMENT_COLLECTION_JOURNAL_TTL_MS
         val cacheDir = folder.newFolder("cache")
-        val sources = CollectionDraftSourceFiles(cacheDir)
+        val sources = CollectionDraftSourceFiles(folder.root, cacheDir)
         var failReads = false
         val journal =
             AttachmentCollectionJournal(
@@ -391,7 +391,7 @@ class AttachmentCollectionJournalTest {
     @Test
     fun anUnfinishedEarlySendOutlivesTheExpiry() {
         val cacheDir = folder.newFolder("early-cache")
-        val sources = CollectionDraftSourceFiles(cacheDir)
+        val sources = CollectionDraftSourceFiles(folder.root, cacheDir)
         val journal = AttachmentCollectionJournal(folder.root, clock = { now }, draftSources = sources)
         val early = operation(id = "early-op").copy(sentEarly = true)
         assertTrue(journal.write(early))
