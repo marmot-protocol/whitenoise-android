@@ -66,7 +66,7 @@ class ComposerNoticeLiveRegionTest {
         }
     }
 
-    /** A chat that opens blocked, directly or after the membership check, reads its notice in order without speaking. */
+    /** A chat that opens blocked, directly or after the membership check, reads its notice in order and stays quiet. */
     @Test fun chatThatOpensWithANoticeStaysQuiet() {
         gate.value = ComposerGate.PENDING
         showBar()
