@@ -35,11 +35,13 @@ internal data class RelayWarningCopy(
 )
 
 /**
- * The copy for each warning MDK raises about the account's relay lists. Tiered kinds share one copy for both
- * severities, so it names the risk without MDK's thresholds.
+ * The copy for each warning MDK raises about the account's relay lists. Tiered kinds distinguish `WARNING` and
+ * `NOTICE` titles without exposing MDK's raw thresholds.
  */
 @Suppress("CyclomaticComplexMethod") // One branch per MDK warning kind keeps the mapping exhaustive.
-internal fun RelayWarningKindFfi.copy(): RelayWarningCopy =
+internal fun RelayWarningKindFfi.copy(
+    severity: RelayWarningSeverityFfi = RelayWarningSeverityFfi.WARNING,
+): RelayWarningCopy =
     when (this) {
         RelayWarningKindFfi.INBOX_LIST_EMPTY ->
             RelayWarningCopy(R.string.relay_health_unreachable_title, R.string.relay_health_inbox_empty_detail, false)
@@ -72,12 +74,31 @@ internal fun RelayWarningKindFfi.copy(): RelayWarningCopy =
                 true,
             )
         RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL ->
-            RelayWarningCopy(R.string.relay_health_size_limit_title, R.string.relay_health_size_limit_detail, true)
+            RelayWarningCopy(
+                if (severity == RelayWarningSeverityFfi.NOTICE) {
+                    R.string.relay_health_size_limit_notice_title
+                } else {
+                    R.string.relay_health_size_limit_title
+                },
+                R.string.relay_health_size_limit_detail,
+                true,
+            )
         RelayWarningKindFfi.INBOX_RELAY_RESTRICTS_SENDERS ->
             RelayWarningCopy(R.string.relay_health_restricts_title, R.string.relay_health_restricts_detail, true)
         RelayWarningKindFfi.RELAY_REQUIRES_HIGH_POW ->
-            RelayWarningCopy(R.string.relay_health_pow_title, R.string.relay_health_pow_detail, true)
+            RelayWarningCopy(
+                if (severity == RelayWarningSeverityFfi.NOTICE) {
+                    R.string.relay_health_pow_notice_title
+                } else {
+                    R.string.relay_health_pow_title
+                },
+                R.string.relay_health_pow_detail,
+                true,
+            )
     }
+
+/** Resolves warning copy for [this] warning using both its kind and severity tier. */
+internal fun AccountRelayWarningFfi.warningCopy(): RelayWarningCopy = kind.copy(severity)
 
 /**
  * The most severe confirmed warning the person has not dismissed, kept visible during a recheck that may end without
@@ -88,8 +109,7 @@ internal fun AccountRelayHealthFfi.inboxWarningTitleRes(): Int? =
     (
         activeWarnings.firstOrNull { it.severity == RelayWarningSeverityFfi.CRITICAL }
             ?: activeWarnings.firstOrNull { it.severity == RelayWarningSeverityFfi.WARNING }
-    )?.kind
-        ?.copy()
+    )?.warningCopy()
         ?.titleRes
 
 /**

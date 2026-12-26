@@ -2,38 +2,51 @@
 
 package dev.ipf.whitenoise.android.ui.settings
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AccountRelayHealthFfi
 import dev.ipf.marmotkit.AccountRelayWarningFfi
 import dev.ipf.marmotkit.RelayWarningKindFfi
 import dev.ipf.marmotkit.RelayWarningSeverityFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
+import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 
 /** The warnings MDK still raises and the person has not dismissed, most severe first as MDK orders them. */
 internal val AccountRelayHealthFfi.activeWarnings: List<AccountRelayWarningFfi>
     get() = warnings.filterNot { it.dismissed }
 
 /**
- * Whether the warning is about the account's relays as a whole or its Where I post list, never about how invitations
+ * Whether the warning is about the account's relays as a whole or its Profile relays list, never about how invitations
  * reach this account. Such a warning leads Account relays, so Invitation delivery holds only inbox warnings.
  */
 internal val AccountRelayWarningFfi.isAccountWide: Boolean
     get() = kind in ACCOUNT_WIDE_WARNING_KINDS
 
-/** Warning kinds about the combined lists or the Where I post list, which say nothing about invitations. */
+/** Warning kinds about the combined lists or the Profile relays list, which say nothing about invitations. */
 private val ACCOUNT_WIDE_WARNING_KINDS =
     setOf(
         RelayWarningKindFfi.TOO_MANY_RELAYS,
@@ -46,23 +59,31 @@ internal val RelayHealthView.rechecking: Boolean
     get() = checking || health.rows.any { it.checking }
 
 /**
- * One callout per warning in [warnings], each with its severity's icon. A warning MDK lets the person dismiss, any
- * that is not critical, offers Dismiss; MDK keeps the dismissal and brings the warning back when it changes.
+ * Compact stacked callouts for [warnings], each with its severity's icon and an inline trailing dismiss action when
+ * non-critical. Grouping consecutive warnings in one compact column keeps the relay list reachable on screen.
  */
 internal fun LazyListScope.relayWarningCallouts(
     warnings: List<AccountRelayWarningFfi>,
     view: RelayHealthView,
     busy: Boolean,
 ) {
-    warnings.forEach { warning ->
-        item(key = warning.tag) { RelayWarningCallout(warning, view, busy) }
+    if (warnings.isEmpty()) return
+    val groupKey = if (warnings.first().isAccountWide) "relay-warnings.account" else "relay-warnings.delivery"
+    item(key = groupKey) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spaceSm),
+        ) {
+            warnings.forEach { warning ->
+                RelayWarningCallout(warning, view, busy)
+            }
+        }
     }
 }
 
 /**
- * A warning's title and detail. The detail names its relays when the kind has any, and the total count warning
- * names the count MDK observed. While a check runs, a warning that rests on an earlier check is marked as the
- * previous result.
+ * A compact warning row: severity icon, distinct title and detail, and an inline trailing dismiss action for
+ * non-critical warnings so stacked warnings stay compact above the relay list.
  */
 @Composable
 private fun RelayWarningCallout(
@@ -70,7 +91,7 @@ private fun RelayWarningCallout(
     view: RelayHealthView,
     busy: Boolean,
 ) {
-    val copy = warning.kind.copy()
+    val copy = warning.warningCopy()
     val title = stringResource(copy.titleRes)
     val count = warning.observedValue?.takeIf { warning.kind == RelayWarningKindFfi.TOO_MANY_RELAYS }?.toInt()
     val detail =
@@ -79,38 +100,120 @@ private fun RelayWarningCallout(
             copy.namesRelays -> stringResource(copy.detailRes, relayNames(warning.relays, view.health))
             else -> stringResource(copy.detailRes)
         }
-    val dismissible = warning.severity != RelayWarningSeverityFfi.CRITICAL
-    WhiteNoiseCallout(
+    val critical = warning.severity == RelayWarningSeverityFfi.CRITICAL
+    val dismissible = !critical
+    val colors = relayWarningColors(critical)
+    val displayTitle = if (view.rechecking && warning.restsOnCheck(view.health)) previousResult(title) else title
+    Surface(
+        modifier = Modifier.fillMaxWidth().testTag(warning.tag),
+        color = colors.container,
+        contentColor = colors.content,
+        border = colors.border,
+        shape = MaterialTheme.shapes.large,
+    ) {
+        Row(
+            modifier =
+                Modifier.padding(
+                    start = WhiteNoiseSpacing.CompactScreenMargin,
+                    top = Dimens.spaceSm,
+                    end = if (dismissible) Dimens.spaceXs else WhiteNoiseSpacing.CompactScreenMargin,
+                    bottom = Dimens.spaceSm,
+                ),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.spaceSm),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Icon(
+                painterResource(warning.severity.iconRes()),
+                contentDescription = null,
+                tint = colors.icon,
+                modifier = Modifier.padding(top = Dimens.spaceXxs).size(WarningIconSize),
+            )
+            Column(
+                modifier = Modifier.weight(1f).padding(vertical = Dimens.spaceXxs),
+                verticalArrangement = Arrangement.spacedBy(Dimens.spaceXxs),
+            ) {
+                Text(displayTitle, style = MaterialTheme.typography.titleSmall, color = colors.accent)
+                Text(detail, style = MaterialTheme.typography.bodySmall)
+            }
+            if (dismissible) {
+                RelayWarningDismissButton(
+                    warning = warning,
+                    enabled = !busy,
+                    tint = colors.content,
+                    onDismiss = { view.onDismissWarning(warning) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RelayWarningDismissButton(
+    warning: AccountRelayWarningFfi,
+    enabled: Boolean,
+    tint: Color,
+    onDismiss: () -> Unit,
+) {
+    IconButton(
+        onClick = onDismiss,
+        enabled = enabled,
         modifier =
             Modifier
-                .fillMaxWidth()
-                .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
-                .testTag(warning.tag),
-        text = detail,
-        title = if (view.rechecking && warning.restsOnCheck(view.health)) previousResult(title) else title,
-        icon = warning.severity.iconRes(),
-        isError = warning.severity == RelayWarningSeverityFfi.CRITICAL,
-        content =
-            if (dismissible) {
-                {
-                    TextButton(
-                        onClick = { view.onDismissWarning(warning) },
-                        enabled = !busy,
-                        modifier =
-                            Modifier
-                                .align(Alignment.End)
-                                .testTag("${warning.tag}.dismiss")
-                                .explainOnLongPress(
-                                    R.string.relay_health_dismiss,
-                                    R.string.explanation_relays_health_dismiss,
-                                ),
-                    ) { Text(stringResource(R.string.relay_health_dismiss)) }
-                }
-            } else {
-                null
-            },
-    )
+                .testTag("${warning.tag}.dismiss")
+                .explainOnLongPress(
+                    R.string.relay_health_dismiss,
+                    R.string.explanation_relays_health_dismiss,
+                ),
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_close),
+            contentDescription = stringResource(R.string.relay_health_dismiss),
+            tint = tint,
+        )
+    }
 }
+
+private data class RelayWarningColors(
+    val container: Color,
+    val content: Color,
+    val accent: Color,
+    val icon: Color,
+    val border: BorderStroke?,
+)
+
+@Composable
+private fun relayWarningColors(critical: Boolean): RelayWarningColors {
+    val amoled = isAmoledSurfaceTheme()
+    val scheme = MaterialTheme.colorScheme
+    return when {
+        critical && amoled ->
+            RelayWarningColors(
+                container = scheme.surface,
+                content = scheme.onSurface,
+                accent = scheme.error,
+                icon = scheme.error,
+                border = BorderStroke(1.dp, scheme.error),
+            )
+        critical ->
+            RelayWarningColors(
+                container = scheme.errorContainer,
+                content = scheme.onErrorContainer,
+                accent = scheme.onErrorContainer,
+                icon = scheme.onErrorContainer,
+                border = null,
+            )
+        else ->
+            RelayWarningColors(
+                container = if (amoled) scheme.surface else scheme.surfaceContainer,
+                content = scheme.onSurfaceVariant,
+                accent = scheme.onSurface,
+                icon = scheme.onSurfaceVariant,
+                border = amoledOutlineBorder(),
+            )
+    }
+}
+
+private val WarningIconSize = 20.dp
 
 /**
  * Brings back the warnings the person dismissed, shown only while MDK reports any. MDK also brings one back on its

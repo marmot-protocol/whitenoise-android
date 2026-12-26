@@ -62,7 +62,7 @@ internal fun SetupRelayEditorRows(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.spaceSm)) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        endpoint,
+                        displayRelayEndpoint(endpoint),
                         style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
                     )
                     Text(
@@ -76,12 +76,11 @@ internal fun SetupRelayEditorRows(
                         ),
                         style = MaterialTheme.typography.labelSmall,
                     )
-                    findings.filter { it.endpoint == endpoint }.distinct().forEach {
-                        SetupFindingEvidence(it)
+                    findings.filter { it.endpoint == endpoint }.distinctBy { it.issue }.forEach {
                         Text(stringResource(setupFindingTitle(it.issue)), style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                val removeLabel = stringResource(R.string.remove_named_relay, endpoint)
+                val removeLabel = stringResource(R.string.remove_named_relay, displayRelayEndpoint(endpoint))
                 IconButton(
                     onClick = {
                         val before = fields.current(editor)

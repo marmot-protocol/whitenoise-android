@@ -38,7 +38,6 @@ import dev.ipf.marmotkit.OnboardingStatusFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
 import dev.ipf.marmotkit.OnboardingStepStateFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.outlined.AccountCircle
 import dev.ipf.whitenoise.android.ui.icons.outlined.Security
@@ -203,8 +202,9 @@ internal fun SetupStepIcon(step: OnboardingStepFfi) {
 }
 
 /**
- * Diagnostic history is available on demand rather than repeated above every decision. The device step's discovery
- * note stays with the step, so Details does not repeat it.
+ * Diagnostic history is available on demand rather than repeated above every decision. Plain-English checks stay
+ * visible under Details; raw hex keys, state-machine triples, and JSON record payloads stay behind a collapsed
+ * Technical details expander.
  */
 @Composable
 internal fun SetupDetails(
@@ -214,29 +214,40 @@ internal fun SetupDetails(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spaceMd)) {
         state.snapshot?.let { snapshot ->
-            snapshot.proposal?.takeIf { it.step == state.currentStep?.step }?.relayRepair?.let { repair ->
-                SetupRelayRepairDetails(repair, state.currentStep?.findings.orEmpty())
-            }
+            val repair = snapshot.proposal?.takeIf { it.step == state.currentStep?.step }?.relayRepair
+            val findings = state.currentStep?.findings.orEmpty()
+            repair?.let { SetupRelayUnchangedRows(it, findings) }
             Text(stringResource(R.string.setup_checks), style = MaterialTheme.typography.titleMedium)
-            EmojiLabel(state.accountLabel, style = MaterialTheme.typography.labelMedium)
-            state.currentStep?.findings?.forEach { finding ->
-                SetupFindingContent(finding, showTitle = !snapshot.deviceNoticeCovers(state.currentStep?.step, finding))
+            findings.forEach { finding ->
+                SetupFindingContent(
+                    finding,
+                    showTitle = !snapshot.deviceNoticeCovers(state.currentStep?.step, finding),
+                )
             }
             SetupChecklist(state, onAction, onEdit)
+            SetupTechnicalDetailsExpander(
+                accountLabel = state.accountLabel,
+                repair = repair,
+                findings = findings,
+                snapshot = snapshot,
+                step = state.currentStep?.step,
+            )
         }
     }
 }
 
 /**
- * Keeps the affected endpoint beside its finding, including before the user opens diagnostic details. Without
- * [showTitle] only the endpoint and provenance show, for a finding whose sentence the screen already states.
+ * Keeps the affected endpoint beside its finding. Default UI strips `wss://` and hides backend state-machine triples;
+ * technical inspection passes [showTechnicalEvidence] = true for the full endpoint and check provenance.
  */
 @Composable
 internal fun SetupFindingContent(
     finding: OnboardingFindingFfi,
     showTitle: Boolean = true,
+    showTechnicalEvidence: Boolean = false,
 ) {
-    if (!showTitle && finding.endpoint.isNullOrBlank() && !finding.hasDiagnosticEvidence()) return
+    val hasEvidence = showTechnicalEvidence && finding.hasDiagnosticEvidence()
+    if (!showTitle && finding.endpoint.isNullOrBlank() && !hasEvidence) return
     Row(
         modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
         horizontalArrangement = Arrangement.spacedBy(Dimens.spaceSm),
@@ -245,14 +256,14 @@ internal fun SetupFindingContent(
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.spaceXs)) {
             finding.endpoint?.takeIf { it.isNotBlank() }?.let {
                 Text(
-                    it,
+                    if (showTechnicalEvidence) it else displayRelayEndpoint(it),
                     style =
                         MaterialTheme.typography.bodyMedium.copy(
                             textDirection = TextDirection.Ltr,
                         ),
                 )
             }
-            SetupFindingEvidence(finding)
+            if (showTechnicalEvidence) SetupFindingEvidence(finding)
             if (showTitle && !finding.isRepairDeclarationRefusal) {
                 Text(
                     stringResource(setupFindingTitle(finding.issue)),

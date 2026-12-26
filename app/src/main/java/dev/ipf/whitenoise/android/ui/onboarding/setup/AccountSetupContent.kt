@@ -4,7 +4,12 @@ package dev.ipf.whitenoise.android.ui.onboarding.setup
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -13,12 +18,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -40,6 +48,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerApprovalPrompt
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerApprovalPromptBody
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.openRemoteSignerApproval
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 import kotlinx.coroutines.flow.first
 
 /** Lifecycle-aware route; the process-owned controller survives Activity recreation and signer handoff. */
@@ -157,25 +166,40 @@ internal fun AccountSetupContent(
         SetupErrors(state, onReconnect)
         if (signerApproval != null && snapshot?.ready != true) RemoteSignerApprovalPromptBody(signerApproval)
         SetupSurfaceBody(state, snapshot, step, fields, randomName)
-        if (snapshot != null && !state.busy && !snapshot.ready) {
-            val detailStateId =
-                if (state.detailsExpanded) {
-                    R.string.onboarding_details_expanded
-                } else {
-                    R.string.onboarding_details_collapsed
-                }
-            val detailState = stringResource(detailStateId)
-            TextButton(
-                onClick = onToggleDetails,
-                modifier = Modifier.testTag("setup-details").semantics { stateDescription = detailState },
-            ) {
-                Text(stringResource(if (state.detailsExpanded) R.string.setup_hide_details else R.string.setup_details))
-            }
-            if (state.detailsExpanded) {
-                SetupDetails(state, onAction, onEdit)
-                SetupAlternativeActions(state, onAction, onEdit)
-            }
-        }
+        SetupDetailsSection(state, onToggleDetails, onAction, onEdit)
+    }
+}
+
+/** Renders the flush-left Details toggle and expanded checks, staying hidden on quiet Stage 1. */
+@Composable
+private fun SetupDetailsSection(
+    state: AccountSetupState,
+    onToggleDetails: () -> Unit,
+    onAction: (SetupRequest) -> Unit,
+    onEdit: (OnboardingStepFfi, OnboardingActionFfi, ULong) -> Unit,
+) {
+    if (!state.showsDetailsToggle()) return
+    val detailState =
+        stringResource(
+            if (state.detailsExpanded) R.string.onboarding_details_expanded else R.string.onboarding_details_collapsed,
+        )
+    TextButton(
+        onClick = onToggleDetails,
+        contentPadding =
+            PaddingValues(start = 0.dp, top = Dimens.spaceSm, end = Dimens.spaceMd, bottom = Dimens.spaceSm),
+        modifier = Modifier.testTag("setup-details").semantics { stateDescription = detailState },
+    ) {
+        Text(stringResource(if (state.detailsExpanded) R.string.setup_hide_details else R.string.setup_details))
+        Spacer(Modifier.width(Dimens.spaceXs))
+        Icon(
+            painterResource(R.drawable.ic_expand_more),
+            contentDescription = null,
+            modifier = Modifier.size(18.dp).rotate(if (state.detailsExpanded) SETUP_CHEVRON_EXPANDED_DEGREES else 0f),
+        )
+    }
+    if (state.detailsExpanded) {
+        SetupDetails(state, onAction, onEdit)
+        SetupAlternativeActions(state, onAction, onEdit)
     }
 }
 
@@ -247,11 +271,10 @@ private fun SetupDirectRelayRemoval(state: AccountSetupState) {
     val step = state.currentStep
     val endpoint = state.directRemovalEndpoint()
     if (state.snapshot == null || step == null || endpoint == null) return
-    Text(endpoint, style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr))
-    step.findings
-        .filter { it.issue == OnboardingIssueFfi.RETIRED_RELAY && it.endpoint == endpoint }
-        .distinct()
-        .forEach { SetupFindingEvidence(it) }
+    Text(
+        displayRelayEndpoint(endpoint),
+        style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
+    )
 }
 
 /**
@@ -327,6 +350,7 @@ private fun SetupStepFindings(
     val directRemovalEndpoint = state.directRemovalEndpoint()
     val deviceStep = step.step == OnboardingStepFfi.SINGLE_DEVICE
     val focusedTimeout = state.focusesRelayTimeout()
+    val headingCoversRetired = state.headingCoversRetiredRelay()
     if (focusedTimeout) SetupRelayTimeoutHosts(step.findings)
     step.findings
         .distinct()
@@ -339,7 +363,11 @@ private fun SetupStepFindings(
             val summarizedTimeout = focusedTimeout && finding.issue == OnboardingIssueFfi.TIMED_OUT
             routineDeviceNotice || directRemovalFinding || summarizedTimeout
         }.forEach { finding ->
-            SetupFindingContent(finding, showTitle = !snapshot.deviceNoticeCovers(step.step, finding))
+            val retiredCovered = headingCoversRetired && finding.issue == OnboardingIssueFfi.RETIRED_RELAY
+            SetupFindingContent(
+                finding,
+                showTitle = !retiredCovered && !snapshot.deviceNoticeCovers(step.step, finding),
+            )
         }
 }
 
@@ -394,10 +422,18 @@ private fun SetupProposalContent(
                 R.string.setup_read_list
             }
         Text(stringResource(listTitle), style = MaterialTheme.typography.labelLarge)
-        SetupNotice(proposal.readRelays.joinToString("\n").ifEmpty { stringResource(R.string.setup_empty_list) })
+        SetupNotice(
+            proposal.readRelays
+                .joinToString("\n", transform = ::displayRelayEndpoint)
+                .ifEmpty { stringResource(R.string.setup_empty_list) },
+        )
         if (proposal.step == OnboardingStepFfi.RELAYS) {
             Text(stringResource(R.string.setup_write_list), style = MaterialTheme.typography.labelLarge)
-            SetupNotice(proposal.writeRelays.joinToString("\n").ifEmpty { stringResource(R.string.setup_empty_list) })
+            SetupNotice(
+                proposal.writeRelays
+                    .joinToString("\n", transform = ::displayRelayEndpoint)
+                    .ifEmpty { stringResource(R.string.setup_empty_list) },
+            )
         }
     }
 }

@@ -1,8 +1,7 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import android.os.SystemClock
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -10,8 +9,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -26,7 +23,6 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.refreshAccountRelayLists
 import dev.ipf.whitenoise.android.state.relayListChanges
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
-import dev.ipf.whitenoise.android.ui.devices.DeviceLinkNoticeBanner
 import dev.ipf.whitenoise.android.ui.devices.followEventsWhileStarted
 import dev.ipf.whitenoise.android.ui.settings.RelayOperationState
 import dev.ipf.whitenoise.android.ui.settings.relayOperationState
@@ -203,7 +199,7 @@ private suspend fun ChatRelayNotices.readAccountHealth(
     }
 }
 
-/** Gives a critical Inbox problem or observed list change one action above the chat list. */
+/** Gives a critical Inbox problem or observed list change a compact tappable notice strip above the chat list. */
 @Composable
 internal fun ChatRelayWarningBanner(
     critical: Boolean,
@@ -211,9 +207,9 @@ internal fun ChatRelayWarningBanner(
     onReview: () -> Unit,
 ) {
     if (!critical && !changed) return
-    DeviceLinkNoticeBanner(
-        text = stringResource(if (changed) R.string.chats_relay_list_changed else R.string.chats_inbox_relay_warning),
-        detail =
+    CompactChatListNoticeStrip(
+        title = stringResource(if (changed) R.string.chats_relay_list_changed else R.string.chats_inbox_relay_warning),
+        body =
             stringResource(
                 when {
                     critical && changed -> R.string.chats_changed_inbox_relay_warning_detail
@@ -221,12 +217,12 @@ internal fun ChatRelayWarningBanner(
                     else -> R.string.chats_relay_list_changed_detail
                 },
             ),
+        actionLabel = stringResource(R.string.relay_review_action),
+        onAction = onReview,
+        tag = "chats.relay.warning",
+        actionTag = "chats.relay.review",
         icon = if (critical) R.drawable.ic_error else R.drawable.ic_warning,
+        iconTint = MaterialTheme.colorScheme.error,
         announce = true,
-        modifier = Modifier.testTag("chats.relay.warning"),
-    ) {
-        TextButton(onClick = onReview, modifier = Modifier.testTag("chats.relay.review")) {
-            Text(stringResource(R.string.relay_review_action))
-        }
-    }
+    )
 }

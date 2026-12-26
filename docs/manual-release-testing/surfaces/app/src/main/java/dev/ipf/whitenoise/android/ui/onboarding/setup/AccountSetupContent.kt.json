@@ -243,6 +243,15 @@
         ]
       },
       {
+        "surface": "SetupDetailsSection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupContent.kt",
+        "anchor": "fun SetupDetailsSection(",
+        "test_ids": [
+          "ONB-017",
+          "ONB-020"
+        ]
+      },
+      {
         "surface": "SetupErrors",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupContent.kt",
         "anchor": "fun SetupErrors(",
@@ -494,9 +503,9 @@
         ]
       },
       {
+        "surface": "Direct removal names the affected relay cleanly without repeating the heading",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupContent.kt",
-        "surface": "Direct removal preserves native finding provenance",
-        "anchor": ".forEach { SetupFindingEvidence(it) }",
+        "anchor": "displayRelayEndpoint(endpoint)",
         "test_ids": [
           "ONB-017"
         ]

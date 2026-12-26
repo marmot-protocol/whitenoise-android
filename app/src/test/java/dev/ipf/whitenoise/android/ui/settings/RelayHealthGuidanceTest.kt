@@ -48,6 +48,21 @@ class RelayHealthGuidanceTest {
         assertEquals(R.string.relay_health_failing_title, health(warnings = listOf(warning())).inboxWarningTitleRes())
     }
 
+    /** Tiered warning kinds use distinct titles for WARNING vs NOTICE so consecutive cards never share a heading. */
+    @Test fun tieredWarningKindsUseDistinctTitlesBySeverity() {
+        val sizeWarning =
+            warning(RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL, RelayWarningSeverityFfi.WARNING).warningCopy()
+        val sizeNotice =
+            warning(RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL, RelayWarningSeverityFfi.NOTICE).warningCopy()
+        assertTrue(sizeWarning.titleRes != sizeNotice.titleRes)
+
+        val powWarning =
+            warning(RelayWarningKindFfi.RELAY_REQUIRES_HIGH_POW, RelayWarningSeverityFfi.WARNING).warningCopy()
+        val powNotice =
+            warning(RelayWarningKindFfi.RELAY_REQUIRES_HIGH_POW, RelayWarningSeverityFfi.NOTICE).warningCopy()
+        assertTrue(powWarning.titleRes != powNotice.titleRes)
+    }
+
     /** Only MDK's unreachability warnings flag a row: inbox ones as failed inbox checks, posting ones as no answer. */
     @Test fun persistentFailuresFlagTheirRowsInTheirScope() {
         val inbox = warning(RelayWarningKindFfi.INBOX_RELAY_UNREACHABLE, relays = listOf(INBOX))

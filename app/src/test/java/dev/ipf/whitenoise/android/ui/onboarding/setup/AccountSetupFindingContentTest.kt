@@ -1,8 +1,12 @@
 package dev.ipf.whitenoise.android.ui.onboarding.setup
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import dev.ipf.marmotkit.OnboardingActionFfi
 import dev.ipf.marmotkit.OnboardingCheckPurposeFfi
 import dev.ipf.marmotkit.OnboardingFindingContextFfi
@@ -20,24 +24,24 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Native finding provenance remains visible on production decision surfaces without opening Details. */
+/** Primary decision screens show plain-English relay findings and keep raw check provenance in Technical details. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 class AccountSetupFindingContentTest {
     @get:Rule val composeRule = createComposeRule()
 
-    /** A native rate-limit finding identifies the affected relay and explains when to retry. */
+    /** A native rate-limit finding identifies the affected relay without wss:// and explains when to retry. */
     @Test fun rateLimitedRelayShowsItsFinding() {
         val snapshot = setupSnapshot(OnboardingStepFfi.RELAYS, listOf(OnboardingActionFfi.RETRY))
         snapshot.steps.first { it.step == OnboardingStepFfi.RELAYS }.findings =
             listOf(setupFinding(OnboardingIssueFfi.RATE_LIMITED, "wss://rate-limited.example"))
         show(AccountSetupState(snapshot = snapshot))
-        composeRule.onNodeWithText("wss://rate-limited.example").assertExists()
+        composeRule.onNodeWithText("rate-limited.example").assertExists()
         composeRule.onNodeWithText("Too many requests. Try again shortly.").assertExists()
     }
 
-    /** The inline Remove shortcut cannot suppress the provenance of the finding that offered it. */
-    @Test fun directRemovalRetainsNativeFindingEvidence() {
+    /** Primary direct removal hides raw state-machine triples until Details and Technical details are expanded. */
+    @Test fun directRemovalKeepsNativeFindingEvidenceInTechnicalDetails() {
         val snapshot = setupSnapshot(OnboardingStepFfi.RELAYS, listOf(OnboardingActionFfi.EDIT_RELAYS))
         snapshot.steps.first { it.step == OnboardingStepFfi.RELAYS }.findings =
             listOf(
@@ -57,12 +61,27 @@ class AccountSetupFindingContentTest {
             )
         show(AccountSetupState(snapshot = snapshot))
         composeRule.onNodeWithTag("setup-remove-relay").assertExists()
-        composeRule.onNodeWithText("Published declaration · Declaration validation · Result unknown").assertExists()
-        composeRule.onNodeWithText("Declared relay · Directory query · Result unknown").assertExists()
+        composeRule.onNodeWithText("retired.example").assertExists()
+        composeRule
+            .onNodeWithText("Published declaration · Declaration validation · Result unknown")
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag("setup-details").performScrollTo().performClick()
+        composeRule
+            .onNodeWithText("Published declaration · Declaration validation · Result unknown")
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag("setup.repair.technical").performScrollTo().performClick()
+        composeRule
+            .onNodeWithText("Published declaration · Declaration validation · Result unknown")
+            .performScrollTo()
+            .assertExists()
+        composeRule
+            .onNodeWithText("Declared relay · Directory query · Result unknown")
+            .performScrollTo()
+            .assertExists()
     }
 
-    /** The proposal's endpoint row keeps its check purpose before the user approves any publication. */
-    @Test fun relayRepairRetainsNativeFindingEvidence() {
+    /** Proposal review keeps check-provenance triples inside Technical details rather than on the primary row. */
+    @Test fun relayRepairKeepsNativeFindingEvidenceInTechnicalDetails() {
         val snapshot = relayPreviewSnapshot()
         val repair = snapshot.proposal!!.relayRepair!!
         val tag = repair.beforeTags.single()
@@ -92,14 +111,21 @@ class AccountSetupFindingContentTest {
                 ),
             )
         show(AccountSetupState(snapshot = snapshot))
-        composeRule.onNodeWithText("Repair approval · Source freshness · Result unknown").assertExists()
+        composeRule.onNodeWithText("Repair approval · Source freshness · Result unknown").assertDoesNotExist()
+        composeRule.onNodeWithTag("setup-details").performScrollTo().performClick()
+        composeRule.onNodeWithTag("setup.repair.technical").performScrollTo().performClick()
+        composeRule
+            .onNodeWithText("Repair approval · Source freshness · Result unknown")
+            .performScrollTo()
+            .assertExists()
     }
 
-    /** Mounts the production screen without expanding details or submitting any native action. */
+    /** Mounts the production screen with a live Details toggle and inert native callbacks. */
     private fun show(state: AccountSetupState) {
         composeRule.setUiOtherContent {
+            val viewState = remember { mutableStateOf(state) }
             AccountSetupContent(
-                state = state,
+                state = viewState.value,
                 onAction = {},
                 onEdit = { _, _, _ -> },
                 onEditorChange = {},
@@ -109,6 +135,9 @@ class AccountSetupFindingContentTest {
                 onOpenChats = {},
                 onLater = {},
                 randomName = { "Quiet Otter" },
+                onToggleDetails = {
+                    viewState.value = viewState.value.copy(detailsExpanded = !viewState.value.detailsExpanded)
+                },
             )
         }
     }

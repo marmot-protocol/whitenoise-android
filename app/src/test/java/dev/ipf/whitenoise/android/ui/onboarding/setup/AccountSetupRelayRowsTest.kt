@@ -106,7 +106,7 @@ class AccountSetupRelayRowsTest {
             )
         val fields = SetupEditorFields(editor)
         rule.setContent { WhiteNoiseTheme { Column { SetupRelayEditorRows(editor, fields, false) } } }
-        rule.onAllNodesWithText("wss://remove.example").assertCountEquals(1)
+        rule.onAllNodesWithText("remove.example").assertCountEquals(1)
         rule.onNodeWithTag("setup.relay.remove.1").performClick()
         rule.runOnIdle {
             assertEquals(listOf("wss://keep.example"), fields.current(editor).request().readRelays)

@@ -224,13 +224,13 @@ private fun listLabel(
     return "$label (${stringResource(role)})"
 }
 
-/** The list names the warnings use. */
+/** Compact list badges matching Relay details and Add relay ("Inbox" / "Profile"). */
 private val RelayListKind.repairLabelRes: Int
     @StringRes
     get() =
         when (this) {
             RelayListKind.Inbox -> R.string.relay_role_inbox
-            RelayListKind.Nip65 -> R.string.nip_65
+            RelayListKind.Nip65 -> R.string.profile
         }
 
 /** MDK's reason for a change, worded without its thresholds. */

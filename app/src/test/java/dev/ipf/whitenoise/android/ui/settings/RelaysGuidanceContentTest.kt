@@ -60,6 +60,34 @@ class RelaysGuidanceContentTest {
         composeRule.runOnIdle { assertEquals(listOf(TOO_MANY), dismissed) }
     }
 
+    /** Tiered size-limit and PoW warnings render distinct titles and independent inline dismiss controls. */
+    @Test fun tieredWarningsShowDistinctTitlesAndInlineDismiss() {
+        val severe =
+            warning(RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL, RelayWarningSeverityFfi.WARNING, listOf(INBOX))
+        val notice =
+            warning(RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL, RelayWarningSeverityFfi.NOTICE, listOf(POSTING))
+        render(warnings = listOf(severe, notice))
+        composeRule
+            .onNodeWithText(app.getString(R.string.relay_health_size_limit_title))
+            .assertIsDisplayed()
+        composeRule
+            .onNodeWithText(app.getString(R.string.relay_health_size_limit_notice_title))
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("relay-warning.RELAY_EVENT_LIMIT_TOO_SMALL.NOTICE.dismiss").performClick()
+        composeRule.runOnIdle { assertEquals(listOf(notice), dismissed) }
+    }
+
+    /** Relay list headings and explanations standardize on Profile relays and Inbox relays. */
+    @Test fun relayScreenUsesUnifiedProfileAndInboxNames() {
+        render(warnings = emptyList())
+        composeRule.onNodeWithText(app.getString(R.string.nip_65)).assertIsDisplayed()
+        composeRule.onNodeWithText(app.getString(R.string.inbox)).assertIsDisplayed()
+        assertEquals("Profile relays", app.getString(R.string.nip_65))
+        assertEquals("Inbox relays", app.getString(R.string.inbox))
+        assertEquals("Profile relays", app.getString(R.string.setup_step_relays))
+        assertEquals("Some inbox relays refused invitations", app.getString(R.string.relay_health_failing_title))
+    }
+
     /** A dismissed warning is not shown, and Show dismissed warnings counts it and asks MDK to bring it back. */
     @Test fun dismissedWarningsHideUntilRestored() {
         render(warnings = listOf(TOO_MANY.copy(dismissed = true, dismissedUntilUnix = 1uL)))

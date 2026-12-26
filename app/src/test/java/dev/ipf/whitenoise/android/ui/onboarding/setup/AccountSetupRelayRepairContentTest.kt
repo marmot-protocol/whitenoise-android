@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.json.JSONArray
@@ -39,19 +40,22 @@ class AccountSetupRelayRepairContentTest {
         composeRule.onNodeWithTag("setup.repair.technical").assertDoesNotExist()
     }
 
-    /** Shared Details preserves ordered tags and plain event content without inventing JSON arrays. */
+    /** Shared Details keeps raw tags collapsed until Technical details is opened, then preserves ordered tags. */
     @Test fun repairDetailsDisplaysReadableTagsAndPlainContent() {
         composeRule.setContent { WhiteNoiseTheme { Column { SetupRelayRepairDetails(relayRepairFixture()) } } }
+        composeRule.onAllNodesWithText("[\"r\",\"wss://Custom.example/path/\"]").assertCountEquals(0)
+        composeRule.onNodeWithTag("setup.repair.technical").performClick()
         composeRule.onAllNodesWithText("[\"r\",\"wss://Custom.example/path/\"]").assertCountEquals(2)
         composeRule.onAllNodesWithText("preserved content").assertCountEquals(2)
         composeRule.onNodeWithText("[\"preserved content\"]").assertDoesNotExist()
     }
 
-    /** Empty native content is labelled without inventing an empty JSON array. */
+    /** Empty native content is labelled without inventing an empty JSON array once Technical details is expanded. */
     @Test fun emptyContentUsesEmptyValueLabel() {
         composeRule.setUiOtherContent {
             Column { SetupRelayRepairDetails(relayRepairFixture().copy(originalContent = "", proposedContent = "")) }
         }
+        composeRule.onNodeWithTag("setup.repair.technical").performClick()
         composeRule.onAllNodesWithText("None").assertCountEquals(2)
         composeRule.onNodeWithText("[\"\"]").assertDoesNotExist()
     }

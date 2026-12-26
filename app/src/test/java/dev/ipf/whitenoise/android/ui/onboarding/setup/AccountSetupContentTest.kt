@@ -130,6 +130,15 @@ class AccountSetupContentTest {
         assertEquals(listOf(skip), actions)
         composeRule.onNodeWithText("Optional. You can add a profile later.", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Follow list").assertDoesNotExist()
+        composeRule.onNodeWithTag("setup-details").assertDoesNotExist()
+    }
+
+    /** Stage 1 reveals Details when native findings exist so diagnostics stay reachable. */
+    @Test fun stageOneShowsDetailsWhenFindingsExist() {
+        val snapshot = setupSnapshot()
+        snapshot.steps.first { it.step == OnboardingStepFfi.PROFILE }.findings =
+            listOf(setupFinding(OnboardingIssueFfi.TIMED_OUT, "wss://profile.example"))
+        show(AccountSetupState(snapshot = snapshot))
         composeRule.onNodeWithTag("setup-details").assertIsDisplayed()
     }
 
@@ -312,8 +321,8 @@ class AccountSetupContentTest {
                 relayRepair = null,
             )
         show(AccountSetupState(snapshot = snapshot))
-        composeRule.onNodeWithText("wss://read.example").performScrollTo().assertExists()
-        composeRule.onNodeWithText("wss://write.example").performScrollTo().assertExists()
+        composeRule.onNodeWithText("read.example").performScrollTo().assertExists()
+        composeRule.onNodeWithText("write.example").performScrollTo().assertExists()
         assertTrue(actions.isEmpty())
         composeRule.onNodeWithTag("setup-action-APPROVE_REPAIR").scrollToIfScrollable().performClick()
         assertEquals(3uL, actions.single().revision)
@@ -415,7 +424,7 @@ class AccountSetupContentTest {
         assertEquals(listOf(OnboardingActionFfi.EDIT_RELAYS), edits)
     }
 
-    /** Relay diagnostics identify the exact endpoint before Details or a replacement proposal is opened. */
+    /** Relay diagnostics identify the affected relay without repeating "This relay is retired". */
     @Test fun retiredRelayIsNamedBesideItsFinding() {
         val snapshot = setupSnapshot(OnboardingStepFfi.RELAYS, listOf(OnboardingActionFfi.USE_RECOMMENDED_RELAYS))
         snapshot.steps.first { it.step == OnboardingStepFfi.RELAYS }.findings =
@@ -427,8 +436,9 @@ class AccountSetupContentTest {
                 ),
             )
         show(AccountSetupState(snapshot = snapshot))
-        composeRule.onNodeWithText("wss://retired.example").assertIsDisplayed()
-        composeRule.onNodeWithText("This relay is retired.").assertIsDisplayed()
+        composeRule.onNodeWithText("This relay is retired").assertIsDisplayed()
+        composeRule.onNodeWithText("This relay is retired.").assertDoesNotExist()
+        composeRule.onNodeWithText("retired.example").assertIsDisplayed()
         composeRule.onNodeWithTag("setup-action-USE_RECOMMENDED_RELAYS").assertIsDisplayed()
         assertTrue(actions.isEmpty())
     }
@@ -448,8 +458,9 @@ class AccountSetupContentTest {
                 ),
             )
         show(AccountSetupState(snapshot = snapshot))
-        composeRule.onNodeWithText("This relay is retired.").assertIsDisplayed()
-        composeRule.onNodeWithText("wss://retired.example").assertIsDisplayed()
+        composeRule.onNodeWithText("This relay is retired").assertIsDisplayed()
+        composeRule.onNodeWithText("This relay is retired.").assertDoesNotExist()
+        composeRule.onNodeWithText("retired.example").assertIsDisplayed()
         composeRule.onNodeWithTag("setup-remove-relay").assertDoesNotExist()
     }
 
@@ -504,11 +515,11 @@ class AccountSetupContentTest {
             .assert(
                 SemanticsMatcher.expectValue(
                     SemanticsProperties.StateDescription,
-                    "2 of 5 stages complete. Stage 3 of 5 · Read and write relays. Needs attention",
+                    "2 of 5 stages complete. Stage 3 of 5 · Profile relays. Needs attention",
                 ),
             )
-        composeRule.onNodeWithText("wss://retired.example").assertExists()
-        composeRule.onNodeWithText("wss://slow.example").assertExists()
+        composeRule.onNodeWithText("retired.example").assertExists()
+        composeRule.onNodeWithText("slow.example").assertExists()
         composeRule.onNodeWithTag("setup-details").performClick()
         composeRule.onNodeWithTag("setup-action-USE_RECOMMENDED_RELAYS").assertExists()
         composeRule.onNodeWithTag("setup-action-EDIT_RELAYS").assertExists()
@@ -538,12 +549,14 @@ class AccountSetupContentTest {
         composeRule.onNodeWithTag("setup-stage-progress").assert(
             SemanticsMatcher.expectValue(
                 SemanticsProperties.StateDescription,
-                "2 of 5 stages complete. Stage 3 of 5 · Read and write relays. Try again",
+                "2 of 5 stages complete. Stage 3 of 5 · Profile relays. Try again",
             ),
         )
         composeRule.onNodeWithText(endpoint).assertDoesNotExist()
         composeRule.onNodeWithTag("setup-action-EDIT_RELAYS").assertIsDisplayed()
         composeRule.onNodeWithTag("setup-details").performClick()
+        composeRule.onNodeWithText(endpoint).assertDoesNotExist()
+        composeRule.onNodeWithTag("setup.repair.technical").performScrollTo().performClick()
         composeRule.onNodeWithText(endpoint).performScrollTo().assertIsDisplayed()
         retry.scrollToIfScrollable().performClick()
         assertEquals(listOf(OnboardingActionFfi.RETRY), actions.map { it.action })
@@ -554,7 +567,7 @@ class AccountSetupContentTest {
         show(AccountSetupState(focusedRelayTimeoutSnapshot(endpoint), error = true))
         composeRule.onNodeWithTag("setup-action-RETRY").assertDoesNotExist()
         composeRule.onNodeWithText("A relay didn’t respond in time").assertDoesNotExist()
-        composeRule.onNodeWithText(endpoint).assertExists()
+        composeRule.onNodeWithText("slow.example/inbox").assertExists()
     }
 
     private fun focusedRelayTimeoutSnapshot(endpoint: String): OnboardingSnapshotFfi {
@@ -601,7 +614,7 @@ class AccountSetupContentTest {
             .assert(
                 SemanticsMatcher.expectValue(
                     SemanticsProperties.StateDescription,
-                    "2 of 5 stages complete. Stage 3 of 5 · Read and write relays. Needs attention",
+                    "2 of 5 stages complete. Stage 3 of 5 · Profile relays. Needs attention",
                 ),
             )
         composeRule.onNodeWithTag("setup-open-chats").assertDoesNotExist()

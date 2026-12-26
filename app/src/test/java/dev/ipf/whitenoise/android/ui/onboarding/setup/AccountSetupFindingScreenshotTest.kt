@@ -70,7 +70,7 @@ class AccountSetupFindingScreenshotTest : ShotsComposeV2Test() {
                         Modifier.padding(Dimens.spaceMd),
                         verticalArrangement = Arrangement.spacedBy(Dimens.spaceMd),
                     ) {
-                        findings.forEach { SetupFindingContent(it) }
+                        findings.forEach { SetupFindingContent(it, showTechnicalEvidence = true) }
                     }
                 }
             }

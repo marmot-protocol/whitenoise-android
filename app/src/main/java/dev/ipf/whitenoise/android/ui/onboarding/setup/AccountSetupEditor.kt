@@ -2,6 +2,7 @@
 
 package dev.ipf.whitenoise.android.ui.onboarding.setup
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
@@ -21,6 +22,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.OnboardingActionFfi
 import dev.ipf.marmotkit.OnboardingFindingFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
@@ -28,6 +30,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.ExactTextKeyboard
 import dev.ipf.whitenoise.android.ui.common.RandomProfileNameButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 
 /** Text editing lives within one native editor revision; no private key or durable checkpoint is stored here. */
 internal class SetupEditorFields(
@@ -89,6 +92,13 @@ internal fun SetupEditorContent(
                 )
             TextButton(
                 onClick = { advanced = !advanced },
+                contentPadding =
+                    PaddingValues(
+                        start = 0.dp,
+                        top = Dimens.spaceSm,
+                        end = Dimens.spaceMd,
+                        bottom = Dimens.spaceSm,
+                    ),
                 modifier = Modifier.testTag("setup.relay.edit_addresses").semantics { stateDescription = addressState },
             ) {
                 Text(stringResource(R.string.setup_edit_addresses))

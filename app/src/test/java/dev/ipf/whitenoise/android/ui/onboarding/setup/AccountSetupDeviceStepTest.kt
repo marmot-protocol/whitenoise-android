@@ -196,7 +196,7 @@ class AccountSetupDeviceStepTest {
         show(AccountSetupState(snapshot = snapshot, error = true, detailsExpanded = true))
         composeRule.onAllNodesWithText("2026", substring = true).assertCountEquals(0)
         composeRule
-            .onAllNodesWithText(DEVICE_ENDPOINT)
+            .onAllNodesWithText(displayRelayEndpoint(DEVICE_ENDPOINT))
             .onFirst()
             .performScrollTo()
             .assertIsDisplayed()

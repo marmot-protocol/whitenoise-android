@@ -1098,8 +1098,8 @@
     <string name="support_white_noise_detail">White Noise is free and open source. Donations keep it improving and available to all.</string>
     <string name="url" translatable="false">URL</string>
     <string name="error_invalid_relay_url">Enter a valid secure relay URL beginning with wss://.</string>
-    <string name="nip_65">Where I post</string>
-    <string name="inbox">Where I receive</string>
+    <string name="nip_65">Profile relays</string>
+    <string name="inbox">Inbox relays</string>
     <string name="no_relay_projection">Relay status isn\'t available yet.</string>
     <string name="publishing">Publishing</string>
     <string name="republish">Republish</string>
@@ -2429,10 +2429,10 @@
     <string name="setup_status_signer_pending">Waiting for signer</string>
     <string name="setup_reconnect_signer">Reconnect signer</string>
     <string name="setup_cancellation_saved_pending">Cancellation is still pending.</string>
-    <string name="setup_profile_optional_title">Add a profile?</string>
+    <string name="setup_profile_optional_title">Add a profile</string>
     <string name="setup_relay_retired_title">This relay is retired</string>
-    <string name="setup_relay_review_title">Save relay changes?</string>
-    <string name="setup_profile_review_title">Save profile?</string>
+    <string name="setup_relay_review_title">Save relay changes</string>
+    <string name="setup_profile_review_title">Save profile</string>
     <string name="setup_checks">Setup checks</string>
     <string name="setup_relay_to_remove">Relay to remove</string>
     <string name="setup_relay_to_add">Relay to add</string>
@@ -2481,7 +2481,7 @@
     <string name="setup_review_changes">Review changes</string>
     <string name="setup_step_profile">Profile</string>
     <string name="setup_step_follows">Follow list</string>
-    <string name="setup_step_relays">Read and write relays</string>
+    <string name="setup_step_relays">Profile relays</string>
     <string name="setup_step_inbox_relays">Inbox relays</string>
     <string name="setup_step_single_device">Device use</string>
     <string name="setup_step_key_package">Messaging keys</string>
@@ -2505,9 +2505,9 @@
     <string name="setup_action_edit_discovery_relays">Try another discovery relay</string>
     <string name="setup_action_continue_anyway">I understand — continue</string>
     <string name="setup_action_cancel_onboarding">Cancel setup</string>
-    <string name="setup_finding_missing">No published record was found.</string>
-    <string name="setup_finding_malformed">The published record could not be read.</string>
-    <string name="setup_finding_future_dated">The record has a future timestamp.</string>
+    <string name="setup_finding_missing">Nothing was found on the checked relays.</string>
+    <string name="setup_finding_malformed">Saved data couldn’t be read.</string>
+    <string name="setup_finding_future_dated">Saved data has a future date.</string>
     <string name="setup_finding_invalid_relay">This relay address is invalid.</string>
     <string name="setup_finding_retired_relay">This relay is retired.</string>
     <string name="setup_finding_unsafe_relay">This relay address is not safe to use.</string>
@@ -2517,15 +2517,15 @@
     <string name="setup_finding_authentication_required">This relay requires authentication.</string>
     <string name="setup_finding_payment_required">This relay requires payment.</string>
     <string name="setup_finding_access_restricted">Access to this relay is restricted.</string>
-    <string name="setup_finding_no_usable_route">No usable relay route was found.</string>
-    <string name="setup_finding_publication_failed">Publication did not complete. Retry will resume the saved operation.</string>
+    <string name="setup_finding_no_usable_route">No working relay was found.</string>
+    <string name="setup_finding_publication_failed">Couldn’t finish saving. Try again to resume.</string>
     <string name="setup_finding_signer_unavailable">Your signer is unavailable. Reconnect to continue.</string>
     <string name="setup_finding_signer_rejected">The signing request was denied. You can retry when ready.</string>
-    <string name="setup_finding_record_changed">The published record changed. Review the latest result before continuing.</string>
+    <string name="setup_finding_record_changed">Your relay list changed elsewhere. Review the latest list before continuing.</string>
     <string name="setup_finding_interrupted">Setup was interrupted. You can resume the saved step.</string>
     <string name="setup_finding_too_many_relays">The list contains too many relays.</string>
     <string name="setup_finding_multi_device_unsupported">Conversations do not sync across devices.</string>
-    <string name="setup_finding_discovery_incomplete">Discovery could not finish. No replacement will be inferred from this result.</string>
+    <string name="setup_finding_discovery_incomplete">Couldn’t check all relays, so nothing will be replaced automatically.</string>
     <string name="setup_finding_rate_limited">Too many requests. Try again shortly.</string>
     <string name="setup_profile_help">Optional. You can add a profile later.</string>
     <string name="setup_details">Details</string>

@@ -265,6 +265,22 @@
         "test_ids": [
           "SET-130"
         ]
+      },
+      {
+        "surface": "R.string.relay_health_size_limit_notice_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
+        "anchor": "R.string.relay_health_size_limit_notice_title",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_pow_notice_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
+        "anchor": "R.string.relay_health_pow_notice_title",
+        "test_ids": [
+          "SET-093"
+        ]
       }
     ],
     "composable_surfaces": [

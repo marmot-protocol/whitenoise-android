@@ -74,6 +74,30 @@
         "test_ids": [
           "ONB-017"
         ]
+      },
+      {
+        "surface": "SetupRelayUnchangedRows",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupRelayRepair.kt",
+        "anchor": "fun SetupRelayUnchangedRows(",
+        "test_ids": [
+          "ONB-017"
+        ]
+      },
+      {
+        "surface": "SetupRelayTechnicalRecords",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupRelayRepair.kt",
+        "anchor": "fun SetupRelayTechnicalRecords(",
+        "test_ids": [
+          "ONB-017"
+        ]
+      },
+      {
+        "surface": "SetupTechnicalDetailsExpander",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupRelayRepair.kt",
+        "anchor": "fun SetupTechnicalDetailsExpander(",
+        "test_ids": [
+          "ONB-017"
+        ]
       }
     ],
     "settings_controls": [
@@ -172,6 +196,22 @@
         "test_ids": [
           "ONB-017"
         ]
+      },
+      {
+        "surface": "R.string.onboarding_details_collapsed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupRelayRepair.kt",
+        "anchor": "R.string.onboarding_details_collapsed",
+        "test_ids": [
+          "ONB-017"
+        ]
+      },
+      {
+        "surface": "R.string.onboarding_details_expanded",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupRelayRepair.kt",
+        "anchor": "R.string.onboarding_details_expanded",
+        "test_ids": [
+          "ONB-017"
+        ]
       }
     ],
     "source_coverage": [
@@ -185,8 +225,8 @@
       },
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupRelayRepair.kt",
-        "surface": "Repair review preserves separate check provenance",
-        "anchor": "SetupFindingEvidence(it)",
+        "surface": "Repair review displays stripped relay names without duplicating reasons",
+        "anchor": "fun displayRelayEndpoint(",
         "test_ids": [
           "ONB-017"
         ]
