@@ -133,7 +133,7 @@ class LinkedDeviceQuestionsDeviceTest {
         }
     }
 
-    /** Hiding a changed contact key asks first and never accepts the new key. */
+    /** Hiding a changed contact key opens the info dialog and never accepts the new key. */
     @Test
     fun hidingAChangedKeyAsksFirst() {
         val decisions = mutableListOf<PeerKeyDecision>()
@@ -142,11 +142,11 @@ class LinkedDeviceQuestionsDeviceTest {
                 PeerKeyCard(changedKey(), "npub1" + "a".repeat(58), busy = false, failed = false) { decisions += it }
             }
         }
-        compose.onNodeWithText(text(R.string.peer_key_hide_notice)).performClick()
+        compose.onNodeWithTag("peer.key.warning").performClick()
         compose.onNodeWithTag("confirmation.confirm").assertIsDisplayed()
         compose.onNodeWithTag("confirmation.cancel").performClick()
         compose.runOnIdle { assertTrue(decisions.isEmpty()) }
-        compose.onNodeWithText(text(R.string.peer_key_hide_notice)).performClick()
+        compose.onNodeWithTag("peer.key.warning").performClick()
         compose.onNodeWithTag("confirmation.confirm").performClick()
         compose.runOnIdle { assertEquals(listOf(PeerKeyDecision.DISMISS), decisions) }
     }

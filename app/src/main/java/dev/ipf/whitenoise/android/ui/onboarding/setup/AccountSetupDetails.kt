@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -95,7 +96,7 @@ internal fun SetupStageProgress(state: AccountSetupState) {
     val summary = resolveStageProgress(state)
     val completedLabel =
         if (summary.total > 0) {
-            stringResource(R.string.setup_stage_completed, summary.completed, summary.total)
+            pluralStringResource(R.plurals.setup_stage_completed, summary.total, summary.completed, summary.total)
         } else {
             null
         }

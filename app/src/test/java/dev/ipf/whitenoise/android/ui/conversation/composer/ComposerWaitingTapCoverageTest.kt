@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,19 +28,27 @@ import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MessageTextCopy
+import dev.ipf.whitenoise.android.state.AgentModelChange
+import dev.ipf.whitenoise.android.state.AgentModelSession
+import dev.ipf.whitenoise.android.state.AgentRequestProgress
+import dev.ipf.whitenoise.android.state.AgentRequestTarget
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.InMemoryDraftPersistence
+import dev.ipf.whitenoise.android.state.KnownAgentAccounts
 import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.agentMessageTargetPreferences
 import dev.ipf.whitenoise.android.state.currentControllerTargetHex
+import dev.ipf.whitenoise.android.state.retainedAgentRequestProgress
+import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
 import dev.ipf.whitenoise.android.ui.conversation.agent.ComposerAgentRecipientPreview
 import dev.ipf.whitenoise.android.ui.conversation.agent.captureTap
 import dev.ipf.whitenoise.android.ui.conversation.agent.captureTargetLost
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentMessageTarget
+import dev.ipf.whitenoise.android.ui.conversation.agent.rememberComposerAgentChrome
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberComposerAgentRecipientPreviewSlot
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -273,6 +282,100 @@ class ComposerWaitingTapCoverageTest {
             assertTrue(targetChanged())
         }
 
+    /**
+     * A reply cleared without any visible change, as a location share does, still refreshes the recipients of a group
+     * with a known agent. The next Send goes out at once instead of starting a new recipient read.
+     */
+    @Test
+    fun aReplyClearedWithoutAVisibleChangeKeepsTheRecipientsCurrent() =
+        withController { _, controller ->
+            show(attachments = false, knownAgents = KnownAgentAccounts.of(listOf(AGENT_A))) { draft ->
+                val read = rememberComposerAgentRecipientPreviewSlot(controller, null) { { true } }(draft)
+                read?.copy(
+                    refresh = {
+                        refreshes++
+                        read.refresh()
+                    },
+                )
+            }
+            composeRule.runOnIdle { controller.replyingTo = null }
+            composeRule.waitForIdle()
+            tap()
+            assertEquals(listOf(CAPTION), sent)
+            assertEquals("the tap needed no new recipient read", 0, refreshes)
+        }
+
+    /** Keyboard Send through the production chrome with recipients still unread waits for them, then sends once. */
+    @Test
+    fun keyboardSendThroughTheProductionChromeWaitsForUnreadRecipients() =
+        withOpenModelChoice { _, _, verify ->
+            keyboardSend()
+            assertProgress(shown = true)
+            verify()
+            assertEquals(listOf(CAPTION), sent)
+        }
+
+    /** Use on another agent's choice while a keyboard Send waits ends that Send. A separate Send sends once. */
+    @Test
+    fun useWhileASendWaitsSendsNothingUntilANewSend() =
+        withOpenModelChoice { progress, choice, verify ->
+            keyboardSend()
+            composeRule.runOnIdle { progress.useCurrentModel(choice, OTHER_AGENT_SESSION) }
+            verify()
+            assertEquals(emptyList<String>(), sent)
+            tap()
+            assertEquals(listOf(CAPTION), sent)
+        }
+
+    /** Dismiss while a keyboard Send waits ends that Send even when it removes the last choice. */
+    @Test
+    fun dismissWhileASendWaitsSendsNothingUntilANewSend() =
+        withOpenModelChoice { progress, choice, verify ->
+            keyboardSend()
+            composeRule.runOnIdle { progress.dismissModelChange(choice) }
+            verify()
+            assertEquals(emptyList<String>(), sent)
+            tap()
+            assertEquals(listOf(CAPTION), sent)
+        }
+
+    /**
+     * In a group whose only model choice belongs to an agent that is not a member, with no saved agent, Send has no
+     * recipient preview and a keyboard Send waits only for the model check's read. Removing the files ends that wait at
+     * once, through the production chrome.
+     */
+    @Test
+    fun removingTheFilesEndsAWaitWithNoRecipientPreview() =
+        withDepartedAgentChoice { removeFiles ->
+            keyboardSend()
+            assertProgress(shown = true)
+            removeFiles()
+            assertProgress(shown = false)
+            unresolvedAfterTheLimit()
+            assertEquals("nothing goes out", emptyList<String>(), sent)
+        }
+
+    /**
+     * A keyboard Send that waits only for the model check's read, with no recipient preview, is for the files it saw.
+     * Once they are removed, the read finishing does not send the caption on its own.
+     */
+    @Test
+    fun aWaitWithNoRecipientPreviewDoesNotSendTheCaptionAloneAfterTheFilesGo() {
+        var hasFiles by mutableStateOf(true)
+        val gate: ComposerModelGate = { outgoing ->
+            composerModelSendCheckFor(outgoing, emptySet<String>().takeIf { settled }, 0L, ::captureFiles) { true }
+        }
+        composeRule.setContent { WhiteNoiseTheme { Composer(hasFiles, clearOnSend = true, gate) { null } } }
+        keyboardSend()
+        assertProgress(shown = true)
+        composeRule.runOnIdle {
+            files++
+            hasFiles = false
+        }
+        settle()
+        assertEquals("the caption does not go out alone", emptyList<String>(), sent)
+    }
+
     /** The ring appears after a short delay and leaves when the message goes out. */
     @Test
     fun aTapWaitingForItsRecipientsShowsProgress() {
@@ -414,34 +517,125 @@ class ComposerWaitingTapCoverageTest {
         }
     }
 
-    /** Shows the production composer. By default the test controls the recipient preview. */
+    /**
+     * Shows the production composer. By default the test controls the recipient preview, and [knownAgents] marks the
+     * agent accounts a real preview finds in the member list.
+     */
     private fun show(
         attachments: Boolean,
         clearOnSend: Boolean = true,
+        knownAgents: KnownAgentAccounts = KnownAgentAccounts.None,
         recipients: @Composable (String) -> ComposerAgentRecipientPreview? = { draft -> preview(draft, settled) },
     ) = composeRule.setContent {
         WhiteNoiseTheme {
-            Surface(Modifier.width(360.dp)) {
-                ComposerBar(
-                    replyingTo = null,
-                    messageTextCopy = MessageTextCopy.Default,
-                    onCancelReply = {},
-                    onSend = { text, onAccepted ->
-                        sent += text
-                        if (clearOnSend) onAccepted()
-                    },
-                    textState = textState,
-                    hasPendingAttachments = attachments,
-                    attachmentsPreparing = preparing,
-                    onSendAttachments = { prompt, onResult ->
-                        sent += prompt.text
-                        answer = onResult
-                        if (answerNow) onResult(true)
-                    },
-                    agentRecipientPreview = recipients,
-                )
-                AfterComposer(settled)
+            CompositionLocalProvider(LocalKnownAgentAccounts provides knownAgents) {
+                Composer(attachments, clearOnSend, null, recipients)
             }
+        }
+    }
+
+    /**
+     * Shows the composer with the production chrome's model gate and recipient preview, in a group whose member list
+     * is not verified yet, with [AGENT_A] saved as the agent and an unconfirmed model choice open for [AGENT_B].
+     * [block] gets the progress, that choice, and a call that verifies the member list so the recipients can be read.
+     * The saved agent's display name is seeded without an `npub1` prefix: the prefixed text would need the native
+     * Markdown parser, which the JVM harness does not load, so the recipient read would never settle.
+     */
+    private fun withOpenModelChoice(block: (AgentRequestProgress, AgentModelChange, () -> Unit) -> Unit) =
+        withController { state, controller ->
+            state.agentMessageTargetPreferences.updateTarget(ACCOUNT, GROUP, AGENT_A)
+            state.profiles.npubs.put(AGENT_A, "agent-a")
+            val progress = controller.retainedAgentRequestProgress()
+            val requested = AgentModelChange(AgentRequestTarget("row", AGENT_B, isSession = true), "s", "new", "t")
+            progress.beginModelChange(requested)
+            progress.observeModelSession(requested, null, now = 0L)
+            val choice = requireNotNull(progress.modelChange(AGENT_B))
+            composeRule.setContent {
+                WhiteNoiseTheme {
+                    val chrome = rememberComposerAgentChrome(controller, null, textState, false, { { true } }) {}
+                    Composer(attachments = false, clearOnSend = true, chrome.modelGate, chrome.recipientPreview)
+                }
+            }
+            block(progress, choice) {
+                composeRule.runOnIdle { controller.membersVerified = true }
+                composeRule.waitForIdle()
+            }
+        }
+
+    /**
+     * Shows the composer with the production chrome in a group whose only model choice belongs to [AGENT_B], who is not
+     * a member, and no saved agent, so Send has no recipient preview. The draft has files and a caption with `&`, which
+     * starts the model check's read of the agents it addresses: the JVM harness loads no native Markdown parser, so
+     * that read never finishes. [block] gets a call that removes the files.
+     */
+    private fun withDepartedAgentChoice(block: (removeFiles: () -> Unit) -> Unit) =
+        withController { _, controller ->
+            val progress = controller.retainedAgentRequestProgress()
+            val requested = AgentModelChange(AgentRequestTarget("row", AGENT_B, isSession = true), "s", "new", "t")
+            progress.beginModelChange(requested)
+            progress.observeModelSession(requested, null, now = 0L)
+            textState.valueState.value = TextFieldValue(READ_CAPTION, TextRange(READ_CAPTION.length))
+            var hasFiles by mutableStateOf(true)
+            composeRule.setContent {
+                WhiteNoiseTheme {
+                    val chrome = rememberComposerAgentChrome(controller, null, textState, hasFiles, ::captureFiles) {}
+                    Composer(hasFiles, clearOnSend = true, chrome.modelGate, chrome.recipientPreview)
+                }
+            }
+            block {
+                composeRule.runOnIdle {
+                    files++
+                    hasFiles = false
+                }
+                composeRule.waitForIdle()
+            }
+        }
+
+    /** The files at a Send, as the shelf captures them: the result turns false once they change. */
+    private fun captureFiles(): () -> Boolean {
+        val tapped = files
+        return { tapped == files }
+    }
+
+    /**
+     * Presses the keyboard's Send, lets the submit and the recipient reads it starts settle, then moves past the delay
+     * before the waiting ring shows, so the ring's timer counts from the frame that records the waiting Send.
+     */
+    private fun keyboardSend() {
+        composeRule.onNode(hasSetTextAction()).performImeAction()
+        composeRule.waitForIdle()
+        waitForProgress()
+    }
+
+    /** The production composer that [show] places, with the test's send callbacks and an optional model check. */
+    @Composable
+    private fun Composer(
+        attachments: Boolean,
+        clearOnSend: Boolean,
+        modelGate: ComposerModelGate?,
+        recipients: @Composable (String) -> ComposerAgentRecipientPreview?,
+    ) {
+        Surface(Modifier.width(360.dp)) {
+            ComposerBar(
+                replyingTo = null,
+                messageTextCopy = MessageTextCopy.Default,
+                onCancelReply = {},
+                onSend = { text, onAccepted ->
+                    sent += text
+                    if (clearOnSend) onAccepted()
+                },
+                textState = textState,
+                hasPendingAttachments = attachments,
+                attachmentsPreparing = preparing,
+                onSendAttachments = { prompt, onResult ->
+                    sent += prompt.text
+                    answer = onResult
+                    if (answerNow) onResult(true)
+                },
+                agentModelGate = modelGate,
+                agentRecipientPreview = recipients,
+            )
+            AfterComposer(settled)
         }
     }
 
@@ -471,6 +665,9 @@ class ComposerWaitingTapCoverageTest {
 
     private companion object {
         const val CAPTION = "Caption"
+
+        /** A caption whose `&` makes the model check read which agents it addresses. */
+        const val READ_CAPTION = "Caption & notes"
         const val ACCOUNT = "alice"
 
         /** From the last frame before the limit of the wait to the limit: 3000 ms is 187 frames of 16 ms and 8 ms. */
@@ -478,5 +675,8 @@ class ComposerWaitingTapCoverageTest {
         val GROUP = "b2".repeat(32)
         val AGENT_A = "aa".repeat(32)
         val AGENT_B = "bb".repeat(32)
+
+        /** The session [AGENT_B] reports, whose model Use accepts. */
+        val OTHER_AGENT_SESSION = AgentModelSession("row", "s", "current", false, null, 1L)
     }
 }

@@ -185,8 +185,16 @@ internal class MediaDownloadIntegrationFixture(
     /** Runs on the IO thread as a load probes MDK's retained copy, before it registers any acquisition. */
     @Volatile var onLocalAssetProbe: () -> Unit = {}
 
+    @Volatile var onReadAttachmentAsset: () -> Unit = {}
+
+    private val unreadableRetainedKeys = ConcurrentHashMap.newKeySet<String>()
+    private val unavailableChunkKeys = ConcurrentHashMap.newKeySet<String>()
+
     /** Runs on the IO thread as an explicit request reaches MDK, before MDK admits the download. */
     @Volatile var onExplicitDemand: () -> Unit = {}
+
+    /** Runs on the IO thread as a Retry demand reaches MDK, before MDK acknowledges it. */
+    @Volatile var onRetryDemand: (String) -> Unit = {}
 
     /** Automatic requests still to refuse as policy-blocked, as MDK does before the host's approval lands. */
     val automaticPolicyBlocks = AtomicInteger()
@@ -391,13 +399,26 @@ internal class MediaDownloadIntegrationFixture(
                 "attachmentLocalAssets" ->
                     targets(args!!).also { onLocalAssetProbe() }.map { target ->
                         val key = key(args[0] as String, args[1] as String, target)
-                        jobs[key]?.bytes?.let {
-                            localAssetFixture(key, nativeAssetDeclaredBytes ?: it.size.toULong(), nativeVerification)
-                        } ?: localAssetFixture(null, 0u)
+                        val bytes = jobs[key]?.bytes
+                        val declared =
+                            nativeAssetDeclaredBytes ?: bytes?.size?.toULong() ?: 64uL
+                        if (bytes != null || key in unreadableRetainedKeys || key in unavailableChunkKeys) {
+                            localAssetFixture(key, declared, nativeVerification)
+                        } else {
+                            localAssetFixture(null, 0u)
+                        }
                     }
                 "readAttachmentAsset" -> {
                     nativeAssetReads.incrementAndGet()
-                    val bytes = jobs[args!![1] as String]?.bytes
+                    onReadAttachmentAsset()
+                    val assetKey = args!![1] as String
+                    if (assetKey in unreadableRetainedKeys) {
+                        throw java.io.IOException("corrupt retained body")
+                    }
+                    if (assetKey in unavailableChunkKeys) {
+                        return@newProxyInstance AttachmentLocalBytesFfi(false, byteArrayOf())
+                    }
+                    val bytes = jobs[assetKey]?.bytes
                     val offset = (args[2] as Number).toLong().toULong()
                     val limit = (args[3] as Number).toInt().toUInt()
                     if (bytes == null) {
@@ -457,6 +478,7 @@ internal class MediaDownloadIntegrationFixture(
                         nativePolicyBlockReasons.remove(key)
                     } else if (retry) {
                         retryDemands.incrementAndGet()
+                        onRetryDemand(key)
                         nativePhases.remove(key)
                         nativePolicyBlockReasons.remove(key)
                     } else {
@@ -588,6 +610,32 @@ internal class MediaDownloadIntegrationFixture(
         call.result.invokeOnCompletion { active.decrementAndGet() }
         onDownload(call)
         check(entered.trySend(call).isSuccess)
+    }
+
+    /** Marks attachment [index] as a READY retained descriptor whose body fails to read. */
+    fun markRetainedBodyUnreadable(index: Int) {
+        retainNatively(index, ByteArray(64))
+        val request = qualifiedRequest(index)
+        val target =
+            AttachmentLocalTargetFfi(
+                request.messageIdHex,
+                checkNotNull(request.sourceMessageIdHex),
+                request.attachmentIndex.toUInt(),
+            )
+        unreadableRetainedKeys.add(key(request.accountRef, request.groupIdHex, target))
+    }
+
+    /** Marks attachment [index] as a READY retained descriptor whose chunk read returns available=false. */
+    fun markRetainedChunkUnavailable(index: Int) {
+        retainNatively(index, ByteArray(64))
+        val request = qualifiedRequest(index)
+        val target =
+            AttachmentLocalTargetFfi(
+                request.messageIdHex,
+                checkNotNull(request.sourceMessageIdHex),
+                request.attachmentIndex.toUInt(),
+            )
+        unavailableChunkKeys.add(key(request.accountRef, request.groupIdHex, target))
     }
 
     /** Marks attachment [index] as retained by MDK with [bytes] without recording a transfer or touching caches. */

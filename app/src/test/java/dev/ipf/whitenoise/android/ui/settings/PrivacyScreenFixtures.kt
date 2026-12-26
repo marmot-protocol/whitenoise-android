@@ -115,12 +115,16 @@ internal fun privacyMarmot(
     } as MarmotInterface
 }
 
-/** Device-wide policy, delivery records and stored audit files ([auditFiles]) used by the settings fixture. */
+/**
+ * Device-wide policy, delivery records and stored audit files ([auditFiles]) used by the settings fixture.
+ * [beforeRead] runs on the background thread before each read of the policy or the delivery records.
+ */
 internal class PrivacyAuditFixture(
     val enabled: Boolean = false,
     @Volatile var retention: AuditLogRetentionFfi = AuditLogRetentionFfi(30u, 256uL * 1024uL * 1024uL),
     @Volatile var statuses: List<AuditDeliveryStatusV5Ffi> = emptyList(),
     val clearPauseOnResume: Boolean = true,
+    private val beforeRead: (String) -> Unit = {},
     private val auditFiles: () -> List<AuditLogFileFfi> = { emptyList() },
 ) {
     @Volatile var clearInventoryReads = 0
@@ -145,13 +149,17 @@ internal class PrivacyAuditFixture(
                 auditFiles()
             }
             "auditLogSettings" -> auditSettings
-            "auditLogRetention" -> retention
+            "auditLogRetention" -> {
+                beforeRead(method)
+                retention
+            }
             "setAuditLogRetention" -> {
                 retention = arguments!!.first() as AuditLogRetentionFfi
                 retentionWrites++
                 retention
             }
             "auditDeliveryStatusV5" -> {
+                beforeRead(method)
                 deliveryReads++
                 statuses
             }

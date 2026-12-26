@@ -194,14 +194,6 @@
         ]
       },
       {
-        "surface": "Batch-selection forward eligibility follows attachment downloads while messages are selected",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "anchor": "observeBatchSelectionCache(",
-        "test_ids": [
-          "MSG-012"
-        ]
-      },
-      {
         "surface": "Active message drag keeps the keyboard closed before row selection",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
         "anchor": "val suppressMenuImeRestore",

@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.core.Nip30Emoji
 import dev.ipf.whitenoise.android.ui.CustomEmojiStore
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
@@ -40,6 +41,7 @@ internal val EMOJI_MEDIA_TYPES =
 internal fun readLocalEmojiArtwork(
     directory: File,
     shortcodes: List<String>,
+    excluded: Set<String> = emptySet(),
 ): List<LocalEmojiArtwork> {
     // The same extension rule as the picker, so a legacy party.img can never shadow party.png.
     val files =
@@ -49,7 +51,7 @@ internal fun readLocalEmojiArtwork(
             .filter { it.isFile && !it.name.startsWith('.') && CustomEmojiStore.hasSendableExtension(it) }
             .sortedBy { it.name }
     return shortcodes.mapNotNull { shortcode ->
-        if (!Nip30Emoji.isSendable(shortcode)) return@mapNotNull null
+        if (!Nip30Emoji.isSendable(shortcode) || shortcode in excluded) return@mapNotNull null
         val code = shortcode.trim(':')
         files
             .filter { it.nameWithoutExtension == code && it.length() <= CustomEmojiStore.MAX_BYTES }
@@ -73,13 +75,19 @@ private fun readEmojiFile(
 internal suspend fun WhiteNoiseAppState.emojiArtworkIn(
     account: String,
     text: String,
+    excludedLocalShortcodes: Set<String> = undrawableCustomEmojiShortcodes(),
 ): List<LocalEmojiArtwork> {
     val shortcodes = Nip30Emoji.shortcodesIn(text)
     if (shortcodes.isEmpty()) return emptyList()
     val local =
         withContext(Dispatchers.IO) {
             val bundled = readBuiltinEmojiArtwork(appContext, shortcodes).associateBy { it.shortcode }
-            val deviceLocal = readLocalEmojiArtwork(File(appContext.filesDir, CustomEmojiStore.DIRECTORY), shortcodes)
+            val deviceLocal =
+                readLocalEmojiArtwork(
+                    File(appContext.filesDir, CustomEmojiStore.DIRECTORY),
+                    shortcodes,
+                    excluded = excludedLocalShortcodes,
+                )
             (deviceLocal.associateBy { it.shortcode } + bundled).values.toList()
         }.associateBy { it.shortcode }
     val missing = shortcodes.filter { it !in local && it !in EmojiShortcodes.builtins }
@@ -100,6 +108,14 @@ internal suspend fun WhiteNoiseAppState.emojiArtworkIn(
         }
     }
 }
+
+/** Device-local shortcodes currently hidden by a decode failure, matching the picker's fallback precedence. */
+private fun WhiteNoiseAppState.undrawableCustomEmojiShortcodes(): Set<String> =
+    (appContext.applicationContext as? WhiteNoiseApplication)
+        ?.initializedCustomEmojiStore()
+        ?.emoji
+        ?.undrawable
+        .orEmpty()
 
 /**
  * Composer messages and replies carry artwork unless a test or host injects its own text publisher.

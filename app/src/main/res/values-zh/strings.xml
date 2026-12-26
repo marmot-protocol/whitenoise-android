@@ -229,8 +229,8 @@
     <string name="invite">邀请</string>
     <string name="new_chat">新聊天</string>
     <string name="error_not_white_noise_profile_qr">该 QR 代码不是 White Noise 配置文件。</string>
-    <string name="error_missing_key_package">未找到此用户的可用聊天密钥。请对方安装或更新 White Noise 并打开应用，然后重试。</string>
-    <string name="error_missing_key_package_for">未找到%1$s的可用聊天密钥。请对方安装或更新 White Noise 并打开应用，然后重试。</string>
+    <string name="error_missing_key_package">请让对方安装或更新 White Noise 并打开，然后再试一次。</string>
+    <string name="error_missing_key_package_for">请让 %1$s 安装或更新 White Noise 并打开，然后再试一次。</string>
     <string name="invite_to_white_noise">邀请加入 White Noise</string>
     <string name="invite_friends">邀请好友</string>
     <string name="invite_message">快来 White Noise 加入我吧。无需手机号，无监控，真正的隐私。点击此处下载：https://www.whitenoise.chat/download</string>
@@ -503,12 +503,16 @@
     <string name="forward_payload_too_large">这些附件合计过大，无法转发</string>
     <string name="forward_failed_expired">附件在转发前已过期</string>
     <string name="forward_failed_session_changed">账号已更改。请关闭后重试。</string>
-    <string name="forward_failed_after_partial">%1$s · 已发送 %2$d / %3$d 条消息</string>
+    <plurals name="forward_failed_after_partial">
+        <item quantity="other">%1$s · 已发送 %2$d / %3$d 条消息</item>
+    </plurals>
     <plurals name="forward_completed_summary">
         <item quantity="one">已转发至 %1$d 个聊天</item>
         <item quantity="other">已转发至 %1$d 个聊天</item>
     </plurals>
-    <string name="forward_partial_summary">已转发至 %1$d / %2$d 个聊天</string>
+    <plurals name="forward_partial_summary">
+        <item quantity="other">已转发至 %1$d / %2$d 个聊天</item>
+    </plurals>
     <string name="forward_failed_summary">无法转发至所选聊天</string>
     <string name="forward_start_failed">无法开始转发。请关闭后重试。</string>
     <string name="forward_restore_discarded">无法安全恢复未完成的转发，已将其丢弃</string>
@@ -759,7 +763,9 @@
     <string name="event">活动</string>
     <string name="ref">参考号</string>
     <string name="size">尺寸</string>
-    <string name="bytes_count">%1$d 字节</string>
+    <plurals name="bytes_count">
+        <item quantity="other">%1$d 字节</item>
+    </plurals>
     <string name="local">本地</string>
     <string name="relay">中继器</string>
     <string name="unknown">未知群组</string>
@@ -838,6 +844,8 @@
     <string name="notification_removed_as_admin_of_unnamed_group">你不再是群组管理员</string>
     <string name="background_connection_notification_title">White Noise 已连接</string>
     <string name="background_connection_notification_text">正在监听消息</string>
+    <string name="background_connection_stalled_title">White Noise 未连接</string>
+    <string name="background_connection_stalled_text">可能收不到新消息。正在重试。</string>
     <string name="background_connection_notification_hint">长按以隐藏此通知</string>
     <string name="notification_channel_background_connection">后台连接</string>
     <string name="notification_channel_background_connection_description">保持 White Noise 连接以获取本地通知</string>
@@ -973,7 +981,9 @@
     <string name="toast_notification_permission_denied">通知权限被拒绝</string>
     <string name="toast_signed_out">退出登录</string>
     <string name="group_title_invite_from">来自 %1$s 的邀请</string>
-    <string name="group_title_people_count">%1$d 人群组</string>
+    <plurals name="group_title_people_count">
+        <item quantity="other">%1$d 人群组</item>
+    </plurals>
     <string name="just_you">只有你</string>
     <string name="one_member">1 位成员</string>
     <plurals name="members_count">
@@ -1035,6 +1045,7 @@
     <string name="notification_delivery_push">推送通知</string>
     <string name="notification_delivery_push_detail">使用 Google 服务器（Firebase Cloud Messaging）短暂唤醒 White Noise，随后它会安全地检查消息。</string>
     <string name="notification_delivery_local_detail">通知开启时保持持久连接。</string>
+    <string name="notification_delivery_local_stalled">目前未连接。White Noise 会继续尝试。</string>
     <string name="notification_device_policy">设备状态</string>
     <string name="notification_device_policy_detail">权限决定提醒是否显示。电池策略可能在两种模式下延迟送达。返回时会刷新。</string>
     <string name="notification_permission_status">通知权限</string>
@@ -1085,7 +1096,9 @@
         <item quantity="other">这会在此设备上当前个人资料的聊天界面中隐藏 %1$d 条消息。其他人仍可看到。</item>
     </plurals>
     <string name="batch_delete_complete">已移除所选消息</string>
-    <string name="batch_delete_failure_progress">已移除 %2$d 条所选消息中的 %1$d 条</string>
+    <plurals name="batch_delete_failure_progress">
+        <item quantity="other">已移除 %2$d 条所选消息中的 %1$d 条</item>
+    </plurals>
     <string name="batch_delete_failures_local">本地移除失败：%1$d</string>
     <string name="batch_delete_failures_everyone">为所有人删除失败：%1$d</string>
     <string name="batch_delete_failures_mixed">本地移除失败：%1$d · 为所有人删除失败：%2$d</string>
@@ -2086,7 +2099,9 @@
     <string name="setup_title">账号设置</string>
     <string name="setup_working">正在检查你的账号…</string>
     <string name="setup_stage_label">第 %1$d 阶段，共 %2$d 阶段 · %3$s</string>
-    <string name="setup_stage_completed">已完成 %1$d/%2$d 个阶段</string>
+    <plurals name="setup_stage_completed">
+        <item quantity="other">已完成 %1$d/%2$d 个阶段</item>
+    </plurals>
     <string name="setup_stage_time_help">有些检查需要更长的时间。</string>
     <string name="setup_stage_unavailable">设置阶段进度不可用</string>
     <string name="setup_acknowledge_single_device">我明白了 — 继续</string>
@@ -2235,10 +2250,11 @@
     <string name="onboarding_recover_setup_explanation">White Noise 无法完成此个人资料之前保存的登录设置。重置会清除这些设置，并在此设备上退出该个人资料。已发布到中继器的内容会保留在那里，重置不会发送新内容。\n\n重置前，请确认你仍有此个人资料的私钥，或能使用它的签名应用。你需要用其中一种方式重新登录。</string>
     <string name="onboarding_recover_setup_success">已清除登录设置。请重新登录以设置此个人资料。</string>
     <string name="onboarding_recover_setup_failed">无法重置登录设置。请重试。</string>
-    <string name="group_recovery_automatic_failed">无法恢复群组同步。</string>
-    <string name="group_recovery_pending_reinvites">正在自动重试部分邀请。</string>
-    <string name="group_recovery_failed_reinvites">部分邀请无法恢复。请从“群组详情”重新邀请这些成员。</string>
-    <string name="group_recovery_review_invitation_from">来自 %1$s 的恢复提议</string>
+    <string name="group_recovery_automatic_failed">自动恢复失败。</string>
+    <string name="group_recovery_title">群组恢复</string>
+    <string name="group_recovery_pending_reinvites">正在重试待处理的邀请。</string>
+    <string name="group_recovery_failed_reinvites">部分邀请失败。请在群组详情中重新邀请。</string>
+    <string name="group_recovery_review_invitation_from">查看来自 %1$s 的恢复提议</string>
     <string name="group_recovery_check_failed">无法检查群组恢复状态，请重试。</string>
     <string name="group_convergence_parked">此聊天已停止同步。你发送的消息会等到它跟上进度后再发出。</string>
     <string name="group_sync_details">同步详情</string>
@@ -2250,7 +2266,8 @@
     <string name="group_convergence_retry_failed">无法重新同步此聊天，请稍后重试。</string>
     <string name="group_history_may_be_incomplete">此聊天中可能缺少部分较早的消息。</string>
     <string name="group_history_before_rejoin">你已重新加入此聊天。重新加入之前的消息可能缺失。</string>
-    <string name="account_history_may_be_incomplete">此账户可能缺少部分消息。White Noise 无法确认所有消息都已送达。</string>
+    <string name="account_history_may_be_incomplete">White Noise 无法确认每条消息都已送达。</string>
+    <string name="account_history_may_be_incomplete_title">部分消息可能缺失</string>
     <string name="history_notice_dismiss_failed">无法忽略历史记录提示，请重试。</string>
     <string name="group_rejoin_title">恢复此群组？</string>
     <string name="group_rejoin_invited_by">来自 %1$s\n%2$s</string>
@@ -2523,10 +2540,10 @@
     <string name="chat_list_delete_stopped_detail">\u2068已确认 %1$d 次删除，共 %2$d 次。请重试“从此设备删除”以检查结果。若仍然失败，请重启应用。\u2069</string>
     <string name="group_image_destination_refused_detail">上传目标被网络安全规则阻止。请检查上传服务器和网络设置，然后重试。</string>
     <string name="group_svg_rejected_detail">无法处理此 SVG。请选择简单的 SVG、PNG 或 JPEG。</string>
-    <string name="error_invalid_key_package">无法验证此用户发布的聊天密钥。请对方更新 White Noise 并发布新的聊天密钥，然后重试。</string>
-    <string name="error_invalid_key_package_for">无法验证%1$s发布的聊天密钥。请对方更新 White Noise 并发布新的聊天密钥，然后重试。</string>
-    <string name="error_incompatible_key_package">对方的聊天密钥不兼容。请对方更新并打开 White Noise，然后重试。</string>
-    <string name="error_incompatible_key_package_for">%1$s 的聊天密钥不兼容。请对方更新并打开 White Noise，然后重试。</string>
+    <string name="error_invalid_key_package">对方需要更新并打开 White Noise，然后再试一次。</string>
+    <string name="error_invalid_key_package_for">%1$s 需要更新并打开 White Noise，然后再试一次。</string>
+    <string name="error_incompatible_key_package">对方需要更新 White Noise 才能加入此聊天。请让对方更新并打开，然后再试一次。</string>
+    <string name="error_incompatible_key_package_for">%1$s 需要更新 White Noise 才能加入此聊天。请让对方更新并打开，然后再试一次。</string>
     <string name="new_message_copy_inbox_instructions">复制操作说明</string>
     <string name="new_message_inbox_instructions">我无法在 White Noise 上与你开始聊天。可以在 White Noise 设置中检查你的收件箱中继，然后告诉我何时可以再试吗？</string>
     <string name="error_missing_member_inbox">此用户没有可用的收件箱中继。请对方在 White Noise 设置中检查收件箱中继，然后重试。</string>
@@ -2632,8 +2649,8 @@
     <string name="share_connect_save_to_gallery">保存到相册</string>
     <string name="media_storage_blocked_short">存储空间不足</string>
     <string name="media_storage_blocked">存储空间不足。请释放空间，然后点按重试。</string>
-    <string name="error_obsolete_key_package">此用户需要先更新 White Noise 才能被添加。请对方更新并打开应用，然后重试。</string>
-    <string name="error_obsolete_key_package_for">%1$s 需要先更新 White Noise 才能被添加。请对方更新并打开应用，然后重试。</string>
+    <string name="error_obsolete_key_package">对方需要先更新 White Noise 才能被添加。请让对方更新并打开，然后再试一次。</string>
+    <string name="error_obsolete_key_package_for">%1$s 需要先更新 White Noise 才能被添加。请让对方更新并打开，然后再试一次。</string>
     <string name="error_directory_lookup_incomplete">未能完成检查此用户是否可以被添加。请检查网络连接，然后重试。</string>
     <string name="error_directory_lookup_incomplete_for">未能完成检查 %1$s 是否可以被添加。请检查网络连接，然后重试。</string>
     <string name="error_message_not_editable">此消息已无法编辑。</string>

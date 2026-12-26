@@ -261,6 +261,9 @@
 *.ContactPictureEditorScreenTest.amoled
 *.ContactPictureEditorScreenTest.largeRtl
 *.ContactPictureEditorScreenTest.noPrivatePicture
+*.ContactPictureEditorScreenTest.pickerUnavailable
+*.ContactPictureEditorScreenTest.pickerUnavailableDark
+*.ContactPictureEditorScreenTest.pickerUnavailableLargeRtl
 
 *.VoiceTransportBarTest.light
 *.VoiceTransportBarTest.dark

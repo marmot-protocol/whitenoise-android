@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Sign out & wipe of an account whose key is stored on this device with no saved copy recorded (#6379).
+         The app cannot tell whether a copy exists elsewhere, so the text says only that none is recorded. -->
+    <string name="sign_out_and_wipe_backup_title">Save your private key first?</string>
+    <string name="sign_out_and_wipe_backup_body">White Noise has no record of a saved copy of this account’s private key. Wiping deletes the key stored on this device, and without a copy you can’t sign in to this account again.</string>
+    <string name="sign_out_and_wipe_backup_wipe">Wipe without saving</string>
+    <string name="sign_out_and_wipe_sheet_no_saved_copy">White Noise has no record of a saved copy of your private key. Without one you can’t sign in to this account again, and past groups, messages and media are gone from this device.</string>
+    <!-- Title of the device-credential prompt Sign out & wipe shows last while App Lock is on (#6380). -->
+    <string name="sign_out_and_wipe_auth_title">Confirm it\'s you to wipe this account</string>
+</resources>

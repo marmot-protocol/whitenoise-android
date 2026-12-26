@@ -494,6 +494,9 @@ class LocalizationResourceTest {
                 "smart_folder_group_summary",
                 // A rule's label and value, joined by a colon that only French and Chinese write differently.
                 "smart_folder_condition_summary",
+                // A widget row's account and chat names, joined by a colon that only French and Chinese write
+                // differently.
+                "widget_row_account_chat",
                 // A member name and translated device warning use the same locale-specific colon.
                 "group_member_device_warning_description",
                 // The mention control and its unread count, joined by a comma that only the Chinese locales change.
@@ -695,6 +698,8 @@ class LocalizationResourceTest {
                         "storage_document_destination_downloads",
                         // "Minute" is the German word for the time-picker minute field label.
                         "composer_timestamp_minute_label",
+                        // "Standard" is the standard German word for the non-quantum badge.
+                        "classical_badge",
                     ),
                 "values-es" to
                     setOf(
@@ -770,6 +775,8 @@ class LocalizationResourceTest {
                         "download_audio",
                         // "Photos" is the same word in French.
                         "download_photos",
+                        // "Standard" is the same word in French.
+                        "classical_badge",
                     ),
                 "values-it" to
                     setOf(
@@ -802,6 +809,8 @@ class LocalizationResourceTest {
                         "group_image_source_emoji",
                         // "Audio" is the same word in this locale.
                         "download_audio",
+                        // "Standard" is the same word in Italian.
+                        "classical_badge",
                     ),
                 "values-pt" to
                     setOf(
