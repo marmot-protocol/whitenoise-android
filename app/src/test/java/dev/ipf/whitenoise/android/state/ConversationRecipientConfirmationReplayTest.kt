@@ -137,8 +137,8 @@ class ConversationRecipientConfirmationReplayTest {
 
     /**
      * An older page installs the newest window, so it can be the first commit to carry an accepted-pending text. Its
-     * new row settles the bubble by the send's client token or by MDK's accepted-pending id alone, so one bubble
-     * shows while delivery is still unconfirmed (#6388).
+     * new row settles the bubble by the send's client token alone, or by MDK's accepted-pending id alone, so one
+     * bubble shows while delivery is still unconfirmed (#6388).
      */
     @Test
     fun anOlderPageThatFirstCarriesAnAcceptedPendingTextSettlesItsBubble() =
@@ -146,6 +146,10 @@ class ConversationRecipientConfirmationReplayTest {
             for (carriesClientToken in listOf(true, false)) {
                 withAcceptedPendingText { controller, applies, tempId ->
                     val case = "client token carried: $carriesClientToken"
+                    if (carriesClientToken) {
+                        // Leave the token as the only match, as when the row lands before the send's answer does.
+                        controller.acceptedPendingTextOptimisticIds.remove(SENT_ID)
+                    }
                     val sent = ownRow(SENT_ID, clientToken = tempId.takeIf { carriesClientToken })
                     controller.applyOlderPage(OLDER, *HELD, sent)
                     assertEquals("$case — the page extends the held rows", 2, applies.last().committedProjectionCount)
@@ -188,7 +192,8 @@ class ConversationRecipientConfirmationReplayTest {
                 controller.sendAttachments(listOf(photo), "")
                 val pending = controller.optimisticMessages.values.single()
                 assertEquals(MessageStatus.Pending, pending.status)
-                val sent = projectedMediaMessage(pending.record.recordedAt, reference)
+                // No relay source yet: the row is still unconfirmed, like the queued send it stands for.
+                val sent = projectedMediaMessage(pending.record.recordedAt, reference).copy(sourceMessageIdHex = null)
                 controller.applyOlderPage(older, *history, sent)
                 assertEquals("the page extends the held rows", 2, applies.last().committedProjectionCount)
                 val historyIds = (history.toList() + older).map { it.messageIdHex }.toSet()
@@ -196,6 +201,7 @@ class ConversationRecipientConfirmationReplayTest {
                 val bubbleIds = bubbles.map { it.record.messageIdHex }
                 assertEquals("one bubble, the native row", listOf(CONFIRMED_MESSAGE_ID), bubbleIds)
                 assertTrue("the optimistic copy must be retired", controller.optimisticMessages.isEmpty())
+                assertTrue("delivery is still unconfirmed", controller.awaitingDelivery(bubbles.single()))
             } finally {
                 try {
                     finishMediaFixture(controller, state)
