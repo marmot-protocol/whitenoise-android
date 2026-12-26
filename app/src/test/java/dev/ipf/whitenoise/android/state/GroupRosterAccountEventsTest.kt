@@ -584,6 +584,29 @@ class GroupRosterAccountEventsTest {
         }
     }
 
+    /**
+     * The app rechecks an open question from time to time. A recheck that is due when the user chooses to wait runs
+     * before that answer is processed, and must not turn it into a question the switch or teardown took away.
+     */
+    @Test
+    fun aRecheckThatIsDueWhenTheUserChoosesToWaitKeepsThatAnswer() {
+        for (change in EVERY_CHANGE.values) {
+            for (depart in DEPARTURES_AFTER_WAIT) {
+                withHeldRosterRemoval(MarmotKitException.GroupCatchingUp("group"), change) { second ->
+                    val question = openQuestion()
+                    // Blocks this thread, which stands in for a busy main thread, until the recheck waits in its queue.
+                    Thread.sleep(2 * GROUP_CHANGE_RECHECK_MILLIS)
+                    question.answer(proceed = false)
+                    appState.depart()
+                    assertFalse(finish(second))
+                    assertEquals(1, refusals.size)
+                    assertEquals(0, acknowledgements.size)
+                    assertNull(appState.toast)
+                }
+            }
+        }
+    }
+
     /** Choosing to wait while the account is in view is the user's own answer and needs no notice. */
     @Test
     fun choosingToWaitInViewStaysQuiet() =
@@ -621,6 +644,10 @@ class GroupRosterAccountEventsTest {
                 R.string.toast_couldnt_add_members to { inviteMembers(listOf(INVITEE)) },
                 R.string.toast_couldnt_update_admin to { setMemberAdmin(rosterTarget("carol"), admin = true) },
             )
+
+        /** What can happen right after the user chooses to wait: a switch, and a wipe that begins. */
+        val DEPARTURES_AFTER_WAIT: List<WhiteNoiseAppState.() -> Unit> =
+            listOf({ switchTo(OTHER) }, { wipeInProgress = true })
         val BOTH_ROWS =
             listOf(OptimisticGroupRosterMutation.Remove("bob"), OptimisticGroupRosterMutation.Remove("carol"))
     }
