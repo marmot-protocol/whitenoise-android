@@ -53,6 +53,31 @@ internal suspend fun ConversationController.readManagementSnapshot(): Management
     }
 }
 
+/**
+ * How many reads one member change makes before it gives up. A landed invitation refreshes the group three times in a
+ * row (the group row, the roster and open Group details), and each refresh can overtake one read.
+ */
+internal const val MAX_ROSTER_AUTHORITY_READS = 5
+
+/**
+ * Reads the group until this caller's own snapshot is applied, so a refresh that overtakes one read never refuses a
+ * member change. Someone else's snapshot is never taken for this caller's. Returns false when a read fails, the change
+ * is no longer wanted, or [MAX_ROSTER_AUTHORITY_READS] reads were all overtaken. Called inside the group commit lock.
+ */
+internal suspend fun ConversationController.refreshRosterAuthority(stillWanted: () -> Boolean = { true }): Boolean {
+    var epoch = mutationPresentation.groupAuthorityEpoch
+    var read = ManagementSnapshotRead.SUPERSEDED
+    var reads = 0
+    while (read == ManagementSnapshotRead.SUPERSEDED && reads < MAX_ROSTER_AUTHORITY_READS && stillWanted()) {
+        epoch = mutationPresentation.groupAuthorityEpoch
+        read = readManagementSnapshot()
+        reads += 1
+    }
+    return read == ManagementSnapshotRead.APPLIED &&
+        mutationPresentation.groupAuthorityEpoch != epoch &&
+        stillWanted()
+}
+
 /** Allows a fresh read only while the same controller, account and group still own the result. */
 private fun ConversationController.ownsManagementRead(
     account: String,

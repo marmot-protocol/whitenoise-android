@@ -153,15 +153,10 @@ internal fun MediaFileBubble(
     // A stale native failure must not flash Retry during the cache handoff.
     val observeNative = fileCardObservesNativeProgress(firstFrameCacheResolved, hostTransferState, awaitingDelivery)
     val fileTarget = FileCardTarget(controller, messageIdHex, attachmentIndex, reference, mine, senderKey)
-    val presentationProgress =
-        rememberFileCardNativeProgress(
-            controller,
-            messageIdHex,
-            attachmentIndex,
-            reference,
-            observeNative,
-            hostTransferState,
-        )
+    // The persisted Cancel keeps automatic work stopped across navigation. Only an accepted Retry clears it.
+    val cancelledByUser = controller.automaticAttachmentDownloadSuppressed(messageIdHex, attachmentIndex)
+    val (presentationProgress, captureRetryProgress) =
+        rememberFileCardNativeProgress(fileTarget, observeNative, hostTransferState, cancelledByUser)
     val presentedState = attachmentFilePresentationState(hostTransferState, presentationProgress, cancellationState)
     val heldUntilDelivered = ownFileHeldUntilDelivered(presentedState, awaitingDelivery)
     val transferState = if (heldUntilDelivered) AttachmentTransferState.Resolving else presentedState
@@ -174,10 +169,6 @@ internal fun MediaFileBubble(
     // un-fetched file. A tap bypasses this gate entirely, so manual fetch/open
     // stays available regardless of the policy.
     val automaticDownloadsPaused = controller.automaticEncryptedAttachmentDownloadsPaused(senderKey.ifBlank { null })
-    // A cancel is persisted per attachment, so recreating this card after
-    // navigation or process death cannot let the policy restart what the user
-    // stopped. Only an accepted deliberate retry clears it.
-    val cancelledByUser = controller.automaticAttachmentDownloadSuppressed(messageIdHex, attachmentIndex)
     val installerHandoffPending =
         usesDurableInstallerHandoff &&
             controller.hasAttachmentInstallerHandoff(messageIdHex, attachmentIndex, reference.sourceEpoch)
@@ -358,6 +349,7 @@ internal fun MediaFileBubble(
                         // or viewer opens only from a tap once it has arrived.
                         val origin = activationBounds[0].takeUnless { it.isEmpty }
                         val downloaded = transferState == AttachmentTransferState.Available
+                        captureRetryProgress(transferState)
                         controller.performAttachmentUserAction(
                             messageIdHex,
                             attachmentIndex,
