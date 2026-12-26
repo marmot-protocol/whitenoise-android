@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,6 +54,7 @@ import dev.ipf.whitenoise.android.state.StickerAssetCache
 import dev.ipf.whitenoise.android.state.StickerLibrary
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.sonarStickerLink
+import dev.ipf.whitenoise.android.ui.common.ExactTextKeyboard
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactSearchField
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
@@ -224,7 +224,7 @@ private fun StickerLinkField(
             value = link,
             onValueChange = { link = it },
             placeholder = stringResource(R.string.sticker_pack_link),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+            keyboardOptions = ExactTextKeyboard.copy(imeAction = ImeAction.Go),
             keyboardActions = KeyboardActions(onGo = { onOpen() }),
             leadingIcon = { Icon(painterResource(R.drawable.ic_link), contentDescription = null) },
             containerColor = Color.Transparent,
