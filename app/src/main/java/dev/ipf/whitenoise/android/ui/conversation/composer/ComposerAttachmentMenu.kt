@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.TextToolbar
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
@@ -217,7 +218,7 @@ internal fun ComposerAttachmentMenu(
                     Modifier
                         .boundedIntrinsicWidth(IntrinsicSize.Max)
                         .heightIn(max = menuMaxHeight)
-                        .testTag("conversation.attachment.menu"),
+                        .attachmentMenuPane(),
             ) {
                 Column(Modifier.fadingVerticalScroll(rememberScrollState())) {
                     items.forEachIndexed { index, item ->
@@ -227,6 +228,13 @@ internal fun ComposerAttachmentMenu(
             }
         }
     }
+}
+
+/** Tags the menu and names it as a pane, so a screen reader announces "Add attachment" when it opens. */
+@Composable
+private fun Modifier.attachmentMenuPane(): Modifier {
+    val title = stringResource(R.string.attach_options)
+    return testTag("conversation.attachment.menu").semantics { paneTitle = title }
 }
 
 /** Remembers the menu position provider anchored to [anchorBounds] at [density]. */

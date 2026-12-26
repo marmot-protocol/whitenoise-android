@@ -60,7 +60,7 @@ internal val sourceFileSizeBaseline: Map<String, Int> =
         "dev/ipf/whitenoise/android/ui/group/GroupImageSearch.kt" to 615,
         "dev/ipf/whitenoise/android/ui/medialibrary/MediaLibrary.kt" to 701,
         "dev/ipf/whitenoise/android/ui/navigation/MainShell.kt" to 2139,
-        "dev/ipf/whitenoise/android/ui/profile/ProfileEditScreen.kt" to 1036,
+        "dev/ipf/whitenoise/android/ui/profile/ProfileEditScreen.kt" to 801,
         "dev/ipf/whitenoise/android/ui/profile/ProfileSheet.kt" to 905,
         "dev/ipf/whitenoise/android/ui/settings/DiagnosticsScreen.kt" to 612,
         "dev/ipf/whitenoise/android/ui/settings/SettingsScreen.kt" to 806,

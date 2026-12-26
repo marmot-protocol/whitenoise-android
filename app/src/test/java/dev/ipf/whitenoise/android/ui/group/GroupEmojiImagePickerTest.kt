@@ -2,12 +2,19 @@
 
 package dev.ipf.whitenoise.android.ui.group
 
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -101,7 +108,7 @@ class GroupEmojiImagePickerTest {
         select("🚀")
         select("🎉")
         composeRule.onNodeWithText("Choose at most two emoji.").assertIsDisplayed()
-        composeRule.onNodeWithText("😀 ×").performClick()
+        composeRule.onNodeWithContentDescription("Remove 😀").performClick()
         select("🎉")
         awaitPreview("Generated group image preview using 🚀 🎉")
         composeRule.onNodeWithText("Use emoji image").assertIsEnabled().performClick()
@@ -152,6 +159,7 @@ class GroupEmojiImagePickerTest {
                 .isNotEmpty()
         }
         composeRule.onNodeWithText("This emoji cannot be rendered on this device.").assertIsDisplayed()
+        assertAnnouncedError("This emoji cannot be rendered on this device.", errorRegionId())
         composeRule.onNodeWithText("Use emoji image").assertIsNotEnabled()
     }
 
@@ -203,7 +211,7 @@ class GroupEmojiImagePickerTest {
         select("😀")
         awaitPreview("Generated group image preview using 😀")
         composeRule.runOnIdle { applyInFlight.value = true }
-        composeRule.onNodeWithText("😀 ×").assertIsNotEnabled()
+        composeRule.onNodeWithContentDescription("Remove 😀").assertIsNotEnabled()
         composeRule.onAllNodesWithText("🚀").onFirst().assertIsNotEnabled()
         composeRule.onNodeWithText("Cancel").assertIsNotEnabled()
         composeRule.onNodeWithText("Use emoji image").assertIsNotEnabled()
@@ -217,6 +225,83 @@ class GroupEmojiImagePickerTest {
         composeRule.runOnIdle { assertEquals(0, dismissCalls) }
     }
 
+    /** Each picked emoji's chip reads as a localized "Remove <emoji>" button, never as the raw "<emoji> ×" glyphs. */
+    @Test fun removeChipsReadAsLocalizedRemoveButtons() {
+        showPicker(recentEmojis = listOf("😀", "🚀"))
+        select("😀")
+        select("🚀")
+
+        listOf("😀", "🚀").forEach { emoji ->
+            composeRule
+                .onNodeWithContentDescription("Remove $emoji")
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+                .assertIsEnabled()
+            composeRule.onAllNodesWithText("$emoji ×").assertCountEquals(0)
+        }
+    }
+
+    /** The limit error appears inside the polite live region that was on screen before it, so it is announced. */
+    @Test fun limitErrorAppearsInsideTheLiveRegionAlreadyOnScreen() {
+        showPicker(recentEmojis = listOf("😀", "🚀", "🎉"))
+        val regionId = errorRegionId()
+
+        select("😀")
+        select("🚀")
+        select("🎉")
+
+        assertAnnouncedError("Choose at most two emoji.", regionId)
+    }
+
+    /** A failed render is announced from the same live region as the limit and unsupported-emoji errors. */
+    @Test fun failedRenderIsAnnouncedFromTheSameLiveRegion() {
+        showPicker(recentEmojis = listOf("😀"), renderer = { error("renderer failed") })
+        val regionId = errorRegionId()
+
+        select("😀")
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText(PREPARE_FAILED).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        assertAnnouncedError(PREPARE_FAILED, regionId)
+    }
+
+    /** Opens the picker with [recentEmojis] and a [renderer] that accepts every glyph by default. */
+    private fun showPicker(
+        recentEmojis: List<String>,
+        renderer: (List<String>) -> ImageUploadDraft = { emojis ->
+            GroupEmojiImageRenderer.render(emojis, hasGlyph = { _, _ -> true })
+        },
+    ) {
+        composeRule.setUiOtherContent {
+            GroupEmojiImagePickerSheet(
+                applyInFlight = false,
+                recentEmojis = recentEmojis,
+                onEmojiUsed = {},
+                onApply = {},
+                onDismiss = {},
+                renderer = renderer,
+            )
+        }
+    }
+
+    /** The error region's semantics id, after checking it is on screen as a polite live region before any error. */
+    private fun errorRegionId(): Int {
+        val region = composeRule.onNodeWithTag(GROUP_EMOJI_IMAGE_ERROR_TAG, useUnmergedTree = true).fetchSemanticsNode()
+        assertEquals(LiveRegionMode.Polite, region.config.getOrNull(SemanticsProperties.LiveRegion))
+        return region.id
+    }
+
+    /** [text] is shown inside the same live region node [regionId] that existed before the error. */
+    private fun assertAnnouncedError(
+        text: String,
+        regionId: Int,
+    ) {
+        assertEquals(regionId, errorRegionId())
+        composeRule
+            .onNode(hasText(text) and hasAnyAncestor(hasTestTag(GROUP_EMOJI_IMAGE_ERROR_TAG)), useUnmergedTree = true)
+            .assertIsDisplayed()
+    }
+
     private fun select(emoji: String) {
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithText(emoji).fetchSemanticsNodes().isNotEmpty()
@@ -228,5 +313,9 @@ class GroupEmojiImagePickerTest {
         composeRule.waitUntil(timeoutMillis = 5_000) {
             runCatching { composeRule.onNodeWithContentDescription(description).fetchSemanticsNode() }.isSuccess
         }
+    }
+
+    private companion object {
+        const val PREPARE_FAILED = "Couldn't download or prepare that image."
     }
 }
