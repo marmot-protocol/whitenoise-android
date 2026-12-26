@@ -79,14 +79,22 @@ internal suspend fun ChatsController.resolveForwardTargetMembers(
         val read = if (isActiveBindEpoch(epoch)) joined.filterValues { it.await() }.keys else emptySet()
         // A read discarded after another chat's list changed may already be running again, so that one is awaited too.
         // A joined read that completed and failed is settled here, so it is not repeated at once.
-        val retryUnresolved =
-            joined.keys.any {
-                memberSnapshotNeedsFetch(it) &&
-                    !left(it) &&
-                    (it !in read || memberFetches.isSelfOnlyDirectGraceElapsed(it))
-            }
+        val retryUnresolved = joined.keys.any { joinedReadNeedsRetry(it, read, leaveSelfOnly) }
         // A live roster invalidation or cancelled sibling fetch supersedes this read; retry under this coroutine.
     } while (isActiveBindEpoch(epoch) && (!memberCacheLifetime.isCurrent(cacheEpoch) || retryUnresolved))
+}
+
+/** Whether a joined roster read for [groupIdHex] still needs another wait or retry pass. */
+private fun ChatsController.joinedReadNeedsRetry(
+    groupIdHex: String,
+    completedReads: Set<String>,
+    leaveSelfOnly: Boolean,
+): Boolean {
+    if (!memberSnapshotNeedsFetch(groupIdHex)) return false
+    if (leaveSelfOnly && memberFetches.isSelfOnlyDirectGraceElapsed(groupIdHex)) return false
+    return groupIdHex !in completedReads ||
+        memberFetches.isInFlight(groupIdHex) ||
+        memberFetches.isSelfOnlyDirectGraceElapsed(groupIdHex)
 }
 
 /** Whether [reader] finished its read, rather than leaving, and no list changed since [cacheEpoch] to discard it. */

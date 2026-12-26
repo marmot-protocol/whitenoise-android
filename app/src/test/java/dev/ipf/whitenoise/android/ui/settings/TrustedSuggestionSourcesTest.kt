@@ -406,6 +406,39 @@ class TrustedSuggestionSourcesTest {
         assertEquals(readsWithRepeat, rosterReads.count { it == LOADED })
     }
 
+    /** A retry that starts while another chat is still loading keeps the error hidden until that retry settles. */
+    @Test
+    fun aRetryStartedWhileAnotherChatLoadsDelaysFailureUntilItSettles() {
+        rosters.remove(LOADED)
+        val state = suggestionState(loadedMembersCached = false)
+        controllers.single().applyChatListRow(directRow(OLDER).row)
+        val first = holdNextRead(LOADED)
+        composeRule.runOnUiThread { controllers.single().requestMemberSnapshots(listOf(LOADED)) }
+        awaitHeldRead(LOADED)
+
+        val older = holdNextRead(OLDER)
+        render(state)
+        awaitHeldRead(OLDER)
+
+        composeRule.runOnUiThread { first.complete(Unit) }
+        composeRule.waitUntil(WAIT_MS) { controllers.single().memberFetches.hasActiveRetry(LOADED) }
+        rosters[LOADED] = roster(PEER_A)
+        val retry = holdNextRead(LOADED)
+        passChatListRetryDelay()
+        awaitHeldRead(LOADED)
+
+        composeRule.runOnUiThread { older.complete(Unit) }
+        composeRule.waitUntil(WAIT_MS) { controllers.single().hasMemberSnapshot(OLDER) }
+        composeRule.waitForIdle()
+        assertFalse(sawFailure)
+
+        composeRule.runOnUiThread { retry.complete(Unit) }
+        composeRule.waitUntil(WAIT_MS) { controllers.single().hasMemberSnapshot(LOADED) }
+        composeRule.waitForIdle()
+        assertFalse(sawFailure)
+        assertEquals(setOf(PEER_A, PEER_B), suggested(state))
+    }
+
     /** A screen that opens after the change, while the outdated first read still runs, waits for its repeat as well. */
     @Test
     fun aDiscardedFirstReadIsNotAFailureForAScreenOpenedLater() {
