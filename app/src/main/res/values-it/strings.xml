@@ -519,12 +519,18 @@
     <string name="forward_payload_too_large">Questi allegati sono troppo grandi per essere inoltrati insieme</string>
     <string name="forward_failed_expired">L’allegato è scaduto prima di poter essere inoltrato</string>
     <string name="forward_failed_session_changed">L’account è cambiato. Chiudi e riprova.</string>
-    <string name="forward_failed_after_partial">%1$s · Inviati %2$d messaggi su %3$d</string>
+    <plurals name="forward_failed_after_partial">
+        <item quantity="one">%1$s · %2$d di %3$d messaggio inviato</item>
+        <item quantity="other">%1$s · %2$d di %3$d messaggi inviati</item>
+    </plurals>
     <plurals name="forward_completed_summary">
         <item quantity="one">Inoltrato a %1$d chat</item>
         <item quantity="other">Inoltrato a %1$d chat</item>
     </plurals>
-    <string name="forward_partial_summary">Inoltrato a %1$d chat su %2$d</string>
+    <plurals name="forward_partial_summary">
+        <item quantity="one">Inoltrato a %1$d chat su %2$d</item>
+        <item quantity="other">Inoltrato a %1$d chat su %2$d</item>
+    </plurals>
     <string name="forward_failed_summary">Impossibile inoltrare alle chat selezionate</string>
     <string name="forward_start_failed">Impossibile avviare l’inoltro. Chiudi e riprova.</string>
     <string name="forward_restore_discarded">Impossibile ripristinare in modo sicuro l’inoltro non completato, quindi è stato annullato</string>
@@ -779,7 +785,10 @@
     <string name="event">Evento</string>
     <string name="ref">Rif</string>
     <string name="size">Dimensioni</string>
-    <string name="bytes_count">%1$d byte</string>
+    <plurals name="bytes_count">
+        <item quantity="one">%1$d byte</item>
+        <item quantity="other">%1$d byte</item>
+    </plurals>
     <string name="local">Locale</string>
     <string name="relay">Relay</string>
     <string name="unknown">Gruppo sconosciuto</string>
@@ -858,6 +867,8 @@
     <string name="notification_removed_as_admin_of_unnamed_group">Non sei più amministratore di un gruppo</string>
     <string name="background_connection_notification_title">White Noise è connesso</string>
     <string name="background_connection_notification_text">In ascolto per messaggi</string>
+    <string name="background_connection_stalled_title">White Noise non è connesso</string>
+    <string name="background_connection_stalled_text">I nuovi messaggi potrebbero non arrivare. Nuovo tentativo in corso.</string>
     <string name="background_connection_notification_hint">Tieni premuta questa notifica per nasconderla</string>
     <string name="notification_channel_background_connection">Connessione in background</string>
     <string name="notification_channel_background_connection_description">Mantiene White Noise connesso per le notifiche locali</string>
@@ -995,7 +1006,10 @@
     <string name="toast_notification_permission_denied">Autorizzazione di notifica negata</string>
     <string name="toast_signed_out">Esci</string>
     <string name="group_title_invite_from">Invito da %1$s</string>
-    <string name="group_title_people_count">Gruppo di %1$d persone</string>
+    <plurals name="group_title_people_count">
+        <item quantity="one">Gruppo di %1$d persona</item>
+        <item quantity="other">Gruppo di %1$d persone</item>
+    </plurals>
     <string name="just_you">Solo tu</string>
     <string name="one_member">1 membro</string>
     <plurals name="members_count">
@@ -1058,6 +1072,7 @@
     <string name="notification_delivery_push">Notifiche push</string>
     <string name="notification_delivery_push_detail">Usa i server Google (Firebase Cloud Messaging) per riattivare brevemente White Noise, che poi controlla i messaggi in modo sicuro.</string>
     <string name="notification_delivery_local_detail">Mantiene una connessione persistente finché le notifiche sono attive.</string>
+    <string name="notification_delivery_local_stalled">Non connesso al momento. White Noise continua a riprovare.</string>
     <string name="notification_device_policy">Stato del dispositivo</string>
     <string name="notification_device_policy_detail">Il permesso decide se gli avvisi compaiono. Il risparmio batteria può ritardare la consegna in entrambe le modalità. Si aggiorna al ritorno.</string>
     <string name="notification_permission_status">Autorizzazione notifiche</string>
@@ -1110,7 +1125,10 @@
         <item quantity="other">Questo nasconde %1$d messaggi dalla vista della chat per questo profilo su questo dispositivo. Le altre persone possono ancora vederli.</item>
     </plurals>
     <string name="batch_delete_complete">Messaggi selezionati rimossi</string>
-    <string name="batch_delete_failure_progress">Rimossi %1$d messaggi selezionati su %2$d</string>
+    <plurals name="batch_delete_failure_progress">
+        <item quantity="one">%1$d di %2$d messaggio selezionato rimosso</item>
+        <item quantity="other">%1$d di %2$d messaggi selezionati rimossi</item>
+    </plurals>
     <string name="batch_delete_failures_local">Rimozioni locali non riuscite: %1$d</string>
     <string name="batch_delete_failures_everyone">Eliminazioni per tutti non riuscite: %1$d</string>
     <string name="batch_delete_failures_mixed">Rimozioni locali non riuscite: %1$d · Eliminazioni per tutti non riuscite: %2$d</string>
@@ -2143,7 +2161,10 @@
     <string name="setup_title">Configura account</string>
     <string name="setup_working">Verifica del tuo account…</string>
     <string name="setup_stage_label">Fase %1$d di %2$d · %3$s</string>
-    <string name="setup_stage_completed">%1$d di %2$d fasi completate</string>
+    <plurals name="setup_stage_completed">
+        <item quantity="one">%1$d di %2$d fase completata</item>
+        <item quantity="other">%1$d di %2$d fasi completate</item>
+    </plurals>
     <string name="setup_stage_time_help">Alcuni controlli richiedono più tempo.</string>
     <string name="setup_stage_unavailable">Avanzamento della fase di configurazione non disponibile</string>
     <string name="setup_acknowledge_single_device">Ho capito — continua</string>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="chat_folder_chat_count_at_least">
+        <item quantity="one">En az %1$d sohbet</item>
+        <item quantity="other">En az %1$d sohbet</item>
+    </plurals>
+</resources>

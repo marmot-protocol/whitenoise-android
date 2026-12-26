@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.ui.common
 
 import android.content.res.Configuration
 import android.content.res.Resources
+import android.os.LocaleList
+import androidx.annotation.PluralsRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
@@ -13,6 +15,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.CountCopy
 import dev.ipf.whitenoise.android.core.DateTimeDisplay
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
 import dev.ipf.whitenoise.android.core.GroupSystemCopy
@@ -57,11 +60,23 @@ private fun <T : Any> currentCopy(copy: ConfigurationCopy<T>): T {
     return copy.get(resources, LocalConfiguration.current)
 }
 
+/**
+ * Formats a count with the plural resource [id]. Equal to any other for the same resources, resource and languages,
+ * so a title copy rebuilt for a rotation or a font change stays an equal remember key and chat search does not rerun.
+ */
+private data class PluralCountCopy(
+    private val resources: Resources,
+    @param:PluralsRes private val id: Int,
+    private val locales: LocaleList,
+) : CountCopy {
+    override fun format(count: Int): String = resources.getQuantityString(id, count, count)
+}
+
 private val groupTitleCopy =
-    ConfigurationCopy { resources, _ ->
+    ConfigurationCopy { resources, configuration ->
         GroupTitleCopy(
             inviteFromFormat = resources.getString(R.string.group_title_invite_from),
-            groupOfPeopleFormat = resources.getString(R.string.group_title_people_count),
+            peopleCount = PluralCountCopy(resources, R.plurals.group_title_people_count, configuration.locales),
             unknownTitle = resources.getString(R.string.unknown),
             soleMemberTitle = resources.getString(R.string.just_you),
             unnamedGroupTitle = resources.getString(R.string.unnamed_group),

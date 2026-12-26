@@ -11,9 +11,13 @@ internal object AgentFailureRegistry {
     private const val MAX_ENTRIES = 256
     private val failures = LinkedHashMap<String, Receipt>()
 
-    /** One alerted failure: [readMarker] is the last message read in its chat when the alert was claimed. */
+    /**
+     * One alerted failure: [readMarker] is the last message read in its chat when the alert was claimed, and
+     * [newestMessageIdHex] the newest one there, or null when that is not known to be newer than the failed turn.
+     */
     internal data class Receipt(
         val readMarker: String?,
+        val newestMessageIdHex: String? = null,
     )
 
     /** The registry key for [message] in [group] for [account]; group and message IDs compare case-insensitively. */
@@ -31,10 +35,10 @@ internal object AgentFailureRegistry {
         account: String,
         group: String,
         message: String,
-        readMarker: String?,
+        receipt: Receipt,
     ): Boolean =
         synchronized(this) {
-            val claimed = failures.putIfAbsent(key(account, group, message), Receipt(readMarker)) == null
+            val claimed = failures.putIfAbsent(key(account, group, message), receipt) == null
             while (failures.size > MAX_ENTRIES) failures.remove(failures.keys.first())
             claimed
         }

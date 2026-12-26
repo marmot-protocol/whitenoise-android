@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.amber.Nip55
+import dev.ipf.whitenoise.android.notifications.BackgroundConnectionPreferences
 import dev.ipf.whitenoise.android.notifications.NotificationActionRetryStore
 import dev.ipf.whitenoise.android.notifications.NotificationReplyCompletionStore
 import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
@@ -124,6 +125,7 @@ internal fun WhiteNoiseAppState.accountResidueStores(): List<AccountResidueStore
         AccountResidueStore { deviceLinkRequests.removeAccounts(it) },
         AccountResidueStore { signInAlerts.removeAccounts(it) },
         AccountResidueStore { notificationProfiles.removeAccounts(it) },
+        AccountResidueStore { BackgroundConnectionPreferences.removeAccounts(appContext, it::label) },
         AccountResidueStore { memberMutePreferences.removeAccounts(it::trimmedLabel) },
         AccountResidueStore { lookalikeDismissalPreferences.removeAccounts(it::trimmedLabel) },
         AccountResidueStore { removeHiddenMessagesForAccounts(it) },

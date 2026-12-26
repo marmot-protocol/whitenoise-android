@@ -70,6 +70,9 @@ class StickerPackChanges {
     }
 }
 
+/** The most packs one native sticker pack read returns. */
+internal const val STICKER_PACK_LIST_LIMIT = 100u
+
 /**
  * One account's sticker packs as the picker and timeline need them, shared by all
  * of its conversations. Main-confined; MDK owns the packs, this only holds the last
@@ -162,11 +165,19 @@ class StickerLibrary(
         reloadInstalled()
     }
 
-    /** Cached packs the person hasn't installed, optionally filtered by [search]. */
-    suspend fun discover(search: String): List<StickerPackFfi> {
+    /**
+     * Cached packs the person hasn't installed, optionally filtered by [search]. [onCapped] hears whether the native
+     * read reached [STICKER_PACK_LIST_LIMIT], judged before any pack is filtered out here.
+     */
+    suspend fun discover(
+        search: String,
+        onCapped: (Boolean) -> Unit = {},
+    ): List<StickerPackFfi> {
         val query = search.trim().ifEmpty { null }
         val installedCoordinates = installed.mapTo(HashSet()) { it.coordinate }
-        return packs(false, query).filter { pack ->
+        val read = packs(false, query)
+        onCapped(read.size >= STICKER_PACK_LIST_LIMIT.toInt())
+        return read.filter { pack ->
             !pack.installed && pack.coordinate !in installedCoordinates && pack.stickers.isNotEmpty()
         }
     }

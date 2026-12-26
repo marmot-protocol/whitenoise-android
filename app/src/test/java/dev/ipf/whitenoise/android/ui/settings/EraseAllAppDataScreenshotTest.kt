@@ -35,7 +35,7 @@ import org.robolectric.annotation.Config
 
 /**
  * Erase all app data (#3661): the explanation sheet, typed confirmation, and both outcome sheets in light, AMOLED
- * and large RTL text.
+ * and large RTL text, including a Retry whose unlock did not go through (#6219).
  */
 @Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
 class EraseAllAppDataScreenshotTest : ShotsComposeTest() {
@@ -86,6 +86,28 @@ class EraseAllAppDataScreenshotTest : ShotsComposeTest() {
     @Test fun keptAccountsLight() =
         captureSheet("kept_light", Look.Light) {
             EraseAllKeptAccountsSheet(outcome = keptOutcome, onRetry = {}, onDismiss = {})
+        }
+
+    /** A Retry whose unlock did not go through says why above Retry, since the open sheet covers the app's notice. */
+    @Test fun keptAccountsUnlockReasonLight() =
+        captureSheet("kept_unlock_reason_light", Look.Light) {
+            EraseAllKeptAccountsSheet(
+                outcome = keptOutcome,
+                onRetry = {},
+                onDismiss = {},
+                unlockFailure = R.string.device_unlock_cancelled,
+            )
+        }
+
+    /** The retry's reason wraps above Retry on AMOLED at 200% RTL text. */
+    @Test fun keptAccountsUnlockReasonAmoledLargeRtl() =
+        captureSheet("kept_unlock_reason_amoled_large_rtl", Look.AmoledLargeRtl) {
+            EraseAllKeptAccountsSheet(
+                outcome = keptOutcome,
+                onRetry = {},
+                onDismiss = {},
+                unlockFailure = R.string.device_unlock_cancelled,
+            )
         }
 
     /** Every account gone with relay cleanup unfinished and linked devices not reached: the sheet names both. */

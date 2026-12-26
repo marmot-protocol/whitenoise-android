@@ -35,6 +35,7 @@ import dev.ipf.whitenoise.android.state.folderQuery
 import dev.ipf.whitenoise.android.state.readAccountWideForwardTargets
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.smartFolderAccountFacts
+import dev.ipf.whitenoise.android.ui.common.rememberMessageTextCopy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.withContext
@@ -514,11 +515,13 @@ internal fun rememberCompleteChatSearchSections(
     messageOnly: Boolean,
     searchActive: Boolean,
 ): ChatListSearchSections<ChatListItem>? {
+    val messageCopy = rememberMessageTextCopy()
     val token =
         remember(
             scope,
             normalizedQuery,
             titleCopy,
+            messageCopy,
             profileRevision,
             messageOnly,
             state.chatTypeFilters,
@@ -544,6 +547,7 @@ internal fun rememberCompleteChatSearchSections(
                             rawQuery = rawQuery,
                             appState = appState,
                             titleCopy = titleCopy,
+                            messageCopy = messageCopy,
                             folderChatIds = complete.folderChatIds,
                             messageOnly = messageOnly,
                         ).also {

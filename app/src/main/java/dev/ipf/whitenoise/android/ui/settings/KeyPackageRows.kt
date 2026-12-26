@@ -20,6 +20,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.DateTimeDisplay
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.ui.common.Explanation
+import dev.ipf.whitenoise.android.ui.common.byteCountText
 import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
@@ -123,7 +124,7 @@ internal fun PublishedKeyPackage(
             SettingsValue(
                 context,
                 stringResource(R.string.size),
-                stringResource(R.string.bytes_count, kp.keyPackageBytes.toLong()),
+                byteCountText(kp.keyPackageBytes.toLong()),
                 leading = { SettingsLeadingIcon(R.drawable.ic_settings_hard_drive) },
             )
         }
@@ -197,7 +198,7 @@ internal fun RetainedKeyPackage(
             SettingsValue(
                 context,
                 stringResource(R.string.size),
-                stringResource(R.string.bytes_count, kp.keyPackageBytes.toLong()),
+                byteCountText(kp.keyPackageBytes.toLong()),
                 leading = { SettingsLeadingIcon(R.drawable.ic_settings_hard_drive) },
             )
         }

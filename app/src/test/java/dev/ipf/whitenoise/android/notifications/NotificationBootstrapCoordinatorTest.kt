@@ -1,5 +1,9 @@
 package dev.ipf.whitenoise.android.notifications
 
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,12 +41,118 @@ class NotificationBootstrapCoordinatorTest {
             assertFalse(host.pendingUserOwnedStart)
             assertTrue(host.catchUpSchedules >= 1)
             assertTrue(host.releasedStartIds.isEmpty())
-            assertFalse(host.userOwnedFailureReconciled)
+            assertEquals(listOf(false), host.stalledReports)
         }
 
-    /** Persistent failure after handoff reconciles Keep Connected failure and releases the foreground record. */
+    /** A wanted connection keeps its service after four failed attempts and recovers in a later round (#6352). */
     @Test
-    fun inFlightUserToggleReconcilesAndReleasesWhenFollowUpFourAttemptRoundExhausts() =
+    fun exhaustedKeptConnectionRetriesLaterWithoutReleasingTheService() =
+        runTest {
+            listOf(ForegroundStartTrigger.UserToggle, ForegroundStartTrigger.SystemWake).forEach { start ->
+                val begun = testScheduler.currentTime
+                val host =
+                    runCoordinatorScenario(
+                        initialTrigger = start,
+                        initialPushWakeGeneration = 0L,
+                        stopWhenFinished = false,
+                        setup = {
+                            it.backgroundConnectionEnabled = true
+                            it.pendingUserOwnedStart = start == ForegroundStartTrigger.UserToggle
+                        },
+                        onRoundStart = { _, _ -> },
+                        attemptBehavior = { round, _, _ -> round == 4 || error("runtime cannot start") },
+                    )
+
+                assertEquals(listOf(4, 4, 4, 1), host.roundAttempts)
+                assertEquals("waits 1, 2 and 4 minutes", 7 * 60_000L, testScheduler.currentTime - begun)
+                assertEquals(NotificationRuntimeBootstrapAction.Finish, host.finalAction)
+                assertEquals(listOf(true, true, true, false), host.stalledReports)
+                assertTrue("the running service must stay", host.releasedStartIds.isEmpty())
+            }
+        }
+
+    /** The receiver also reconnects without this loop. Its return clears the warning at once, not at the timer. */
+    @Test
+    fun aReceiverThatRecoversByItselfClearsTheWarning() =
+        runTest {
+            lateinit var waiting: FakeBootstrapHost
+            backgroundScope.launch {
+                delay(5_000L)
+                waiting.receiverActive.value = true
+            }
+            val host =
+                runCoordinatorScenario(
+                    initialTrigger = ForegroundStartTrigger.UserToggle,
+                    initialPushWakeGeneration = 0L,
+                    stopWhenFinished = false,
+                    setup = {
+                        waiting = it
+                        it.backgroundConnectionEnabled = true
+                    },
+                    onRoundStart = { _, _ -> },
+                    attemptBehavior = { _, _, _ -> waiting.receiverActive.value || error("runtime cannot start") },
+                )
+
+            assertEquals(5_000L, testScheduler.currentTime)
+            assertEquals(listOf(true, false), host.stalledReports)
+        }
+
+    /** A round that fails with the receiver up waits for its timer, because nothing new has happened. */
+    @Test
+    fun aReceiverThatWasUpWhenTheRoundFailedDoesNotEndTheWait() =
+        runTest {
+            runCoordinatorScenario(
+                initialTrigger = ForegroundStartTrigger.UserToggle,
+                initialPushWakeGeneration = 0L,
+                stopWhenFinished = false,
+                setup = {
+                    it.receiverActive.value = true
+                    it.backgroundConnectionEnabled = true
+                },
+                onRoundStart = { _, _ -> },
+                attemptBehavior = { round, _, _ -> round == 2 || error("accounts cannot be read") },
+            )
+
+            assertEquals(60_000L, testScheduler.currentTime)
+        }
+
+    /** A start that arrives during the wait, such as opening the app, runs the next round at once (#6352). */
+    @Test
+    fun aNewStartEndsTheWaitForTheNextRound() =
+        runTest {
+            lateinit var waiting: FakeBootstrapHost
+            backgroundScope.launch {
+                delay(5_000L)
+                waiting.deliverStart()
+            }
+            val host =
+                runCoordinatorScenario(
+                    initialTrigger = ForegroundStartTrigger.UserToggle,
+                    initialPushWakeGeneration = 0L,
+                    stopWhenFinished = false,
+                    setup = {
+                        waiting = it
+                        it.backgroundConnectionEnabled = true
+                    },
+                    onRoundStart = { _, _ -> },
+                    attemptBehavior = { round, _, _ -> round == 2 || error("runtime cannot start") },
+                )
+
+            assertEquals(listOf(4, 1), host.roundAttempts)
+            assertEquals(5_000L, testScheduler.currentTime)
+        }
+
+    /** The wait between rounds doubles from one minute and never exceeds 15 minutes. */
+    @Test
+    fun slowRetryWaitsGrowToAFixedMaximum() {
+        val minutes = connectionSlowRetryDelays().take(7).map { it / 60_000L }.toList()
+
+        assertEquals(listOf(1L, 2L, 4L, 8L, 15L, 15L, 15L), minutes)
+    }
+
+    /** Without Keep Connected, a round that uses up its attempts still ends and releases the service. */
+    @Test
+    fun exhaustedRoundStopsWhenTheConnectionIsNotWanted() =
         runTest {
             val host =
                 runCoordinatorScenario(
@@ -50,7 +160,6 @@ class NotificationBootstrapCoordinatorTest {
                         if (round == 1) {
                             state.latestStartId = 2
                             state.pendingUserOwnedStart = true
-                            state.backgroundConnectionEnabled = true
                         }
                     },
                     attemptBehavior = { _, _, _ -> error("persistent") },
@@ -63,7 +172,7 @@ class NotificationBootstrapCoordinatorTest {
             assertEquals(listOf(1, 4), host.roundAttempts)
             assertEquals(NotificationRuntimeBootstrapAction.StopAfterExhaustion, host.finalAction)
             assertFalse(host.pendingUserOwnedStart)
-            assertTrue(host.userOwnedFailureReconciled)
+            assertTrue(host.stalledReports.isEmpty())
             assertEquals(listOf(2), host.releasedStartIds)
         }
 
@@ -99,7 +208,6 @@ class NotificationBootstrapCoordinatorTest {
                     onRoundStart = { round, state ->
                         if (round == 1) {
                             state.capabilityFallbackRequests.register(9L)
-                            state.backgroundConnectionEnabled = true
                         }
                     },
                     attemptBehavior = { _, _, _ -> error("persistent") },
@@ -113,7 +221,7 @@ class NotificationBootstrapCoordinatorTest {
             assertTrue(exhaustedFallback.fallbackStarted.isEmpty())
             assertEquals(listOf(9L), exhaustedFallback.fallbackUnavailable)
             assertEquals(listOf(1), exhaustedFallback.releasedStartIds)
-            assertFalse(exhaustedFallback.userOwnedFailureReconciled)
+            assertTrue(exhaustedFallback.stalledReports.isEmpty())
         }
 
     /** An in-flight native-push sync drains under the 4-attempt supervisor and releases the one-shot connection. */
@@ -332,7 +440,7 @@ class NotificationBootstrapCoordinatorTest {
             assertEquals(1L, host.completedPushWakeGeneration)
             assertTrue(host.unavailableCalls > 0)
             assertEquals(listOf(1), host.releasedStartIds)
-            assertFalse(host.userOwnedFailureReconciled)
+            assertTrue(host.stalledReports.isEmpty())
         }
 
     /** A solitary deferred push wake finishes cleanly, notifies unavailable, and releases without exhaustion logs. */
@@ -404,13 +512,17 @@ class NotificationBootstrapCoordinatorTest {
         val diagnostics = mutableListOf<Pair<NotificationBootstrapDiagnostic, Int>>()
         var catchUpSchedules = 0
         var unavailableCalls = 0
-        var userOwnedFailureReconciled = false
+        val stalledReports = mutableListOf<Boolean>()
+        val receiverActive = MutableStateFlow(false)
+        private val nextStart = Channel<Unit>(Channel.CONFLATED)
+        private val nextRound = NextConnectionRound(nextStart, receiverActive)
         lateinit var finalAction: NotificationRuntimeBootstrapAction
 
         override suspend fun superviseAttempt(trigger: ForegroundStartTrigger): NotificationRuntimeSupervisionOutcome {
             round += 1
             require(round <= 6) { "bootstrap coordinator failed to terminate" }
             roundTriggers += trigger
+            nextRound.onRoundStarted()
             onRoundStart(round, this)
             var attempts = 0
             val supervisor = if (trigger == ForegroundStartTrigger.PushWake) pushSupervisor else runtimeSupervisor
@@ -425,6 +537,7 @@ class NotificationBootstrapCoordinatorTest {
                     },
                 )
             roundAttempts += attempts
+            nextRound.onRoundEnded()
             return outcome
         }
 
@@ -437,8 +550,18 @@ class NotificationBootstrapCoordinatorTest {
             fallbackUnavailable += generations
         }
 
-        override fun onUserOwnedRuntimeExhausted() {
-            userOwnedFailureReconciled = true
+        /** Records each report, so a test can check when the connection counts as stalled. */
+        override fun onConnectionStalled(stalled: Boolean) {
+            stalledReports += stalled
+        }
+
+        /** Waits as the service does, for a start command or a receiver that came up. */
+        override suspend fun awaitNextStart() = nextRound.await()
+
+        /** Delivers another start command, as the service does. */
+        fun deliverStart() {
+            latestStartId += 1
+            nextStart.trySend(Unit)
         }
 
         override fun recordPendingPushWakeCatchUp() {

@@ -391,7 +391,8 @@ class AccountKeysExportDeliveryTest {
         // Only showing the backup saves nothing, so the chat list keeps reminding (#4279).
         assertEquals(PrivateKeyReminderStage.Pending, fixture.reminderStage())
         dialogButton(R.string.copy).performClick()
-        composeRule.runOnIdle { assertEquals(PrivateKeyReminderStage.Saved, fixture.reminderStage()) }
+        // A clipboard copy retires the reminder but is no saved copy, so a wipe still offers the backup step (#6379).
+        composeRule.runOnIdle { assertEquals(PrivateKeyReminderStage.Copied, fixture.reminderStage()) }
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         composeRule.runOnIdle {
             val clip = requireNotNull(clipboard.primaryClip)
@@ -404,12 +405,12 @@ class AccountKeysExportDeliveryTest {
         assertEquals(0, fixture.picker.launchCount)
     }
 
-    /** Copying the plain private key retires the chat list's reminder to save it (#4279). */
+    /** Copying the plain private key retires the chat list's reminder (#4279) and records only a clipboard copy. */
     @Test fun copyingThePrivateKeyRetiresTheSaveKeyReminder() {
         val fixture = render()
         fixture.recordSignUp()
         composeRule.onNodeWithText(context.getString(R.string.copy_private_key)).performScrollTo().performClick()
-        composeRule.waitUntil(TIMEOUT_MILLIS) { fixture.reminderStage() == PrivateKeyReminderStage.Saved }
+        composeRule.waitUntil(TIMEOUT_MILLIS) { fixture.reminderStage() == PrivateKeyReminderStage.Copied }
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         composeRule.runOnIdle {
             assertEquals(

@@ -12,7 +12,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -39,7 +38,6 @@ import dev.ipf.whitenoise.android.state.resolvePeerKey
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
-import kotlinx.coroutines.launch
 
 /** Read state shown only after bounded retries exhaust or while an explicit manual retry runs. */
 private enum class PeerKeyReadState { IDLE, RETRYING, FAILED }
@@ -95,7 +93,6 @@ private fun PeerKeyObserver(
     peer: String?,
 ): PeerKeyWarningState {
     val revision by appState.peerKeyChanges.changes.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
     var presentation by remember { mutableStateOf<Pair<PeerKeyNotice, String>?>(null) }
     var readState by remember { mutableStateOf(PeerKeyReadState.IDLE) }
     var busy by remember { mutableStateOf(false) }
@@ -128,7 +125,7 @@ private fun PeerKeyObserver(
     ) { decision, onSuccess ->
         if (decisionTarget != null && !busy && decisionTarget == presentation) {
             busy = true
-            scope.launch {
+            appState.launchMutation {
                 try {
                     val result =
                         runCatchingCancellable { appState.resolvePeerKey(owner, decisionTarget.first, decision) }
