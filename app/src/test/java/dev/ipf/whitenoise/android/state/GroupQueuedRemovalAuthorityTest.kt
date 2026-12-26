@@ -41,7 +41,7 @@ class GroupQueuedRemovalAuthorityTest {
                     if (nativeEntered.complete(targets)) releaseFirst.await()
                 }
             val controller = readyQueuedRemovalController(runtime, initialRoster)
-            val first = async { controller.removeMember(target(pendingRemovalId)) }
+            val first = async { controller.removeMember(rosterTarget(pendingRemovalId)) }
             try {
                 assertEquals(listOf(pendingRemovalId), withTimeout(5_000) { nativeEntered.await() })
                 assertEquals(listOf("alice", "carol", "dan"), controller.presentedMembers.map { it.memberIdHex })
@@ -50,8 +50,11 @@ class GroupQueuedRemovalAuthorityTest {
                         controller.inviteMembers(listOf(pendingRemovalId), onAdmitted = { error("Removal is pending") })
                     },
                 )
-                val second = async(start = CoroutineStart.UNDISPATCHED) { controller.removeMember(target("carol")) }
-                val third = async(start = CoroutineStart.UNDISPATCHED) { controller.removeMember(target("dan")) }
+                val second =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        controller.removeMember(rosterTarget("carol"))
+                    }
+                val third = async(start = CoroutineStart.UNDISPATCHED) { controller.removeMember(rosterTarget("dan")) }
                 val invite = async(start = CoroutineStart.UNDISPATCHED) { controller.inviteMembers(listOf(invitee)) }
                 assertEquals(listOf(listOf(pendingRemovalId)), nativeCalls.toList())
                 assertTrue(invited.isEmpty())
@@ -106,9 +109,12 @@ class GroupQueuedRemovalAuthorityTest {
             val controller = readyQueuedRemovalController(runtime, listOf("alice", "bob", "carol"))
             try {
                 withTimeout(5_000) {
-                    val first = async { controller.removeMember(target("bob")) }
+                    val first = async { controller.removeMember(rosterTarget("bob")) }
                     firstEntered.await()
-                    val queued = async(start = CoroutineStart.UNDISPATCHED) { controller.removeMember(target("carol")) }
+                    val queued =
+                        async(start = CoroutineStart.UNDISPATCHED) {
+                            controller.removeMember(rosterTarget("carol"))
+                        }
                     releaseFirst.complete(Unit)
                     queuedReadEntered.await()
                     assertTrue(first.await())
@@ -127,59 +133,60 @@ class GroupQueuedRemovalAuthorityTest {
                 controller.onCleared()
             }
         }
+}
 
-    private fun target(id: String) = AppGroupMemberRecordFfi(memberIdHex = id, account = null, local = false)
+/** A roster member named only by [id]. */
+internal fun rosterTarget(id: String) = AppGroupMemberRecordFfi(memberIdHex = id, account = null, local = false)
 
-    /** Pauses the first removal and uses synthetic authoritative snapshots for later turns. */
-    private fun heldRemovalRuntime(
-        initialRoster: List<String>,
-        invited: MutableList<List<String>>,
-        beforeSnapshot: suspend () -> Unit = {},
-        beforeReply: suspend (List<String>) -> Unit,
-    ): AppMarmotRuntime {
-        val delegated = invitationFailureRuntime(IllegalStateException("synthetic"), mutableListOf()).marmot
-        var roster = initialRoster
+/** Pauses the first removal and uses synthetic authoritative snapshots for later turns. */
+internal fun heldRemovalRuntime(
+    initialRoster: List<String>,
+    invited: MutableList<List<String>>,
+    beforeSnapshot: suspend () -> Unit = {},
+    beforeReply: suspend (List<String>) -> Unit,
+): AppMarmotRuntime {
+    val delegated = invitationFailureRuntime(IllegalStateException("synthetic"), mutableListOf()).marmot
+    var roster = initialRoster
 
-        fun result() =
-            testGroupMutationResult(roster, listOf("alice"), "alice", "alice").also {
-                it.details.group = memberAdministrationTestGroup()
-                it.details.mlsState = it.details.mlsState.copy(groupIdHex = "group")
+    fun result() =
+        testGroupMutationResult(roster, listOf("alice"), "alice", "alice").also {
+            it.details.group = memberAdministrationTestGroup()
+            it.details.mlsState = it.details.mlsState.copy(groupIdHex = "group")
+        }
+    val native =
+        object : MarmotInterface by delegated {
+            override suspend fun removeMembersDetailed(
+                accountRef: String,
+                groupIdHex: String,
+                memberRefs: List<String>,
+            ): GroupMutationResultFfi {
+                check(accountRef == "alice" && groupIdHex == "group")
+                beforeReply(memberRefs.toList())
+                roster = roster.filterNot { it in memberRefs }
+                return result()
             }
-        val native =
-            object : MarmotInterface by delegated {
-                override suspend fun removeMembersDetailed(
-                    accountRef: String,
-                    groupIdHex: String,
-                    memberRefs: List<String>,
-                ): GroupMutationResultFfi {
-                    check(accountRef == "alice" && groupIdHex == "group")
-                    beforeReply(memberRefs.toList())
-                    roster = roster.filterNot { it in memberRefs }
-                    return result()
-                }
 
-                override suspend fun groupConversationSnapshot(
-                    accountRef: String,
-                    groupIdHex: String,
-                ): GroupConversationSnapshotFfi {
-                    check(accountRef == "alice" && groupIdHex == "group")
-                    beforeSnapshot()
-                    val state = result()
-                    return GroupConversationSnapshotFfi(state.details, state.managementState)
-                }
-
-                override suspend fun inviteMembersWithPlan(
-                    accountRef: String,
-                    groupIdHex: String,
-                    memberRefs: List<String>,
-                    initialAdminRefs: List<String>,
-                ): InviteMembersWithPlanResultFfi {
-                    check(accountRef == "alice" && groupIdHex == "group" && initialAdminRefs.isEmpty())
-                    invited += memberRefs
-                    roster += memberRefs
-                    return result().asTestPlanInviteResult(memberRefs)
-                }
+            override suspend fun groupConversationSnapshot(
+                accountRef: String,
+                groupIdHex: String,
+            ): GroupConversationSnapshotFfi {
+                check(accountRef == "alice" && groupIdHex == "group")
+                beforeSnapshot()
+                val state = result()
+                return GroupConversationSnapshotFfi(state.details, state.managementState)
             }
-        return AppMarmotRuntime("held-remove-test", native)
-    }
+
+            override suspend fun inviteMembersWithPlan(
+                accountRef: String,
+                groupIdHex: String,
+                memberRefs: List<String>,
+                initialAdminRefs: List<String>,
+            ): InviteMembersWithPlanResultFfi {
+                check(accountRef == "alice" && groupIdHex == "group" && initialAdminRefs.isEmpty())
+                invited += memberRefs
+                roster += memberRefs
+                return result().asTestPlanInviteResult(memberRefs)
+            }
+        }
+    return AppMarmotRuntime("held-remove-test", native)
 }

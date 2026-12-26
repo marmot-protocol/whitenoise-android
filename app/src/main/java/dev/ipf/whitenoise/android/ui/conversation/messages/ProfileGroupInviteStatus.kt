@@ -236,7 +236,8 @@ private fun ProfileGroupInviteResultRow(group: ProfileGroupInviteProgress) {
             ProfileGroupInviteResult.Pending -> stringResource(R.string.profile_group_invite_pending)
             ProfileGroupInviteResult.Adding -> stringResource(R.string.profile_group_invite_adding)
             is ProfileGroupInviteResult.Accepted -> stringResource(result.acceptance.singleInviteTitle())
-            ProfileGroupInviteResult.Waited -> stringResource(R.string.profile_group_invite_waited)
+            ProfileGroupInviteResult.Waited, ProfileGroupInviteResult.Unanswered ->
+                stringResource(R.string.profile_group_invite_waited)
             is ProfileGroupInviteResult.Failed -> stringResource(R.string.profile_group_invite_failed)
             ProfileGroupInviteResult.Cancelled -> stringResource(R.string.forward_cancelled)
         }

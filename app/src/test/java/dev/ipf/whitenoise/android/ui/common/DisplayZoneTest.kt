@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -225,17 +226,23 @@ class DisplayZoneTest {
     ) {
         composeRule.setUiOtherContent { key(opened) { Surface { content() } } }
         val evening = openedTexts(loaded)
-        composeRule.runOnIdle {
+        changeOnScreen {
             TimeZone.setDefault(TimeZone.getTimeZone(zoneWhereTheHourIs(2, sentAt)))
             DateTimeFormatState.notifyWallClockJump()
         }
         val moved = shownTexts()
-        composeRule.runOnIdle { opened++ }
+        changeOnScreen { opened++ }
         val reopened = openedTexts(loaded)
 
         assertNotEquals("the label has to depend on the zone", evening, reopened)
         assertEquals("the label that stayed on screen", reopened, moved)
     }
+
+    /**
+     * Makes [change] and tells the open screen about it before returning. When background work of a screen ends, the
+     * test library lets that thread pass on every plain state change, and `waitForIdle` does not wait for the thread.
+     */
+    private fun changeOnScreen(change: () -> Unit) = composeRule.runOnIdle { Snapshot.withMutableSnapshot(change) }
 
     /** The texts of a screen that was just opened, read once [loaded] shows, which `waitForIdle` does not wait for. */
     private fun openedTexts(loaded: String?): List<String> {

@@ -8,6 +8,38 @@ internal class MountedConversationControllers {
 
     // Roster waiters need to see the next route even if the previous roster never settles.
     private val controllers = mutableStateOf(emptyList<ConversationController>())
+    private var openRouteTracked = false
+    private var openRouteAccountRef: String? = null
+    private var openRouteGroupIdHex: String? = null
+
+    /** Publishes the selected conversation route (timeline, Details, or Members), or null when on the chat list. */
+    fun setOpenConversationRoute(
+        accountRef: String?,
+        groupIdHex: String?,
+    ) {
+        synchronized(lock) {
+            openRouteTracked = true
+            openRouteAccountRef = if (groupIdHex != null) accountRef else null
+            openRouteGroupIdHex = groupIdHex
+        }
+    }
+
+    /**
+     * Whether [accountRef] and [groupIdHex] is the selected conversation route (including its Details and Members
+     * pages). Isolated tests that never publish shell route ownership fall back to [fallbackOpen].
+     */
+    fun isConversationRouteOpen(
+        accountRef: String,
+        groupIdHex: String,
+        fallbackOpen: () -> Boolean,
+    ): Boolean =
+        synchronized(lock) {
+            if (openRouteTracked) {
+                openRouteAccountRef == accountRef && openRouteGroupIdHex.equals(groupIdHex, ignoreCase = true)
+            } else {
+                fallbackOpen()
+            }
+        }
 
     fun attach(controller: ConversationController) {
         synchronized(lock) {

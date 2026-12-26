@@ -27,6 +27,14 @@
         "test_ids": [
           "GRP-066"
         ]
+      },
+      {
+        "surface": "Queued invite failure in view or after an account switch: toast_couldnt_add_members",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerInvitePlans.kt",
+        "anchor": "R.string.toast_couldnt_add_members",
+        "test_ids": [
+          "GRP-070"
+        ]
       }
     ]
   },

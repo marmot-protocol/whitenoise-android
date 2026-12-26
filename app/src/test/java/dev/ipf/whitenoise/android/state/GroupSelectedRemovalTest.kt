@@ -86,9 +86,9 @@ class GroupSelectedRemovalTest {
             assertNotRemoved(controller, listOf("Ana", "Ben"), R.string.group_change_reason_not_admin)
         }
 
-    /** A removal still waiting its turn when the account changes neither runs nor reports to the next account. */
+    /** A confirmed removal still finishes for its confirming account after switching accounts and stays quiet. */
     @Test
-    fun switchingAccountWhileWaitingRemovesNobodyAndStaysQuiet() =
+    fun switchingAccountWhileWaitingStillRemovesAndStaysQuiet() =
         removing(listOf(ana, ben)) { native, controller ->
             val held = CompletableDeferred<Unit>()
             val release = CompletableDeferred<Unit>()
@@ -105,10 +105,104 @@ class GroupSelectedRemovalTest {
             controller.appState.switchActiveAccountForTest("bea")
             release.complete(Unit)
             holder.await()
-            assertFalse(removal.await().getOrDefault(false))
-            assertTrue(native.calls.isEmpty())
+            assertTrue(removal.await().getOrDefault(false))
+            assertEquals(listOf(listOf(ana, ben)), native.calls.toList())
             assertNull(controller.appState.toast)
             assertNull(controller.appState.transientNotice)
+        }
+
+    /** An accepted-pending removal after switching accounts stays quiet rather than reporting failure. */
+    @Test
+    fun acceptedPendingRemovalAfterSwitchDoesNotReportFailure() =
+        removing(listOf(ana, ben)) { native, controller ->
+            val held = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val holder =
+                async {
+                    controller.appState.withGroupCommitLock("alice", "group") {
+                        held.complete(Unit)
+                        release.await()
+                    }
+                }
+            held.await()
+            native.onRemove = {
+                native.remove(it, disposition = dev.ipf.marmotkit.SendAcceptDispositionFfi.ACCEPTED_PENDING)
+            }
+            val removal = async { runCatching { controller.removeSelectedMembers(listOf(ana, ben)) } }
+            waitUntil { controller.presentedMembers.size == 1 }
+            controller.appState.switchActiveAccountForTest("bea")
+            release.complete(Unit)
+            holder.await()
+            assertFalse(removal.await().getOrDefault(true))
+            assertEquals(listOf(listOf(ana, ben)), native.calls.toList())
+            assertNull("accepted-pending removal must not show a failure toast", controller.appState.toast)
+            assertNull(controller.appState.transientNotice)
+        }
+
+    /** A completion-unknown multi-person removal after switching accounts reports the hidden group-named notice. */
+    @Test
+    fun completionUnknownRemovalAfterSwitchReportsHiddenFailure() =
+        removing(listOf(ana, ben)) { native, controller ->
+            val held = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val holder =
+                async {
+                    controller.appState.withGroupCommitLock("alice", "group") {
+                        held.complete(Unit)
+                        release.await()
+                    }
+                }
+            held.await()
+            native.onRemove = {
+                native.remove(it, disposition = dev.ipf.marmotkit.SendAcceptDispositionFfi.COMPLETION_UNKNOWN)
+            }
+            val removal = async { runCatching { controller.removeSelectedMembers(listOf(ana, ben)) } }
+            waitUntil { controller.presentedMembers.size == 1 }
+            controller.appState.switchActiveAccountForTest("bea")
+            release.complete(Unit)
+            holder.await()
+            assertFalse(removal.await().getOrDefault(true))
+            assertEquals(
+                AppText.Resource(R.string.toast_couldnt_remove_member),
+                controller.appState.toast?.title,
+            )
+            assertTrue(
+                controller.appState.toast?.detail is AppText.Resource &&
+                    (controller.appState.toast?.detail as AppText.Resource).resId ==
+                    R.string.toast_member_change_check_group,
+            )
+        }
+
+    /** A removal that fails after the chat is closed reports the hidden group-named failure notice. */
+    @Test
+    fun failingAfterClosingChatReportsHiddenGroupNamedFailure() =
+        removing(listOf(ana, ben)) { native, controller ->
+            val held = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val holder =
+                async {
+                    controller.appState.withGroupCommitLock("alice", "group") {
+                        held.complete(Unit)
+                        release.await()
+                    }
+                }
+            held.await()
+            native.onRemove = { throw IllegalStateException("relay offline") }
+            val removal = async { runCatching { controller.removeSelectedMembers(listOf(ana, ben)) } }
+            waitUntil { controller.presentedMembers.size == 1 }
+            controller.onCleared()
+            release.complete(Unit)
+            holder.await()
+            assertFalse(removal.await().getOrDefault(true))
+            assertEquals(
+                AppText.Resource(R.string.toast_couldnt_remove_member),
+                controller.appState.toast?.title,
+            )
+            assertTrue(
+                controller.appState.toast?.detail is AppText.Resource &&
+                    (controller.appState.toast?.detail as AppText.Resource).resId ==
+                    R.string.toast_member_change_check_group,
+            )
         }
 
     /** Someone who leaves after the confirmation counts as done, and only the others are sent. */
@@ -146,6 +240,47 @@ class GroupSelectedRemovalTest {
                 native.remove(ids)
             }
             assertTrue(controller.removeSelectedMembers(listOf(ana, ben, cleo)))
+            assertEquals(listOf(listOf(ana, ben, cleo), listOf(ana, cleo)), native.calls.toList())
+            assertEquals(listOf("alice"), controller.members.map { it.memberIdHex })
+            assertNull(controller.appState.toast)
+        }
+
+    /**
+     * A teardown that starts before readback after a definite MemberNotInGroup refusal pauses the removal instead of
+     * dropping it; if the teardown is refused, the roster is revalidated and only the remaining members are removed.
+     */
+    @Test
+    fun aRefusedTeardownDuringMemberNotInGroupReadbackRetriesRemainingMembers() =
+        removing(listOf(ana, ben, cleo)) { native, controller ->
+            val startTeardown = CompletableDeferred<Unit>()
+            val suppressed = java.util.concurrent.CountDownLatch(1)
+            val releaseTeardown = CompletableDeferred<Unit>()
+            val teardown =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    startTeardown.await()
+                    controller.appState.accountSession.teardownSuppression.suppressing("alice") {
+                        suppressed.countDown()
+                        releaseTeardown.await()
+                    }
+                }
+            var firstCall = true
+            native.onRemove = { ids ->
+                if (firstCall) {
+                    firstCall = false
+                    native.roster -= ben
+                    startTeardown.complete(Unit)
+                    assertTrue(suppressed.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                    throw MarmotKitException.MemberNotInGroup("group", ben)
+                }
+                native.remove(ids)
+            }
+            val removal = async { controller.removeSelectedMembers(listOf(ana, ben, cleo)) }
+            waitUntil { native.calls.size == 1 && controller.appState.teardownRunning("alice") }
+            delay(50)
+            assertFalse("refused teardown must keep the confirmed removal pending", removal.isCompleted)
+            releaseTeardown.complete(Unit)
+            teardown.await()
+            assertTrue(removal.await())
             assertEquals(listOf(listOf(ana, ben, cleo), listOf(ana, cleo)), native.calls.toList())
             assertEquals(listOf("alice"), controller.members.map { it.memberIdHex })
             assertNull(controller.appState.toast)

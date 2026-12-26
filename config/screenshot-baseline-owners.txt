@@ -29,7 +29,7 @@
 *.SecondaryAvatarBlockedZeroFetchGuardTest.agentSurfacesDrawTheStoredPictureOnTheirFirstFrameWithoutFetchingTheUrl
 
 *.InviteKeyCheckTest.onlyAcceptWaitsForConfirmation
-*.KeyRefreshBannerTest.opensDevices
+*.KeyRefreshBannerTest.showsNoticeWithoutDeadEndButton
 
 *.MessageBubbleCodeBlockAndTextMenuTest.codePathNativeSelectionKeepsScrolledFilename
 *.MessageBubbleCodeBlockAndTextMenuTest.swipeOnFittingCodeBlockBeginsReply

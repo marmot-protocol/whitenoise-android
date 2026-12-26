@@ -113,7 +113,7 @@ private fun AccountLinkedDeviceChatNotices(
     // when the notice changes kind or this device allows linked devices in a chat.
     val reread = notice?.let { it::class } to store.chatsOpened
     val closedHere = rememberClosedChats(appState, account, reread, enabled = notice != null || infoOpen)
-    KeyRefreshChatNotice(appState, account, onDevices = { devicesOpen = true })
+    KeyRefreshChatNotice(appState, account)
     when (notice) {
         is LinkedDeviceChatNotice.AddingToChats ->
             AddingToChatsBanner(notice.progress, closedHere, onDevices = { devicesOpen = true })

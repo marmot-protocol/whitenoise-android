@@ -286,7 +286,7 @@ internal fun ProfileSheet(
         if (!owner.canAct()) return
         if (appState.startProfileGroupInvites(targetHex, displayTitle, selected)) {
             owner.leave { onReturnToChats() }
-        } else if (appState.profileGroupInvites.isRunningForCurrentOwner()) {
+        } else if (appState.profileGroupInvites.isRunning) {
             appState.present(R.string.profile_group_invite_already_running)
             feedback = appState.toast
         }
@@ -301,7 +301,7 @@ internal fun ProfileSheet(
             try {
                 owner.requireCurrent()
                 val previousToast = appState.toast
-                val confirmation = appState.promoteProfileInGroup(targetHex, group.group.groupIdHex)
+                val confirmation = appState.promoteProfileInGroup(targetHex, group)
                 if (owner.canAct()) {
                     feedback = personProfileFeedback(previousToast, appState.toast)
                     if (confirmation != null) {
