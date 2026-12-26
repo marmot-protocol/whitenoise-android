@@ -58,8 +58,10 @@ class ContactDetailsResidueTest {
     private var failDetailCommits = false
     private val context: Context =
         object : ContextWrapper(application) {
+            /** Returns this wrapper so store helpers see the failable preferences override. */
             override fun getApplicationContext(): Context = this
 
+            /** Wraps the encrypted contact-details preferences so tests can inject commit failures. */
             override fun getSharedPreferences(
                 name: String,
                 mode: Int,
@@ -75,6 +77,7 @@ class ContactDetailsResidueTest {
     fun installKeys() {
         val provider =
             object : SecureStoreKeyProvider {
+                /** Supplies a fixed 256-bit AES key for deterministic Robolectric store tests. */
                 override fun secretKey(): SecretKey = SecretKeySpec(ByteArray(32) { 7 }, "AES")
             }
         ContactDetailsSecureStore.installKeyProvider(provider)

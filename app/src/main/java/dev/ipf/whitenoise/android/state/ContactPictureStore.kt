@@ -348,6 +348,7 @@ internal class ContactPictureStore(
             return MessageDigest.getInstance("SHA-256").digest(bytes).toHex()
         }
 
+        /** Logs when private picture records could not be removed during teardown. */
         internal fun logSurvivingRecords() {
             Log.w(LOG_TAG, "private picture records survived teardown; account-list cleanup retries")
         }
