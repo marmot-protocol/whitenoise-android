@@ -63,7 +63,6 @@ import dev.ipf.whitenoise.android.state.ConversationLoadFailureEdge
 import dev.ipf.whitenoise.android.state.QUICK_REACTION_SETTING
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.collapseLongMessagesInGroup
-import dev.ipf.whitenoise.android.state.createPoll
 import dev.ipf.whitenoise.android.state.headerShortcutsForChat
 import dev.ipf.whitenoise.android.state.isLoadingOlder
 import dev.ipf.whitenoise.android.state.isLoadingPage
@@ -2395,21 +2394,7 @@ internal fun ConversationScreen(
         }
 
         if (composerGate == ComposerGate.COMPOSER && pollCreateOpen) {
-            PollCreateDialog(
-                onDismiss = { pollCreateOpen = false },
-                onSubmit = { question, options, type, deadlineDurationSeconds, onResult ->
-                    // The reply is captured at submit, so a later selection is neither sent nor cleared.
-                    val reply = controller.snapshotReply()
-                    appState.launchMutation {
-                        var created = false
-                        try {
-                            created = controller.createPoll(question, options, type, deadlineDurationSeconds, reply)
-                        } finally {
-                            onResult(created)
-                        }
-                    }
-                },
-            )
+            PollCreateHost(controller, onClose = { pollCreateOpen = false })
         }
 
         if (composerGate == ComposerGate.COMPOSER && stickerSheetOpen) {

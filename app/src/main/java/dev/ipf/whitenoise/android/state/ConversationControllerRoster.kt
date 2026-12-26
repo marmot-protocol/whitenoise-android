@@ -64,7 +64,7 @@ internal val ConversationController.invitationInFlight: Boolean
 /** Removals and role changes are exclusive for a member already in the roster. */
 internal fun OptimisticGroupRosterMutation.ownsMember(target: String): Boolean =
     when (this) {
-        is OptimisticGroupRosterMutation.Remove -> memberIdHex.equals(target, ignoreCase = true)
+        is OptimisticGroupRosterMutation.Removal -> memberIds.any { it.equals(target, ignoreCase = true) }
         is OptimisticGroupRosterMutation.SetAdmin -> memberIdHex.equals(target, ignoreCase = true)
         is OptimisticGroupRosterMutation.Invite -> false
     }

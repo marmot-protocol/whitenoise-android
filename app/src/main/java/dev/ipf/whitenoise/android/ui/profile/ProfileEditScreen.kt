@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -24,9 +23,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -56,8 +53,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
@@ -76,9 +71,6 @@ import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.state.randomProfilePseudonym
-import dev.ipf.whitenoise.android.ui.EmojiLabel
-import dev.ipf.whitenoise.android.ui.common.AnimatedProfileAvatarOverlay
-import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.IdentityImageCropFlow
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.rememberAvatarPreparationRecovery
@@ -87,15 +79,12 @@ import dev.ipf.whitenoise.android.ui.group.ImagePreviewPresentation
 import dev.ipf.whitenoise.android.ui.group.ImageSearchSheet
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.ScrimAlpha
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseElevation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 internal const val PROFILE_BANNER_CONTROL_TAG = "profile_banner_control"
 internal const val PROFILE_HERO_LOADING_TAG = "profile_hero_loading"
-internal const val PROFILE_HEADER_AVATAR_TAG = "profile_header_avatar"
-internal const val PROFILE_HEADER_NAME_TAG = "profile_header_name"
 private const val PROFILE_BANNER_ASPECT_RATIO = 2f
 
 @Suppress("FunctionNaming", "LongMethod")
@@ -219,192 +208,6 @@ internal fun ProfileBannerControl(
                 color = MaterialTheme.colorScheme.error,
                 textAlign = TextAlign.Center,
             )
-        }
-    }
-}
-
-/** Own-profile banner and avatar header; a GIF avatar animates over its first frame under the shared policy. */
-@Composable
-@Suppress("FunctionNaming", "LongMethod")
-internal fun ProfileHeroHeader(
-    title: String,
-    seed: String,
-    npub: String,
-    pictureUrl: String?,
-    bannerUrl: String?,
-    bannerValid: Boolean,
-    bannerUploading: Boolean,
-    contentReady: Boolean = true,
-    avatarImageAvailable: Boolean,
-    pictureInvalid: Boolean,
-    onEditBanner: () -> Unit,
-    onOpenPicture: () -> Unit,
-    onEditPicture: () -> Unit,
-    onCopyNpub: () -> Unit,
-) {
-    var avatarImage by remember(pictureUrl, seed) { mutableStateOf(AvatarImageLoader.peek(pictureUrl)) }
-    var avatarLoadFinished by
-        remember(pictureUrl, seed) { mutableStateOf(pictureUrl == null || avatarImage != null) }
-    LaunchedEffect(pictureUrl, seed, contentReady) {
-        if (contentReady && avatarImage == null && pictureUrl != null) {
-            avatarImage = loadEditedPicture(pictureUrl, seed)
-            avatarLoadFinished = true
-        }
-    }
-    val avatarImageAlpha =
-        animateFloatAsState(
-            targetValue = if (avatarImage != null) 1f else 0f,
-            animationSpec = tween(durationMillis = 220),
-            label = "profile avatar image",
-        )
-    val contentAlpha =
-        animateFloatAsState(
-            targetValue = if (contentReady) 1f else 0f,
-            animationSpec = tween(durationMillis = 180),
-            label = "profile hero reveal",
-        )
-    Box(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = contentAlpha.value },
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.BottomCenter,
-            ) {
-                ProfileBannerControl(
-                    bannerUrl = bannerUrl,
-                    isValid = bannerValid,
-                    isUploading = bannerUploading,
-                    isProfileLoaded = contentReady,
-                    showValidationError = false,
-                    owner = seed,
-                    onClick = onEditBanner,
-                )
-                val editPictureLabel = stringResource(R.string.profile_picture_edit)
-                Box(
-                    modifier =
-                        Modifier
-                            .offset(y = 58.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    // Clicks inside the Surface, whose own clip shapes the highlight without cutting its shadow away.
-                    Surface(shape = CircleShape, shadowElevation = WhiteNoiseElevation.ProfileAvatar) {
-                        Box(
-                            Modifier
-                                .testTag(PROFILE_HEADER_AVATAR_TAG)
-                                .clip(CircleShape)
-                                .clickable(
-                                    enabled = contentReady,
-                                    onClickLabel =
-                                        stringResource(
-                                            if (avatarImageAvailable) {
-                                                R.string.profile_view_picture
-                                            } else {
-                                                R.string.profile_picture_edit
-                                            },
-                                        ),
-                                    role = Role.Button,
-                                    onClick = onOpenPicture,
-                                ).padding(4.dp),
-                        ) {
-                            Box {
-                                Avatar(
-                                    title = if (avatarLoadFinished && avatarImage == null) title else "",
-                                    seed = seed,
-                                    size = 108.dp,
-                                )
-                                val image = avatarImage
-                                if (image != null) {
-                                    // Apply alpha once on the wrapper so GIF overlays do not double-composite.
-                                    Box(
-                                        Modifier
-                                            .size(108.dp)
-                                            .clip(CircleShape)
-                                            .graphicsLayer { alpha = avatarImageAlpha.value },
-                                    ) {
-                                        Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                                        AnimatedProfileAvatarOverlay(pictureUrl, image, Modifier.fillMaxSize())
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Box(
-                        modifier =
-                            Modifier
-                                .align(Alignment.BottomEnd)
-                                .offset(x = 4.dp, y = 4.dp)
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(Color.Transparent)
-                                .clickable(
-                                    enabled = contentReady,
-                                    onClickLabel = editPictureLabel,
-                                    role = Role.Button,
-                                    onClick = onEditPicture,
-                                ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.ic_camera),
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.size(66.dp))
-            EmojiLabel(
-                title,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.testTag(PROFILE_HEADER_NAME_TAG),
-            )
-            Text(
-                npub,
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier =
-                    Modifier
-                        .minimumInteractiveComponentSize()
-                        .clickable(
-                            enabled = contentReady,
-                            onClickLabel = stringResource(R.string.copy),
-                            role = Role.Button,
-                            onClick = onCopyNpub,
-                        ).padding(horizontal = Dimens.spaceLg),
-                maxLines = 1,
-            )
-            if (pictureInvalid) {
-                Text(
-                    stringResource(R.string.profile_picture_invalid),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = Dimens.spaceLg),
-                )
-            }
-            if (!bannerValid) {
-                Text(
-                    stringResource(R.string.profile_banner_invalid),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = Dimens.spaceLg),
-                )
-            }
-        }
-        if (!contentReady) {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(PROFILE_BANNER_ASPECT_RATIO)
-                        .testTag(PROFILE_HERO_LOADING_TAG),
-            ) {}
         }
     }
 }

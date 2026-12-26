@@ -1,0 +1,84 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberSelectionUi.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "GroupMemberSelectButton",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberSelectionUi.kt",
+        "anchor": "fun GroupMemberSelectButton(",
+        "test_ids": [
+          "GRP-072"
+        ]
+      },
+      {
+        "surface": "GroupMemberSelectionTitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberSelectionUi.kt",
+        "anchor": "fun GroupMemberSelectionTitle(",
+        "test_ids": [
+          "GRP-072"
+        ]
+      },
+      {
+        "surface": "GroupMemberSelectionBar",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberSelectionUi.kt",
+        "anchor": "fun GroupMemberSelectionBar(",
+        "test_ids": [
+          "GRP-072"
+        ]
+      },
+      {
+        "surface": "GroupMemberRemovalReview",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberSelectionUi.kt",
+        "anchor": "fun GroupMemberRemovalReview(",
+        "test_ids": [
+          "GRP-072"
+        ]
+      },
+      {
+        "surface": "RemovalPeople",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberSelectionUi.kt",
+        "anchor": "fun RemovalPeople(",
+        "test_ids": [
+          "GRP-072",
+          "PRO-014"
+        ]
+      }
+    ],
+    "settings_controls": [],
+    "source_coverage": [
+      {
+        "surface": "R.string.select",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberSelectionUi.kt",
+        "anchor": "R.string.select",
+        "test_ids": [
+          "GRP-072"
+        ]
+      },
+      {
+        "surface": "R.string.remove",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberSelectionUi.kt",
+        "anchor": "R.string.remove",
+        "test_ids": [
+          "GRP-072"
+        ]
+      },
+      {
+        "surface": "R.string.confirm_remove_members_message",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberSelectionUi.kt",
+        "anchor": "R.string.confirm_remove_members_message",
+        "test_ids": [
+          "GRP-072"
+        ]
+      },
+      {
+        "surface": "R.string.admin",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberSelectionUi.kt",
+        "anchor": "R.string.admin",
+        "test_ids": [
+          "GRP-072"
+        ]
+      }
+    ]
+  }
+}
