@@ -30,6 +30,17 @@
           "ACC-010",
           "ACC-011"
         ]
+      },
+      {
+        "surface": "Protected actions say why an unlock did not go through",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RawKeyExportAuthentication.kt",
+        "anchor": "R.string.device_unlock_failed",
+        "test_ids": [
+          "ACC-010",
+          "ACC-011",
+          "SET-096",
+          "SEC-002"
+        ]
       }
     ]
   },

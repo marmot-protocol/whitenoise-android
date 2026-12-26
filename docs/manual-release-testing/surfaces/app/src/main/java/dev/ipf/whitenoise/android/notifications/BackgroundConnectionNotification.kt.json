@@ -47,6 +47,22 @@
           "NTF-003",
           "DIC-022"
         ]
+      },
+      {
+        "surface": "R.string.background_connection_stalled_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/BackgroundConnectionNotification.kt",
+        "anchor": "R.string.background_connection_stalled_title",
+        "test_ids": [
+          "NTF-077"
+        ]
+      },
+      {
+        "surface": "R.string.background_connection_stalled_text",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/BackgroundConnectionNotification.kt",
+        "anchor": "R.string.background_connection_stalled_text",
+        "test_ids": [
+          "NTF-077"
+        ]
       }
     ]
   },

@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions") // Cohesive sticker browser and pack detail page composables.
+
 package dev.ipf.whitenoise.android.ui.conversation.stickers
 
 import android.content.Intent
@@ -55,6 +57,7 @@ import dev.ipf.whitenoise.android.state.StickerLibrary
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.sonarStickerLink
 import dev.ipf.whitenoise.android.ui.common.ExactTextKeyboard
+import dev.ipf.whitenoise.android.ui.common.SearchTypingPause
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactSearchField
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
@@ -65,16 +68,35 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.time.TimeSource
 
-private const val SEARCH_DEBOUNCE_MS = 250L
+private const val SEARCH_LONGEST_PAUSE_MS = 250L
 
 /** The browser's last discovery read: its packs, the query they answer and whether the latest read failed. */
-internal class DiscoveryResults {
+internal class DiscoveryResults(
+    clock: TimeSource = TimeSource.Monotonic,
+) {
     var packs by mutableStateOf<List<StickerPackFfi>>(emptyList())
         private set
     var failed by mutableStateOf(false)
         private set
-    private var search: String? = null
+    private var search by mutableStateOf<String?>(null)
+    private var capped = false
+    private val typingPause = SearchTypingPause(clock, firstTextSettles = false)
+
+    /** Whether the last successful read was of a blank query, so an empty [packs] means there are none at all. */
+    val answersBlankQuery: Boolean get() = search?.isBlank() == true
+
+    /** Reads [query] once typing pauses; without a query it reads at once. */
+    suspend fun readAfterPause(
+        library: StickerLibrary,
+        query: String,
+    ) {
+        delay(typingPause.millisBefore(query, if (query.isBlank()) 0L else SEARCH_LONGEST_PAUSE_MS))
+        // A failed read ends early, and one cut off at the native limit can be quicker than the next, so neither
+        // shortens the wait. A cut-off read still sets an unknown one.
+        typingPause.measure({ !failed && (!capped || !typingPause.knowsReadTime) }) { read(library, query) }
+    }
 
     /**
      * Reads [query]; a failed read keeps this query's last results, minus packs installed since, but never shows
@@ -86,7 +108,7 @@ internal class DiscoveryResults {
     ) {
         val failure =
             attemptSticker {
-                packs = library.discover(query)
+                packs = library.discover(query) { capped = it }
                 search = query
             }
         failed = failure != null
@@ -131,6 +153,7 @@ internal fun StickerBrowserPage(
     onOpen: (StickerPackFfi) -> Unit,
     onBack: () -> Unit,
     onClose: () -> Unit,
+    clock: TimeSource = TimeSource.Monotonic,
 ) {
     var linkOpen by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
@@ -139,7 +162,7 @@ internal fun StickerBrowserPage(
     var refreshRequests by remember { mutableIntStateOf(0) }
     // Advances when a relay sync settles and when a failed read is retried; each advance re-reads the store.
     var discoveryReads by remember { mutableIntStateOf(0) }
-    val discovery = remember { DiscoveryResults() }
+    val discovery = remember(clock) { DiscoveryResults(clock) }
     val whiteNoise = rememberWhiteNoisePacks(library, refreshRequests)
     val discoverable = remember(discovery.packs, whiteNoise) { filterDiscoverablePacks(discovery.packs, whiteNoise) }
     LaunchedEffect(refreshRequests) {
@@ -149,8 +172,7 @@ internal fun StickerBrowserPage(
         discoveryReads++
     }
     LaunchedEffect(search, library.installed, discoveryReads) {
-        if (search.isNotBlank()) delay(SEARCH_DEBOUNCE_MS)
-        discovery.read(library, search)
+        discovery.readAfterPause(library, search)
     }
     StickerBrowserTopBar(
         linkOpen = linkOpen,
@@ -166,24 +188,21 @@ internal fun StickerBrowserPage(
         verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
         modifier = Modifier.fillMaxWidth().testTag("sticker.browser"),
     ) {
-        if (linkOpen) {
-            item {
-                StickerLinkField(library, onFailure) { pack ->
-                    linkOpen = false
-                    onOpen(pack)
-                }
-            }
-        }
+        stickerLinkSection(linkOpen, library, onFailure, onDismiss = { linkOpen = false }, onOpen = onOpen)
         whiteNoiseSection(whiteNoise, onOpen)
-        if (library.installed.isNotEmpty()) {
-            item { StickerSectionTitle(stringResource(R.string.sticker_packs_installed)) }
-            items(library.installed, key = { "installed:${it.coordinate}" }) { pack -> PackRow(pack) { onOpen(pack) } }
-        }
+        installedPacksSection(library.installed, onOpen)
         item { StickerSectionTitle(stringResource(R.string.sticker_packs_discover)) }
         item { StickerSearchField(search) { search = it } }
         discoveryResults(
             state =
-                StickerPresentation.discoveryState(syncing, discoverable.size, search, syncFailed, discovery.failed),
+                StickerPresentation.discoveryState(
+                    syncing,
+                    discoverable.size,
+                    search,
+                    syncFailed,
+                    discovery.failed,
+                    discovery.answersBlankQuery,
+                ),
             packs = discoverable,
             onOpen = onOpen,
             onRetry = { refreshRequests++ },
@@ -191,6 +210,33 @@ internal fun StickerBrowserPage(
         )
         item { StickerDisclosure(stringResource(R.string.sticker_packs_public_footer)) }
     }
+}
+
+/** Shows the paste-a-link input when [open] is true. */
+private fun LazyListScope.stickerLinkSection(
+    open: Boolean,
+    library: StickerLibrary,
+    onFailure: StickerFailureReporter,
+    onDismiss: () -> Unit,
+    onOpen: (StickerPackFfi) -> Unit,
+) {
+    if (!open) return
+    item {
+        StickerLinkField(library, onFailure) { pack ->
+            onDismiss()
+            onOpen(pack)
+        }
+    }
+}
+
+/** Shows the packs the account already installed. */
+private fun LazyListScope.installedPacksSection(
+    installed: List<StickerPackFfi>,
+    onOpen: (StickerPackFfi) -> Unit,
+) {
+    if (installed.isEmpty()) return
+    item { StickerSectionTitle(stringResource(R.string.sticker_packs_installed)) }
+    items(installed, key = { "installed:${it.coordinate}" }) { pack -> PackRow(pack) { onOpen(pack) } }
 }
 
 /** Opens the pack behind a pasted link or address. */

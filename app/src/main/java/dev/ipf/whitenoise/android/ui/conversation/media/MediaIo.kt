@@ -82,7 +82,9 @@ private fun createCaptureFile(
  * The provider may revoke access once the drop's grant ends. The composer
  * staging shelf previews and sends later, so it must hold a local FileProvider
  * URI rather than the provider's raw URI. This reads from the provider, so call
- * it off the main thread; [resolvedMime] is the type already resolved for [uri].
+ * it inside [runBoundedProviderRead]: the stream then reports progress to the
+ * watchdog, and a read it gives up on closes the stream and deletes the partial
+ * copy at once (#6385). [resolvedMime] is the type already resolved for [uri].
  *
  * The keyboard or clipboard app chooses [uri], so it passes the same foreign-source gate as share intents: a
  * `file:` URI or one of our own providers is refused before any read.
@@ -100,16 +102,21 @@ internal fun materializeReceiveContentImageUri(
         val suffix = receiveContentImageCacheSuffix(resolvedMime)
         val dir = OutgoingMediaDirs.composerPaste(context.noBackupFilesDir).apply { mkdirs() }
         val file = java.io.File.createTempFile("paste_", suffix, dir)
+        val handle = ProviderReadHandle.current()
+        handle?.registerTempFile(file)
         var handedOff = false
         try {
             val copied =
-                resolver.openInputStream(uri)?.use { input ->
+                resolver.openBoundedInputStream(uri, handle)?.use { input ->
                     MediaPipeline.copyStreamToFileWithinCap(input, file, maxBytes)
                 } == true
             if (!copied || file.length() <= 0L) {
                 null
             } else {
-                fileProviderUri(context, file).also { handedOff = true }
+                fileProviderUri(context, file).also {
+                    handle?.unregisterTempFile(file)
+                    handedOff = true
+                }
             }
         } finally {
             if (!handedOff) runCatching { file.delete() }

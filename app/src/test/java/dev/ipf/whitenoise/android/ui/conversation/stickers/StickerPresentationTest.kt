@@ -58,13 +58,15 @@ class StickerPresentationTest {
             search: String = "",
             failed: Boolean = false,
             readFailed: Boolean = false,
-        ) = StickerPresentation.discoveryState(loading, count, search, failed, readFailed)
+            blankReadSettled: Boolean = true,
+        ) = StickerPresentation.discoveryState(loading, count, search, failed, readFailed, blankReadSettled)
 
         assertEquals(DiscoveryState.Packs, state(count = 2, failed = true))
         assertEquals(DiscoveryState.Loading, state(loading = true))
         assertEquals(DiscoveryState.Unreachable, state(failed = true, search = "cat"))
         assertEquals(DiscoveryState.NoMatches, state(search = "cat"))
         assertEquals(DiscoveryState.NoneOnRelays, state())
+        assertEquals(DiscoveryState.Loading, state(blankReadSettled = false))
 
         assertEquals(DiscoveryState.LoadFailed, state(readFailed = true))
         assertEquals(DiscoveryState.LoadFailed, state(readFailed = true, search = "cat"))

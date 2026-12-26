@@ -900,6 +900,8 @@
     <string name="notification_removed_as_admin_of_unnamed_group">Вы больше не администратор группы</string>
     <string name="background_connection_notification_title">White Noise подключен</string>
     <string name="background_connection_notification_text">Ожидание сообщений</string>
+    <string name="background_connection_stalled_title">White Noise не подключен</string>
+    <string name="background_connection_stalled_text">Новые сообщения могут не приходить. Повторная попытка.</string>
     <string name="background_connection_notification_hint">Нажмите и удерживайте, чтобы скрыть это уведомление</string>
     <string name="notification_channel_background_connection">Фоновое подключение</string>
     <string name="notification_channel_background_connection_description">Поддерживает White Noise на связи для локальных уведомлений.</string>
@@ -1108,6 +1110,7 @@
     <string name="notification_delivery_push">Push-уведомления</string>
     <string name="notification_delivery_push_detail">Использует серверы Google (Firebase Cloud Messaging), чтобы ненадолго разбудить White Noise, после чего он безопасно проверяет сообщения.</string>
     <string name="notification_delivery_local_detail">Поддерживает постоянное соединение, пока уведомления включены.</string>
+    <string name="notification_delivery_local_stalled">Сейчас нет подключения. White Noise продолжает попытки.</string>
     <string name="notification_device_policy">Состояние устройства</string>
     <string name="notification_device_policy_detail">Разрешение определяет, появятся ли оповещения. Настройки батареи могут задерживать доставку в обоих режимах. Обновляется при возврате.</string>
     <string name="notification_permission_status">Разрешение уведомлений</string>
