@@ -7,7 +7,8 @@
     <string name="explanation_account_keys_export_raw">Compartilha sua chave privada como texto simples com um app que você escolher, após um aviso. A exportação criptografada é mais segura.</string>
     <string name="explanation_account_keys_reveal">Mostra ou oculta sua chave privada nesta tela. Ela não é copiada nem compartilhada.</string>
     <string name="explanation_account_keys_sign_out">Encerra a sessão deste perfil neste dispositivo. Grupos, histórico e rascunhos permanecem, e você pode entrar novamente pelo seletor de contas.</string>
-    <string name="explanation_account_keys_wipe">Remove permanentemente esta conta deste dispositivo, incluindo mensagens, dados de criptografia dos grupos e a chave armazenada. Você pode entrar novamente com a mesma chave, mas os grupos anteriores serão perdidos.</string>
+    <string name="explanation_account_keys_wipe">Remove permanentemente esta conta deste dispositivo, incluindo mensagens, dados de criptografia dos grupos e a chave armazenada. Para entrar novamente, você precisa de uma cópia salva da chave, e os grupos anteriores serão perdidos.</string>
+    <string name="explanation_account_keys_wipe_signer">Remove permanentemente esta conta deste dispositivo, incluindo mensagens e dados de criptografia dos grupos. Seu assinador guarda sua chave, então você pode entrar novamente por ele, mas os grupos anteriores serão perdidos.</string>
     <string name="explanation_account_keys_signout_invitation_keys">Quando ativado, suas chaves de convite publicadas são removidas dos relays ao sair, então ninguém pode convidar você para novos grupos enquanto estiver desconectado.</string>
     <string name="explanation_settings_profile_row">Abre Compartilhar e conectar para este perfil. Toque na chave curta para copiar a chave pública completa.</string>
     <string name="explanation_settings_profile_picture">Abre as opções desta foto de perfil.</string>

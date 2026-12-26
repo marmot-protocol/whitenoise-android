@@ -268,8 +268,8 @@
     <string name="invite">Пригласить</string>
     <string name="new_chat">Новый чат</string>
     <string name="error_not_white_noise_profile_qr">Этот код QR не является профилем White Noise.</string>
-    <string name="error_missing_key_package">Не удалось найти пригодный ключ чата для этого человека. Попросите установить или обновить White Noise и открыть приложение, затем повторите попытку.</string>
-    <string name="error_missing_key_package_for">Не удалось найти пригодный ключ чата для %1$s. Попросите установить или обновить White Noise и открыть приложение, затем повторите попытку.</string>
+    <string name="error_missing_key_package">Попросите этого человека установить или обновить White Noise и открыть его, затем попробуйте снова.</string>
+    <string name="error_missing_key_package_for">Попросите %1$s установить или обновить White Noise и открыть его, затем попробуйте снова.</string>
     <string name="invite_to_white_noise">Пригласить в White Noise</string>
     <string name="invite_friends">Пригласить друзей</string>
     <string name="invite_message">Присоединяйтесь ко мне в White Noise. Без номера телефона. Без слежки. Только настоящая приватность. Скачайте здесь: https://www.whitenoise.chat/download</string>
@@ -545,14 +545,24 @@
     <string name="forward_payload_too_large">Эти вложения слишком велики для совместной пересылки</string>
     <string name="forward_failed_expired">Срок действия вложения истёк до пересылки</string>
     <string name="forward_failed_session_changed">Аккаунт изменился. Закройте окно и повторите попытку.</string>
-    <string name="forward_failed_after_partial">%1$s · Отправлено %2$d из %3$d сообщений</string>
+    <plurals name="forward_failed_after_partial">
+        <item quantity="one">%1$s · Отправлено %2$d из %3$d сообщения</item>
+        <item quantity="few">%1$s · Отправлено %2$d из %3$d сообщений</item>
+        <item quantity="many">%1$s · Отправлено %2$d из %3$d сообщений</item>
+        <item quantity="other">%1$s · Отправлено %2$d из %3$d сообщения</item>
+    </plurals>
     <plurals name="forward_completed_summary">
         <item quantity="one">Переслано в %1$d чат</item>
         <item quantity="few">Переслано в %1$d чата</item>
         <item quantity="many">Переслано в %1$d чатов</item>
         <item quantity="other">Переслано в %1$d чата</item>
     </plurals>
-    <string name="forward_partial_summary">Переслано в %1$d из %2$d чатов</string>
+    <plurals name="forward_partial_summary">
+        <item quantity="one">Переслано в %1$d из %2$d чата</item>
+        <item quantity="few">Переслано в %1$d из %2$d чатов</item>
+        <item quantity="many">Переслано в %1$d из %2$d чатов</item>
+        <item quantity="other">Переслано в %1$d из %2$d чата</item>
+    </plurals>
     <string name="forward_failed_summary">Не удалось переслать в выбранные чаты</string>
     <string name="forward_start_failed">Не удалось начать пересылку. Закройте окно и повторите попытку.</string>
     <string name="forward_restore_discarded">Не удалось безопасно восстановить незавершённую пересылку, поэтому она была отменена</string>
@@ -821,7 +831,12 @@
     <string name="event">Событие</string>
     <string name="ref">Ссылка</string>
     <string name="size">Размер</string>
-    <string name="bytes_count">%1$d байт</string>
+    <plurals name="bytes_count">
+        <item quantity="one">%1$d байт</item>
+        <item quantity="few">%1$d байта</item>
+        <item quantity="many">%1$d байт</item>
+        <item quantity="other">%1$d байта</item>
+    </plurals>
     <string name="local">Местный</string>
     <string name="relay">Реле</string>
     <string name="unknown">Неизвестная группа</string>
@@ -1043,7 +1058,12 @@
     <string name="toast_notification_permission_denied">Разрешение на уведомление отклонено</string>
     <string name="toast_signed_out">Выйти</string>
     <string name="group_title_invite_from">Приглашение от %1$s</string>
-    <string name="group_title_people_count">Группа из %1$d участников</string>
+    <plurals name="group_title_people_count">
+        <item quantity="one">Группа из %1$d участника</item>
+        <item quantity="few">Группа из %1$d участников</item>
+        <item quantity="many">Группа из %1$d участников</item>
+        <item quantity="other">Группа из %1$d участника</item>
+    </plurals>
     <string name="just_you">Только вы</string>
     <string name="one_member">1 участник</string>
     <plurals name="members_count">
@@ -1167,7 +1187,12 @@
         <item quantity="other">%1$d сообщений будет скрыто из ленты чата для этого профиля на этом устройстве. Другие по-прежнему смогут их видеть.</item>
     </plurals>
     <string name="batch_delete_complete">Выбранные сообщения убраны</string>
-    <string name="batch_delete_failure_progress">Удалено %1$d из %2$d выбранных сообщений</string>
+    <plurals name="batch_delete_failure_progress">
+        <item quantity="one">Удалено %1$d из %2$d выбранного сообщения</item>
+        <item quantity="few">Удалено %1$d из %2$d выбранных сообщений</item>
+        <item quantity="many">Удалено %1$d из %2$d выбранных сообщений</item>
+        <item quantity="other">Удалено %1$d из %2$d выбранного сообщения</item>
+    </plurals>
     <string name="batch_delete_failures_local">Ошибки локального удаления: %1$d</string>
     <string name="batch_delete_failures_everyone">Ошибки удаления для всех: %1$d</string>
     <string name="batch_delete_failures_mixed">Ошибки локального удаления: %1$d · Ошибки удаления для всех: %2$d</string>
@@ -2246,7 +2271,12 @@
     <string name="setup_title">Настройка аккаунта</string>
     <string name="setup_working">Проверка аккаунта…</string>
     <string name="setup_stage_label">Этап %1$d из %2$d · %3$s</string>
-    <string name="setup_stage_completed">%1$d из %2$d этапов завершено</string>
+    <plurals name="setup_stage_completed">
+        <item quantity="one">%1$d из %2$d этапа завершено</item>
+        <item quantity="few">%1$d из %2$d этапов завершено</item>
+        <item quantity="many">%1$d из %2$d этапов завершено</item>
+        <item quantity="other">%1$d из %2$d этапа завершено</item>
+    </plurals>
     <string name="setup_stage_time_help">Некоторые проверки занимают больше времени.</string>
     <string name="setup_stage_unavailable">Ход этапа настройки недоступен</string>
     <string name="setup_acknowledge_single_device">Понятно — продолжить</string>
@@ -2395,10 +2425,11 @@
     <string name="onboarding_recover_setup_explanation">White Noise не может завершить сохранённую настройку входа в этот профиль. Сброс удалит эту настройку и завершит сеанс профиля на этом устройстве. То, что уже опубликовано в реле, останется там. При сбросе ничего нового не отправляется.\n\nПеред сбросом убедитесь, что у вас есть закрытый ключ профиля или доступ к его приложению для подписи. Ключ или приложение понадобятся для повторного входа.</string>
     <string name="onboarding_recover_setup_success">Настройка сброшена. Войдите снова, чтобы настроить этот профиль.</string>
     <string name="onboarding_recover_setup_failed">Не удалось сбросить настройку. Попробуйте ещё раз.</string>
-    <string name="group_recovery_automatic_failed">Не удалось восстановить синхронизацию группы.</string>
-    <string name="group_recovery_pending_reinvites">Некоторые приглашения повторяются автоматически.</string>
-    <string name="group_recovery_failed_reinvites">Некоторые приглашения не удалось восстановить. Пригласите этих людей снова в разделе сведений о группе.</string>
-    <string name="group_recovery_review_invitation_from">Предложение восстановления от %1$s</string>
+    <string name="group_recovery_automatic_failed">Автоматическое восстановление не удалось.</string>
+    <string name="group_recovery_title">Восстановление группы</string>
+    <string name="group_recovery_pending_reinvites">Повторная отправка ожидающих приглашений.</string>
+    <string name="group_recovery_failed_reinvites">Некоторые приглашения не удалось отправить. Пригласите снова в сведениях о группе.</string>
+    <string name="group_recovery_review_invitation_from">Проверить восстановление от %1$s</string>
     <string name="group_recovery_check_failed">Не удалось проверить восстановление группы. Повторите попытку.</string>
     <string name="group_convergence_parked">Этот чат перестал синхронизироваться. Отправленные вами сообщения будут ждать, пока он не обновится.</string>
     <string name="group_sync_details">Сведения о синхронизации</string>
@@ -2410,7 +2441,8 @@
     <string name="group_convergence_retry_failed">Не удалось повторить синхронизацию этого чата. Повторите попытку позже.</string>
     <string name="group_history_may_be_incomplete">В этом чате могут отсутствовать некоторые более ранние сообщения.</string>
     <string name="group_history_before_rejoin">Вы снова присоединились к этому чату. Сообщения до повторного вступления могут отсутствовать.</string>
-    <string name="account_history_may_be_incomplete">В этом аккаунте могут отсутствовать некоторые сообщения. White Noise не удалось подтвердить, что все сообщения были получены.</string>
+    <string name="account_history_may_be_incomplete">White Noise не смог подтвердить доставку каждого сообщения.</string>
+    <string name="account_history_may_be_incomplete_title">Часть сообщений может отсутствовать</string>
     <string name="history_notice_dismiss_failed">Не удалось закрыть уведомление об истории. Попробуйте ещё раз.</string>
     <string name="group_rejoin_title">Восстановить эту группу?</string>
     <string name="group_rejoin_invited_by">От %1$s\n%2$s</string>
@@ -2695,10 +2727,10 @@
     <string name="chat_list_delete_stopped_detail">\u2068Подтверждено удалений: %1$d из %2$d. Повторите «Удалить с этого устройства», чтобы проверить результат. Если ошибка сохраняется, перезапустите приложение.\u2069</string>
     <string name="group_image_destination_refused_detail">Адрес загрузки заблокирован правилами сетевой безопасности. Проверьте сервер загрузки и настройки сети, затем повторите попытку.</string>
     <string name="group_svg_rejected_detail">Не удалось обработать этот SVG. Выберите простой SVG, PNG или JPEG.</string>
-    <string name="error_invalid_key_package">Не удалось проверить опубликованный ключ чата для этого человека. Попросите обновить White Noise и опубликовать новый ключ чата, затем повторите попытку.</string>
-    <string name="error_invalid_key_package_for">Не удалось проверить опубликованный ключ чата для %1$s. Попросите обновить White Noise и опубликовать новый ключ чата, затем повторите попытку.</string>
-    <string name="error_incompatible_key_package">Ключ чата этого пользователя несовместим. Попросите его обновить и открыть White Noise, затем попробуйте снова.</string>
-    <string name="error_incompatible_key_package_for">Ключ чата пользователя %1$s несовместим. Попросите этого пользователя обновить и открыть White Noise, затем попробуйте снова.</string>
+    <string name="error_invalid_key_package">Этому человеку нужно обновить и открыть White Noise, затем попробуйте снова.</string>
+    <string name="error_invalid_key_package_for">%1$s нужно обновить и открыть White Noise, затем попробуйте снова.</string>
+    <string name="error_incompatible_key_package">Этому человеку нужно обновить White Noise, чтобы войти в этот чат. Попросите обновить и открыть его, затем попробуйте снова.</string>
+    <string name="error_incompatible_key_package_for">%1$s нужно обновить White Noise, чтобы войти в этот чат. Попросите обновить и открыть его, затем попробуйте снова.</string>
     <string name="new_message_copy_inbox_instructions">Скопировать инструкцию</string>
     <string name="new_message_inbox_instructions">Не удалось начать чат с вами в White Noise. Проверьте, пожалуйста, входящие ретрансляторы в настройках White Noise и дайте мне знать, когда можно попробовать снова.</string>
     <string name="error_missing_member_inbox">Нет пригодного входящего ретранслятора для этого человека. Попросите проверить входящие ретрансляторы в настройках White Noise, затем повторите попытку.</string>
@@ -2813,8 +2845,8 @@
     <string name="share_connect_save_to_gallery">Сохранить в галерею</string>
     <string name="media_storage_blocked_short">Недостаточно места</string>
     <string name="media_storage_blocked">Недостаточно места. Освободите место и нажмите, чтобы повторить.</string>
-    <string name="error_obsolete_key_package">Этому человеку нужно обновить White Noise, прежде чем его можно будет добавить. Попросите обновить и открыть приложение, затем повторите попытку.</string>
-    <string name="error_obsolete_key_package_for">%1$s нужно обновить White Noise, прежде чем его можно будет добавить. Попросите обновить и открыть приложение, затем повторите попытку.</string>
+    <string name="error_obsolete_key_package">Этому человеку нужно обновить White Noise перед добавлением. Попросите обновить и открыть его, затем попробуйте снова.</string>
+    <string name="error_obsolete_key_package_for">%1$s нужно обновить White Noise перед добавлением. Попросите обновить и открыть его, затем попробуйте снова.</string>
     <string name="error_directory_lookup_incomplete">Не удалось до конца проверить, можно ли добавить этого человека. Проверьте подключение и повторите попытку.</string>
     <string name="error_directory_lookup_incomplete_for">Не удалось до конца проверить, можно ли добавить %1$s. Проверьте подключение и повторите попытку.</string>
     <string name="error_message_not_editable">Это сообщение больше нельзя изменить.</string>

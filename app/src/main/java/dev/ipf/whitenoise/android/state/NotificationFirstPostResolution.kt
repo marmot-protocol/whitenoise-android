@@ -429,7 +429,9 @@ internal class NotificationConversationTitleResolver(
 internal fun notificationGroupTitleCopy(context: Context) =
     dev.ipf.whitenoise.android.core.GroupTitleCopy(
         inviteFromFormat = context.getString(R.string.group_title_invite_from),
-        groupOfPeopleFormat = context.getString(R.string.group_title_people_count),
+        peopleCount = { count ->
+            context.resources.getQuantityString(R.plurals.group_title_people_count, count, count)
+        },
         unknownTitle = context.getString(R.string.unknown),
         soleMemberTitle = context.getString(R.string.just_you),
     )

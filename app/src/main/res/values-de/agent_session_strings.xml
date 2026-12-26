@@ -25,7 +25,10 @@
     <string name="agent_tool_exit_code">Exit-Code %1$d</string>
     <string name="agent_item_running">Läuft</string>
     <string name="agent_tool_cwd">Ordner: %1$s</string>
-    <string name="agent_tool_output_cut">Ausgabe gekürzt. Volle Länge: %1$d Zeichen.</string>
+    <plurals name="agent_tool_output_cut">
+        <item quantity="one">Ausgabe gekürzt. Volle Länge: %1$d Zeichen.</item>
+        <item quantity="other">Ausgabe gekürzt. Volle Länge: %1$d Zeichen.</item>
+    </plurals>
     <string name="agent_tool_input">Eingabe</string>
     <string name="agent_tool_output">Ausgabe</string>
     <string name="agent_approval_answered">Beantwortet: %1$s</string>
@@ -120,6 +123,5 @@
     <string name="agent_model_follow_up_selected">Beim Senden wird die Nachricht in der laufenden Runde an %1$s gesendet. %2$s gilt für die nächste Runde.</string>
     <string name="agent_model_follow_up">In dieser Runde nachfragen</string>
     <string name="agent_model_use_current">%1$s verwenden</string>
-    <string name="agent_model_send_with_current">Mit %1$s senden</string>
     <string name="agent_model_send_wait">Prüfe vor dem Senden das Modell des Agenten</string>
 </resources>

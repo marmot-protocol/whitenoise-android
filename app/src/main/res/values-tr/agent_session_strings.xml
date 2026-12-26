@@ -25,7 +25,10 @@
     <string name="agent_tool_exit_code">Çıkış kodu %1$d</string>
     <string name="agent_item_running">Çalışıyor…</string>
     <string name="agent_tool_cwd">Konum: %1$s</string>
-    <string name="agent_tool_output_cut">Çıktı kısaltıldı. Tam uzunluk: %1$d karakter.</string>
+    <plurals name="agent_tool_output_cut">
+        <item quantity="one">Çıktı kısaltıldı. Tam uzunluk: %1$d karakter.</item>
+        <item quantity="other">Çıktı kısaltıldı. Tam uzunluk: %1$d karakter.</item>
+    </plurals>
     <string name="agent_tool_input">Girdi</string>
     <string name="agent_tool_output">Çıktı</string>
     <string name="agent_approval_answered">Yanıtlandı: %1$s</string>
@@ -120,6 +123,5 @@
     <string name="agent_model_follow_up_selected">Gönderdiğiniz mesaj %1$s adlı ajanın mevcut turuna eklenecek. %2$s modeli bir sonraki turda kullanılacak.</string>
     <string name="agent_model_follow_up">Mevcut turda devam et</string>
     <string name="agent_model_use_current">%1$s modelini kullan</string>
-    <string name="agent_model_send_with_current">%1$s modeliyle gönder</string>
     <string name="agent_model_send_wait">Göndermeden önce ajanın modelini kontrol edin</string>
 </resources>

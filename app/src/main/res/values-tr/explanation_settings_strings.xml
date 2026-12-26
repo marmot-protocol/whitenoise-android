@@ -7,7 +7,8 @@
     <string name="explanation_account_keys_export_raw">Özel anahtarını bir uyarının ardından düz metin olarak seçtiğin bir uygulamayla paylaşır. Şifreli dışa aktarma daha güvenlidir.</string>
     <string name="explanation_account_keys_reveal">Özel anahtarını bu ekranda gösterir veya gizler. Kopyalanmaz ya da paylaşılmaz.</string>
     <string name="explanation_account_keys_sign_out">Bu cihazda bu profilden çıkış yapar. Gruplar, geçmiş ve taslaklar kalır; hesap seçicisinden tekrar giriş yapabilirsin.</string>
-    <string name="explanation_account_keys_wipe">Bu hesabı mesajlar, grup şifreleme verileri ve saklanan anahtar dahil bu cihazdan kalıcı olarak kaldırır. Aynı anahtarla tekrar giriş yapabilirsin, ancak önceki gruplar kaybolur.</string>
+    <string name="explanation_account_keys_wipe">Bu hesabı mesajlar, grup şifreleme verileri ve saklanan anahtar dahil bu cihazdan kalıcı olarak kaldırır. Tekrar giriş yapmak için anahtarın kaydedilmiş bir kopyası gerekir ve önceki gruplar kaybolur.</string>
+    <string name="explanation_account_keys_wipe_signer">Bu hesabı mesajlar ve grup şifreleme verileri dahil bu cihazdan kalıcı olarak kaldırır. Anahtarın imzalama uygulamanda kalır, bu yüzden onunla tekrar giriş yapabilirsin, ancak önceki gruplar kaybolur.</string>
     <string name="explanation_account_keys_signout_invitation_keys">Açıkken, yayımlanmış davet anahtarların çıkış yaparken rölelerden kaldırılır; böylece oturum kapalıyken kimse seni yeni gruplara davet edemez.</string>
     <string name="explanation_settings_profile_row">Bu profil için Paylaş ve Bağlan ekranını açar. Tam genel anahtarı kopyalamak için kısa anahtara dokun.</string>
     <string name="explanation_settings_profile_picture">Bu profil resminin seçeneklerini açar.</string>

@@ -25,7 +25,9 @@
     <string name="agent_tool_exit_code">退出码 %1$d</string>
     <string name="agent_item_running">运行中</string>
     <string name="agent_tool_cwd">位于 %1$s</string>
-    <string name="agent_tool_output_cut">输出已截短。完整长度：%1$d 个字符。</string>
+    <plurals name="agent_tool_output_cut">
+        <item quantity="other">输出已截短。完整长度：%1$d 个字符。</item>
+    </plurals>
     <string name="agent_tool_input">输入</string>
     <string name="agent_tool_output">输出</string>
     <string name="agent_approval_answered">已回答：%1$s</string>
@@ -117,6 +119,5 @@
     <string name="agent_model_follow_up_selected">发送后，消息将加入与 %1$s 正在进行的对话轮次。%2$s 将用于下一轮。</string>
     <string name="agent_model_follow_up">继续当前轮次</string>
     <string name="agent_model_use_current">使用 %1$s</string>
-    <string name="agent_model_send_with_current">使用 %1$s 发送</string>
     <string name="agent_model_send_wait">发送前请检查代理的模型</string>
 </resources>

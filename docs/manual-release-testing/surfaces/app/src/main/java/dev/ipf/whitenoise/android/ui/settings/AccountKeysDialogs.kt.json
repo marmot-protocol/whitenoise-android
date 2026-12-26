@@ -333,9 +333,9 @@
         ]
       },
       {
-        "surface": "string:toast_app_lock_screen_lock_required",
+        "surface": "Export dialog says why an unlock did not go through",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysDialogs.kt",
-        "anchor": "R.string.toast_app_lock_screen_lock_required",
+        "anchor": "ui.exportUnlockFailure?.let { stringResource(it) }",
         "test_ids": [
           "ACC-010",
           "ACC-011"

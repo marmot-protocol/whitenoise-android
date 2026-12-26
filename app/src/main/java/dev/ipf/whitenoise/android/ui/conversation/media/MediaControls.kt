@@ -11,9 +11,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.retryAttachmentTransfer
 import dev.ipf.whitenoise.android.ui.theme.ScrimAlpha
@@ -46,7 +50,7 @@ internal enum class OpenAttachmentResult {
  */
 @Composable
 internal fun MediaCircleAction(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     contentDescription: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -68,6 +72,20 @@ internal fun MediaCircleAction(
     }
 }
 
+/** The Retry button of a load that failed. It names storage when a lack of free space stopped the load. */
+@Composable
+internal fun MediaRetryAction(
+    storageFailed: Boolean,
+    onRetry: () -> Unit,
+) {
+    MediaCircleAction(
+        icon = ImageVector.vectorResource(R.drawable.ic_refresh),
+        contentDescription =
+            stringResource(if (storageFailed) R.string.media_storage_blocked else R.string.media_tap_to_retry),
+        onClick = onRetry,
+    )
+}
+
 /** Centered scrim and upload spinner shared by album photo and video tiles while an upload is in flight. */
 @Suppress("FunctionNaming")
 @Composable
@@ -84,18 +102,31 @@ internal fun MediaTileUploadingScrim(modifier: Modifier = Modifier) {
     }
 }
 
-/** Retries a failed attachment transfer and re-requests its download once the engine accepts. */
+/**
+ * Requests the download the user tapped. Only an open chat keeps the request. Shared media covers the chat, so the
+ * tapped tile loads the file itself.
+ */
+internal fun requestAttachmentDownload(
+    controller: ConversationController,
+    messageIdHex: String,
+    attachmentIndex: Int,
+    load: ImageLoadState,
+) {
+    if (!controller.requestAttachmentDownload(messageIdHex, attachmentIndex)) load.loadForReader()
+}
+
+/** Retries an image transfer and requests the download again once the engine accepts the retry. */
 internal fun retryAttachmentDownload(
     controller: ConversationController,
     messageIdHex: String,
     attachmentIndex: Int,
-    onFailure: (Throwable?) -> Unit,
+    load: ImageLoadState,
 ) {
     controller.retryAttachmentTransfer(
         messageIdHex,
         attachmentIndex,
-        onAccepted = { controller.requestAttachmentDownload(messageIdHex, attachmentIndex) },
-        onFailure = onFailure,
+        onAccepted = { requestAttachmentDownload(controller, messageIdHex, attachmentIndex, load) },
+        onFailure = load.markFailed,
     )
 }
 

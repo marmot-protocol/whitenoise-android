@@ -108,7 +108,7 @@ internal suspend fun ChatsController.applyChatListWindowRows(
         else -> {
             windows.publishIfCurrent(frame) { rows ->
                 replacePresentedChatRows(rows, windows.installed(ChatListViewFfi.CHATS))
-                stagedChatListFrame = ChatListFrameMark(windows, frame.revision)
+                stagedChatListFrame = stagedChatListFrameMark(windows, frame.revision)
                 scheduleRecompute()
             }
             !windows.closed
