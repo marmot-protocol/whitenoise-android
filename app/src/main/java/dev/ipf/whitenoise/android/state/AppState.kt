@@ -1072,7 +1072,7 @@ class WhiteNoiseAppState private constructor(
         private set
 
     /** Direct identity import, setup recovery and Amber login; account activation stays here. */
-    @Suppress("MaxLineLength")
+    @Suppress("MaxLineLength", "TooManyFunctions")
     internal val identityImport: AppIdentityImport =
         AppIdentityImport(
             identityLoginCalls = identityLoginCalls,
@@ -1092,6 +1092,8 @@ class WhiteNoiseAppState private constructor(
                     override suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T = this@WhiteNoiseAppState.marmotIo(block)
 
                     override suspend fun <T> withAccountLifetime(block: suspend () -> T): T = this@WhiteNoiseAppState.withAccountLifetime(block)
+
+                    override suspend fun settleInterruptedWipes() = this@WhiteNoiseAppState.settleInterruptedWipes()
 
                     override suspend fun refreshAccounts() = this@WhiteNoiseAppState.refreshAccounts()
 

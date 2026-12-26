@@ -434,7 +434,7 @@ internal suspend fun WhiteNoiseAppState.finishAccountWipeCleanup(
  * confirmed is left to the account-list retry, so drafts recorded under an account that was never removed survive.
  * An unreadable record may hold a confirmed removal, so signing that label in finishes it as removed: the label's
  * drafts and shares are deleted, or the session stays closed while they cannot be, including while the label's
- * share identity cannot be recovered.
+ * share identity cannot be recovered. It is no proof of native removal, so contact details are never deleted from it.
  */
 internal suspend fun WhiteNoiseAppState.clearWipedDrafts(
     account: String,
@@ -459,7 +459,6 @@ internal suspend fun WhiteNoiseAppState.clearWipedDrafts(
                 unreadable ->
                     shareAccountOf(account)?.let {
                         AccountWipeCleanup(account, it, removed = true, editorPending = true, fcmTokenDelete = true)
-                            .copy(contactPending = true)
                     }
                 pending?.removed == true -> pending
                 else -> pending?.copy(voiceOnly = true)

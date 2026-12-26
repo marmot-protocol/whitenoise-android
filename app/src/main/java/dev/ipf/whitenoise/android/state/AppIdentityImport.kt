@@ -26,6 +26,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 /** Callbacks [AppIdentityImport] needs from the process-wide app state; every read is live at call time. */
+@Suppress("TooManyFunctions") // Process-wide state bridge for identity import, recovery, and wipe gating.
 internal interface AppIdentityImportHost {
     val runtimeGeneration: Int
 
@@ -43,6 +44,9 @@ internal interface AppIdentityImportHost {
     suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T
 
     suspend fun <T> withAccountLifetime(block: suspend () -> T): T
+
+    /** Finishes or blocks interrupted wipes before a sign-in can restore a wiped account's label. */
+    suspend fun settleInterruptedWipes()
 
     suspend fun refreshAccounts()
 
@@ -106,6 +110,7 @@ internal class AppIdentityImport(
                     host.marmotOrNull() === originRuntime &&
                     host.accountSession.handoff.isCurrent(originSelection)
             }
+            host.settleInterruptedWipes()
             val setup = beginIdentitySetup(trimmed, originRuntime, originEpoch, ownsOrigin, selectedRelaysOnly)
             if (setup != null) {
                 IdentityImportOutcome.SetupStarted
@@ -148,6 +153,7 @@ internal class AppIdentityImport(
                     host.marmotOrNull() === originRuntime &&
                     host.accountSession.handoff.isCurrent(originSelection)
             }
+            host.settleInterruptedWipes()
             val summary = engineRecoveringLogin(trimmed, selectedRelaysOnly, ownsOrigin)
             activateImportedIdentity(summary, originRuntime, originEpoch, originSelection)
             IdentityImportOutcome.Success
@@ -312,6 +318,7 @@ internal class AppIdentityImport(
     @Suppress("TooGenericExceptionCaught") // Failures map to a user-facing outcome; cancellation is rethrown.
     suspend fun loginWithAmber(selectedRelaysOnly: Boolean = false) {
         try {
+            host.settleInterruptedWipes()
             val runtime = host.marmot()
             val epoch = host.runtimeGeneration
             val selection = host.accountSession.handoff.capture()

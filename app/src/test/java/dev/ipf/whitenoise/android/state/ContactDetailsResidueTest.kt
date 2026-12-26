@@ -218,6 +218,145 @@ class ContactDetailsResidueTest {
         assertTrue(leavingPictures.exists())
     }
 
+    /**
+     * The process stopped after native removal committed but before the journal recorded it. With no account-list
+     * retry run, importing the same key settles that wipe before the engine can restore the label.
+     */
+    @Test
+    fun importingTheSameKeySettlesAnInterruptedWipeFirst() =
+        runMainLooperTest {
+            val wiping = appState(active = LEAVING)
+            seed(wiping, LEAVING)
+            seed(wiping, STAYING)
+            val leavingPictures = pictureDirectory(wiping, LEAVING)
+            recordUnconfirmedWipe(wiping)
+            wiped = true
+
+            var detailsAtImport: String? = "login not reached"
+            var picturesAtImport = true
+            lateinit var restarted: WhiteNoiseAppState
+            val engine =
+                object : IdentityLoginCalls by RecordingIdentityLoginCalls(loginFails = { error("unused") }) {
+                    override suspend fun login(
+                        nsec: String,
+                        relays: List<String>,
+                        keyPackageRelays: List<String>,
+                        selectedRelaysOnly: Boolean,
+                    ): AccountSummaryFfi {
+                        val store = restarted.contactPictureStore.detailsStore
+                        detailsAtImport = ContactNicknamePreferences.readNickname(store, LEAVING, CONTACT)
+                        picturesAtImport = leavingPictures.exists()
+                        wiped = false
+                        return account(LEAVING)
+                    }
+                }
+            restarted = appState(active = STAYING, identityLoginCalls = engine)
+
+            restarted.identityImport.importIdentity("nsec1" + "q".repeat(58))
+
+            assertNull(detailsAtImport)
+            assertFalse(picturesAtImport)
+            assertRemoved(restarted, LEAVING)
+            assertKept(restarted, STAYING)
+        }
+
+    /** A damaged journal written before native removal proves nothing, so a still-listed account keeps everything. */
+    @Test
+    fun anUnreadableJournalKeepsAListedAccountsContactDetails() =
+        runMainLooperTest {
+            val wiping = appState(active = LEAVING)
+            seed(wiping, LEAVING)
+            val leavingPictures = pictureDirectory(wiping, LEAVING)
+            recordUnconfirmedWipe(wiping)
+            File(application.noBackupFilesDir, "account-wipe-cleanup/${accountWipeJournalFileName(LEAVING)}")
+                .writeText("{")
+
+            val restarted = appState(active = STAYING)
+            restarted.settleInterruptedWipes()
+            restarted.setActiveAccount(LEAVING)
+
+            assertEquals(LEAVING, restarted.activeAccountRef)
+            assertKept(restarted, LEAVING)
+            assertEquals(1, leavingPictures.listFiles().orEmpty().size)
+        }
+
+    /** A newer account list arriving mid-pass stops it, both before the records commit and before files are deleted. */
+    @Test
+    fun aListReplacedDuringThePassKeepsRecordsAndPictures() {
+        val state = appState()
+        seed(state, LEAVING)
+        val leavingPictures = pictureDirectory(state, LEAVING)
+        val absent = AccountResidueMatch.absentFrom(listOf(account(STAYING)))
+
+        removeWhileReplacingTheList(state, absent, replaceAfterChecks = 1)
+        assertKept(state, LEAVING)
+        assertEquals(1, leavingPictures.listFiles().orEmpty().size)
+
+        removeWhileReplacingTheList(state, absent, replaceAfterChecks = 2)
+        assertRemoved(state, LEAVING)
+        assertEquals(1, leavingPictures.listFiles().orEmpty().size)
+    }
+
+    /**
+     * The legacy plaintext deletion reaches memory but not disk. The removal keeps failing until it is durable, and a
+     * restarted process that reads the surviving values from disk removes them.
+     */
+    @Test
+    fun anUnwrittenLegacyDeletionKeepsTheRemovalPendingAcrossARestart() {
+        val delegate = application.getSharedPreferences("legacy-contact-fault", Context.MODE_PRIVATE)
+        val nickname = checkNotNull(ContactNicknamePreferences.preferenceKey(LEAVING, CONTACT))
+        val note = checkNotNull(ContactNotesPreferences.preferenceKey(LEAVING, CONTACT))
+        assertTrue(
+            delegate
+                .edit()
+                .clear()
+                .putString(nickname, "Old nickname")
+                .putString(note, "Old note")
+                .commit(),
+        )
+        val disk = DiskFaultPreferences(delegate, legacyKeys = setOf(nickname, note))
+        val departing = AccountResidueMatch.departing(LEAVING, null)
+        val root = File(application.noBackupFilesDir, "contact-pictures")
+
+        disk.failLegacyRemoval = true
+        val first = ContactPictureStore(disk, root)
+        assertThrows(IllegalStateException::class.java) { first.removeAccounts(departing) }
+        assertFalse(delegate.contains(nickname))
+        assertThrows(IllegalStateException::class.java) { first.removeAccounts(departing) }
+
+        disk.restart()
+        assertTrue(delegate.contains(nickname))
+        disk.failLegacyRemoval = false
+        val restarted = ContactPictureStore(DiskFaultPreferences(delegate, setOf(nickname, note)), root)
+        restarted.removeAccounts(departing)
+
+        assertFalse(delegate.contains(nickname))
+        assertFalse(delegate.contains(note))
+        assertNull(ContactNicknamePreferences.readNickname(restarted.detailsStore, LEAVING, CONTACT))
+        assertNull(ContactNotesPreferences.readNotes(restarted.detailsStore, LEAVING, CONTACT))
+    }
+
+    /** Runs one removal pass whose account list is replaced right after its [replaceAfterChecks]th check. */
+    private fun removeWhileReplacingTheList(
+        state: WhiteNoiseAppState,
+        match: AccountResidueMatch,
+        replaceAfterChecks: Int,
+    ) {
+        val token = state.accountListLifetime.advance()
+        var checks = 0
+        state.contactPictureStore.removeAccounts(match) {
+            val current = state.accountListLifetime.isCurrent(token)
+            if (++checks == replaceAfterChecks) state.accountListLifetime.advance()
+            current
+        }
+    }
+
+    /** Writes the record a wipe commits before native removal, leaving removal unconfirmed. */
+    private fun recordUnconfirmedWipe(state: WhiteNoiseAppState) {
+        val record = buildPreparedAccountWipeCleanup(null, LEAVING, account(LEAVING).accountIdHex, owed = false)
+        assertTrue(state.accountWipeCleanupJournal().record(record))
+    }
+
     /** Triggers account-list residue reconciliation for [accounts]. */
     private fun reconcile(
         state: WhiteNoiseAppState,
@@ -289,19 +428,22 @@ class ContactDetailsResidueTest {
     }
 
     /** Builds a [WhiteNoiseAppState] backed by the failable-commit test context and the fake engine. */
-    private fun appState(active: String = STAYING) =
-        WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore.forContext(context),
-            accountIdHexResolver = { null },
-            accounts = listOf(account(LEAVING), account(STAYING)),
-            activeAccountRef = active,
-        ).also { state ->
-            WhiteNoiseAppState::class.java
-                .getDeclaredField("marmotRuntime")
-                .apply { isAccessible = true }
-                .set(state, AppMarmotRuntime(rootPath = "test", marmot = marmot))
-        }
+    private fun appState(
+        active: String = STAYING,
+        identityLoginCalls: IdentityLoginCalls? = null,
+    ) = WhiteNoiseAppState(
+        context = context,
+        draftStore = DraftStore.forContext(context),
+        accountIdHexResolver = { null },
+        accounts = listOf(account(LEAVING), account(STAYING)),
+        activeAccountRef = active,
+        identityLoginCalls = identityLoginCalls,
+    ).also { state ->
+        WhiteNoiseAppState::class.java
+            .getDeclaredField("marmotRuntime")
+            .apply { isAccessible = true }
+            .set(state, AppMarmotRuntime(rootPath = "test", marmot = marmot))
+    }
 
     /** The engine calls a wipe of [LEAVING] and a later activation make; [wiped] drops it from the account list. */
     @Suppress("UNCHECKED_CAST")
@@ -376,6 +518,50 @@ class ContactDetailsResidueTest {
                 }
             }
         }
+
+    /** Preferences whose legacy removal can update memory without reaching the simulated disk. */
+    private class DiskFaultPreferences(
+        private val delegate: SharedPreferences,
+        private val legacyKeys: Set<String>,
+    ) : SharedPreferences by delegate {
+        var failLegacyRemoval = false
+        private var disk: Map<String, Any?> = delegate.all.toMap()
+
+        override fun edit(): SharedPreferences.Editor {
+            val editor = delegate.edit()
+            return object : SharedPreferences.Editor by editor {
+                private var removesLegacy = false
+
+                override fun remove(key: String): SharedPreferences.Editor {
+                    removesLegacy = removesLegacy || key in legacyKeys
+                    editor.remove(key)
+                    return this
+                }
+
+                override fun putString(
+                    key: String,
+                    value: String?,
+                ): SharedPreferences.Editor {
+                    editor.putString(key, value)
+                    return this
+                }
+
+                override fun commit(): Boolean {
+                    check(editor.commit())
+                    if (failLegacyRemoval && removesLegacy) return false
+                    disk = delegate.all.toMap()
+                    return true
+                }
+            }
+        }
+
+        /** Replaces memory with what reached disk, as a new process would load it. */
+        fun restart() {
+            val edit = delegate.edit().clear()
+            disk.forEach { (key, value) -> edit.putString(key, value as String) }
+            check(edit.commit())
+        }
+    }
 
     private companion object {
         const val LEAVING = "account-a"

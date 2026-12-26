@@ -198,8 +198,9 @@ internal class ContactPictureStore(
 
     /**
      * Removes the nickname, notes and picture records, then the picture directories, of every account [match]
-     * accepts, while [isCurrent] holds. Directories go even when their records are already gone. Throws when the
-     * records or a directory could not be removed, so a later account list tries again.
+     * accepts, while [isCurrent] holds; it is asked again before the records commit and before each directory goes,
+     * because a newer account list can arrive during the I/O. Directories go even when their records are already gone.
+     * Throws when the records or a directory could not be removed, so a later account list tries again.
      */
     fun removeAccounts(
         match: AccountResidueMatch,
@@ -208,14 +209,27 @@ internal class ContactPictureStore(
         synchronized(lock) {
             if (!isCurrent()) return
             records.loadLocked()
-            val (_, committed) = detailsStore.removeMatchingDurablyLocked { isContactRecordOf(it, match) }
-            check(committed) { "contact details cleanup not saved" }
-            records.publishLocked()
-            val directories = root.listFiles()
-            check(directories != null || !root.exists()) { "contact picture directories unreadable" }
-            val departing = directories.orEmpty().filter { it.isDirectory && match.trimmedLabelToken(it.name) }
-            departing.forEach(bytes::removeOwner)
-            check(departing.none(File::exists)) { "contact picture files not removed" }
+            // Loading can migrate and take a while, so finish it before the last check ahead of the commit.
+            detailsStore.readAllOrNullLocked()
+            if (isCurrent()) {
+                val (_, committed) = detailsStore.removeMatchingDurablyLocked { isContactRecordOf(it, match) }
+                check(committed) { "contact details cleanup not saved" }
+                records.publishLocked()
+                val directories = root.listFiles()
+                check(directories != null || !root.exists()) { "contact picture directories unreadable" }
+                val departing = directories.orEmpty().filter { it.isDirectory && match.trimmedLabelToken(it.name) }
+                var superseded = false
+                for (directory in departing) {
+                    if (!isCurrent()) {
+                        superseded = true
+                        break
+                    }
+                    bytes.removeOwner(directory)
+                }
+                if (!superseded) {
+                    check(departing.none(File::exists)) { "contact picture files not removed" }
+                }
+            }
         }
     }
 
@@ -335,7 +349,7 @@ internal class ContactPictureStore(
         }
 
         internal fun logSurvivingRecords() {
-            Log.w(LOG_TAG, "private picture records survived teardown; orphan maintenance retries")
+            Log.w(LOG_TAG, "private picture records survived teardown; account-list cleanup retries")
         }
     }
 }

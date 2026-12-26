@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.annotation.VisibleForTesting
 import java.security.GeneralSecurityException
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Keystore-backed AES-256-GCM store for account-private contact nicknames, notes, and picture records,
@@ -37,32 +38,59 @@ internal class ContactDetailsSecureStore private constructor(
             false
         }
 
-    fun removeMatchingDurablyLocked(predicate: (String) -> Boolean): Pair<Boolean, Boolean> =
-        removeMatchingSecureAndLegacy(
+    /**
+     * Removes the matching records, returning whether anything went and whether the removal is durable. Every legacy
+     * plaintext record must be retired on disk first, or a restart could import a removed value again.
+     */
+    fun removeMatchingDurablyLocked(predicate: (String) -> Boolean): Pair<Boolean, Boolean> {
+        val retired =
+            try {
+                migrateLegacyLocked()
+            } catch (_: GeneralSecurityException) {
+                false
+            }
+        if (!retired) return false to false
+        return removeMatchingSecureAndLegacy(
             secureStore = secureStore,
             policy = SecureStoreRemovalPolicy(legacyPreferences, ::isPrivateContactRecordKey),
-            migrateLegacy = ::migrateLegacyLocked,
+            migrateLegacy = {},
             predicate = predicate,
         )
+    }
 
+    /**
+     * Copies legacy records into the encrypted store and deletes them, returning whether that deletion is on disk. A
+     * failed commit still drops the keys from memory, so their names are kept here and committed again.
+     */
     @Suppress("ReturnCount")
-    private fun migrateLegacyLocked() {
-        if (legacyMigrated) return
-        val legacy = legacyPreferences ?: return
+    private fun migrateLegacyLocked(): Boolean {
+        if (legacyMigrated) return true
+        val legacy = legacyPreferences ?: return true
         val entries =
             legacy.all.entries
                 .filter { (key, value) -> value is String && isPrivateContactRecordKey(key) }
                 .associate { (key, value) -> key to value as String }
-        if (entries.isEmpty()) {
+        val unretired = unretiredLegacyKeys[snapshotKey].orEmpty()
+        if (entries.isEmpty() && unretired.isEmpty()) {
             legacyMigrated = true
-            return
+            return true
         }
-        val existing = secureStore.readAll()
-        val missing = entries.filterKeys { it !in existing }
-        if (missing.isNotEmpty() && !secureStore.putAllDurably(missing)) return
+        if (entries.isNotEmpty()) {
+            val existing = secureStore.readAll()
+            val missing = entries.filterKeys { it !in existing }
+            if (missing.isNotEmpty() && !secureStore.putAllDurably(missing)) return false
+        }
+        val keys = unretired + entries.keys
         val edit = legacy.edit()
-        entries.keys.forEach(edit::remove)
-        if (edit.commit()) legacyMigrated = true
+        keys.forEach(edit::remove)
+        val durable = edit.commit()
+        if (durable) {
+            unretiredLegacyKeys.remove(snapshotKey)
+            legacyMigrated = true
+        } else {
+            unretiredLegacyKeys[snapshotKey] = keys
+        }
+        return durable
     }
 
     companion object {
@@ -71,6 +99,9 @@ internal class ContactDetailsSecureStore private constructor(
         private val PRIVATE_RECORD_PREFIXES =
             listOf(CONTACT_PICTURE_PREFIX, ContactNicknamePreferences.KeyPrefix, ContactNotesPreferences.KeyPrefix)
         private val keyProviders = SecureStoreKeyProviderHolder(KEY_ALIAS)
+
+        /** Legacy keys whose deletion has not reached disk, shared by every instance over the same preferences. */
+        private val unretiredLegacyKeys = ConcurrentHashMap<Any, Set<String>>()
 
         fun isPrivateContactRecordKey(key: String): Boolean = PRIVATE_RECORD_PREFIXES.any(key::startsWith)
 
