@@ -21,7 +21,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal interface AppContactDetailsHost {
     val activeAccountRef: String?
     val accounts: List<AccountSummaryFfi>
-    val appLockScreenVisible: Boolean
+    val appLockCoversApp: Boolean
     val signOutInProgress: Boolean
     val wipeInProgress: Boolean
     val mutationsScope: CoroutineScope
@@ -210,7 +210,7 @@ internal class AppContactDetails(
         ) {
             return false to null
         }
-        if (host.appLockScreenVisible) return true to null
+        if (host.appLockCoversApp) return true to null
         val private = contactPictureStore.reference(account, contact)?.cacheKey?.let(AvatarImageLoader::cachedImage)
         val published = host.profiles.cachedAvatarUrl(contact)
         return true to

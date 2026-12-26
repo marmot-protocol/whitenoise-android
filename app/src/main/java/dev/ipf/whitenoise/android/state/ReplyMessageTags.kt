@@ -82,14 +82,6 @@ internal fun ConversationController.replyTargetForSend(selected: String?): Resul
     return Result.failure(IllegalStateException("reply target has no event id yet"))
 }
 
-/**
- * The reply tags a poll or sticker send carries for [reply]: none without a reply, or the `e` and `q` pair for the
- * event id [replyTargetForSend] resolves. While its message has none, the result is a failure after that notice, so
- * the send publishes nothing and the reply stays selected.
- */
-internal fun ConversationController.replyTagsForSend(reply: ReplySnapshot): Result<List<List<String>>> =
-    replyTargetForSend(reply.targetMessageIdHex).map { target -> target?.let(::replyMessageTags).orEmpty() }
-
 /** True when the composer's reply, if any, can be carried by a poll or sticker. */
 internal fun ConversationController.replyAllowsTaggedSend(): Boolean = !snapshotReply().unpublishable
 

@@ -37,6 +37,7 @@
     <string name="poll_closed">Sondage terminé</string>
     <string name="poll_vote_failed">Impossible d\'envoyer le vote</string>
     <string name="poll_create_failed">Impossible de créer le sondage</string>
+    <string name="poll_create_failed_kept">Votre sondage est conservé. Choisissez « Créer un sondage » pour réessayer.</string>
     <string name="poll_enter_question">Saisissez une question.</string>
     <string name="poll_question_too_long">Cette question est trop longue.</string>
     <string name="poll_add_two_options">Ajoutez au moins deux options.</string>
@@ -428,6 +429,11 @@
     <string name="remove_member">Retirer du groupe</string>
     <string name="confirm_remove_member_title">Retirer le membre ?</string>
     <string name="confirm_remove_member_message">%1$s perdra l\'accès à cette conversation. Aucune notification ne sera envoyée.</string>
+    <plurals name="confirm_remove_members_title">
+        <item quantity="one">Retirer %1$d membre ?</item>
+        <item quantity="other">Retirer %1$d membres ?</item>
+    </plurals>
+    <string name="confirm_remove_members_message">Ces personnes perdront l’accès à cette conversation. Aucune notification ne sera envoyée.</string>
     <string name="confirm_step_down_admin_message">Vous perdrez vos droits d’administration pour ce groupe. Un autre admin pourra vous les rendre plus tard.</string>
     <string name="confirm_leave_title">Quitter la discussion ?</string>
     <string name="confirm_leave_message">Vous serez retiré de ce groupe. Une nouvelle invitation sera nécessaire pour le rejoindre.</string>
@@ -948,6 +954,11 @@
     <string name="toast_couldnt_add_member_duplicate_detail">Impossible d’ajouter %1$s. Cette personne est déjà membre, ou sa clé de signature entre en conflit avec celle d’un membre existant.</string>
     <string name="toast_member_removed">Membre supprimé</string>
     <string name="toast_couldnt_remove_member">Impossible de retirer le membre. Veuillez réessayer.</string>
+    <plurals name="toast_members_removed">
+        <item quantity="one">%1$d membre retiré</item>
+        <item quantity="other">%1$d membres retirés</item>
+    </plurals>
+    <string name="toast_couldnt_remove_people">Impossible de retirer %1$s</string>
     <string name="toast_group_roster_changed">Les membres du groupe ont changé. Vérifiez le groupe et réessayez.</string>
     <string name="toast_group_member_changes_busy">Attendez la fin d’une modification des membres.</string>
     <string name="toast_group_member_change_unconfirmed">Modification non confirmée. Actualisez la liste des membres avant de réessayer.</string>

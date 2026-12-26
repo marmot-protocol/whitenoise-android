@@ -93,7 +93,7 @@ internal class AgentFailureNotificationTest : NotificationContentRetractionTestB
             assertEquals(2, writes.get())
         }
 
-    /** An open chat, a muted chat, the app lock screen and an unreadable timeline post nothing and use up no alert. */
+    /** An open chat, a muted chat and an unreadable timeline post nothing and use up no alert. */
     @Test
     fun withheldFailuresCanStillAlertLater() =
         withFixture { fixture ->
@@ -111,11 +111,6 @@ internal class AgentFailureNotificationTest : NotificationContentRetractionTestB
             assertFalse("the chat is muted", cardActive())
             muted.set(false)
 
-            setLockScreen(fixture, true)
-            deliver(fixture, failure(fixture))
-            assertFalse("the app lock screen is showing", cardActive())
-            setLockScreen(fixture, false)
-
             failReads.set(true)
             deliver(fixture, failure(fixture))
             assertFalse("an unreadable row proves nothing", cardActive())
@@ -123,6 +118,18 @@ internal class AgentFailureNotificationTest : NotificationContentRetractionTestB
 
             deliver(fixture, failure(fixture))
             assertCardShowsOnlyFixedSentence()
+        }
+
+    /** #6351: with the lock screen in front, the failure is announced without saying what happened. */
+    @Test
+    fun appLockInFrontHidesTheSentence() =
+        withFixture { fixture ->
+            fixture.onMain { fixture.appState.setAppInForeground(true) }
+            setLockScreen(fixture, true)
+            deliver(fixture, failure(fixture))
+            assertTrue(cardActive())
+            val text = activeCardText().orEmpty()
+            assertFalse(text, text.contains(failureText) || text.contains(PROVIDER_TEXT))
         }
 
     /** The name-only and no-preview settings keep even the fixed sentence off the card. */

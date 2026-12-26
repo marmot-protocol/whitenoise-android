@@ -14,7 +14,8 @@
           "GRP-065",
           "SEC-014",
           "PRO-014",
-          "SEC-028"
+          "SEC-028",
+          "GRP-072"
         ]
       },
       {
@@ -27,7 +28,8 @@
           "GRP-051",
           "SEC-014",
           "PRO-014",
-          "SEC-028"
+          "SEC-028",
+          "GRP-072"
         ]
       },
       {
@@ -89,6 +91,14 @@
         "anchor": "controller.profileGroupContextFor(member.memberIdHex)",
         "test_ids": [
           "PRO-016"
+        ]
+      },
+      {
+        "surface": "Member row Select action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberRoster.kt",
+        "anchor": "R.string.select",
+        "test_ids": [
+          "GRP-072"
         ]
       }
     ]
