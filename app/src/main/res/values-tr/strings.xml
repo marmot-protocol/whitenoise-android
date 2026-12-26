@@ -2105,6 +2105,7 @@
     <string name="transcribe_audio">Metne dönüştür</string>
     <string name="audio_transcription_working">Kayıt bu cihazda metne dönüştürülüyor…</string>
     <string name="audio_transcription_generated">Oluşturulan döküm · gönderenin yazdığı metin değildir</string>
+    <string name="audio_transcription_translated">Çevrilmiş döküm · gönderenin yazdığı metin değildir</string>
     <string name="audio_transcription_android_version">Kayıtları metne dönüştürmek için Android 13 veya üzeri gerekir.</string>
     <string name="audio_transcription_provider_missing">Bu cihazda kayıtları metne dönüştürmek için Offline Speech to Text uygulamasını yükleyin ve bir konuşma modeli kurun.</string>
     <string name="audio_transcription_provider_outdated">Offline Speech to Text uygulamasını 0.21.0 veya daha yeni bir sürüme güncelleyin. Önceki sürümlerin yalnızca kayıtları metne dönüştürmek için uygunluğu doğrulanmamıştır.</string>

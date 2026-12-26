@@ -22,10 +22,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -49,7 +47,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterIsInstance
 
 /**
- * The message's translation identity for its current text and target, or null when it cannot be translated.
+ * One part's translation identity for its current text and target, or null when it cannot be translated.
  * An unusable saved target leaves the target empty, so automatic translation waits for an explicit choice instead
  * of substituting one, while the menu's Translate falls back to the device language for that message.
  */
@@ -59,17 +57,20 @@ internal fun rememberMessageTranslationSource(
     text: String,
     account: String?,
     group: String,
-    automaticEligible: Boolean,
     sourceRevision: String = "",
     incomingRecordedAt: ULong? = null,
+    recording: String? = null,
 ): TranslationSource? {
     val session = LocalConversationTranslation.current
     val choice = account?.let { session?.incoming }
     val defaultSource =
         remember(messageId, text, choice?.target, sourceRevision, account, group, choice != null, incomingRecordedAt) {
             choice
-                ?.takeIf { text.isNotBlank() && text.length <= MAX_TRANSLATION_TEXT }
-                ?.let { TranslationSource(messageId, text, it.target.orEmpty(), sourceRevision, incomingRecordedAt) }
+                ?.takeIf { text.isTranslatable() }
+                ?.let {
+                    val target = it.target.orEmpty()
+                    TranslationSource(messageId, text, target, sourceRevision, incomingRecordedAt, recording)
+                }
         }
     // An explicit Translate may have used the device-language fallback. Its request and result already use
     // that target in the session, so the same key can recover the manual choice when the bubble returns.
@@ -81,20 +82,6 @@ internal fun rememberMessageTranslationSource(
         fallbackSource?.takeIf {
             session?.pendingSources?.contains(it) == true || session?.renditions?.containsKey(it) == true
         } ?: defaultSource
-    // Session epoch, failure and capacity are watched inside the effect rather than keyed in composition: every
-    // bubble reads this, and one source's removal would otherwise recompose every visible message.
-    val automaticEnabled = automaticEligible && choice?.enabled == true
-    if (session != null) {
-        SideEffect { session.replyLanguage.sourceChanged(messageId, source) }
-    }
-    if (session != null && defaultSource != null && automaticEnabled) {
-        LaunchedEffect(defaultSource, session, choice) {
-            if (!OfflineTranslatorLanguageCatalog.supportsTarget(defaultSource.target)) return@LaunchedEffect
-            snapshotFlow { Triple(session.epoch, session.failure, session.capacityRevision) }.collect {
-                session.request(defaultSource, automatic = true)
-            }
-        }
-    }
     if (defaultSource != null && session != null) {
         DisposableEffect(defaultSource, fallbackSource, session) {
             session.rowEntered(defaultSource)
@@ -119,28 +106,28 @@ private val MessageSidePendingRingSize = 18.dp
 private val MessageSidePendingRingStroke = 2.dp
 
 /**
- * The side control for a translated message: a progress ring while work is pending, otherwise a translate disc
- * that switches between the translation and the original. It fills the slot its parent measures for it and
- * emits nothing when the message has neither pending work nor a result.
+ * The side control for a translated message: a progress ring while work is pending on any of its [sources], otherwise
+ * one translate disc that switches all of them between the translation and the original. It fills the slot its
+ * parent measures for it and emits nothing when the message has neither pending work nor a result.
  */
 @Composable
 internal fun MessageTranslationToggle(
-    source: TranslationSource?,
+    sources: List<TranslationSource>,
     modifier: Modifier = Modifier,
 ) {
     val session = LocalConversationTranslation.current
-    if (session == null || source == null) return
-    val rendition = session.renditions[source]
-    if (source in session.pendingSources) {
+    if (session == null || sources.isEmpty()) return
+    val translated = sources.firstOrNull { it in session.renditions }
+    if (sources.any { it in session.pendingSources }) {
         MessageSidePendingRing(
             description = stringResource(R.string.translation_loading),
             modifier = modifier.testTag(MESSAGE_TRANSLATION_PENDING_TEST_TAG),
         )
-    } else if (rendition != null) {
+    } else if (translated != null) {
         MessageSideDisc(
-            on = rendition.showTranslation,
+            on = session.renditions[translated]?.showTranslation == true,
             description = stringResource(R.string.translation_title),
-            onToggle = { session.toggle(source) },
+            onToggle = { session.toggle(translated) },
             modifier = modifier.testTag(MESSAGE_TRANSLATION_TOGGLE_TEST_TAG),
         ) {
             MessageSideDiscIcon(R.drawable.ic_translate)
@@ -284,18 +271,17 @@ internal const val MESSAGE_TRANSLATION_PENDING_TEST_TAG = "message-translation-p
 
 /**
  * The message menu's Translate action, which asks nothing: the engine detects the source language and translates
- * into the chat's target, or into the device language when no usable target is saved. A translation already made
- * for this message is shown again rather than requested twice. Returns the source the result is keyed under;
- * failures surface as the conversation notice.
+ * into the chat's target, or into the device language when no usable target is saved. Translations already made for
+ * the message are shown again and count as its newest, so this part is only requested when it has none. Returns the
+ * source the result is keyed under; failures surface as the conversation notice.
  */
 internal fun ConversationTranslationSession.translateMessage(source: TranslationSource): TranslationSource {
     val request = source.manualRequestSource()
-    val rendition = renditions[request]
-    if (rendition == null) {
+    translatedParts(request).forEach(cache::renew)
+    showTranslations(request, true)
+    if (request !in renditions) {
         retry()
         request(request)
-    } else if (!rendition.showTranslation) {
-        toggle(request)
     }
     return request
 }

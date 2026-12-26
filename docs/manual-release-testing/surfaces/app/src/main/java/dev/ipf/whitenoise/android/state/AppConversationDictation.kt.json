@@ -196,6 +196,14 @@
           "DIC-002",
           "DIC-034"
         ]
+      },
+      {
+        "surface": "Automatic voice transcripts wait for dictation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppConversationDictation.kt",
+        "anchor": "val WhiteNoiseAppState.dictatingInApp",
+        "test_ids": [
+          "MED-125"
+        ]
       }
     ],
     "settings_controls": [

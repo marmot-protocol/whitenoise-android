@@ -7,6 +7,7 @@ import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.translation.ConversationTranslationSession
+import dev.ipf.whitenoise.android.translation.retireRemovals
 
 /**
  * Retires removed rows from [translator], then keeps [selectedMessages] current for as long as the screen shows
