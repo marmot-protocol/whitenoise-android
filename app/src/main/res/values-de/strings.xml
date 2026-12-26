@@ -427,6 +427,11 @@
     <string name="remove_member">Aus Gruppe entfernen</string>
     <string name="confirm_remove_member_title">Mitglied entfernen?</string>
     <string name="confirm_remove_member_message">%1$s verliert den Zugriff auf diesen Chat. Es erfolgt keine Benachrichtigung.</string>
+    <plurals name="confirm_remove_members_title">
+        <item quantity="one">%1$d Mitglied entfernen?</item>
+        <item quantity="other">%1$d Mitglieder entfernen?</item>
+    </plurals>
+    <string name="confirm_remove_members_message">Diese Personen verlieren den Zugriff auf diesen Chat. Es erfolgt keine Benachrichtigung.</string>
     <string name="confirm_step_down_admin_message">Du verlierst die Adminrechte für diese Gruppe. Ein anderer Admin kann dich später wieder hinzufügen.</string>
     <string name="confirm_leave_title">Chat verlassen?</string>
     <string name="confirm_leave_message">Du wirst aus dieser Gruppe entfernt. Du benötigst eine neue Einladung, um wieder beizutreten.</string>
@@ -947,6 +952,11 @@
     <string name="toast_couldnt_add_member_duplicate_detail">%1$s konnte nicht hinzugefügt werden. Die Person ist bereits Mitglied oder ihr Signaturschlüssel steht im Konflikt mit dem eines vorhandenen Mitglieds.</string>
     <string name="toast_member_removed">Mitglied entfernt</string>
     <string name="toast_couldnt_remove_member">Mitglied konnte nicht entfernt werden. Bitte erneut versuchen.</string>
+    <plurals name="toast_members_removed">
+        <item quantity="one">%1$d Mitglied entfernt</item>
+        <item quantity="other">%1$d Mitglieder entfernt</item>
+    </plurals>
+    <string name="toast_couldnt_remove_people">%1$s konnte nicht entfernt werden</string>
     <string name="toast_group_roster_changed">Die Gruppenmitgliedschaft hat sich geändert. Prüfen Sie die Gruppe und versuchen Sie es erneut.</string>
     <string name="toast_group_member_changes_busy">Warte, bis eine Mitgliedsänderung abgeschlossen ist.</string>
     <string name="toast_group_member_change_unconfirmed">Änderung unbestätigt. Aktualisiere die Mitgliederliste vor einem neuen Versuch.</string>

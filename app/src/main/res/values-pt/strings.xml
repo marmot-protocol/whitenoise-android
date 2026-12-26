@@ -429,6 +429,11 @@
     <string name="remove_member">Remover do grupo</string>
     <string name="confirm_remove_member_title">Remover membro?</string>
     <string name="confirm_remove_member_message">%1$s perderá o acesso a este bate-papo. Ele não será notificado.</string>
+    <plurals name="confirm_remove_members_title">
+        <item quantity="one">Remover %1$d membro?</item>
+        <item quantity="other">Remover %1$d membros?</item>
+    </plurals>
+    <string name="confirm_remove_members_message">Essas pessoas perderão o acesso a este bate-papo. Elas não serão notificadas.</string>
     <string name="confirm_step_down_admin_message">Você perderá os direitos de administrador deste grupo. Outro administrador poderá adicioná-lo novamente mais tarde.</string>
     <string name="confirm_leave_title">Sair do bate-papo?</string>
     <string name="confirm_leave_message">Você será removido deste grupo. Será necessário um novo convite para entrar novamente.</string>
@@ -949,6 +954,11 @@
     <string name="toast_couldnt_add_member_duplicate_detail">Não foi possível adicionar %1$s. Já é membro ou a chave de assinatura conflita com a de um membro existente.</string>
     <string name="toast_member_removed">Membro removido</string>
     <string name="toast_couldnt_remove_member">Não foi possível remover o membro. Tente novamente.</string>
+    <plurals name="toast_members_removed">
+        <item quantity="one">%1$d membro removido</item>
+        <item quantity="other">%1$d membros removidos</item>
+    </plurals>
+    <string name="toast_couldnt_remove_people">Não foi possível remover %1$s</string>
     <string name="toast_group_roster_changed">Os membros do grupo mudaram. Verifique o grupo e tente novamente.</string>
     <string name="toast_group_member_changes_busy">Espere que uma alteração nos membros termine.</string>
     <string name="toast_group_member_change_unconfirmed">Alteração por confirmar. Atualize a lista de membros antes de tentar novamente.</string>
