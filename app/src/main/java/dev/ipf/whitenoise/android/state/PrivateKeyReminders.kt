@@ -8,12 +8,12 @@ import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AccountSummaryFfi
 import java.util.Locale
 
-/** Where the reminder to save the private key stands for one account created by Sign up on this device. */
+/** Where the reminder to save the private key stands for one account, and whether a saved copy is recorded. */
 internal enum class PrivateKeyReminderStage {
     /** Sign up created the key here and it has not been copied or exported yet. */
     Pending,
 
-    /** The private key was copied or exported, plain or encrypted. */
+    /** The private key was copied or exported, plain or encrypted, or entered to sign in. */
     Saved,
 
     /** The user chose Not now. */
@@ -21,10 +21,12 @@ internal enum class PrivateKeyReminderStage {
 }
 
 /**
- * Remembers, per account, whether the chat list still reminds the user to save the private key (#4279). Only Sign
- * up on this device records an account, so imported, Amber and remote-signer accounts, and accounts created before
- * this existed, are never reminded. Copying or exporting the key, or Not now, retires the reminder for that account
- * alone. These are host presentation flags; they never touch the key.
+ * Remembers, per account, whether the chat list still reminds the user to save the private key (#4279) and whether a
+ * saved copy is recorded before a wipe (#6379). Only Sign up on this device starts a reminder, so imported, Amber and
+ * remote-signer accounts, and accounts created before this existed, are never reminded. Copying or exporting the key,
+ * or entering it to sign in, records a saved copy for any account, and Not now only retires a pending reminder.
+ * Plain sign-out keeps the stage, since the key stays on this device, and only a wipe forgets it. These are host
+ * presentation flags and never touch the key.
  */
 @Stable
 internal class PrivateKeyReminders(
@@ -52,24 +54,32 @@ internal class PrivateKeyReminders(
         return ownsKey && hasConversations && stage(account.accountIdHex) == PrivateKeyReminderStage.Pending
     }
 
+    /**
+     * Whether wiping [account] needs the backup step first: its key is stored on this device and no saved copy is
+     * recorded (#6379). A missing stage is unknown, not saved, which covers imported keys, accounts created before
+     * the stage existed and accounts signed out before plain sign-out kept it.
+     */
+    fun noSavedCopyRecorded(account: AccountSummaryFfi?): Boolean =
+        account != null && account.localSigning && stage(account.accountIdHex) != PrivateKeyReminderStage.Saved
+
     /** Sign up created [accountIdHex] on this device, so its key exists nowhere else yet. */
     fun recordSignUp(accountIdHex: String) = write(accountIdHex, PrivateKeyReminderStage.Pending)
 
-    /** The private key of [accountIdHex] was copied or exported. */
-    fun markKeySaved(accountIdHex: String) = retire(accountIdHex, PrivateKeyReminderStage.Saved)
+    /**
+     * The private key of [accountIdHex] was copied, exported or entered to sign in, so a saved copy exists. This also
+     * moves a dismissed reminder to saved, so a later wipe is not warned wrongly.
+     */
+    fun markKeySaved(accountIdHex: String) = write(accountIdHex, PrivateKeyReminderStage.Saved)
 
-    /** Not now for [accountIdHex]. */
-    fun dismiss(accountIdHex: String) = retire(accountIdHex, PrivateKeyReminderStage.Dismissed)
-
-    /** Forgets [accountIdHex] after it signs out or is wiped, so a later sign-in with the key is never reminded. */
-    fun forget(accountIdHex: String) = write(accountIdHex, null)
-
-    private fun retire(
-        accountIdHex: String,
-        stage: PrivateKeyReminderStage,
-    ) {
-        if (stage(accountIdHex) == PrivateKeyReminderStage.Pending) write(accountIdHex, stage)
+    /** Not now for [accountIdHex], which retires only a pending reminder and never hides a saved copy. */
+    fun dismiss(accountIdHex: String) {
+        if (stage(accountIdHex) == PrivateKeyReminderStage.Pending) {
+            write(accountIdHex, PrivateKeyReminderStage.Dismissed)
+        }
     }
+
+    /** Forgets [accountIdHex] once it is wiped, so a later sign-in with the key starts with no recorded stage. */
+    fun forget(accountIdHex: String) = write(accountIdHex, null)
 
     private fun write(
         accountIdHex: String,

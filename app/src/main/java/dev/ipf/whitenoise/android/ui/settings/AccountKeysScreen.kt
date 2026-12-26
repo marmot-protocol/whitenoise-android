@@ -275,7 +275,7 @@ internal fun AccountKeysScreen(
             }
         },
     )
-    AccountWipeFlow(appState = appState, ui = ui)
+    AccountWipeFlow(appState = appState, ui = ui, onSaveKey = { if (hasLocalKey) ui.openEncryptedExport() })
     if (showSignOut) {
         SignOutSheet(
             onConfirm = { deleteKeyPackages ->

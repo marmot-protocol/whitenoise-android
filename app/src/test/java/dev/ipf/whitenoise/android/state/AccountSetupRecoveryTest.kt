@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.mainKotlinFiles
 import dev.ipf.whitenoise.android.mainSource
@@ -53,6 +54,29 @@ class AccountSetupRecoveryTest {
             assertEquals(listOf(false), engine.setupBeginSelections)
             assertEquals(listOf(false), engine.logins.map(LoginCall::selectedRelaysOnly))
             assertEquals(listOf(false), engine.recoveries.map(RecoveryCall::selectedRelaysOnly))
+        }
+
+    /** Consented recovery is a key-entry sign-in too, so the key's saved copy is recorded once MDK accepts it. */
+    @Test
+    fun consentedRecoveryRecordsTheEnteredKeyAsSaved() =
+        runBlocking {
+            val recovered = AccountSummaryFfi("recovered", "cd".repeat(32), true, false, false, true, false)
+            val recording = RecordingIdentityLoginCalls(loginFails = { MarmotKitException.AccountSetupRetryRequired() })
+            val engine =
+                object : IdentityLoginCalls by recording {
+                    /** MDK accepts the entered key and returns the recovered account. */
+                    override suspend fun loginRecoveringIncompleteSetup(
+                        nsec: String,
+                        relays: List<String>,
+                        keyPackageRelays: List<String>,
+                        acknowledgePossibleKeyPackageOrphan: Boolean,
+                        selectedRelaysOnly: Boolean,
+                    ) = recovered
+                }
+            val state = signInTestAppState(ApplicationProvider.getApplicationContext(), engine)
+            // Activation has no JVM stand-in, so the sign-in still ends as a failure after MDK accepted the key.
+            state.identityImport.recoverIncompleteIdentitySetup(NSEC)
+            assertEquals(PrivateKeyReminderStage.Saved, state.privateKeyReminders.stage(recovered.accountIdHex))
         }
 
     /** Each MDK account-setup state maps to its own sign-in outcome. */

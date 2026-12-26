@@ -114,6 +114,11 @@ class ImportedIdentitySetupRoutingTest {
                 assertEquals(fixture.imported.label, fixture.state.activeAccountRef)
                 assertEquals(AppPhase.Ready, fixture.state.phase)
                 assertEquals(AppText.Resource(R.string.toast_identity_imported), fixture.state.transientNotice?.title)
+                // The person just entered the key, so a later wipe needs no backup step (#6379).
+                assertEquals(
+                    PrivateKeyReminderStage.Saved,
+                    fixture.state.privateKeyReminders.stage(fixture.imported.accountIdHex),
+                )
             } finally {
                 runWithMainLooperPumping { fixture.state.accountSetup.close() }
             }
@@ -364,6 +369,11 @@ class ImportedIdentitySetupRoutingTest {
             assertEquals("existing", state.activeAccountRef)
             assertEquals(AppPhase.Ready, state.phase)
             assertNull("pending imports must not announce completed activation", state.transientNotice)
+            // An entered key records its saved copy as soon as setup starts, and an Amber sign-in enters none.
+            assertEquals(
+                if (amber) null else PrivateKeyReminderStage.Saved,
+                state.privateKeyReminders.stage(fixture.imported.accountIdHex),
+            )
             assertNull("the fake import must reach setup admission without an import failure", state.toast)
             assertFalse(fixture.profileRequests.contains(fixture.imported.accountIdHex))
             assertFalse(fixture.calls.contains("notificationSettings"))

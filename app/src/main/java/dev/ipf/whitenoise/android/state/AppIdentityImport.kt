@@ -34,6 +34,9 @@ internal interface AppIdentityImportHost {
     val accountSession: AppAccountSessionCoordinator
     val accountSetup: AccountSetupCoordinator
 
+    /** Where an entered key is recorded as a saved copy, so a later wipe needs no backup step (#6379). */
+    val privateKeyReminders: PrivateKeyReminders
+
     /** The current runtime, failing like any native call when none is initialized. */
     fun marmot(): MarmotInterface
 
@@ -108,9 +111,11 @@ internal class AppIdentityImport(
             }
             val setup = beginIdentitySetup(trimmed, originRuntime, originEpoch, ownsOrigin, selectedRelaysOnly)
             if (setup != null) {
+                recordEnteredKey(setup.accountIdHex)
                 IdentityImportOutcome.SetupStarted
             } else {
                 val summary = engineLogin(trimmed, selectedRelaysOnly, ownsOrigin)
+                recordEnteredKey(summary.accountIdHex)
                 activateImportedIdentity(summary, originRuntime, originEpoch, originSelection)
                 IdentityImportOutcome.Success
             }
@@ -149,6 +154,7 @@ internal class AppIdentityImport(
                     host.accountSession.handoff.isCurrent(originSelection)
             }
             val summary = engineRecoveringLogin(trimmed, selectedRelaysOnly, ownsOrigin)
+            recordEnteredKey(summary.accountIdHex)
             activateImportedIdentity(summary, originRuntime, originEpoch, originSelection)
             IdentityImportOutcome.Success
         } catch (error: Throwable) {
@@ -157,6 +163,13 @@ internal class AppIdentityImport(
             identityImportOutcome(error)
         }
     }
+
+    /**
+     * MDK accepted the key the person just entered for [accountIdHex], so a copy exists outside the app and a later
+     * wipe needs no backup step (#6379). One-tap reactivation of a signed-out account enters no key and keeps the
+     * recorded stage.
+     */
+    private fun recordEnteredKey(accountIdHex: String) = host.privateKeyReminders.markKeySaved(accountIdHex)
 
     /** The import's captured runtime, failing like any native call when the import started without one. */
     @Suppress("MaxLineLength")

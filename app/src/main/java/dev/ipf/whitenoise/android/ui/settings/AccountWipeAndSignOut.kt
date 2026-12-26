@@ -59,21 +59,33 @@ import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
-/** Sign out and wipe: teardown spinner, explanatory sheet and the typed confirmation, unchanged from before. */
+/**
+ * Sign out and wipe, in order: the backup step when no saved copy of the key is recorded, the explanatory sheet, the
+ * typed keyword, then the device credential while App Lock is on, and only then the wipe (#6379, #6380). The
+ * teardown spinner covers a running sign-out. [onSaveKey] opens the key export from the backup step.
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Suppress("LongMethod")
 @Composable
 internal fun AccountWipeFlow(
     appState: WhiteNoiseAppState,
     ui: ProfileKeysUiState,
+    onSaveKey: () -> Unit,
 ) {
     if (appState.signOutInProgress) {
         SignOutProgressDialog()
     }
+    // Remembered here, not in the typed check, which closes before the device credential answers.
+    val startWipe = rememberAccountWipeStart(appState)
 
     if (WIPE_ENGINE_FFI_AVAILABLE && ui.wipeSheet) {
-        SignOutAndWipeSheet(
-            onConfirm = {
+        AccountWipeExplanation(
+            appState = appState,
+            onSaveKey = {
+                ui.wipeSheet = false
+                onSaveKey()
+            },
+            onContinue = {
                 ui.wipeSheet = false
                 ui.wipeConfirmInput = TextFieldState()
                 ui.wipeConfirm = true
@@ -110,10 +122,36 @@ internal fun AccountWipeFlow(
                 // wipeInProgress (not signOutInProgress) drives the
                 // app-root staged progress sheet (#350), which survives
                 // that nav reset.
-                if (requested != null) launchAccountWipe(appState, requested, epoch)
+                if (requested != null) startWipe(requested, epoch)
             },
         )
     }
+}
+
+/**
+ * Returns the start of a confirmed wipe of `requested` in runtime `epoch` (#6380), behind a device credential
+ * prompt titled for this wipe. The prompt fails closed when cancelled, refused or unavailable.
+ */
+@Composable
+private fun rememberAccountWipeStart(appState: WhiteNoiseAppState): (String, Int) -> Unit {
+    val challenge =
+        rememberDeviceCredentialChallenge(R.string.sign_out_and_wipe_auth_title) {
+            appState.present(R.string.toast_app_lock_screen_lock_required)
+        }
+    return { requested, epoch -> appState.startAccountWipeAfterCredential(challenge, requested, epoch) }
+}
+
+/**
+ * Starts the confirmed wipe of [requested] once [challenge] accepts the device credential while App Lock is on, or
+ * at once with App Lock off. External signer accounts are asked too, since the wipe deletes their messages as well.
+ * Admission is checked after the credential, so a wipe, erase or sign-out that began during the prompt wins.
+ */
+internal fun WhiteNoiseAppState.startAccountWipeAfterCredential(
+    challenge: RawKeyExportAuthentication,
+    requested: String,
+    epoch: Int,
+) = requestAfterDeviceCredential(wipeNeedsAuthentication, challenge) {
+    if (canStartDestructiveWipe) launchAccountWipe(this, requested, epoch)
 }
 
 /**
@@ -397,14 +435,14 @@ internal fun SignOutSheet(
 }
 
 /**
- * Destructive "Sign out & wipe" sheet (#348). Lists exactly what gets destroyed
- * and that signing back in starts fresh, then hands off to a type-to-confirm
- * dialog via [onConfirm]. Only shown when the engine FFI exists
- * ([WIPE_ENGINE_FFI_AVAILABLE]); the copy describes the full teardown the engine
- * sub-issue will perform.
+ * Destructive "Sign out & wipe" sheet (#348). Lists exactly what gets destroyed, then hands off to a type-to-confirm
+ * dialog via [onConfirm]. It promises a second sign-in with the same key only when a saved copy is recorded, and
+ * with [noSavedCopy] it says that none is (#6379). Only shown when the engine FFI exists
+ * ([WIPE_ENGINE_FFI_AVAILABLE]).
  */
 @Composable
-private fun SignOutAndWipeSheet(
+internal fun SignOutAndWipeSheet(
+    noSavedCopy: Boolean,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -419,7 +457,12 @@ private fun SignOutAndWipeSheet(
                         R.string.sign_out_and_wipe_sheet_destroyed_keychain,
                         R.string.sign_out_and_wipe_sheet_destroyed_relays,
                     ),
-                footerRes = R.string.sign_out_and_wipe_sheet_fresh_start,
+                footerRes =
+                    if (noSavedCopy) {
+                        R.string.sign_out_and_wipe_sheet_no_saved_copy
+                    } else {
+                        R.string.sign_out_and_wipe_sheet_fresh_start
+                    },
             ),
         onConfirm = onConfirm,
         onDismiss = onDismiss,

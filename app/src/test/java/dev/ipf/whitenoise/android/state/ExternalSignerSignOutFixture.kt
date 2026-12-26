@@ -236,6 +236,16 @@ internal abstract class ExternalSignerSignOutFixture {
         assertTrue(checkNotNull(recreated.read(retained)).isNotEmpty())
     }
 
+    /** Recreate the store to prove plain sign-out kept both accounts' pictures for signing back in (#6382). */
+    protected fun assertContactPicturesKept(state: WhiteNoiseAppState) {
+        val recreated =
+            ContactPictureStore(state.contactPictureStore.detailsStore, context.noBackupFilesDir.resolve("contact-pictures"))
+        listOf(accountRef, otherAccountRef).forEach { account ->
+            val kept = checkNotNull(recreated.reference(account, "private-contact")) { "$account lost its picture" }
+            assertTrue(checkNotNull(recreated.read(kept)).isNotEmpty())
+        }
+    }
+
     /** Installs the scripted runtime into a real app state with optional scripted push store, platform and seams. */
     protected fun appState(
         ownerContext: Context = context,
