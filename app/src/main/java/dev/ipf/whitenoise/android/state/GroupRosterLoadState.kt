@@ -129,13 +129,7 @@ internal fun resolveAuthoritativeGroupRoster(
 ): GroupRosterResolution {
     val applied = applyAuthoritativeGroupDetails(details)
     val uniqueMemberCount = GroupProjector.uniqueMemberCount(applied.members)
-    val containsLocalMember =
-        details.members.any { member ->
-            member.isSelf ||
-                activeAccountIdHex?.let { accountId ->
-                    member.memberIdHex.equals(accountId, ignoreCase = true)
-                } == true
-        }
+    val containsLocalMember = details.holdsAccount(activeAccountIdHex)
     val activeJoinedGroup =
         details.group.selfMembership == SelfMembershipFfi.MEMBER &&
             !details.group.pendingConfirmation
@@ -155,6 +149,33 @@ internal fun resolveAuthoritativeGroupRoster(
         mlsMemberCount = details.mlsState.memberCount,
         containsLocalMember = containsLocalMember,
     )
+}
+
+/** Whether the user, whose account is [accountIdHex], is one of the members these details list. */
+private fun GroupDetailsFfi.holdsAccount(accountIdHex: String?): Boolean =
+    members.any { member ->
+        member.isSelf || (accountIdHex != null && member.memberIdHex.equals(accountIdHex, ignoreCase = true))
+    }
+
+/**
+ * These details with the leave that [known], the group as MDK last reported it, says is held back. MDK answers a read
+ * of the details without the request: they only say that the user left. A last admin whose leave waits is still in the
+ * chat while the members list them, so the page keeps what it knew until a report of the group or a member list without
+ * them ends it.
+ */
+internal fun GroupDetailsFfi.keepingHeldBackLeaveOf(
+    known: AppGroupRecordFfi,
+    accountIdHex: String?,
+): GroupDetailsFfi {
+    val saysOnlyLeft = group.selfMembership == SelfMembershipFfi.LEFT && !group.leaveRequestPending
+    if (!known.leaveBlocked || !saysOnlyLeft || !holdsAccount(accountIdHex)) return this
+    val waiting =
+        group.copy(
+            leaveRequestPending = known.leaveRequestPending,
+            leaveRequestedAtMs = known.leaveRequestedAtMs,
+            leaveBlocked = true,
+        )
+    return copy(group = waiting)
 }
 
 /** Convert the lightweight MDK roster projection without a second details read. */

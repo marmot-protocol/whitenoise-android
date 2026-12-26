@@ -12,6 +12,7 @@ import dev.ipf.marmotkit.PresentationSourceFfi
 import dev.ipf.marmotkit.SelectedAvatarFfi
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
+import dev.ipf.whitenoise.android.core.withholdsPictures
 import java.util.Locale
 
 /** Display-only roster summary; never substitutes for the authoritative member snapshot. */
@@ -61,13 +62,10 @@ internal fun chatListDisplayGroup(
                     archived = row.archived,
                     reinitialized = upgraded,
                     pendingConfirmation = row.pendingConfirmation,
-                    // MDK reports a leave on both records in no fixed order, so the first of them counts.
-                    leaveRequestPending = row.leaveRequestPending || baseGroup.leaveRequestPending,
-                    leaveBlocked = row.leaveBlocked && baseGroup.leaveBlocked,
                     selfMembership = row.selfMembership,
                 ),
             previous = baseGroup,
-        )
+        ).withLeaveOf(row, baseGroup)
     return when (val avatar = adoptableSelectedAvatar(selectedPresentation, projected, presentationMemberCount)) {
         is SelectedAvatarFfi.RemoteImage -> projected.copy(avatarUrl = avatar.url, imageHashHex = null)
         is SelectedAvatarFfi.EncryptedGroupImage ->
@@ -86,6 +84,24 @@ internal fun chatListDisplayGroup(
             )
         null -> projected
     }
+}
+
+/**
+ * This chat with the leave that one of MDK's two records of it reports. They arrive one after the other in no fixed
+ * order, and a request and its hold belong together: the request of one record beside the missing hold of the other is
+ * a leave that nobody reported. The record that withholds the chat's pictures counts (#6279), [row] before [base], and
+ * otherwise the one whose membership this chat shows.
+ */
+private fun AppGroupRecordFfi.withLeaveOf(
+    row: ChatListRowFfi,
+    base: AppGroupRecordFfi,
+): AppGroupRecordFfi {
+    val baseCounts = !row.withholdsPictures && (base.withholdsPictures || selfMembership != row.selfMembership)
+    return copy(
+        leaveRequestPending = if (baseCounts) base.leaveRequestPending else row.leaveRequestPending,
+        leaveRequestedAtMs = if (baseCounts) base.leaveRequestedAtMs else row.leaveRequestedAtMs,
+        leaveBlocked = if (baseCounts) base.leaveBlocked else row.leaveBlocked,
+    )
 }
 
 /**

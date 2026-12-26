@@ -483,14 +483,15 @@ internal fun ConversationController.applyMutationDetails(
     freshLeaveReadback: Boolean = false,
 ): Boolean {
     memberRosterRefreshGeneration.advance()
-    val resolution = resolveGroupDetails(details)
+    val current = details.keepingHeldBackLeaveOf(group, conversationAccountIdHex)
+    val resolution = resolveGroupDetails(current)
     val applied =
         applyResolvedGroupRoster(
             account = account,
             resolution = resolution,
             returnedRowCount = details.members.size,
             returnedMembership = details.group.selfMembership,
-            settledDeparture = details.group.hasSettledDeparture(),
+            settledDeparture = current.group.hasSettledDeparture(),
             freshLeaveReadback = freshLeaveReadback,
         ) ?: return false
     publishAppliedGroupDetailsToChatList(account, applied)
