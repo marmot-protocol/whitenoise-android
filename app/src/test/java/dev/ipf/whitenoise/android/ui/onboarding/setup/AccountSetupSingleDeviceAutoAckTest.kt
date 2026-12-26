@@ -183,6 +183,35 @@ class AccountSetupSingleDeviceAutoAckTest {
             assertNull(offers.stage(accountId))
         }
 
+    /** A negative re-check in the same mount clears the tracked token so onFinish never recreates the offer. */
+    @Test fun negativeReCheckClearsPersistedOfferTokenSoFinishDoesNotRecreateOffer() =
+        runTest {
+            val accountId = SETUP_TEST_ACCOUNT
+            val offers = DeviceLinkOffers.shared(context).apply { clear(accountId) }
+            val otherFound =
+                setupDeviceNotice(
+                    OnboardingDeviceDiscoveryFfi.OTHER_INSTALLATION_POSSIBLE,
+                    discoveryComplete = true,
+                )
+            val noneFound =
+                setupDeviceNotice(
+                    OnboardingDeviceDiscoveryFfi.NONE_FOUND,
+                    discoveryComplete = true,
+                )
+            val readySnapshot = setupSnapshot(revision = 5uL, ready = true).also { it.singleDeviceNotice = noneFound }
+            val client = FakeSetupClient(readySnapshot)
+            val tracker = SingleDeviceOfferTracker()
+
+            assertTrue(tracker.beforeAutoAck(1L, offers, accountId, otherFound))
+            assertEquals(DeviceLinkOfferStage.Offer, offers.stage(accountId))
+
+            assertTrue(tracker.beforeAutoAck(1L, offers, accountId, noneFound))
+            assertNull(offers.stage(accountId))
+
+            tracker.onFinish(1L, offers, client, accountId)
+            assertNull(offers.stage(accountId))
+        }
+
     /** Pre-import cleanup cannot erase a committed link offer during setup, and onFinish restores if pruned. */
     @Test fun preImportCleanupDoesNotEraseOfferBeforeOnboardingFinishes() =
         runTest {

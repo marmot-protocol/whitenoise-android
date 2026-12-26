@@ -27,6 +27,7 @@ internal class SingleDeviceOfferTracker {
         if (!linkedDevicesAvailable()) return true
         val otherInstallation = foundOtherInstallation(notice)
         if (!otherInstallation) {
+            persistedOfferToken = null
             if (offers.stage(account) != null) {
                 withContext(Dispatchers.IO) { offers.recordSignInSync(account, false) }
             }

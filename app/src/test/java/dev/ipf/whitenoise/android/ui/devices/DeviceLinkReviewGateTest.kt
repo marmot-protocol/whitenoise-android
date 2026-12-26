@@ -36,6 +36,7 @@ import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -196,16 +197,21 @@ class DeviceLinkReviewGateTest {
             val firstRequest = requireNotNull(localWatcher.queue.notice)
             localWatcher.open(firstRequest)
 
+            val activationStarted = CompletableDeferred<Unit>()
             val switchResult = CompletableDeferred<Boolean>()
             val pendingSwitch =
-                launch {
+                launch(start = CoroutineStart.UNDISPATCHED) {
                     reviewLinkRequestOnOtherProfile(
                         watcher = localWatcher,
                         request = firstRequest,
                         accounts = { accounts },
-                        activateAccount = { switchResult.await() },
+                        activateAccount = {
+                            activationStarted.complete(Unit)
+                            switchResult.await()
+                        },
                     )
                 }
+            assertTrue(activationStarted.isCompleted)
             // User dismisses the first request and opens a different request before the old switch returns false.
             localWatcher.close()
             currentPrompt = secondPrompt
