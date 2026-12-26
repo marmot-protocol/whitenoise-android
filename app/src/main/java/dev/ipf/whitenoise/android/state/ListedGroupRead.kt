@@ -58,8 +58,8 @@ internal class ListedGroupRead(
 
 /**
  * Reads [groupIdHex] again for a page outside its chat, after a change that ended without a reply. The chat list shows
- * the answer unless it learned something newer meanwhile. Returns the last answer, or null when there is none or
- * [stillCurrent] is no longer true.
+ * only a read it accepts. Returns that accepted answer, or the direct read when no list is attached. Returns null
+ * if the read fails, every answer is overtaken or [stillCurrent] is no longer true.
  */
 internal suspend fun WhiteNoiseAppState.readGroupBackForProfile(
     accountRef: String,
@@ -89,9 +89,11 @@ private suspend fun ChatsController.listGroupReadback(
         overtaken = false
         ListedGroupRead(this, groupIdHex).use { listing ->
             read()?.let { details ->
-                answer = details
                 overtaken = !listing.accepts()
-                if (!overtaken) applyProfileGroupDetails(account, details)
+                if (!overtaken) {
+                    applyProfileGroupDetails(account, details)
+                    answer = details
+                }
             }
         }
         reads += 1

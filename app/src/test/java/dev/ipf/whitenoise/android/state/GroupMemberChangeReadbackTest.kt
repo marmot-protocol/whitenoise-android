@@ -23,6 +23,31 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class GroupMemberChangeReadbackTest {
+    /** A rejected snapshot cannot confirm a promotion when every later read is overtaken or fails. */
+    @Test
+    fun anOvertakenRoleNeverConfirmsAPromotion() {
+        for (unreadable in listOf(false, true)) {
+            listed { native, controller, chats ->
+                var reads = 0
+                native.loseReply(shown = true, before = {
+                    native.onRead = {
+                        reads++
+                        if (unreadable && reads > 1) native.readable = false
+                        native.makeAdmin("%064x".format(reads))
+                        if (reads == MAX_ROSTER_AUTHORITY_READS || unreadable) native.admins -= ANA
+                        chats.foldGroupRecordForTest(native.state().details.group)
+                    }
+                })
+                val state = controller.appState
+                assertNull(state.promoteProfileInGroup(ANA, "group"))
+                assertEquals(if (unreadable) 2 else MAX_ROSTER_AUTHORITY_READS, reads)
+                assertFalse(ANA in adminsInChatList(chats))
+                assertNull(state.transientNotice)
+                assertEquals(AppText.Resource(R.string.toast_couldnt_update_admin), state.toast?.title)
+            }
+        }
+    }
+
     /** Everything MDK refuses a change of members or roles with, each before it takes the change. */
     private val refusals =
         listOf(

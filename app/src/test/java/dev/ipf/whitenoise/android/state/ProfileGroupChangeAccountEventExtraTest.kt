@@ -18,6 +18,27 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ProfileGroupChangeAccountEventExtraTest {
+    /** A promotion queued before switching accounts can start and fail after the user returns. */
+    @Test
+    fun aPromotionThatStartsAfterReturningReportsItsFailure() =
+        runBlocking {
+            val waiting = ProfileGroupChangeWaiting(ProfileGroupChangeKind.Promote, IllegalStateException("synthetic"))
+            try {
+                withTimeout(PROFILE_CHANGE_BODY_TIMEOUT_MILLIS) {
+                    waiting.start()
+                    waiting.state.switchTo(PROFILE_CHANGE_OTHER)
+                    waiting.state.switchTo(PROFILE_CHANGE_ACCOUNT)
+                    waiting.finish()
+                    assertEquals(waiting.allSent, waiting.sent.toList())
+                    assertEquals(AppText.Resource(R.string.toast_couldnt_update_admin), waiting.state.toast?.title)
+                    assertNull(waiting.state.transientNotice)
+                }
+            } finally {
+                waiting.release.complete(Unit)
+                waiting.close()
+            }
+        }
+
     /** Overlapping hidden member-change failures and teardown notices are queued so none is dropped. */
     @Test
     fun overlappingHiddenFailureNoticesAreRetainedInOrder() =

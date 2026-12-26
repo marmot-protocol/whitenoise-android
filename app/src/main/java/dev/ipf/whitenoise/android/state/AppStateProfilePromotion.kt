@@ -59,7 +59,6 @@ suspend fun WhiteNoiseAppState.promoteProfileInGroup(
         reportHiddenMemberChangeFailure(account, title, listOf(name)) { keepsMemberChange(account, captured, runtime) }
     }
     val visible = { maySend() && mayAskAboutMemberChange(account) }
-    val sameVisit = { visible() && accountSwitchHandoff.isCurrent(activation) }
     var sentDuring = activation
     val canShowReply = { visible() && accountSwitchHandoff.isCurrent(sentDuring) }
     // Waiting for the queue can span a switch. Pin a direct reply when its turn actually starts.
@@ -74,8 +73,8 @@ suspend fun WhiteNoiseAppState.promoteProfileInGroup(
                 reply == SendAcceptDispositionFfi.PUBLISHED
             }.getOrElse { error ->
                 if (error !is GroupChangeDeclinedException) {
-                    if (sameVisit()) {
-                        notice = presentProfilePromotionFailure(account, groupId, target, error, sameVisit)
+                    if (canShowReply()) {
+                        notice = presentProfilePromotionFailure(account, groupId, target, error, canShowReply)
                     } else if (!visible()) {
                         reportHidden()
                     }
