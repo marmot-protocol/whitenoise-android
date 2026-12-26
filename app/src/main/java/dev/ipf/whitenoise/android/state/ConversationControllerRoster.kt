@@ -317,8 +317,7 @@ internal fun ConversationController.markActiveAccountRemovedFromMembers(account:
     val activeAccountIdHex = conversationAccountIdHex ?: return
     mutationPresentation.authoritativeGroupApplied()
     inviteConfirmationAuthority.invalidate()
-    observedBlockedLeave = false
-    cancelledLeaveAwaitingRoster = false
+    blockedLeave = BlockedLeave.NONE
     // Engine-confirmed removal (UseAfterEviction). Record the same
     // local-left marker the leaveGroup() success path sets so
     // a later authoritative roster result that races ahead of eviction can't re-add
@@ -354,7 +353,7 @@ private fun ConversationController.applyResolvedGroupRoster(
     returnedRowCount: Int,
     returnedMembership: SelfMembershipFfi,
     settledDeparture: Boolean,
-    freshLeaveReadback: Boolean = false,
+    read: MemberRead = MemberRead.OTHER,
 ): AppliedGroupDetails? {
     val previousRetention = group.disappearingMessageSecs
     val previousGroup = group
@@ -370,7 +369,7 @@ private fun ConversationController.applyResolvedGroupRoster(
         return null
     }
     val applied = resolution.applied
-    val restoredAfterCancel = reconcileBlockedLeaveReadback(resolution, freshLeaveReadback)
+    val restoredAfterCancel = reconcileBlockedLeaveReadback(resolution, read)
     mutationPresentation.authoritativeGroupApplied()
     val reconciled =
         if (restoredAfterCancel) applied.group else reconcileTerminalSelfMembership(applied.group, previousGroup)
@@ -410,25 +409,25 @@ private fun ConversationController.applyResolvedGroupRoster(
 /** Retires a provisional leave only after the current native roster proves the outcome. */
 private fun ConversationController.reconcileBlockedLeaveReadback(
     resolution: GroupRosterResolution,
-    freshLeaveReadback: Boolean,
+    read: MemberRead,
 ): Boolean {
     val incoming = resolution.applied.group
-    if (incoming.leaveBlocked) observedBlockedLeave = true
+    // These reads leave out an outstanding leave, so only one that mentions it reports anything.
+    if (incoming.leaveRequestPending) blockedLeave = blockedLeave.reportedBy(incoming)
     val restored =
-        freshLeaveReadback &&
-            observedBlockedLeave &&
+        blockedLeave.endsWithMemberRead(read, window.capabilities?.participation, group.selfMembership) &&
             resolution.containsLocalMember &&
             incoming.isJoinedAfterLeave() &&
             !group.selfMembership.isGroupEviction()
     val settled =
         incoming.selfMembership.isGroupEviction() ||
             incoming.isRetired ||
-            (freshLeaveReadback && incoming.hasSettledDeparture() && !resolution.containsLocalMember)
-    if (restored || settled) {
-        observedBlockedLeave = false
-        cancelledLeaveAwaitingRoster = false
+            (read != MemberRead.OTHER && incoming.hasSettledDeparture() && !resolution.containsLocalMember)
+    if (restored || settled) blockedLeave = BlockedLeave.NONE
+    if (restored) {
+        selfMembership.clearSelfLeft()
+        window.endedLeave.mark(window.frame, timelineSubscription?.latestWindowFrame())
     }
-    if (restored) selfMembership.clearSelfLeft()
     return restored
 }
 
@@ -496,7 +495,7 @@ private fun ConversationController.resolveGroupDetails(details: GroupDetailsFfi)
 internal fun ConversationController.applyMutationDetails(
     account: String,
     details: GroupDetailsFfi,
-    freshLeaveReadback: Boolean = false,
+    read: MemberRead = MemberRead.OTHER,
 ): Boolean {
     memberRosterRefreshGeneration.advance()
     val resolution = resolveGroupDetails(details)
@@ -507,7 +506,7 @@ internal fun ConversationController.applyMutationDetails(
             returnedRowCount = details.members.size,
             returnedMembership = details.group.selfMembership,
             settledDeparture = details.group.hasSettledDeparture(),
-            freshLeaveReadback = freshLeaveReadback,
+            read = read,
         ) ?: return false
     publishAppliedGroupDetailsToChatList(account, applied)
     return true

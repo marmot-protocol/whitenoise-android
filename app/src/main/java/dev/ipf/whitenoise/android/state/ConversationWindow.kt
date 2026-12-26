@@ -84,6 +84,7 @@ internal class ConversationWindowState {
     /** The saved group name this window was opened after, until its first frame. */
     var savedNameAtOpen: SavedGroupName? = null
 
+    val endedLeave = EndedLeaveWindow()
     val pagePosition = ConversationPagePosition()
     val pageMessageIds: List<String> get() = pagePosition.messageIds
 
@@ -91,7 +92,7 @@ internal class ConversationWindowState {
     val header: ConversationHeaderFfi? get() = frame?.header
 
     /** Action availability MDK computed for the viewer; null keeps the app's own gating alone. */
-    val capabilities: ConversationCapabilitiesFfi? get() = frame?.header?.capabilities
+    val capabilities: ConversationCapabilitiesFfi? get() = frame?.takeUnless(endedLeave::outdates)?.header?.capabilities
 
     /** Whether MDK lets the viewer send here; true while no window frame exists. */
     val allowsSend: Boolean get() = capabilities?.canSend != false
@@ -101,8 +102,7 @@ internal class ConversationWindowState {
      * unread message or moved by paging holds new rows back, reporting more after, until it returns to the latest
      * (#4805). True before any frame, and on seams without a window, so nothing asks them to return.
      */
-    val followsLatest: Boolean
-        get() = frame?.anchor?.kind in FOLLOWING_ANCHOR_KINDS
+    val followsLatest: Boolean get() = frame?.anchor?.kind in FOLLOWING_ANCHOR_KINDS
 
     /** The revision-safe selected draft that opened with, or last replaced in, this window. */
     val selectedDraft: SelectedMessageDraftFfi? get() = frame?.draft

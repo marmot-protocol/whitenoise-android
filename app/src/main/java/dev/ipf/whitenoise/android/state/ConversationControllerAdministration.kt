@@ -227,9 +227,10 @@ internal fun ConversationController.applyManagementSnapshot(
     account: String,
     details: GroupDetailsFfi,
     management: GroupManagementStateFfi,
+    read: MemberRead = MemberRead.REFRESH,
 ): Boolean =
     androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
-        val applied = applyMutationDetails(account, details, freshLeaveReadback = true)
+        val applied = applyMutationDetails(account, details, read)
         if (applied) {
             // Local edits affect presentation only. Any other divergence still invalidates capabilities.
             val native = details.group
@@ -270,7 +271,7 @@ internal suspend fun ConversationController.cancelNativeBlockedLeave(
             appState.marmotIo { cancelLeave(account, groupId) }
             memberRosterRefreshGeneration.advance()
             managementStateLifetime.advance()
-            cancelledLeaveAwaitingRoster = observedBlockedLeave
+            if (blockedLeave != BlockedLeave.NONE) blockedLeave = BlockedLeave.CANCELLED
         }
         true
     }

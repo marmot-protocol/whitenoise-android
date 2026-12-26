@@ -440,11 +440,7 @@ internal fun ConversationController.applyGroupState(incoming: AppGroupRecordFfi)
     val description = localGroupDescriptions.reconcile(named.groupIdHex, named.description)
     val update = if (description == named.description) named else named.copy(description = description)
     val previousGroup = group
-    if (update.leaveBlocked) observedBlockedLeave = true
-    if (update.selfMembership.isGroupEviction()) {
-        observedBlockedLeave = false
-        cancelledLeaveAwaitingRoster = false
-    }
+    blockedLeave = blockedLeave.reportedBy(update)
     groupRecovery.advanceLifetime()
     val previousRetention = group.disappearingMessageSecs
     mutationPresentation.authoritativeGroupApplied()
@@ -514,7 +510,7 @@ private suspend fun ConversationController.refreshRecoveryAndMembers(roster: Def
 /** The first snapshot and live updates both require full readback after a blocked leave clears. */
 @VisibleForTesting
 internal suspend fun ConversationController.refreshMembersAfterGroupState(prefetchedRoster: Deferred<Result<GroupRosterFfi>>? = null) {
-    if (!observedBlockedLeave || group.leaveRequestPending || !refreshManagementState()) {
+    if (blockedLeave == BlockedLeave.NONE || group.leaveRequestPending || !refreshManagementState()) {
         refreshMembers(prefetchedRoster = prefetchedRoster)
     }
 }
