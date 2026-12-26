@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.notifications.NotificationProfile
 import dev.ipf.whitenoise.android.notifications.NotificationProfilePreferences
 import dev.ipf.whitenoise.android.notifications.NotificationProfileSchedule
 import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
+import dev.ipf.whitenoise.android.ui.common.rememberDisplayZone
 import java.time.DayOfWeek
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -68,7 +69,7 @@ internal fun notificationProfileClock(minuteOfDay: Int): String {
 @Composable
 internal fun notificationProfileInstantClock(
     epochMs: Long,
-    zone: ZoneId = ZoneId.systemDefault(),
+    zone: ZoneId = rememberDisplayZone(),
 ): String {
     val locale = LocalConfiguration.current.locales[0]
     val use24Hour = currentDateTimeDisplay().use24Hour
@@ -107,7 +108,7 @@ internal fun notificationProfileScheduleSummary(schedule: NotificationProfileSch
 internal fun notificationProfileStatus(
     profile: NotificationProfile,
     active: ActiveNotificationProfile?,
-    zone: ZoneId = ZoneId.systemDefault(),
+    zone: ZoneId = rememberDisplayZone(),
 ): String {
     val schedule = profile.schedule?.takeIf { it.enabled && it.isValid }
     return when {
@@ -125,7 +126,7 @@ internal fun notificationProfileStatus(
 @Composable
 internal fun notificationProfileActiveLabel(
     active: ActiveNotificationProfile,
-    zone: ZoneId = ZoneId.systemDefault(),
+    zone: ZoneId = rememberDisplayZone(),
 ): String =
     active.endsAtMs?.let {
         stringResource(
