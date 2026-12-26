@@ -192,57 +192,46 @@ internal fun GroupPendingInviteRow(
     onCopy: (String) -> Unit,
     onCancel: (String) -> Unit,
 ) {
+    val ref = invite.memberRef
+    val avatarUrl = appState.contactAvatarSource(ref)
+    val allowRemoteAvatar = !controller.automaticMediaBlockedFor(ref)
     if (invite.queued) {
-        PendingGroupInviteRow(
-            title = appState.displayName(invite.memberRef),
-            subtitle = null,
-            avatarSeed = invite.memberRef,
-            avatarUrl = appState.contactAvatarSource(invite.memberRef),
-            onClick = null,
-            status = invitationStatusLine(InviteDeliveryNote.Queued),
-            allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(invite.memberRef),
-        )
+        val status = invitationStatusLine(InviteDeliveryNote.Queued)
+        PendingGroupInviteRow(appState.displayName(ref), null, ref, avatarUrl, null, status, allowRemoteAvatar)
         return
     }
-    val label = controller.pendingInviteLabel(invite.memberRef)
-    val inviteNpub = label?.npub?.takeIf(String::isNotBlank) ?: appState.npubForDisplay(invite.memberRef)
-    val name = label?.displayName?.takeIf(String::isNotBlank) ?: appState.displayName(invite.memberRef)
-    val generatedPseudonym =
-        appState.defaultPseudonymOrNull(invite.memberRef)?.takeIf {
-            appState.authoredDisplayNameOrNull(invite.memberRef) == null
-        }
-    val canCancel = controller.canCancelPendingInvite(invite.memberRef)
-    var menuOpen by remember(invite.memberRef, canCancel) { mutableStateOf(false) }
+    val label = controller.pendingInviteLabel(ref)
+    val inviteNpub = label?.npub?.takeIf(String::isNotBlank) ?: appState.npubForDisplay(ref)
+    val authoredName = appState.authoredDisplayNameOrNull(ref)?.takeIf(String::isNotBlank)
+    val name = authoredName ?: label?.displayName?.takeIf(String::isNotBlank) ?: appState.displayName(ref)
+    val generatedPseudonym = appState.defaultPseudonymOrNull(ref).takeIf { authoredName == null }
+    val normalized = name.trim().lowercase(Locale.ROOT)
+    val nameCollides =
+        normalized.isNotEmpty() &&
+            controller.pendingInviteMemberRefs.any { other ->
+                val otherName =
+                    appState.authoredDisplayNameOrNull(other)?.takeIf(String::isNotBlank)
+                        ?: controller.pendingInviteLabel(other)?.displayName?.takeIf(String::isNotBlank)
+                        ?: appState.displayName(other)
+                !other.equals(ref, ignoreCase = true) && otherName.trim().lowercase(Locale.ROOT) == normalized
+            }
+    val canCancel = controller.canCancelPendingInvite(ref)
+    var menuOpen by remember(ref, canCancel) { mutableStateOf(false) }
+    val onRowClick: (() -> Unit)? =
+        if (canCancel) ({ menuOpen = true }) else inviteNpub.takeIf(String::isNotBlank)?.let { { onCopy(it) } }
     Box {
-        PendingGroupInviteRow(
-            title = name,
-            subtitle = pendingInviteSubtitle(name, inviteNpub, invite.memberRef, generatedPseudonym),
-            avatarSeed = invite.memberRef,
-            avatarUrl = appState.contactAvatarSource(invite.memberRef),
-            onClick =
-                when {
-                    canCancel -> ({ menuOpen = true })
-                    inviteNpub.isNotBlank() -> ({ onCopy(inviteNpub) })
-                    else -> null
-                },
-            allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(invite.memberRef),
-        )
+        val subtitle = pendingInviteSubtitle(name, inviteNpub, ref, generatedPseudonym, nameCollides)
+        PendingGroupInviteRow(name, subtitle, ref, avatarUrl, onRowClick, allowRemoteAvatarFetch = allowRemoteAvatar)
         if (canCancel) {
+            val copyLabel = stringResource(R.string.copy_public_key)
+            val removeLabel = stringResource(R.string.remove)
             WhiteNoiseDropdownMenu(
                 expanded = menuOpen,
                 onDismissRequest = { menuOpen = false },
                 items =
                     buildList {
-                        if (inviteNpub.isNotBlank()) {
-                            add(WhiteNoiseMenuItem(stringResource(R.string.copy_public_key), { onCopy(inviteNpub) }))
-                        }
-                        add(
-                            WhiteNoiseMenuItem(
-                                stringResource(R.string.remove),
-                                { onCancel(invite.memberRef) },
-                                destructive = true,
-                            ),
-                        )
+                        if (inviteNpub.isNotBlank()) add(WhiteNoiseMenuItem(copyLabel, { onCopy(inviteNpub) }))
+                        add(WhiteNoiseMenuItem(removeLabel, { onCancel(ref) }, destructive = true))
                     },
             )
         }
@@ -250,8 +239,9 @@ internal fun GroupPendingInviteRow(
 }
 
 /**
- * Subtitle for a local pending invite row: plain "Invite pending" when [name] is an authored display name,
- * keeping the shortened [inviteNpub] fallback when the invitee is nameless or only has a [generatedPseudonym].
+ * Subtitle for a local pending invite row: plain "Invite pending" when [name] is a unique authored display name,
+ * keeping the shortened [inviteNpub] fallback when the invitee is nameless, only has a [generatedPseudonym], or
+ * collides with another pending invitee ([forceKeyFallback]).
  */
 @Composable
 internal fun pendingInviteSubtitle(
@@ -259,9 +249,11 @@ internal fun pendingInviteSubtitle(
     inviteNpub: String,
     memberRef: String,
     generatedPseudonym: String? = null,
+    forceKeyFallback: Boolean = false,
 ): String {
     val nameless =
-        name.isBlank() ||
+        forceKeyFallback ||
+            name.isBlank() ||
             abbreviatesPublicKey(name, inviteNpub) ||
             name.equals(memberRef, ignoreCase = true) ||
             name == IdentityFormatter.short(memberRef) ||

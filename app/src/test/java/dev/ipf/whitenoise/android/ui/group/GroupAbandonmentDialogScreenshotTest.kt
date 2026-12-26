@@ -189,7 +189,7 @@ class GroupAbandonmentDialogScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithText(app.getString(R.string.chat_abandon_dialog_title)).assertIsDisplayed()
         val chat = app.getString(R.string.abandon_identity_chat, DM.conversationTitle)
         val targetBounds = composeRule.onNodeWithText(chat).assertIsDisplayed().getUnclippedBoundsInRoot()
-        val role = app.getString(R.string.account)
+        val role = app.getString(R.string.group_action_account_role)
         val roleBounds =
             composeRule.onNodeWithText(role, useUnmergedTree = true).assertIsDisplayed().getUnclippedBoundsInRoot()
         assertEquals(targetBounds.left, roleBounds.left)
@@ -257,7 +257,7 @@ class GroupAbandonmentDialogScreenshotTest : ShotsComposeTest() {
                 appState = multiState,
             )
         }
-        val role = app.getString(R.string.account)
+        val role = app.getString(R.string.group_action_account_role)
         composeRule.onNodeWithText(role, useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("Maya Lin", useUnmergedTree = true).assertIsDisplayed()
         composeRule
@@ -316,7 +316,7 @@ class GroupAbandonmentDialogScreenshotTest : ShotsComposeTest() {
                 appState = multiState,
             )
         }
-        val role = app.getString(R.string.account)
+        val role = app.getString(R.string.group_action_account_role)
         composeRule
             .onNodeWithContentDescription("$role, Maya Marmot Lin, $GROUP_REVIEW_ACTOR_NPUB")
             .assertIsDisplayed()
@@ -325,6 +325,38 @@ class GroupAbandonmentDialogScreenshotTest : ShotsComposeTest() {
         composeRule
             .onNodeWithContentDescription(":marmot:", substring = true)
             .assertDoesNotExist()
+    }
+
+    /** Two signed-in accounts sharing a display name show the captured account's shortened key for disambiguation. */
+    @Test fun collidingSignedInAccountNamesShowCapturedShortKey() {
+        val otherHex = "c".repeat(64)
+        val otherNpub = "npub1other0000000000000000000000000000000000000000000000000000"
+        val collidingState =
+            emptyAppState(
+                accounts =
+                    listOf(
+                        testAccount(GROUP.accountRef, GROUP_REVIEW_ACTOR_HEX),
+                        testAccount("work", otherHex),
+                    ),
+                activeAccountRef = "work",
+            ).withGroupReviewActorNpub()
+        collidingState.profiles.npubs.put(otherHex, otherNpub)
+        collidingState.profiles.seedPresentationForTest(GROUP_REVIEW_ACTOR_HEX, ProfilePresentation("Maya Lin", null))
+        collidingState.profiles.seedPresentationForTest(otherHex, ProfilePresentation("Maya Lin", null))
+        composeRule.setFeatureShotContent {
+            GroupAbandonmentDialog(
+                target = GROUP,
+                status = GroupAbandonmentStatus.Review,
+                onConfirm = {},
+                onDismiss = {},
+                appState = collidingState,
+            )
+        }
+        val expectedShortKey = IdentityFormatter.short(GROUP_REVIEW_ACTOR_NPUB, prefix = 8, suffix = 4)
+        val otherShortKey = IdentityFormatter.short(otherNpub, prefix = 8, suffix = 4)
+        composeRule.onNodeWithText("Maya Lin", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText(expectedShortKey, useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText(otherShortKey, useUnmergedTree = true).assertDoesNotExist()
     }
 
     /** While the forget runs, confirm is disabled so repeated taps cannot submit again. */

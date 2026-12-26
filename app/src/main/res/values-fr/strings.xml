@@ -176,7 +176,7 @@
     <string name="toast_left_chat_delete_failed">Groupe quitté. Suppression locale impossible.</string>
     <string name="group_reset_action">Réinitialiser et attendre une nouvelle invitation</string>
     <string name="group_reset_dialog_title">Réinitialiser le groupe</string>
-    <string name="group_reset_dialog_message">Efface les messages de ce groupe sur cet appareil. Rien n’est envoyé. Un administrateur devra envoyer une nouvelle invitation créée après la réinitialisation.</string>
+    <string name="group_reset_dialog_message">Efface les messages de ce groupe sur cet appareil. Rien n’est envoyé. Pour rejoindre à nouveau le groupe, vous aurez besoin d’une nouvelle invitation créée par un administrateur après la réinitialisation.</string>
     <string name="group_reset_confirm">Réinitialiser</string>
     <string name="toast_group_reset_done">Groupe réinitialisé. Il réapparaîtra à l’arrivée d’une nouvelle invitation.</string>
     <string name="toast_group_reset_already_waiting">Ce groupe attend déjà une nouvelle invitation.</string>
@@ -2761,6 +2761,7 @@
     <string name="starting_as">Démarrer en tant que</string>
     <string name="starting_as_account">Démarrer en tant que %1$s</string>
     <string name="group_action_acting_account">Compte utilisé</string>
+    <string name="group_action_account_role">Compte</string>
     <string name="group_action_local_nickname">Surnom local : %1$s</string>
     <string name="group_action_public_key_hex">Clé publique (hexadécimal)</string>
     <string name="group_action_account_label">Libellé local du compte : %1$s</string>

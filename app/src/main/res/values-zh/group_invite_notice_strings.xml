@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="group_member_invitation_delayed_too_large">邀请超出对方服务器大小限制，正在重试。</string>
+    <string name="group_member_invitation_delayed_too_large">邀请超出对方中继器大小限制，仍在重试。</string>
     <string name="group_member_invitation_expired">邀请已过期。请移除后重新邀请。</string>
     <string name="group_member_invitation_expired_off_roster">邀请已过期</string>
     <string name="group_member_invitation_expired_own_device">其他设备的邀请已过期</string>

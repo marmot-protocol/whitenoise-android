@@ -232,7 +232,7 @@
     <string name="toast_left_chat_delete_failed">Left group. Local deletion failed.</string>
     <string name="group_reset_action">Reset and wait for a new invite</string>
     <string name="group_reset_dialog_title">Reset group</string>
-    <string name="group_reset_dialog_message">Clears this group’s messages on this device. Nothing is sent. An admin will need to send a new invite created after you reset.</string>
+    <string name="group_reset_dialog_message">Clears this group’s messages on this device. Nothing is sent. To rejoin, you’ll need a new invite that an admin creates after the reset.</string>
     <string name="group_reset_confirm">Reset</string>
     <string name="toast_group_reset_done">Group reset. It will reappear when a new invite arrives.</string>
     <string name="toast_group_reset_already_waiting">This group is already waiting for a new invite.</string>
@@ -2977,6 +2977,7 @@
     </plurals>
     <string name="group_change_invite_anyway">Invite anyway</string>
     <string name="group_action_acting_account">Acting account</string>
+    <string name="group_action_account_role">Account</string>
     <string name="group_action_local_nickname">Local nickname: %1$s</string>
     <plurals name="group_action_groups_count">
         <item quantity="one">%1$d group</item>

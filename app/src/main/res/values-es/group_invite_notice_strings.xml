@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="group_member_invitation_delayed_too_large">Invitación demasiado grande para su servidor. Reintentando.</string>
+    <string name="group_member_invitation_delayed_too_large">Invitación demasiado grande para sus relés. Reintentando.</string>
     <string name="group_member_invitation_expired">Invitación caducada. Quita e invita de nuevo.</string>
     <string name="group_member_invitation_expired_off_roster">Invitación caducada</string>
     <string name="group_member_invitation_expired_own_device">Invitación a otro dispositivo caducada</string>

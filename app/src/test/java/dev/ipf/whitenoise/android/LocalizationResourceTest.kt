@@ -806,6 +806,8 @@ class LocalizationResourceTest {
                         "download_audio",
                         // "Standard" is the same word in Italian.
                         "classical_badge",
+                        // "Account" is the standard Italian loan word used across account labels.
+                        "group_action_account_role",
                     ),
                 "values-pt" to
                     setOf(

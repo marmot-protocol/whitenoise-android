@@ -7,7 +7,7 @@ name: presentation-modal-group-control-reset
 - assertVisible:
     text: Reset group
 - assertVisible:
-    text: Clears this group’s messages on this device\. Nothing is sent\. An admin will need to send a new invite created after you reset\.
+    text: Clears this group’s messages on this device\. Nothing is sent\. To rejoin, you’ll need a new invite that an admin creates after the reset\.
 - tapOn:
     text: Cancel
 - assertNotVisible:

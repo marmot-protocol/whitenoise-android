@@ -174,7 +174,7 @@
     <string name="toast_left_chat_delete_failed">Gruptan ayrıldınız. Yerel silme başarısız.</string>
     <string name="group_reset_action">Sıfırla ve yeni davet bekle</string>
     <string name="group_reset_dialog_title">Grubu sıfırla</string>
-    <string name="group_reset_dialog_message">Bu grubun mesajlarını bu cihazda siler. Hiçbir şey gönderilmez. Bir yöneticinin sıfırlamadan sonra oluşturulan yeni bir davet göndermesi gerekir.</string>
+    <string name="group_reset_dialog_message">Bu grubun mesajlarını bu cihazda siler. Hiçbir şey gönderilmez. Yeniden katılmak için bir yöneticinin sıfırlamadan sonra oluşturduğu yeni bir davete ihtiyacınız olacak.</string>
     <string name="group_reset_confirm">Sıfırla</string>
     <string name="toast_group_reset_done">Grup sıfırlandı. Yeni bir davet geldiğinde yeniden görünecek.</string>
     <string name="toast_group_reset_already_waiting">Bu grup zaten yeni bir davet bekliyor.</string>
@@ -2753,6 +2753,7 @@
     <string name="starting_as">Şu hesapla başlat</string>
     <string name="starting_as_account">Şu hesapla başlat: %1$s</string>
     <string name="group_action_acting_account">İşlemi yapan hesap</string>
+    <string name="group_action_account_role">Hesap</string>
     <string name="group_action_local_nickname">Yerel takma ad: %1$s</string>
     <string name="group_action_public_key_hex">Açık anahtar (onaltılık)</string>
     <string name="group_action_account_label">Yerel hesap etiketi: %1$s</string>

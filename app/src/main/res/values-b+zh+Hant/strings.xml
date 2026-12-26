@@ -168,7 +168,7 @@
     <string name="toast_left_chat_delete_failed">已退出群組，但本機刪除失敗。</string>
     <string name="group_reset_action">重設並等待新邀請</string>
     <string name="group_reset_dialog_title">重設群組</string>
-    <string name="group_reset_dialog_message">清除這個群組在此裝置上的訊息，不會傳送任何內容。管理員需要傳送在重設後建立的新邀請。</string>
+    <string name="group_reset_dialog_message">清除這個群組在此裝置上的訊息，不會傳送任何內容。若要重新加入，你需要管理員在重設後建立的新邀請。</string>
     <string name="group_reset_confirm">重設</string>
     <string name="toast_group_reset_done">群組已重設。收到新邀請後會重新出現。</string>
     <string name="toast_group_reset_already_waiting">此群組已在等待新的邀請。</string>
@@ -2693,6 +2693,7 @@
     <string name="starting_as">以此身分發起</string>
     <string name="starting_as_account">以 %1$s 的身分發起</string>
     <string name="group_action_acting_account">執行操作的帳號</string>
+    <string name="group_action_account_role">帳號</string>
     <string name="group_action_local_nickname">本機暱稱：%1$s</string>
     <string name="group_action_public_key_hex">公開金鑰（十六進位）</string>
     <string name="group_action_account_label">本機帳號標籤：%1$s</string>

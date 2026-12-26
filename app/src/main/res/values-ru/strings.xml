@@ -186,7 +186,7 @@
     <string name="toast_left_chat_delete_failed">Вы вышли из группы. Не удалось удалить локальную историю.</string>
     <string name="group_reset_action">Сбросить и ждать новое приглашение</string>
     <string name="group_reset_dialog_title">Сбросить группу</string>
-    <string name="group_reset_dialog_message">Удаляет сообщения этой группы на этом устройстве. Ничего не отправляется. Администратору нужно будет отправить новое приглашение, созданное после сброса.</string>
+    <string name="group_reset_dialog_message">Удаляет сообщения этой группы на этом устройстве. Ничего не отправляется. Чтобы вернуться в группу, вам понадобится новое приглашение, созданное администратором после сброса.</string>
     <string name="group_reset_confirm">Сбросить</string>
     <string name="toast_group_reset_done">Группа сброшена. Она появится снова, когда придёт новое приглашение.</string>
     <string name="toast_group_reset_already_waiting">Эта группа уже ждёт новое приглашение.</string>
@@ -2893,6 +2893,7 @@
     <string name="starting_as">Начать от имени</string>
     <string name="starting_as_account">Начать от имени %1$s</string>
     <string name="group_action_acting_account">Аккаунт для действия</string>
+    <string name="group_action_account_role">Аккаунт</string>
     <string name="group_action_local_nickname">Локальное имя: %1$s</string>
     <string name="group_action_public_key_hex">Открытый ключ (hex)</string>
     <string name="group_action_account_label">Локальная метка аккаунта: %1$s</string>

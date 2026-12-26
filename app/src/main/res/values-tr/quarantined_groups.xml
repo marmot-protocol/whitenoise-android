@@ -15,7 +15,7 @@
     <string name="quarantine_member_validation">Bu grubun üyeleri veya güvenlik verileri doğrulanamadı.</string>
     <string name="quarantine_group_record">Grup kaydı yüklenemedi.</string>
     <string name="quarantine_pending_commit">Tamamlanmamış bir grup güncellemesi kurtarılamadı.</string>
-    <string name="quarantine_rewind_restore">Bu grup geri yüklenemedi. Tekrar denemek için Android ayarlarından White Noise’u durmaya zorla veya telefonunu yeniden başlat, ardından White Noise’u aç.</string>
+    <string name="quarantine_rewind_restore">Bu grup geri yüklenemedi. Yeniden denemek için Android ayarlarından White Noise’u zorla durdurun veya telefonunuzu yeniden başlatın, ardından White Noise’u açın.</string>
     <string name="quarantine_unsupported_ciphersuite">Bu White Noise sürümü bu grubun şifrelemesini desteklemiyor.</string>
     <string name="notice_rewind_restore_title">White Noise’u yeniden başlatın</string>
     <string name="quarantine_recovered">Kurtarma başarılı. Grup sohbet listesine geri dönebilir.</string>

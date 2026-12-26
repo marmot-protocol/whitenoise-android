@@ -168,7 +168,7 @@
     <string name="toast_left_chat_delete_failed">已退出群组，但本地删除失败。</string>
     <string name="group_reset_action">重置并等待新邀请</string>
     <string name="group_reset_dialog_title">重置群组</string>
-    <string name="group_reset_dialog_message">清除此群组在此设备上的消息，不会发送任何内容。管理员需要发送在重置后创建的新邀请。</string>
+    <string name="group_reset_dialog_message">清除此群组在此设备上的消息，不会发送任何内容。要重新加入，你需要管理员在重置后创建的新邀请。</string>
     <string name="group_reset_confirm">重置</string>
     <string name="toast_group_reset_done">群组已重置。收到新邀请后它会重新出现。</string>
     <string name="toast_group_reset_already_waiting">此群组已在等待新的邀请。</string>
@@ -2691,6 +2691,7 @@
     <string name="starting_as">以此身份发起</string>
     <string name="starting_as_account">以 %1$s 的身份发起</string>
     <string name="group_action_acting_account">操作账号</string>
+    <string name="group_action_account_role">账号</string>
     <string name="group_action_local_nickname">本地昵称：%1$s</string>
     <string name="group_action_public_key_hex">公钥（十六进制）</string>
     <string name="group_action_account_label">本地账号标签：%1$s</string>

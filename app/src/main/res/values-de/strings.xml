@@ -174,7 +174,7 @@
     <string name="toast_left_chat_delete_failed">Gruppe verlassen. Lokales Löschen fehlgeschlagen.</string>
     <string name="group_reset_action">Zurücksetzen und auf neue Einladung warten</string>
     <string name="group_reset_dialog_title">Gruppe zurücksetzen</string>
-    <string name="group_reset_dialog_message">Löscht die Nachrichten dieser Gruppe auf diesem Gerät. Es wird nichts gesendet. Ein Admin muss eine neue Einladung senden, die nach dem Zurücksetzen erstellt wurde.</string>
+    <string name="group_reset_dialog_message">Löscht die Nachrichten dieser Gruppe auf diesem Gerät. Es wird nichts gesendet. Um wieder beizutreten, brauchst du eine neue Einladung, die ein Admin nach dem Zurücksetzen erstellt.</string>
     <string name="group_reset_confirm">Zurücksetzen</string>
     <string name="toast_group_reset_done">Gruppe zurückgesetzt. Sie erscheint wieder, wenn eine neue Einladung eintrifft.</string>
     <string name="toast_group_reset_already_waiting">Diese Gruppe wartet bereits auf eine neue Einladung.</string>
@@ -2775,6 +2775,7 @@
     <string name="starting_as">Starten als</string>
     <string name="starting_as_account">Starten als %1$s</string>
     <string name="group_action_acting_account">Ausführendes Konto</string>
+    <string name="group_action_account_role">Konto</string>
     <string name="group_action_local_nickname">Lokaler Spitzname: %1$s</string>
     <string name="group_action_public_key_hex">Öffentlicher Schlüssel (Hex)</string>
     <string name="group_action_account_label">Lokale Kontobezeichnung: %1$s</string>

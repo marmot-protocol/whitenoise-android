@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -33,6 +34,7 @@ import dev.ipf.whitenoise.android.state.GroupInvitePlanControllerTest
 import dev.ipf.whitenoise.android.state.GroupRosterChangeResult
 import dev.ipf.whitenoise.android.state.GroupRosterLoadState
 import dev.ipf.whitenoise.android.state.OptimisticGroupRosterMutation
+import dev.ipf.whitenoise.android.state.ProfilePresentation
 import dev.ipf.whitenoise.android.state.SubmittedMemberLabel
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
@@ -54,10 +56,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import kotlin.math.abs
 
 /** Group management and a person's profile show the pending members the Members page shows (#5931). */
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
@@ -142,6 +146,118 @@ class GroupPendingInviteSurfacesTest : ShotsComposeV2Test() {
         composeRule.onNodeWithText(context.getString(R.string.invite_pending_plain)).assertDoesNotExist()
     }
 
+    /**
+     * When a live authored name arrives after a generated pseudonym was saved, both displayed name and subtitle update.
+     */
+    @Test fun liveAuthoredNameArrivingAfterGeneratedPseudonymUpdatesDisplayedLabelAndSubtitle() {
+        val state = appState()
+        val peerHex = "ce".repeat(32)
+        val peerNpub = "npub1lateauthor00000000000000000000000000000000000000000000000"
+        val pseudonym = "Quiet Otter"
+        state.profiles.npubs.put(peerHex, peerNpub)
+        state.profiles.defaultPseudonyms.putIfCurrent(peerHex, pseudonym) { true }
+        val controller = groupController(state)
+        val invite =
+            OptimisticGroupRosterMutation.Invite(
+                memberRefs = listOf(peerHex),
+                memberLabels = mapOf(peerHex to SubmittedMemberLabel(pseudonym, peerNpub)),
+            )
+        scope.launch {
+            controller.refreshManagementState()
+            val owner = checkNotNull(controller.currentRosterChangeOwner())
+            controller.appState.groupRosterChanges.submit(owner, invite) { _, _ ->
+                release.await()
+                GroupRosterChangeResult(listOf(false))
+            }
+        }
+        await {
+            controller.memberRosterState == GroupRosterLoadState.READY &&
+                controller.pendingInviteMemberRefs == listOf(peerHex)
+        }
+        composeRule.setThemedContent(ShotsLook.Light) {
+            GroupPendingInviteRow(
+                appState = state,
+                invite = GroupPendingInvite(peerHex, queued = false),
+                controller = controller,
+                onCopy = {},
+                onCancel = {},
+            )
+        }
+        composeRule.onNodeWithText(pseudonym).assertIsDisplayed()
+        composeRule.onNodeWithText(pendingFallbackText(peerNpub)).assertIsDisplayed()
+
+        // Simulate a live authored name arriving while the invitation is still pending.
+        composeRule.runOnIdle {
+            state.profiles.seedPresentationForTest(peerHex, ProfilePresentation("Grace Hopper", null))
+            state.profiles.revisions.bump(peerHex)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Grace Hopper").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.invite_pending_plain)).assertIsDisplayed()
+        composeRule.onNodeWithText(pseudonym).assertDoesNotExist()
+        composeRule.onNodeWithText(pendingFallbackText(peerNpub)).assertDoesNotExist()
+    }
+
+    /** Two pending invitees with the same name show their short keys, and removing one cancels only that memberRef. */
+    @Test fun collidingPendingInviteesShowShortKeysAndRemovingOneKeepsTheOther() {
+        val state = appState()
+        val firstHex = "d1".repeat(32)
+        val secondHex = "d2".repeat(32)
+        val firstNpub = "npub1adafirst000000000000000000000000000000000000000000000001"
+        val secondNpub = "npub1adasecond00000000000000000000000000000000000000000000002"
+        state.profiles.npubs.put(firstHex, firstNpub)
+        state.profiles.npubs.put(secondHex, secondNpub)
+        val controller = groupController(state)
+        val invite =
+            OptimisticGroupRosterMutation.Invite(
+                memberRefs = listOf(firstHex, secondHex),
+                memberLabels =
+                    mapOf(
+                        firstHex to SubmittedMemberLabel("Ada Lovelace", firstNpub),
+                        secondHex to SubmittedMemberLabel("Ada Lovelace", secondNpub),
+                    ),
+            )
+        composeRule.setThemedContent(ShotsLook.Light) {
+            GroupDetailsScreen(state, controller, onBack = {}, onLeft = {})
+        }
+        scope.launch {
+            controller.refreshManagementState()
+            val owner = checkNotNull(controller.currentRosterChangeOwner())
+            controller.appState.groupRosterChanges.submit(owner, invite) { _, _ ->
+                release.await()
+                GroupRosterChangeResult(listOf(false))
+            }
+        }
+        await {
+            controller.memberRosterState == GroupRosterLoadState.READY &&
+                controller.pendingInviteMemberRefs.size == 2
+        }
+        composeRule.onNodeWithTag("chat_info.group_management").performScrollTo().performClick()
+        val firstPending =
+            hasText(pendingFallbackText(firstNpub)) and hasAnyAncestor(hasTestTag(GROUP_MANAGEMENT_PENDING_TAG))
+        val secondPending =
+            hasText(pendingFallbackText(secondNpub)) and hasAnyAncestor(hasTestTag(GROUP_MANAGEMENT_PENDING_TAG))
+        composeRule
+            .onNode(hasScrollToNodeAction() and (managementScreen or hasAnyAncestor(managementScreen)))
+            .performScrollToNode(firstPending)
+        composeRule.onNode(firstPending).assertIsDisplayed()
+        composeRule.onNode(secondPending).assertIsDisplayed()
+
+        // Remove only the first colliding invitee; the second stays pending and drops its now-unneeded key suffix.
+        composeRule.onNode(firstPending).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.remove)).performClick()
+        await { controller.pendingInviteMemberRefs == listOf(secondHex) }
+        composeRule.waitForIdle()
+        assertEquals(listOf(secondHex), controller.pendingInviteMemberRefs)
+        composeRule.onNode(firstPending).assertDoesNotExist()
+        composeRule
+            .onNode(
+                hasText("Ada Lovelace") and
+                    hasText(context.getString(R.string.invite_pending_plain)) and
+                    hasAnyAncestor(hasTestTag(GROUP_MANAGEMENT_PENDING_TAG)),
+            ).assertIsDisplayed()
+    }
+
     /** A large invite composes only the rows near the screen, and its last person can still be reached. */
     @Test fun groupManagementComposesOnlyThePendingRowsNearTheScreen() {
         val crowd = List(CROWD_SIZE) { "%064x".format(it + 1) to "npub1crowd%04d".format(it) }
@@ -189,8 +305,26 @@ class GroupPendingInviteSurfacesTest : ShotsComposeV2Test() {
     /** The same rows on the AMOLED theme. */
     @Test fun groupManagementPendingAmoled() = captureManagement(ShotsLook.Amoled, "amoled")
 
-    /** The same rows right to left at double text size in the dark theme. */
-    @Test fun groupManagementPendingDarkLargeRtl() = captureManagement(ShotsLook.DarkLargeRtl, "dark_large_rtl")
+    /** The same rows right to left at double text size in the dark theme, with clocks vertically centered on rows. */
+    @Test fun groupManagementPendingDarkLargeRtl() {
+        captureManagement(ShotsLook.DarkLargeRtl, "dark_large_rtl")
+        val rows = composeRule.onAllNodesWithTag(GROUP_MANAGEMENT_PENDING_TAG).fetchSemanticsNodes()
+        val clocks =
+            composeRule.onAllNodesWithTag(PENDING_INVITE_CLOCK_TAG, useUnmergedTree = true).fetchSemanticsNodes()
+        assertEquals(rows.size, clocks.size)
+        assertTrue(rows.isNotEmpty())
+        rows.indices.forEach { index ->
+            val rowBounds = rows[index].boundsInRoot
+            val clockBounds = clocks[index].boundsInRoot
+            val rowCenterY = (rowBounds.top + rowBounds.bottom) / 2f
+            val clockCenterY = (clockBounds.top + clockBounds.bottom) / 2f
+            val maxDriftPx = 4f
+            assertTrue(
+                "Clock center ($clockCenterY) must align with row center ($rowCenterY) on tall 200% RTL row",
+                abs(clockCenterY - rowCenterY) <= maxDriftPx,
+            )
+        }
+    }
 
     /** Light profile of a pending person. */
     @Test fun profilePendingLight() = captureProfile(ShotsLook.Light, "light")

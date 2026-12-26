@@ -225,7 +225,7 @@
     <string name="toast_left_chat_delete_failed">Poistuit ryhmästä. Paikallinen poisto epäonnistui.</string>
     <string name="group_reset_action">Nollaa ja odota uutta kutsua</string>
     <string name="group_reset_dialog_title">Nollaa ryhmä</string>
-    <string name="group_reset_dialog_message">Poistaa tämän ryhmän viestit tältä laitteelta. Mitään ei lähetetä. Ylläpitäjän täytyy lähettää uusi kutsu, joka on luotu nollauksen jälkeen.</string>
+    <string name="group_reset_dialog_message">Poistaa tämän ryhmän viestit tältä laitteelta. Mitään ei lähetetä. Liittyäksesi takaisin tarvitset uuden kutsun, jonka ylläpitäjä luo nollauksen jälkeen.</string>
     <string name="group_reset_confirm">Nollaa</string>
     <string name="toast_group_reset_done">Ryhmä nollattiin. Se tulee uudelleen näkyviin, kun uusi kutsu saapuu.</string>
     <string name="toast_group_reset_already_waiting">Tämä ryhmä odottaa jo uutta kutsua.</string>
@@ -2845,6 +2845,7 @@
     </plurals>
     <string name="group_change_invite_anyway">Kutsu silti</string>
     <string name="group_action_acting_account">Toiminnon suorittava tili</string>
+    <string name="group_action_account_role">Tili</string>
     <string name="group_action_local_nickname">Paikallinen lempinimi: %1$s</string>
     <plurals name="group_action_groups_count">
         <item quantity="one">%1$d ryhmä</item>
