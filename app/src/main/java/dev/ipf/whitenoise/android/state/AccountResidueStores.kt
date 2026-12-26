@@ -139,7 +139,9 @@ internal fun WhiteNoiseAppState.accountResidueStores(): List<AccountResidueStore
         // Signed-out accounts still listed are kept.
         AccountResidueStore(
             removeAccounts = { contactPictureStore.removeAccounts(it) },
-            removeAccountsIfCurrent = { match, isCurrent -> contactPictureStore.removeAccounts(match, isCurrent) },
+            removeAccountsIfCurrent = { match, isCurrent ->
+                contactPictureStore.removeAccounts(match, isCurrent = isCurrent)
+            },
         ),
         AccountResidueStore { ConversationWidgetConfiguration(appContext).removeAccounts(it::label) },
         AccountResidueStore { forgetAttachmentAccounts(appContext, it) },

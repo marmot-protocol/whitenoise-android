@@ -10,7 +10,8 @@ import kotlinx.coroutines.withContext
  * its cleanup runs, and the confirmation it leaves behind keeps the session closed until that cleanup succeeds.
  * Absent accounts whose journal predates contact tracking, already finished, or cannot be read also have their
  * contact details removed here before import runs. Accounts still listed are never touched. Throws
- * [AccountWipeCleanupPending], so nothing is imported, when cleanup fails or cannot be recorded.
+ * [AccountWipeCleanupPending] when known cleanup cannot finish safely. If every journal can be read, an
+ * unreadable contact store alone is allowed and confirmed pending wipes are still checked at activation.
  */
 internal suspend fun WhiteNoiseAppState.settleInterruptedWipes() {
     val scan = readAccountWipeCleanup { scan() }
@@ -38,7 +39,9 @@ internal suspend fun WhiteNoiseAppState.settleInterruptedWipes() {
     val departed = AccountResidueMatch.absentFrom(listed)
     val removed =
         withContext(Dispatchers.IO) {
-            attemptResidueCleanup("interrupted wipe contacts") { contactPictureStore.removeAccounts(departed) }
+            attemptResidueCleanup("interrupted wipe contacts") {
+                contactPictureStore.removeAccounts(departed, allowUnreadableDetails = !unreadable)
+            }
         }
     if (!removed) settled = false
     if (!settled) {

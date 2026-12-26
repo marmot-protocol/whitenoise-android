@@ -39,23 +39,34 @@ internal class ContactDetailsSecureStore private constructor(
         }
 
     /**
-     * Removes the matching records, returning whether anything went and whether the removal is durable. Every legacy
-     * plaintext record must be retired on disk first, or a restart could import a removed value again.
+     * Removes the matching records, reporting whether anything went and whether removal reached disk. Matching
+     * plaintext records are retired even when the encrypted store cannot be opened. [allowUnreadable] only allows
+     * the encrypted read to fail after these plaintext deletions have reached disk.
      */
-    fun removeMatchingDurablyLocked(predicate: (String) -> Boolean): Pair<Boolean, Boolean> {
-        val retired =
-            try {
-                migrateLegacyLocked()
-            } catch (_: GeneralSecurityException) {
-                false
-            }
-        if (!retired) return false to false
-        return removeMatchingSecureAndLegacy(
-            secureStore = secureStore,
-            policy = SecureStoreRemovalPolicy(legacyPreferences, ::isPrivateContactRecordKey),
-            migrateLegacy = {},
-            predicate = predicate,
-        )
+    fun removeMatchingDurablyLocked(
+        allowUnreadable: Boolean = false,
+        predicate: (String) -> Boolean,
+    ): Pair<Boolean, Boolean> {
+        val retired = retireMatchingLegacyLocked(predicate) ?: return false to false
+        val (removed, durable) =
+            removeMatchingSecureAndLegacy(
+                secureStore = secureStore,
+                policy = SecureStoreRemovalPolicy(legacyPreferences = null, allowUnreadable = allowUnreadable),
+                migrateLegacy = {},
+                predicate = predicate,
+            )
+        return (retired || removed) to durable
+    }
+
+    /** Returns null on a failed commit so a later pass retries the same plaintext keys. */
+    private fun retireMatchingLegacyLocked(predicate: (String) -> Boolean): Boolean? {
+        val legacy = legacyPreferences ?: return false
+        val keys =
+            (legacy.all.keys + unretiredLegacyKeys[snapshotKey].orEmpty())
+                .filter { isPrivateContactRecordKey(it) && predicate(it) }
+                .toSet()
+        if (keys.isEmpty()) return false
+        return if (retireLegacyKeysLocked(legacy, keys)) true else null
     }
 
     /**
@@ -80,15 +91,23 @@ internal class ContactDetailsSecureStore private constructor(
             val missing = entries.filterKeys { it !in existing }
             if (missing.isNotEmpty() && !secureStore.putAllDurably(missing)) return false
         }
-        val keys = unretired + entries.keys
+        legacyMigrated = retireLegacyKeysLocked(legacy, unretired + entries.keys)
+        return legacyMigrated
+    }
+
+    private fun retireLegacyKeysLocked(
+        legacy: SharedPreferences,
+        keys: Set<String>,
+    ): Boolean {
+        val pending = unretiredLegacyKeys[snapshotKey].orEmpty()
         val edit = legacy.edit()
         keys.forEach(edit::remove)
         val durable = edit.commit()
-        if (durable) {
+        val remaining = if (durable) pending - keys else pending + keys
+        if (remaining.isEmpty()) {
             unretiredLegacyKeys.remove(snapshotKey)
-            legacyMigrated = true
         } else {
-            unretiredLegacyKeys[snapshotKey] = keys
+            unretiredLegacyKeys[snapshotKey] = remaining
         }
         return durable
     }
