@@ -41,6 +41,7 @@
     <string name="poll_closed">Опрос закрыт</string>
     <string name="poll_vote_failed">Не удалось отправить голос</string>
     <string name="poll_create_failed">Не удалось создать опрос</string>
+    <string name="poll_create_failed_kept">Ваш опрос сохранён. Выберите «Создать опрос», чтобы повторить попытку.</string>
     <string name="poll_enter_question">Введите вопрос.</string>
     <string name="poll_question_too_long">Этот вопрос слишком длинный.</string>
     <string name="poll_add_two_options">Добавьте не менее двух вариантов.</string>

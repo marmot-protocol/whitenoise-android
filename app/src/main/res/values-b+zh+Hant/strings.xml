@@ -32,6 +32,7 @@
     <string name="poll_closed">投票已結束</string>
     <string name="poll_vote_failed">無法提交投票</string>
     <string name="poll_create_failed">無法建立投票</string>
+    <string name="poll_create_failed_kept">您的投票已保留。選擇「建立投票」即可重試。</string>
     <string name="poll_enter_question">輸入問題。</string>
     <string name="poll_question_too_long">這個問題太長。</string>
     <string name="poll_add_two_options">請至少新增兩個選項。</string>

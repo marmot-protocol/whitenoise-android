@@ -35,6 +35,7 @@
     <string name="poll_closed">Umfrage geschlossen</string>
     <string name="poll_vote_failed">Stimme konnte nicht abgegeben werden</string>
     <string name="poll_create_failed">Umfrage konnte nicht erstellt werden</string>
+    <string name="poll_create_failed_kept">Deine Umfrage bleibt erhalten. Wähle „Umfrage erstellen“, um es erneut zu versuchen.</string>
     <string name="poll_enter_question">Gib eine Frage ein.</string>
     <string name="poll_question_too_long">Diese Frage ist zu lang.</string>
     <string name="poll_add_two_options">Füge mindestens zwei Optionen hinzu.</string>

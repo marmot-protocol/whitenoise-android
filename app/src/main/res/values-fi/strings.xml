@@ -35,6 +35,7 @@
     <string name="poll_closed">Kysely suljettu</string>
     <string name="poll_vote_failed">Ääntä ei voitu lähettää</string>
     <string name="poll_create_failed">Kyselyä ei voitu luoda</string>
+    <string name="poll_create_failed_kept">Kyselysi säilyy. Yritä uudelleen valitsemalla Luo kysely.</string>
     <string name="poll_enter_question">Kirjoita kysymys.</string>
     <string name="poll_question_too_long">Kysymys on liian pitkä.</string>
     <string name="poll_add_two_options">Lisää vähintään kaksi vaihtoehtoa.</string>

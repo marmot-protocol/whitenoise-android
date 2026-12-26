@@ -35,6 +35,7 @@
     <string name="poll_closed">Poll closed</string>
     <string name="poll_vote_failed">Couldn\'t submit vote</string>
     <string name="poll_create_failed">Couldn\'t create poll</string>
+    <string name="poll_create_failed_kept">Your poll is kept. Choose Create poll to try again.</string>
     <string name="poll_enter_question">Enter a question.</string>
     <string name="poll_question_too_long">This question is too long.</string>
     <string name="poll_add_two_options">Add at least two options.</string>
