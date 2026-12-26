@@ -58,11 +58,11 @@ private data class SelectedRemovalCall(
      * anything, and a roster that changed during the device question stops the call before it is made again.
      */
     val replyLost: Boolean
-        get() =
-            sent.isNotEmpty() &&
-                failure != null &&
-                failure !is MarmotKitException.MemberNotInGroup &&
-                failure !is QueuedRosterChangedException
+        get() = !nothingSent && failure != null && failure !is MarmotKitException.MemberNotInGroup
+
+    /** Whether MDK certainly has no change: it was never asked, or the group question stopped the call it had held. */
+    val nothingSent: Boolean
+        get() = sent.isEmpty() || failure is QueuedRosterChangedException
 }
 
 /** The selected people still in the group and the account's rights, from one fresh read. */
@@ -133,22 +133,23 @@ private suspend fun ConversationController.attemptSelectedRemoval(
     owner: GroupRosterQueueOwner,
     selected: List<String>,
 ): SelectedRemovalOutcome {
+    val unread = QueuedRosterChangedException(unread = true)
     val call =
         runCatchingCancellable {
-            withRosterChangeAuthority(owner, true, SelectedRemovalCall(), retrySuperseded = true) {
+            withRosterChangeAuthority(owner, true, SelectedRemovalCall(failure = unread)) {
                 sendSelectedRemoval(this@attemptSelectedRemoval, owner, selected)
             }
         }.getOrElse { SelectedRemovalCall(failure = it) }
     if (call.reply == SelectedRemovalReply.REMOVED) return SelectedRemovalOutcome.Settled(emptyList())
     val readBack =
-        withRosterChangeAuthority<SelectedRemovalReadBack?>(owner, true, null, retrySuperseded = true) {
+        withRosterChangeAuthority<SelectedRemovalReadBack?>(owner, true, null) {
             SelectedRemovalReadBack(stillInGroup(selected), canAdministerMembersFromAuthoritativeRoster())
         }
     return when {
         call.reply == SelectedRemovalReply.KEPT -> SelectedRemovalOutcome.StillSending
         // Nothing was sent, so an unreadable list leaves nothing in doubt.
         readBack == null ->
-            SelectedRemovalOutcome.Settled(selected.takeIf { call.sent.isEmpty() }, failure = call.failure)
+            SelectedRemovalOutcome.Settled(selected.takeIf { call.nothingSent }, failure = call.failure)
         call.failure is MarmotKitException.MemberNotInGroup && readBack.remaining.size in 1..<call.sent.size ->
             attemptSelectedRemoval(owner, readBack.remaining)
         call.replyLost && readBack.remaining.isEmpty() -> SelectedRemovalOutcome.StillSending
@@ -267,7 +268,8 @@ private fun ConversationController.presentSettledRemoval(
         when {
             outcome.remaining == null -> R.string.toast_group_member_change_unconfirmed
             !outcome.stillAdmin -> R.string.group_change_reason_not_admin
-            outcome.failure != null && outcome.failure !is QueuedRosterChangedException -> R.string.error_try_again
+            (outcome.failure as? QueuedRosterChangedException)?.unread == false -> R.string.toast_group_roster_changed
+            outcome.failure != null -> R.string.error_try_again
             else -> R.string.toast_group_roster_changed
         }
     val failure = outcome.failure
