@@ -77,6 +77,7 @@ class ConversationWidgetProvider : AppWidgetProvider() {
     }
 }
 
+/** Builds the widget's remote views: one row per chat in [rows], or an unavailable row when [rows] is empty. */
 internal fun conversationWidgetViews(
     context: Context,
     id: Int,
@@ -120,6 +121,7 @@ internal fun conversationWidgetViews(
     return views
 }
 
+/** One widget row: the chat title, prefixed with its account in an all-accounts widget, and its status line. */
 private fun conversationWidgetRowViews(
     context: Context,
     id: Int,
@@ -136,7 +138,7 @@ private fun conversationWidgetRowViews(
     item.setTextViewText(
         R.id.widget_row_title,
         if (allAccounts) {
-            "$accountTitle: $title"
+            context.getString(R.string.widget_row_account_chat, accountTitle, title)
         } else {
             title
         },

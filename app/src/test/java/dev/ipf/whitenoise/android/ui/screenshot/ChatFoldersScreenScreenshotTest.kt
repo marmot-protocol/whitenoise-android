@@ -53,6 +53,27 @@ class ChatFoldersScreenScreenshotTest : ShotsComposeTest() {
             largeRtl = true,
         )
 
+    /** A people folder counted only over the loaded chats shows its count as a lower bound (#6387). */
+    @Test fun partialCountLight() =
+        capture(
+            "chat_folders_partial_count_light",
+            dark = false,
+            amoled = false,
+            partial = true,
+        )
+
+    /** The lower-bound count keeps the row's content and actions in large RTL text and dark theme. */
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h780dp-mdpi")
+    fun partialCountRtlLargeDark() =
+        capture(
+            "chat_folders_partial_count_rtl_large_dark",
+            dark = true,
+            amoled = false,
+            largeRtl = true,
+            partial = true,
+        )
+
     private fun capture(
         name: String,
         dark: Boolean,
@@ -61,11 +82,17 @@ class ChatFoldersScreenScreenshotTest : ShotsComposeTest() {
         menu: Boolean = false,
         largeRtl: Boolean = false,
         drag: Boolean = false,
+        partial: Boolean = false,
     ) {
         composeRule.setContent {
             ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
                 ChatFoldersContent(
-                    state = if (empty) chatFoldersState(emptyList()) else previewState(),
+                    state =
+                        when {
+                            empty -> chatFoldersState(emptyList())
+                            partial -> partialState()
+                            else -> previewState()
+                        },
                     onBack = {},
                     onCreate = {},
                     onMove = { _, _ -> },
@@ -135,6 +162,18 @@ class ChatFoldersScreenScreenshotTest : ShotsComposeTest() {
             defaultsMissing = false,
         )
 
+    /** A people folder with no loaded match and one with a loaded match, both counted as lower bounds. */
+    private fun partialState() =
+        chatFoldersState(
+            folders =
+                listOf(
+                    folder("groups", "Groups", SystemFolderKind.GROUPS, 5, canMoveUp = false),
+                    folder("family", "Family", null, 0, countPartial = true),
+                    folder("work", "Work", null, 1, canMoveDown = false, description = "Team", countPartial = true),
+                ),
+            defaultsMissing = false,
+        )
+
     private fun folder(
         id: String,
         name: String,
@@ -143,5 +182,6 @@ class ChatFoldersScreenScreenshotTest : ShotsComposeTest() {
         canMoveUp: Boolean = true,
         canMoveDown: Boolean = true,
         description: String = "",
-    ) = ChatFolderManageItem(id, name, systemKind, chatCount, canMoveUp, canMoveDown, description)
+        countPartial: Boolean = false,
+    ) = ChatFolderManageItem(id, name, systemKind, chatCount, canMoveUp, canMoveDown, description, countPartial)
 }

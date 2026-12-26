@@ -198,11 +198,13 @@ class ShareChatPickerFullScreenProfileTest {
         composeRule.onNodeWithText(fallbackTitle).assertIsDisplayed()
     }
 
+    /** A bare "npub1" prefix matches no one, and a longer npub prefix finds the person. */
     @Test fun npubSearchRequiresFullIdentityThreshold() {
         assertFalse(PickerQuery("npub1").matchesKey(NPUB_PEER_A))
         assertTrue(PickerQuery("npub1aaa").matchesKey(NPUB_PEER_A))
     }
 
+    /** An unnamed group stays findable by its shown title while its members' profiles resolve. */
     @Test fun visibleMultiMemberTitleRemainsSearchableWhenMemberProfilesResolve() {
         val profiles = mutableMapOf(PEER_A to profile(displayName = "Alice"), PEER_B to profile(displayName = "Bob"))
         val appState = emptyAppState(profiles = profiles)
@@ -214,7 +216,7 @@ class ShareChatPickerFullScreenProfileTest {
                 listOf(member(ACCOUNT_HEX, local = true), member(PEER_A, local = false), member(PEER_B, local = false)),
         )
         appState.attachChatsController(controller)
-        val visibleTitle = app.getString(R.string.group_title_people_count, 3)
+        val visibleTitle = app.resources.getQuantityString(R.plurals.group_title_people_count, 3, 3)
         composeRule.setUiOtherContent(darkTheme = true) {
             ShareChatPickerFullScreen(
                 appState = appState,

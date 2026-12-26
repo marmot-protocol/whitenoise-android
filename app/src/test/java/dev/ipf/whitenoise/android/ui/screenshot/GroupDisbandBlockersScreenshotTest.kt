@@ -3,13 +3,19 @@ package dev.ipf.whitenoise.android.ui.screenshot
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.marmotkit.DisbandFailureReasonFfi
+import dev.ipf.marmotkit.DisbandRequestFfi
 import dev.ipf.whitenoise.android.state.groupConversationSnapshotFixture
 import dev.ipf.whitenoise.android.ui.group.GroupDisbandStatus
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -87,6 +93,43 @@ class GroupDisbandBlockersScreenshotTest : ShotsRobolectricTest() {
         compose.onNodeWithText("Waiting for", substring = true).assertDoesNotExist()
     }
 
+    /** Every disband failure reason reads as a sentence, never as MarmotKit's enum constant. */
+    @Test fun failedDisbandExplainsEachReasonInWords() {
+        assertEquals(DisbandFailureReasonFfi.entries.toSet(), FAILURE_TEXT.keys)
+        var reason by mutableStateOf(DisbandFailureReasonFfi.NO_LONGER_ADMIN)
+        show { failedStatus(reason) }
+        FAILURE_TEXT.forEach { (next, text) ->
+            reason = next
+            compose.onNodeWithText(text).assertExists()
+            compose.onNodeWithText(next.name, substring = true).assertDoesNotExist()
+        }
+        compose.onRoot().captureRoboImage("src/test/snapshots/group_disband_failed_not_admin_light.png")
+    }
+
+    /** A long failure reason wraps legibly in a narrow, enlarged right-to-left layout. */
+    @Test
+    @Config(qualifiers = "en-rUS-ldrtl-w320dp-h400dp-mdpi")
+    fun failedDisbandReasonWrapsInRightToLeftAtLargeText() {
+        show(dark = true, rtl = true) { failedStatus(DisbandFailureReasonFfi.NO_LONGER_MEMBER) }
+        compose.onNodeWithText(FAILURE_TEXT.getValue(DisbandFailureReasonFfi.NO_LONGER_MEMBER)).assertExists()
+        compose.onRoot().captureRoboImage("src/test/snapshots/group_disband_failed_not_member_amoled_rtl.png")
+    }
+
+    /** The disband status of an admin whose disband request failed for [reason]. */
+    @Composable
+    private fun failedStatus(reason: DisbandFailureReasonFfi) {
+        val management =
+            groupConversationSnapshotFixture("Weekend hikers", admin = true).managementState.copy(
+                disbandRequest = DisbandRequestFfi.Failed(requestedAtMs = 1uL, reason = reason),
+            )
+        GroupDisbandStatus(
+            management = management,
+            isCurrentAdmin = true,
+            displayName = { it },
+            requestProfiles = {},
+        ) {}
+    }
+
     /** Uses the Group Info theme with a narrow, enlarged RTL state for the member notice. */
     private fun show(
         dark: Boolean = false,
@@ -103,5 +146,14 @@ class GroupDisbandBlockersScreenshotTest : ShotsRobolectricTest() {
                 Surface { Column { content() } }
             }
         }
+    }
+
+    private companion object {
+        /** The English line each failure reason shows, ending on the reason the light screenshot captures. */
+        val FAILURE_TEXT =
+            mapOf(
+                DisbandFailureReasonFfi.NO_LONGER_MEMBER to "You’re no longer a member of this group.",
+                DisbandFailureReasonFfi.NO_LONGER_ADMIN to "You’re no longer an admin of this group.",
+            ).mapValues { (_, reason) -> "Disbanding failed · $reason" }
     }
 }
