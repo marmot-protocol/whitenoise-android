@@ -8,8 +8,8 @@ import java.util.concurrent.Executor
 /**
  * The one owner of the engine a resolution starts. Unless the resolution's handle adopts the engine, [close] shuts it
  * down exactly once, on [shutdownOn] rather than the caller's thread: Android makes a shutdown wait for a call in
- * flight on the same connection, so a shutdown on the main thread could freeze it (#6386). An engine that [open]
- * creates after an abandoned resolution already closed the connection is shut down the same way.
+ * flight on the same connection, so a shutdown on the main thread could freeze it (#6386). Once an abandoned
+ * resolution closed the connection, [open] creates no engine, and one it was already creating is shut down too.
  */
 internal class TtsEngineConnection(
     private val shutdownOn: Executor,
@@ -25,9 +25,11 @@ internal class TtsEngineConnection(
 
     /**
      * Creates the engine with [create], handing it a listener that only records the start status: Android calls it on
-     * the main thread. Returns null when [create] fails.
+     * the main thread. Returns null when [create] fails, and without calling it when the connection is already closed:
+     * a connect that stalled before creating its engine must not bind one that nobody waits for.
      */
     fun open(create: (TextToSpeech.OnInitListener) -> TextToSpeech): TextToSpeech? {
+        if (synchronized(lock) { state == State.Closed }) return null
         val created = runCatching { create { status -> started.complete(status) } }.getOrNull() ?: return null
         val closedMeanwhile =
             synchronized(lock) {

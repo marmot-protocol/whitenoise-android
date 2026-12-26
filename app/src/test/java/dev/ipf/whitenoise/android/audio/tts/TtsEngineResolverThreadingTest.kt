@@ -29,6 +29,8 @@ import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
+import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
@@ -168,6 +170,39 @@ class TtsEngineResolverThreadingTest {
         retried.handle?.release()
     }
 
+    /**
+     * Connecting that stalls before it creates the engine yields an unusable result and does not hold up the next
+     * attempt. Once the stall ends, the abandoned attempt creates no engine.
+     */
+    @Test
+    fun abandonedConnectingCreatesNoEngineAfterItsStallEnds() {
+        val calls = CallLog()
+        val factory = RecordingTtsFactory(calls)
+        val engineList = BlockingEngineList()
+        val setup = CountingExecutor()
+        val resolver =
+            TtsEngineResolver(
+                context,
+                ttsFactory = factory,
+                engineCatalog = RecordingCatalog(calls),
+                initTimeoutMs = SETUP_DEADLINE_MS,
+                bindableEngines = engineList::read,
+                setupOn = setup,
+            )
+
+        val result = resolver.startResolving().awaitWithin()
+        val retry = resolver.startResolving()
+        factory.reportStartOnWorkerThread(0, TextToSpeech.SUCCESS)
+        val retried = retry.awaitWithin()
+        engineList.unblock()
+
+        assertFalse(result.hasUsableEngine)
+        assertTrue("the next attempt waited for the blocked one", retried.hasUsableEngine)
+        assertTrue("abandoned connecting never ended", setup.awaitFinished(ABANDONED_AND_RETRY_TASKS))
+        assertEquals("the abandoned attempt created an engine", 1, factory.createdCount())
+        retried.handle?.release()
+    }
+
     /** A resolver whose start deadline a blocked engine call runs out quickly. */
     private fun deadlineResolver(
         factory: RecordingTtsFactory,
@@ -217,6 +252,40 @@ class TtsEngineResolverThreadingTest {
 
         /** Names of the calls that ran on the main thread. */
         fun onMainThread(): List<String> = calls.filter { it.second }.map { it.first }
+    }
+
+    /** Bindable engine list whose first read blocks until released, like a stalled package query. */
+    private class BlockingEngineList {
+        private val reads = AtomicInteger()
+        private val released = CountDownLatch(1)
+
+        /** Lists the fixture engine, blocking the first read until [unblock]. */
+        fun read(): Set<String> {
+            if (reads.getAndIncrement() == 0) released.await(BLOCKED_CALL_LIMIT_MS, TimeUnit.MILLISECONDS)
+            return setOf(ENGINE)
+        }
+
+        /** Lets the blocked read return. */
+        fun unblock() = released.countDown()
+    }
+
+    /** Runs each task on its own thread and counts the tasks that have ended. */
+    private class CountingExecutor : Executor {
+        private val finished = Semaphore(0)
+
+        /** Runs [command] on a new thread and counts it once it ends. */
+        override fun execute(command: Runnable) {
+            thread(name = "tts-setup") {
+                try {
+                    command.run()
+                } finally {
+                    finished.release()
+                }
+            }
+        }
+
+        /** Waits until [count] tasks have ended. */
+        fun awaitFinished(count: Int): Boolean = finished.tryAcquire(count, WAIT_MS, TimeUnit.MILLISECONDS)
     }
 
     /** Engine catalog that records its calls and can block the first default-engine read until released. */
@@ -304,6 +373,9 @@ class TtsEngineResolverThreadingTest {
             assertTrue("engine $index was never created", created[index].await(WAIT_MS, TimeUnit.MILLISECONDS))
             return engines[index]
         }
+
+        /** How many engines were created. */
+        fun createdCount(): Int = engines.size
 
         /** The engine created at [index]. */
         fun engine(index: Int): RecordingTextToSpeech = engines[index]
@@ -397,6 +469,9 @@ class TtsEngineResolverThreadingTest {
         const val SETUP_DEADLINE_MS = 2_000L
         const val BLOCKED_CALL_LIMIT_MS = 10_000L
         const val LATE_SHUTDOWN_WAIT_MS = 500L
+
+        /** The abandoned attempt's connect, then the retry's connect and setup. */
+        const val ABANDONED_AND_RETRY_TASKS = 3
         val SETUP_CALLS =
             listOf(
                 "defaultEngine",
