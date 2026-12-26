@@ -25,30 +25,28 @@ internal fun customEmojiDomain(context: android.content.Context): dev.ipf.whiten
 
 /** What a header inspection says about a saved emoji file. */
 internal enum class EmojiFileCheck {
-    /** An image within the source bounds. */
+    /** An image within the decoder's source bounds. */
     VALID,
 
     /**
-     * The decoder gave no answer. It was busy or had to restart, or the file is not an image, so the first draw
-     * decides.
+     * The decoder gave no usable answer, so the first draw decides. It was busy or had to restart, or the file is not
+     * an image or is past the source bounds, which the decoder reports the same way.
      */
     UNANSWERED,
 
-    /** Unreadable, empty, or outside the byte or source bounds. */
+    /** Unreadable, empty, or outside the byte bound. */
     REJECTED,
 }
 
-/** Checks an emoji file's image header and source bounds in [domain] without allocating a decoded bitmap. */
+/** Checks an emoji file's size and image header in [domain] without allocating a decoded bitmap. */
 internal fun checkEmojiFile(
     file: File,
     domain: MediaTrustDomain,
 ): EmojiFileCheck {
     val bytes = runCatching { file.readBytes() }.getOrNull()
     if (bytes == null || bytes.isEmpty() || bytes.size > CustomEmojiStore.MAX_BYTES) return EmojiFileCheck.REJECTED
-    val info =
-        MediaTrustScope.within(domain) { IsolatedMediaDecoder.inspect(bytes) } ?: return EmojiFileCheck.UNANSWERED
-    val allowed = MediaDecodePolicy.sourceAllowed(info.width, info.height)
-    return if (allowed) EmojiFileCheck.VALID else EmojiFileCheck.REJECTED
+    val inspected = MediaTrustScope.within(domain) { IsolatedMediaDecoder.inspect(bytes) }
+    return if (inspected == null) EmojiFileCheck.UNANSWERED else EmojiFileCheck.VALID
 }
 
 /** The installed emoji file, and whether every superseded file for the same code was deleted. */

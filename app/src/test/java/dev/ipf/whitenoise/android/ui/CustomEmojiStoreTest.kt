@@ -151,20 +151,30 @@ class CustomEmojiStoreTest {
             assertEquals(emptyList<String>(), directory.list()!!.toList())
         }
 
-    /** Loading skips a misnamed, an empty and an oversized file, and an image past the source bounds. */
-    @Test fun misnamedAndOutOfBoundsFilesAreSkippedOnLoad() =
+    /** Loading skips a misnamed, an empty and an oversized file. */
+    @Test fun misnamedEmptyAndOversizedFilesAreSkippedOnLoad() =
         runTest {
             val directory = folder.newFolder("emoji")
             val png = image(Bitmap.CompressFormat.PNG)
             directory.resolve("Upper.png").writeBytes(png)
             directory.resolve("empty.png").writeBytes(ByteArray(0))
             directory.resolve("big.png").writeBytes(png + ByteArray(CustomEmojiStore.MAX_BYTES + 1 - png.size))
-            directory.resolve("wide.png").writeBytes(
-                image(Bitmap.CompressFormat.PNG, width = MediaDecodePolicy.MAX_SOURCE_EDGE + 1, height = 1),
-            )
             directory.resolve("ok.png").writeBytes(png)
             val store = CustomEmojiStore(directory).apply { load() }
             assertEquals(listOf(":ok:"), store.emoji.entries.map { it.shortcode })
+        }
+
+    /** The decoder refuses an image past its source bounds without saying why, so it stays listed but is not drawn. */
+    @Test fun anImagePastTheSourceBoundsStaysListedWithoutArtwork() =
+        runTest {
+            val directory = folder.newFolder("emoji")
+            directory.resolve("wide.png").writeBytes(
+                image(Bitmap.CompressFormat.PNG, width = MediaDecodePolicy.MAX_SOURCE_EDGE + 1, height = 1),
+            )
+            val store = CustomEmojiStore(directory).apply { load() }
+            val entry = store.emoji.entries.single()
+            assertEquals(":wide:", entry.shortcode)
+            assertEquals(null, entry.decodedArtwork())
         }
 
     /** A file the decoder cannot read stays listed and removable, but never hides a readable one of the same code. */
