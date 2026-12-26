@@ -43,6 +43,9 @@ internal val HELD_ROSTER_INVITEE = "e3".repeat(32)
 internal val HELD_ROSTER_MEMBERS = listOf(HELD_ROSTER_ACCOUNT, "bob", "carol")
 internal val HELD_ROSTER_BOTH_REMOVALS = listOf(listOf("bob"), listOf("carol"))
 
+/** Starts a teardown and returns the signal that completes it. */
+internal typealias TeardownBegin = suspend () -> CompletableDeferred<Unit>
+
 /** Holds bob's removal in native while the confirmed [waiting] change waits for its turn. No run may hang. */
 internal fun withHeldRosterRemoval(
     secondFailure: Throwable? = null,
@@ -223,18 +226,17 @@ internal class HeldRosterRemoval(
     }
 
     /** Starts that sign-out once the waiting change is in native, and only then lets native answer. */
-    suspend fun beginTeardownBeforeReply(begin: suspend () -> CompletableDeferred<Unit> = { beginTeardown() }) =
-        run {
-            val sending = CompletableDeferred<Unit>()
-            val reply = CompletableDeferred<Unit>()
-            beforeSecondReply = {
-                sending.complete(Unit)
-                reply.await()
-            }
-            releaseFirst.complete(Unit)
-            withTimeout(HELD_ROSTER_TIMEOUT_MILLIS) { sending.await() }
-            begin().also { reply.complete(Unit) }
+    suspend fun beginTeardownBeforeReply(begin: TeardownBegin? = null): CompletableDeferred<Unit> {
+        val sending = CompletableDeferred<Unit>()
+        val reply = CompletableDeferred<Unit>()
+        beforeSecondReply = {
+            sending.complete(Unit)
+            reply.await()
         }
+        releaseFirst.complete(Unit)
+        withTimeout(HELD_ROSTER_TIMEOUT_MILLIS) { sending.await() }
+        return (begin?.invoke() ?: beginTeardown()).also { reply.complete(Unit) }
+    }
 
     /** Runs what the app posts to the main thread, which this test's thread stands in for. */
     suspend fun settleMain() =

@@ -1,28 +1,13 @@
 package dev.ipf.whitenoise.android.state
 
-import android.os.Looper
 import androidx.compose.runtime.snapshots.Snapshot
-import dev.ipf.marmotkit.AppInvitePlanMemberFailureFfi
-import dev.ipf.marmotkit.AppInvitePlanMemberStatusFfi
-import dev.ipf.marmotkit.AppInvitePlanStatusFfi
-import dev.ipf.marmotkit.GroupCommitDeliveryFfi
-import dev.ipf.marmotkit.GroupMutationResultFfi
-import dev.ipf.marmotkit.InviteMembersWithPlanResultFfi
-import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.state.GroupInvitePlanControllerTest.Companion.planMember
-import dev.ipf.whitenoise.android.state.GroupInvitePlanControllerTest.Companion.testPlan
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.async
-import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -32,13 +17,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.TimeUnit
 
 /** Completing it ends a teardown that a test began. */
 private typealias TeardownEnd = CompletableDeferred<Unit>
+
+/** Starts a teardown for the held removal's account and returns its completion signal. */
+private typealias TeardownStarter = suspend HeldRosterRemoval.() -> TeardownEnd
 
 /** What an account event does to a confirmed member change that still waits behind another one. */
 @RunWith(RobolectricTestRunner::class)
@@ -47,7 +32,7 @@ class GroupRosterAccountEventsTest {
     /** A switch to another account must not drop a removal the user already confirmed. */
     @Test
     fun waitingRemovalIsSentForItsOwnAccountAfterASwitch() =
-        withHeldRemoval { second ->
+        withHeldRosterRemoval { second ->
             appState.switchTo(OTHER)
             assertTrue(finish(second))
             assertEquals(BOTH_REMOVALS, nativeCalls.toList())
@@ -59,7 +44,7 @@ class GroupRosterAccountEventsTest {
     @Test
     fun hiddenFailureNoticeUsesConfirmingAccountsNicknameForUnnamedGroup() =
         runBlocking {
-            val held = HeldRemoval(secondFailure = IllegalStateException("synthetic"))
+            val held = HeldRosterRemoval(secondFailure = IllegalStateException("synthetic"))
             val unnamed =
                 ConversationController(
                     appState = held.appState,
@@ -93,12 +78,12 @@ class GroupRosterAccountEventsTest {
     /** An invite and an admin change wait in the same queue, so a switch keeps them too. */
     @Test
     fun waitingInviteAndAdminChangeAreSentAfterASwitch() {
-        withHeldRemoval(waiting = { inviteMembers(listOf(INVITEE)) }) { second ->
+        withHeldRosterRemoval(waiting = { inviteMembers(listOf(INVITEE)) }) { second ->
             appState.switchTo(OTHER)
             assertTrue(finish(second))
             assertEquals(listOf(listOf(INVITEE)), invited.toList())
         }
-        withHeldRemoval(waiting = { setMemberAdmin(rosterTarget("carol"), admin = true) }) { second ->
+        withHeldRosterRemoval(waiting = { setMemberAdmin(rosterTarget("carol"), admin = true) }) { second ->
             appState.switchTo(OTHER)
             finish(second)
             assertEquals(listOf("carol"), promoted.toList())
@@ -109,7 +94,7 @@ class GroupRosterAccountEventsTest {
     @Test
     fun waitingRemovalIsSentAfterItsChatCloses() {
         for (switchAfterwards in listOf(false, true)) {
-            withHeldRemoval { second ->
+            withHeldRosterRemoval { second ->
                 controller.onCleared()
                 if (switchAfterwards) appState.switchTo(OTHER)
                 assertTrue(finish(second))
@@ -121,7 +106,7 @@ class GroupRosterAccountEventsTest {
     /** A switch that fails returns to the same account with the change still waiting. */
     @Test
     fun waitingRemovalIsSentAfterAFailedSwitch() =
-        withHeldRemoval { second ->
+        withHeldRosterRemoval { second ->
             appState.switchTo(OTHER, lands = false)
             assertEquals(ACCOUNT, appState.activeAccountRef)
             assertTrue(finish(second))
@@ -131,7 +116,7 @@ class GroupRosterAccountEventsTest {
     /** Creating an identity makes it the active account and leaves the first account signed in. */
     @Test
     fun waitingRemovalIsSentAfterAnIdentityIsCreated() =
-        withHeldRemoval { second ->
+        withHeldRosterRemoval { second ->
             appState.accountSession.handoff.beginRequest("created")
             appState.clearStateForCreatedIdentity("created")
             appState.replaceAccounts(appState.accounts + stateBAccount("created", "created"))
@@ -143,7 +128,7 @@ class GroupRosterAccountEventsTest {
     /** The row belongs to its own account: hidden from the other one, back on return, and never queued twice. */
     @Test
     fun switchingBackShowsTheWaitingRemovalOnce() =
-        withHeldRemoval { second ->
+        withHeldRosterRemoval { second ->
             assertEquals(BOTH_ROWS, controller.queuedRosterChanges)
             appState.switchTo(OTHER)
             assertTrue(controller.queuedRosterChanges.isEmpty())
@@ -158,7 +143,7 @@ class GroupRosterAccountEventsTest {
     @Test
     fun aSecondChangeForAPendingMemberIsRefused() {
         val carol = rosterTarget("carol")
-        withHeldRemoval(waiting = { setMemberAdmin(carol, admin = true) }) { second ->
+        withHeldRosterRemoval(waiting = { setMemberAdmin(carol, admin = true) }) { second ->
             assertPendingMemberIsLeftAlone()
             assertTrue(finish(second))
             assertEquals(listOf("carol"), promoted.toList())
@@ -173,7 +158,7 @@ class GroupRosterAccountEventsTest {
             listOf({ finishSignOut(ACCOUNT) }, { finishWipe(ACCOUNT) })
         for (end in endings) {
             for (signInAgain in listOf(false, true)) {
-                withHeldRemoval { second ->
+                withHeldRosterRemoval { second ->
                     val signedIn = appState.accounts
                     appState.end()
                     if (signInAgain) {
@@ -197,7 +182,7 @@ class GroupRosterAccountEventsTest {
                 Pair({ running -> wipeInProgress = running }, { wipeRuntimeState(restored = ACCOUNT) }),
             )
         for ((mark, fail) in failures) {
-            withHeldRemoval { second ->
+            withHeldRosterRemoval { second ->
                 appState.mark(true)
                 appState.fail()
                 assertDelayedUntil(second) { appState.mark(false) }
@@ -210,7 +195,7 @@ class GroupRosterAccountEventsTest {
     fun aTeardownDuringTheRosterReadDropsTheChangeOnlyIfItCompletes() {
         for (change in EVERY_CHANGE.values) {
             forEachTeardown { begin, completes ->
-                withHeldRemoval(waiting = change) { second ->
+                withHeldRosterRemoval(waiting = change) { second ->
                     val read = holdNextRosterRead()
                     val teardown = begin()
                     read.complete(Unit)
@@ -232,7 +217,7 @@ class GroupRosterAccountEventsTest {
     @Test
     fun aNewGenerationDuringTheRosterReadKeepsTheChange() {
         for (change in EVERY_CHANGE.values) {
-            withHeldRemoval(waiting = change) { second ->
+            withHeldRosterRemoval(waiting = change) { second ->
                 val read = holdNextRosterRead()
                 appState.switchTo(OTHER)
                 appState.finishWipe(OTHER)
@@ -249,7 +234,7 @@ class GroupRosterAccountEventsTest {
     fun aFailureDuringATeardownIsReportedOnceThatIsRefused() {
         for ((title, change) in EVERY_CHANGE) {
             for (completes in listOf(false, true)) {
-                withHeldRemoval(IllegalStateException("synthetic"), change) { second ->
+                withHeldRosterRemoval(IllegalStateException("synthetic"), change) { second ->
                     val teardown = beginTeardownBeforeReply()
                     assertFalse(finish(second))
                     settleMain()
@@ -268,7 +253,7 @@ class GroupRosterAccountEventsTest {
     @Test
     fun aSuccessDuringATeardownThatIsRefusedIsNotReportedAsAFailure() {
         for (change in EVERY_CHANGE.values) {
-            withHeldRemoval(waiting = change) { second ->
+            withHeldRosterRemoval(waiting = change) { second ->
                 val teardown = beginTeardownBeforeReply()
                 finish(second)
                 settleMain()
@@ -287,7 +272,7 @@ class GroupRosterAccountEventsTest {
         val titles = listOf(R.string.toast_couldnt_remove_member, R.string.toast_couldnt_update_admin)
         for (title in titles) {
             for (completes in listOf(false, true)) {
-                withHeldRemoval(waiting = EVERY_CHANGE.getValue(title)) { second ->
+                withHeldRosterRemoval(waiting = EVERY_CHANGE.getValue(title)) { second ->
                     secondDisposition = SendAcceptDispositionFfi.COMPLETION_UNKNOWN
                     val teardown = beginTeardownBeforeReply()
                     assertFalse(finish(second))
@@ -309,7 +294,7 @@ class GroupRosterAccountEventsTest {
     /** A confirmed admin change is not reported as failed when a teardown stops the roster read that follows it. */
     @Test
     fun aTeardownDuringTheReadbackOfAConfirmedAdminChangeStaysQuiet() =
-        withHeldRemoval(waiting = { setMemberAdmin(rosterTarget("carol"), admin = true) }) { second ->
+        withHeldRosterRemoval(waiting = { setMemberAdmin(rosterTarget("carol"), admin = true) }) { second ->
             val reading = CompletableDeferred<Unit>()
             val read = CompletableDeferred<Unit>()
             promotedAdmins = listOf(ACCOUNT)
@@ -337,7 +322,7 @@ class GroupRosterAccountEventsTest {
     fun anotherAccountsSignOutAndWipeOnlyDelayTheWaitingRemoval() {
         val endings: List<WhiteNoiseAppState.() -> Unit> = listOf({ finishSignOut(OTHER) }, { finishWipe(OTHER) })
         for (end in endings) {
-            withHeldRemoval { second ->
+            withHeldRosterRemoval { second ->
                 appState.switchTo(OTHER)
                 appState.signOutInProgress = true
                 assertDelayedUntil(second) {
@@ -351,7 +336,7 @@ class GroupRosterAccountEventsTest {
     /** A change confirmed for one runtime is never sent through the one that replaces it. */
     @Test
     fun aReplacedRuntimeDropsTheWaitingRemoval() =
-        withHeldRemoval { second ->
+        withHeldRosterRemoval { second ->
             appState.replaceRuntime(heldRemovalRuntime(ROSTER, mutableListOf()) { nativeCalls += it })
             assertFalse(finish(second))
             assertEquals(listOf(listOf("bob")), nativeCalls.toList())
@@ -361,7 +346,7 @@ class GroupRosterAccountEventsTest {
     /** The chat is out of view, so a failure after the switch says which group and which account to check. */
     @Test
     fun aFailureAfterASwitchNamesTheGroupAndItsAccount() =
-        withHeldRemoval(secondFailure = IllegalStateException("synthetic")) { second ->
+        withHeldRosterRemoval(secondFailure = IllegalStateException("synthetic")) { second ->
             appState.switchTo(OTHER)
             assertFalse(finish(second))
             assertEquals(BOTH_REMOVALS, nativeCalls.toList())
@@ -371,7 +356,7 @@ class GroupRosterAccountEventsTest {
     /** An invitation MDK accepts and fails at once shows nothing out of view or in a closed chat but this notice. */
     @Test
     fun anInvitePlanThatFailsOutOfViewIsReported() {
-        val departures: List<HeldRemoval.() -> Unit> =
+        val departures: List<HeldRosterRemoval.() -> Unit> =
             listOf(
                 { appState.switchTo(OTHER) },
                 { controller.onCleared() },
@@ -381,7 +366,7 @@ class GroupRosterAccountEventsTest {
                 },
             )
         for (leave in departures) {
-            withHeldRemoval(waiting = { inviteMembers(listOf(INVITEE)) }) { second ->
+            withHeldRosterRemoval(waiting = { inviteMembers(listOf(INVITEE)) }) { second ->
                 failInvitePlan = true
                 leave()
                 assertFalse(finish(second))
@@ -398,7 +383,7 @@ class GroupRosterAccountEventsTest {
      */
     @Test
     fun anInvitePlanThatFailsAfterBackWithMountedControllerIsReportedAppWide() =
-        withHeldRemoval(waiting = { inviteMembers(listOf(INVITEE)) }) { second ->
+        withHeldRosterRemoval(waiting = { inviteMembers(listOf(INVITEE)) }) { second ->
             appState.conversationControllers.setOpenConversationRoute(ACCOUNT, controller.group.groupIdHex)
             failInvitePlan = true
             appState.conversationControllers.setOpenConversationRoute(null, null)
@@ -415,7 +400,7 @@ class GroupRosterAccountEventsTest {
     /** Reopening the same chat before a failed invite plan returns routes the notice to that open chat. */
     @Test
     fun anInvitePlanThatFailsAfterReopeningSameChatReportsInChat() =
-        withHeldRemoval(waiting = { inviteMembers(listOf(INVITEE)) }) { second ->
+        withHeldRosterRemoval(waiting = { inviteMembers(listOf(INVITEE)) }) { second ->
             val groupIdHex = controller.group.groupIdHex
             appState.conversationControllers.setOpenConversationRoute(ACCOUNT, groupIdHex)
             failInvitePlan = true
@@ -431,7 +416,7 @@ class GroupRosterAccountEventsTest {
     /** MDK's question cannot be asked for an account out of view, so nothing is acknowledged and nothing is sent. */
     @Test
     fun aQuestionAfterASwitchIsNeitherShownNorAcknowledged() =
-        withHeldRemoval(secondFailure = MarmotKitException.GroupCatchingUp("group")) { second ->
+        withHeldRosterRemoval(secondFailure = MarmotKitException.GroupCatchingUp("group")) { second ->
             appState.switchTo(OTHER)
             assertFalse(finish(second))
             assertEquals(BOTH_REMOVALS, nativeCalls.toList())
@@ -444,7 +429,7 @@ class GroupRosterAccountEventsTest {
     @Test
     fun aSwitchWithTheQuestionOpenSendsNothingAndSaysSo() {
         for ((title, change) in EVERY_CHANGE) {
-            withHeldRemoval(MarmotKitException.GroupCatchingUp("group"), change) { second ->
+            withHeldRosterRemoval(MarmotKitException.GroupCatchingUp("group"), change) { second ->
                 val question = openQuestion()
                 appState.switchTo(OTHER)
                 assertFalse(finish(second))
@@ -459,7 +444,7 @@ class GroupRosterAccountEventsTest {
     fun aTeardownWithTheQuestionOpenAsksAgainOnlyIfItIsRefused() {
         for (change in EVERY_CHANGE.values) {
             forEachTeardown { begin, completes ->
-                withHeldRemoval(MarmotKitException.GroupCatchingUp("group"), change) { second ->
+                withHeldRosterRemoval(MarmotKitException.GroupCatchingUp("group"), change) { second ->
                     val question = openQuestion()
                     val teardown = begin()
                     awaitQuestionClosed()
@@ -475,7 +460,7 @@ class GroupRosterAccountEventsTest {
     fun aQuestionDuringAWipeIsAskedAfterItOnlyIfItIsRefused() {
         for (change in EVERY_CHANGE.values) {
             for (completes in listOf(false, true)) {
-                withHeldRemoval(MarmotKitException.GroupCatchingUp("group"), change) { second ->
+                withHeldRosterRemoval(MarmotKitException.GroupCatchingUp("group"), change) { second ->
                     val teardown =
                         beginTeardownBeforeReply {
                             appState.holdTeardownFlag(CoroutineScope(currentCoroutineContext())) { running ->
@@ -497,7 +482,7 @@ class GroupRosterAccountEventsTest {
     fun aTeardownWhileConsentIsRecheckedAsksAgainOnlyIfItIsRefused() {
         for (change in EVERY_CHANGE.values) {
             forEachTeardown { begin, completes ->
-                withHeldRemoval(MarmotKitException.GroupCatchingUp("group"), change) { second ->
+                withHeldRosterRemoval(MarmotKitException.GroupCatchingUp("group"), change) { second ->
                     val releaseReading = continueUntilRosterRead()
                     val teardown = begin()
                     beforeSnapshot = {}
@@ -511,7 +496,7 @@ class GroupRosterAccountEventsTest {
     /** The user can continue and then switch while the roster is read again. That consent is never passed on. */
     @Test
     fun aSwitchWhileConsentIsRecheckedSendsNothingAndSaysSo() =
-        withHeldRemoval(MarmotKitException.GroupCatchingUp("group")) { second ->
+        withHeldRosterRemoval(MarmotKitException.GroupCatchingUp("group")) { second ->
             val releaseReading = continueUntilRosterRead()
             appState.switchTo(OTHER)
             releaseReading.complete(Unit)
@@ -524,7 +509,7 @@ class GroupRosterAccountEventsTest {
     fun aDepartureThatEndsWhileConsentIsRecheckedAsksAgain() {
         for (change in EVERY_CHANGE.values) {
             for (depart in PASSING_DEPARTURES) {
-                withHeldRemoval(MarmotKitException.GroupCatchingUp("group"), change) { second ->
+                withHeldRosterRemoval(MarmotKitException.GroupCatchingUp("group"), change) { second ->
                     val releaseReading = continueUntilRosterRead()
                     appState.depart(ACCOUNT, OTHER)
                     beforeSnapshot = {}
@@ -539,7 +524,7 @@ class GroupRosterAccountEventsTest {
     @Test
     fun aFailureAfterItsChatClosesNamesTheGroup() {
         for ((title, change) in EVERY_CHANGE) {
-            withHeldRemoval(IllegalStateException("synthetic"), change) { second ->
+            withHeldRosterRemoval(IllegalStateException("synthetic"), change) { second ->
                 controller.onCleared()
                 assertFalse(finish(second))
                 assertEquals(1, refusals.size)
@@ -551,7 +536,7 @@ class GroupRosterAccountEventsTest {
     /** Opening the same chat again puts the group back on screen, where the failure needs no name. */
     @Test
     fun aFailureWithTheSameChatOpenAgainIsReportedThere() =
-        withHeldRemoval(IllegalStateException("synthetic")) { second ->
+        withHeldRosterRemoval(IllegalStateException("synthetic")) { second ->
             controller.onCleared()
             val reopened = ConversationController(appState, controller.group)
             appState.attachConversationController(reopened)
@@ -569,7 +554,7 @@ class GroupRosterAccountEventsTest {
     @Test
     fun choosingToWaitAfterARefusedWipeStaysQuiet() {
         for (change in EVERY_CHANGE.values) {
-            withHeldRemoval(MarmotKitException.GroupCatchingUp("group"), change) { second ->
+            withHeldRosterRemoval(MarmotKitException.GroupCatchingUp("group"), change) { second ->
                 openQuestion()
                 appState.wipeInProgress = true
                 awaitQuestionClosed()
@@ -589,7 +574,7 @@ class GroupRosterAccountEventsTest {
     @Test
     fun aSwitchAfterChoosingToWaitStaysQuiet() {
         for (change in EVERY_CHANGE.values) {
-            withHeldRemoval(MarmotKitException.GroupCatchingUp("group"), change) { second ->
+            withHeldRosterRemoval(MarmotKitException.GroupCatchingUp("group"), change) { second ->
                 openQuestion().answer(proceed = false)
                 appState.switchTo(OTHER)
                 assertFalse(finish(second))
@@ -602,7 +587,7 @@ class GroupRosterAccountEventsTest {
     /** Choosing to wait while the account is in view is the user's own answer and needs no notice. */
     @Test
     fun choosingToWaitInViewStaysQuiet() =
-        withHeldRemoval(MarmotKitException.GroupCatchingUp("group")) { second ->
+        withHeldRosterRemoval(MarmotKitException.GroupCatchingUp("group")) { second ->
             openQuestion().answer(proceed = false)
             assertFalse(finish(second))
             assertEquals(1, refusals.size)
@@ -610,32 +595,8 @@ class GroupRosterAccountEventsTest {
             assertNull(appState.toast)
         }
 
-    /** Holds bob's removal in native while the confirmed [waiting] change waits for its turn. No run may hang. */
-    private fun withHeldRemoval(
-        secondFailure: Throwable? = null,
-        waiting: suspend ConversationController.() -> Boolean = { removeMember(rosterTarget("carol")) },
-        block: suspend HeldRemoval.(second: Deferred<Boolean>) -> Unit,
-    ) = runBlocking {
-        val held = HeldRemoval(secondFailure)
-        try {
-            val first = async { held.controller.removeMember(rosterTarget("bob")) }
-            withTimeout(BODY_TIMEOUT_MILLIS) {
-                held.firstEntered.await()
-                val second = waitingChange(held, waiting)
-                held.block(second)
-                held.releaseFirst.complete(Unit)
-                first.await()
-                assertTrue(second.isCompleted)
-            }
-        } finally {
-            held.releaseFirst.complete(Unit)
-            held.controller.onCleared()
-            coroutineContext.cancelChildren()
-        }
-    }
-
     /** Runs [block] for each way a teardown shows that it runs, once refused and once completed. */
-    private fun forEachTeardown(block: (begin: suspend HeldRemoval.() -> TeardownEnd, completes: Boolean) -> Unit) {
+    private fun forEachTeardown(block: (begin: TeardownStarter, completes: Boolean) -> Unit) {
         for (completes in listOf(false, true)) {
             block({ beginTeardown() }, completes)
             for (flag in TEARDOWN_FLAGS) {
@@ -644,297 +605,14 @@ class GroupRosterAccountEventsTest {
         }
     }
 
-    private fun CoroutineScope.waitingChange(
-        held: HeldRemoval,
-        waiting: suspend ConversationController.() -> Boolean,
-    ) = async(start = CoroutineStart.UNDISPATCHED) { held.controller.waiting() }
-        .also { assertFalse("the second change must wait behind the first", it.isCompleted) }
-
-    private class HeldRemoval(
-        private val secondFailure: Throwable?,
-    ) {
-        val firstEntered = CompletableDeferred<Unit>()
-        val releaseFirst = CompletableDeferred<Unit>()
-        val nativeCalls = CopyOnWriteArrayList<List<String>>()
-        val invited = CopyOnWriteArrayList<List<String>>()
-        val promoted = CopyOnWriteArrayList<String>()
-        val acknowledgements = CopyOnWriteArrayList<String>()
-        val refusals = CopyOnWriteArrayList<Throwable>()
-
-        @Volatile var beforeSnapshot: suspend () -> Unit = {}
-
-        /** Runs once the waiting change has reached native. */
-        @Volatile var beforeSecondReply: suspend () -> Unit = {}
-
-        @Volatile var failInvitePlan = false
-
-        /** How often native accepted the waiting change. */
-        @Volatile var secondAccepted = 0
-
-        /** What native says about the waiting removal or admin change once it was sent. */
-        @Volatile var secondDisposition = SendAcceptDispositionFfi.PUBLISHED
-
-        /** The admins that native's reply to a promotion lists. */
-        @Volatile var promotedAdmins = listOf(ACCOUNT, "carol")
-
-        /** Bob's removal and whatever was sent after it. */
-        val sentChanges get() = nativeCalls.size + invited.size + promoted.size
-        private val removals =
-            heldRemovalRuntime(ROSTER, invited, beforeSnapshot = { beforeSnapshot() }) { targets ->
-                nativeCalls += targets
-                if (firstEntered.complete(Unit)) releaseFirst.await() else refuseSecond()
-            }.marmot
-        private val native =
-            object : MarmotInterface by removals {
-                override suspend fun removeMembersDetailed(
-                    accountRef: String,
-                    groupIdHex: String,
-                    memberRefs: List<String>,
-                ): GroupMutationResultFfi {
-                    val reply = removals.removeMembersDetailed(accountRef, groupIdHex, memberRefs)
-                    return if (nativeCalls.size == 1) reply else reply.withSecondDisposition()
-                }
-
-                override suspend fun promoteAdminDetailed(
-                    accountRef: String,
-                    groupIdHex: String,
-                    memberRef: String,
-                ): GroupMutationResultFfi {
-                    check(accountRef == ACCOUNT && groupIdHex == "group")
-                    refuseSecond()
-                    promoted += memberRef
-                    val reply = testGroupMutationResult(listOf(ACCOUNT, "carol"), promotedAdmins, ACCOUNT, ACCOUNT)
-                    reply.details.group = memberAdministrationTestGroup(promotedAdmins)
-                    reply.details.mlsState = reply.details.mlsState.copy(groupIdHex = "group")
-                    return reply.withSecondDisposition()
-                }
-
-                override suspend fun inviteMembersWithPlan(
-                    accountRef: String,
-                    groupIdHex: String,
-                    memberRefs: List<String>,
-                    initialAdminRefs: List<String>,
-                ): InviteMembersWithPlanResultFfi {
-                    refuseSecond()
-                    val result =
-                        removals.inviteMembersWithPlan(accountRef, groupIdHex, memberRefs, initialAdminRefs)
-                    return if (failInvitePlan) result.copy(plan = failedPlan(memberRefs.single())) else result
-                }
-
-                override suspend fun acknowledgeGroupCatchingUp(
-                    accountRef: String,
-                    groupIdHex: String,
-                ): Boolean = acknowledgements.add(groupIdHex)
-
-                override suspend fun groupCommitDelivery(
-                    accountRef: String,
-                    groupIdHex: String,
-                ): GroupCommitDeliveryFfi? = null
-            }
-        val controller = readyQueuedRemovalController(AppMarmotRuntime("account-events-test", native), ROSTER)
-        val appState = controller.appState.apply { replaceAccounts(accounts + stateBAccount(OTHER, OTHER)) }
-
-        private fun GroupMutationResultFfi.withSecondDisposition(): GroupMutationResultFfi {
-            val answered = summary.copy(acceptDisposition = secondDisposition)
-            return copy(summary = answered)
-        }
-
-        private suspend fun refuseSecond() {
-            beforeSecondReply()
-            secondFailure?.let {
-                if (acknowledgements.isEmpty()) {
-                    refusals += it
-                    throw it
-                }
-            }
-            secondAccepted++
-        }
-
-        /** Checks that neither a removal nor an admin change is accepted for carol, whose change already waits. */
-        suspend fun assertPendingMemberIsLeftAlone() {
-            val rows = controller.queuedRosterChanges
-            assertFalse(controller.removeMember(rosterTarget("carol")))
-            assertFalse(controller.setMemberAdmin(rosterTarget("carol"), admin = true))
-            assertEquals(rows, controller.queuedRosterChanges)
-        }
-
-        /** Starts a sign-out of the change's account that runs until the result completes. */
-        suspend fun beginTeardown(): CompletableDeferred<Unit> {
-            val ended = CompletableDeferred<Unit>()
-            CoroutineScope(currentCoroutineContext()).launch(start = CoroutineStart.UNDISPATCHED) {
-                appState.accountSession.teardownSuppression.suppressing(ACCOUNT) { ended.await() }
-            }
-            return ended
-        }
-
-        /** Starts that sign-out once the waiting change is in native, and only then lets native answer. */
-        suspend fun beginTeardownBeforeReply(begin: suspend () -> TeardownEnd = { beginTeardown() }): TeardownEnd {
-            val sending = CompletableDeferred<Unit>()
-            val reply = CompletableDeferred<Unit>()
-            beforeSecondReply = {
-                sending.complete(Unit)
-                reply.await()
-            }
-            releaseFirst.complete(Unit)
-            withTimeout(TIMEOUT_MILLIS) { sending.await() }
-            return begin().also { reply.complete(Unit) }
-        }
-
-        /** Runs what the app posts to the main thread, which this test's thread stands in for. */
-        suspend fun settleMain() =
-            repeat(SETTLE_POLLS) {
-                Snapshot.sendApplyNotifications()
-                shadowOf(Looper.getMainLooper()).idleFor(POLL_MILLIS, TimeUnit.MILLISECONDS)
-                delay(POLL_MILLIS)
-            }
-
-        private fun failedPlan(member: String) =
-            testPlan(
-                status = AppInvitePlanStatusFfi.FAILED,
-                members =
-                    listOf(
-                        planMember(
-                            0u,
-                            member,
-                            initialAdmin = false,
-                            AppInvitePlanMemberStatusFfi.Failed(AppInvitePlanMemberFailureFfi.NotGroupAdmin),
-                        ),
-                    ),
-            )
-
-        /** Lets bob's removal return and holds the waiting change's roster read until the result completes. */
-        suspend fun holdNextRosterRead(): CompletableDeferred<Unit> {
-            val reading = CompletableDeferred<Unit>()
-            val read = CompletableDeferred<Unit>()
-            beforeSnapshot = {
-                reading.complete(Unit)
-                read.await()
-            }
-            releaseFirst.complete(Unit)
-            withTimeout(TIMEOUT_MILLIS) { reading.await() }
-            return read
-        }
-
-        /** Lets bob's removal return and waits until MDK's question about the second change is on screen. */
-        suspend fun openQuestion(): GroupChangeConfirmation {
-            releaseFirst.complete(Unit)
-            return withTimeout(TIMEOUT_MILLIS) {
-                while (appState.groupChangeConfirmations.pending == null) delay(POLL_MILLIS)
-                checkNotNull(appState.groupChangeConfirmations.pending)
-            }
-        }
-
-        /** Withdrawing a question takes one recheck. */
-        suspend fun awaitQuestionClosed() =
-            withTimeout(TIMEOUT_MILLIS) {
-                while (appState.groupChangeConfirmations.pending != null) delay(POLL_MILLIS)
-            }
-
-        /** Continues past the question and holds the roster read that follows until the result completes. */
-        suspend fun continueUntilRosterRead(): CompletableDeferred<Unit> {
-            val reading = CompletableDeferred<Unit>()
-            val releaseReading = CompletableDeferred<Unit>()
-            openQuestion()
-            beforeSnapshot = {
-                reading.complete(Unit)
-                releaseReading.await()
-            }
-            withTimeout(TIMEOUT_MILLIS) {
-                while (!reading.isCompleted) {
-                    appState.groupChangeConfirmations.pending?.answer(proceed = true)
-                    delay(POLL_MILLIS)
-                }
-            }
-            return releaseReading
-        }
-
-        /** Checks that nothing is sent during [teardown], nor after it unless it is refused and the user continues. */
-        suspend fun assertPausedThenMadeOnceUnless(
-            completes: Boolean,
-            second: Deferred<Boolean>,
-            teardown: CompletableDeferred<Unit>,
-        ) {
-            delay(SETTLE_MILLIS)
-            assertFalse(second.isCompleted)
-            if (completes) appState.finishSignOut(ACCOUNT)
-            teardown.complete(Unit)
-            if (!completes) {
-                assertAskedAgainThenMadeOnce(second)
-                return
-            }
-            assertFalse(finish(second))
-            settleMain()
-            assertEquals(1, refusals.size)
-            assertEquals(0, acknowledgements.size)
-            assertEquals(0, secondAccepted)
-            assertNull(appState.groupChangeConfirmations.pending)
-            assertNull(appState.toast)
-        }
-
-        /** Checks that a second question opens before any acknowledgement, and that continuing sends one change. */
-        suspend fun assertAskedAgainThenMadeOnce(second: Deferred<Boolean>) {
-            val again = openQuestion()
-            assertEquals(0, acknowledgements.size)
-            again.answer(proceed = true)
-            assertTrue(finish(second))
-            settleMain()
-            assertEquals(2, refusals.size)
-            assertEquals(1, acknowledgements.size)
-            assertEquals(1, secondAccepted)
-            assertNull(appState.groupChangeConfirmations.pending)
-            assertNull(appState.toast)
-        }
-
-        /** Checks that the refused change was not tried again and that the other account shows its notice. */
-        fun assertGivenUp(title: Int) {
-            assertEquals(1, refusals.size)
-            assertEquals(0, acknowledgements.size)
-            assertNull(appState.groupChangeConfirmations.pending)
-            assertEquals(hiddenFailure(title), appState.toast)
-        }
-
-        /** Lets bob's removal return and gives the waiting change's own outcome. */
-        suspend fun finish(second: Deferred<Boolean>): Boolean {
-            releaseFirst.complete(Unit)
-            return withTimeout(TIMEOUT_MILLIS) { second.await() }
-        }
-
-        /** Checks that the change waits although its turn has come, and is sent after [ended]. */
-        suspend fun assertDelayedUntil(
-            second: Deferred<Boolean>,
-            ended: () -> Unit,
-        ) {
-            releaseFirst.complete(Unit)
-            delay(SETTLE_MILLIS)
-            assertFalse(second.isCompleted)
-            assertEquals(listOf(listOf("bob")), nativeCalls.toList())
-            ended()
-            Snapshot.sendApplyNotifications()
-            assertTrue(withTimeout(TIMEOUT_MILLIS) { second.await() })
-            assertEquals(BOTH_REMOVALS, nativeCalls.toList())
-        }
-
-        /** The notice for a change that failed while the other account is in view. */
-        fun hiddenFailure(title: Int): ToastMessage {
-            val names = listOf("Test Group", appState.accountDisplayNameCached(ACCOUNT))
-            return ToastMessage(
-                title = AppText.Resource(title),
-                detail = AppText.Resource(R.string.toast_member_change_check_group, names),
-            )
-        }
-    }
-
     private companion object {
-        const val ACCOUNT = "alice"
-        const val OTHER = "zoe"
-        const val TIMEOUT_MILLIS = 5_000L
-        const val BODY_TIMEOUT_MILLIS = 30_000L
-        const val SETTLE_MILLIS = 100L
-        const val POLL_MILLIS = 10L
-        const val SETTLE_POLLS = 10
-        val INVITEE = "e3".repeat(32)
-        val ROSTER = listOf(ACCOUNT, "bob", "carol")
-        val BOTH_REMOVALS = listOf(listOf("bob"), listOf("carol"))
+        const val ACCOUNT = HELD_ROSTER_ACCOUNT
+        const val OTHER = HELD_ROSTER_OTHER
+        const val TIMEOUT_MILLIS = HELD_ROSTER_TIMEOUT_MILLIS
+        const val SETTLE_MILLIS = HELD_ROSTER_SETTLE_MILLIS
+        val INVITEE = HELD_ROSTER_INVITEE
+        val ROSTER = HELD_ROSTER_MEMBERS
+        val BOTH_REMOVALS = HELD_ROSTER_BOTH_REMOVALS
 
         /** Each kind of change that can wait, by the title of its failure notice. */
         val EVERY_CHANGE: Map<Int, suspend ConversationController.() -> Boolean> =

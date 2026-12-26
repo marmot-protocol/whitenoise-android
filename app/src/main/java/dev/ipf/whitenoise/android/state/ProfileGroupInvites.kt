@@ -154,6 +154,7 @@ internal class ProfileGroupInvites(
                     group
                 }
             }
+        lastRequest.attemptFailures.clear()
         lastRequest.hiddenFailures.clear()
         launch(
             lastRequest,
@@ -197,8 +198,11 @@ internal class ProfileGroupInvites(
                         if (unanswered && !cancelledQuestion && !current.staysInView()) {
                             current.unanswered += group.target
                         }
-                        if (result is ProfileGroupInviteResult.Failed && !current.staysInView()) {
-                            current.hiddenFailures += group.target
+                        if (result.needsHiddenNotice()) {
+                            current.attemptFailures += group.target
+                            if (!current.staysInView()) {
+                                current.hiddenFailures += group.target
+                            }
                         }
                         publishResult(index, if (cancelledQuestion) ProfileGroupInviteResult.Cancelled else result)
                     }
@@ -241,7 +245,7 @@ internal class ProfileGroupInvites(
         snapshots.value = current.copy(groups = groups, phase = phase)
         val failed =
             if (!request.staysInView()) {
-                groups.filter { it.result is ProfileGroupInviteResult.Failed }.map { it.target }
+                request.attemptFailures.toList()
             } else {
                 request.hiddenFailures.toList()
             }
@@ -273,7 +277,10 @@ internal class ProfileGroupInvites(
         /** Destinations still waiting although the user never chose to wait, as their account was leaving view. */
         val unanswered = mutableListOf<ProfileGroupInviteTarget>()
 
-        /** Destinations that failed out of view, even if the user switched back before settle. */
+        /** Destinations that failed or settled unconfirmed during the current attempt. */
+        val attemptFailures = mutableListOf<ProfileGroupInviteTarget>()
+
+        /** Destinations that failed or settled unconfirmed out of view during the current attempt. */
         val hiddenFailures = mutableListOf<ProfileGroupInviteTarget>()
 
         /** Names those destinations in a notice, as another account's operation replaces the strip that lists them. */
@@ -303,3 +310,8 @@ private fun ProfileGroupInviteResult.isIncomplete(): Boolean =
         ProfileGroupInviteResult.Pending, ProfileGroupInviteResult.Adding -> true
         else -> false
     }
+
+/** True for destinations whose outcome failed or could not be confirmed by MDK. */
+private fun ProfileGroupInviteResult.needsHiddenNotice(): Boolean =
+    this is ProfileGroupInviteResult.Failed ||
+        (this is ProfileGroupInviteResult.Accepted && acceptance == InviteAcceptance.UNCONFIRMED)

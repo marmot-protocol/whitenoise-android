@@ -484,6 +484,60 @@ class NotificationAccountIsolationNavigationTest {
     }
 
     /**
+     * Hiding the timeline for Details or Members clears notification ownership while keeping the open conversation
+     * route published. An unstable account or leaving composition clears the published route too.
+     */
+    @Test
+    fun ownershipEffectKeepsRouteWhenTimelineHidesAndClearsOnUnstableAccountOrDispose() {
+        val timelineVisible = mutableStateOf(true)
+        val navigationAccountStable = mutableStateOf(true)
+        val composed = mutableStateOf(true)
+        val routes = CopyOnWriteArrayList<Pair<String?, String?>>()
+        val ownership = CopyOnWriteArrayList<Triple<String?, String?, Boolean>>()
+
+        composeRule.setContent {
+            if (composed.value) {
+                ConversationNotificationOwnershipEffect(
+                    selectedChatId = SHARED_GROUP,
+                    selectedGroupIdHex = SHARED_GROUP,
+                    renderedChatId = SHARED_GROUP,
+                    renderedAccountRef = TARGET_ACCOUNT,
+                    navigationAccountStable = navigationAccountStable.value,
+                    timelineVisible = timelineVisible.value,
+                    onRouteChanged = { accountRef, groupIdHex ->
+                        routes += accountRef to groupIdHex
+                    },
+                    onOwnershipChanged = { accountRef, groupIdHex, dismissOpened ->
+                        ownership += Triple(accountRef, groupIdHex, dismissOpened)
+                    },
+                )
+            }
+        }
+
+        awaitCondition {
+            routes.lastOrNull() == (TARGET_ACCOUNT to SHARED_GROUP) &&
+                ownership.lastOrNull() == Triple(TARGET_ACCOUNT, SHARED_GROUP, true)
+        }
+
+        composeRule.runOnIdle { timelineVisible.value = false }
+        awaitCondition { ownership.lastOrNull() == Triple(null, null, true) }
+        assertEquals(TARGET_ACCOUNT to SHARED_GROUP, routes.lastOrNull())
+
+        composeRule.runOnIdle { navigationAccountStable.value = false }
+        awaitCondition { routes.lastOrNull() == (null to null) }
+        assertEquals(Triple(null, null, true), ownership.lastOrNull())
+
+        composeRule.runOnIdle {
+            navigationAccountStable.value = true
+            timelineVisible.value = true
+        }
+        awaitCondition { routes.lastOrNull() == (TARGET_ACCOUNT to SHARED_GROUP) }
+
+        composeRule.runOnIdle { composed.value = false }
+        awaitCondition { routes.lastOrNull() == (null to null) }
+    }
+
+    /**
      * A notification route whose exact read stays inconclusive drops its overlay and keeps the tap for a later
      * chat-list update. The chat underneath reads again while it waits, instead of staying held by the retry (#4186).
      */

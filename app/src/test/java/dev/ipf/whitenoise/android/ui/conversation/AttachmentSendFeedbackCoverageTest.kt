@@ -35,7 +35,6 @@ import dev.ipf.whitenoise.android.state.chatListItemFromProjection
 import dev.ipf.whitenoise.android.state.fakeFileTransferControl
 import dev.ipf.whitenoise.android.state.finishMediaFixture
 import dev.ipf.whitenoise.android.state.notificationChatListRow
-import dev.ipf.whitenoise.android.state.reportHiddenMemberChangeFailure
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerPdfState
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import kotlinx.coroutines.Dispatchers
@@ -96,16 +95,16 @@ class AttachmentSendFeedbackCoverageTest {
     @Test
     fun advancingAQueuedHiddenNoticeDuringPendingSendDoesNotSilenceRefusal() =
         eachDocument { shelf ->
-            shelf.state.reportHiddenMemberChangeFailure(
+            shelf.state.queueHiddenMemberChangeFailure(
                 ACCOUNT_REF,
                 R.string.toast_couldnt_remove_member,
                 listOf("Group A"),
-            ) { true }
-            shelf.state.reportHiddenMemberChangeFailure(
+            )
+            shelf.state.queueHiddenMemberChangeFailure(
                 ACCOUNT_REF,
                 R.string.toast_couldnt_remove_member,
                 listOf("Group B"),
-            ) { true }
+            )
             val firstToast = requireNotNull(shelf.state.toast)
             shelf.engine.onReadChunk = {
                 shelf.state.clearToast(firstToast)

@@ -776,7 +776,7 @@ internal fun MainShell(
     }
 
     DisposableEffect(Unit) {
-        onDispose { appState.clearActiveConversation() }
+        onDispose { clearMainShellConversationOwnership(appState) }
     }
 
     LaunchedEffect(appState.activeAccountRef) {
@@ -1381,8 +1381,7 @@ internal fun MainShell(
 
             fun backOutOfConversation(content: ConversationTransitionContent) {
                 // Clear notification and route ownership before retaining the outgoing screen for Back motion.
-                appState.clearActiveConversation()
-                appState.conversationControllers.setOpenConversationRoute(null, null)
+                clearMainShellConversationOwnership(appState)
                 // Flush the hidden list before exposing it, so the first
                 // drawn return frame already has the optimistic preview
                 // in its final recency slot (#900).

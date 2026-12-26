@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -64,6 +65,14 @@ internal fun ConversationNotificationOwnershipEffect(
             currentOnOwnershipChanged(ownership.accountRef, ownership.groupIdHex, !openDismissalHeld)
         }
     }
+    DisposableEffect(Unit) {
+        onDispose {
+            if (lastPublishedRoute[0] != null) {
+                lastPublishedRoute[0] = null
+                currentOnRouteChanged?.invoke(null, null)
+            }
+        }
+    }
 }
 
 /** Bridges [MainShell] route and timeline visibility to both notification ownership and open-route tracking. */
@@ -91,6 +100,12 @@ internal fun MainShellConversationOwnershipEffect(
     ) { accountRef, groupIdHex, dismissOpened ->
         appState.setActiveConversationFromUi(accountRef, groupIdHex, dismissOpened)
     }
+}
+
+/** Clears both notification ownership and open-route tracking when leaving a conversation or disposing [MainShell]. */
+internal fun clearMainShellConversationOwnership(appState: dev.ipf.whitenoise.android.state.WhiteNoiseAppState) {
+    appState.clearActiveConversation()
+    appState.conversationControllers.setOpenConversationRoute(null, null)
 }
 
 private data class ConversationNotificationOwnership(
