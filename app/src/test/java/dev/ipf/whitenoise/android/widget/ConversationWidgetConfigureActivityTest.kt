@@ -130,6 +130,7 @@ class ConversationWidgetConfigureActivityTest {
         return root.findViewById<TextView>(R.id.widget_row_title).text.toString()
     }
 
+    /** True when the window hides non-system overlays, read through the platform's private layout flags. */
     private fun Window.hasHideOverlayWindowsFlag(): Boolean {
         val lpClass = WindowManager.LayoutParams::class.java
         val privateFlags = lpClass.getField("privateFlags").getInt(attributes)

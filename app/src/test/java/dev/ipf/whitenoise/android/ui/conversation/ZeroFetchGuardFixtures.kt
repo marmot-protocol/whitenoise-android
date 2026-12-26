@@ -234,6 +234,7 @@ internal object ZeroFetchGuardFixtures {
         state.network.validatedInternetNetworks.update(1L, available = true)
     }
 
+    /** The sender's profile avatar as MarmotKit reports it before any copy is stored: missing and idle. */
     fun missingDurableAvatar(): AvatarAssetFfi =
         AvatarAssetFfi(
             target = "profile:$SENDER_HEX",

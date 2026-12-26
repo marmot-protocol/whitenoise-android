@@ -39,6 +39,7 @@ class ChatsControllerDmMemberHydrationTest {
         boundControllers.clear()
     }
 
+    /** Binds a chat-list controller holding one direct chat, whose member roster comes from [loader]. */
     private fun bindDmController(
         selfMembership: SelfMembershipFfi = SelfMembershipFfi.MEMBER,
         conversationKind: ChatConversationKindFfi = ChatConversationKindFfi.UNKNOWN,
@@ -454,6 +455,7 @@ class ChatsControllerDmMemberHydrationTest {
         }
     }
 
+    /** A chat the account was removed from loads its empty roster once and does not keep retrying. */
     @Test
     fun terminalRemovedEmptyRosterDoesNotRetryForever() {
         var attempts = 0

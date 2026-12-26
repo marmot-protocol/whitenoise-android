@@ -198,6 +198,7 @@ class ShareChatPickerFullScreenProfileTest {
         composeRule.onNodeWithText(fallbackTitle).assertIsDisplayed()
     }
 
+    /** A bare "npub1" prefix matches no one, and a longer npub prefix finds the person. */
     @Test fun npubSearchRequiresFullIdentityThreshold() {
         assertFalse(PickerQuery("npub1").matchesKey(NPUB_PEER_A))
         assertTrue(PickerQuery("npub1aaa").matchesKey(NPUB_PEER_A))

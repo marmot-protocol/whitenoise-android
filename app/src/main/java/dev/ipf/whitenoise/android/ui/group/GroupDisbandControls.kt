@@ -181,6 +181,7 @@ private fun DisbandLeading(inProgress: Boolean) {
 
 private val DisbandProgressSize = 18.dp
 
+/** A muted, full-width caption line under the disband controls: a pending request, or who still blocks disbanding. */
 @Composable
 private fun DisbandCaptionText(text: String) {
     Text(

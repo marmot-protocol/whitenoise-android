@@ -77,6 +77,7 @@ class ConversationWidgetProvider : AppWidgetProvider() {
     }
 }
 
+/** Builds the widget's remote views: one row per chat in [rows], or an unavailable row when [rows] is empty. */
 internal fun conversationWidgetViews(
     context: Context,
     id: Int,
