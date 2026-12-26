@@ -339,6 +339,43 @@ class ComposerWaitingTapCoverageTest {
             assertEquals(listOf(CAPTION), sent)
         }
 
+    /**
+     * In a group whose only model choice belongs to an agent that is not a member, with no saved agent, Send has no
+     * recipient preview and a keyboard Send waits only for the model check's read. Removing the files ends that wait at
+     * once, through the production chrome.
+     */
+    @Test
+    fun removingTheFilesEndsAWaitWithNoRecipientPreview() =
+        withDepartedAgentChoice { removeFiles ->
+            keyboardSend()
+            assertProgress(shown = true)
+            removeFiles()
+            assertProgress(shown = false)
+            unresolvedAfterTheLimit()
+            assertEquals("nothing goes out", emptyList<String>(), sent)
+        }
+
+    /**
+     * A keyboard Send that waits only for the model check's read, with no recipient preview, is for the files it saw.
+     * Once they are removed, the read finishing does not send the caption on its own.
+     */
+    @Test
+    fun aWaitWithNoRecipientPreviewDoesNotSendTheCaptionAloneAfterTheFilesGo() {
+        var hasFiles by mutableStateOf(true)
+        val gate: ComposerModelGate = { outgoing ->
+            composerModelSendCheckFor(outgoing, emptySet<String>().takeIf { settled }, 0L, ::captureFiles) { true }
+        }
+        composeRule.setContent { WhiteNoiseTheme { Composer(hasFiles, clearOnSend = true, gate) { null } } }
+        keyboardSend()
+        assertProgress(shown = true)
+        composeRule.runOnIdle {
+            files++
+            hasFiles = false
+        }
+        settle()
+        assertEquals("the caption does not go out alone", emptyList<String>(), sent)
+    }
+
     /** The ring appears after a short delay and leaves when the message goes out. */
     @Test
     fun aTapWaitingForItsRecipientsShowsProgress() {
@@ -526,6 +563,41 @@ class ComposerWaitingTapCoverageTest {
         }
 
     /**
+     * Shows the composer with the production chrome in a group whose only model choice belongs to [AGENT_B], who is not
+     * a member, and no saved agent, so Send has no recipient preview. The draft has files and a caption with `&`, which
+     * starts the model check's read of the agents it addresses: the JVM harness loads no native Markdown parser, so
+     * that read never finishes. [block] gets a call that removes the files.
+     */
+    private fun withDepartedAgentChoice(block: (removeFiles: () -> Unit) -> Unit) =
+        withController { _, controller ->
+            val progress = controller.retainedAgentRequestProgress()
+            val requested = AgentModelChange(AgentRequestTarget("row", AGENT_B, isSession = true), "s", "new", "t")
+            progress.beginModelChange(requested)
+            progress.observeModelSession(requested, null, now = 0L)
+            textState.valueState.value = TextFieldValue(READ_CAPTION, TextRange(READ_CAPTION.length))
+            var hasFiles by mutableStateOf(true)
+            composeRule.setContent {
+                WhiteNoiseTheme {
+                    val chrome = rememberComposerAgentChrome(controller, null, textState, hasFiles, ::captureFiles) {}
+                    Composer(hasFiles, clearOnSend = true, chrome.modelGate, chrome.recipientPreview)
+                }
+            }
+            block {
+                composeRule.runOnIdle {
+                    files++
+                    hasFiles = false
+                }
+                composeRule.waitForIdle()
+            }
+        }
+
+    /** The files at a Send, as the shelf captures them: the result turns false once they change. */
+    private fun captureFiles(): () -> Boolean {
+        val tapped = files
+        return { tapped == files }
+    }
+
+    /**
      * Presses the keyboard's Send, lets the submit and the recipient reads it starts settle, then moves past the delay
      * before the waiting ring shows, so the ring's timer counts from the frame that records the waiting Send.
      */
@@ -593,6 +665,9 @@ class ComposerWaitingTapCoverageTest {
 
     private companion object {
         const val CAPTION = "Caption"
+
+        /** A caption whose `&` makes the model check read which agents it addresses. */
+        const val READ_CAPTION = "Caption & notes"
         const val ACCOUNT = "alice"
 
         /** From the last frame before the limit of the wait to the limit: 3000 ms is 187 frames of 16 ms and 8 ms. */

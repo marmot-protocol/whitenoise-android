@@ -20,13 +20,16 @@ internal typealias ComposerModelGate = @Composable (String) -> ComposerModelSend
  * Enter submits through [submission], so both refuse the same draft. [modelAnswers] counts the model choices
  * answered with Use or Dismiss, and a new answer ends a Send still waiting for its recipients. Until
  * [recipientsKnown], the check cannot tell which agents the draft addresses, so it refuses the draft without that
- * being a model refusal: a Send waits instead.
+ * being a model refusal: a Send waits instead. [captureTap] captures the reply, edit, files and saved agent at such a
+ * Send, and its result turns false once any of them changes, so a Send waits for the draft it was pressed on even
+ * when no recipient preview exists.
  */
 internal data class ComposerModelSendCheck(
     val outgoing: String,
     val allowed: Boolean,
     val modelAnswers: Long = 0L,
     val recipientsKnown: Boolean = true,
+    val captureTap: () -> () -> Boolean = { { true } },
 ) {
     /** True when the model choices of the agents [text] addresses refuse it. Such a Send never waits. */
     fun refuses(text: String): Boolean = !allowed && recipientsKnown && text == outgoing
@@ -55,12 +58,14 @@ internal fun ComposerModelSendCheck?.submissionFor(
 
 /**
  * The check for [outgoing] once the agents it addresses are read: [mentions] is null while that read runs, and
- * [allows] says whether the model choices for the mentioned agents allow a prompt.
+ * [allows] says whether the model choices for the mentioned agents allow a prompt. [captureTap] pins a Send that waits
+ * for that read to the draft it was pressed on.
  */
 internal fun composerModelSendCheckFor(
     outgoing: String,
     mentions: Set<String>?,
     modelAnswers: Long,
+    captureTap: () -> () -> Boolean = { { true } },
     allows: (Set<String>) -> Boolean,
 ): ComposerModelSendCheck =
     ComposerModelSendCheck(
@@ -68,6 +73,7 @@ internal fun composerModelSendCheckFor(
         allowed = mentions?.let(allows) == true,
         modelAnswers = modelAnswers,
         recipientsKnown = mentions != null,
+        captureTap = captureTap,
     )
 
 /** True when the latest model check refuses [outgoing] for the agents it addresses, not while it still reads them. */

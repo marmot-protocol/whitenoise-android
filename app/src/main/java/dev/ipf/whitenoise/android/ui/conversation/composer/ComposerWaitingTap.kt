@@ -27,8 +27,10 @@ internal class ComposerWaitingTap(
 /**
  * Lets Send go once its recipients are known, both to the recipient preview and to the model check. Until then the tap
  * waits, so it is neither lost nor sent to the wrong agent. Tapping again keeps the running read and its time limit.
- * Any edit to [textState] invalidates the waiting tap. The caller rejects a known model refusal first, so a draft the
- * model check refuses never waits.
+ * Any edit to [textState] invalidates the waiting tap, and so does a change to the reply, edit, files or saved agent
+ * that the model check or the recipient preview captures. Every waiting tap has one of the two, so a tap made while
+ * only the model check reads the recipients is pinned to its draft too. The caller rejects a known model refusal
+ * first, so a draft the model check refuses never waits.
  */
 internal fun ComposerModelSendHolder.admitsTap(
     outgoing: String,
@@ -41,13 +43,14 @@ internal fun ComposerModelSendHolder.admitsTap(
         return true
     }
     if (waitingTap?.let { it.outgoing == outgoing && it.isCurrent() } != true) {
+        val sameDraft = current?.captureTap?.invoke() ?: { true }
         val sameTap = preview?.captureTap?.invoke() ?: { true }
         val targetLost = preview?.captureTargetLost?.invoke() ?: { false }
         val revision = textState.contentGeneration
         waitingTap =
             ComposerWaitingTap(
                 outgoing = outgoing,
-                isCurrent = { textState.contentGeneration == revision && sameTap() },
+                isCurrent = { textState.contentGeneration == revision && sameDraft() && sameTap() },
                 targetLost = { textState.contentGeneration == revision && targetLost() },
                 onUnresolved = preview?.onUnresolved ?: {},
             )
