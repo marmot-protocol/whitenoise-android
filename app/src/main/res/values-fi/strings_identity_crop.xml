@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="identity_crop_area">Rajausalue</string>
+    <string name="identity_crop_move_left">Siirrä kuvaa vasemmalle</string>
+    <string name="identity_crop_move_right">Siirrä kuvaa oikealle</string>
+    <string name="identity_crop_move_up">Siirrä kuvaa ylös</string>
+    <string name="identity_crop_move_down">Siirrä kuvaa alas</string>
+    <string name="identity_crop_moved_left">Siirretty vasemmalle</string>
+    <string name="identity_crop_moved_right">Siirretty oikealle</string>
+    <string name="identity_crop_moved_up">Siirretty ylös</string>
+    <string name="identity_crop_moved_down">Siirretty alas</string>
+</resources>
