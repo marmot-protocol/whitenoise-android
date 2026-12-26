@@ -492,3 +492,42 @@ relay. The blob server fails immediately or after the first photo. The test
 returns to the conversation, retries the failed message, and checks the receiver's
 native history and decrypted photos. Two cases exercise eviction from the bounded retry cache. One of those removes the first source before
 retry to exercise re-selection while the remaining photo can still send.
+
+### GIF Retry after resizing
+
+For MED-099 on the managed device, dispatch **Android Instrumented Tests** on the
+reviewed branch with `document_provider_matrix=true`. Check that the successful
+run, the `android-instrumented-apks-<full SHA>` artifact and its
+`source-revision.txt` all match the reviewed commit. Use the matching universal
+Preview Play debug app and test APKs for `dev.ipf.whitenoise.android.preview.pr900000`
+and `dev.ipf.whitenoise.android.preview.pr900000.test` under the foreground
+secondary test user. Reserve that pair for this run. Keep any unrelated install
+untouched.
+
+Select each of these literal methods separately in the device lane, in a fresh
+instrumentation process. No port arguments, probe flag or ADB reverse are needed.
+
+- `dev.ipf.whitenoise.android.ui.conversation.media.HeldGifRetryDeviceTest#growingAlbumTileDoesNotDownloadAgain`
+- `dev.ipf.whitenoise.android.ui.conversation.media.HeldGifRetryDeviceTest#largerDisplaySizeDoesNotDownloadAgain`
+
+Require one passing test per invocation. The managed pair skips on the system
+user. A skip is not evidence. To launch the same two methods from a host with
+the isolated pair already installed on a dedicated test phone, run
+
+```sh
+python3 tools/attachment-fixture/gif_retry_runner.py --serial "$SERIAL" \
+  --physical-fixture-serial "$SERIAL" --package dev.ipf.whitenoise.android.preview.pr900000
+```
+
+For a disposable emulator, build the Dev Zapstore debug pair with
+`--init-script scripts/media-latency.init.gradle`, install both in place and run
+`python3 tools/attachment-fixture/gif_retry_runner.py --serial "$SERIAL"`.
+The runner supplies the opt-in for this debug pair. It never installs or clears apps.
+
+Each method starts a relay and blob server on the device and creates two generated
+accounts. After one Retry tap, the server holds the first GIF GET until MDK has
+handled two explicit demands for the same attachment. The decoder withholds pixels
+until the transfer closes the download intent. The test waits for playback, evicts
+the original while keeping the still, grows the album tile or increases the single image’s
+Compose density into a larger decode bucket, then rotates to landscape and back. Both cases must keep the still and Retry with just one GET.
+The phone's display preferences stay unchanged.
