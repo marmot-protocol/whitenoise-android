@@ -172,11 +172,8 @@ object AvatarImageLoader {
     }
 
     /**
-     * Queue an avatar fetch in [domain] without delaying the caller. Rechecks [allowPreWarm] before queuing
-     * and both [allowPreWarm] and [allowRemoteFetch] off-main before and after network permit admission. Someone
-     * who asks for a picture that is already on its way joins it, so it loads while one of its callers may have it.
-     * The savers belong to what this caller may have, wherever it waits: a picture that somebody else asked for and
-     * may not have any more is not loaded ahead against them.
+     * Queue an avatar in [domain] if [allowPreWarm] permits it. Recheck that and [allowRemoteFetch] with the savers
+     * off-main before and after admission, including when joining another caller whose permission may expire.
      */
     @Suppress("LongParameterList") // Domain, ownership, and synchronous/off-main pre-warm admission predicates.
     fun preWarm(
