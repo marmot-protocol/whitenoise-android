@@ -14,7 +14,9 @@ internal val NotificationDeliveryController.connectionReplacesPush: Boolean
  * Remembers which of [accountRefs] are on Push right before an automatic change to the background connection, so
  * delivery can return to Push once it works again. [pushAvailable] is the answer that led to the change: with Push
  * working it is no fallback and none are remembered. An account whose setting cannot be read counts as on Push.
- * Does nothing when the connection is already on. [isCurrent] rejects a result that a newer choice overtook.
+ * Does nothing when the connection is already on. [isCurrent] rejects a result that a newer choice overtook. It is
+ * checked in the same locked step as the write, so a choice that clears the accounts always lands after this write
+ * or makes the check fail.
  */
 internal suspend fun NotificationDeliveryController.rememberPushBeforeFallback(
     runtime: AppMarmotRuntime,
@@ -31,7 +33,9 @@ internal suspend fun NotificationDeliveryController.rememberPushBeforeFallback(
                         .getOrDefault(true)
             }
         }
-    if (isCurrent()) BackgroundConnectionPreferences.setReplacedPushAccounts(appContext, onPush)
+    BackgroundConnectionPreferences.updateReplacedPushAccounts(appContext) { replaced ->
+        if (isCurrent()) onPush else replaced
+    }
 }
 
 /** Ends an earlier fallback and its warning, because the user chose the connection or Push took over again. */

@@ -19,9 +19,16 @@ object BackgroundConnectionPreferences {
     private val writeIntentLock = Any()
     private val latestWrite = AtomicReference(BackgroundConnectionWriteIntent(0L, true))
 
+    // Every change of the remembered Push accounts reads and writes them while holding this lock, so no write can
+    // land between another one's read and write and bring back accounts that a newer choice cleared (#6352).
+    private val replacedPushLock = Any()
+
     fun isEnabled(context: Context): Boolean = preferences(context).getBoolean(KEY_ENABLED, true)
 
-    /** The accounts that were on Push when it stopped working and the connection took over (#6352). */
+    /**
+     * The accounts that were on Push when it stopped working and the connection took over (#6352). Returns a copy,
+     * because the preferences file owns the stored set.
+     */
     fun replacedPushAccounts(context: Context): Set<String> {
         val stored = preferences(context).getStringSet(KEY_REPLACED_PUSH_ACCOUNTS, null)
         return stored.orEmpty().toSet()
@@ -31,16 +38,30 @@ object BackgroundConnectionPreferences {
     fun setReplacedPushAccounts(
         context: Context,
         accountRefs: Set<String>,
-    ) = preferences(context).edit().putStringSet(KEY_REPLACED_PUSH_ACCOUNTS, accountRefs.ifEmpty { null }).apply()
+    ) = updateReplacedPushAccounts(context) { accountRefs }
 
-    /** Forgets the accounts that left the device. */
+    /** Forgets the accounts that left the device, in one step with the read, so it never undoes a newer choice. */
     fun removeAccounts(
         context: Context,
         remove: (String) -> Boolean,
+    ) = updateReplacedPushAccounts(context) { replaced -> replaced.filterNotTo(mutableSetOf(), remove) }
+
+    /**
+     * Replaces the remembered accounts with [update] of the current ones as one step. Every write goes through here,
+     * so no other write lands between this read and this write. [update] runs under the lock: keep it short, and
+     * check there whether the write is still wanted.
+     */
+    internal fun updateReplacedPushAccounts(
+        context: Context,
+        update: (Set<String>) -> Set<String>,
     ) {
-        val replaced = replacedPushAccounts(context)
-        val kept = replaced.filterNotTo(mutableSetOf(), remove)
-        if (kept != replaced) setReplacedPushAccounts(context, kept)
+        synchronized(replacedPushLock) {
+            val replaced = replacedPushAccounts(context)
+            val next = update(replaced).toSet()
+            if (next != replaced) {
+                preferences(context).edit().putStringSet(KEY_REPLACED_PUSH_ACCOUNTS, next.ifEmpty { null }).apply()
+            }
+        }
     }
 
     fun setEnabled(
