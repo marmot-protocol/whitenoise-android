@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions") // Coordinates collection planning, handoff, recovery, and chunk launches.
+
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.content.Context
@@ -66,6 +68,13 @@ private fun CollectionSendRequest.keptPdfUris(operation: AttachmentCollectionOpe
         .filter { (originalUri, _) -> originalUri in keepPdfMetadata }
         .mapTo(mutableSetOf()) { (_, item) -> Uri.parse(item.uri) }
 
+/** The prepared documents keyed by the URI [operation] now reads each one from. */
+private fun CollectionSendRequest.documentsFor(operation: AttachmentCollectionOperation): Map<Uri, PendingAttachment> =
+    documentUris
+        .zip(operation.items.drop(imageSlots.size))
+        .mapNotNull { (originalUri, item) -> preparedDocuments[originalUri]?.let { Uri.parse(item.uri) to it } }
+        .toMap()
+
 /** Keeps prepared inputs on the first run, while a recovered run rebuilds from the journal. */
 private fun CollectionSendRequest.startRun(
     operation: AttachmentCollectionOperation,
@@ -78,7 +87,7 @@ private fun CollectionSendRequest.startRun(
         epoch,
         caption,
         preparedImages.withoutStoredFiles(),
-        preparedDocuments.withoutStoredFiles(),
+        documentsFor(operation).withoutStoredFiles(),
         draftClear,
         keepPdfMetadata = keptPdfUris(operation),
     )
@@ -179,7 +188,7 @@ internal fun ConversationMediaSender.startCollectionSend(
             if (!started) {
                 stagedOperation?.let { plan ->
                     withContext(NonCancellable + Dispatchers.IO) {
-                        CollectionDraftSourceFiles(context.cacheDir).deleteKey(journalHash(plan.id))
+                        CollectionDraftSourceFiles(context).deleteKey(journalHash(plan.id))
                     }
                 }
                 completion.reject()
@@ -237,11 +246,14 @@ internal fun planCollectionOperation(
 }
 
 /**
- * Whether MDK accepted no chunk yet, so the composer's native draft still owns the selection and caption. A send that
- * took photos early owns them itself: the draft never held them, so dropping the operation would lose them.
+ * Whether the composer draft should resume the unsent selection. Preserve the operation if it sent early, has an
+ * accepted chunk, or holds an unsettled private source without a corresponding unconsumed native draft row.
  */
 internal val AttachmentCollectionOperation.ownedByComposerDraft: Boolean
-    get() = !sentEarly && chunks.none { it.state == CollectionChunkState.ACCEPTED }
+    get() =
+        !sentEarly &&
+            chunks.none { it.state == CollectionChunkState.ACCEPTED } &&
+            items.none { !it.state.isSettled && it.holdsPrivateSource && it.storedDraft?.consumed != false }
 
 /** MDK's answer for each recorded token of an unsettled chunk not queued here; a failed probe is unresolved. */
 internal suspend fun collectionTokenStatuses(

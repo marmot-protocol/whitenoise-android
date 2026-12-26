@@ -6,11 +6,13 @@ import dev.ipf.whitenoise.android.audio.VoiceDraftStore
 import dev.ipf.whitenoise.android.notifications.recordPendingFcmTokenDelete
 import dev.ipf.whitenoise.android.share.PrivateShareFiles
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.nio.file.Files
@@ -24,18 +26,27 @@ internal data class AccountWipeCleanup(
     val shareAccount: String?,
     /** Native removal (or sign-out for [voiceOnly]) was confirmed; until then the account may still own its drafts. */
     val removed: Boolean = false,
-    /** Plain sign-out retires only voice drafts while preserving retained shares and editor data. */
+    /** Plain sign-out retires only voice drafts and outgoing media, preserving retained shares and editor data. */
     val voiceOnly: Boolean = false,
     /** Wiped photo-editor sessions and source leases still require removal and reconciliation. */
     val editorPending: Boolean = false,
-    /** An earlier plain sign-out still owes voice-draft deletion even if this wipe fails or crashes. */
+    /** An earlier plain sign-out still owes voice-draft and media deletion even if this wipe fails or crashes. */
     val voicePending: Boolean = false,
+    /**
+     * A plain sign-out was asked for but not confirmed. It deletes nothing until the account is signed out, so a
+     * refused sign-out keeps its drafts and queued photos.
+     */
+    val signOutPending: Boolean = false,
     /** Last-signer wipe still owes durable FCM token invalidation once native removal commits (#5129). */
     val fcmTokenDelete: Boolean = false,
     /** Wipe still owes last-account device-wide diagnostics and notification-emoji cleanup (#5398). */
     val deviceResiduePending: Boolean = false,
     /** Account-private cleanup already finished; only [deviceResiduePending] remains in this record (#5398). */
     val deviceResidueOnly: Boolean = false,
+    /** The wiped account held the session, so a restart must also sweep older builds' cache camera and paste files. */
+    val sessionRetired: Boolean = false,
+    /** A replay can sweep only unattributed camera and paste files that were present when departure began. */
+    val outgoingOriginalsAtDeparture: Set<String> = emptySet(),
     /** Wiped contact nicknames, notes, picture records and picture files still require removal. */
     val contactPending: Boolean = false,
 )
@@ -69,9 +80,12 @@ internal class AccountWipeCleanupJournal(
                         .put("voiceOnly", cleanup.voiceOnly)
                         .put("editorPending", cleanup.editorPending)
                         .put("voicePending", cleanup.voicePending)
+                        .put("signOutPending", cleanup.signOutPending)
                         .put("fcmTokenDelete", cleanup.fcmTokenDelete)
                         .put("deviceResiduePending", cleanup.deviceResiduePending)
                         .put("deviceResidueOnly", cleanup.deviceResidueOnly)
+                        .put("sessionRetired", cleanup.sessionRetired)
+                        .put("outgoingOriginalsAtDeparture", JSONArray(cleanup.outgoingOriginalsAtDeparture.sorted()))
                         .put("contactPending", cleanup.contactPending)
                         .toString()
                         .toByteArray(Charsets.UTF_8)
@@ -192,6 +206,7 @@ internal class AccountWipeCleanupJournal(
     private fun read(name: String): AccountWipeCleanup? =
         runCatching {
             val value = JSONObject(String(AtomicFile(File(directory, name)).readFully(), Charsets.UTF_8))
+            val originals = value.optJSONArray("outgoingOriginalsAtDeparture")
             val cleanup =
                 AccountWipeCleanup(
                     account = value.getString("account"),
@@ -200,9 +215,15 @@ internal class AccountWipeCleanupJournal(
                     voiceOnly = value.optBoolean("voiceOnly", false),
                     editorPending = value.optBoolean("editorPending", false),
                     voicePending = value.optBoolean("voicePending", false),
+                    signOutPending = value.optBoolean("signOutPending", false),
                     fcmTokenDelete = value.optBoolean("fcmTokenDelete", false),
                     deviceResiduePending = value.optBoolean("deviceResiduePending", false),
                     deviceResidueOnly = value.optBoolean("deviceResidueOnly", false),
+                    sessionRetired = value.optBoolean("sessionRetired", false),
+                    outgoingOriginalsAtDeparture =
+                        originals
+                            ?.let { names -> (0 until names.length()).mapTo(mutableSetOf(), names::getString) }
+                            .orEmpty(),
                     contactPending = value.optBoolean("contactPending", false),
                 )
             check(fileFor(cleanup.account).baseFile.name == name)
@@ -255,6 +276,12 @@ internal suspend fun WhiteNoiseAppState.prepareAccountWipeCleanup(
                 val journal = accountWipeCleanupJournal()
                 val existing = journal.pendingFor(accountRef)
                 val owed = journal.owesConfirmedCleanup(accountRef)
+                val originals =
+                    if (owed) {
+                        existing?.outgoingOriginalsAtDeparture.orEmpty()
+                    } else {
+                        runCatching { outgoingOriginalsAtDeparture() }.getOrNull() ?: return@withLock false
+                    }
                 val fcmTokenDelete =
                     (owed && existing?.fcmTokenDelete != false) ||
                         (retireSession && accounts.none { it.label != accountRef && it.isSignedInSigningAccount() })
@@ -264,10 +291,16 @@ internal suspend fun WhiteNoiseAppState.prepareAccountWipeCleanup(
                         accountRef = accountRef,
                         shareAccount = shareAccount,
                         owed = owed,
-                    ).copy(fcmTokenDelete = fcmTokenDelete)
+                        signedOut = accounts.any { it.label == accountRef && it.signedOut },
+                    ).copy(
+                        fcmTokenDelete = fcmTokenDelete,
+                        // Only a confirmed prior removal can carry session-wide cleanup into an inactive wipe.
+                        sessionRetired = retireSession || (owed && existing?.sessionRetired == true),
+                        outgoingOriginalsAtDeparture = originals,
+                    )
                 journal.record(record).also { recorded ->
-                    if (recorded) unrecordedAccountWipeRemovals -= accountRef
                     if (recorded) {
+                        unrecordedAccountWipeRemovals -= accountRef
                         unrecordedSignedOutVoiceCleanups -= accountRef
                         unrecordedDeviceResidueCleanups -= accountRef
                     }
@@ -296,10 +329,26 @@ internal suspend fun WhiteNoiseAppState.discardRejectedAccountWipeCleanup(
                 // A confirmed earlier removal still owes its cleanup, so only an unconfirmed record is dropped.
                 when {
                     journal.owesConfirmedCleanup(accountRef) -> true
+                    !voicePending && existing?.signOutPending == true ->
+                        journal.record(
+                            AccountWipeCleanup(
+                                accountRef,
+                                null,
+                                voiceOnly = true,
+                                outgoingOriginalsAtDeparture = existing.outgoingOriginalsAtDeparture,
+                            ),
+                        )
                     voicePending ->
                         journal
-                            .record(AccountWipeCleanup(accountRef, null, removed = true, voiceOnly = true))
-                            .also { recorded ->
+                            .record(
+                                AccountWipeCleanup(
+                                    accountRef,
+                                    null,
+                                    removed = true,
+                                    voiceOnly = true,
+                                    outgoingOriginalsAtDeparture = existing?.outgoingOriginalsAtDeparture.orEmpty(),
+                                ),
+                            ).also { recorded ->
                                 if (recorded) {
                                     unrecordedSignedOutVoiceCleanups -= accountRef
                                 } else {
@@ -321,8 +370,12 @@ internal suspend fun WhiteNoiseAppState.recordSignedOutVoiceCleanup(account: Str
             val existing = journal.pendingFor(account)
             if (existing != null && !existing.voiceOnly && existing.removed) return@withLock
             val record =
-                existing?.takeUnless { it.voiceOnly }?.copy(voicePending = true)
-                    ?: AccountWipeCleanup(account, shareAccount = null, removed = true, voiceOnly = true)
+                when {
+                    existing == null ->
+                        AccountWipeCleanup(account, shareAccount = null, removed = true, voiceOnly = true)
+                    existing.voiceOnly -> existing.copy(removed = true)
+                    else -> existing.copy(voicePending = true, signOutPending = false)
+                }
             if (journal.record(record)) {
                 unrecordedSignedOutVoiceCleanups -= account
             } else {
@@ -359,13 +412,15 @@ internal suspend fun WhiteNoiseAppState.recordWipedAccountEditorCleanup(account:
  * Reports success only once cleanup finishes and the record is dropped; otherwise the record stays for a retry. A call
  * that waited behind another finds the record already dropped and deletes nothing, so a retry queued before the
  * account signed in again cannot remove the new session's drafts. [stillCurrent] is checked under the lock, so a
- * confirmation from an account list that went stale while waiting deletes nothing.
+ * confirmation from an account list that went stale while waiting deletes nothing. [accountListToken] fences a
+ * confirmed-empty inventory through the device-wide outgoing-media delete.
  */
 @Suppress("CyclomaticComplexMethod") // Serializes private cleanup, device residue and journal settlement.
 internal suspend fun WhiteNoiseAppState.finishAccountWipeCleanup(
     cleanup: AccountWipeCleanup,
     shareFiles: PrivateShareFiles,
     deviceEmpty: Boolean? = null,
+    accountListToken: Long? = null,
     stillCurrent: () -> Boolean = { true },
 ): Boolean =
     withContext(NonCancellable + Dispatchers.IO) {
@@ -423,6 +478,7 @@ internal suspend fun WhiteNoiseAppState.finishAccountWipeCleanup(
                 accountPrivateDone = accountPrivateDone,
                 needsDeviceResidue = needsDeviceResidue,
                 deviceEmpty = deviceEmpty,
+                accountListToken = accountListToken,
             )
         }
     }
@@ -450,19 +506,12 @@ internal suspend fun WhiteNoiseAppState.clearWipedDrafts(
                 unrecordedVoices = unrecordedSignedOutVoiceCleanups,
             )
         }
-    return if (!unreadable && pending?.removed != true && pending?.voicePending != true) {
+    val needsCleanup = needsActivationWipeCleanup(account, pending, unreadable)
+    return if (!needsCleanup) {
         true
     } else {
         // Without the share identity the shares cannot be released, so the record and the closed session both stay.
-        val cleanup =
-            when {
-                unreadable ->
-                    shareAccountOf(account)?.let {
-                        AccountWipeCleanup(account, it, removed = true, editorPending = true, fcmTokenDelete = true)
-                    }
-                pending?.removed == true -> pending
-                else -> pending?.copy(voiceOnly = true)
-            }
+        val cleanup = buildActivationWipeCleanup(account, pending, unreadable)
         val finished =
             cleanup != null &&
                 runCatchingCancellable {
@@ -474,18 +523,18 @@ internal suspend fun WhiteNoiseAppState.clearWipedDrafts(
 }
 
 /** The share identity of [account], derived from its label when the account list no longer has it. */
-private suspend fun WhiteNoiseAppState.shareAccountOf(account: String): String? =
+internal suspend fun WhiteNoiseAppState.shareAccountOf(account: String): String? =
     accounts.firstOrNull { it.label == account }?.accountIdHex
         ?: runCatchingCancellable { resolveAccountIdHex(account) }.getOrNull()
 
-/** Retries recorded cleanup for accounts a successful, still-current native list no longer has. */
+/** Retries recorded cleanup and defers unconfirmed departures when native returns an ambiguous empty list. */
 internal fun WhiteNoiseAppState.retryAccountWipeCleanup(
     accounts: List<AccountSummaryFfi>,
     accountListToken: Long,
-) {
+): Job {
     val present = accounts.mapTo(mutableSetOf(), AccountSummaryFfi::label)
     val signedIn = accounts.filterNot(AccountSummaryFfi::signedOut).mapTo(mutableSetOf(), AccountSummaryFfi::label)
-    mutationsScope.launch(Dispatchers.IO) {
+    return mutationsScope.launch(Dispatchers.IO) {
         val eligible =
             readAccountWipeCleanup { pendingAccountWipeRetryEntries() }
                 .filter { cleanup -> isRetryEligible(cleanup, present, signedIn) }
@@ -494,7 +543,7 @@ internal fun WhiteNoiseAppState.retryAccountWipeCleanup(
         val current = { accountListLifetime.isCurrent(accountListToken) }
         eligible.forEach { cleanup ->
             if (!current()) return@launch
-            // A current list without the account confirms its removal; record that before deleting anything.
+            // Save a departure confirmed by a populated inventory before deleting its account-owned files.
             val settled =
                 when {
                     shareFiles == null -> false
@@ -503,6 +552,7 @@ internal fun WhiteNoiseAppState.retryAccountWipeCleanup(
                             cleanup.copy(removed = true),
                             shareFiles,
                             deviceEmpty = accounts.isEmpty(),
+                            accountListToken = accountListToken,
                             stillCurrent = current,
                         )
                     else ->

@@ -10,6 +10,7 @@ import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.media.OutgoingMediaDirs
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerImageOffer
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeReceiveContentImageUri
 import dev.ipf.whitenoise.android.ui.conversation.media.safeGetType
@@ -51,7 +52,7 @@ class ReceiveContentImportCoverageTest {
     private val provider = CountingImageProvider()
     private val stuck = CountDownLatch(1)
     private val scope = CoroutineScope(Dispatchers.Main.immediate + Job())
-    private val pasteDir by lazy { File(context.cacheDir, "composer_paste") }
+    private val pasteDir by lazy { OutgoingMediaDirs.composerPaste(context.noBackupFilesDir) }
     private val discarded = Collections.synchronizedList(mutableListOf<Uri>())
     private val delivered = mutableListOf<ComposerImageDropResult>()
     private val dropImport by lazy { newImport(HEALTHY_TIMEOUT_MS) }

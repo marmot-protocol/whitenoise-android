@@ -21,7 +21,7 @@ import dev.ipf.whitenoise.android.diagnostics.DmCreationInteraction
 import dev.ipf.whitenoise.android.diagnostics.DmCreationOutcome
 import dev.ipf.whitenoise.android.diagnostics.DmCreationPhase
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnosticFileStore
-import dev.ipf.whitenoise.android.media.MediaCacheDirs
+import dev.ipf.whitenoise.android.media.OutgoingMediaDirs
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationRoutingPreferences
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationScope
 import dev.ipf.whitenoise.android.notifications.ConversationVibrationPattern
@@ -135,7 +135,7 @@ class AccountResidueCleanupTest {
             copySensitiveToClipboard(context, "Private key", "nsec1testsecret")
             val exports = File(context.cacheDir, AUDIT_LOG_SHARE_DIRECTORY).apply { mkdirs() }
             File(exports, "staged.zip").writeText("audit copy")
-            val capture = cameraCapture()
+            val originals = outgoingOriginals()
             val shareAccount = accountId(LEAVING)
             assertTrue(state.prepareAccountWipeCleanup(LEAVING, shareAccount, retireSession = true))
             state.wipeDecryptedMediaFromDisk(LEAVING, retireSession = true, wipedShareAccount = shareAccount)
@@ -155,7 +155,7 @@ class AccountResidueCleanupTest {
             assertTrue(MATRIX_DEFAULT in state.preferences.all)
             assertTrue(LEGACY_BUBBLE_GLOBAL in state.preferences.all)
             assertFalse(exports.exists())
-            assertFalse(capture.exists())
+            assertEquals(emptyList<File>(), originals.filter(File::exists))
         }
 
     /**
@@ -373,19 +373,21 @@ class AccountResidueCleanupTest {
             assertTrue(Nip55.saveSignerPackage(context, accountId(STAYING), Nip55.AMBER_PACKAGE))
             val clipboard = context.getSystemService(ClipboardManager::class.java)
             copySensitiveToClipboard(context, "Private key", "nsec1testsecret")
-            val capture = cameraCapture()
+            val originals = outgoingOriginals()
             val leavingCursor = AttachmentRemovalOwner(LEAVING, accountId(LEAVING))
             val stayingCursor = AttachmentRemovalOwner(STAYING, accountId(STAYING))
             state.attachmentRemovalCursors.commit(leavingCursor, "leaving-checkpoint")
             state.attachmentRemovalCursors.commit(stayingCursor, "staying-checkpoint")
-            state.clearSignedOutAccountResidue(LEAVING)
+            // The order a sign-out runs them in: media first, then the residue that settles the obligation.
+            val mediaCleared = state.wipeSignedOutMedia(LEAVING)
+            state.clearSignedOutAccountResidue(LEAVING, voiceCleared = mediaCleared)
             assertNull(state.attachmentRemovalCursors.read(leavingCursor))
             assertEquals("staying-checkpoint", state.attachmentRemovalCursors.read(stayingCursor))
             assertFalse(clipboard.hasPrimaryClip())
             assertSeeded(state, LEAVING, present = true)
             assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context, accountId(LEAVING)))
             assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context, accountId(STAYING)))
-            assertFalse(capture.exists())
+            assertEquals(emptyList<File>(), originals.filter(File::exists))
         }
 
     @Test
@@ -433,7 +435,7 @@ class AccountResidueCleanupTest {
             val state = appState()
             val clipboard = context.getSystemService(ClipboardManager::class.java)
             clipboard.setPrimaryClip(ClipData.newPlainText("Public key", "npub1publickeyexample"))
-            state.clearSignedOutAccountResidue(LEAVING)
+            state.clearSignedOutAccountResidue(LEAVING, voiceCleared = true)
             assertEquals(
                 "npub1publickeyexample",
                 clipboard.primaryClip
@@ -684,9 +686,11 @@ class AccountResidueCleanupTest {
             OverridableConversationNotificationCategory.MENTIONS,
         ) != null
 
-    private fun cameraCapture() =
-        File(File(context.cacheDir, MediaCacheDirs.CAMERA).apply { mkdirs() }, "capture_1.jpg")
-            .apply { writeText("photo") }
+    /** A capture and a paste in both the durable folders and the cache folders older builds used. */
+    private fun outgoingOriginals(): List<File> =
+        OutgoingMediaDirs.originals(context.cacheDir, context.noBackupFilesDir).map { (_, directory) ->
+            File(directory.apply { mkdirs() }, "capture_1.jpg").apply { writeText("photo") }
+        }
 
     private fun mainKeys(account: String) =
         listOf(

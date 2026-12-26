@@ -16,7 +16,6 @@ import dev.ipf.whitenoise.android.state.CollectionItem
 import dev.ipf.whitenoise.android.state.CollectionItemKind
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MediaQuality
-import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.state.skipItems
@@ -60,9 +59,9 @@ internal fun estimatedPreparedPhotoBytes(
 }
 
 /**
- * Gives an [operation] that took unprepared photos its own copy of every photo or video still in memory or in the
- * picker, so the send survives the composer, the picker's grant and the process. A photo is read before the shared
- * write lock is taken, because a slow provider must not hold up other files.
+ * Gives an [operation] that took unprepared photos its own copy of each one still in the picker, so the send survives
+ * the composer, the picker's grant and the process. A photo is read before the shared write lock is taken, because a
+ * slow provider must not hold up other files.
  *
  * Send is held until this returns, so all the photos use what planning left of the send's one [shared] limit, of which
  * a photo gets only a part while others wait behind it. One that is not copied by then keeps its picker URI and is read
@@ -77,16 +76,15 @@ internal suspend fun holdEarlyPhotos(
     shared: SharedReadDeadline,
 ): AttachmentCollectionOperation {
     if (request.unpreparedPhotoIds.isEmpty()) return operation
-    val files = CollectionDraftSourceFiles(context.cacheDir)
+    val files = CollectionDraftSourceFiles(context)
     val lastToRead = operation.items.indexOfLast { it.id in request.unpreparedPhotoIds }
     val items =
         operation.items.mapIndexed { index, item ->
             val deadline = shared.forPick(othersWait = index < lastToRead)
+            // Prepared bodies already have their copy, made with the stored ones.
             val body =
-                if (item.id in request.unpreparedPhotoIds) {
-                    deadline.withTimeLeft { readPickedPhoto(context, Uri.parse(item.uri), it) }
-                } else {
-                    request.preparedImages[item.id]?.heldBody()
+                item.uri.takeIf { item.id in request.unpreparedPhotoIds }?.let { uri ->
+                    deadline.withTimeLeft { readPickedPhoto(context, Uri.parse(uri), it) }
                 }
             if (body == null) {
                 item
@@ -259,12 +257,6 @@ private class HeldBody(
             }
         } ?: false
     }
-}
-
-/** The prepared body as the composer would have sent it, edits included; null when a file already holds it. */
-private fun PendingAttachment.heldBody(): HeldBody? {
-    val inMemory = plaintextBytes.isNotEmpty() && draftFile == null
-    return if (inMemory) HeldBody(mediaType, bytes = plaintextBytes) else null
 }
 
 /** Reads the picked photo at [uri] within [providerReadTimeoutMs], or null when its provider refuses or stalls. */

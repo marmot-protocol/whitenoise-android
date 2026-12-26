@@ -10,6 +10,7 @@ import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
 import dev.ipf.whitenoise.android.media.ImageSearchCache
+import dev.ipf.whitenoise.android.media.OutgoingMediaDirs
 import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
 import dev.ipf.whitenoise.android.notifications.cancelAccountNotificationActions
 import dev.ipf.whitenoise.android.notifications.clearNotificationEmojiArtwork
@@ -56,13 +57,20 @@ internal fun clearProcessImageCachesForInteractiveSwitch() {
     ImageSearchCache.shared.clear()
 }
 
-/** Plain sign-out: clears owned sensitive clipboard copies, stops queued actions and retires session media. */
-internal suspend fun WhiteNoiseAppState.clearSignedOutAccountResidue(accountRef: String): Boolean {
+/**
+ * Plain sign-out: clears owned sensitive clipboard copies, stops queued actions and retires session media, then
+ * settles the saved obligation when those and the earlier [voiceCleared] step succeeded.
+ */
+internal suspend fun WhiteNoiseAppState.clearSignedOutAccountResidue(
+    accountRef: String,
+    voiceCleared: Boolean,
+): Boolean {
     ImageSearchCache.shared.clear()
     attemptResidueCleanup("clipboard") { clearOwnedSensitiveClipboard(appContext) }
     cancelNotificationActionsFor(accountRef)
     val cursorCleared = clearAttachmentRemovalAccount(accountRef)
     val mediaCleared = wipeSignedOutMedia(accountRef)
+    settleSignOutCleanup(accountRef, cleared = voiceCleared && mediaCleared)
     return cursorCleared && mediaCleared
 }
 
@@ -176,7 +184,7 @@ internal fun WhiteNoiseAppState.scheduleAccountResidueReconciliation(
             }
         }
         attemptResidueCleanup("last-account device residue retention") {
-            reconcilePendingLastAccountDeviceResidue(accounts) { accountListLifetime.isCurrent(accountListToken) }
+            reconcilePendingLastAccountDeviceResidue(accounts, accountListToken)
         }
     }
 }
@@ -196,17 +204,21 @@ internal suspend fun WhiteNoiseAppState.retainPostWipeAccountState(
     val cleared =
         reconcilePendingLastAccountDeviceResidue(
             confirmedAccounts = successfulAccounts,
-            isCurrent = isCurrent,
+            accountListToken = retainedAccountGeneration,
             knownWipedAccount = wipedRef,
         )
     return if (cleared) null else WipeFailureItem(subject = null, reason = DEVICE_RESIDUE_FAILURE_REASON)
 }
 
 /**
- * Clears device-wide diagnostic stores and cached notification emoji artwork once the last account is wiped (#5398).
+ * Clears diagnostic stores and cached notification emoji once the last account is wiped.
+ * A direct last-account wipe also deletes the outgoing-media root.
  * Returns `true` only when every store cleared without error so failures remain retryable.
  */
-internal fun clearLastAccountDeviceResidue(context: Context): Boolean {
+internal fun clearLastAccountDeviceResidue(
+    context: Context,
+    includeOutgoingMedia: Boolean = true,
+): Boolean {
     val steps =
         listOf(
             "diagnostic export" to { clearAuditAndDictationLogShares(context.cacheDir) },
@@ -215,6 +227,11 @@ internal fun clearLastAccountDeviceResidue(context: Context): Boolean {
             "performance diagnostics" to { PerformanceDiagnostics.clearStoredLog(context.filesDir) },
             "startup diagnostics" to { StartupDiagnostics.clear(context) },
             "notification emoji" to { clearNotificationEmojiArtwork(context) },
+            "outgoing media" to {
+                if (includeOutgoingMedia) {
+                    check(OutgoingMediaDirs.root(context.noBackupFilesDir).deleteRecursively())
+                }
+            },
         )
     var allSucceeded = true
     steps.forEach { (area, cleanup) ->

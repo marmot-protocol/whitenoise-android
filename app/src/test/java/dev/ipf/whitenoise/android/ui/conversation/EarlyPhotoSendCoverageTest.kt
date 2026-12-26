@@ -113,6 +113,29 @@ class EarlyPhotoSendCoverageTest {
             assertEquals(listOf("accepted", upload(0, 1), "publish null"), fixture.events)
         }
 
+    /** Clearing the app cache must not lose a journaled message's photos (they are not regenerable). */
+    @Test
+    fun aClearedCacheKeepsEveryPhotoAndSendsItOnce() =
+        earlyPhotoConversation { fixture ->
+            val slots = List(2) { fixture.photo(it) }
+            val context = fixture.state.appContext
+            fixture.journalEarlySend(slots)
+            PickedPhotoProvider.refused += listOf("0", "1")
+            context.cacheDir.deleteRecursively()
+
+            fixture.state.restoreCollectionOperations(
+                fixture.account,
+                fixture.group,
+                readable = { uri -> canReadCollectionUri(context, uri) },
+            )
+            val restored = requireNotNull(fixture.operation) { "the send is kept" }
+            assertEquals(emptySet<String>(), restored.unrecoverableItemIds)
+
+            fixture.sender.resumeCollection(restored.id)
+            awaitUntil("operation finished") { fixture.events.size == 2 && fixture.operation == null }
+            assertEquals(listOf(upload(0, 1), "publish null"), fixture.events)
+        }
+
     /** After the process ends the message waits paused with every photo, though the picker's grants are gone. */
     @Test
     fun aRestartBeforePreparationKeepsEveryPhotoAndSendsItOnce() =

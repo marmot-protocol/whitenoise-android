@@ -3479,9 +3479,9 @@ class WhiteNoiseAppState private constructor(
         deleteKeyPackages: Boolean,
     ): NativeSignOutAttempt {
         val recorded =
-            withContext(pushWakeStorageDispatcher) {
-                runCatching { pushTokenStore.recordPendingDisable(account) }.getOrDefault(false)
-            }
+            prepareSignOutAndPushDisable(account, pushWakeStorageDispatcher) {
+                pushTokenStore.recordPendingDisable(account)
+            } ?: return NativeSignOutAttempt(null, nativeFalse = false)
         if (runtime == null) {
             return NativeSignOutAttempt(
                 if (recorded) Result.failure(IllegalStateException("Native runtime unavailable")) else null,
@@ -3571,7 +3571,7 @@ class WhiteNoiseAppState private constructor(
         preferences.edit().remove(ACTIVE_ACCOUNT_KEY).apply()
         settings.reloadMediaAutoDownloadMatrix()
         phase = AppPhase.Onboarding
-        val residueCleared = clearSignedOutAccountResidue(account)
+        val residueCleared = clearSignedOutAccountResidue(account, voiceCleared)
         notificationDelivery.settleFcmAfterSignOut(next, refreshed)
         notificationDelivery.localNotificationSettings = null
         if (!draftsSaved) present(R.string.toast_draft_save_failed)

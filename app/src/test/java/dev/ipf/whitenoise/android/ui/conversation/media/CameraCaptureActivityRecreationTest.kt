@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.media.OutgoingMediaDirs
 import dev.ipf.whitenoise.android.ui.navigation.rememberProtectedShellSavedState
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -65,7 +66,9 @@ class CameraCaptureActivityRecreationTest {
     fun tearDown() {
         scenario.close()
         captures.releaseAll()
-        if (::output.isInitialized) File(context.cacheDir, "camera/${output.lastPathSegment}").delete()
+        if (::output.isInitialized) {
+            File(OutgoingMediaDirs.camera(context.noBackupFilesDir), "${output.lastPathSegment}").delete()
+        }
     }
 
     @Test

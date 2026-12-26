@@ -20,6 +20,7 @@ import java.util.concurrent.Future
  * one background thread in the same order, so no caller encodes or writes the journal on the main thread and
  * a write from an earlier transition can never land after a later deletion.
  */
+@Suppress("TooManyFunctions") // Single serialized owner for collection send state and journal cleanup.
 internal class AttachmentCollectionRegistry(
     private val journal: AttachmentCollectionJournal,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -37,8 +38,8 @@ internal class AttachmentCollectionRegistry(
     fun now(): Long = clock()
 
     /**
-     * Adds [operation] and journals it; false when the journal could not hold it, and the operation is removed
-     * again. Blocks on the journal, so it is called off the main thread.
+     * Adds [operation] and journals it; false when the journal could not hold it or cleanup already deleted a camera,
+     * paste or copied file it reads, and the operation is removed again. Blocks on the journal. Call off Main.
      */
     fun start(
         operation: AttachmentCollectionOperation,
@@ -52,7 +53,7 @@ internal class AttachmentCollectionRegistry(
                 if (!canStart() || (admission != null && !admissions.accept(admission, operation))) return false
                 val old = state.value[operation.id]
                 state.update { it + (operation.id to provisional) }
-                old to journaled { journal.write(operation) }
+                old to journaled { journal.holdsSources(operation) && journal.write(operation) }
             }
         val written = effect.get()
         return synchronized(lock) {
@@ -111,8 +112,14 @@ internal class AttachmentCollectionRegistry(
         return next to effect
     }
 
-    /** Forgets one operation and its record, after an explicit discard or a lost destination. */
-    fun discard(operationId: String) {
+    /**
+     * Forgets one operation and its record, after an explicit discard or a lost destination. [keepOriginals] rolls
+     * back a send the composer never handed over, whose camera and paste files its shelf still shows.
+     */
+    fun discard(
+        operationId: String,
+        keepOriginals: Boolean = false,
+    ) {
         synchronized(lock) {
             val removed = state.value[operationId]?.takeIf { it.canDiscard } ?: return
             if (removed.needsStoredDraftCleanup) {
@@ -130,7 +137,7 @@ internal class AttachmentCollectionRegistry(
             }
             state.update { it - operationId }
             journaled {
-                journal.delete(removed.accountRef, removed.groupIdHex, removed.id)
+                journal.delete(removed.accountRef, removed.groupIdHex, removed.id, keepOriginals)
                 true
             }
         }
@@ -153,17 +160,28 @@ internal class AttachmentCollectionRegistry(
         }
     }
 
-    /** Forgets every operation of a signed-out account. */
-    fun forgetAccount(accountRef: String) {
+    /** Forgets every operation of a signed-out account; the result reports whether its records left the disk. */
+    fun forgetAccount(accountRef: String): Future<Boolean> =
         synchronized(lock) {
             admissions.invalidate(accountRef)
             state.update { current -> current.filterValues { it.accountRef != accountRef } }
-            journaled {
-                journal.deleteAccount(accountRef)
-                true
-            }
+            journaled { journal.deleteAccount(accountRef) }
         }
-    }
+
+    /**
+     * Runs [effect] on the journal thread with the originals still named after every queued effect and those of
+     * sends waiting for their first write, or null when unreadable. No send can be journaled between that read and a
+     * deletion. Blocks; call from I/O, and do not call back into the registry from [effect].
+     */
+    fun <T> withJournaledOriginals(effect: (Set<String>?) -> T): T =
+        onAttachmentCollectionJournal {
+            val admitting =
+                state.value.values
+                    .filter { it.admitting }
+                    .flatMap { it.items }
+            // Keeping a name too many is harmless, so any URI's last segment counts.
+            effect(journal.originalNames()?.plus(admitting.map { it.uri.substringAfterLast('/') }))
+        }
 
     /**
      * Journaled operations of one conversation that this process does not already run, with expired
@@ -298,6 +316,9 @@ private fun journaled(effect: () -> Boolean): Future<Boolean> {
     return JOURNAL_EFFECTS.submit(task)
 }
 
+/** Runs [block] on the journal thread, after every queued effect and before any later one. Blocks; call from I/O. */
+internal fun <T> onAttachmentCollectionJournal(block: () -> T): T = JOURNAL_EFFECTS.submit(Callable(block)).get()
+
 /** Waits until every journal effect queued so far has run; tests use it before reading the files. */
 internal fun awaitAttachmentCollectionJournal() {
     journaled { true }.get()
@@ -324,7 +345,7 @@ internal val WhiteNoiseAppState.attachmentCollections: AttachmentCollectionRegis
     get() =
         synchronized(registries) {
             registries.getOrPut(this) {
-                val sources = CollectionDraftSourceFiles(appContext.cacheDir)
+                val sources = CollectionDraftSourceFiles(appContext)
                 val journal = AttachmentCollectionJournal(appContext.noBackupFilesDir, draftSources = sources)
                 AttachmentCollectionRegistry(journal)
             }

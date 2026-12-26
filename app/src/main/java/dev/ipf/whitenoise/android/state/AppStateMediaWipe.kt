@@ -65,6 +65,8 @@ internal suspend fun WhiteNoiseAppState.wipeDecryptedMediaFromDisk(
             failed = true
             appStateDebug { "$area cleanup failed: ${failure.javaClass.simpleName}" }
         }
+        // The leaving account's records go first, so what is still named afterwards belongs to a surviving account.
+        if (wipedAccountRef != null && !deleteDepartingOutgoingMedia(wipedAccountRef)) failed = true
         if (retireSession) {
             dev.ipf.whitenoise.android.core.Nip05Resolver
                 .clearCache()
@@ -76,7 +78,9 @@ internal suspend fun WhiteNoiseAppState.wipeDecryptedMediaFromDisk(
             try {
                 val reportDiskFailure: (Throwable) -> Unit = { onFailure("disk media cache", it) }
                 runCatching { clearMediaDiskCaches(reportDiskFailure) }.onFailure(reportDiskFailure)
-                wipeSessionAttachmentPlaintext(appContext.cacheDir, onFailure)
+                attachmentCollections.withJournaledOriginals { kept ->
+                    wipeSessionAttachmentPlaintext(appContext.cacheDir, appContext.noBackupFilesDir, kept, onFailure)
+                }
                 if (wipedAccountRef == null) {
                     runCatching { forwardRequestPersistence.clear() }
                         .onFailure { onFailure("pending forward request", it) }
@@ -86,8 +90,11 @@ internal suspend fun WhiteNoiseAppState.wipeDecryptedMediaFromDisk(
             }
         } else if (wipedAccountRef != null) {
             retained =
-                runCatching { clearInactivePlaybackAndCheckRemaining(appContext.cacheDir) }
-                    .onFailure { onFailure("unattributed media", it) }
+                runCatching {
+                    attachmentCollections.withJournaledOriginals { kept ->
+                        clearInactivePlaybackAndCheckRemaining(appContext.cacheDir, appContext.noBackupFilesDir, kept)
+                    }
+                }.onFailure { onFailure("unattributed media", it) }
                     .getOrDefault(true)
         }
         if (wipedAccountRef != null) {
@@ -190,8 +197,9 @@ internal suspend fun WhiteNoiseAppState.wipeSignedOutMedia(accountRef: String): 
         }
     }
     val handoffsCleared = attachmentHandoffs.retireAccountAndAwait(accountRef)
+    val outgoingCleared = withContext(NonCancellable + Dispatchers.IO) { deleteDepartingOutgoingMedia(accountRef) }
     val mediaWiped = wipeDecryptedMediaFromDisk() == null
-    return !avatarFailed && handoffsCleared && mediaWiped
+    return !avatarFailed && handoffsCleared && outgoingCleared && mediaWiped
 }
 
 /** Replays deferred derivative cleanup only for a successful, still-current native inventory. */

@@ -380,7 +380,7 @@ class MediaReplyDraftAdmissionCoverageTest {
         )
         assertTrue(
             "admitCollectionOperation must discard unstarted operation if route changed during IO",
-            "attachmentCollections.discard(operation.id)" in admitBody,
+            "attachmentCollections.discard(operation.id, keepOriginals = true)" in admitBody,
         )
         assertTrue(
             "reconcileDraftSends must drain deferred accepted-reply cleanups",

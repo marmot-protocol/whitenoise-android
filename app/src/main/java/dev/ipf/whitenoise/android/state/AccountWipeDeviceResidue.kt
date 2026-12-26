@@ -8,7 +8,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** Runs per-account voice, share, editor, contact and scoped-settings wipe cleanup under the journal lock. */
+/** Cleans voice, outgoing media, shares, editor data, contacts and scoped settings under the account journal lock. */
 @Suppress("CyclomaticComplexMethod", "LongParameterList")
 internal suspend fun WhiteNoiseAppState.runAccountPrivateCleanupSteps(
     cleanup: AccountWipeCleanup,
@@ -42,10 +42,19 @@ internal suspend fun WhiteNoiseAppState.runAccountPrivateCleanupSteps(
             runCatchingCancellable {
                 removeWipedScopedSettings(cleanup.account, cleanup.shareAccount).getOrThrow()
             }.isSuccess
+    val leaving = voiceOnlyAttempt || cleanup.removed || pending.removed
+    val legacyCache = voiceOnlyAttempt || cleanup.retiresSession || pending.retiresSession
+    val outgoingMedia =
+        !leaving ||
+            deleteDepartingOutgoingMedia(
+                cleanup.account,
+                includeLegacyCache = legacyCache,
+                originalsAtDeparture = pending.outgoingOriginalsAtDeparture,
+            )
     return if (settlePendingVoiceOnly) {
-        voice
+        voice && outgoingMedia
     } else {
-        voice && shares && editor && contacts && scopedSettingsCleared
+        voice && shares && editor && contacts && scopedSettingsCleared && outgoingMedia
     }
 }
 
@@ -62,11 +71,12 @@ internal fun WhiteNoiseAppState.settleAccountWipeJournal(
     accountPrivateDone: Boolean,
     needsDeviceResidue: Boolean,
     deviceEmpty: Boolean?,
+    accountListToken: Long?,
 ): Boolean {
     val finished =
         when {
-            settlePendingVoiceOnly -> accountPrivateDone && journal.record(pending.copy(voicePending = false))
             !accountPrivateDone -> false
+            settlePendingVoiceOnly -> journal.record(pending.copy(voicePending = false, signOutPending = false))
             !needsDeviceResidue -> journal.finish(cleanup.account)
             deviceEmpty == null -> {
                 val slimmed =
@@ -80,7 +90,9 @@ internal fun WhiteNoiseAppState.settleAccountWipeJournal(
                 if (!journal.record(slimmed)) unrecordedDeviceResidueCleanups += cleanup.account
                 true
             }
-            deviceEmpty -> clearLastAccountDeviceResidue(appContext) && journal.finish(cleanup.account)
+            deviceEmpty ->
+                clearLastAccountDeviceResidueForInventory(accountListToken) &&
+                    journal.finish(cleanup.account)
             else -> journal.finish(cleanup.account)
         }
     if (finished) {
@@ -129,6 +141,7 @@ internal fun AccountWipeCleanup.isOnlyDeviceResidue(): Boolean =
     deviceResidueOnly &&
         !editorPending &&
         !voicePending &&
+        !signOutPending &&
         !contactPending &&
         !fcmTokenDelete &&
         shareAccount.isNullOrBlank()
@@ -154,14 +167,14 @@ internal suspend fun WhiteNoiseAppState.settleDeviceResidueInWipeJournal(account
  * Reconciles wipe-journal `deviceResiduePending` obligations against a confirmed native account inventory.
  * Accounts still listed in [confirmedAccounts] keep their journal record untouched (preventing a pre-removal refresh
  * from clearing an in-flight wipe). Uses [AccountWipeCleanupJournal.scan] so an unreadable journal is never mistaken
- * for an empty one: when [confirmedAccounts] is empty, an unreadable journal or [knownWipedAccount] obligation still
- * runs [clearLastAccountDeviceResidue], reports any deletion failure, and preserves unreadable records on disk for
- * recovery (#5398).
+ * for an empty one. When [confirmedAccounts] is empty, diagnostics cleanup still runs for pending or unreadable
+ * records and [knownWipedAccount] (#5398). Only confirmed records are settled, and account-owned photos are kept
+ * unless a specific account's departure was confirmed separately.
  */
 internal suspend fun WhiteNoiseAppState.reconcilePendingLastAccountDeviceResidue(
     confirmedAccounts: List<AccountSummaryFfi>,
+    accountListToken: Long,
     knownWipedAccount: String? = null,
-    isCurrent: () -> Boolean,
 ): Boolean =
     withContext(NonCancellable + Dispatchers.IO) {
         accountWipeCleanupMutex.withLock {
@@ -178,18 +191,18 @@ internal suspend fun WhiteNoiseAppState.reconcilePendingLastAccountDeviceResidue
                 confirmedAccounts.isNotEmpty() ->
                     when {
                         !hasReadableObligation -> true
-                        !isCurrent() -> false
+                        !accountListLifetime.isCurrent(accountListToken) -> false
                         else -> settlePendingDeviceResidueEntries(journal, eligibleDisk, eligibleMemory)
                     }
                 !hasReadableObligation && !journalUnreadable && !hasKnownObligation -> true
-                !isCurrent() -> false
+                !accountListLifetime.isCurrent(accountListToken) -> false
                 else ->
                     clearAndSettleEmptyDeviceResidue(
                         journal = journal,
                         eligibleDisk = eligibleDisk,
                         eligibleMemory = eligibleMemory,
                         knownWipedAccount = knownWipedAccount,
-                        isCurrent = isCurrent,
+                        accountListToken = accountListToken,
                     )
             }
         }
@@ -200,12 +213,12 @@ private fun WhiteNoiseAppState.clearAndSettleEmptyDeviceResidue(
     eligibleDisk: List<AccountWipeCleanup>,
     eligibleMemory: List<String>,
     knownWipedAccount: String?,
-    isCurrent: () -> Boolean,
+    accountListToken: Long,
 ): Boolean {
-    val cleared = clearLastAccountDeviceResidue(appContext)
-    if (cleared && isCurrent()) {
-        // Settle only readable entries; any unreadable journal record stays on disk for recovery.
-        return settlePendingDeviceResidueEntries(journal, eligibleDisk, eligibleMemory)
+    val cleared = clearLastAccountDeviceResidueForInventory(accountListToken)
+    if (cleared && accountListLifetime.isCurrent(accountListToken)) {
+        val confirmedDisk = eligibleDisk.filter { it.removed || it.account == knownWipedAccount }
+        return settlePendingDeviceResidueEntries(journal, confirmedDisk, eligibleMemory)
     }
     if (!cleared && knownWipedAccount != null && eligibleDisk.none { it.account == knownWipedAccount }) {
         unrecordedDeviceResidueCleanups += knownWipedAccount
@@ -259,16 +272,17 @@ internal fun AccountWipeCleanupJournal.pendingAccountWipeRetryEntries(): List<Ac
     return disk + memoryEditor + memoryVoice
 }
 
-/** Reports whether a pending wipe-journal record is eligible to run against the confirmed native inventory. */
+/** Determines retry eligibility without treating a best-effort empty list as proof of a pending departure. */
 internal fun isRetryEligible(
     cleanup: AccountWipeCleanup,
     present: Set<String>,
     signedIn: Set<String>,
 ): Boolean =
     when {
-        cleanup.voiceOnly -> cleanup.account !in signedIn
+        present.isEmpty() && !cleanup.removed -> false
+        cleanup.voiceOnly -> cleanup.account !in signedIn && (cleanup.removed || cleanup.account in present)
         cleanup.account !in present -> true
-        else -> cleanup.voicePending && cleanup.account !in signedIn
+        else -> (cleanup.voicePending || cleanup.signOutPending) && cleanup.account !in signedIn
     }
 
 /**
@@ -280,11 +294,14 @@ internal fun buildPreparedAccountWipeCleanup(
     accountRef: String,
     shareAccount: String?,
     owed: Boolean,
+    signedOut: Boolean,
 ): AccountWipeCleanup {
+    val signOutPending = existing?.signOutPending == true || (existing?.voiceOnly == true && !existing.removed)
     val voicePending =
         (existing?.voiceOnly == true && existing.removed) ||
             existing?.voicePending == true ||
-            accountRef in unrecordedSignedOutVoiceCleanups
+            accountRef in unrecordedSignedOutVoiceCleanups ||
+            (signedOut && signOutPending)
     val editorPending = existing?.editorPending == true || accountRef in unrecordedWipedEditorCleanups
     return AccountWipeCleanup(
         account = accountRef,
@@ -292,6 +309,7 @@ internal fun buildPreparedAccountWipeCleanup(
         removed = owed,
         editorPending = editorPending,
         voicePending = voicePending,
+        signOutPending = signOutPending && !signedOut,
         deviceResiduePending = true,
         contactPending = true,
     )

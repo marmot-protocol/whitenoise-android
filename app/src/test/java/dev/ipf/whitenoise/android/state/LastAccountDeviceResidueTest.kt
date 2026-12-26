@@ -96,11 +96,12 @@ class LastAccountDeviceResidueTest {
             // Pre-removal refresh still sees the departing account; it must not clear the journal obligation.
             val refreshToken = beforeCrash.accountListLifetime.advance()
             beforeCrash.scheduleAccountResidueReconciliation(listOf(account("only-account")), refreshToken)
-            assertTrue(beforeCrash.reconcilePendingLastAccountDeviceResidue(listOf(account("only-account"))) { true })
+            assertTrue(beforeCrash.reconcilePendingLastAccountDeviceResidue(beforeCrash.accounts, refreshToken))
             assertEqualsTrue(beforeCrash.readAccountWipeCleanup { pendingFor("only-account")?.deviceResiduePending })
             assertTrue("pre-removal refresh must not delete active diagnostics", dirs.startupFiles.exists())
 
-            // Simulate process restart after native removal committed and before Android cleanup ran.
+            // Confirm native removal durably, then restart before the device-residue cleanup ran.
+            beforeCrash.recordWipedAccountDeviceResidueCleanup("only-account")
             val restarted =
                 WhiteNoiseAppState(
                     context = context,

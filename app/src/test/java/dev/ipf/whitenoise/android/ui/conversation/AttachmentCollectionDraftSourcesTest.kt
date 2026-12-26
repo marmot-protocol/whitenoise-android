@@ -55,7 +55,7 @@ class AttachmentCollectionDraftSourcesTest {
                     }.toMap()
             val request = CollectionSendRequest(emptyList(), shelf, null, preparedDocuments = prepared)
             val plan = planCollectionOperation(context, "account", "group", request, NOW)
-            val sources = CollectionDraftSourceFiles(context.cacheDir)
+            val sources = CollectionDraftSourceFiles(context)
             val journal = AttachmentCollectionJournal(context.noBackupFilesDir, { NOW }, draftSources = sources)
             val copied = mutableListOf<File>()
             try {
@@ -69,7 +69,7 @@ class AttachmentCollectionDraftSourcesTest {
                 assertTrue(journal.write(owned))
                 assertEquals(2, owned.chunks.size)
                 assertTrue(composer.deleteRecursively())
-                val shared = File(context.cacheDir, MediaCacheDirs.SHARED)
+                val shared = File(context.cacheDir, MediaCacheDirs.SHARED).apply { mkdirs() }
                 val ordinaryShare = File(shared, "ordinary.zip").apply { writeBytes(byteArrayOf(1, 2)) }
                 AttachmentPlaintextCache.trimDirectoryToByteCap(shared, maxBytes = 0)
                 assertFalse(ordinaryShare.exists())
@@ -102,7 +102,7 @@ class AttachmentCollectionDraftSourcesTest {
                 CollectionItemState.FAILED,
                 now,
             )
-        val sources = CollectionDraftSourceFiles(context.cacheDir)
+        val sources = CollectionDraftSourceFiles(context)
         val journal = AttachmentCollectionJournal(context.noBackupFilesDir, { now }, draftSources = sources)
         val registry = AttachmentCollectionRegistry(journal) { now }
         val file = sources.fileFor(context, blocked, 0, ".bin")
@@ -149,7 +149,7 @@ class AttachmentCollectionDraftSourcesTest {
                 AttachmentCollectionJournal(
                     context.noBackupFilesDir,
                     { NOW },
-                    draftSources = CollectionDraftSourceFiles(context.cacheDir),
+                    draftSources = CollectionDraftSourceFiles(context),
                 )
             try {
                 val owned =

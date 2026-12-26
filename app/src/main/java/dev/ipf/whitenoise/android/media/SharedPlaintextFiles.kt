@@ -1,7 +1,10 @@
+@file:Suppress("TooManyFunctions") // Publishing and cleanup share one lock and generation state.
+
 package dev.ipf.whitenoise.android.media
 
 import android.content.Context
 import dev.ipf.whitenoise.android.core.ConversationTranscriptExport
+import dev.ipf.whitenoise.android.state.isCollectionDraftSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -59,6 +62,12 @@ internal suspend fun <T> withSharedPlaintextWrite(
         }
     }
 
+/** Waits for any publisher already writing and rejects permits captured before this account's retirement. */
+internal suspend fun retireSharedPlaintextWrites(accountRef: String) {
+    val owner = legacySharedPlaintextPrefix(accountRef)
+    sharedPlaintextMutex.withLock { accountGenerations.getOrPut(owner) { AtomicLong() }.incrementAndGet() }
+}
+
 /** Existing journal entries include unowned legacy exports. New owner-only entries preserve that choice on restart. */
 private fun wipeEntries(
     context: Context,
@@ -101,7 +110,11 @@ internal suspend fun discardSharedPlaintextWipe(
         }
     }
 
-/** Retries unfinished cleanup in a new process, including a process started by a background worker. */
+/**
+ * Retries unfinished cleanup in a new process, including a process started by a background worker. The saved intent
+ * does not show that native removed the account, so a queued send's collection copies stay for the account wipe
+ * journal, which deletes them once removal is confirmed.
+ */
 internal suspend fun recoverSharedPlaintextWipes(
     context: Context,
     onFailure: (String, Throwable) -> Unit,
@@ -110,7 +123,9 @@ internal suspend fun recoverSharedPlaintextWipes(
         val preferences = context.getSharedPreferences(WIPE_PREFERENCES, Context.MODE_PRIVATE)
         val pending = preferences.getStringSet(PENDING_WIPES, emptySet()).orEmpty() - pendingLiveWipes
         retrySharedPlaintextGrantRevocations(context, onFailure)
-        if (pending.isNotEmpty()) finishSharedPlaintextWipe(context, pending, onFailure)
+        if (pending.isNotEmpty()) {
+            finishSharedPlaintextWipe(context, pending, onFailure, keepCollectionCopies = true)
+        }
     }
 }
 
@@ -136,6 +151,7 @@ private fun finishSharedPlaintextWipe(
     context: Context,
     prefixes: Set<String>,
     onFailure: (String, Throwable) -> Unit,
+    keepCollectionCopies: Boolean = false,
 ) {
     val includeUnscoped = prefixes.any { !it.startsWith(ACCOUNT_ONLY) }
     val owners = prefixes.mapTo(mutableSetOf()) { it.removePrefix(ACCOUNT_ONLY) }
@@ -150,7 +166,7 @@ private fun finishSharedPlaintextWipe(
         failed = true
         onFailure(area, error)
     }
-    deleteSharedPlaintext(context, owners, includeUnscoped, reportFailure)
+    deleteSharedPlaintext(context, owners, includeUnscoped, keepCollectionCopies, reportFailure)
     pruneMissingSharedMediaIndexEntries(context)
     wipeTranscriptSaveStaging(context.cacheDir, owners, reportFailure)
     if (!failed && !removePendingWipe(context, prefixes)) {
@@ -169,15 +185,19 @@ private fun removePendingWipe(
     return remaining == pending || preferences.edit().putStringSet(PENDING_WIPES, remaining).commit()
 }
 
-/** Lists both private share roots and attempts every matching file even after an individual failure. */
+/** Lists every private share root and attempts every matching file even after an individual failure. */
 private fun deleteSharedPlaintext(
     context: Context,
     prefixes: Set<String>,
     includeUnscoped: Boolean,
+    keepCollectionCopies: Boolean,
     onFailure: (String, Throwable) -> Unit,
 ) {
-    for (name in listOf(MediaCacheDirs.SHARED, ConversationTranscriptExport.CacheDirName)) {
-        val directory = File(context.cacheDir, name)
+    val roots =
+        listOf(MediaCacheDirs.SHARED, ConversationTranscriptExport.CacheDirName)
+            .map { name -> name to File(context.cacheDir, name) } +
+            (OutgoingMediaDirs.ROOT to OutgoingMediaDirs.collections(context.noBackupFilesDir))
+    for ((name, directory) in roots) {
         val entries =
             runCatching {
                 if (directory.exists()) {
@@ -190,7 +210,8 @@ private fun deleteSharedPlaintext(
             entries.filter { file ->
                 // Legacy private shares have no prefix. Public profile cards also use the shared root.
                 val unowned = isUnownedPrivateShare(file.name)
-                prefixes.any { file.name.startsWith(it) } || (includeUnscoped && unowned)
+                val kept = keepCollectionCopies && isCollectionDraftSource(file.name)
+                !kept && (prefixes.any { file.name.startsWith(it) } || (includeUnscoped && unowned))
             }
         matching.forEach { file ->
             revokeSharedPlaintextGrant(context, file, name, onFailure)

@@ -84,7 +84,15 @@ internal abstract class ContactDetailsResidueFixture {
 
     /** Writes the record a wipe commits before native removal, leaving removal unconfirmed. */
     protected fun recordUnconfirmedWipe(state: WhiteNoiseAppState) {
-        val record = buildPreparedAccountWipeCleanup(null, leaving, account(leaving).accountIdHex, owed = false)
+        val account = account(leaving)
+        val record =
+            buildPreparedAccountWipeCleanup(
+                existing = null,
+                accountRef = account.label,
+                shareAccount = account.accountIdHex,
+                owed = false,
+                signedOut = account.signedOut,
+            )
         assertTrue(state.accountWipeCleanupJournal().record(record))
     }
 

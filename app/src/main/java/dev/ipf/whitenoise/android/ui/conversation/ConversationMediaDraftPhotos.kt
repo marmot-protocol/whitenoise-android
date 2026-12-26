@@ -23,10 +23,19 @@ import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.PreparedPhotoPreview
 import dev.ipf.whitenoise.android.ui.conversation.media.clearMediaTempFiles
+import dev.ipf.whitenoise.android.ui.conversation.media.composerFileGeneration
 import dev.ipf.whitenoise.android.ui.conversation.media.editor.PhotoEditorStateHolder
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.io.File
 import java.nio.charset.StandardCharsets
 import java.util.UUID
+
+private val draftMediaCleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 internal data class PhotoEditorMessages(
     val animationNotEditable: String,
@@ -52,7 +61,10 @@ internal fun draftPresentationFile(
 ): File? =
     runCatching {
         val directory = File(context.cacheDir, "composer_paste/native_drafts")
-        if (createDirectory) directory.mkdirs()
+        if (createDirectory) {
+            composerFileGeneration.incrementAndGet()
+            directory.mkdirs()
+        }
         val safeExtension =
             attachment.fileName
                 .substringAfterLast('.', "")
@@ -109,15 +121,30 @@ internal fun preparedPhotoPreviews(
             )
         }
 
-/** Deletes composer presentation copies, clearing every media temp file only when the draft is [empty]. */
+/**
+ * Deletes composer presentation copies off the main thread, also sweeping camera and paste files when [empty].
+ * Cleanup stops once a later composer writes a file. A later cleanup, account wipe or cache clear can remove any
+ * native draft presentation copies left behind.
+ */
 internal fun releaseDraftPresentationFiles(
     context: Context,
     empty: Boolean,
-) {
-    if (empty) {
-        clearMediaTempFiles(context)
-    } else {
-        runCatching { File(context.cacheDir, "composer_paste/native_drafts").deleteRecursively() }
+    scope: CoroutineScope = draftMediaCleanupScope,
+    dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    clearTempFiles: (Context, () -> Boolean) -> Unit = ::clearMediaTempFiles,
+): Job {
+    val appContext = context.applicationContext ?: context
+    val departing = composerFileGeneration.get()
+    val stillCurrent = { composerFileGeneration.get() == departing }
+    return scope.launch(dispatcher) {
+        if (empty) {
+            clearTempFiles(appContext, stillCurrent)
+        } else {
+            runCatching {
+                val drafts = File(appContext.cacheDir, "composer_paste/native_drafts")
+                drafts.walkBottomUp().filter { stillCurrent() }.forEach(File::delete)
+            }
+        }
     }
 }
 

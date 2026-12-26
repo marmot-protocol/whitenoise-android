@@ -22,6 +22,7 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.media.OutgoingMediaDirs
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.ui.conversation.ConversationMediaDraftState
@@ -269,7 +270,8 @@ private class CameraCaptureFixture(
         composeRule.waitForIdle()
         captured = checkNotNull(registry.uri)
         if (!writeAfterLock) writeCapture()
-        abandoned = File(context.cacheDir, "camera/abandoned.jpg").apply { writeText("abandoned") }
+        val cameraDir = OutgoingMediaDirs.camera(context.noBackupFilesDir)
+        abandoned = File(cameraDir, "abandoned.jpg").apply { writeText("abandoned") }
         if (resultBeforeLock) {
             composeRule.runOnIdle {
                 if (replaceBeforeCallback) account.value = "different-account"
@@ -285,8 +287,8 @@ private class CameraCaptureFixture(
         composeRule.runOnIdle {
             assertFalse("protected content must be uncomposed", composed)
             assertTrue("production draft cleanup must execute", draftDisposals > 0)
-            if (emptyComposer) assertFalse("unrelated abandoned camera files still clean up", abandoned.exists())
         }
+        if (emptyComposer) composeRule.waitUntil(5_000) { !abandoned.exists() }
     }
 
     private fun deliverWhileSuspended() {
@@ -300,7 +302,7 @@ private class CameraCaptureFixture(
         if (restore) {
             // A real process death discards publication refcounts and the retained
             // shell object, while leaving the saved private output bytes intact.
-            captures.release(File(context.cacheDir, "camera/${captured.lastPathSegment}"))
+            captures.release(File(OutgoingMediaDirs.camera(context.noBackupFilesDir), "${captured.lastPathSegment}"))
             captures = PendingCameraCaptureFiles()
             restoration.emulateSavedInstanceStateRestore()
         }
@@ -347,10 +349,11 @@ private class CameraCaptureFixture(
                 assertTrue(it.readBytes().contentEquals(byteArrayOf(3, 5, 7)))
             }
         }
-        val video = File(context.cacheDir, "camera/${checkNotNull(registry.videoUri).lastPathSegment}")
+        val cameraDir = OutgoingMediaDirs.camera(context.noBackupFilesDir)
+        val video = File(cameraDir, "${checkNotNull(registry.videoUri).lastPathSegment}")
         assertFalse("the video output the camera did not use is removed", video.exists())
         if (fullComposer) {
-            val reused = File(context.cacheDir, "camera/${captured.lastPathSegment}").apply { writeText("reused") }
+            val reused = File(cameraDir, "${captured.lastPathSegment}").apply { writeText("reused") }
             dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
                 .clearUnheldFiles(reused.parentFile!!)
             assertFalse("a rejected result must release its exact cache hold", reused.exists())
@@ -366,7 +369,9 @@ private class CameraCaptureFixture(
         composeRule.waitForIdle()
         controller.onCleared()
         app.mutationsScope.cancel()
-        if (::captured.isInitialized) File(context.cacheDir, "camera/${captured.lastPathSegment}").delete()
+        if (::captured.isInitialized) {
+            File(OutgoingMediaDirs.camera(context.noBackupFilesDir), "${captured.lastPathSegment}").delete()
+        }
     }
 }
 

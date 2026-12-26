@@ -340,12 +340,12 @@ class AttachmentCollectionJournalTest {
         assertTrue(folder.root.walkTopDown().none { it.isFile })
     }
 
-    /** A transient I/O read failure preserves valid sources within TTL and expires them once stale. */
+    /** An I/O read failure leaves ownership unknown, so neither the record nor its sources expire. */
     @Test
     fun transientReadFailurePreservesJournalRecordAndDraftSourcesAcrossReadAndSweep() {
         now = 2L * ATTACHMENT_COLLECTION_JOURNAL_TTL_MS
         val cacheDir = folder.newFolder("cache")
-        val sources = CollectionDraftSourceFiles(cacheDir)
+        val sources = CollectionDraftSourceFiles(folder.root, cacheDir)
         var failReads = false
         val journal =
             AttachmentCollectionJournal(
@@ -384,14 +384,15 @@ class AttachmentCollectionJournalTest {
         failReads = true
         now += ATTACHMENT_COLLECTION_JOURNAL_TTL_MS + 1_000L
         journal.sweepExpired()
-        assertFalse("persistently unreadable journal past TTL must stop protecting draft source", draftSource.exists())
+        assertTrue("an unreadable record keeps its copy however old it is", draftSource.exists())
+        assertTrue(journalFile.exists())
     }
 
     /** Only the operation still holds photos Send took early, so neither its record nor its copies expire. */
     @Test
     fun anUnfinishedEarlySendOutlivesTheExpiry() {
         val cacheDir = folder.newFolder("early-cache")
-        val sources = CollectionDraftSourceFiles(cacheDir)
+        val sources = CollectionDraftSourceFiles(folder.root, cacheDir)
         val journal = AttachmentCollectionJournal(folder.root, clock = { now }, draftSources = sources)
         val early = operation(id = "early-op").copy(sentEarly = true)
         assertTrue(journal.write(early))
@@ -413,22 +414,31 @@ class AttachmentCollectionJournalTest {
         assertFalse(copy.exists())
     }
 
-    /** Malformed JSON records are still cleaned up on read and sweep. */
+    /** An old malformed record with no possible local sources expires once no live operation holds it. */
     @Test
-    fun malformedJournalRecordIsRemovedOnReadAndSweep() {
-        val journal = journal()
+    fun onlyAStaleUnprotectedMalformedRecordWithoutSourcesExpires() {
+        val sources = CollectionDraftSourceFiles(folder.root, folder.newFolder("no-sources-cache"))
+        val journal = AttachmentCollectionJournal(folder.root, clock = { now }, draftSources = sources)
         val written = operation(id = "corrupt-op")
         assertTrue(journal.write(written))
         val file = folder.root.walkTopDown().single { it.isFile }
         file.writeText("{not-valid-json")
+        assertTrue(file.setLastModified(now))
 
         assertTrue(journal.read(written.accountRef, written.groupIdHex).isEmpty())
-        assertFalse(file.exists())
+        assertTrue(file.exists())
 
-        assertTrue(journal.write(written))
-        val second = folder.root.walkTopDown().single { it.isFile }
-        second.writeText("{also-corrupt")
+        now += MALFORMED_COLLECTION_RECORD_TTL_MS
         journal.sweepExpired()
-        assertFalse(second.exists())
+        assertTrue(file.exists())
+        assertNull(journal.originalNames())
+
+        now++
+        journal.sweepExpired(protectedIds = setOf(written.id))
+        assertTrue(file.exists())
+
+        journal.sweepExpired()
+        assertFalse(file.exists())
+        assertEquals(emptySet<String>(), journal.originalNames())
     }
 }
