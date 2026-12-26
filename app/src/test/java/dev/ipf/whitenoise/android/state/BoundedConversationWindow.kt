@@ -46,6 +46,7 @@ internal class BoundedConversationWindow(
         closed.complete(Unit)
     }
 
+    /** Grows the window by [count] rows from its anchor, up to the 200 that MDK keeps. */
     override suspend fun page(
         revision: ConversationWindowRevisionFfi,
         direction: ConversationPageDirectionFfi,
@@ -64,6 +65,7 @@ internal class BoundedConversationWindow(
             }
         }
 
+    /** Anchors the window at a row it holds. Any other row is refused, as by MDK. */
     override suspend fun setVisibleAnchor(
         revision: ConversationWindowRevisionFfi,
         messageIdHex: String,
@@ -75,6 +77,7 @@ internal class BoundedConversationWindow(
             place(index, index - slice.first)
         }
 
+    /** Puts the message in the middle of a window that keeps its size. */
     override suspend fun jumpToMessage(
         revision: ConversationWindowRevisionFfi,
         messageIdHex: String,
@@ -86,6 +89,7 @@ internal class BoundedConversationWindow(
             place(index, (limit - 1) / 2)
         }
 
+    /** Starts again from the opening size, which MDK does since 0.25.0-rc.4. */
     override suspend fun returnToLatest(
         revision: ConversationWindowRevisionFfi,
         timeoutMs: UInt,
@@ -95,6 +99,7 @@ internal class BoundedConversationWindow(
             place(anchor = null, before = 0)
         }
 
+    /** Runs one command on the current window. A caller that still has an older one is refused. */
     private fun command(
         revision: ConversationWindowRevisionFfi,
         name: String,
@@ -131,6 +136,7 @@ internal class BoundedConversationWindow(
         )
     }
 
+    /** The references of a message without a reply, mentions or reactions. */
     private fun noReferences(row: TimelineMessageRecordFfi) =
         ConversationMessageReferencesFfi(
             messageIdHex = row.messageIdHex,

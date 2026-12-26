@@ -53,6 +53,7 @@ class DeviceLinkRepairTest {
             verifyLostReply(discardCommitted = true)
         }
 
+    /** After a reset without an answer, a start is refused until a repeated reset has discarded and published once. */
     private suspend fun verifyLostReply(discardCommitted: Boolean) {
         val owner = DeviceLinkRepair(preferences, "aa")
         var discarded = 0

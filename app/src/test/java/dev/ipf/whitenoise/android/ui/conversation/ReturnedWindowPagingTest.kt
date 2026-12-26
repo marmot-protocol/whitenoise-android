@@ -110,6 +110,7 @@ class ReturnedWindowPagingTest {
         assertEquals(newest.map { it.messageIdHex }, timeline.map { it.record.messageIdHex })
     }
 
+    /** Id of the oldest message on the timeline. */
     private fun ConversationController.oldestShown(): String = timeline.first().record.messageIdHex
 
     /** Pages as the prefetch does for a reader a few rows below the oldest one. */
@@ -142,6 +143,7 @@ class ReturnedWindowPagingTest {
         }
     }
 
+    /** Opens a chat of [rowCount] messages. Every [hiddenEvery]th is an edit, which has no row of its own. */
     private fun withWindow(
         rowCount: Int,
         hiddenEvery: Int = Int.MAX_VALUE,
@@ -182,6 +184,7 @@ class ReturnedWindowPagingTest {
         return runBlocking { result.await() }
     }
 
+    /** Runs the main thread until [condition] holds. */
     private fun awaitCondition(condition: () -> Boolean) =
         composeRule.waitUntil(timeoutMillis = 10_000) {
             advance()
@@ -194,6 +197,7 @@ class ReturnedWindowPagingTest {
         awaitCondition { ++frames > SETTLE_FRAMES }
     }
 
+    /** Runs the main thread for 10 ms and delivers the state changes that made. */
     private fun advance() {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
         Snapshot.sendApplyNotifications()
