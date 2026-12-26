@@ -20,6 +20,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -218,6 +219,9 @@ internal fun SharedContentDestination(
     val active = if (selectedCategory in categories) selectedCategory else categories.firstOrNull() ?: selectedCategory
     // A fallback to Links also opens its history without changing the requested tab.
     SideEffect { if (active == SharedContentCategory.Links) tiles.linkStatus?.onOpen?.invoke() }
+    DisposableEffect(appState, active) {
+        onDispose { appState.attachmentOpens.retireRetryActions() }
+    }
     val title = if (categories.size > 1) stringResource(R.string.shared_content_in_chat) else null
     val tabBar: (@Composable () -> Unit)? =
         if (categories.size > 1) {

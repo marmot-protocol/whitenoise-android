@@ -14,16 +14,20 @@ internal const val ATTACHMENT_COLLECTION_JOURNAL_MAX_BYTES = 256 * 1024
 /** How long a journal record outlives its last update before it is deleted unread. */
 internal const val ATTACHMENT_COLLECTION_JOURNAL_TTL_MS = 24L * 60 * 60 * 1000
 
-/** Time to preserve a definitively malformed record and the files it might own. */
+/** Time to preserve a definitively malformed record before verifying it can be removed. */
 internal const val MALFORMED_COLLECTION_RECORD_TTL_MS = 7 * ATTACHMENT_COLLECTION_JOURNAL_TTL_MS
 
 private const val JOURNAL_VERSION = 1
 private const val JOURNAL_DIRECTORY = "attachment_collections"
 private const val JOURNAL_SUFFIX = ".json"
+private const val INVALIDATED_CONVERSATION = "invalidated"
 private const val JOURNAL_NAME_HEX_CHARS = 32
 
 /** The names `createTempFile` gives camera captures and pasted pictures. */
 private val originalName = Regex("""(?:capture|paste)_-?[0-9]+\.[a-zA-Z0-9]+""")
+
+/** Whether [name] is a basename assigned to a camera capture or a pasted picture. */
+internal fun isOutgoingOriginalName(name: String): Boolean = originalName.matches(name)
 
 /**
  * Camera and paste files that records at or under [directory] still point to, so cleanup of composer files and age
@@ -98,6 +102,7 @@ internal class AttachmentCollectionJournal(
         if (!withinCount || bytes.size > ATTACHMENT_COLLECTION_JOURNAL_MAX_BYTES) return false
         val target = fileFor(operation.accountRef, operation.groupIdHex, operation.id)
         return runCatching {
+            check(!File(target.parentFile, INVALIDATED_CONVERSATION).exists())
             target.parentFile?.mkdirs()
             val temporary = File(target.parentFile, target.name + ".tmp")
             temporary.outputStream().use { output ->
@@ -126,6 +131,7 @@ internal class AttachmentCollectionJournal(
         protectedIds: Set<String> = emptySet(),
     ): List<AttachmentCollectionOperation> {
         val directory = conversationDirectory(accountRef, groupIdHex)
+        if (File(directory, INVALIDATED_CONVERSATION).exists()) return emptyList()
         val now = clock()
         val protectedKeys = protectedIds.mapTo(HashSet(), ::journalHash)
         return directory
@@ -165,13 +171,16 @@ internal class AttachmentCollectionJournal(
         releaseOriginals(released)
     }
 
-    /** Deletes every record of a conversation whose destination is gone. */
+    /** Retires the conversation's sends before retrying any originals shared with other journals. */
     @Synchronized
     fun deleteConversation(
         accountRef: String,
         groupIdHex: String,
     ) {
-        deleteRecordsUnder(conversationDirectory(accountRef, groupIdHex))
+        val directory = conversationDirectory(accountRef, groupIdHex)
+        if (!directory.exists()) return
+        val marker = File(directory, INVALIDATED_CONVERSATION)
+        if (marker.exists() || marker.createNewFile()) finishInvalidatedConversation(directory)
     }
 
     /** Deletes every record of a signed-out account; false when any of them is still on disk. */
@@ -184,28 +193,35 @@ internal class AttachmentCollectionJournal(
 
     /**
      * Deletes expired records across conversations, retaining [protectedIds]. An unreadable record keeps its copies
-     * at any age. A malformed record also keeps its copies until its file modification time is past the retention
-     * limit. While any folder or entry cannot be inspected, no orphaned copy is deleted.
+     * at any age. A malformed record can expire only after the retention limit, once no local sources could still
+     * belong to it. While any folder or entry cannot be inspected, no orphaned copy is deleted.
      */
     @Synchronized
     fun sweepExpired(protectedIds: Set<String> = emptySet()) {
         val now = clock()
         val held = protectedIds.mapTo(HashSet(), ::journalHash)
         var listedAll = true
-        root.walkBottomUp().onFail { _, _ -> listedAll = false }.forEach { file ->
-            if (!file.isFile) {
-                if (!file.isDirectory && file != root) listedAll = false
-                return@forEach
+        root
+            .walkBottomUp()
+            .onFail { _, _ -> listedAll = false }
+            .onEnter { directory ->
+                val invalidated = File(directory, INVALIDATED_CONVERSATION).exists()
+                if (invalidated) finishInvalidatedConversation(directory)
+                !invalidated
+            }.forEach { file ->
+                if (!file.isFile) {
+                    if (!file.isDirectory && file != root) listedAll = false
+                    return@forEach
+                }
+                if (file.extension == "json" && file.nameWithoutExtension in held) return@forEach
+                when (readForSweep(file, now)) {
+                    is RecordReadOutcome.Valid,
+                    RecordReadOutcome.Malformed,
+                    RecordReadOutcome.Unreadable,
+                    -> held += file.nameWithoutExtension
+                    RecordReadOutcome.Removable -> deleteRecord(file)
+                }
             }
-            if (file.extension == "json" && file.nameWithoutExtension in held) return@forEach
-            when (readForSweep(file, now)) {
-                is RecordReadOutcome.Valid,
-                RecordReadOutcome.Malformed,
-                RecordReadOutcome.Unreadable,
-                -> held += file.nameWithoutExtension
-                RecordReadOutcome.Removable -> deleteRecord(file)
-            }
-        }
         if (listedAll) draftSources?.sweepOrphans(held, now - ttlMs)
         root.walkBottomUp().filter { it.isDirectory && it != root && it.list().isNullOrEmpty() }.forEach(File::delete)
     }
@@ -214,19 +230,23 @@ internal class AttachmentCollectionJournal(
     @Synchronized
     fun contains(operation: AttachmentCollectionOperation): Boolean {
         val file = fileFor(operation.accountRef, operation.groupIdHex, operation.id)
+        if (File(file.parentFile, INVALIDATED_CONVERSATION).exists()) return false
         val saved = (readCollectionRecord(file, readFileBytes) as? RecordReadOutcome.Valid)?.operation ?: return false
         return saved.items.map { it.uri } == operation.items.map { it.uri }
     }
 
-    /** Only the age sweep can treat a malformed record with a known modification time as removable. */
+    /** Aged malformed records are removable only if neither their copies nor possible originals exist. */
     private fun readForSweep(
         file: File,
         now: Long,
     ): RecordReadOutcome {
         val outcome = readRecoverable(file, now)
         if (outcome != RecordReadOutcome.Malformed) return outcome
-        val modifiedAt = file.lastModified()
-        return if (modifiedAt > 0L && now - modifiedAt > MALFORMED_COLLECTION_RECORD_TTL_MS) {
+        val modifiedAt = runCatching { file.lastModified() }.getOrDefault(0L)
+        return if (modifiedAt > 0L &&
+            now - modifiedAt > MALFORMED_COLLECTION_RECORD_TTL_MS &&
+            draftSources?.hasNoSourcesFor(file.nameWithoutExtension) == true
+        ) {
             RecordReadOutcome.Removable
         } else {
             outcome
@@ -273,7 +293,10 @@ internal class AttachmentCollectionJournal(
      * Releases every original before removing the enclosing account or conversation metadata. While an original
      * cannot be deleted, or another record's ownership is unknown, the records stay so a retry still knows its name.
      */
-    private fun deleteRecordsUnder(directory: File): Boolean {
+    private fun deleteRecordsUnder(
+        directory: File,
+        keepMarker: Boolean = false,
+    ): Boolean {
         if (!directory.exists()) return true
         // Over-counting is safe here, so a damaged record of the leaving owner still names what it can.
         val named = mentionedOriginalNames(directory) ?: return false
@@ -281,8 +304,19 @@ internal class AttachmentCollectionJournal(
             val shared = journaledOriginalNames(root, excluding = directory) ?: return false
             if (draftSources?.deleteOriginals(named - shared) == false) return false
         }
-        directory.walkBottomUp().filter(File::isFile).forEach(::deleteRecord)
+        directory
+            .walkBottomUp()
+            .filter { it.isFile && (!keepMarker || it.name != INVALIDATED_CONVERSATION) }
+            .forEach(::deleteRecord)
+        if (keepMarker && directory.list()?.all { it == INVALIDATED_CONVERSATION } != true) return false
         return directory.deleteRecursively() && !directory.exists()
+    }
+
+    /** Removes the conversation's unshared copies even when its original names must wait for another record. */
+    private fun finishInvalidatedConversation(directory: File) {
+        val records = directory.listFiles() ?: return
+        records.filter { it.extension == "json" }.forEach { draftSources?.deleteKey(it.nameWithoutExtension) }
+        deleteRecordsUnder(directory, keepMarker = true)
     }
 
     /** Deletes the [released] originals no other record names; keeps them all when another record is unreadable. */
@@ -366,7 +400,7 @@ internal fun encodeCollectionOperation(
         items.put(
             JSONObject()
                 .put("id", item.id)
-                .put("uri", if (withUris || item.ownedMediaType != null) item.uri else "")
+                .put("uri", if (withUris || item.holdsPrivateSource) item.uri else "")
                 .put("kind", item.kind.name)
                 .put("state", item.state.name)
                 .put("draft", item.storedDraft?.let(::encodeStoredCollectionDraft))

@@ -78,7 +78,7 @@ class AccountResidueCoverageTest {
             "whitenoise.chat_folders.keystore" to Decision.Registry("chatFolderPreferences.removeAccounts("),
             "whitenoise.chat_mute" to Decision.Registry("chatMutePreferences.removeAccounts("),
             "whitenoise.composer_dictation" to Decision.Device("dictation setting"),
-            "whitenoise.contact_details.keystore" to Decision.Own("clearContactPrivateDetails("),
+            "whitenoise.contact_details.keystore" to Decision.Registry("contactPictureStore.removeAccounts("),
             "whitenoise.conversation_alerts" to Decision.Own("conversationAlertPreferences.clearAccount("),
             "whitenoise.conversation_channel_owners" to Decision.Own("deleteAccountNotificationChannels("),
             "whitenoise.conversation_notification_routing" to
@@ -163,9 +163,9 @@ class AccountResidueCoverageTest {
             "collapse_long_messages:" to Decision.MainKey,
             "committed_message_id_" to Decision.OwnFile("whitenoise.notification_replies"),
             "completed_" to Decision.OwnFile("whitenoise.notification_replies"),
-            "contact_nickname:" to Decision.Own("clearContactPrivateDetails("),
-            "contact_notes:" to Decision.Own("clearContactPrivateDetails("),
-            "contact_picture:" to Decision.Own("clearContactPrivateDetails("),
+            "contact_nickname:" to Decision.Registry("contactPictureStore.removeAccounts("),
+            "contact_notes:" to Decision.Registry("contactPictureStore.removeAccounts("),
+            "contact_picture:" to Decision.Registry("contactPictureStore.removeAccounts("),
             "conversation-" to Decision.Device("conversation shortcut id prefix, not a preference key"),
             "default_disappearing_messages:" to Decision.MainKey,
             "failure_count_" to Decision.OwnFile("whitenoise.notification_action_retries"),
@@ -227,7 +227,7 @@ class AccountResidueCoverageTest {
             "filesDir/startup_diagnostics" to Decision.Registry("StartupDiagnostics.clear("),
             "noBackupFilesDir/account-wipe-cleanup" to
                 Decision.Own("settleAccountWipeJournal("),
-            "noBackupFilesDir/contact-pictures" to Decision.Own("clearContactPrivateDetails("),
+            "noBackupFilesDir/contact-pictures" to Decision.Registry("contactPictureStore.removeAccounts("),
             "noBackupFilesDir/dictation-diagnostics" to Decision.Registry("DictationDiagnostics.wipe("),
             "noBackupFilesDir/display_avatars_dek_v1.bin" to Decision.Device("wrapping key of the avatar cache"),
             "noBackupFilesDir/dm-create-diagnostics" to Decision.Registry("DmCreationDiagnostics.wipe("),
@@ -407,7 +407,8 @@ class AccountResidueCoverageTest {
         assertTrue("AccountWipeCleanup(wipedAccountRef, wipedShareAccount, removed = true)" in media)
         val cleanup = sources.getValue("state/AccountWipePrivateCleanup.kt")
         val prepareBody = cleanup.functionBody("prepareAccountWipeCleanup")
-        assertTrue("if (recorded) unrecordedAccountWipeRemovals -= accountRef" in prepareBody)
+        val afterJournalWrite = prepareBody.substringAfter("if (recorded) {", "").substringBefore('}')
+        assertTrue("unrecordedAccountWipeRemovals -= accountRef" in afterJournalWrite)
         val drafts = cleanup.functionBody("finishAccountWipeCleanup")
         assertTrue("journal.pendingFor(cleanup.account)" in drafts)
         // The retry confirms removal and passes its account-list fence, which is checked under the cleanup lock.

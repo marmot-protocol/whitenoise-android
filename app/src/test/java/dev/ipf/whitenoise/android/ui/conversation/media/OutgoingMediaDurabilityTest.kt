@@ -16,6 +16,7 @@ import dev.ipf.whitenoise.android.state.CollectionDraftSourceFiles
 import dev.ipf.whitenoise.android.state.CollectionItem
 import dev.ipf.whitenoise.android.state.CollectionItemKind
 import dev.ipf.whitenoise.android.state.CollectionItemState
+import dev.ipf.whitenoise.android.state.MALFORMED_COLLECTION_RECORD_TTL_MS
 import dev.ipf.whitenoise.android.state.PlannedCollectionItem
 import dev.ipf.whitenoise.android.state.attachmentCollectionJournalDirectory
 import dev.ipf.whitenoise.android.state.clearLastAccountDeviceResidue
@@ -176,6 +177,48 @@ class OutgoingMediaDurabilityTest {
         } finally {
             assertTrue(record.setReadable(true))
         }
+    }
+
+    /** Startup retains the possible original and a keyed copy even after a truncated record ages. */
+    @Test
+    fun startupKeepsThePossibleSourcesOfAnAgedMalformedRecord() {
+        val now = System.currentTimeMillis()
+        val age = maxOf(MALFORMED_COLLECTION_RECORD_TTL_MS, OUTGOING_ORIGINAL_MAX_AGE_MS)
+        val old = now - age - 60_000L
+        val capture =
+            requireNotNull(createImageCaptureFile(context)).apply {
+                writeBytes(bytes)
+                assertTrue(setLastModified(old))
+            }
+        val sending = operation("account", fileProviderUri(context, capture))
+        val sources = CollectionDraftSourceFiles(context)
+        val copy =
+            sources.fileFor(context, sending, position = 0, suffix = ".jpg").apply {
+                parentFile?.mkdirs()
+                writeBytes(bytes)
+                assertTrue(setLastModified(old))
+            }
+        val journal = AttachmentCollectionJournal(noBackup, clock = { now }, draftSources = sources)
+        assertTrue(journal.write(sending))
+        val record = attachmentCollectionJournalDirectory(noBackup).walkTopDown().single(File::isFile)
+        record.writeText("{truncated")
+        assertTrue(record.setLastModified(old))
+
+        journal.sweepExpired()
+        sweepStaleSharedMedia(context, SHARED_MEDIA_MAX_AGE_MS)
+
+        assertTrue(record.isFile)
+        assertArrayEquals(bytes, capture.readBytes())
+        assertArrayEquals(bytes, copy.readBytes())
+
+        assertTrue(capture.delete())
+        journal.sweepExpired()
+        assertTrue(record.isFile)
+        assertArrayEquals(bytes, copy.readBytes())
+
+        assertTrue(copy.delete())
+        journal.sweepExpired()
+        assertFalse(record.exists())
     }
 
     /** A send that finishes leaves no copy of its capture behind. */

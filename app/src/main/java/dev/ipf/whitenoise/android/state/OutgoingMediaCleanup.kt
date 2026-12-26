@@ -2,25 +2,37 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.media.OutgoingMediaDirs
 import dev.ipf.whitenoise.android.media.deleteUnkeptOriginals
+import dev.ipf.whitenoise.android.media.retireSharedPlaintextWrites
 import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.nio.file.Files
+
+/** An empty best-effort native inventory can clear diagnostics but cannot authorize a whole outgoing-media sweep. */
+internal fun WhiteNoiseAppState.clearLastAccountDeviceResidueForInventory(accountListToken: Long?): Boolean =
+    accountListToken != null &&
+        accountListLifetime.isCurrent(accountListToken) &&
+        clearLastAccountDeviceResidue(appContext, includeOutgoingMedia = false) &&
+        accountListLifetime.isCurrent(accountListToken)
 
 /**
  * Deletes a leaving account's collection records and waits for it, then its collection copies and every camera or
  * paste file no surviving account's record names. [includeLegacyCache] also sweeps older builds' cache folders, for
- * an account whose session is retired. [delete] empties one folder on the journal thread. False when anything may
- * remain, so the saved obligation is kept. Blocks on the journal, so call it from I/O. Safe to repeat.
+ * an account whose session is retired. A replay passes [originalsAtDeparture] to exclude files created after that
+ * session ended. [delete] empties one folder on the journal thread. False when anything may remain, so the saved
+ * obligation is kept. Blocks on the journal, so call it from I/O. Safe to repeat.
  */
-internal fun WhiteNoiseAppState.deleteDepartingOutgoingMedia(
+internal suspend fun WhiteNoiseAppState.deleteDepartingOutgoingMedia(
     accountRef: String,
     includeLegacyCache: Boolean = false,
-    delete: (File, Set<String>) -> Boolean = ::deleteUnkeptOriginals,
-): Boolean =
-    attemptResidueCleanup("outgoing media") {
+    originalsAtDeparture: Set<String>? = null,
+    delete: (File, Set<String>, Set<String>?) -> Boolean = ::deleteUnkeptOriginals,
+): Boolean {
+    retireSharedPlaintextWrites(accountRef)
+    return attemptResidueCleanup("outgoing media") {
         val records = attachmentCollections.forgetAccount(accountRef).get()
         val prefix = sharedPlaintextPrefix(appContext, accountRef)
         val copies = CollectionDraftSourceFiles(appContext).deleteOwnedBy(prefix)
@@ -35,10 +47,37 @@ internal fun WhiteNoiseAppState.deleteDepartingOutgoingMedia(
         val originals =
             attachmentCollections.withJournaledOriginals { named ->
                 val kept = checkNotNull(named) { "outgoing media ownership unknown" }
-                directories.map { delete(it, kept) }.all { it }
+                directories
+                    .map { directory ->
+                        val scope = directory.originalKeyPrefix()
+                        val eligible =
+                            originalsAtDeparture
+                                ?.filter { it.startsWith(scope) }
+                                ?.mapTo(mutableSetOf()) { it.removePrefix(scope) }
+                        delete(directory, kept, eligible)
+                    }.all { it }
             }
         check(records && copies && originals) { "outgoing media cleanup incomplete" }
     }
+}
+
+/** Captures the names that could be unattributed at departure, including old-version camera and paste folders. */
+internal fun WhiteNoiseAppState.outgoingOriginalsAtDeparture(): Set<String> =
+    OutgoingMediaDirs
+        .originals(appContext.cacheDir, appContext.noBackupFilesDir)
+        .flatMapTo(mutableSetOf()) { (_, directory) ->
+            val prefix = directory.originalKeyPrefix()
+            directory.originalEntries().map { prefix + it }
+        }
+
+/** Qualifies a basename so a legacy file cannot authorize deletion of a new durable file with the same name. */
+private fun File.originalKeyPrefix(): String = "${parentFile?.name}/$name/"
+
+/** An uninspectable folder must not broaden a later cleanup. */
+private fun File.originalEntries(): List<String> {
+    if (Files.notExists(toPath())) return emptyList()
+    return checkNotNull(list()) { "outgoing media directory unreadable" }.asList()
+}
 
 /** Whether this cleanup belongs to a retired session. A pending sign-out cannot widen a destructive wipe. */
 internal val AccountWipeCleanup.retiresSession: Boolean
@@ -46,21 +85,22 @@ internal val AccountWipeCleanup.retiresSession: Boolean
 
 /**
  * Saves the plain sign-out obligation (voice drafts and outgoing media) before native sign-out, so a restart that
- * finds the account signed out or gone still finishes it. Unconfirmed, it never runs for a signed-in account. False
- * when no record a restart can read was committed, so native sign-out must not be called.
+ * finds a native signed-out row still finishes it. A native sign-out confirmation also authorizes cleanup. False when
+ * no record a restart can read was committed, so native sign-out must not be called.
  */
 internal suspend fun WhiteNoiseAppState.prepareSignOutCleanup(account: String): Boolean =
     withContext(NonCancellable + Dispatchers.IO) {
         accountWipeCleanupMutex.withLock {
             val journal = accountWipeCleanupJournal()
             val existing = journal.pendingFor(account)
-            when {
-                // An unreadable record may hold a confirmed removal, which signing in finishes; leave it in place.
-                existing == null && journal.hasRecord(account) -> false
-                existing == null -> journal.record(AccountWipeCleanup(account, shareAccount = null, voiceOnly = true))
-                existing.voiceOnly -> true
-                else -> journal.record(existing.copy(signOutPending = true))
-            }
+            // An unreadable record may hold a confirmed removal, which signing in finishes; leave it in place.
+            if (existing == null && journal.hasRecord(account)) return@withLock false
+            if (existing?.voiceOnly == true && existing.removed) return@withLock true
+            val originals = runCatching { outgoingOriginalsAtDeparture() }.getOrNull() ?: return@withLock false
+            val intent =
+                existing?.copy(signOutPending = !existing.voiceOnly)
+                    ?: AccountWipeCleanup(account, shareAccount = null, voiceOnly = true)
+            journal.record(intent.copy(outgoingOriginalsAtDeparture = originals))
         }
     }
 

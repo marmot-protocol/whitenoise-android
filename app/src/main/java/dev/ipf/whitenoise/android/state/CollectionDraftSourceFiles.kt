@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.OutgoingMediaDirs
 import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
 import java.io.File
+import java.nio.file.Files
 
 private val sourceName = Regex("""account_[0-9a-f]{64}_collection-([0-9a-f]{32})-[0-9]+\.[a-zA-Z0-9]+(?:\.partial)?""")
 
@@ -72,6 +73,17 @@ internal class CollectionDraftSourceFiles(
         sources().first.filter { (_, owner) -> owner == key }.forEach { (file, _) -> file.delete() }
     }
 
+    /** Proves a damaged record has no operation copies or possible originals on this installation. */
+    fun hasNoSourcesFor(key: String): Boolean =
+        runCatching {
+            val (copies, listedAll) = sources()
+            listedAll &&
+                copies.none { (_, owner) -> owner == key } &&
+                originalRoots.all { directory ->
+                    Files.notExists(directory.toPath()) || directory.list()?.isEmpty() == true
+                }
+        }.getOrDefault(false)
+
     /** Bounds sources left if the process stopped before the operation's journal was committed. */
     fun sweepOrphans(
         held: Set<String>,
@@ -108,7 +120,10 @@ internal class CollectionDraftSourceFiles(
      * existing folder could be listed.
      */
     private fun sources(): Pair<List<Pair<File, String>>, Boolean> {
-        val listings = listOf(root, legacyRoot).map { if (it.exists()) it.listFiles() else emptyArray() }
+        val listings =
+            listOf(root, legacyRoot).map { directory ->
+                if (Files.notExists(directory.toPath())) emptyArray() else directory.listFiles()
+            }
         val files =
             listings.filterNotNull().flatMap { it.asList() }.mapNotNull { file ->
                 val match = sourceName.matchEntire(file.name)

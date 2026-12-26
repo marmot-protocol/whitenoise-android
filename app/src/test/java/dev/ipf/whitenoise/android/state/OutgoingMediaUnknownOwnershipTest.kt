@@ -118,12 +118,13 @@ class OutgoingMediaUnknownOwnershipTest {
 
     private fun record(): File = File(noBackup, "attachment_collections").walkTopDown().single(File::isFile)
 
-    /** An old early send with a capture, a durable copy and a legacy copy, all aged past every limit. */
+    /** Ages the send's capture, its copies and a capture that no record names. */
     private fun seed(): List<File> {
         val camera = OutgoingMediaDirs.camera(noBackup).apply { mkdirs() }
         val capture = File(camera, "capture_7.jpg")
         val operation = sentEarly(fileProviderUri(context, capture.apply { writeText("capture") }))
         check(AttachmentCollectionJournal(noBackup, clock = { old }).write(operation))
+        val unclaimed = File(camera, "capture_8.jpg").apply { writeText("unclaimed") }
         val prefix = "${sharedPlaintextPrefix(context, operation.accountRef)}collection-${journalHash(operation.id)}"
         val copies =
             listOf(
@@ -134,7 +135,7 @@ class OutgoingMediaUnknownOwnershipTest {
             checkNotNull(it.parentFile).mkdirs()
             it.writeText("copy")
         }
-        val files = copies + capture
+        val files = copies + listOf(capture, unclaimed)
         (files + record()).forEach { check(it.setLastModified(old)) }
         return files
     }

@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions") // Publishing and cleanup share one lock and generation state.
+
 package dev.ipf.whitenoise.android.media
 
 import android.content.Context
@@ -59,6 +61,12 @@ internal suspend fun <T> withSharedPlaintextWrite(
             write()
         }
     }
+
+/** Waits for any publisher already writing and rejects permits captured before this account's retirement. */
+internal suspend fun retireSharedPlaintextWrites(accountRef: String) {
+    val owner = legacySharedPlaintextPrefix(accountRef)
+    sharedPlaintextMutex.withLock { accountGenerations.getOrPut(owner) { AtomicLong() }.incrementAndGet() }
+}
 
 /** Existing journal entries include unowned legacy exports. New owner-only entries preserve that choice on restart. */
 private fun wipeEntries(

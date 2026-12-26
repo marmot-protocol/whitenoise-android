@@ -246,11 +246,14 @@ internal fun planCollectionOperation(
 }
 
 /**
- * Whether MDK accepted no chunk yet, so the composer's native draft still owns the selection and caption. A send that
- * took photos early owns them itself: the draft never held them, so dropping the operation would lose them.
+ * Whether the composer draft should resume the unsent selection. Preserve the operation if it sent early, has an
+ * accepted chunk, or holds an unsettled private source without a corresponding unconsumed native draft row.
  */
 internal val AttachmentCollectionOperation.ownedByComposerDraft: Boolean
-    get() = !sentEarly && chunks.none { it.state == CollectionChunkState.ACCEPTED }
+    get() =
+        !sentEarly &&
+            chunks.none { it.state == CollectionChunkState.ACCEPTED } &&
+            items.none { !it.state.isSettled && it.holdsPrivateSource && it.storedDraft?.consumed != false }
 
 /** MDK's answer for each recorded token of an unsettled chunk not queued here; a failed probe is unresolved. */
 internal suspend fun collectionTokenStatuses(

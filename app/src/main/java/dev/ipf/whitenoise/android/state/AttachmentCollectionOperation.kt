@@ -114,6 +114,12 @@ internal data class CollectionItem(
     /** The type to read the operation's own copy as, or null while the provider still answers for the pick. */
     val ownedMediaType: String?
         get() = heldMediaType ?: storedDraft?.takeIf { it.fileBacked }?.mediaType
+
+    /** An app-private original or staged body the journal can retain without a native draft row. */
+    val holdsPrivateSource: Boolean
+        get() =
+            ownedMediaType != null ||
+                (".fileprovider/" in uri && isOutgoingOriginalName(uri.substringAfterLast('/')))
 }
 
 /**
@@ -304,9 +310,11 @@ internal data class AttachmentCollectionOperation(
     val canDiscard: Boolean
         get() = !paused || !hasUnresolvedDraftToken
 
-    /** Nothing else holds the photos Send took early, so they wait until the person resumes or discards them. */
+    /** Keeps unfinished photos that the composer could not save until the person resumes or discards them. */
     val outlivesExpiry: Boolean
-        get() = sentEarly && phase != CollectionOperationPhase.FINISHED
+        get() =
+            phase != CollectionOperationPhase.FINISHED &&
+                (sentEarly || items.any { !it.state.isSettled && it.storedDraft == null && it.holdsPrivateSource })
 
     /** The operation's coarse state for presentation and the runner. */
     val phase: CollectionOperationPhase

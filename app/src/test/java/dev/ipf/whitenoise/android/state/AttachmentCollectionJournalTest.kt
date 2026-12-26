@@ -414,10 +414,11 @@ class AttachmentCollectionJournalTest {
         assertFalse(copy.exists())
     }
 
-    /** A malformed record may still own files until it is old and no live operation holds it. */
+    /** An old malformed record with no possible local sources expires once no live operation holds it. */
     @Test
-    fun onlyAStaleUnprotectedMalformedRecordExpires() {
-        val journal = journal()
+    fun onlyAStaleUnprotectedMalformedRecordWithoutSourcesExpires() {
+        val sources = CollectionDraftSourceFiles(folder.root, folder.newFolder("no-sources-cache"))
+        val journal = AttachmentCollectionJournal(folder.root, clock = { now }, draftSources = sources)
         val written = operation(id = "corrupt-op")
         assertTrue(journal.write(written))
         val file = folder.root.walkTopDown().single { it.isFile }

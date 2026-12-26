@@ -1072,7 +1072,7 @@ class WhiteNoiseAppState private constructor(
         private set
 
     /** Direct identity import, setup recovery and Amber login; account activation stays here. */
-    @Suppress("MaxLineLength")
+    @Suppress("MaxLineLength", "TooManyFunctions")
     internal val identityImport: AppIdentityImport =
         AppIdentityImport(
             identityLoginCalls = identityLoginCalls,
@@ -1093,6 +1093,8 @@ class WhiteNoiseAppState private constructor(
                     override suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T = this@WhiteNoiseAppState.marmotIo(block)
 
                     override suspend fun <T> withAccountLifetime(block: suspend () -> T): T = this@WhiteNoiseAppState.withAccountLifetime(block)
+
+                    override suspend fun settleInterruptedWipes() = this@WhiteNoiseAppState.settleInterruptedWipes()
 
                     override suspend fun refreshAccounts() = this@WhiteNoiseAppState.refreshAccounts()
 
@@ -3237,20 +3239,15 @@ class WhiteNoiseAppState private constructor(
         val normalized = accountRef.trim()
         if (normalized.isEmpty()) return
         synchronized(contactClearGuard) { contactRefsBeingCleared.add(normalized) }
-        val nicknamesCleared =
-            withContext(Dispatchers.IO) {
-                val cleared =
-                    clearContactPrivateDetails(contactPictureStore.detailsStore, normalized, contactPictureStore)
-                AvatarImageLoader.clearStoredAvatars()
-                // Folder state is account-private UI organization; it must not
-                // survive the account it belongs to.
-                chatFolderPreferences.clearAllForAccount(normalized)
-                cleared
-            }
-        if (nicknamesCleared) {
-            contactDetails.bumpContactNicknameRevision()
-            profiles.revisions.resetAccounts()
+        withContext(Dispatchers.IO) {
+            clearContactPrivateDetails(contactPictureStore.detailsStore, normalized, contactPictureStore)
+            AvatarImageLoader.clearStoredAvatars()
+            // Folder state is account-private UI organization; it must not
+            // survive the account it belongs to.
+            chatFolderPreferences.clearAllForAccount(normalized)
         }
+        contactDetails.bumpContactNicknameRevision()
+        profiles.revisions.resetAccounts()
     }
 
     /** Triggers background Direct Share shortcut hiding off the pre-publish critical path. */

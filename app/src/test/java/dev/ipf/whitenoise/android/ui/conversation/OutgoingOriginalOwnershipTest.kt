@@ -31,6 +31,52 @@ import java.io.File
 @Config(sdk = [36], qualifiers = "en")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class OutgoingOriginalOwnershipTest {
+    /** A paste whose preparation failed stays queued when the process stopped before the first upload. */
+    @Test
+    fun aRestartKeepsAPasteMissingFromTheNativeDraft() =
+        earlyPhotoConversation { fixture ->
+            val context = fixture.state.appContext
+            val paste = fixture.pasted("paste_5.png")
+            val other = fixture.pasted("paste_6.png", width = PICKED_WIDTH + 2)
+            val slots =
+                listOf(paste, other).mapIndexed { index, file ->
+                    PendingMediaSlot("slot-$index", fileProviderUri(context, file))
+                }
+            val request =
+                CollectionSendRequest(
+                    slots,
+                    emptyList(),
+                    null,
+                    preparedImages = emptyMap(),
+                )
+            val plan =
+                planCollectionOperation(context, fixture.account, fixture.group, request, System.currentTimeMillis())
+            val owned = ownCollectionDraftSources(context, plan, request) { _, _ -> false }
+            assertFalse(owned.sentEarly)
+            assertTrue(fixture.draftRows.isEmpty())
+            assertTrue(AttachmentCollectionJournal(context.noBackupFilesDir).write(owned))
+            context.cacheDir.deleteRecursively()
+
+            fixture.state.restoreCollectionOperations(
+                fixture.account,
+                fixture.group,
+                readable = { uri -> canReadCollectionUri(context, uri) },
+            )
+            awaitAttachmentCollectionJournal()
+
+            assertTrue("the paste remains readable", paste.isFile)
+            assertTrue("the second paste remains readable", other.isFile)
+            val restored = requireNotNull(fixture.operation) { "the send remains queued" }
+            assertTrue(restored.paused)
+            assertTrue(restored.unrecoverableItemIds.isEmpty())
+            fixture.sender.resumeCollection(restored.id)
+            awaitUntil("operation finished") { fixture.operation == null }
+            assertEquals(
+                listOf("upload ${PICKED_WIDTH + 1}x30, ${PICKED_WIDTH + 2}x30"),
+                fixture.events.filter { it.startsWith("upload ") },
+            )
+        }
+
     /** A later message still arrives with its edits after the first was accepted and the cache cleared. */
     @Test
     fun preparedLaterMessagesSurviveAClearedCache() =
@@ -176,9 +222,12 @@ class OutgoingOriginalOwnershipTest {
         }
 
     /** A pasted picture named [name] in the durable paste folder. */
-    private fun EarlyPhotoFixture.pasted(name: String): File {
+    private fun EarlyPhotoFixture.pasted(
+        name: String,
+        width: Int = PICKED_WIDTH + 1,
+    ): File {
         val directory = OutgoingMediaDirs.composerPaste(state.appContext.noBackupFilesDir).apply { mkdirs() }
-        return File(directory, name).apply { writeBytes(png(PICKED_WIDTH + 1)) }
+        return File(directory, name).apply { writeBytes(png(width)) }
     }
 
     private fun png(width: Int): ByteArray {

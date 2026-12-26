@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.media
 
 import java.io.File
+import java.nio.file.Files
 
 /**
  * Private folders under `noBackupFilesDir` for outgoing originals that cannot be made again: collection copies of a
@@ -39,11 +40,13 @@ internal object OutgoingMediaDirs {
         )
 }
 
-/** Deletes everything in one camera or paste folder except [kept] names; false when anything else may remain. */
+/** Deletes eligible camera and paste entries except [kept]; a null [eligible] covers the entire folder. */
 internal fun deleteUnkeptOriginals(
     directory: File,
     kept: Set<String>,
+    eligible: Set<String>? = null,
 ): Boolean {
-    directory.walkBottomUp().filter { it.name !in kept }.forEach { it.delete() }
-    return !directory.exists() || directory.listFiles()?.all { it.name in kept } == true
+    val removable: (File) -> Boolean = { it.name !in kept && (eligible == null || it.name in eligible) }
+    directory.listFiles()?.filter(removable)?.forEach { it.deleteRecursively() }
+    return Files.notExists(directory.toPath()) || directory.listFiles()?.none(removable) == true
 }

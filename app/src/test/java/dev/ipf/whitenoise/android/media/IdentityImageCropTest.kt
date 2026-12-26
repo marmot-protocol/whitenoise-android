@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.media
 
 import dev.ipf.whitenoise.android.media.editor.EditorPixelSize
+import dev.ipf.whitenoise.android.media.editor.minimumCropPixels
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -168,11 +169,26 @@ class IdentityImageCropTest {
     /** A pinch is held between no zoom at all and the supported maximum. */
     @Test
     fun pinchingIsHeldWithinTheSupportedRange() {
-        val zoomedOut = IdentityImageCrop(zoom = 2f).zoomedBy(0.01f)
-        val zoomedIn = IdentityImageCrop(zoom = 2f).zoomedBy(1_000f)
+        val size = EditorPixelSize(1000, 500)
+        val zoomedOut = IdentityImageCrop(zoom = 2f).zoomedBy(0.01f, size)
+        val zoomedIn = IdentityImageCrop(zoom = 2f).zoomedBy(1_000f, size)
 
         assertEquals(1f, zoomedOut.zoom, TOLERANCE)
         assertEquals(IDENTITY_IMAGE_MAX_ZOOM, zoomedIn.zoom, TOLERANCE)
+    }
+
+    /** On a small picture a pinch stops where the square still has the pixels the renderer needs to publish it. */
+    @Test
+    fun pinchingASmallPictureStopsAtTheSmallestCropThatRenders() {
+        for (size in listOf(EditorPixelSize(128, 128), EditorPixelSize(100, 75), EditorPixelSize(255, 90))) {
+            val zoomedIn = IdentityImageCrop(quarterTurnsClockwise = 1).zoomedBy(1_000f, size)
+            val rect = zoomedIn.rectFor(size)
+            val sidePx = minOf(rect.width * size.width, rect.height * size.height)
+
+            assertTrue("zoom ${zoomedIn.zoom} on $size must stay under 8x", zoomedIn.zoom < IDENTITY_IMAGE_MAX_ZOOM)
+            assertTrue("a $sidePx px square of $size is below the render minimum", sidePx >= minimumCropPixels(size))
+            assertEquals(identityImageMaxZoom(size), zoomedIn.zoom, TOLERANCE)
+        }
     }
 
     /** A nonsensical gesture leaves the crop untouched rather than corrupting it. */
@@ -183,8 +199,8 @@ class IdentityImageCropTest {
 
         assertEquals(crop, crop.pannedBy(Float.NaN, 0f, VIEWPORT_PX, size))
         assertEquals(crop, crop.pannedBy(10f, 10f, viewportPx = 0f, oriented = size))
-        assertEquals(crop, crop.zoomedBy(0f))
-        assertEquals(crop, crop.zoomedBy(Float.NaN))
+        assertEquals(crop, crop.zoomedBy(0f, size))
+        assertEquals(crop, crop.zoomedBy(Float.NaN, size))
     }
 
     /** Four quarter turns return to where they started. */
@@ -237,7 +253,7 @@ class IdentityImageCropTest {
         val size = EditorPixelSize(1000, 1000)
         // Pan hard enough to sit at the zoom-4 bound (0.875), which the zoom-2 square cannot show.
         val atEdge = IdentityImageCrop(zoom = 4f).pannedBy(-VIEWPORT_PX * 3f, 0f, VIEWPORT_PX, size)
-        val zoomedOut = atEdge.zoomedBy(0.5f)
+        val zoomedOut = atEdge.zoomedBy(0.5f, size)
         val shownBefore = zoomedOut.rectFor(size)
 
         val nudged = zoomedOut.pannedBy(dragXPx = 10f, dragYPx = 0f, viewportPx = VIEWPORT_PX, oriented = size)

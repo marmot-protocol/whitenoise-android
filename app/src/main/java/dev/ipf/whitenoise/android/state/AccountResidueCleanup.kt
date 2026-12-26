@@ -184,7 +184,7 @@ internal fun WhiteNoiseAppState.scheduleAccountResidueReconciliation(
             }
         }
         attemptResidueCleanup("last-account device residue retention") {
-            reconcilePendingLastAccountDeviceResidue(accounts) { accountListLifetime.isCurrent(accountListToken) }
+            reconcilePendingLastAccountDeviceResidue(accounts, accountListToken)
         }
     }
 }
@@ -204,17 +204,21 @@ internal suspend fun WhiteNoiseAppState.retainPostWipeAccountState(
     val cleared =
         reconcilePendingLastAccountDeviceResidue(
             confirmedAccounts = successfulAccounts,
-            isCurrent = isCurrent,
+            accountListToken = retainedAccountGeneration,
             knownWipedAccount = wipedRef,
         )
     return if (cleared) null else WipeFailureItem(subject = null, reason = DEVICE_RESIDUE_FAILURE_REASON)
 }
 
 /**
- * Clears device-wide diagnostic stores and cached notification emoji artwork once the last account is wiped (#5398).
+ * Clears diagnostic stores and cached notification emoji once the last account is wiped.
+ * A direct last-account wipe also deletes the outgoing-media root.
  * Returns `true` only when every store cleared without error so failures remain retryable.
  */
-internal fun clearLastAccountDeviceResidue(context: Context): Boolean {
+internal fun clearLastAccountDeviceResidue(
+    context: Context,
+    includeOutgoingMedia: Boolean = true,
+): Boolean {
     val steps =
         listOf(
             "diagnostic export" to { clearAuditAndDictationLogShares(context.cacheDir) },
@@ -224,7 +228,9 @@ internal fun clearLastAccountDeviceResidue(context: Context): Boolean {
             "startup diagnostics" to { StartupDiagnostics.clear(context) },
             "notification emoji" to { clearNotificationEmojiArtwork(context) },
             "outgoing media" to {
-                check(OutgoingMediaDirs.root(context.noBackupFilesDir).deleteRecursively())
+                if (includeOutgoingMedia) {
+                    check(OutgoingMediaDirs.root(context.noBackupFilesDir).deleteRecursively())
+                }
             },
         )
     var allSucceeded = true
