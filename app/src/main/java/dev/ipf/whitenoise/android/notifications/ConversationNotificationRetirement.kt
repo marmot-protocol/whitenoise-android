@@ -75,16 +75,18 @@ internal class ConversationNotificationRetirement(
     /**
      * Invalidates in-flight cards and captures the exact opening-time cleanup boundary. A sweep of expired messages
      * passes false for [endsWaits]: a message still waiting to be posted is normally unread, and a sweep prunes only
-     * read ones. The next read of a waiting message finds out if this one was pruned.
+     * read ones. The next read of a waiting message finds out if this one was pruned. Pass false for [checkedBySweep]
+     * when no message-checking pass follows, so in-flight writes are cancelled instead of retained.
      */
     internal fun captureConversationDismissal(
         accountRef: String,
         groupIdHex: String,
         endsWaits: Boolean = true,
+        checkedBySweep: Boolean = !endsWaits,
     ): ConversationDismissalRequest? {
         if (accountRef.isBlank() || groupIdHex.isBlank()) return null
         val scope = ConversationCardScope(accountRef, groupIdHex)
-        ConversationCardPostSynchronizer.markConversationDismissed(scope, endsWaits)
+        ConversationCardPostSynchronizer.markConversationDismissed(scope, endsWaits, checkedBySweep)
         return ConversationDismissalRequest(accountRef, groupIdHex, nowMillis())
     }
 

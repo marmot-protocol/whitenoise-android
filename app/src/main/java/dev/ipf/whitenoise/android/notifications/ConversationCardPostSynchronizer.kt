@@ -200,17 +200,20 @@ internal object ConversationCardPostSynchronizer {
     /**
      * Invalidates every registered card for one account/conversation, including opaque invite keys. It also ends the
      * wait of a message not posted yet, unless [endsWaits] is false because the chat was not opened, read or removed.
+     * When [checkedBySweep] is true, in-flight message cards are marked as swept rather than dismissed so the sweep
+     * can check their messages afterwards; fallback cleanup passes false so unchecked in-flight writes are cancelled.
      */
     fun markConversationDismissed(
         scope: ConversationCardScope,
         endsWaits: Boolean = true,
+        checkedBySweep: Boolean = !endsWaits,
     ) {
         synchronized(inFlightShowsLock) {
             if (!endsWaits) sweepGeneration += 1L
             inFlightShows.forEach { (key, state) ->
                 val keepsWaiting = !endsWaits && key.tag.startsWith(WAIT_TAG_PREFIX)
                 if (!keepsWaiting && state.activeScopes.containsKey(scope)) {
-                    (if (endsWaits) state.dismissals else state.sweeps).advance()
+                    (if (checkedBySweep) state.sweeps else state.dismissals).advance()
                 }
             }
         }

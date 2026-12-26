@@ -13,6 +13,14 @@
         ]
       },
       {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollCreateDialog.kt",
+        "surface": "PollCreateHost",
+        "anchor": "internal fun PollCreateHost(",
+        "test_ids": [
+          "MSG-021"
+        ]
+      },
+      {
         "surface": "PollCreateForm",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollCreateDialog.kt",
         "anchor": "internal fun PollCreateForm(",

@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Bundle
+import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
@@ -24,6 +25,7 @@ internal data class ActiveConversationCard(
     val isMentionCard: Boolean,
     val contentSinceMs: Long,
     val entryMessageIds: List<String?>,
+    val listsMessages: Boolean = true,
 )
 
 /** What reconciling one conversation card did, logged by count only. */
@@ -107,12 +109,13 @@ internal class ConversationNotificationContentReconciler(
     /**
      * Drops the messages a sweep pruned from the conversation's cards that [listsMessages], keeping each one that
      * [mayShowMessage] confirms. A message without an id cannot be checked, so it stays only if it was shown, and its
-     * card written, after [request]'s boundary. An accepted card the tray does not list is cancelled when
-     * [cancelsUnlistedCard] is set. False means a card could not be read or written and may still show pruned text.
+     * card written, after [request]'s boundary. An accepted card the tray does not list is cancelled once
+     * [cancelsUnlistedCard] agrees for its generation. False means a card could not be read or written and may still
+     * show pruned text.
      */
     fun removePrunedMessages(
         request: ConversationDismissalRequest,
-        cancelsUnlistedCard: Boolean,
+        cancelsUnlistedCard: (generation: String) -> Boolean,
         mayShowMessage: (messageIdHex: String) -> Boolean,
     ): Boolean {
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -137,30 +140,32 @@ internal class ConversationNotificationContentReconciler(
 
     /**
      * Reconciles one card under its lock: unchanged, rewritten with its valid entries, or cancelled. An accepted card
-     * the tray does not list yet is cancelled too, or reported as failed when [cancelsUnlistedCard] is false.
+     * the tray does not list yet is cancelled too, or reported as failed if [cancelsUnlistedCard] declines.
      */
     private fun reconcileCard(
         compat: NotificationManagerCompat,
         key: NotificationDismissalKey,
-        cancelsUnlistedCard: Boolean = true,
+        cancelsUnlistedCard: (generation: String) -> Boolean = { true },
         isEntryValid: (entryMessageIdHex: String?, shownAtMs: Long) -> Boolean,
     ): CardContentOutcome =
         // This label groups dismiss/reconcile test barriers only. Ordering uses the same tag/id lock;
         // a silent rewrite must not advance the dismissal generation of the entries it retains.
         ConversationCardPostSynchronizer.withLock(key.tag, key.id, ConversationCardOp.DISMISS_CANCEL) {
-            val manager =
-                context.getSystemService(NotificationManager::class.java)
+            val activeCards =
+                context
+                    .getSystemService(NotificationManager::class.java)
+                    ?.let(publisher::readActiveNotifications)
                     ?: return@withLock CardContentOutcome.FAILED
-            val liveCard = publisher.activeNotification(manager, key.tag, key.id)
+            val liveCard = activeCards.firstOrNull { it.tag == key.tag && it.id == key.id }
             val latestGeneration = ConversationCardPostedRegistry.latestGeneration(key.tag, key.id)
-            val observedGeneration = liveCard?.notification?.extras?.getString(EXTRA_GENERATION)
-            if (liveCard == null || (latestGeneration != null && latestGeneration != observedGeneration)) {
+            if (isUnverifiedLiveCard(liveCard, latestGeneration)) {
                 // Android can omit an accepted post or expose an older sibling. Without the actual latest payload
                 // there is no safe way to reconstruct its content: cancel rather than overwrite or report ABSENT.
-                if (!cancelsUnlistedCard && latestGeneration != null) return@withLock CardContentOutcome.FAILED
+                val waits = latestGeneration != null && !cancelsUnlistedCard(latestGeneration)
+                if (waits) return@withLock CardContentOutcome.FAILED
                 return@withLock cancelUnverifiedContentCard(compat, key, liveCard != null)
             }
-            val live = liveCard.notification
+            val live = requireNotNull(liveCard).notification
             val entries =
                 publisher.retainedEntryGroups(live).filter { entry ->
                     ConversationCardPostedRegistry.canCarryEntry(
@@ -184,6 +189,15 @@ internal class ConversationNotificationContentReconciler(
                 CardContentOutcome.FAILED
             }
         }
+
+    /** True when the tray omits the card or shows an older generation than this process last wrote. */
+    private fun isUnverifiedLiveCard(
+        liveCard: StatusBarNotification?,
+        latestGeneration: String?,
+    ): Boolean {
+        val observed = liveCard?.notification?.extras?.getString(EXTRA_GENERATION)
+        return liveCard == null || (latestGeneration != null && latestGeneration != observed)
+    }
 
     /** Cancels an unobservable accepted card; absence is success only when this process has no accepted write. */
     private fun cancelUnverifiedContentCard(
@@ -299,6 +313,7 @@ internal class ConversationNotificationContentReconciler(
                         isMentionCard = sbn.id == LocalNotificationFormatter.MENTION_NOTIFICATION_ID,
                         contentSinceMs = entries.flatten().minOfOrNull { it.timestamp } ?: sbn.notification.`when`,
                         entryMessageIds = entries.map(publisher::entryMessageId),
+                        listsMessages = NotificationDismissalKey(sbn.tag.orEmpty(), sbn.id).listsMessages,
                     )
                 }
             }

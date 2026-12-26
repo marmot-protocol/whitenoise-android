@@ -27,6 +27,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.util.Locale
+import java.util.concurrent.Executor
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -34,13 +35,35 @@ class TtsEngineResolverTest {
     private val context: Context
         get() = RuntimeEnvironment.getApplication().applicationContext
 
+    /**
+     * A resolver that sets engines up and shuts them down on the calling thread. Setup on a real background thread
+     * would let runTest's virtual clock run out the start deadline while a test waits for it.
+     */
+    private fun sameThreadResolver(
+        ttsFactory: TtsFactory,
+        engineCatalog: TtsEngineCatalog = AndroidTtsEngineCatalog,
+        initTimeoutMs: Long = TtsEngineResolver.TTS_INIT_TIMEOUT_MS,
+        bindableEngines: (() -> Set<String>)? = null,
+    ): TtsEngineResolver {
+        val callingThread = Executor(Runnable::run)
+        return TtsEngineResolver(
+            context,
+            ttsFactory = ttsFactory,
+            engineCatalog = engineCatalog,
+            initTimeoutMs = initTimeoutMs,
+            bindableEngines = bindableEngines,
+            setupOn = callingThread,
+            shutdownOn = callingThread,
+        )
+    }
+
+    /** A started engine that lists no engines is not usable and yields no handle. */
     @Test
     fun emptyEngineListIsNotUsable() =
         runTest {
             val factory = ControllableTtsFactory()
             val resolver =
-                TtsEngineResolver(
-                    context,
+                sameThreadResolver(
                     ttsFactory = factory,
                     engineCatalog = FakeTtsEngineCatalog(engines = emptyList()),
                 )
@@ -67,13 +90,13 @@ class TtsEngineResolverTest {
         assertTrue(result.hasUsableEngine)
     }
 
+    /** A failed engine start yields an unusable result without a handle. */
     @Test
     fun initFailureIsNotUsableAndQuiet() =
         runTest {
             val factory = ControllableTtsFactory()
             val resolver =
-                TtsEngineResolver(
-                    context,
+                sameThreadResolver(
                     ttsFactory = factory,
                     engineCatalog =
                         FakeTtsEngineCatalog(
@@ -89,13 +112,13 @@ class TtsEngineResolverTest {
             assertNull(result.handle)
         }
 
+    /** Concurrent resolutions start one engine at a time, the second only after the first finishes. */
     @Test
     fun concurrentResolutionRequestsInitializeOneEngineAtATime() =
         runTest {
             val factory = ControllableTtsFactory()
             val resolver =
-                TtsEngineResolver(
-                    context,
+                sameThreadResolver(
                     ttsFactory = factory,
                     engineCatalog =
                         FakeTtsEngineCatalog(
@@ -123,13 +146,13 @@ class TtsEngineResolverTest {
             Unit
         }
 
+    /** A successful start with installed engines returns a handle for the default engine, with unknown trust. */
     @Test
     fun successWithEnginesReturnsConfiguredHandle() =
         runTest {
             val factory = ControllableTtsFactory()
             val resolver =
-                TtsEngineResolver(
-                    context,
+                sameThreadResolver(
                     ttsFactory = factory,
                     engineCatalog =
                         FakeTtsEngineCatalog(
@@ -267,11 +290,12 @@ class TtsEngineResolverTest {
         )
     }
 
+    /** An engine that reports a failed start while it is created is shut down once. */
     @Test
     fun immediateInitFailureAfterCallbackShutsDownCandidate() =
         runTest {
             val factory = ImmediateStatusTtsFactory(TextToSpeech.ERROR)
-            val resolver = TtsEngineResolver(context, ttsFactory = factory)
+            val resolver = sameThreadResolver(ttsFactory = factory)
 
             val result = resolver.resolve()
 
@@ -280,11 +304,12 @@ class TtsEngineResolverTest {
             assertEquals(1, factory.instance.shutdownCount)
         }
 
+    /** Cancelling while the engine starts shuts it down once. */
     @Test
     fun cancellationShutsDownPendingCandidate() =
         runTest {
             val factory = ControllableTtsFactory()
-            val resolver = TtsEngineResolver(context, ttsFactory = factory)
+            val resolver = sameThreadResolver(ttsFactory = factory)
 
             val resolution = async(start = CoroutineStart.UNDISPATCHED) { resolver.resolve() }
             resolution.cancelAndJoin()
@@ -292,13 +317,13 @@ class TtsEngineResolverTest {
             assertEquals(1, factory.instances.single().shutdownCount)
         }
 
+    /** A missing requested engine keeps the engine list usable, yields no handle and shuts the engine down once. */
     @Test
     fun requestedEngineMissingKeepsSuccessfulDiscoveryUsableWithoutUsingDefault() =
         runTest {
             val factory = ControllableTtsFactory()
             val resolver =
-                TtsEngineResolver(
-                    context,
+                sameThreadResolver(
                     ttsFactory = factory,
                     engineCatalog =
                         FakeTtsEngineCatalog(
@@ -321,13 +346,13 @@ class TtsEngineResolverTest {
             assertEquals(1, factory.instances.single().shutdownCount)
         }
 
+    /** Without a default engine, discovery stays usable, picks no engine and shuts the engine down once. */
     @Test
     fun missingDefaultKeepsSuccessfulDiscoveryUsableWithoutGuessingAnEngine() =
         runTest {
             val factory = ControllableTtsFactory()
             val resolver =
-                TtsEngineResolver(
-                    context,
+                sameThreadResolver(
                     ttsFactory = factory,
                     engineCatalog =
                         FakeTtsEngineCatalog(
@@ -385,13 +410,13 @@ class TtsEngineResolverTest {
         assertNull(resolution.effectiveKey)
     }
 
+    /** A verified substitute engine is reported by the package Android connected, with unknown trust. */
     @Test
     fun verifiedFallbackReportsActualPackageWithUnknownTrust() =
         runTest {
             val factory = ControllableTtsFactory()
             val resolver =
-                TtsEngineResolver(
-                    context,
+                sameThreadResolver(
                     ttsFactory = factory,
                     engineCatalog =
                         FakeTtsEngineCatalog(
@@ -431,8 +456,7 @@ class TtsEngineResolverTest {
         runTest {
             val factory = ControllableTtsFactory()
             val resolver =
-                TtsEngineResolver(
-                    context,
+                sameThreadResolver(
                     ttsFactory = factory,
                     engineCatalog =
                         FakeTtsEngineCatalog(
@@ -470,6 +494,7 @@ class TtsEngineResolverTest {
         }
     }
 
+    /** The default engine connects unverified and with unknown trust, even for engines that were once allowlisted. */
     @Test
     fun defaultBootstrapTreatsPreviouslyAllowlistedEnginesAsUnknown() =
         runTest {
@@ -482,8 +507,7 @@ class TtsEngineResolverTest {
                 )
             val factory = ControllableTtsFactory()
             val resolver =
-                TtsEngineResolver(
-                    context,
+                sameThreadResolver(
                     ttsFactory = factory,
                     engineCatalog = FakeTtsEngineCatalog(engines, localDefault) { null },
                     bindableEngines = { engines.map { it.name }.toSet() },
@@ -512,8 +536,7 @@ class TtsEngineResolverTest {
                     },
                 )
             val resolver =
-                TtsEngineResolver(
-                    context,
+                sameThreadResolver(
                     ttsFactory = factory,
                     initTimeoutMs = 50L,
                 )
@@ -526,13 +549,13 @@ class TtsEngineResolverTest {
             assertEquals(1, factory.instances.single().shutdownCount)
         }
 
+    /** Caller cancellation propagates out of resolve and shuts the engine down once. */
     @Test
     fun externalCancellationStillPropagatesFromResolve() {
         runBlocking {
             val factory = ControllableTtsFactory()
             val resolver =
-                TtsEngineResolver(
-                    context,
+                sameThreadResolver(
                     ttsFactory = factory,
                     initTimeoutMs = 5_000L,
                 )
@@ -560,8 +583,7 @@ class TtsEngineResolverTest {
                     },
                 )
             val resolver =
-                TtsEngineResolver(
-                    context,
+                sameThreadResolver(
                     ttsFactory = factory,
                     initTimeoutMs = 5_000L,
                 )
@@ -578,6 +600,7 @@ class TtsEngineResolverTest {
             assertEquals(1, factory.instances.single().shutdownCount)
         }
 
+    /** When the best offline voice cannot be set, the next offline candidate is applied. */
     @Test
     fun offlineVoiceTriesNextCandidateWhenHighestQualitySetVoiceFails() =
         runTest {
@@ -595,8 +618,7 @@ class TtsEngineResolverTest {
                         ),
                 )
             val resolver =
-                TtsEngineResolver(
-                    context,
+                sameThreadResolver(
                     ttsFactory = factory,
                     engineCatalog =
                         FakeTtsEngineCatalog(
@@ -616,6 +638,7 @@ class TtsEngineResolverTest {
             Unit
         }
 
+    /** When no offline candidate can be set, the engine keeps its current voice. */
     @Test
     fun offlineVoiceKeepsCurrentWhenAllCandidatesFailSetVoice() =
         runTest {
@@ -628,8 +651,7 @@ class TtsEngineResolverTest {
                     setVoiceResults = mapOf(offlineEnglish to TextToSpeech.ERROR),
                 )
             val resolver =
-                TtsEngineResolver(
-                    context,
+                sameThreadResolver(
                     ttsFactory = factory,
                     engineCatalog =
                         FakeTtsEngineCatalog(

@@ -1,7 +1,9 @@
 package dev.ipf.whitenoise.android.state
 
 import android.app.Notification
+import android.service.notification.StatusBarNotification
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.RetentionSweepGroupOutcomeFfi
 import dev.ipf.marmotkit.RetentionSweepStatusFfi
@@ -9,6 +11,7 @@ import dev.ipf.whitenoise.android.notifications.ConversationCardBarrier
 import dev.ipf.whitenoise.android.notifications.ConversationCardOp
 import dev.ipf.whitenoise.android.notifications.ConversationCardPostSynchronizer
 import dev.ipf.whitenoise.android.notifications.ConversationCardPostedRegistry
+import dev.ipf.whitenoise.android.notifications.ConversationCardScope
 import dev.ipf.whitenoise.android.notifications.ConversationCardTestHook
 import dev.ipf.whitenoise.android.notifications.ConversationDismissalRequest
 import dev.ipf.whitenoise.android.notifications.EXTRA_PAYLOAD_REVISION
@@ -16,6 +19,7 @@ import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.LocalNotificationPresenter
 import dev.ipf.whitenoise.android.notifications.NotificationDismissalKey
 import dev.ipf.whitenoise.android.notifications.isOnlyAlertOnce
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -25,6 +29,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
@@ -112,17 +117,45 @@ internal class PrunedNotificationContentTest : NotificationCandidateRetryTestBas
             assertFalse(cardActive())
         }
 
-    /** A stored message whose deadline MDK does not know may have expired, so the whole notification goes. */
+    /** MDK never expires a message it gave no deadline, with or without a known timer, so it stays notified. */
     @Test
-    fun aMessageWithAnUnknownDeadlineTakesTheNotification() =
-        withStoredRows { fixture ->
-            show(fixture.message(OLDER_ID, PRUNED_TEXT))
-            show(fixture.message(MESSAGE_ID, NEWER_TEXT))
-            val unknown = record(OLDER_ID, 11uL).copy(retentionSeconds = null, retentionExpiresAt = null)
-            timeline.set(listOf(unknown, record(MESSAGE_ID, 12uL)))
-            sweep(fixture)
-            assertFalse(cardActive())
+    fun aMessageWithoutADeadlineStays() =
+        listOf(null, 0uL, ULong.MAX_VALUE).forEach { timer ->
+            manager().cancelAll()
+            ConversationCardPostedRegistry.resetForTests()
+            withStoredRows { fixture ->
+                show(fixture.message(OLDER_ID, PRUNED_TEXT))
+                show(fixture.message(MESSAGE_ID, NEWER_TEXT))
+                timeline.set(
+                    listOf(record(MESSAGE_ID, 12uL).copy(retentionSeconds = timer, retentionExpiresAt = null)),
+                )
+                sweep(fixture)
+                assertEquals("timer $timer", listOf(NEWER_TEXT), cardMessages())
+                assertPrunedTextGone()
+            }
         }
+
+    /** A message posted while the last pass reads another row is looked up too, instead of leaving unchecked. */
+    @Test
+    fun aMessagePostedDuringTheLastPassStays() =
+        withAPostDuringTheLastPass { fixture ->
+            show(fixture.message(MESSAGE_ID, NEWER_TEXT))
+        }
+
+    /** A card written during the last pass stays although the tray does not list it at once. */
+    @Test
+    fun aCardTheTrayListsLateStays() {
+        val hidden = AtomicInteger()
+        val provider = {
+            val live = manager().activeNotifications
+            if (hidden.getAndDecrement() > 0) emptyArray() else live
+        }
+        withAPostDuringTheLastPass(provider) { fixture ->
+            show(fixture.message(MESSAGE_ID, NEWER_TEXT))
+            hidden.set(LISTINGS_OF_ONE_PASS)
+        }
+        assertTrue("the tray must have hidden the card", hidden.get() <= 0)
+    }
 
     /** A sweep that prunes nothing leaves the notification alone, even when its unread message has expired. */
     @Test
@@ -188,13 +221,8 @@ internal class PrunedNotificationContentTest : NotificationCandidateRetryTestBas
         withStoredRows { fixture ->
             timeline.set(listOf(record(MESSAGE_ID, 12uL)))
             show(fixture.message(MESSAGE_ID, PRUNED_TEXT))
-            WhiteNoiseAppState::class.java
-                .getDeclaredField("localNotificationPresenter")
-                .apply { isAccessible = true }
-                .set(
-                    fixture.appState,
-                    LocalNotificationPresenter(context, activeNotificationsProvider = { error("no tray") }),
-                )
+            val broken = LocalNotificationPresenter(context, activeNotificationsProvider = { error("no tray") })
+            usePresenter(fixture, broken)
             val boundary = ConversationDismissalRequest(ACCOUNT_REF, GROUP_ID, cutoffMs = 0L)
             fixture.appState.removePrunedNotificationContent(boundary)
             assertFalse(cardActive())
@@ -293,11 +321,135 @@ internal class PrunedNotificationContentTest : NotificationCandidateRetryTestBas
             val request = ConversationDismissalRequest(ACCOUNT_REF, GROUP_ID, System.currentTimeMillis())
             val unreadable =
                 LocalNotificationPresenter(context, activeNotificationsProvider = { error("no tray") })
-            assertFalse(unreadable.reconciler.removePrunedMessages(request, cancelsUnlistedCard = true) { true })
+            assertFalse(unreadable.reconciler.removePrunedMessages(request, cancelsUnlistedCard = { true }) { true })
             val unlisted = LocalNotificationPresenter(context, activeNotificationsProvider = { emptyArray() })
-            assertFalse(unlisted.reconciler.removePrunedMessages(request, cancelsUnlistedCard = false) { true })
+            assertFalse(unlisted.reconciler.removePrunedMessages(request, cancelsUnlistedCard = { false }) { true })
             assertTrue("the first pass must not cancel it", cardActive())
-            assertTrue(unlisted.reconciler.removePrunedMessages(request, cancelsUnlistedCard = true) { true })
+            assertTrue(unlisted.reconciler.removePrunedMessages(request, cancelsUnlistedCard = { true }) { true })
+            assertFalse(cardActive())
+        }
+
+    /** A group membership card's system row id is not queried as a message and cannot clear message cards. */
+    @Test
+    fun aGroupMembershipCardDoesNotQueryOrCancelMessageCards() {
+        val queried = mutableListOf<String>()
+        withFixture(
+            onTimelineQuery = { _, query ->
+                query.beforeMessageId?.let(queried::add)
+                if (query.beforeMessageId == NEWER_ID) error("membership card id must not be queried")
+                steppedPage(query, timeline.get())
+            },
+        ) { fixture ->
+            timeline.set(listOf(record(MESSAGE_ID, 12uL)))
+            show(fixture.message(MESSAGE_ID, NEWER_TEXT))
+            val membershipKey = LocalNotificationFormatter.groupMembershipDismissalKey(ACCOUNT_REF, GROUP_ID)
+            show(
+                fixture
+                    .message(NEWER_ID, "You are now an admin")
+                    .copy(trigger = NotificationTriggerFfi.MADE_ADMIN, groupName = "Launch"),
+            )
+            assertNotNull(liveCard(membershipKey))
+            queried.clear()
+            fixture.appState.removePrunedNotificationContent(
+                ConversationDismissalRequest(ACCOUNT_REF, GROUP_ID, cutoffMs = 0L),
+            )
+            assertEquals(listOf(NEWER_TEXT), cardMessages())
+            assertFalse("membership card id must not be queried", NEWER_ID in queried)
+        }
+    }
+
+    /** After a restart, a failed read under the card lock counts as failed so fallback clears expired text. */
+    @Test
+    fun aFailedLockedReadAfterRestartStillCancelsExpiredText() =
+        withStoredRows { fixture ->
+            show(fixture.message(OLDER_ID, PRUNED_TEXT))
+            restartProcess()
+            val inLockedRead = AtomicBoolean(false)
+            val failedLockedReads = AtomicInteger(0)
+            ConversationCardPostSynchronizer.testHook =
+                object : ConversationCardTestHook {
+                    override fun onLockAcquired(
+                        op: ConversationCardOp,
+                        notificationTag: String,
+                        notificationId: Int,
+                    ) {
+                        if (op == ConversationCardOp.DISMISS_CANCEL) inLockedRead.set(true)
+                    }
+
+                    override fun onLockReleased(
+                        op: ConversationCardOp,
+                        notificationTag: String,
+                        notificationId: Int,
+                    ) {
+                        if (op == ConversationCardOp.DISMISS_CANCEL) inLockedRead.set(false)
+                    }
+                }
+            try {
+                usePresenter(
+                    fixture,
+                    LocalNotificationPresenter(
+                        context,
+                        activeNotificationsProvider = {
+                            if (inLockedRead.get() && failedLockedReads.getAndIncrement() < LAST_READ) {
+                                error("tray read failed under lock")
+                            }
+                            manager().activeNotifications
+                        },
+                    ),
+                )
+                sweep(fixture)
+            } finally {
+                ConversationCardPostSynchronizer.testHook = null
+            }
+            assertTrue("the locked read must have failed", failedLockedReads.get() >= LAST_READ)
+            assertFalse("fallback must cancel the expired card", cardActive())
+        }
+
+    /** Fallback cleanup cancels an unchecked in-flight write while leaving waiting candidates alone. */
+    @Test
+    fun aWriteDuringFallbackIsCancelledWhileAWaitingMessageStays() =
+        withStoredRows { fixture ->
+            val retirement = fixture.appState.localNotificationPresenter.retirement
+            val scope = ConversationCardScope(ACCOUNT_REF, GROUP_ID)
+            val waitStillAlive = AtomicBoolean(false)
+            val fallbackCaptured = AtomicBoolean(false)
+            ConversationCardPostSynchronizer.withRegisteredShow(
+                "${ConversationCardPostSynchronizer.WAIT_TAG_PREFIX}waiting",
+                0,
+                scope,
+            ) { waitToken ->
+                ConversationCardPostSynchronizer.testHook =
+                    object : ConversationCardTestHook {
+                        override fun onBarrier(
+                            op: ConversationCardOp,
+                            barrier: ConversationCardBarrier,
+                            notificationTag: String,
+                            notificationId: Int,
+                        ) {
+                            val written =
+                                op == ConversationCardOp.SHOW_NOTIFY && barrier == ConversationCardBarrier.AFTER_WRITE
+                            if (written && fallbackCaptured.compareAndSet(false, true)) {
+                                retirement.captureConversationDismissal(
+                                    ACCOUNT_REF,
+                                    GROUP_ID,
+                                    endsWaits = false,
+                                    checkedBySweep = false,
+                                )
+                            }
+                        }
+                    }
+                val kept =
+                    try {
+                        LocalNotificationPresenter(context)
+                            .show(fixture.message(OLDER_ID, PRUNED_TEXT), shortNpub = { "sender" })
+                    } finally {
+                        ConversationCardPostSynchronizer.testHook = null
+                    }
+                waitStillAlive.set(ConversationCardPostSynchronizer.isShowNotDismissed(waitToken))
+                assertTrue("the fallback boundary must meet the write", fallbackCaptured.get())
+                assertFalse("an unchecked write meeting fallback must be cancelled", kept)
+            }
+            assertTrue("a waiting candidate must survive fallback", waitStillAlive.get())
             assertFalse(cardActive())
         }
 
@@ -312,6 +464,49 @@ internal class PrunedNotificationContentTest : NotificationCandidateRetryTestBas
         },
         block = block,
     )
+
+    /**
+     * Sweeps a chat whose older message is on a notification and stays unreadable, runs [post] during that row's third
+     * and last read, and checks that only the message [post] shows is left.
+     */
+    private fun withAPostDuringTheLastPass(
+        activeNotifications: (() -> Array<StatusBarNotification>)? = null,
+        post: suspend (NotificationBootstrapTestFixture) -> Unit,
+    ) {
+        val reads = AtomicInteger()
+        val target = AtomicReference<NotificationBootstrapTestFixture?>()
+        withFixture(
+            onTimelineQuery = { _, query ->
+                if (query.beforeMessageId != OLDER_ID) {
+                    steppedPage(query, timeline.get())
+                } else {
+                    if (reads.incrementAndGet() == LAST_READ) runBlocking { post(requireNotNull(target.get())) }
+                    throw MarmotKitException.StorageBusy("busy")
+                }
+            },
+        ) { fixture ->
+            activeNotifications?.let {
+                usePresenter(fixture, LocalNotificationPresenter(context, activeNotificationsProvider = { it() }))
+            }
+            show(fixture.message(OLDER_ID, PRUNED_TEXT))
+            timeline.set(listOf(record(OLDER_ID, 11uL), record(MESSAGE_ID, 12uL)))
+            reads.set(0)
+            target.set(fixture)
+            sweep(fixture)
+            assertEquals("the older row must have used up its reads", LAST_READ, reads.get())
+            assertEquals(listOf(NEWER_TEXT), cardMessages())
+            assertPrunedTextGone()
+        }
+    }
+
+    /** Lets the app's own cleanup use [presenter]. */
+    private fun usePresenter(
+        fixture: NotificationBootstrapTestFixture,
+        presenter: LocalNotificationPresenter,
+    ) = WhiteNoiseAppState::class.java
+        .getDeclaredField("localNotificationPresenter")
+        .apply { isAccessible = true }
+        .set(fixture.appState, presenter)
 
     /** Posts [update] directly, past the gate that decides new notifications. */
     private suspend fun show(
@@ -406,5 +601,9 @@ internal class PrunedNotificationContentTest : NotificationCandidateRetryTestBas
         /** 1970 and 2096, so that no run of the test can fall on the other side. */
         const val PAST_DEADLINE = 60uL
         const val FUTURE_DEADLINE = 4_000_000_000uL
+
+        /** A row that stays unreadable is read this often before its message leaves. */
+        const val LAST_READ = 3
+        const val LISTINGS_OF_ONE_PASS = 2
     }
 }
