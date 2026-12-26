@@ -227,6 +227,8 @@ class PushWakeExhaustedCooldownCoverageTest : PushWakeCooldownTestHarness() {
             driver.stopRunningWorkWithReason(request, WorkInfo.STOP_REASON_CONSTRAINT_CONNECTIVITY)
             releaseNative.countDown()
             awaitCondition { manager.getWorkInfoById(request).get()?.state == WorkInfo.State.ENQUEUED }
+            // The stopped run settles its failed attempt on the scenario clock, so let it finish before moving that.
+            awaitWorkerBodies()
             assertEquals(PUSH_WAKE_MAX_ATTEMPTS, manager.getWorkInfoById(request).get()?.runAttemptCount)
             assertEquals(PUSH_WAKE_MAX_ATTEMPTS, store.pushWakeAttempts())
             val cooldownEndsAt = clock.get() + store.pushWakeRetryDelay(clock.get())

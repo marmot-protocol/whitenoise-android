@@ -368,6 +368,11 @@ abstract class PushWakeCooldownTestHarness {
         return clock.get()
     }
 
+    /** Waits until every worker body has returned, including one that WorkManager has already stopped. */
+    protected suspend fun awaitWorkerBodies() {
+        awaitCondition { runningWorkers.get() == 0 }
+    }
+
     /** Waits for asynchronous WorkManager and coroutine settlement, never for the cooldown itself. */
     protected suspend fun awaitCondition(condition: () -> Boolean) {
         withTimeout(WAIT_MS) { while (!condition()) delay(10L) }
