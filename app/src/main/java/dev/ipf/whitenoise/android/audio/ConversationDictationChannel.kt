@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.audio
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.NotificationManager.IMPORTANCE_LOW
 import android.content.Context
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.renameChannel
@@ -53,9 +54,7 @@ internal fun conversationDictationChannelEnabled(manager: NotificationManager): 
 }
 
 /** A disabled or minimized channel can predate Android's explicit user-importance flag. */
-private fun NotificationChannel.wasChosen(): Boolean {
-    return hasUserSetImportance() || importance < NotificationManager.IMPORTANCE_LOW
-}
+private fun NotificationChannel.wasChosen(): Boolean = hasUserSetImportance() || importance < IMPORTANCE_LOW
 
 /** All cards and the settings shortcut must use the same channel, including one retained across an upgrade. */
 internal fun conversationDictationChannelId(context: Context): String {
