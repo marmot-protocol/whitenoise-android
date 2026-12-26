@@ -3237,20 +3237,15 @@ class WhiteNoiseAppState private constructor(
         val normalized = accountRef.trim()
         if (normalized.isEmpty()) return
         synchronized(contactClearGuard) { contactRefsBeingCleared.add(normalized) }
-        val nicknamesCleared =
-            withContext(Dispatchers.IO) {
-                val cleared =
-                    clearContactPrivateDetails(contactPictureStore.detailsStore, normalized, contactPictureStore)
-                AvatarImageLoader.clearStoredAvatars()
-                // Folder state is account-private UI organization; it must not
-                // survive the account it belongs to.
-                chatFolderPreferences.clearAllForAccount(normalized)
-                cleared
-            }
-        if (nicknamesCleared) {
-            contactDetails.bumpContactNicknameRevision()
-            profiles.revisions.resetAccounts()
+        withContext(Dispatchers.IO) {
+            clearContactPrivateDetails(contactPictureStore.detailsStore, normalized, contactPictureStore)
+            AvatarImageLoader.clearStoredAvatars()
+            // Folder state is account-private UI organization; it must not
+            // survive the account it belongs to.
+            chatFolderPreferences.clearAllForAccount(normalized)
         }
+        contactDetails.bumpContactNicknameRevision()
+        profiles.revisions.resetAccounts()
     }
 
     /** Triggers background Direct Share shortcut hiding off the pre-publish critical path. */

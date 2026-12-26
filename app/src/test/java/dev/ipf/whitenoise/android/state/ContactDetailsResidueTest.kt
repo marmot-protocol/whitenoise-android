@@ -5,7 +5,15 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
 import android.graphics.Color
+import android.os.Looper
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.AttachmentDownloadPolicyFfi
+import dev.ipf.marmotkit.LocalCleanupReportFfi
+import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.WipeOutcomeFfi
+import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -17,15 +25,22 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.lang.reflect.Proxy
+import java.time.Duration
 import javax.crypto.SecretKey
 import javax.crypto.spec.SecretKeySpec
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.resumeWithException
 
 /**
  * Account-list reconciliation finishes the removal of a departed account's contact nicknames, notes and pictures
@@ -35,6 +50,10 @@ import javax.crypto.spec.SecretKeySpec
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36])
 class ContactDetailsResidueTest {
+    @get:Rule
+    val pushTokenKey = PushTokenKeyRule()
+
+    private var wiped = false
     private val application: Application = RuntimeEnvironment.getApplication()
     private var failDetailCommits = false
     private val context: Context =
@@ -109,6 +128,44 @@ class ContactDetailsResidueTest {
             assertRemoved(state, LEAVING)
             assertFalse(leavingPictures.exists())
             assertKept(state, STAYING)
+        }
+
+    /**
+     * The wipe's contact commits failed and the process restarted. Signing the same key in again, before any account
+     * list omitted it, keeps the session closed until the journal has removed every record and picture file.
+     */
+    @Test
+    fun aFailedWipeCleanupFinishesBeforeTheSameKeyOpensASession() =
+        runMainLooperTest {
+            val wiping = appState(active = LEAVING)
+            seed(wiping, LEAVING)
+            seed(wiping, STAYING)
+            val leavingPictures = pictureDirectory(wiping, LEAVING)
+
+            failDetailCommits = true
+            val completion = checkNotNull(wiping.signOutAndWipeActiveAccount())
+            assertFalse("a failed contact commit must not produce a clean wipe", completion.report.clean)
+            assertEquals(true, wiping.accountWipeCleanupJournal().pendingFor(LEAVING)?.contactPending)
+
+            // The same key is imported again, so the restarted app's account list has its label once more.
+            wiped = false
+            val restarted = appState(active = STAYING)
+            reconcile(restarted, listOf(account(LEAVING), account(STAYING)))
+            restarted.setActiveAccount(LEAVING)
+
+            assertEquals(STAYING, restarted.activeAccountRef)
+            assertEquals(true, restarted.accountWipeCleanupJournal().pendingFor(LEAVING)?.contactPending)
+            assertKept(restarted, LEAVING)
+            assertTrue(leavingPictures.exists())
+
+            failDetailCommits = false
+            restarted.setActiveAccount(LEAVING)
+
+            assertEquals(LEAVING, restarted.activeAccountRef)
+            assertRemoved(restarted, LEAVING)
+            assertFalse(leavingPictures.exists())
+            assertNull(restarted.accountWipeCleanupJournal().pendingFor(LEAVING))
+            assertKept(restarted, STAYING)
         }
 
     /** Records can already be gone while their encrypted files remain, when the process died between the two. */
@@ -231,15 +288,72 @@ class ContactDetailsResidueTest {
         assertNull(state.contactPictureStore.reference(account, CONTACT))
     }
 
-    /** Builds a [WhiteNoiseAppState] backed by the failable-commit test context. */
-    private fun appState() =
+    /** Builds a [WhiteNoiseAppState] backed by the failable-commit test context and the fake engine. */
+    private fun appState(active: String = STAYING) =
         WhiteNoiseAppState(
             context = context,
             draftStore = DraftStore.forContext(context),
             accountIdHexResolver = { null },
             accounts = listOf(account(LEAVING), account(STAYING)),
-            activeAccountRef = STAYING,
-        )
+            activeAccountRef = active,
+        ).also { state ->
+            WhiteNoiseAppState::class.java
+                .getDeclaredField("marmotRuntime")
+                .apply { isAccessible = true }
+                .set(state, AppMarmotRuntime(rootPath = "test", marmot = marmot))
+        }
+
+    /** The engine calls a wipe of [LEAVING] and a later activation make; [wiped] drops it from the account list. */
+    @Suppress("UNCHECKED_CAST")
+    private val marmot =
+        Proxy.newProxyInstance(
+            MarmotInterface::class.java.classLoader,
+            arrayOf(MarmotInterface::class.java),
+        ) { proxy, method, arguments ->
+            when (method.name) {
+                "signOutAndWipe" -> {
+                    wiped = true
+                    WipeOutcomeFfi(
+                        groupsLeft = 0u,
+                        groupLeaveFailures = emptyList(),
+                        keyPackagesDeleted = 1u,
+                        keyPackageFailures = emptyList(),
+                        localCleanup = LocalCleanupReportFfi(completed = true, reason = null),
+                        groupsLeftToSiblings = 0u,
+                        siblingsNotReached = false,
+                    )
+                }
+                "listAccounts" ->
+                    if (wiped) listOf(account(STAYING)) else listOf(account(LEAVING), account(STAYING))
+                "signInAccount" -> Unit
+                "onboardingRecoveryRequired" -> false
+                "onboardingSnapshot" -> null
+                "attachmentDownloadPolicy" -> AttachmentDownloadPolicyFfi(true, 2_000uL, 300uL, 40uL)
+                "accountUnreadSummary", "chatList" -> emptyList<Any>()
+                "toString" -> "ContactDetailsResidueMarmotFake"
+                "hashCode" -> System.identityHashCode(proxy)
+                "equals" -> proxy === arguments?.firstOrNull()
+                else -> {
+                    val failure = UnsupportedOperationException("Unexpected Marmot call: ${method.name}")
+                    val continuation = arguments?.lastOrNull() as? Continuation<Any?> ?: throw failure
+                    continuation.resumeWithException(failure)
+                    COROUTINE_SUSPENDED
+                }
+            }
+        } as MarmotInterface
+
+    /** Runs [block] while pumping the main looper, which the wipe and activation dispatch to. */
+    private fun runMainLooperTest(block: suspend CoroutineScope.() -> Unit) =
+        runBlocking {
+            val test = async(block = block)
+            withTimeout(30_000) {
+                while (!test.isCompleted) {
+                    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1))
+                    delay(1)
+                }
+                test.await()
+            }
+        }
 
     /** Creates a synthetic account summary for [label]. */
     private fun account(

@@ -18,7 +18,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 internal class AccountWipeCleanupPending : IllegalStateException("Removed account cleanup is still pending")
 
-/** App-private drafts and editor state a departing account leaves behind. */
+/** App-private drafts, editor state and contact details a departing account leaves behind. */
 internal data class AccountWipeCleanup(
     val account: String,
     val shareAccount: String?,
@@ -36,6 +36,8 @@ internal data class AccountWipeCleanup(
     val deviceResiduePending: Boolean = false,
     /** Account-private cleanup already finished; only [deviceResiduePending] remains in this record (#5398). */
     val deviceResidueOnly: Boolean = false,
+    /** Wiped contact nicknames, notes, picture records and picture files still require removal. */
+    val contactPending: Boolean = false,
 )
 
 /** Snapshot of all wipe-journal entries on disk, identifying any unreadable or mismatched records (#5129). */
@@ -70,6 +72,7 @@ internal class AccountWipeCleanupJournal(
                         .put("fcmTokenDelete", cleanup.fcmTokenDelete)
                         .put("deviceResiduePending", cleanup.deviceResiduePending)
                         .put("deviceResidueOnly", cleanup.deviceResidueOnly)
+                        .put("contactPending", cleanup.contactPending)
                         .toString()
                         .toByteArray(Charsets.UTF_8)
                 val output = file.startWrite()
@@ -200,6 +203,7 @@ internal class AccountWipeCleanupJournal(
                     fcmTokenDelete = value.optBoolean("fcmTokenDelete", false),
                     deviceResiduePending = value.optBoolean("deviceResiduePending", false),
                     deviceResidueOnly = value.optBoolean("deviceResidueOnly", false),
+                    contactPending = value.optBoolean("contactPending", false),
                 )
             check(fileFor(cleanup.account).baseFile.name == name)
             cleanup
@@ -455,6 +459,7 @@ internal suspend fun WhiteNoiseAppState.clearWipedDrafts(
                 unreadable ->
                     shareAccountOf(account)?.let {
                         AccountWipeCleanup(account, it, removed = true, editorPending = true, fcmTokenDelete = true)
+                            .copy(contactPending = true)
                     }
                 pending?.removed == true -> pending
                 else -> pending?.copy(voiceOnly = true)
