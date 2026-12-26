@@ -12,6 +12,7 @@ import androidx.work.WorkManager
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AttachmentLocalTargetFfi
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
+import dev.ipf.marmotkit.AttachmentTransferStatusFfi
 import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.NotificationTrafficClassFfi
 import dev.ipf.marmotkit.NotificationTriggerFfi
@@ -25,16 +26,19 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentDownloadWorkName
 import dev.ipf.whitenoise.android.state.attachmentIntentStore
 import dev.ipf.whitenoise.android.state.automaticAttachmentPolicy
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertFalse
 
 private const val LEDGER_TIMEOUT_MILLIS = 30_000L
 private const val NETWORK_CHANGE_TIMEOUT_MILLIS = 30_000L
 private const val OWNER_TIMEOUT_MILLIS = 30_000L
+private const val FRESH_APPROVAL_TIMEOUT_MILLIS = 30_000L
 
 /**
  * Stateless helpers for the background receipt fixture (#3308): its synthetic receipt, the device and network
@@ -235,8 +239,8 @@ internal object BackgroundReceiptFixtureSupport {
         stalled: List<AttachmentTransferRequest>,
     ) {
         val manager = WorkManager.getInstance(context)
-        val nativeStates =
-            stalled.map { runCatching { nativeState(marmot, receiver, group, it).name }.getOrElse { "error" } }
+        val transfers = stalled.map { runCatching { nativeTransfer(marmot, receiver, group, it) }.getOrNull() }
+        val nativeStates = transfers.map { it?.state?.name ?: "error" }
         val workInfos =
             stalled.map { request ->
                 manager.getWorkInfosForUniqueWork(attachmentDownloadWorkName(request)).get()
@@ -246,12 +250,59 @@ internal object BackgroundReceiptFixtureSupport {
             JSONObject()
                 .put("phase", "background-receipt-stall")
                 .put("native_states", nativeStates.toString())
+                .put("native_transfers", JSONArray(transfers.map(::stalledTransferJson)))
                 .put("work_states", workStates.toString())
                 .put("scheduling", backgroundReceiptSchedulingDiagnostics(context, workInfos.flatten()))
                 .put("native_worker", backgroundReceiptNativeDiagnostics(marmot))
                 .put("allowed_types", state.automaticAttachmentPolicy(receiver.label).allowedNow().toString())
                 .put("approval_applied", permissions(state).appliedRevision(receiver.label) != null)
                 .put("validated_internet", state.hasValidatedInternet()),
+        )
+        val paused = stalled.filterIndexed { index, _ -> transfers[index]?.state == AttachmentTransferStateFfi.PAUSED }
+        if (paused.isNotEmpty()) reportPauseAfterFreshApproval(state, marmot, receiver, group, paused)
+    }
+
+    /** MDK's own reason for not running one attachment, without its reference or any content. */
+    private fun stalledTransferJson(transfer: AttachmentTransferStatusFfi?): JSONObject {
+        val retryInSeconds = transfer?.retryAt?.let { it.toLong() - System.currentTimeMillis() / 1_000L }
+        return JSONObject()
+            .put("read", transfer != null)
+            .put("block_reason", transfer?.policyBlockReason?.name ?: "none")
+            .put("attempt", transfer?.attempt?.toLong() ?: -1L)
+            .put("retry_in_s", retryInSeconds ?: JSONObject.NULL)
+    }
+
+    /**
+     * Records whether [paused] attachments move again after a fresh network approval. The stage has already failed;
+     * this only separates a download that missed its wake-up from one that cannot run.
+     */
+    private suspend fun reportPauseAfterFreshApproval(
+        state: WhiteNoiseAppState,
+        marmot: Marmot,
+        receiver: AccountSummaryFfi,
+        group: String,
+        paused: List<AttachmentTransferRequest>,
+    ) {
+        val started = SystemClock.elapsedRealtime()
+        // A failed read must not replace the stall that is being reported.
+        val moved =
+            runCatching {
+                withTimeoutOrNull(FRESH_APPROVAL_TIMEOUT_MILLIS) {
+                    withContext(Dispatchers.Main.immediate) { state.refreshNativeAttachmentPermissions() }?.join()
+                    while (
+                        paused.any { nativeState(marmot, receiver, group, it) == AttachmentTransferStateFfi.PAUSED }
+                    ) {
+                        delay(50L)
+                    }
+                    true
+                } == true
+            }.onFailure { if (it is CancellationException) throw it }
+        ControlledAttachmentProbe.report(
+            JSONObject()
+                .put("phase", "background-receipt-stall-fresh-approval")
+                .put("moved", moved.getOrDefault(false))
+                .put("read_failed", moved.isFailure)
+                .put("waited_ms", SystemClock.elapsedRealtime() - started),
         )
     }
 
@@ -261,7 +312,15 @@ internal object BackgroundReceiptFixtureSupport {
         receiver: AccountSummaryFfi,
         group: String,
         request: AttachmentTransferRequest,
-    ): AttachmentTransferStateFfi {
+    ): AttachmentTransferStateFfi = nativeTransfer(marmot, receiver, group, request).state
+
+    /** One slot of MDK's transfer snapshot. */
+    private suspend fun nativeTransfer(
+        marmot: Marmot,
+        receiver: AccountSummaryFfi,
+        group: String,
+        request: AttachmentTransferRequest,
+    ): AttachmentTransferStatusFfi {
         val target =
             AttachmentLocalTargetFfi(
                 request.messageIdHex,
@@ -272,7 +331,6 @@ internal object BackgroundReceiptFixtureSupport {
             .attachmentTransferSnapshot(receiver.label, group, listOf(target))
             .items
             .single()
-            .state
     }
 
     /** Keeps display and source identity distinct across the process boundary. */

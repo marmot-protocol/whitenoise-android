@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
+import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Rect
@@ -7,10 +8,14 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.TextToolbar
 import androidx.compose.ui.platform.TextToolbarStatus
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasContentDescriptionExactly
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -21,7 +26,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -60,6 +67,37 @@ class ComposerAttachmentMenuTest {
         composeRule
             .onNodeWithTag("conversation.attachment.menu")
             .captureRoboImage("src/test/snapshots/composer_attachment_menu.png")
+    }
+
+    /** The open menu is a pane named "Add attachment", so a screen reader announces it, and its scrim is "Dismiss". */
+    @Test
+    fun openMenuIsANamedPaneOverANamedDismissScrim() {
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                ComposerAttachmentMenu(
+                    { IntRect(16, 700, 56, 748) },
+                    true,
+                    {},
+                    onCamera = {},
+                    onGallery = {},
+                    onFiles = {},
+                    onLocation = {},
+                    onUser = {},
+                    onContact = {},
+                    onPoll = {},
+                )
+            }
+        }
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val title = context.getString(R.string.attach_options)
+        composeRule
+            .onNodeWithTag("conversation.attachment.menu")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, title))
+        composeRule
+            .onNode(
+                hasContentDescriptionExactly(context.getString(R.string.dismiss)) and
+                    SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button),
+            ).assertExists()
     }
 
     /** Unpinned text actions follow the attachment sources and each dismisses the menu once. */

@@ -11,10 +11,15 @@ internal suspend fun NotificationDeliveryController.reconcileUnavailableNativePu
     capability: NativePushCapability,
     accountRefs: List<String>,
 ): Boolean {
+    val fallbackOwner = captureNativePushFallbackOwner() ?: return false
+    rememberPushBeforeFallback(fallbackOwner.runtime, accountRefs, capability.isAvailable) {
+        // An open mode change decides for itself whether the connection stands in for Push.
+        activeDeliveryModeTransactions.get() == 0 && ownsNativePushFallback(fallbackOwner)
+    }
     val reconciled =
         nativePushFallback.reconcile(
             capability = capability,
-            owner = captureNativePushFallbackOwner() ?: return false,
+            owner = fallbackOwner,
             accountRefs = accountRefs,
             bindings =
                 NativePushFallbackBindings(
@@ -26,11 +31,6 @@ internal suspend fun NotificationDeliveryController.reconcileUnavailableNativePu
                     readSettings = { request, account -> request.runtime.marmot.notificationSettings(account) },
                     publishActiveSettings = { localNotificationSettings = it },
                     publishPersistentConnectionEnabled = { backgroundConnectionEnabled = true },
-                    publishComplete = {
-                        withContext(pushWakeStorageDispatcher) {
-                            pushTokenStore.clearPendingNativePushRegistrationSync()
-                        }
-                    },
                     removeFingerprint = { perAccountSyncedFingerprints.remove(it.accountRef) },
                     setNativePushDisabled = { it.runtime.marmot.setNativePushEnabled(it.accountRef, false) },
                     clearRegistration = this::clearPushRegistrationForOwnerLocked,
@@ -38,6 +38,24 @@ internal suspend fun NotificationDeliveryController.reconcileUnavailableNativePu
                 ),
         )
     return reconciled
+}
+
+/**
+ * Turns Firebase auto-init off once the fallback moved every account off native push, and ends the pending sync
+ * only after that settled. A marker cleared and recorded again in one run would look like a new token and be
+ * retried at once.
+ */
+internal suspend fun NotificationDeliveryController.settleUnavailableNativePushSync(
+    accountRefs: List<String>,
+    reconciled: Boolean,
+) {
+    val demand = disableFcmAutoInitWithoutNativeDemand(accountRefs)
+    val unsettled = demand == NativePushDemand.None && fcmAutoInitWriteFailed.get()
+    when {
+        demand == NativePushDemand.Unknown || demand == null -> recordPendingRegistrationSync()
+        reconciled && !unsettled ->
+            withContext(pushWakeStorageDispatcher) { pushTokenStore.clearPendingNativePushRegistrationSync() }
+    }
 }
 
 /** Captures the exact active account/runtime lifetime used by service readiness callbacks. */

@@ -68,14 +68,6 @@
         ]
       },
       {
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/StickerConversationActions.kt",
-        "surface": "A sticker reply to a message that has not been sent yet says so instead of failing",
-        "anchor": "replyTargetForSend(reply.targetMessageIdHex)",
-        "test_ids": [
-          "MSG-045"
-        ]
-      },
-      {
         "surface": "Decoded stickers share one budget across accounts",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/StickerConversationActions.kt",
         "anchor": "internal class AccountStickerRegistry(",
@@ -86,7 +78,7 @@
       {
         "surface": "A sent sticker is Pending in the chat at once",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/StickerConversationActions.kt",
-        "anchor": "val order = insertPendingRow(record)",
+        "anchor": "showTaggedSend(account, reply)",
         "test_ids": [
           "MSG-045"
         ]

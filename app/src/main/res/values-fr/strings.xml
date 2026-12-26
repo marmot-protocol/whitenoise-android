@@ -37,6 +37,7 @@
     <string name="poll_closed">Sondage terminé</string>
     <string name="poll_vote_failed">Impossible d\'envoyer le vote</string>
     <string name="poll_create_failed">Impossible de créer le sondage</string>
+    <string name="poll_create_failed_kept">Votre sondage est conservé. Choisissez « Créer un sondage » pour réessayer.</string>
     <string name="poll_enter_question">Saisissez une question.</string>
     <string name="poll_question_too_long">Cette question est trop longue.</string>
     <string name="poll_add_two_options">Ajoutez au moins deux options.</string>
@@ -428,6 +429,11 @@
     <string name="remove_member">Retirer du groupe</string>
     <string name="confirm_remove_member_title">Retirer le membre ?</string>
     <string name="confirm_remove_member_message">%1$s perdra l\'accès à cette conversation. Aucune notification ne sera envoyée.</string>
+    <plurals name="confirm_remove_members_title">
+        <item quantity="one">Retirer %1$d membre ?</item>
+        <item quantity="other">Retirer %1$d membres ?</item>
+    </plurals>
+    <string name="confirm_remove_members_message">Ces personnes perdront l’accès à cette conversation. Aucune notification ne sera envoyée.</string>
     <string name="confirm_step_down_admin_message">Vous perdrez vos droits d’administration pour ce groupe. Un autre admin pourra vous les rendre plus tard.</string>
     <string name="confirm_leave_title">Quitter la discussion ?</string>
     <string name="confirm_leave_message">Vous serez retiré de ce groupe. Une nouvelle invitation sera nécessaire pour le rejoindre.</string>
@@ -852,6 +858,8 @@
     <string name="notification_removed_as_admin_of_unnamed_group">Vous n’êtes plus admin d’un groupe</string>
     <string name="background_connection_notification_title">White Noise est connecté</string>
     <string name="background_connection_notification_text">Écoute des messages</string>
+    <string name="background_connection_stalled_title">White Noise n\'est pas connecté</string>
+    <string name="background_connection_stalled_text">Les nouveaux messages peuvent ne pas arriver. Nouvelle tentative en cours.</string>
     <string name="background_connection_notification_hint">Appuyez longuement pour masquer cette notification</string>
     <string name="notification_channel_background_connection">Connexion en arrière-plan</string>
     <string name="notification_channel_background_connection_description">Maintient White Noise connecté pour les notifications locales</string>
@@ -948,6 +956,11 @@
     <string name="toast_couldnt_add_member_duplicate_detail">Impossible d’ajouter %1$s. Cette personne est déjà membre, ou sa clé de signature entre en conflit avec celle d’un membre existant.</string>
     <string name="toast_member_removed">Membre supprimé</string>
     <string name="toast_couldnt_remove_member">Impossible de retirer le membre. Veuillez réessayer.</string>
+    <plurals name="toast_members_removed">
+        <item quantity="one">%1$d membre retiré</item>
+        <item quantity="other">%1$d membres retirés</item>
+    </plurals>
+    <string name="toast_couldnt_remove_people">Impossible de retirer %1$s</string>
     <string name="toast_group_roster_changed">Les membres du groupe ont changé. Vérifiez le groupe et réessayez.</string>
     <string name="toast_group_member_changes_busy">Attendez la fin d’une modification des membres.</string>
     <string name="toast_group_member_change_unconfirmed">Modification non confirmée. Actualisez la liste des membres avant de réessayer.</string>
@@ -1047,6 +1060,7 @@
     <string name="notification_delivery_push">Notifications push</string>
     <string name="notification_delivery_push_detail">Utilise les serveurs de Google (Firebase Cloud Messaging) pour réveiller brièvement White Noise, qui vérifie alors les messages en toute sécurité.</string>
     <string name="notification_delivery_local_detail">Maintient une connexion permanente tant que les notifications sont activées.</string>
+    <string name="notification_delivery_local_stalled">Non connecté pour le moment. White Noise continue d\'essayer.</string>
     <string name="notification_device_policy">État de l’appareil</string>
     <string name="notification_device_policy_detail">L’autorisation détermine si les alertes s’affichent. La politique de batterie peut retarder la réception dans les deux modes. Actualisé à votre retour ici.</string>
     <string name="notification_permission_status">Autorisation des notifications</string>

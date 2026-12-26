@@ -32,6 +32,7 @@
     <string name="poll_closed">投票已结束</string>
     <string name="poll_vote_failed">无法提交投票</string>
     <string name="poll_create_failed">无法创建投票</string>
+    <string name="poll_create_failed_kept">您的投票已保留。选择“创建投票”即可重试。</string>
     <string name="poll_enter_question">输入问题。</string>
     <string name="poll_question_too_long">这个问题太长。</string>
     <string name="poll_add_two_options">请至少添加两个选项。</string>
@@ -413,6 +414,10 @@
     <string name="remove_member">移出群组</string>
     <string name="confirm_remove_member_title">移除成员？</string>
     <string name="confirm_remove_member_message">%1$s 将失去对此聊天的访问权限，不会收到通知。</string>
+    <plurals name="confirm_remove_members_title">
+        <item quantity="other">移除 %1$d 位成员？</item>
+    </plurals>
+    <string name="confirm_remove_members_message">他们将失去对此聊天的访问权限，不会收到通知。</string>
     <string name="confirm_step_down_admin_message">你将失去此群组的管理员权限。其他管理员稍后可以重新添加你。</string>
     <string name="confirm_leave_title">离开聊天？</string>
     <string name="confirm_leave_message">你将被移出此群组。重新加入需要新的邀请。</string>
@@ -833,6 +838,8 @@
     <string name="notification_removed_as_admin_of_unnamed_group">你不再是群组管理员</string>
     <string name="background_connection_notification_title">White Noise 已连接</string>
     <string name="background_connection_notification_text">正在监听消息</string>
+    <string name="background_connection_stalled_title">White Noise 未连接</string>
+    <string name="background_connection_stalled_text">可能收不到新消息。正在重试。</string>
     <string name="background_connection_notification_hint">长按以隐藏此通知</string>
     <string name="notification_channel_background_connection">后台连接</string>
     <string name="notification_channel_background_connection_description">保持 White Noise 连接以获取本地通知</string>
@@ -928,6 +935,10 @@
     <string name="toast_couldnt_add_member_duplicate_detail">无法添加 %1$s。对方已是成员，或其签名密钥与现有成员冲突。</string>
     <string name="toast_member_removed">会员已删除</string>
     <string name="toast_couldnt_remove_member">移除成员失败。请重试。</string>
+    <plurals name="toast_members_removed">
+        <item quantity="other">已移除 %1$d 位成员</item>
+    </plurals>
+    <string name="toast_couldnt_remove_people">无法移除 %1$s</string>
     <string name="toast_group_roster_changed">群组成员已更改。请检查群组并重试。</string>
     <string name="toast_group_member_changes_busy">请等待一项成员更改完成。</string>
     <string name="toast_group_member_change_unconfirmed">更改尚未确认。请刷新成员列表后再试。</string>
@@ -1026,6 +1037,7 @@
     <string name="notification_delivery_push">推送通知</string>
     <string name="notification_delivery_push_detail">使用 Google 服务器（Firebase Cloud Messaging）短暂唤醒 White Noise，随后它会安全地检查消息。</string>
     <string name="notification_delivery_local_detail">通知开启时保持持久连接。</string>
+    <string name="notification_delivery_local_stalled">目前未连接。White Noise 会继续尝试。</string>
     <string name="notification_device_policy">设备状态</string>
     <string name="notification_device_policy_detail">权限决定提醒是否显示。电池策略可能在两种模式下延迟送达。返回时会刷新。</string>
     <string name="notification_permission_status">通知权限</string>

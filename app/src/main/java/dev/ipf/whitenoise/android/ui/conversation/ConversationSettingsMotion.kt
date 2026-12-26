@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -195,6 +196,9 @@ internal fun rememberConversationSettingsMotion(
     return state
 }
 
+/** False while content stays composed beneath a settings page that covers it, so nobody is looking at it. */
+internal val LocalSettingsLayerActive = compositionLocalOf { true }
+
 /** Keep live content beneath its child without retaining input, focus, semantics or Back ownership. */
 @Composable
 @Suppress("FunctionNaming")
@@ -222,7 +226,10 @@ internal fun ConversationSettingsLayer(
             .onFocusChanged { focused = it.hasFocus }
             .focusGroup(),
     ) {
-        CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides (back.takeIf { active } ?: inertBack)) {
+        CompositionLocalProvider(
+            LocalOnBackPressedDispatcherOwner provides (back.takeIf { active } ?: inertBack),
+            LocalSettingsLayerActive provides (active && LocalSettingsLayerActive.current),
+        ) {
             content()
         }
     }

@@ -79,7 +79,7 @@ internal suspend fun WhiteNoiseAppState.postInitialNotificationUpdate(
 ): Boolean {
     appStateDebug {
         "notification eligibility outcome=${if (firstPost.shouldPost) "post" else "skip"} " +
-            "trigger=${update.trigger} app_lock=${appLock.screenVisible} engine_muted=${firstPost.engineMuted}"
+            "trigger=${update.trigger} app_lock=${appLock.coversApp} engine_muted=${firstPost.engineMuted}"
     }
     val sweeps = ConversationCardPostSynchronizer.sweepGeneration
     val gateStartedAt = SystemClock.elapsedRealtime()
@@ -125,7 +125,7 @@ private fun WhiteNoiseAppState.isReadAgain(state: NotificationCandidateState): B
     }
 
 /**
- * Whether a write under [epoch] was turned down by the app being opened, left or locked, or by a sweep of expired
+ * Whether a write under [epoch] was turned down by the app being opened or left, or by a sweep of expired
  * messages since [sweeps], not by the message. A sweep of another chat counts too and costs at most one more read.
  */
 private fun WhiteNoiseAppState.isRefusalPassing(
@@ -133,7 +133,6 @@ private fun WhiteNoiseAppState.isRefusalPassing(
     sweeps: Long,
 ): Boolean =
     !notificationPostEpoch.isCurrent(epoch) ||
-        appLock.screenVisible ||
         ConversationCardPostSynchronizer.sweepGeneration != sweeps
 
 /** Writes the card [candidateState] allows. */
@@ -232,10 +231,10 @@ private fun WhiteNoiseAppState.retryCandidate(
 private fun WhiteNoiseAppState.isAccountPresent(accountRef: String): Boolean = accounts.any { it.label == accountRef }
 
 /**
- * One further read of a candidate. Returns false when it must be taken up again: its state is still unreadable, App
- * Lock is showing, or the app was opened or left or expired messages were swept during this attempt. Each attempt
- * therefore captures its own post generation, while the account and removal fences stay those of the message's
- * arrival. An unread message whose hide list is still shut posts without its content here.
+ * One further read of a candidate. Returns false when it must be taken up again: its state is still unreadable, or
+ * the app was opened or left or expired messages were swept during this attempt. Each attempt therefore captures its
+ * own post generation, while the account and removal fences stay those of the message's arrival. An unread message
+ * whose hide list is still shut posts without its content here, as does any message while App Lock covers the app.
  */
 @Suppress("ReturnCount") // Each fence ends the attempt before the next read starts.
 private suspend fun WhiteNoiseAppState.settleCandidate(
@@ -250,7 +249,6 @@ private suspend fun WhiteNoiseAppState.settleCandidate(
         }
         val epoch = notificationPostEpoch.capture()
         val sweeps = ConversationCardPostSynchronizer.sweepGeneration
-        if (appLock.screenVisible) return false
         // The chat may have been muted since the message arrived. The last read falls back to what arrival knew.
         val engineMuted =
             engineNotificationMutedOrNull(update) ?: if (last) candidate.firstPost.engineMuted else return false

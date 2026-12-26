@@ -159,7 +159,7 @@ class NotificationLateIdentityImageTest {
     @Test
     fun appLockAtTheWriteStopsTheRewrite() =
         runBlocking {
-            withColdPicture { fixture, release ->
+            withColdPicture(inForeground = true) { fixture, release ->
                 val rewriteDone = atTheRewriteLock { fixture.appState.setAppLockScreenVisibleForTest(true) }
                 val before = posts.size
                 release()
@@ -175,7 +175,7 @@ class NotificationLateIdentityImageTest {
     @Test
     fun appLockWhileThePictureLoadsStopsTheRewrite() =
         runBlocking {
-            withColdPicture { fixture, release ->
+            withColdPicture(inForeground = true) { fixture, release ->
                 val before = posts.size
                 fixture.appState.setAppLockScreenVisibleForTest(true)
                 release()
@@ -214,11 +214,13 @@ class NotificationLateIdentityImageTest {
     /** Posts the fixture DM with a cold picture whose download waits for [block]'s release. */
     private suspend fun withColdPicture(
         messageIdHex: String = "message-a",
+        inForeground: Boolean = false,
         block: suspend (NotificationBootstrapTestFixture, () -> Unit) -> Unit,
     ) {
         val release = CountDownLatch(1)
         val fetchStarted = CountDownLatch(1)
         val fixture = coldPictureFixture(release, fetchStarted, messageIdHex)
+        fixture.appState.setAppInForeground(inForeground)
         try {
             fixture.bootstrap()
             fixture.awaitNotificationPosted()
