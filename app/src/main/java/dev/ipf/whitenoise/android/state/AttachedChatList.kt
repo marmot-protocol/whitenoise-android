@@ -1,9 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.neverEqualPolicy
-import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.ChatListRowFfi
@@ -16,8 +12,8 @@ internal class AttachedChatList(
     var controller: ChatsController? = null
         private set
 
-    private val attached = mutableStateOf(Unit, neverEqualPolicy())
-    private var pickerLists by mutableStateOf<List<ChatsController>>(emptyList())
+    /** The lists that say whether a chat withholds its pictures. */
+    val answering = AnsweringChatLists(::forAccount)
 
     /** Tracks optimistic or awaiting-authority Join projections until positive native confirmation settles. */
     val unconfirmedInviteJoins = UnconfirmedInviteJoinTracker()
@@ -37,7 +33,7 @@ internal class AttachedChatList(
     /** Attaches or permanently detaches the chat-list projection without transferring private row state. */
     fun attach(controller: ChatsController?) {
         this.controller = controller
-        attached.value = Unit
+        answering.attachedListChanged()
         bindDraftSortOrderCallback()
     }
 
@@ -49,7 +45,7 @@ internal class AttachedChatList(
     ) {
         val handoff = outgoing.takeIf { controller === it }?.captureOptimisticPreviewHandoff()
         controller = replacement
-        attached.value = Unit
+        answering.attachedListChanged()
         handoff?.let { replacement.restoreOptimisticPreviewHandoff(it, activeAccountRef) }
         bindDraftSortOrderCallback()
     }
@@ -60,23 +56,6 @@ internal class AttachedChatList(
         // whichever controller is attached; resolve the field at call time so
         // a later re-attach still receives the callback.
         draftStore.onDraftSortOrderChanged = { controller?.onDraftSortOrderChanged() }
-    }
-
-    /** Lets [list], which a picker shows for another account, answer for that account's chats while it is [shown]. */
-    fun showInPicker(
-        list: ChatsController,
-        shown: Boolean,
-    ) {
-        pickerLists = if (shown) pickerLists + list else pickerLists - list
-    }
-
-    /**
-     * The list whose rows and records say whether a chat of [accountRef] withholds its pictures (#6279). A caller in a
-     * snapshot learns when another list takes over.
-     */
-    fun answeringFor(accountRef: String?): ChatsController? {
-        attached.value
-        return forAccount(accountRef) ?: pickerLists.firstOrNull { it.boundAccountRef == accountRef }
     }
 
     /** Returns the mounted list when its bound account matches, including two null accounts. */

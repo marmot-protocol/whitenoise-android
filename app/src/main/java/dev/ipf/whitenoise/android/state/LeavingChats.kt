@@ -106,7 +106,9 @@ internal fun WhiteNoiseAppState.withholdDeletedChatPictures(
     account: String,
     groupIdHex: String,
 ) {
-    attachedChatList.answeringFor(account)?.let { it.chatRowsByGroup.withholdDeleted(it.chatRowKey(groupIdHex)) }
+    attachedChatList.answering.forAccount(account)?.let { list ->
+        list.chatRowsByGroup.withholdDeleted(list.chatRowKey(groupIdHex))
+    }
     conversationControllers
         .snapshot()
         .filter { it.matchesConversation(account, groupIdHex) }

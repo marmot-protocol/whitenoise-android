@@ -23,8 +23,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * What a person's picture may do on a screen that says nothing about it (#6279). The app gives every screen a permission
- * that asks the chats, so a new place follows the rule before anyone thinks of it.
+ * What a person's picture may do on a screen that says nothing about it (#6279). The app gives every screen a
+ * permission that asks the chats, so a new place follows the rule before anyone thinks of it.
  * [PendingInviteAvatarFetchGuardTest] is the gate that owns the rule.
  */
 @RunWith(RobolectricTestRunner::class)

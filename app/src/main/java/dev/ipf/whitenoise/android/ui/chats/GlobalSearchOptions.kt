@@ -165,7 +165,9 @@ internal fun rememberGlobalSearchFilterOptions(
     val withPeople =
         if (active) {
             val withheld =
-                scope.senderChats.filter { appState.chatListAvatarFetchEligibility(it, scope.accountRef).picturesWithheld }
+                scope.senderChats.filter {
+                    appState.chatListAvatarFetchEligibility(it, scope.accountRef).picturesWithheld
+                }
             scope.copy(followed = LocalFollowedPeople.current, withheldChats = withheld.mapTo(HashSet()) { it.id })
         } else {
             scope

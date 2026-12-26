@@ -10,4 +10,4 @@ The test holds other downloads open so that everything the chat asks for has to 
 
 ## Owning primitive or boundary
 
-`core/PicturePermission.kt`, `core/AvatarImageRequests.kt` `PictureFlightCallers`, `core/AvatarImageLoader.kt` `skipsFetch`, `core/GroupAvatarImageLoader.kt` `load`, `core/PrivateContactAvatarLoader.kt` `load`, `state/ChatPictures.kt`, `state/RetainedChatRows.kt`, `state/LeavingChats.kt` `withholdDeletedChatPictures`, `ui/common/ChatPicturePermission.kt`
+`core/PicturePermission.kt`, `core/AvatarImageRequests.kt` `PictureFlightCallers`, `core/AvatarImageLoader.kt` `skipsFetch`, `core/GroupAvatarImageLoader.kt` `load`, `core/PrivateContactAvatarLoader.kt` `load`, `state/ChatPictures.kt`, `state/AnsweringChatLists.kt`, `state/RetainedChatRows.kt`, `state/LeavingChats.kt` `withholdDeletedChatPictures`, `ui/common/ChatPicturePermission.kt`

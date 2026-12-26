@@ -54,7 +54,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * A chat the user left or was removed from, or an invitation they declined, shows initials everywhere and asks nobody
- * for a picture (#6279). Draws every place of the chat and records the real requests, with a joined chat as the control.
+ * for a picture (#6279). Draws every place of the chat and records the real requests, with a joined chat as control.
  * [PendingInviteAvatarFetchGuardTest] is the gate that owns the rule.
  */
 @RunWith(RobolectricTestRunner::class)

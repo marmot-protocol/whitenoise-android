@@ -169,10 +169,10 @@ private fun rememberDestinationAccountController(
             null
         }
     DisposableEffect(accountController) {
-        accountController?.let { appState.attachedChatList.showInPicker(it, shown = true) }
+        accountController?.let { appState.attachedChatList.answering.showInPicker(it, shown = true) }
         onDispose {
             accountController?.let {
-                appState.attachedChatList.showInPicker(it, shown = false)
+                appState.attachedChatList.answering.showInPicker(it, shown = false)
                 it.onCleared()
             }
         }

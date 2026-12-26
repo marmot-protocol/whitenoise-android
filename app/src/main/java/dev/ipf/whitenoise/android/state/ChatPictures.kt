@@ -23,8 +23,10 @@ internal data class ChatPictures(
     ): Boolean = accountRef == account && groupIdHex.equals(group, ignoreCase = true)
 
     /** The user's own picture always, and everything else while the user is known to be in this chat. */
-    override fun allows(owner: String?): Boolean =
-        appState.ownsProfile(owner) || (!isWithheld() && (openPage != null || listed == false))
+    override fun allows(owner: String?): Boolean {
+        if (appState.ownsProfile(owner)) return true
+        return !isWithheld() && (openPage != null || listed == false)
+    }
 
     /**
      * Whether any record of this chat withholds its pictures, because MDK reports a departure to each of them on its
@@ -45,7 +47,7 @@ internal data class ChatPictures(
 
     /** What the chat list says, or null when it does not know this chat. */
     private val listed: Boolean?
-        get() = appState.attachedChatList.answeringFor(accountRef)?.withholdsPicturesOf(groupIdHex)
+        get() = appState.attachedChatList.answering.forAccount(accountRef)?.withholdsPicturesOf(groupIdHex)
 }
 
 /** Whether [groupIdHex] withholds its pictures by its row or its group record, or null when neither knows it. */

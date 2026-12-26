@@ -143,16 +143,6 @@ internal suspend fun WhiteNoiseAppState.deleteChatGroupLocalWithRecovery(
         }
     }
 
-/** Ends what the running app still knows and does for a group that MDK has deleted on this device. */
-private fun WhiteNoiseAppState.forgetDeletedGroup(
-    account: String,
-    groupIdHex: String,
-) {
-    runtimeMirrors.groupSync.forgetGroupProgress(account, groupIdHex)
-    receivedVoiceTranscripts.forgetGroup(account, groupIdHex)
-    withholdDeletedChatPictures(account, groupIdHex)
-}
-
 /**
  * Finishes immediate native commits under the same capture guard used by journal replay. Callers run this under
  * NonCancellable after the native commit, so parent cancellation cannot reach it, and a CancellationException raised

@@ -38,7 +38,8 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * The profile of a person opened from a chat the user left or was removed from asks for neither their picture nor their
- * banner (#6279), and follows that chat while it is open. [PendingInviteAvatarFetchGuardTest] is the gate that owns the rule.
+ * banner (#6279), and follows that chat while it is open. [PendingInviteAvatarFetchGuardTest] is the gate that owns the
+ * rule.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

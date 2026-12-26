@@ -53,14 +53,14 @@ class ChatPicturesTest {
         val list = listOfAnotherAccount()
         val pictures = ChatPictures(state, OTHER_ACCOUNT, GROUP)
         assertEquals("before", false, pictures.allows(INVITER))
-        state.attachedChatList.showInPicker(list, shown = true)
+        state.attachedChatList.answering.showInPicker(list, shown = true)
         assertEquals("shown", true, pictures.allows(INVITER))
         assertEquals("the active account", false, ChatPictures(state, ACCOUNT_REF, GROUP).allows(INVITER))
 
         list.applyChatListRow(fixture.chatListRow(fixture.removed()))
         assertEquals("removed meanwhile", false, pictures.allows(INVITER))
         list.applyChatListRow(fixture.chatListRow(fixture.accepted()))
-        state.attachedChatList.showInPicker(list, shown = false)
+        state.attachedChatList.answering.showInPicker(list, shown = false)
         assertEquals("closed", false, pictures.allows(INVITER))
         list.onCleared()
     }

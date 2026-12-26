@@ -85,7 +85,8 @@ internal class PictureRequestRuntime {
                 listOf(TimelineUserReactionFfi("66".repeat(32), message, INVITER, "👍", 1uL))
             },
             "groupDetails" to { args ->
-                group?.let { testGroupMutationResult(members, emptyList(), ACCOUNT, ACCOUNT_REF).details.copy(group = it) }
+                val details = testGroupMutationResult(members, emptyList(), ACCOUNT, ACCOUNT_REF).details
+                group?.let { details.copy(group = it) }
                     ?: failSuspendedNativeCall(args, MarmotKitException.UnknownGroup(checkNotNull(args)[1] as String))
             },
             "groupMembers" to { _ ->

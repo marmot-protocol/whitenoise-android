@@ -220,7 +220,8 @@ class QueuedChatPicturesTest {
         listOf(true, false).forEach { delete ->
             val chats = stage.attachChatList(chat.group)
             stage.storeInMdk(chat.group)
-            val asked = requestsAfterLeaving({ PictureOf(chats) }) { chats.leaveGroup(GROUP, deleteAfterLeave = delete) }
+            val asked =
+                requestsAfterLeaving({ PictureOf(chats) }) { chats.leaveGroup(GROUP, deleteAfterLeave = delete) }
             assertEquals("delete $delete", NONE, asked)
         }
     }
@@ -245,7 +246,8 @@ class QueuedChatPicturesTest {
             val chats = stage.attachChatList(chat.group)
             native.group = null
             native.row = { null }
-            val asked = requestsAfterLeaving({ PictureOf(chats) }) { chats.leaveGroup(GROUP, deleteAfterLeave = delete) }
+            val asked =
+                requestsAfterLeaving({ PictureOf(chats) }) { chats.leaveGroup(GROUP, deleteAfterLeave = delete) }
             assertEquals("delete $delete", NONE, asked)
         }
     }

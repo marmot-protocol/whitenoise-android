@@ -32,8 +32,8 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.acceptInvite
 import dev.ipf.whitenoise.android.state.applyGroupState
+import dev.ipf.whitenoise.android.state.attachChatListKnowing
 import dev.ipf.whitenoise.android.state.contactPicturePng
-import dev.ipf.whitenoise.android.state.foldGroupRecordForTest
 import dev.ipf.whitenoise.android.state.preWarmNotificationAvatars
 import dev.ipf.whitenoise.android.ui.common.GroupAvatar
 import dev.ipf.whitenoise.android.ui.common.allowedGroupAvatarFallback
@@ -309,11 +309,7 @@ class PendingInviteAvatarFetchGuardTest {
     private fun attachedChatList(
         state: WhiteNoiseAppState,
         group: AppGroupRecordFfi = chatItem(pendingConfirmation = false).group,
-    ): ChatsController =
-        ChatsController(state, ACCOUNT_REF, memberSnapshotLoader = { _, _ -> emptyList() }).also {
-            state.attachChatsController(it)
-            it.foldGroupRecordForTest(group)
-        }
+    ): ChatsController = state.attachChatListKnowing(group)
 
     /** The page of the invitation, whose Join reports [started] and then waits for [release]. */
     private fun gatedInviteConversationController(

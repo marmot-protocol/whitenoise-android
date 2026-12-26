@@ -159,8 +159,8 @@ internal class InvitedProfileFixture(
         )
 
     /**
-     * The profile layer the shell draws over [content] in [look], for the open [conversation] or for the chat list, with
-     * the picture permission every screen of the app starts from.
+     * The profile layer the shell draws over [content] in [look], for the open [conversation] or for the chat list,
+     * with the picture permission every screen of the app starts from.
      */
     @Composable
     @Suppress("FunctionNaming")
