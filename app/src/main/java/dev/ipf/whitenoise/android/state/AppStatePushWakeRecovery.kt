@@ -114,13 +114,20 @@ internal fun AccountCatchUpAttemptOutcome.performanceResult(): PerformanceResult
         AccountCatchUpAttemptOutcome.SkippedBeforeNative -> PerformanceResult.DROPPED
     }
 
-/** Runs native catch-up on `marmotTransfer`, rechecking [stillCurrent] once a transfer slot is acquired. */
-@Suppress("MaxLineLength") // Kept on one line by ktlint's signature rule.
-internal suspend fun PushWakeRecoveryHost.runBestEffortCatchUp(stillCurrent: () -> Boolean): AccountCatchUpAttemptOutcome =
+/**
+ * Runs native catch-up on `marmotTransfer`, rechecking [stillCurrent] once a transfer slot is acquired, and
+ * records the pass's ID in [drains] so a push wake can end on its drain marker.
+ */
+internal suspend fun PushWakeRecoveryHost.runBestEffortCatchUp(
+    stillCurrent: () -> Boolean,
+    drains: CatchUpDrainMarkers? = null,
+): AccountCatchUpAttemptOutcome =
     runCatchingCancellable {
         marmotTransfer(MarmotTraceSection.CATCH_UP) {
             if (!stillCurrent()) return@marmotTransfer AccountCatchUpAttemptOutcome.SkippedBeforeNative
-            catchUpAccounts()
+            val startSequence = drains?.beginCatchUp()
+            val catchUpId = catchUpAccountsWithId()
+            startSequence?.let { drains.issued(it, this, catchUpId) }
             AccountCatchUpAttemptOutcome.Succeeded
         }
     }.onFailure {

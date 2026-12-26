@@ -115,7 +115,7 @@
     <ID>MissingUseCall:ConversationLiveSubscriptions.kt:ConversationLiveSubscriptions.Companion$subscribeGroupState(account, groupIdHex)</ID>
     <ID>MissingUseCall:ConversationLiveSubscriptions.kt:openConversationWindow( accountRef = account, groupIdHex = groupIdHex, mode = mode, messageIdHex = null, initialRows = limit.coerceIn(1u, CONVERSATION_WINDOW_MAX_ROWS), timeoutMs = CONVERSATION_WINDOW_DEFAULT_DEADLINE, )</ID>
     <ID>MissingUseCall:ConversationLiveSubscriptions.kt:subscribeTimelineMessages(account, groupIdHex, limit)</ID>
-    <ID>MissingUseCall:ConversationNotificationLifecycle.kt:subscribeNotifications()</ID>
+    <ID>MissingUseCall:ConversationNotificationLifecycle.kt:subscribeNotificationEvents()</ID>
     <ID>MissingUseCall:ConversationTranscriptSaveAction.kt:openOutputStream(uri, "wt")</ID>
     <ID>MissingUseCall:CustomEmojiScreen.kt:openInputStream(uri)</ID>
     <ID>MissingUseCall:DiagnosticsImprovementsScreen.kt:openOutputStream(uri, "wt")</ID>

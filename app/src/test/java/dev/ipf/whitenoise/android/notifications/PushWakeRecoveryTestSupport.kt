@@ -7,6 +7,7 @@ import android.content.SharedPreferences
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.audio.awaitSignal
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
+import dev.ipf.whitenoise.android.state.CATCH_UP_WITH_ID_METHOD
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
 import dev.ipf.whitenoise.android.state.PushWakeRecoveryHost
 import kotlinx.coroutines.CoroutineDispatcher
@@ -266,6 +267,10 @@ internal fun queuedCatchUpHost(
                 "catchUpAccounts" -> {
                     nativeCatchUpCalls.incrementAndGet()
                     Unit
+                }
+                CATCH_UP_WITH_ID_METHOD -> {
+                    nativeCatchUpCalls.incrementAndGet()
+                    0UL
                 }
                 else -> error("Unexpected native call: ${method.name}")
             }

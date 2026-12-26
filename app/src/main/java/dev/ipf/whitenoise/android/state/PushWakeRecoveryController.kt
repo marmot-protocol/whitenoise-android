@@ -50,6 +50,9 @@ internal class PushWakeRecoveryController(
     private val notificationPushWakeRecoveryCircuit = NotificationPushWakeRecoveryCircuit()
     private val foregroundCatchUpCooldown = ForegroundCatchUpCooldown()
 
+    /** Catch-up IDs and their drain markers, which let a push wake end before its timeout (#4325). */
+    internal val catchUpDrains = CatchUpDrainMarkers()
+
     @Volatile
     private var isForegroundCatchUpRunning = false
 
@@ -263,7 +266,8 @@ internal class PushWakeRecoveryController(
             result = PerformanceResult.PENDING,
             layer = PerformanceLayer.MDK,
         )
-        val outcome = RecoveryTrace.catchUp(trigger) { host.runBestEffortCatchUp { isCatchUpKeyCurrent(key) } }
+        val outcome =
+            RecoveryTrace.catchUp(trigger) { host.runBestEffortCatchUp({ isCatchUpKeyCurrent(key) }, catchUpDrains) }
         val elapsedMs = (SystemClock.elapsedRealtime() - startedAtMs).coerceAtLeast(0L)
         PerformanceDiagnostics.record(
             trace = trace,

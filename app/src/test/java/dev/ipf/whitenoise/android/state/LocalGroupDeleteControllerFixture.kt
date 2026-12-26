@@ -174,7 +174,7 @@ private fun localDeleteNative(
                 }
             }
             "listMedia" -> emptyList<Any>()
-            "catchUpAccounts" -> Unit
+            "catchUpAccounts", CATCH_UP_WITH_ID_METHOD, "catchUpAccountsWithId" -> 0UL
             "deleteGroupLocal", "forgetGroupLocal" -> {
                 val operation: suspend () -> Boolean = {
                     beforeDelete()

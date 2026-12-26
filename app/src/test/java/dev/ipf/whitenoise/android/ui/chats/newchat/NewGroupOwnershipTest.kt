@@ -25,6 +25,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.TestNip19
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
+import dev.ipf.whitenoise.android.state.CATCH_UP_WITH_ID_METHOD
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.replaceActiveAccountForTest
@@ -465,7 +466,7 @@ class NewGroupOwnershipTest {
             ) { _, method, _ ->
                 when (method.name) {
                     "listMedia" -> emptyList<Any>()
-                    "catchUpAccounts" -> Unit
+                    "catchUpAccounts", CATCH_UP_WITH_ID_METHOD, "catchUpAccountsWithId" -> 0UL
                     "toString" -> "NewGroupOwnershipNative"
                     "hashCode" -> 1
                     "equals" -> false

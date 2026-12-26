@@ -18,6 +18,7 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.PresentationTextFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
+import dev.ipf.whitenoise.android.state.CATCH_UP_WITH_ID_METHOD
 import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.DraftStore
@@ -284,7 +285,7 @@ class ChatListInvitePinnedSectionScreenshotTest : ShotsRobolectricTest() {
                 when (method.name.substringBefore('-')) {
                     "chatListRow" -> rows[(args!![1] as String).lowercase()]
                     "listMedia" -> emptyList<Any>()
-                    "catchUpAccounts" -> Unit
+                    "catchUpAccounts", CATCH_UP_WITH_ID_METHOD, "catchUpAccountsWithId" -> 0UL
                     "toString" -> "InvitePinnedScreenshotNative"
                     "hashCode" -> System.identityHashCode(proxy)
                     "equals" -> proxy === args?.firstOrNull()

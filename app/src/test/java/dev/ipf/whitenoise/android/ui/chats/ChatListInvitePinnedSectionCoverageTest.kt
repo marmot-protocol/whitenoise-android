@@ -11,6 +11,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
+import dev.ipf.whitenoise.android.state.CATCH_UP_WITH_ID_METHOD
 import dev.ipf.whitenoise.android.state.ChatFolderSort
 import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ChatsController
@@ -243,7 +244,7 @@ class ChatListInvitePinnedSectionCoverageTest {
                 when (method.name.substringBefore('-')) {
                     "chatListRow" -> rows[(args!![1] as String).lowercase()]
                     "listMedia" -> emptyList<Any>()
-                    "catchUpAccounts" -> Unit
+                    "catchUpAccounts", CATCH_UP_WITH_ID_METHOD, "catchUpAccountsWithId" -> 0UL
                     "toString" -> "InvitePinnedNative"
                     "hashCode" -> System.identityHashCode(proxy)
                     "equals" -> proxy === args?.firstOrNull()
