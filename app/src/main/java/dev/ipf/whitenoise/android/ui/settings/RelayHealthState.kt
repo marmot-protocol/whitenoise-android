@@ -17,6 +17,7 @@ import dev.ipf.marmotkit.AccountRelayHealthFfi
 import dev.ipf.marmotkit.AccountRelayListsFfi
 import dev.ipf.marmotkit.AccountRelayWarningFfi
 import dev.ipf.marmotkit.MarmotEventFfi
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.RelayHealthRowFfi
 import dev.ipf.marmotkit.RelayLivenessFfi
@@ -24,6 +25,7 @@ import dev.ipf.marmotkit.RelayLivenessSubscription
 import dev.ipf.marmotkit.RelayRepairModeFfi
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.canonicalRelayForHealth
+import dev.ipf.whitenoise.android.state.isSignedInSigningAccount
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.devices.followEventsWhileStarted
 import kotlinx.coroutines.CompletableDeferred
@@ -36,12 +38,30 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.WeakHashMap
 
 /** How often Relays re-reads health while a check it did not start is running; that check may end without an event. */
 private const val BACKGROUND_CHECK_POLL_MS = 2_000L
 
 /** How long Relays waits before reopening a liveness stream that ended or failed to open. */
 private const val LIVENESS_RETRY_MS = 2_000L
+
+private val sharedRelayWarningMutations =
+    WeakHashMap<WhiteNoiseAppState, MutableMap<String, Mutex>>()
+
+/**
+ * Returns the queue that runs one account label's warning dismissals and restores in tap order, shared across Relays
+ * remounts in [appState].
+ */
+private fun relayWarningMutations(
+    appState: WhiteNoiseAppState,
+    account: String,
+): Mutex =
+    synchronized(sharedRelayWarningMutations) {
+        sharedRelayWarningMutations
+            .getOrPut(appState) { mutableMapOf() }
+            .getOrPut(account) { Mutex() }
+    }
 
 /**
  * MDK's relay health for one account while Relays shows it: a status per relay and warnings about the inbox list.
@@ -55,6 +75,7 @@ internal class AccountRelayHealthState(
     private val inboxCheck: suspend () -> AccountRelayHealthFfi,
     private val dismissWarning: suspend (AccountRelayWarningFfi) -> AccountRelayHealthFfi = { read() },
     private val restoreWarnings: suspend () -> AccountRelayHealthFfi = { read() },
+    private val warningMutations: Mutex = Mutex(),
 ) {
     var health by mutableStateOf<AccountRelayHealthFfi?>(null)
         private set
@@ -65,7 +86,6 @@ internal class AccountRelayHealthState(
     // Advances on every read and every check answer, so a read that resumes after a newer answer drops its own.
     private var answer = 0L
     private var activeRefresh: CompletableDeferred<Unit>? = null
-    private val mutations = Mutex()
 
     /** A check this screen asked for is waiting, or MDK reports one running on some relay. */
     val checking: Boolean get() = requested || backgroundChecking
@@ -107,10 +127,10 @@ internal class AccountRelayHealthState(
 
     /**
      * Shows the health [call] returns over any read still in flight; a failed call re-reads instead. Calls run one at a
-     * time, so a slow earlier answer cannot replace a newer one.
+     * time per account across Relays remounts, so a slow earlier answer cannot replace a newer one.
      */
     private suspend fun answerWith(call: suspend () -> AccountRelayHealthFfi) =
-        mutations.withLock {
+        warningMutations.withLock {
             runCatchingCancellable { call() }
                 .onSuccess {
                     answer++
@@ -177,11 +197,13 @@ internal class AccountRelayHealthState(
 }
 
 /**
- * What the Relays list renders from this state, with its check and dismissals run on [scope] and what [repair] can do
- * about the warnings; null until MDK's first answer.
+ * What the Relays list renders from this state and what [repair] can do about the warnings; null until MDK's first
+ * answer. The check only informs this page, so it runs on the page's [scope]. Dismissing and restoring warnings run on
+ * [mutations], which outlives the page: they wait for each other, and leaving must not drop one still waiting.
  */
 internal fun AccountRelayHealthState.view(
     scope: CoroutineScope,
+    mutations: CoroutineScope,
     repair: RelayRepairState?,
 ): RelayHealthView? =
     health?.let { health ->
@@ -193,9 +215,34 @@ internal fun AccountRelayHealthState.view(
             repair = repair?.proposal?.mode,
             repairHeldBack = repair?.heldBack == true,
             onFixSetup = { repair?.open() },
-            onDismissWarning = { warning -> scope.launch { dismiss(warning) } },
-            onRestoreWarnings = { scope.launch { restoreDismissed() } },
+            onDismissWarning = { warning -> mutations.launch { dismiss(warning) } },
+            onRestoreWarnings = { mutations.launch { restoreDismissed() } },
         )
+    }
+
+/** Who asked for a warning change. Labels can be reused after sign-out, so the identity and runtime count too. */
+private data class RelayWarningOwner(
+    val label: String,
+    val accountIdHex: String?,
+    val runtime: MarmotInterface?,
+)
+
+/**
+ * Runs a queued warning change only while [owner]'s identity is still signed in under its label on its runtime.
+ * Wiping another account does not stop it. A refusal fails like a refused write, so the screen re-reads.
+ */
+private suspend fun <T> WhiteNoiseAppState.relayWarningWrite(
+    owner: RelayWarningOwner,
+    write: suspend MarmotInterface.() -> T,
+): T =
+    marmotIo {
+        val stillOwns =
+            this === owner.runtime &&
+                accounts.any {
+                    it.label == owner.label && it.accountIdHex == owner.accountIdHex && it.isSignedInSigningAccount()
+                }
+        check(stillOwns) { "Relay warning owner changed" }
+        write()
     }
 
 /**
@@ -207,19 +254,23 @@ internal fun rememberRelayHealthEvents(
     appState: WhiteNoiseAppState,
     account: String?,
 ): AccountRelayHealthState? {
+    val runtime = appState.marmotOrNull()
+    val identity = appState.accounts.firstOrNull { it.label == account }?.accountIdHex
     val holder =
-        remember(appState, account, appState.runtimeGeneration) {
+        remember(appState, account, appState.runtimeGeneration, identity, runtime) {
             account?.let { ref ->
+                val owner = RelayWarningOwner(ref, identity, runtime)
                 AccountRelayHealthState(
                     account = ref,
                     read = { appState.marmotIo { accountRelayHealth(ref) } },
                     inboxCheck = { appState.marmotIo { checkAccountRelays(ref) } },
                     dismissWarning = { warning ->
-                        appState.marmotIo {
+                        appState.relayWarningWrite(owner) {
                             dismissRelayWarning(ref, warning.kind, warning.affectedRelaysFingerprint)
                         }
                     },
-                    restoreWarnings = { appState.marmotIo { clearDismissedRelayWarnings(ref) } },
+                    restoreWarnings = { appState.relayWarningWrite(owner) { clearDismissedRelayWarnings(ref) } },
+                    warningMutations = relayWarningMutations(appState, ref),
                 )
             }
         }

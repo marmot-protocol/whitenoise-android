@@ -44,6 +44,14 @@
         "test_ids": [
           "SEC-002"
         ]
+      },
+      {
+        "surface": "Notifications after leaving the App Lock screen",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppLockController.kt",
+        "anchor": "val coversApp: Boolean",
+        "test_ids": [
+          "SEC-030"
+        ]
       }
     ]
   },

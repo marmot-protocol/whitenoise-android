@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 import androidx.compose.runtime.State
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.SnapshotStateMap
+import androidx.lifecycle.Lifecycle
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.core.ForwardEligibility
@@ -78,7 +79,8 @@ private fun TimelineMessage.reusesSelectionProjection(selection: BatchMessageSel
  * selections. Reading the revision inside [snapshotFlow] leaves composition alone. When [timeline] is null (no active
  * selection), clears native probe state and returns immediately so no idle observer retains a stale timeline snapshot.
  * Visible rows reproject synchronously (capturing edits, expiries, deletions and invalidations immediately),
- * preserving only same-owner prior slot availability while an off-main replacement probe is in flight.
+ * preserving only same-owner prior slot availability while an off-main replacement probe is in flight. The periodic
+ * recheck waits while [lifecycle] is stopped.
  */
 @Suppress("LongParameterList")
 internal suspend fun observeBatchSelectionCache(
@@ -90,6 +92,7 @@ internal suspend fun observeBatchSelectionCache(
     mediaCacheRevisionState: State<Long>,
     actionStates: ConversationBatchActionStates? = null,
     freshnessIntervalMs: Long = FORWARD_NATIVE_FRESHNESS_INTERVAL_MS,
+    lifecycle: Lifecycle? = null,
 ) {
     val probeState = actionStates ?: ConversationBatchActionStates()
     if (timeline == null) {
@@ -143,6 +146,7 @@ internal suspend fun observeBatchSelectionCache(
             provisionalNative,
             probeState,
             freshnessIntervalMs,
+            lifecycle,
         )
     }
 }

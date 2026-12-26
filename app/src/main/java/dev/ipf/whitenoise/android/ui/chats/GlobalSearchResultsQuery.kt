@@ -222,6 +222,6 @@ internal const val CHAT_LIST_SEARCH_GROUPS_HEADER_TAG = CHAT_LIST_SEARCH_GROUPS_
 internal const val CHAT_LIST_SEARCH_MESSAGES_HEADER_TAG = CHAT_LIST_SEARCH_MESSAGES_HEADER_KEY
 internal const val CHAT_LIST_SEARCH_HEADER_CONTENT_TYPE = "search-section-header"
 
-// Debounce before global message results read their first MDK page (#1944). Sits inside the existing
-// 250–300 ms chat-list input debounce band so a fast typist doesn't trigger a query per keystroke.
-internal const val CHAT_LIST_SEARCH_DEBOUNCE_MS: Long = 275L
+// Longest wait after a keystroke before global message results read their first MDK page (#1944). Quick searches
+// wait less, see SearchTypingPause.
+internal const val CHAT_LIST_SEARCH_LONGEST_PAUSE_MS: Long = 275L

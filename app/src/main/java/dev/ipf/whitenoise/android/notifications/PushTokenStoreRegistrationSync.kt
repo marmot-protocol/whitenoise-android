@@ -2,14 +2,17 @@ package dev.ipf.whitenoise.android.notifications
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.SharedPreferences
 import android.util.Log
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal const val KEY_NATIVE_PUSH_REGISTRATION_SYNC_ATTEMPTS = "native_push_registration_sync_attempts"
 internal const val KEY_NATIVE_PUSH_REGISTRATION_SYNC_GENERATION = "native_push_registration_sync_generation"
 
 /**
  * Atomically persists a rotated FCM [token], commits the durable registration-sync marker, advances the
- * monotonic sync generation, and resets the cross-process retry budget under [PushTokenStore.LOCK] (#5384).
+ * monotonic sync generation, and resets the stored attempt count under [PushTokenStore.LOCK] (#5384).
  * Returns false without mutating storage when [ownerIsCurrent] reports a newer rotation superseded this
  * callback; throws [PushTokenStorageException] if the durable commit fails.
  */
@@ -70,15 +73,13 @@ internal fun PushTokenStore.nativePushRegistrationSyncAttempts(): Int =
     }
 
 /**
- * Durably reserves one registration-sync worker attempt under [PushTokenStore.LOCK], clamped at
- * [NATIVE_PUSH_REGISTRATION_SYNC_MAX_ATTEMPTS]. Throws [PushTokenStorageException] if the commit fails.
+ * Durably records one registration-sync worker attempt under [PushTokenStore.LOCK], so opening the app knows to
+ * replace a slowed-down retry with a fresh one. Throws [PushTokenStorageException] if the commit fails.
  */
 @SuppressLint("ApplySharedPref")
 internal fun PushTokenStore.recordNativePushRegistrationSyncAttempt(): Int =
     synchronized(PushTokenStore.LOCK) {
-        val next =
-            (preferences.getInt(KEY_NATIVE_PUSH_REGISTRATION_SYNC_ATTEMPTS, 0) + 1)
-                .coerceAtMost(NATIVE_PUSH_REGISTRATION_SYNC_MAX_ATTEMPTS)
+        val next = preferences.getInt(KEY_NATIVE_PUSH_REGISTRATION_SYNC_ATTEMPTS, 0) + 1
         val committed =
             preferences
                 .edit()
@@ -105,6 +106,22 @@ internal fun PushTokenStore.resetNativePushRegistrationSyncAttempts() {
     }
 }
 
+/**
+ * Removes the marker of a finished sync and advances the generation in one edit. A queued retry can outlive the sync
+ * by up to five hours, and the next one must replace it instead of waiting behind it. The caller holds the store lock.
+ */
+internal fun PushTokenStore.finishedRegistrationSyncEditLocked(): SharedPreferences.Editor =
+    preferences
+        .edit()
+        .remove(KEY_PENDING_NATIVE_PUSH_REGISTRATION_SYNC)
+        .remove(KEY_NATIVE_PUSH_REGISTRATION_SYNC_ATTEMPTS)
+        .putLong(
+            KEY_NATIVE_PUSH_REGISTRATION_SYNC_GENERATION,
+            nextNativePushRegistrationSyncGeneration(
+                preferences.getLong(KEY_NATIVE_PUSH_REGISTRATION_SYNC_GENERATION, 0L),
+            ),
+        )
+
 /** Records the durable pending sync flag for a service nudge, returning false if storage is unavailable. */
 internal fun recordPendingNativePushSyncForService(appContext: Context): Boolean =
     try {
@@ -120,4 +137,12 @@ private fun nextNativePushRegistrationSyncGeneration(current: Long): Long =
         current + 1L
     } else {
         1L
+    }
+
+/** Reads the durable native-push sync marker off-main when a push wake did not run the drain step. */
+internal suspend fun durablePushSyncPending(context: Context): Boolean =
+    withContext(Dispatchers.IO) {
+        runCatching {
+            PushTokenStore.create(context).nativePushRegistrationSyncPending()
+        }.getOrDefault(false)
     }

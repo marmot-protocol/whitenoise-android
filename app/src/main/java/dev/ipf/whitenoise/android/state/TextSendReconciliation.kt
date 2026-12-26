@@ -54,6 +54,7 @@ internal fun reconcileSuccessfulTextSend(
 ): SuccessfulTextSendReconciliation {
     val retentionAtSendSeconds = optimisticMessages[optimisticKey]?.retentionAtSendSeconds
     val presentationId = optimisticPresentationId(optimisticMessages, optimisticKey)
+    val localPoll = optimisticMessages[optimisticKey]?.localPoll
     val hasConfirmedId = summaryMessageIds.isNotEmpty()
     val confirmedId = summaryMessageIds.firstOrNull() ?: tempId
     // The authoritative projection can beat the accepted-pending FFI return.
@@ -101,6 +102,7 @@ internal fun reconcileSuccessfulTextSend(
                 timelineOrder = timelineOrder,
                 retentionAtSendSeconds = retentionAtSendSeconds,
                 presentationId = presentationId,
+                localPoll = localPoll,
             )
     }
     return SuccessfulTextSendReconciliation(

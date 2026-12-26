@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import android.app.Activity
 import android.hardware.biometrics.BiometricPrompt
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.devices.CredentialOutcome
 import dev.ipf.whitenoise.android.ui.devices.DeviceLinkCredentialPrompt
 import dev.ipf.whitenoise.android.ui.devices.verifyDeviceLinkConsentResult
@@ -112,7 +113,7 @@ class BiometricCryptoBindingTest {
                     boundCrypto = crypto
                     callback = cb
                 },
-                onUnavailable = { unavailable++ },
+                onFailed = { if (it == R.string.toast_app_lock_screen_lock_required) unavailable++ },
             )
 
         // Forged cipher in callback is rejected.
@@ -153,20 +154,20 @@ class BiometricCryptoBindingTest {
         assertEquals(1, authenticated)
     }
 
-    /** RawKeyExportPrompt reports unavailable when credentials are missing or cipher setup fails. */
+    /** RawKeyExportPrompt reports a missing screen lock, or an unavailable unlock when cipher setup fails. */
     @Test
     fun rawKeyExportPromptReportsUnavailableWhenCredentialOrCipherFails() {
         val activity = Robolectric.buildActivity(Activity::class.java).create().get()
-        var unavailable = 0
+        val failures = mutableListOf<Int>()
         var authenticated = 0
         val noCredential =
             RawKeyExportPrompt(
                 activity = activity,
                 isCredentialAvailable = { false },
-                onUnavailable = { unavailable++ },
+                onFailed = { failures += it },
             )
         noCredential.request { authenticated++ }
-        assertEquals(1, unavailable)
+        assertEquals(listOf(R.string.toast_app_lock_screen_lock_required), failures)
         assertEquals(0, authenticated)
 
         val brokenCipher =
@@ -174,10 +175,10 @@ class BiometricCryptoBindingTest {
                 activity = activity,
                 isCredentialAvailable = { true },
                 createCipher = { error("keystore unavailable") },
-                onUnavailable = { unavailable++ },
+                onFailed = { failures += it },
             )
         brokenCipher.request { authenticated++ }
-        assertEquals(2, unavailable)
+        assertEquals(listOf(R.string.toast_app_lock_screen_lock_required, R.string.app_lock_auth_unavailable), failures)
         assertEquals(0, authenticated)
     }
 
@@ -222,9 +223,9 @@ class BiometricCryptoBindingTest {
         attempt({ boundCrypto }, BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL)
         assertEquals(
             listOf(
-                CredentialOutcome.Cancelled,
-                CredentialOutcome.Cancelled,
-                CredentialOutcome.Cancelled,
+                CredentialOutcome.Failed,
+                CredentialOutcome.Failed,
+                CredentialOutcome.Failed,
                 CredentialOutcome.Verified,
                 CredentialOutcome.Verified,
             ),
@@ -285,13 +286,19 @@ class BiometricCryptoBindingTest {
             errorPrompt.request { outcome = it }
             callback!!.onAuthenticationError(code, "err-$code")
             val expected =
-                if (
-                    code == BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL ||
-                    code == BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS
-                ) {
-                    CredentialOutcome.Unavailable
-                } else {
-                    CredentialOutcome.Cancelled
+                when (code) {
+                    BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED -> CredentialOutcome.Cancelled
+                    BiometricPrompt.BIOMETRIC_ERROR_CANCELED -> CredentialOutcome.Interrupted
+                    BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT,
+                    BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT_PERMANENT,
+                    -> CredentialOutcome.LockedOut
+                    BiometricPrompt.BIOMETRIC_ERROR_TIMEOUT -> CredentialOutcome.TimedOut
+                    BiometricPrompt.BIOMETRIC_ERROR_HW_UNAVAILABLE,
+                    BiometricPrompt.BIOMETRIC_ERROR_HW_NOT_PRESENT,
+                    BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS,
+                    BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL,
+                    -> CredentialOutcome.Unavailable
+                    else -> CredentialOutcome.Failed
                 }
             assertEquals("error code $code", expected, outcome)
             assertFalse("error code $code must fail closed", outcome!!.allowsAction)

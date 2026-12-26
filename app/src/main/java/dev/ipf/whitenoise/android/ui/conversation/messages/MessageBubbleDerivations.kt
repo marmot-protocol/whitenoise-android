@@ -8,6 +8,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.structuralEqualityPolicy
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.audio.tts.TtsState
 import dev.ipf.whitenoise.android.core.EditState
 import dev.ipf.whitenoise.android.core.ForwardBlockedReason
@@ -125,6 +126,7 @@ private fun rememberBubbleLocalForwardCacheState(
     appState: WhiteNoiseAppState,
 ): BubbleLocalForwardCacheState {
     val freshnessIntervalMs = LocalForwardNativeFreshnessIntervalMs.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val readHostCache =
         remember(messageId, cacheOnlyIndices, nativeOnlyIndices, controller) {
             {
@@ -137,7 +139,7 @@ private fun rememberBubbleLocalForwardCacheState(
     val probedNative = remember(readHostCache) { mutableStateOf<BubbleNativeProbeVerdict?>(null) }
     val isProbing = remember(readHostCache) { mutableStateOf(false) }
     if (cacheOnlyIndices.isNotEmpty()) {
-        LaunchedEffect(readHostCache, appState, freshnessIntervalMs) {
+        LaunchedEffect(readHostCache, appState, freshnessIntervalMs, lifecycle) {
             appState.mediaCacheRevision.collectLatest { revision ->
                 probeBubbleLocalForwardRevision(
                     messageId,
@@ -145,6 +147,7 @@ private fun rememberBubbleLocalForwardCacheState(
                     nativeOnlyIndices,
                     revision,
                     freshnessIntervalMs,
+                    lifecycle,
                     controller,
                     appState,
                     readHostCache,

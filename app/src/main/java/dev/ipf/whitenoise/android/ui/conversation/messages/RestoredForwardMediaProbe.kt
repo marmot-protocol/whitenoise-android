@@ -10,6 +10,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.FORWARD_INDETERMINATE_RETRY_BASE_DELAY_MS
@@ -19,6 +21,7 @@ import dev.ipf.whitenoise.android.state.ForwardMediaSourceState
 import dev.ipf.whitenoise.android.state.ForwardOffWindowSourceOutcome
 import dev.ipf.whitenoise.android.state.PendingForwardRequest
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.awaitNextForwardFreshnessCheck
 import dev.ipf.whitenoise.android.state.localForwardSlots
 import dev.ipf.whitenoise.android.state.nativeOnlyForwardSlots
 import dev.ipf.whitenoise.android.state.nativeSourceMessageIdsByMessage
@@ -154,6 +157,7 @@ internal suspend fun observeRestoredProbeLifecycle(
     queriedRevision: Long,
     missingSlots: List<ForwardLocalAttachmentSlot>,
     freshnessIntervalMs: Long,
+    lifecycle: Lifecycle,
     trackers: RestoredForwardTrackers,
     nativeOnlySlots: Set<ForwardLocalAttachmentSlot> = emptySet(),
     sourceMessageIdByMessage: Map<String, String> = emptyMap(),
@@ -174,7 +178,7 @@ internal suspend fun observeRestoredProbeLifecycle(
     if (!trackers.publishProbeVerdict(current, missingSlots, invalidationEpochBefore)) return
     var keepRefreshing = current?.needsFreshnessRefresh() == true && freshnessIntervalMs > 0L
     while (keepRefreshing) {
-        delay(freshnessIntervalMs)
+        awaitNextForwardFreshnessCheck(freshnessIntervalMs, lifecycle)
         val sameContext =
             appState.activeAccountRef == account &&
                 appState.runtimeGeneration == generation &&
@@ -248,6 +252,7 @@ internal class RestoredForwardTrackers(
         generation: Int,
         pendingPayloads: List<ForwardMessagePayload.Media>,
         freshnessMs: Long,
+        lifecycle: Lifecycle,
     ) = observeRestoredSourceValidation(
         appState,
         controller,
@@ -255,6 +260,7 @@ internal class RestoredForwardTrackers(
         generation,
         pendingPayloads,
         freshnessMs,
+        lifecycle,
         this,
     )
 
@@ -266,6 +272,7 @@ internal class RestoredForwardTrackers(
         revision: Long,
         missingSlots: List<ForwardLocalAttachmentSlot>,
         freshnessMs: Long,
+        lifecycle: Lifecycle,
         mediaPayloads: List<ForwardMessagePayload.Media>,
     ) = observeRestoredProbeLifecycle(
         appState,
@@ -275,6 +282,7 @@ internal class RestoredForwardTrackers(
         revision,
         missingSlots,
         freshnessMs,
+        lifecycle,
         this,
         mediaPayloads.flatMapTo(mutableSetOf()) { it.nativeOnlyForwardSlots() },
         mediaPayloads.nativeSourceMessageIdsByMessage(),
@@ -393,17 +401,18 @@ internal fun rememberRestoredForwardValidation(
     val mediaPayloads = remember(request) { request.payloads.filterIsInstance<ForwardMessagePayload.Media>() }
     val revision by appState.mediaCacheRevision.collectAsState()
     val freshnessMs = LocalForwardNativeFreshnessIntervalMs.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val account = appState.activeAccountRef
     val generation = appState.runtimeGeneration
     val liveSourceState = restoredMediaSourceState(controller, mediaPayloads)
     val pendingPayloads = pendingRestoredMediaPayloads(controller, mediaPayloads, liveSourceState)
     val trackers =
         remember(request.requestId, appState, controller) { RestoredForwardTrackers(appState, controller, request) }
-    val sourceKey = listOf(request.requestId, account, generation, pendingPayloads, freshnessMs)
+    val sourceKey = listOf(request.requestId, account, generation, pendingPayloads, freshnessMs, lifecycle)
     LaunchedEffect(sourceKey, trackers.sourceRecoveryEpoch.intValue) {
         val rejected = trackers.offWindowVerdict.value?.hasAuthoritativeInvalid(account, generation) == true
         if (pendingPayloads.isNotEmpty() && account != null && !rejected) {
-            trackers.observeSource(account, generation, pendingPayloads, freshnessMs)
+            trackers.observeSource(account, generation, pendingPayloads, freshnessMs, lifecycle)
         } else if (pendingPayloads.isEmpty() && !rejected) {
             trackers.offWindowVerdict.value = null
         }
@@ -417,10 +426,11 @@ internal fun rememberRestoredForwardValidation(
         missingSlots.isNotEmpty() &&
             sourceState != ForwardMediaSourceState.Invalid &&
             (sourceState == ForwardMediaSourceState.Valid || settledForContext)
-    val probeKey = listOf(request.requestId, account, generation, revision, missingSlots, probeActive, freshnessMs)
+    val probeKey =
+        listOf(request.requestId, account, generation, revision, missingSlots, probeActive, freshnessMs, lifecycle)
     LaunchedEffect(probeKey, trackers.probeRecoveryEpoch.intValue) {
         if (probeActive) {
-            trackers.observeProbe(account, generation, revision, missingSlots, freshnessMs, mediaPayloads)
+            trackers.observeProbe(account, generation, revision, missingSlots, freshnessMs, lifecycle, mediaPayloads)
         }
     }
     val text = rememberRestoredTextForwardValidation(appState, controller, request)

@@ -63,6 +63,7 @@ private class NotificationCorrectionHandoff(
             groupIdHex = fixtureIdentity,
             messageIdHex = fixtureIdentity,
             previewText = "**old fallback**",
+            keepFirstPostContentDeadline = true,
             onDisplayName = { _, _ ->
                 awaitWorkerRelease(releaseFirstRead, "release of the first profile read")
                 "Alice"

@@ -109,9 +109,9 @@ internal fun AccountKeysScreen(
             !appState.signOutInProgress &&
             !appState.wipeInProgress
 
-    // Copying or exporting the key, plain or encrypted, retires the chat list's reminder to save it (#4279).
-    fun markPrivateKeySaved() {
-        if (ownsAccount()) accountIdHex?.let(appState.privateKeyReminders::markKeySaved)
+    /** A clipboard copy, plain or encrypted, retires the chat list's reminder (#4279) but is no saved copy (#6379). */
+    fun markPrivateKeyCopied() {
+        if (ownsAccount()) accountIdHex?.let(appState.privateKeyReminders::markKeyCopied)
     }
 
     fun launchExport(
@@ -139,7 +139,7 @@ internal fun AccountKeysScreen(
             return
         }
         val passphrase = if (encrypted) ui.password.text.toString() else ""
-        ui.exportScreenLockRequired = false
+        ui.exportUnlockFailure = null
         ui.clearPasswords()
         ui.exportBusy = true
         ui.exportOperation.start(
@@ -180,7 +180,7 @@ internal fun AccountKeysScreen(
         )
     }
 
-    ProfileKeysEffects(ui, lifecycle, rawAuthentication::cancel, hasLocalKey, appState)
+    ProfileKeysEffects(ui, lifecycle, rawAuthentication::interrupt, hasLocalKey, appState)
     val copier = rememberClipboardCopier()
 
     ProtectDialogInput {
@@ -237,7 +237,7 @@ internal fun AccountKeysScreen(
                                 if (secret != null) {
                                     copySensitiveToClipboard(context, privateKeyLabel, secret)
                                     ui.copiedKey = CopiedProfileKey.Private
-                                    markPrivateKeySaved()
+                                    markPrivateKeyCopied()
                                 }
                             },
                         )
@@ -260,7 +260,7 @@ internal fun AccountKeysScreen(
             if (backup != null && !backup.isExpired() && canDeliverSecret()) {
                 copySensitiveToClipboard(context, encryptedBackupLabel, backup.content)
                 ui.copiedKey = CopiedProfileKey.Encrypted
-                markPrivateKeySaved()
+                markPrivateKeyCopied()
             } else {
                 ui.encryptedBackup = null
             }
@@ -275,7 +275,7 @@ internal fun AccountKeysScreen(
             }
         },
     )
-    AccountWipeFlow(appState = appState, ui = ui)
+    AccountWipeFlow(appState = appState, ui = ui, onSaveKey = { if (hasLocalKey) ui.openEncryptedExport() })
     if (showSignOut) {
         SignOutSheet(
             onConfirm = { deleteKeyPackages ->

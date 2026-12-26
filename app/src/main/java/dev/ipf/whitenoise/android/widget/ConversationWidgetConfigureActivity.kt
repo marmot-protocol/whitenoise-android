@@ -9,7 +9,6 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -26,12 +25,13 @@ import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.readableInboundIntent
 import dev.ipf.whitenoise.android.state.AppFont
+import dev.ipf.whitenoise.android.state.AppLanguageActivity
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-class ConversationWidgetConfigureActivity : ComponentActivity() {
+class ConversationWidgetConfigureActivity : AppLanguageActivity() {
     /** Applies `FLAG_SECURE` and overlay hiding, validates the widget launch intent, and mounts configuration UI. */
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
