@@ -2,8 +2,11 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -14,8 +17,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.state.UnsentPoll
 import dev.ipf.whitenoise.android.state.retainedPollVotes
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageAction
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -101,7 +106,7 @@ class PollCreateHostTest : PollMessageTestFixtures(Dispatchers.Unconfined) {
         composeRule.onNodeWithText("1 Day").assertIsSelected()
         composeRule.onNodeWithText("Cancel").performClick()
         composeRule.waitForIdle()
-        assertEquals(emptyList<PollDraft>(), pollController.retainedPollVotes().unsentPolls)
+        assertEquals(emptyList<UnsentPoll>(), pollController.retainedPollVotes().unsentPolls)
 
         composeRule.runOnIdle { open = true }
         composeRule.onNodeWithText("Where to?").assertDoesNotExist()
@@ -112,29 +117,46 @@ class PollCreateHostTest : PollMessageTestFixtures(Dispatchers.Unconfined) {
     @Test
     fun unsentPollsOpenOneAtATime() {
         val polls = pollController.retainedPollVotes().unsentPolls
-        polls += listOf(PollDraft("First?"), PollDraft("Second?"))
+        val second = UnsentPoll("2", PollDraft("Second?"))
+        polls += listOf(UnsentPoll("1", PollDraft("First?")), second)
         showChat()
         composeRule.onNodeWithText("First?").assertExists()
         composeRule.onNodeWithText("Cancel").performClick()
         composeRule.waitForIdle()
-        assertEquals(listOf(PollDraft("Second?")), polls)
+        assertEquals(listOf(second), polls)
 
         composeRule.runOnIdle { open = true }
         composeRule.onNodeWithText("Second?").assertExists()
     }
 
-    /** Posting one of two identical unsent polls leaves the other for the next Create poll. */
+    /** Posting one of two identical unsent polls keeps the other as it was, also when that dialog's exit was saved. */
     @Test
-    fun postingAnUnsentPollKeepsAnIdenticalOne() {
+    fun postingAnUnsentPollKeepsAnIdenticalOneUnedited() {
         val held = holdCommitLock()
         val polls = pollController.retainedPollVotes().unsentPolls
-        val options = listOf("Library", "Cafe")
-        polls += listOf(PollDraft("Where to?", options), PollDraft("Where to?", options))
-        showChat()
+        val draft = PollDraft("Where to?", listOf("Library", "Cafe"))
+        val second = UnsentPoll("2", draft)
+        polls += listOf(UnsentPoll("1", draft), second)
+        var registry by mutableStateOf(SaveableStateRegistry(null) { true })
+        showChat { chat ->
+            composeRule.setContent { CompositionLocalProvider(LocalSaveableStateRegistry provides registry, chat) }
+        }
+        composeRule.onNodeWithText("Where to?").performTextReplacement("Edited?")
+        composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithText("Post poll").performClick()
+        assertEquals(listOf(second), polls)
+        composeRule.onNodeWithTag("poll.create.form").assertExists()
+        val savedDuringExit = composeRule.runOnIdle { registry.performSave() }
+
+        composeRule.mainClock.autoAdvance = true
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("poll.create.form").assertDoesNotExist()
-        assertEquals(1, polls.size)
+        assertEquals(listOf(second), polls)
+        composeRule.runOnIdle {
+            registry = SaveableStateRegistry(savedDuringExit) { true }
+            open = true
+        }
+        composeRule.onNodeWithText("Where to?").assertExists()
         held.complete(Unit)
     }
 
@@ -145,13 +167,13 @@ class PollCreateHostTest : PollMessageTestFixtures(Dispatchers.Unconfined) {
         showChat(restoration::setContent)
         composeRule.onNodeWithText("Question").performTextInput("Being written?")
         val polls = pollController.retainedPollVotes().unsentPolls
-        polls += PollDraft("Refused?")
+        polls += UnsentPoll("1", PollDraft("Refused?"))
         restoration.emulateSavedInstanceStateRestore()
         composeRule.onNodeWithText("Refused?").assertExists()
         composeRule.onNodeWithText("Being written?").assertDoesNotExist()
         composeRule.onNodeWithText("Cancel").performClick()
         composeRule.waitForIdle()
-        assertEquals(emptyList<PollDraft>(), polls)
+        assertEquals(emptyList<UnsentPoll>(), polls)
 
         composeRule.runOnIdle { open = true }
         composeRule.onNodeWithText("Being written?").assertExists()

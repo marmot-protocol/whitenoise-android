@@ -85,13 +85,13 @@ internal fun PollCreateHost(
     val unsent = remember(polls) { polls.unsentPolls.firstOrNull() }
 
     fun forgetOpened() {
-        // By identity, because another unsent poll may read the same, and closing after a post forgets twice.
-        polls.unsentPolls.removeIf { it === unsent }
+        unsent?.let { polls.unsentPolls.remove(it) }
     }
     // Fields saved for another poll must not fill in this one, which would then be forgotten without being shown.
-    key(unsent) {
+    // They can also be saved while the dialog closes after a post, and another unsent poll may read the same.
+    key(unsent?.token) {
         PollCreateDialog(
-            draft = unsent ?: PollDraft(),
+            draft = unsent?.draft ?: PollDraft(),
             onDismiss = {
                 forgetOpened()
                 onClose()

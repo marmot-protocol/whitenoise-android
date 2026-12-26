@@ -101,7 +101,7 @@ class PollSendTest {
             controller.replyingTo = selected
             assertFalse(controller.post())
             assertEquals(emptyList<TimelineMessage>(), controller.timeline)
-            assertEquals(listOf(DRAFT), controller.retainedPollVotes().unsentPolls)
+            assertEquals(listOf(DRAFT), controller.unsentDrafts())
             assertSame(selected, controller.replyingTo)
             assertEquals(AppText.Resource(R.string.poll_create_failed), state.toast?.title)
             assertEquals(AppText.Resource(R.string.poll_create_failed_kept), state.toast?.detail)
@@ -115,7 +115,7 @@ class PollSendTest {
             val second = DRAFT.copy(question = "Dinner?")
             assertFalse(controller.post())
             assertFalse(controller.post(second))
-            assertEquals(listOf(DRAFT, second), controller.retainedPollVotes().unsentPolls)
+            assertEquals(listOf(DRAFT, second), controller.unsentDrafts())
         }
 
     /** MDK's answer that it holds no such poll settles it, also when the error reads like a relay's. */
@@ -126,7 +126,7 @@ class PollSendTest {
                 val controller = controller(appState(PollEngine(failure = it).marmot))
                 assertFalse(controller.post())
                 assertEquals(emptyList<TimelineMessage>(), controller.timeline)
-                assertEquals(listOf(DRAFT), controller.retainedPollVotes().unsentPolls)
+                assertEquals(listOf(DRAFT), controller.unsentDrafts())
             }
         }
 
@@ -141,7 +141,7 @@ class PollSendTest {
                 release()
                 assertFalse(send.await())
             }
-            assertEquals(emptyList<PollDraft>(), controller.retainedPollVotes().unsentPolls)
+            assertEquals(emptyList<PollDraft>(), controller.unsentDrafts())
             assertNull(state.toast)
         }
 
@@ -200,7 +200,7 @@ class PollSendTest {
                 assertTrue(controller.post())
                 assertEquals(1, engine.submissions.size)
                 assertEquals(MessageStatus.Pending, controller.timeline.single().status)
-                assertEquals(emptyList<PollDraft>(), controller.retainedPollVotes().unsentPolls)
+                assertEquals(emptyList<PollDraft>(), controller.unsentDrafts())
                 assertNull(state.toast)
                 state.endMediaSessionSends(endedAccount = null)
                 assertEquals("an account switch keeps its row", 1, pendingRows(state).size)
@@ -220,7 +220,7 @@ class PollSendTest {
                 assertFalse(send.await())
             }
             assertEquals(emptyList<List<Any?>>(), engine.submissions)
-            assertEquals(listOf(DRAFT), controller.retainedPollVotes().unsentPolls)
+            assertEquals(listOf(DRAFT), controller.unsentDrafts())
         }
 
     /** Deleting a poll that waits for the lock takes it back for good, without offering it again. */
@@ -237,7 +237,7 @@ class PollSendTest {
                 assertFalse(send.await())
             }
             assertEquals(emptyList<List<Any?>>(), engine.submissions)
-            assertEquals(emptyList<PollDraft>(), controller.retainedPollVotes().unsentPolls)
+            assertEquals(emptyList<PollDraft>(), controller.unsentDrafts())
             assertNull(state.toast)
         }
 
@@ -274,6 +274,9 @@ class PollSendTest {
 
     /** Posts [draft] and waits until its submission ends. */
     private suspend fun ConversationController.post(draft: PollDraft = DRAFT) = startPoll(draft, snapshotReply())!!()
+
+    /** What Create poll offers again in this chat, oldest first. */
+    private fun ConversationController.unsentDrafts() = retainedPollVotes().unsentPolls.map { it.draft }
 
     /** Posts [draft] while another action holds the group's commit lock, until [block] calls its release. */
     private suspend fun TestScope.withHeldCommitLock(

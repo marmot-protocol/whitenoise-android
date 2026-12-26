@@ -117,6 +117,12 @@ internal class PollVoteQueue {
     }
 }
 
+/** A poll that certainly was not sent. [token] is its send's, which tells it from another poll that reads the same. */
+internal data class UnsentPoll(
+    val token: String,
+    val draft: PollDraft,
+)
+
 /**
  * One conversation's running votes, polls being posted and unsent polls, kept while the row or chat is closed. A
  * settled vote belongs only to the card showing it, so a card that opens later starts from MDK's selection.
@@ -128,7 +134,7 @@ internal class ConversationPollVotes {
     private val posting: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     /** This chat's polls that certainly were not sent, oldest first. Create poll opens them again one at a time. */
-    val unsentPolls = CopyOnWriteArrayList<PollDraft>()
+    val unsentPolls = CopyOnWriteArrayList<UnsentPoll>()
 
     /** The running vote for this poll, if any. */
     operator fun get(messageId: String): PollVoteQueue? = running[messageId]
@@ -149,7 +155,7 @@ internal class ConversationPollVotes {
         token: String,
         unsent: PollDraft? = null,
     ): Boolean {
-        if (unsent != null && token in posting) unsentPolls += unsent
+        if (unsent != null && token in posting) unsentPolls += UnsentPoll(token, unsent)
         return posting.remove(token)
     }
 

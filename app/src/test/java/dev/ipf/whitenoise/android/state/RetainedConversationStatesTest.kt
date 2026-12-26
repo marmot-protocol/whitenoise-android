@@ -106,11 +106,12 @@ class RetainedConversationStatesTest {
     @Test
     fun unsentPollKeepsItsConversationUntilItIsForgotten() {
         val votes = states.pollVotes(ACCOUNT, "a")
-        votes.unsentPolls += PollDraft("Lunch?")
+        val unsent = UnsentPoll("token", PollDraft("Lunch?"))
+        votes.unsentPolls += unsent
         listOf("b", "c", "d").forEach { states.projectedMessageIds(ACCOUNT, it) }
         states.clearAllExcept(states.conversationsWhere { _, hasRetainedMutation -> hasRetainedMutation })
         assertSame(votes, states.pollVotes(ACCOUNT, "a"))
-        assertEquals(listOf(PollDraft("Lunch?")), votes.unsentPolls)
+        assertEquals(listOf(unsent), votes.unsentPolls)
 
         votes.unsentPolls.clear()
         listOf("e", "f", "g").forEach { states.projectedMessageIds(ACCOUNT, it) }
