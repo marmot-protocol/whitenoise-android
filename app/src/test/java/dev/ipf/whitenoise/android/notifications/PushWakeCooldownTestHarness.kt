@@ -134,6 +134,18 @@ abstract class PushWakeCooldownTestHarness {
         }
     }
 
+    /** Runs [request] once more without moving the scenario clock, so a backoff it waits on is still pending. */
+    protected suspend fun runOnceWithoutMovingTheClock(request: UUID) {
+        val driver = checkNotNull(WorkManagerTestInitHelper.getTestDriver(context))
+        val runs = checkNotNull(manager.getWorkInfoById(request).get()).runAttemptCount
+        driver.setAllConstraintsMet(request)
+        awaitCondition {
+            val info = manager.getWorkInfoById(request).get()
+            info != null && info.runAttemptCount > runs && info.state != WorkInfo.State.RUNNING
+        }
+        awaitWorkerBodies()
+    }
+
     /**
      * Fails three runs of one queued request, then fails the final attempt outside WorkManager, as the app or the
      * service would, while that request waits to retry. Returns the request, with the cooldown just started.
