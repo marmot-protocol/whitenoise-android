@@ -348,7 +348,7 @@ private fun MutableList<SettingsSearchEntry>.addAgentsAndKeysControls() {
         R.string.ai_agent_review_key,
         R.string.ai_agents,
         ai,
-        "search.AiAgents.7",
+        "search.AiAgents.6",
         "review_agent_key",
         account = true,
     )

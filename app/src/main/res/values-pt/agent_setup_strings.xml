@@ -2,6 +2,7 @@
 <resources>
     <string name="ai_agents_setup_intro">Copie o prompt de configuração e cole-o no agente de IA do seu computador. Ele explica tudo antes de mudar qualquer coisa e depois dá a você a chave dele para iniciar uma conversa.</string>
     <string name="ai_agents_copy_setup_prompt">Copiar prompt de configuração</string>
+    <string name="ai_agents_copy_my_public_key">Copiar a minha chave pública</string>
     <string name="ai_agents_setup_prompt_disclosure">O prompt compartilha só sua chave pública.</string>
     <string name="ai_agents_works_with">Funciona com</string>
     <string name="ai_agents_setup_guide">Ler o guia de configuração</string>

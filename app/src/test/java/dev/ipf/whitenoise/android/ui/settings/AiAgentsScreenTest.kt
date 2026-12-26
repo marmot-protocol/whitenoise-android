@@ -146,6 +146,32 @@ class AiAgentsScreenTest {
         composeRule.onNodeWithText(app.getString(R.string.public_key_copied)).assertExists()
     }
 
+    /**
+     * On a narrow screen at font scale 2.0 the setup prompt, its disclosure, then Review agent key come before
+     * the separate copy-my-key row and the provider grid, and the two copy actions keep distinct labels.
+     */
+    @Test
+    @Config(qualifiers = "en-w360dp-h2400dp-mdpi")
+    fun reviewAgentKeyFollowsTheDisclosureBeforeCopyKeyAndGridAtLargeText() {
+        render(fontScale = 2f)
+        val prompt = composeRule.onNodeWithTag("ai_agents.copy_setup_prompt").getUnclippedBoundsInRoot()
+        val disclosure =
+            composeRule
+                .onNodeWithText(app.getString(R.string.ai_agents_setup_prompt_disclosure))
+                .getUnclippedBoundsInRoot()
+        val review = composeRule.onNodeWithTag("ai_agents.review_key").getUnclippedBoundsInRoot()
+        val copyKey = composeRule.onNodeWithTag("ai_agents.copy_public_key").getUnclippedBoundsInRoot()
+        val grid = composeRule.onNodeWithTag("ai_agents.works_with").getUnclippedBoundsInRoot()
+        assertTrue("prompt above disclosure", prompt.top < disclosure.top)
+        assertTrue("disclosure above review", disclosure.bottom <= review.top)
+        assertTrue("review above copy-my-key", review.top < copyKey.top)
+        assertTrue("copy-my-key above provider grid", copyKey.top < grid.top)
+        composeRule.onNodeWithText(app.getString(R.string.ai_agents_copy_setup_prompt)).assertExists()
+        composeRule.onNodeWithText(app.getString(R.string.ai_agents_copy_my_public_key)).assertExists()
+        // The generic label belongs to other screens; this screen names its own-key copy distinctly.
+        composeRule.onNodeWithText(app.getString(R.string.copy_public_key)).assertDoesNotExist()
+    }
+
     /** Works with names all nine harnesses on a quiet surface that offers no action. */
     @Test fun worksWithListsEveryHarnessWithoutActions() {
         render()
@@ -244,6 +270,7 @@ class AiAgentsScreenTest {
         composeRule.onNodeWithTag("ai_agents.copy_setup_prompt").assertIsNotEnabled().performClick()
         composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("ai_agents.copy_public_key"))
         composeRule.onNodeWithTag("ai_agents.copy_public_key").assertIsNotEnabled().performClick()
+        composeRule.onNodeWithText(app.getString(R.string.ai_agents_copy_my_public_key)).assertExists()
         composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("ai_agents.review_key"))
         composeRule.onNodeWithTag("ai_agents.review_key").assertIsNotEnabled()
         // SET-017: the guide needs no identity, so it stays available.

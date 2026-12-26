@@ -2,6 +2,7 @@
 <resources>
     <string name="ai_agents_setup_intro">Скопируйте запрос для настройки и вставьте его в ИИ-агента на своём компьютере. Агент всё объяснит, прежде чем что-либо менять, а затем даст вам свой ключ, чтобы начать чат.</string>
     <string name="ai_agents_copy_setup_prompt">Копировать запрос для настройки</string>
+    <string name="ai_agents_copy_my_public_key">Скопировать мой открытый ключ</string>
     <string name="ai_agents_setup_prompt_disclosure">Запрос передаёт только ваш публичный ключ.</string>
     <string name="ai_agents_works_with">Работает с</string>
     <string name="ai_agents_setup_guide">Прочитать руководство по настройке</string>

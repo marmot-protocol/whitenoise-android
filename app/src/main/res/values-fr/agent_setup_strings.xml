@@ -2,6 +2,7 @@
 <resources>
     <string name="ai_agents_setup_intro">Copiez l’invite de configuration et collez-la dans l’agent d’IA de votre ordinateur. Il vous explique tout avant de modifier quoi que ce soit, puis vous donne sa clé pour démarrer une discussion.</string>
     <string name="ai_agents_copy_setup_prompt">Copier l’invite de configuration</string>
+    <string name="ai_agents_copy_my_public_key">Copier ma clé publique</string>
     <string name="ai_agents_setup_prompt_disclosure">L’invite ne partage que votre clé publique.</string>
     <string name="ai_agents_works_with">Fonctionne avec</string>
     <string name="ai_agents_setup_guide">Lire le guide de configuration</string>
