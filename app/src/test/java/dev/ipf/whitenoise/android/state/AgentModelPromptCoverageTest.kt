@@ -369,9 +369,10 @@ class AgentModelPromptCoverageTest {
         assertTrue("Enter submits the same way", "else submitMessage()" in composer)
         assertTrue("the Send button is enabled by the same check", "modelCheck.allowed &&" in composer)
         val check = appModuleSource("$MAIN/ui/conversation/composer/ComposerModelSendCheck.kt")
-        // No field can hold a draft for later: the count only ends a Send that waits for its recipients.
+        // No field can hold a draft for later: the count only ends a Send that waits for its recipients, and the
+        // capture only tells whether the draft that Send was pressed on has changed.
         assertEquals(
-            listOf("outgoing", "allowed", "modelAnswers", "recipientsKnown"),
+            listOf("outgoing", "allowed", "modelAnswers", "recipientsKnown", "captureTap"),
             check.constructorFields("data class ComposerModelSendCheck("),
         )
         val prompt = appModuleSource("$MAIN/state/AgentModelChange.kt")

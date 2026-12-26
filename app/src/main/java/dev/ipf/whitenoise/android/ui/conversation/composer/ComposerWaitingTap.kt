@@ -90,7 +90,8 @@ private fun ComposerWaitingTap.finish(
 
 /**
  * Sends the waiting tap when [recipients] and the [model] check's read of them settle for the same draft, and drops it
- * when the draft moves on, including when either of them starts reading other text than the tap's. A tap that ends for a reason the person did not cause is reported.
+ * when the draft moves on, including when either of them starts reading other text than the tap's. A tap that ends
+ * for a reason the person did not cause is reported.
  */
 @Composable
 internal fun ComposerModelSendHolder.SendWaitingTap(
