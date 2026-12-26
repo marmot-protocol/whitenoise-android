@@ -33,49 +33,45 @@ internal fun ConversationController.retryAttachmentTransfer(
     val request =
         attachmentTransferRequest(messageIdHex, attachmentIndex)
             ?.copy(sourceMessageIdHex = nativeAttachmentSourceId(messageIdHex))
+            ?: return false
     val destination = attachmentOpenRequest(messageIdHex, attachmentIndex)
-    val duplicate = request?.let { it.cacheKey() in appState.attachmentUserActions.pendingRetries.value } == true
-    if (
-        request == null ||
-        !acceptsConversationActionOwner(request.accountRef, request.groupIdHex) ||
-        duplicate
-    ) {
-        return false
-    }
+    val ownsRetry = { acceptsConversationActionOwner(request.accountRef, request.groupIdHex) }
+    if (!ownsRetry() || request.cacheKey() in appState.attachmentUserActions.pendingRetries.value) return false
+    val isCurrent = appState.attachmentOpens.retryActionGuard(request.cacheKey(), fenceAcrossAttachments)
     val canDeliver = {
-        acceptsConversationActionOwner(request.accountRef, request.groupIdHex) &&
+        isCurrent() &&
             (destination == null || appState.attachmentOpens.isVisible(destination))
     }
-    val isCurrent: () -> Boolean =
-        if (fenceAcrossAttachments) {
-            val token = appState.attachmentOpens.beginUserAction()
-            val check: () -> Boolean = { appState.attachmentOpens.isCurrentUserAction(token) }
-            check
-        } else {
-            val action = appState.attachmentOpens.beginRetryAction(request.cacheKey())
-            val check: () -> Boolean = { appState.attachmentOpens.isCurrentRetryAction(action) }
-            check
-        }
     // A Retry changes the native phase, so the card reads it again; replaced rather than removed, see the read.
     nativeAttachmentStateReads["$messageIdHex#$attachmentIndex"] = SUPERSEDED_STATE_READ to NOT_REQUESTED
     attachmentTransfers.supersedeNativeOutcomeRead("$messageIdHex#$attachmentIndex")
     forgiveRetriedAttachment(messageIdHex, attachmentIndex)
+    val transferKey = attachmentTransferKey(messageIdHex, attachmentIndex)
     return appState.retryAttachmentDownload(
         request,
         onAccepted = {
-            if (isCurrent() && canDeliver()) onAccepted()
+            if (ownsRetry()) {
+                attachmentTransfers.clearPendingCancellation(transferKey)
+                if (canDeliver()) onAccepted()
+            }
         },
-        onFailure = { failure ->
-            if (isCurrent() && canDeliver()) {
-                deliverAttachmentRetryFailure(
-                    failure,
-                    rearmDownload = { destination != null && onReferenceNotReady() },
-                    notify = {
+        onFailure = refusal@{ failure ->
+            if (!ownsRetry()) return@refusal
+            val deliver = canDeliver()
+            if (!deliver && failure is AttachmentReferenceNotReadyException) return@refusal
+            deliverAttachmentRetryFailure(
+                failure,
+                rearmDownload = { deliver && destination != null && onReferenceNotReady() },
+                notify = {
+                    // The native lane fences newer actions on this attachment. The gesture guard gates delivery.
+                    val failureState = failure.failedTransferState(automatic = false)
+                    attachmentTransfers.recordExplicitRetryFailure(transferKey, failureState)
+                    if (deliver) {
                         appState.present(R.string.media_couldnt_load)
                         onFailure(failure)
-                    },
-                )
-            }
+                    }
+                },
+            )
         },
     )
 }
@@ -176,13 +172,8 @@ internal fun ConversationController.performAttachmentUserAction(
                 true
             },
             fenceAcrossAttachments = true,
-        ) { failure ->
-            attachmentTransfers.recordExplicitRetryFailure(
-                attachmentTransferKey(messageIdHex, attachmentIndex),
-                failure.failedTransferState(automatic = false),
-            )
-            onFailure()
-        }
+            onFailure = { onFailure() },
+        )
     } else {
         onAccepted()
     }
@@ -199,6 +190,14 @@ internal fun ConversationController.attachmentCancellationState(
     messageIdHex: String,
     attachmentIndex: Int,
 ) = attachmentTransfers.cancellationState(attachmentTransferKey(messageIdHex, attachmentIndex))
+
+/** Native phases that say nothing newer than an explicit host failure. */
+private val PHASES_HIDING_EXPLICIT_FAILURE =
+    setOf(
+        dev.ipf.marmotkit.AttachmentTransferStateFfi.CANCELLED,
+        dev.ipf.marmotkit.AttachmentTransferStateFfi.POLICY_BLOCKED,
+        dev.ipf.marmotkit.AttachmentTransferStateFfi.NOT_REQUESTED,
+    )
 
 /** Shows native progress and failures without letting passive observations re-arm trimmed plaintext. */
 internal fun attachmentFilePresentationState(
@@ -226,13 +225,10 @@ internal fun attachmentFilePresentationState(
                 .let { projected ->
                     val preserveNotRetained =
                         host == AttachmentTransferState.NotRetained && projected == AttachmentTransferState.Remote
+                    // A retry refused before native replaced the old Cancelled sample must still show as failed.
                     val preserveExplicitFailure =
-                        host == AttachmentTransferState.Failed &&
-                            projected == AttachmentTransferState.Remote &&
-                            (
-                                native.phase == dev.ipf.marmotkit.AttachmentTransferStateFfi.POLICY_BLOCKED ||
-                                    native.phase == dev.ipf.marmotkit.AttachmentTransferStateFfi.NOT_REQUESTED
-                            )
+                        (host == AttachmentTransferState.Failed || host == AttachmentTransferState.StorageBlocked) &&
+                            native.phase in PHASES_HIDING_EXPLICIT_FAILURE
                     if (preserveNotRetained || preserveExplicitFailure) host else projected
                 }
     }

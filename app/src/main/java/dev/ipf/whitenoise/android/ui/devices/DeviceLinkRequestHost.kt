@@ -35,6 +35,7 @@ import dev.ipf.whitenoise.android.state.isSignedInSigningAccount
 import dev.ipf.whitenoise.android.state.link
 import dev.ipf.whitenoise.android.state.onEvent
 import dev.ipf.whitenoise.android.state.presentFailure
+import dev.ipf.whitenoise.android.state.signInAlerts
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -88,6 +89,10 @@ internal fun DeviceLinkRequestHost(
     SideEffect { watcher.blocked = blocked }
     LaunchedEffect(watcher, appState.activeAccountRef) { watcher.reoffer() }
     var devicesOpen by remember(appState.activeAccountRef, runtimeGeneration) { mutableStateOf(false) }
+    val signInAlerts = appState.signInAlerts
+    LaunchedEffect(signInAlerts.devicesRequest, signInAlerts.signInReviewRequest) {
+        if (signInAlerts.devicesRequest != null || signInAlerts.signInReviewRequest != null) devicesOpen = false
+    }
     val reporting = remember(watcher) { mutableStateOf(false) }
     if (devicesOpen && !blocked) DeviceLinkDevicesWindow(appState, onClose = { devicesOpen = false })
     // A request already on screen is taken down while the app is locked, so nothing can be answered until unlock.
@@ -104,9 +109,12 @@ internal fun DeviceLinkRequestHost(
         profileName = appState.profileName(request.accountRef),
         onReview = {
             appState.launchMutation {
-                if (appState.setActiveAccount(request.accountRef)) {
-                    watcher.refresh(currentAccounts.value)
-                }
+                reviewLinkRequestOnOtherProfile(
+                    watcher,
+                    request,
+                    { currentAccounts.value },
+                    appState::setActiveAccount,
+                )
             }
         },
     ) {
@@ -118,9 +126,7 @@ internal fun DeviceLinkRequestHost(
                 draft = draft,
                 notes = notes,
                 reporting = { reporting.value },
-                onReport = {
-                    launchLinkReport(appState, watcher, request, runtimeGeneration, reporting)
-                },
+                onReport = { launchLinkReport(appState, watcher, request, runtimeGeneration, reporting) },
                 onReviewDevices = showDevices,
             )
         }
@@ -337,7 +343,11 @@ internal fun DeviceLinkReviewPendingDialog(onNotNow: () -> Unit) {
         modifier = Modifier.testTag(DEVICE_LINK_REVIEW_PENDING_TAG),
         title = { Text(stringResource(R.string.link_request_title)) },
         text = { Text(stringResource(R.string.link_request_preparing)) },
-        confirmButton = { TextButton(onClick = onNotNow) { Text(stringResource(R.string.link_request_not_now)) } },
+        confirmButton = {
+            TextButton(onClick = { closeNow(onNotNow) }, enabled = acceptsInput) {
+                Text(stringResource(R.string.link_request_not_now))
+            }
+        },
     )
 }
 
@@ -357,10 +367,18 @@ internal fun DeviceLinkOtherProfileDialog(
         title = { Text(stringResource(R.string.link_request_title)) },
         text = { Text(stringResource(R.string.link_request_other_profile, profileName)) },
         confirmButton = {
-            TextButton(onClick = onReview, modifier = Modifier.testTag(DEVICE_LINK_REVIEW_TAG)) {
+            TextButton(
+                onClick = onReview,
+                enabled = acceptsInput,
+                modifier = Modifier.testTag(DEVICE_LINK_REVIEW_TAG),
+            ) {
                 Text(stringResource(R.string.link_request_review))
             }
         },
-        dismissButton = { TextButton(onClick = onNotNow) { Text(stringResource(R.string.link_request_not_now)) } },
+        dismissButton = {
+            TextButton(onClick = { closeNow(onNotNow) }, enabled = acceptsInput) {
+                Text(stringResource(R.string.link_request_not_now))
+            }
+        },
     )
 }

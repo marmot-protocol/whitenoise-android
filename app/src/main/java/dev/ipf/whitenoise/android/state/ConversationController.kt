@@ -2639,9 +2639,9 @@ class ConversationController(
                 previousFrame = previousFrame,
                 nextFrame = installed?.frame,
             )
-        val prepared = preparation.value
         if (!timelineWindowGeneration.isCurrent(preparationGeneration)) return
         assertMainThread { "applyTimelinePage commit" }
+        val prepared = excludeConfirmedMissingRows(preparation.value, preparationGeneration)
         val commitStartedAt = windowApplyNanoTime()
         recordInboundVisibleAttemptIfNeeded(inboundVisibilityReceipts, prepared)
         val fastExtend = canUseFastExtendCommit(snapshot, prepared)

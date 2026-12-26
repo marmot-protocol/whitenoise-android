@@ -1,7 +1,12 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -11,9 +16,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import dev.ipf.marmotkit.LinkChatProgressFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.share.activeAccountInvite
@@ -28,6 +38,7 @@ import dev.ipf.whitenoise.android.ui.common.StateAction
 import dev.ipf.whitenoise.android.ui.common.StatePage
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.devices.linkChatProgressText
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -254,7 +265,31 @@ internal fun EmptyChats(
         title = stringResource(title),
         message = stringResource(detail),
         scrollState = scrollState,
-        extra = { progress?.let { Text(linkChatProgressText(it)) } },
+        extra = {
+            if (progress != null) {
+                val left = minOf(progress.remaining, progress.total)
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.spaceSm),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = linkChatProgressText(progress),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                    if (progress.total > 0u) {
+                        val done = (progress.total - left).toFloat() / progress.total.toFloat()
+                        LinearProgressIndicator(progress = { done }, modifier = Modifier.fillMaxWidth())
+                    } else {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            } else if (arriving) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+        },
         primary = StateAction(stringResource(R.string.new_chat), create, modifier = origin),
     )
 }

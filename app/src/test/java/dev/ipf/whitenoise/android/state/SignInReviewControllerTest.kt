@@ -95,6 +95,59 @@ class SignInReviewControllerTest {
             assertTrue(controller.startedFresh)
         }
 
+    /** A failed initial local read surfaces a retryable failure and clears it once a check or refresh succeeds. */
+    @Test
+    fun aFailedInitialRefreshMarksFailureAndRecoversOnCheckOrRefresh() =
+        runTest {
+            val native = Native()
+            native.listed = { throw MarmotKitException.TransportClosed() }
+            val controller = SignInReviewController(ACCOUNT, native)
+            controller.refresh()
+            assertFalse(controller.list.loaded)
+            assertTrue(controller.list.initialLoadFailed)
+            assertTrue(controller.list.failed)
+            assertFalse(controller.list.checkFailed)
+
+            controller.check()
+            assertTrue(controller.list.loaded)
+            assertFalse(controller.list.initialLoadFailed)
+            assertFalse(controller.list.checkFailed)
+            assertFalse(controller.list.failed)
+            assertEquals(listOf("a", "b"), controller.list.signIns.map { it.slotIdHex })
+
+            val second = SignInReviewController(ACCOUNT, native)
+            second.refresh()
+            assertTrue(second.list.initialLoadFailed)
+            native.listed = { listOf(signIn("c")) }
+            second.refresh()
+            assertTrue(second.list.loaded)
+            assertFalse(second.list.initialLoadFailed)
+            assertFalse(second.list.failed)
+            assertEquals(listOf("c"), second.list.signIns.map { it.slotIdHex })
+        }
+
+    /** A successful empty local refresh must not hide a relay check failure after an initial local read failure. */
+    @Test
+    fun localRefreshDoesNotHideFailedRelayCheckAfterInitialReadFailure() =
+        runTest {
+            val native = Native()
+            native.listed = { throw MarmotKitException.TransportClosed() }
+            native.checked = { throw MarmotKitException.TransportClosed() }
+            val controller = SignInReviewController(ACCOUNT, native)
+            controller.refresh()
+            assertTrue(controller.list.initialLoadFailed)
+            controller.check()
+            assertTrue(controller.list.checkFailed)
+            assertFalse(controller.list.loaded)
+
+            native.listed = { emptyList() }
+            controller.refresh()
+            assertTrue(controller.list.loaded)
+            assertFalse(controller.list.initialLoadFailed)
+            assertTrue(controller.list.checkFailed)
+            assertTrue(controller.list.failed)
+        }
+
     /** A relay check that fails keeps the listed sign-ins and marks the failure; it is not "no sign-ins". */
     @Test
     fun aFailedCheckKeepsTheListAndMarksTheFailure() =
