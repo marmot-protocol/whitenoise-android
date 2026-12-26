@@ -308,6 +308,7 @@ internal fun ContactPickerScreen(
                                 accountIdHex = resolvedAccountIdHex,
                                 displayName = appState.displayName(resolvedAccountIdHex),
                                 npub = appState.npubForDisplay(resolvedAccountIdHex),
+                                isLookedUp = true,
                             )
                         if (
                             shouldAutoSelectResolvedIdentifier(
@@ -324,14 +325,14 @@ internal fun ContactPickerScreen(
                         val (profileModifier, profileClick) = rememberCandidateProfileClick(appState, candidate)
                         RecipientPersonRow(
                             person =
-                                NewMessagePerson(
-                                    candidate.copy(npub = appState.npubForDisplay(resolvedAccountIdHex)),
+                                listedPerson(
+                                    appState,
+                                    candidate,
                                     if (alreadyMember) {
                                         stringResource(R.string.add_member_already_in_group, candidate.displayName)
                                     } else {
                                         appState.shortNpub(resolvedAccountIdHex).takeIf { it.isNotBlank() }
                                     },
-                                    appState.contactAvatarSource(resolvedAccountIdHex),
                                 ),
                             modifier = profileModifier,
                             followedAccount = resolvedAccountIdHex,

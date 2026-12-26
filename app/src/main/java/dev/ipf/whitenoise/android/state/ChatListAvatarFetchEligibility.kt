@@ -64,8 +64,8 @@ internal data class ChatListAvatarFetchEligibility(
 
 /**
  * Evaluates whether [item] may trigger remote avatar fetches under [accountRef]'s live block-list state:
- * fails closed for pending invites, chats the user has left, unresolved confirmation snapshots, unconfirmed optimistic
- * or awaiting-authority Joins, blocked DM peers, and unavailable or unresolved block-list state.
+ * fails closed for pending invites, chats the user has left or was removed from, unresolved confirmation snapshots,
+ * unconfirmed optimistic or awaiting-authority Joins, blocked DM peers, and unavailable or unresolved block-list state.
  */
 internal fun BlockListMirror.chatListAvatarFetchEligibility(
     item: ChatListItem,

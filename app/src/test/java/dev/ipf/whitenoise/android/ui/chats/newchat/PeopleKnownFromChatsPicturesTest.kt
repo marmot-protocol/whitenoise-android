@@ -326,13 +326,11 @@ class PeopleKnownFromChatsPicturesTest {
     private fun open(group: InvitedProfileFixture.() -> AppGroupRecordFfi) {
         openChat(group)
         composeRule.setContent {
-            fixture.Shell(stage.chat) {
-                CompositionLocalProvider(
-                    LocalFollowedPeople provides followed,
-                    LocalRecipientSearchSource provides source,
-                ) {
-                    list?.let { name -> key(name) { lists.getValue(name)(fixture.state) } }
-                }
+            CompositionLocalProvider(
+                LocalFollowedPeople provides followed,
+                LocalRecipientSearchSource provides source,
+            ) {
+                fixture.Shell(stage.chat) { list?.let { name -> key(name) { lists.getValue(name)(fixture.state) } } }
             }
         }
         checks.settle()

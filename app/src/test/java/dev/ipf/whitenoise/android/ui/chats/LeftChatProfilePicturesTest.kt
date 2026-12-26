@@ -15,6 +15,7 @@ import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.acceptInvite
 import dev.ipf.whitenoise.android.state.applyGroupState
+import dev.ipf.whitenoise.android.state.foldGroupRecordForTest
 import dev.ipf.whitenoise.android.state.presentAccountProfileAsync
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.ACCOUNT_REF
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.BANNER_URL
@@ -28,7 +29,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.junit.After
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -102,13 +102,13 @@ class LeftChatProfilePicturesTest {
     @Test
     fun profileOpenedFromALeftChatsRowFollowsTheRow() =
         withChatList { chats ->
-            chats.publishItemsForTest(emptyList(), listOf(invited.row(invited.left().copy(archived = true))))
+            chats.report(invited.declined())
             openFromRow(chats)
             assertHeld()
 
-            composeRule.runOnIdle { chats.publishItemsForTest(emptyList(), listOf(invited.row(invited.reinvited()))) }
+            composeRule.runOnIdle { chats.report(invited.reinvited()) }
             assertHeld()
-            composeRule.runOnIdle { chats.publishItemsForTest(listOf(invited.row(joinedAgain()))) }
+            composeRule.runOnIdle { chats.report(joinedAgain()) }
             checks.await(PICTURE_URL, BANNER_URL)
         }
 
@@ -116,11 +116,11 @@ class LeftChatProfilePicturesTest {
     @Test
     fun leavingFromTheChatListStopsTheOpenProfile() =
         withChatList { chats ->
-            chats.items = listOf(invited.row(invited.accepted()))
+            chats.report(invited.accepted())
             openFromRow(chats)
             checks.await(PICTURE_URL, BANNER_URL)
 
-            composeRule.runOnIdle { chats.items = listOf(invited.row(invited.left())) }
+            composeRule.runOnIdle { chats.report(invited.left()) }
             checks.startOver()
             assertHeld()
         }
@@ -132,13 +132,15 @@ class LeftChatProfilePicturesTest {
         assertHeld()
     }
 
-    /** The same moment for a joined chat loads as before, instead of showing initials until the chat is back. */
+    /** The same moment for a joined chat: nobody can say yet that the user is still in it, and then MDK's rows do. */
     @Test
-    fun recreatedProfileOfAJoinedChatLoads() {
-        recreateProfileOf(invited.accepted())
-        checks.settle()
-        assertTrue("the picture is requested again", PICTURE_URL in checks.all())
-    }
+    fun recreatedProfileOfAJoinedChatLoadsOnceTheChatListIsBack() =
+        withChatList { chats ->
+            recreateProfileOf(invited.accepted())
+            assertHeld()
+            composeRule.runOnIdle { chats.report(invited.accepted()) }
+            checks.await(PICTURE_URL, BANNER_URL)
+        }
 
     /** The same person opened from outside the chat loads both images, with the left chat still open. */
     @Test
@@ -224,6 +226,14 @@ class LeftChatProfilePicturesTest {
         val chat = invited.conversation(group).also { conversation = it }
         composeRule.setContent { invited.Shell(chat) {} }
         return chat
+    }
+
+    /** Lets the chat list hear of [group] and its members as MDK reports them. */
+    private fun ChatsController.report(group: AppGroupRecordFfi) {
+        applyChatListRow(invited.chatListRow(group))
+        foldGroupRecordForTest(group)
+        applyLocalGroupDetails(group, checkNotNull(invited.row(group).memberSnapshot).members)
+        recompute(scheduleBackgroundEnrichment = false)
     }
 
     /** Runs [check] with a chat list of the account attached to the app. */

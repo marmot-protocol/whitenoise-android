@@ -275,7 +275,7 @@ class LeftChatPicturesTest {
     @Test
     fun theSamePersonInAJoinedChatStillLoads() {
         val chat = stage.open { left() }
-        val joined = stage.otherGroup()
+        val joined = fixture.accepted().copy(groupIdHex = "88".repeat(32))
         stage.attachChatList(chat.group)
         composeRule.runOnIdle { stage.knownFrom(joined) }
         var other by mutableStateOf(false)

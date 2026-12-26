@@ -40,8 +40,10 @@ internal class HeldPictureDownloads(
         answered = CountDownLatch(1)
         started = CountDownLatch(urls.size + 1)
         urls.forEach { url -> scope.launch { AvatarImageLoader.load(url, MediaTrustDomain.Unique, publicUrl = true) } }
+        // A key of its own each time, because the loader keeps the image of an earlier hold.
+        val group = "elsewhere ${System.nanoTime()}"
         scope.launch(Dispatchers.IO) {
-            GroupAvatarImageLoader.load("elsewhere") {
+            GroupAvatarImageLoader.load(group) {
                 await()
                 ChatPictureStage.pictureBytes
             }

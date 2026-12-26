@@ -93,6 +93,7 @@ internal class PictureRequestRuntime {
             },
             "listMedia" to { _ -> emptyList<Any>() },
             "chatListRow" to { args -> answered(args) { row() } },
+            "existingDirectConversation" to { _ -> null },
         )
 
     /** The ways out of a chat. */

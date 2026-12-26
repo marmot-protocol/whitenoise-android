@@ -86,7 +86,8 @@ internal fun rememberNewMessagePeople(
             if (identifierQuery && resolutionHex != null) {
                 resolvedHex
                     ?.let {
-                        listOf(RecipientSearch.Candidate(it, appState.displayName(it), appState.npubForDisplay(it)))
+                        val npub = appState.npubForDisplay(it)
+                        listOf(RecipientSearch.Candidate(it, appState.displayName(it), npub, isLookedUp = true))
                     }.orEmpty()
             } else {
                 matches

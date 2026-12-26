@@ -220,8 +220,8 @@ class SearchPicturesTest {
     /** Draws [content] over the chat list, as Search does. */
     private fun draw(content: @Composable () -> Unit) {
         composeRule.setContent {
-            fixture.Shell(conversation = null) {
-                CompositionLocalProvider(LocalFollowedPeople provides followed) { if (shown) content() }
+            CompositionLocalProvider(LocalFollowedPeople provides followed) {
+                fixture.Shell(conversation = null) { if (shown) content() }
             }
         }
         checks.settle()
