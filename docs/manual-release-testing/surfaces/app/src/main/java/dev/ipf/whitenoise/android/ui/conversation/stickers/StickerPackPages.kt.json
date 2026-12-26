@@ -259,6 +259,16 @@
           "MSG-046"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Sticker search waits less after a letter while reads are quick.",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/stickers/StickerPackPages.kt",
+        "anchor": "typingPause.measure({ !failed && (!capped || !typingPause.knowsReadTime) })",
+        "test_ids": [
+          "FIND-028"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []
