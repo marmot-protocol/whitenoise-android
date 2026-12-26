@@ -52,7 +52,7 @@ class LinkedDeviceQuestionsDeviceTest {
     @Test
     fun linkingElsewhereWithdrawsTheRejection() {
         val fixture = mountSignIn()
-        scrollTo(SIGN_IN_REJECT_TAG)
+        openSignInReview()
         compose.onNodeWithText(text(R.string.sign_in_question_new)).assertIsDisplayed()
         compose.onNodeWithTag(SIGN_IN_REJECT_TAG).performClick()
         compose.onNodeWithText(text(R.string.sign_in_reject_warning)).assertIsDisplayed()
@@ -66,7 +66,7 @@ class LinkedDeviceQuestionsDeviceTest {
             runBlocking { fixture.controller.refresh() }
         }
         compose.onNodeWithTag(SIGN_IN_REJECT_CONFIRM_TAG).assertDoesNotExist()
-        scrollTo(SIGN_IN_DISMISS_TAG)
+        compose.onNodeWithTag(SIGN_IN_DISMISS_TAG).assertIsDisplayed()
         compose.onNodeWithTag(SIGN_IN_REJECT_TAG).assertDoesNotExist()
         compose.runOnIdle { assertTrue(fixture.sent.isEmpty()) }
     }
@@ -75,7 +75,7 @@ class LinkedDeviceQuestionsDeviceTest {
     @Test
     fun recognizingASignInSaysHowToLinkIt() {
         val fixture = mountSignIn()
-        scrollTo(SIGN_IN_MINE_TAG)
+        openSignInReview()
         compose.onNodeWithTag(SIGN_IN_MINE_TAG).performClick()
         compose.onNodeWithTag(SIGN_IN_MINE_TAG).assertDoesNotExist()
         compose.onNodeWithText(text(R.string.sign_in_mine_state)).assertIsDisplayed()
@@ -161,19 +161,21 @@ class LinkedDeviceQuestionsDeviceTest {
             WhiteNoiseTheme {
                 val scope = rememberCoroutineScope()
                 var rejecting by remember { mutableStateOf<String?>(null) }
-                LinkedDevicesContent(
-                    LinkedDeviceRosterState(),
-                    onBack = {},
-                    health =
-                        LinkedDevicesHealth(
-                            review = SignInReviewState(fixture.controller.list, mine = fixture.mine.value),
-                        ),
-                    actions =
-                        LinkedDevicesActions(
-                            review = signInReviewActions(management, scope) { rejecting = it.rejectingSlot },
-                        ),
-                    showLoading = false,
-                )
+                var showSignIns by remember { mutableStateOf(false) }
+                val review = SignInReviewState(fixture.controller.list, mine = fixture.mine.value)
+                val reviewActions = signInReviewActions(management, scope) { rejecting = it.rejectingSlot }
+                if (showSignIns) {
+                    SignInReviewPage(review, reviewActions) { showSignIns = false }
+                } else {
+                    LinkedDevicesContent(
+                        LinkedDeviceRosterState(),
+                        onBack = {},
+                        health = LinkedDevicesHealth(review = review),
+                        actions = LinkedDevicesActions(review = reviewActions),
+                        showLoading = false,
+                        onOpenSignInReview = { showSignIns = true },
+                    )
+                }
                 LinkedDevicesDialogs(
                     management = management,
                     auth = DeviceLinkActionAuth { _, _ -> },
@@ -187,10 +189,10 @@ class LinkedDeviceQuestionsDeviceTest {
         return fixture
     }
 
-    /** Brings a row of the lazy Devices list on screen, whatever the phone's height. */
-    private fun scrollTo(tag: String) {
-        compose.onNodeWithTag(LINKED_DEVICES_LIST_TAG).performScrollToNode(hasTestTag(tag))
-        compose.onNodeWithTag(tag).assertIsDisplayed()
+    /** Opens the focused Sign-ins review sheet from the hub row. */
+    private fun openSignInReview() {
+        compose.onNodeWithTag(LINKED_DEVICES_LIST_TAG).performScrollToNode(hasTestTag(SIGN_INS_REVIEW_ROW_TAG))
+        compose.onNodeWithTag(SIGN_INS_REVIEW_ROW_TAG).assertIsDisplayed().performClick()
     }
 
     /** Resolves copy from the installed app, so the test follows the phone's language. */

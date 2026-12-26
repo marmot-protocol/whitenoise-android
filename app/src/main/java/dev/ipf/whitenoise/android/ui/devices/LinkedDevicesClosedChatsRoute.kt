@@ -4,7 +4,6 @@ package dev.ipf.whitenoise.android.ui.devices
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
-import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -146,19 +145,70 @@ internal fun LinkedDevicesClosedChatsPage(
             ClosedChatSection.entries.forEach { section ->
                 val entries = sections[section] ?: return@forEach
                 item(key = section.name) { SettingsSection(title = stringResource(section.title)) }
-                items(entries, key = { it.groupIdHex }) { chat ->
-                    ClosedChatStatus(
-                        chat,
-                        title(chat.groupIdHex) ?: stringResource(R.string.unknown),
-                        archived(chat.groupIdHex),
-                        onOpen(chat.groupIdHex),
-                        onActivate,
-                    )
+                groupClosedChatsForDisplay(entries).forEachIndexed { clusterIndex, cluster ->
+                    val clusterKey = "${section.name}:$clusterIndex:${cluster.first().groupIdHex}"
+                    item(key = clusterKey) {
+                        if (cluster.size == 1 && cluster.single().canActivate()) {
+                            val chat = cluster.single()
+                            ClosedChatStatus(
+                                chat,
+                                title(chat.groupIdHex) ?: stringResource(R.string.unknown),
+                                archived(chat.groupIdHex),
+                                onOpen(chat.groupIdHex),
+                                onActivate,
+                            )
+                        } else {
+                            SettingsGroup {
+                                cluster.forEach { chat ->
+                                    val isArchived = archived(chat.groupIdHex)
+                                    val open = onOpen(chat.groupIdHex)
+                                    row(chat.groupIdHex) { context ->
+                                        val chatTitle = title(chat.groupIdHex) ?: stringResource(R.string.unknown)
+                                        val detail = stringResource(chat.reasonText())
+                                        val subtitle =
+                                            if (isArchived) "${stringResource(R.string.archived)}\n$detail" else detail
+                                        if (open == null) {
+                                            SettingsValue(context, chatTitle, subtitle, leading = null)
+                                        } else {
+                                            SettingsAction(
+                                                context,
+                                                chatTitle,
+                                                open,
+                                                subtitle = subtitle,
+                                                leading = null,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
     }
 }
+
+/**
+ * Groups consecutive non-activatable chats into a single connected card while keeping each
+ * activatable chat paired with its own irreversible admin opt-in button.
+ */
+internal fun groupClosedChatsForDisplay(entries: List<ChatClosedToLinkedDevicesFfi>) =
+    buildList<List<ChatClosedToLinkedDevicesFfi>> {
+        var currentPassive = mutableListOf<ChatClosedToLinkedDevicesFfi>()
+        for (entry in entries) {
+            if (entry.canActivate()) {
+                if (currentPassive.isNotEmpty()) {
+                    add(currentPassive)
+                    currentPassive = mutableListOf()
+                }
+                add(listOf(entry))
+            } else {
+                currentPassive += entry
+            }
+        }
+        if (currentPassive.isNotEmpty()) add(currentPassive)
+    }
 
 /** The conversation and its irreversible admin action have separate tap targets. */
 @Composable

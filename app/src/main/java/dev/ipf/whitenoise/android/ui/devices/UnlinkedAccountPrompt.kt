@@ -89,6 +89,7 @@ internal fun UnlinkedAccountPrompt(
 ) {
     WhiteNoiseAlertDialog(
         onDismissRequest = {},
+        closeKey = onClose != null,
         properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
         modifier = Modifier.testTag(UNLINKED_ACCOUNT_PROMPT_TAG),
         title = { Text(stringResource(R.string.device_unlinked_title)) },
@@ -96,7 +97,8 @@ internal fun UnlinkedAccountPrompt(
         confirmButton = {
             // Removing the account deletes its local data, so the confirm takes the error colour.
             TextButton(
-                onClick = onRemove,
+                onClick = { closeNow(onRemove) },
+                enabled = acceptsInput,
                 modifier = Modifier.testTag(UNLINKED_ACCOUNT_REMOVE_TAG),
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
             ) {
@@ -106,7 +108,11 @@ internal fun UnlinkedAccountPrompt(
         dismissButton =
             onClose?.let { close ->
                 {
-                    TextButton(onClick = close, modifier = Modifier.testTag(UNLINKED_ACCOUNT_CLOSE_TAG)) {
+                    TextButton(
+                        onClick = { closeNow(close) },
+                        enabled = acceptsInput,
+                        modifier = Modifier.testTag(UNLINKED_ACCOUNT_CLOSE_TAG),
+                    ) {
                         Text(stringResource(R.string.close))
                     }
                 }

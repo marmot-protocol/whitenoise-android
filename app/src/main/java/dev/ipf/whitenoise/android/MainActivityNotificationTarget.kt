@@ -34,6 +34,7 @@ private enum class AuthenticatedInternalAction { SIGN_IN_ALERT, PROFILE_TILE, AP
 private data class ClassifiedInternalAction(
     val action: AuthenticatedInternalAction,
     val signInAlertAccount: String? = null,
+    val signInAlertOpenReview: Boolean = false,
 )
 
 /** Authenticates an internal navigation intent into one mutually exclusive route action, or null. */
@@ -42,8 +43,12 @@ private fun classifyInternalNavigationAction(
     tokens: NotificationTapTokens,
     notificationProfileTileRoute: NotificationProfileTileRoute,
 ): ClassifiedInternalAction? {
-    SignInAlertNavigation.accountRef(intent, tokens)?.let {
-        return ClassifiedInternalAction(AuthenticatedInternalAction.SIGN_IN_ALERT, signInAlertAccount = it)
+    SignInAlertNavigation.tap(intent, tokens)?.let { tap ->
+        return ClassifiedInternalAction(
+            AuthenticatedInternalAction.SIGN_IN_ALERT,
+            signInAlertAccount = tap.accountRef,
+            signInAlertOpenReview = tap.openReview,
+        )
     }
     return when {
         notificationProfileTileRoute.accept(intent, tokens) ->
@@ -82,6 +87,7 @@ internal fun consumeInternalNavigationIntent(
     appState.conversationDictation.clearMicrophoneRecovery()
     if (classified.action != AuthenticatedInternalAction.SIGN_IN_ALERT) {
         appState.signInAlerts.devicesRequest?.let { appState.signInAlerts.updateDevicesRequest(it) }
+        appState.signInAlerts.clearSignInReview()
     }
     if (classified.action != AuthenticatedInternalAction.PROFILE_TILE) notificationProfileTileRoute.dismiss()
     if (classified.action != AuthenticatedInternalAction.APP_UPDATE) onClearUpdateTap()
@@ -95,8 +101,9 @@ internal fun consumeInternalNavigationIntent(
                 pinTapGate = pinTapGate,
                 inbound = notificationInboundState,
                 foreground = foregroundConversationDismissal,
+                openReview = classified.signInAlertOpenReview,
             )
-            notificationInboundState.rememberPendingSignInAlertAccount(account)
+            notificationInboundState.rememberPendingSignInAlertAccount(account, classified.signInAlertOpenReview)
         }
         AuthenticatedInternalAction.PROFILE_TILE -> Unit
         AuthenticatedInternalAction.APP_UPDATE -> {
@@ -176,6 +183,7 @@ internal fun MainActivity.restoreSavedInboundNotificationRoutes(
                 pinTapGate = pinTapGate,
                 inbound = notificationInboundState,
                 foreground = foregroundConversationDismissal,
+                openReview = notificationInboundState.pendingSignInAlertOpenReview,
             )
         }
 }
@@ -198,11 +206,27 @@ internal fun activityInboundRouteOwnsForeground(
 
 /** Clears special internal routes superseded when a new chat, share, or link route is admitted. */
 internal fun MainActivity.clearCompetingInternalRoutesForInbound() {
+    clearCompetingInternalRoutesForInbound(
+        appState = appState,
+        appUpdateTaps = appUpdateTaps,
+        notificationProfileTileRoute = notificationProfileTileRoute,
+        notificationInboundState = notificationInboundState,
+    )
+}
+
+/** Clears special internal routes (including queued Devices and Sign-ins review handoffs) on a superseding route. */
+internal fun clearCompetingInternalRoutesForInbound(
+    appState: WhiteNoiseAppState,
+    appUpdateTaps: AppUpdateTapState,
+    notificationProfileTileRoute: NotificationProfileTileRoute,
+    notificationInboundState: NotificationInboundState,
+) {
     appState.conversationDictation.clearMicrophoneRecovery()
     appUpdateTaps.clearUpdateTap()
     appUpdateTaps.clearSummaryTap()
     notificationProfileTileRoute.dismiss()
     appState.signInAlerts.devicesRequest?.let { appState.signInAlerts.updateDevicesRequest(it) }
+    appState.signInAlerts.clearSignInReview()
     notificationInboundState.clearPendingSignInAlertAccount()
 }
 
