@@ -203,20 +203,22 @@ internal class ConversationForegroundRecord(
         }
     }
 
+    /** Gives a dictation its foreground protection. The card and the microphone of a voice note stay in front of it. */
     fun promoteDictation(
         notification: Notification,
         type: Int,
     ) {
         publishForeground(
-            notification,
-            connectionServiceType or type,
+            voice.notification ?: notification,
+            connectionServiceType or microphoneServiceType or type,
             acquireMicrophone = type and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE != 0,
-            replaceRecord = true,
+            replaceRecord = voice.notification == null,
         )
     }
 
+    /** Redraws the dictation card, unless a voice note that records right now covers it. */
     fun updateDictationNotification(notification: Notification) {
-        if (isCurrent() && dictation.hasForegroundLease) {
+        if (isCurrent() && dictation.hasForegroundLease && voice.notification == null) {
             val type = connectionServiceType or microphoneServiceType
             publishForeground(
                 notification,

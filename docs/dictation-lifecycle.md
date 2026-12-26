@@ -171,6 +171,10 @@ locked, no draft is written: recognized words wait in the process and reach the
 draft after the unlock, also those of a Retry tapped on the card. A Retry never
 sends. The card and the notices show the same generic text as always.
 
+A voice note that records keeps its own card and its microphone type in the shared
+foreground service. A dictation recording that waits underneath gets its card back
+when the voice note ends.
+
 Silence does not end a manual dictation. A provider that hears only room noise
 answers with no words, again and again. Retrying or keeping that audio would use up
 the retry budget or fill the 90-second buffer, and either would end the recording.
