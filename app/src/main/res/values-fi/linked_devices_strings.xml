@@ -76,6 +76,7 @@
     <string name="link_device_ended_link_failed">Linkitys ei valmistunut. Laite voi näkyä luettelossa vielä jonkin aikaa.</string>
     <string name="link_device_action_failed">Linkityksen vaihetta ei voitu suorittaa</string>
     <string name="link_device_lost_detail">Linkitys keskeytyi. Sulje vanha pyyntö toisella laitteellasi ja yritä sitten uudelleen.</string>
+    <string name="link_device_read_failed">Ei voitu tarkistaa, linkitetäänkö tätä laitetta. Mitään ei peruttu.</string>
     <string name="link_device_comparison_ready">Viimeistele tämän laitteen linkitys.</string>
     <string name="link_device_in_progress">Linkitys käynnissä</string>
     <string name="link_request_title">Linkitetäänkö uusi laite?</string>

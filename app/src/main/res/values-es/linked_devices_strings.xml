@@ -76,6 +76,7 @@
     <string name="link_device_ended_link_failed">La vinculación no terminó. Es posible que el dispositivo siga en la lista durante un tiempo.</string>
     <string name="link_device_action_failed">No se pudo completar ese paso de la vinculación</string>
     <string name="link_device_lost_detail">La vinculación se interrumpió. Cierra la solicitud anterior en tu otro dispositivo y vuelve a intentarlo.</string>
+    <string name="link_device_read_failed">No se pudo comprobar si este dispositivo se está vinculando. No se canceló nada.</string>
     <string name="link_device_comparison_ready">Termina de vincular este dispositivo.</string>
     <string name="link_device_in_progress">Vinculación en curso</string>
     <string name="link_request_title">¿Vincular un dispositivo nuevo?</string>

@@ -323,6 +323,14 @@
         "test_ids": [
           "SET-079"
         ]
+      },
+      {
+        "surface": "Linked devices: R.string.retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkSteps.kt",
+        "anchor": "R.string.retry",
+        "test_ids": [
+          "SET-079"
+        ]
       }
     ]
   },

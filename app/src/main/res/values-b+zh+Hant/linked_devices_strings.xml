@@ -76,6 +76,7 @@
     <string name="link_device_ended_link_failed">連結未完成。該裝置可能仍會在清單中顯示一段時間。</string>
     <string name="link_device_action_failed">無法完成該連結步驟</string>
     <string name="link_device_lost_detail">連結已中斷。請先關閉另一部裝置上的舊請求，然後再試一次。</string>
+    <string name="link_device_read_failed">無法確認此裝置是否正在連結。未取消任何操作。</string>
     <string name="link_device_comparison_ready">完成此裝置的連結。</string>
     <string name="link_device_in_progress">連結進行中</string>
     <string name="link_request_title">要連結新裝置嗎？</string>

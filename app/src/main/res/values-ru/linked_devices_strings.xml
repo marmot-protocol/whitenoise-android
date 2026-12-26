@@ -76,6 +76,7 @@
     <string name="link_device_ended_link_failed">Связывание не завершилось. Устройство может ещё некоторое время оставаться в списке.</string>
     <string name="link_device_action_failed">Не удалось выполнить этот шаг связывания</string>
     <string name="link_device_lost_detail">Связывание прервано. Закройте старый запрос на другом устройстве, затем повторите попытку.</string>
+    <string name="link_device_read_failed">Не удалось проверить, связывается ли это устройство. Ничего не отменено.</string>
     <string name="link_device_comparison_ready">Завершите привязку этого устройства.</string>
     <string name="link_device_in_progress">Связывание выполняется</string>
     <string name="link_request_title">Связать новое устройство?</string>

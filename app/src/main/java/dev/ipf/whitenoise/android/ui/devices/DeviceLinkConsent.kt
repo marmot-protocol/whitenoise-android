@@ -87,6 +87,11 @@ internal data class DeviceLinkConsentProfile(
     val avatarUrl: String?,
 )
 
+/**
+ * The approving device's request over the whole window: the repeated-request warning, or the consent step that must
+ * be unlocked before [content] may approve. [notes] come from the request host, so the step's explanation of the last
+ * unlock outlasts App Lock hiding this dialog (#6219).
+ */
 @Suppress("LongParameterList")
 @Composable
 internal fun DeviceLinkConsentDialog(
@@ -94,6 +99,7 @@ internal fun DeviceLinkConsentDialog(
     watcher: DeviceLinkRequestWatcher,
     request: DeviceLinkRequest,
     prompt: DeviceLinkPromptFfi,
+    notes: DeviceLinkConsentNotes,
     canRespond: () -> Boolean,
     onReport: () -> Unit,
     content: @Composable (canApprove: () -> Boolean) -> Unit,
@@ -125,6 +131,7 @@ internal fun DeviceLinkConsentDialog(
                         },
                         onClose = watcher::close,
                         onReport = onReport,
+                        notes = notes,
                         content = content,
                     )
                 }
@@ -139,7 +146,8 @@ internal fun DeviceLinkConsentDialog(
  * that does not go through names its reason, and a stop that finds the prompt still open, as when a dark mode change
  * recreates the page, is an interruption. Android ends the prompt itself on Home and screen off, as a cancel. A
  * finished unlock stays with the request and its emoji while competing requests briefly take it out of comparison.
- * Leaving the app locks it again, and the page says so (#6219).
+ * Leaving the app locks it again, and the page says so. The explanation is kept in [notes], which the request host
+ * holds above App Lock; the unlock lives in this page and ends with it (#6219).
  */
 @Suppress("LongParameterList")
 @Composable
@@ -149,6 +157,7 @@ internal fun DeviceLinkConsentGate(
     stillCurrent: () -> Boolean,
     onClose: () -> Unit,
     onReport: () -> Unit,
+    notes: DeviceLinkConsentNotes = rememberDeviceLinkConsentNotes(prompt.promptId),
     createPrompt: (Activity?) -> DeviceLinkCredentialPrompt = ::DeviceLinkCredentialPrompt,
     content: @Composable (canApprove: () -> Boolean) -> Unit,
 ) {
@@ -157,7 +166,7 @@ internal fun DeviceLinkConsentGate(
     val activity = context.findActivity()
     val device = remember(activity, prompt.promptId) { createPrompt(activity) }
     DisposableEffect(device) { onDispose(device::cancel) }
-    val lock = rememberDeviceLinkConsentLock(prompt.promptId)
+    val lock = rememberDeviceLinkConsentLock(notes)
     val comparing = prompt.state as? DeviceLinkPromptStateFfi.Comparing
     val verified = comparing != null && lock.unlockedCode == comparing.code
     val audio = context.getSystemService(AudioManager::class.java)

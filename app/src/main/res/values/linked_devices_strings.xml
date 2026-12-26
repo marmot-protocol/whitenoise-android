@@ -76,6 +76,7 @@
     <string name="link_device_ended_link_failed">Linking didn’t finish. The device may stay listed for a while.</string>
     <string name="link_device_action_failed">Couldn\'t complete that linking step</string>
     <string name="link_device_lost_detail">The link was interrupted. Close the old request on your other device, then try again.</string>
+    <string name="link_device_read_failed">Couldn’t check whether this device is being linked. Nothing was cancelled.</string>
     <string name="link_device_comparison_ready">Finish linking this device.</string>
     <string name="link_device_in_progress">Linking in progress</string>
     <string name="link_request_title">Link a new device?</string>

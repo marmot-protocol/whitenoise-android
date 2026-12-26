@@ -117,6 +117,7 @@ internal enum class DeviceLinkAction(
     ConfirmMatch(R.string.link_device_they_match),
     Cancel(R.string.cancel),
     TryAgain(R.string.link_device_try_again),
+    Retry(R.string.retry),
     Link(R.string.link_request_link),
     NotNow(R.string.link_request_not_now),
     Done(R.string.done),

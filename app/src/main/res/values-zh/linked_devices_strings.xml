@@ -76,6 +76,7 @@
     <string name="link_device_ended_link_failed">关联未完成。该设备可能仍会在列表中显示一段时间。</string>
     <string name="link_device_action_failed">无法完成该关联步骤</string>
     <string name="link_device_lost_detail">关联已中断。请先关闭另一台设备上的旧请求，然后重试。</string>
+    <string name="link_device_read_failed">无法确认此设备是否正在关联。未取消任何操作。</string>
     <string name="link_device_comparison_ready">完成此设备的关联。</string>
     <string name="link_device_in_progress">正在关联</string>
     <string name="link_request_title">要关联新设备吗？</string>

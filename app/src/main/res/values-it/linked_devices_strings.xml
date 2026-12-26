@@ -76,6 +76,7 @@
     <string name="link_device_ended_link_failed">Il collegamento non è terminato. Il dispositivo potrebbe restare in elenco per un po’.</string>
     <string name="link_device_action_failed">Impossibile completare questo passaggio del collegamento</string>
     <string name="link_device_lost_detail">Il collegamento è stato interrotto. Chiudi la vecchia richiesta sull’altro dispositivo, poi riprova.</string>
+    <string name="link_device_read_failed">Impossibile verificare se questo dispositivo è in fase di collegamento. Non è stato annullato nulla.</string>
     <string name="link_device_comparison_ready">Completa il collegamento di questo dispositivo.</string>
     <string name="link_device_in_progress">Collegamento in corso</string>
     <string name="link_request_title">Collegare un nuovo dispositivo?</string>

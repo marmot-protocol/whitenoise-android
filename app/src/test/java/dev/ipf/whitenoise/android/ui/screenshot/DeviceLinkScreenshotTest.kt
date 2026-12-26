@@ -29,6 +29,7 @@ import dev.ipf.whitenoise.android.ui.chats.ChatsArriving
 import dev.ipf.whitenoise.android.ui.chats.ChatsArrivingBanner
 import dev.ipf.whitenoise.android.ui.chats.EmptyChats
 import dev.ipf.whitenoise.android.ui.devices.DEVICE_LINK_FAILED_TAG
+import dev.ipf.whitenoise.android.ui.devices.DEVICE_LINK_PRIMARY_TAG
 import dev.ipf.whitenoise.android.ui.devices.DeviceLinkCode
 import dev.ipf.whitenoise.android.ui.devices.DeviceLinkComparisonBanner
 import dev.ipf.whitenoise.android.ui.devices.DeviceLinkOfferDialog
@@ -45,6 +46,7 @@ import dev.ipf.whitenoise.android.ui.devices.fixtureDevice
 import dev.ipf.whitenoise.android.ui.devices.longestNameCode
 import dev.ipf.whitenoise.android.ui.devices.lostLinkStep
 import dev.ipf.whitenoise.android.ui.devices.newDeviceLinkStep
+import dev.ipf.whitenoise.android.ui.devices.unreadLinkStep
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -52,6 +54,7 @@ import org.robolectric.annotation.Config
 
 /** The new device's explanation for a link that disappeared while it was under way. */
 private const val LOST_DETAIL = "The link was interrupted. Close the old request on your other device, then try again."
+private const val READ_FAILED_DETAIL = "Couldn’t check whether this device is being linked. Nothing was cancelled."
 
 /** Linking on both devices: waiting, the emoji comparison, the approval choices and how a link turns out. */
 @Config(qualifiers = "en-rUS-w360dp-h900dp-mdpi")
@@ -111,6 +114,22 @@ class DeviceLinkScreenshotTest : ShotsRobolectricTest() {
         }
         compose.onNodeWithTag(DEVICE_LINK_FAILED_TAG).assertIsDisplayed()
         compose.onRoot().captureRoboImage("src/test/snapshots/device_link_new_lost_unlock_cancelled_dark_large_rtl.png")
+    }
+
+    /** A page that could not read its link says so and offers Retry, not a new attempt or the lost-link advice. */
+    @Test fun newDeviceUnreadLight() {
+        compose.setScaledContent(ShotsLook.Light) { LinkThisDeviceContent(unreadLinkStep(), null, {}, {}) }
+        compose.onNodeWithText(READ_FAILED_DETAIL).assertIsDisplayed()
+        compose.onRoot().captureRoboImage("src/test/snapshots/device_link_new_unread_light.png")
+    }
+
+    /** The failed-read step and its Retry wrap in RTL at double font scale on dark surfaces. */
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h1400dp-mdpi")
+    fun newDeviceUnreadDarkLargeRtl() {
+        compose.setScaledContent(ShotsLook.DarkLargeRtl) { LinkThisDeviceContent(unreadLinkStep(), null, {}, {}) }
+        compose.onNodeWithTag(DEVICE_LINK_PRIMARY_TAG).assertIsDisplayed()
+        compose.onRoot().captureRoboImage("src/test/snapshots/device_link_new_unread_dark_large_rtl.png")
     }
 
     /** The approving device comparing, with Link device one tap away and the choices behind Options. */

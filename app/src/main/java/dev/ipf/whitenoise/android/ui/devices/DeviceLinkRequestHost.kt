@@ -110,12 +110,13 @@ internal fun DeviceLinkRequestHost(
             }
         },
     ) {
-        DeviceLinkApprovalGate(runtimeGeneration, request, blocked) { draft ->
+        DeviceLinkApprovalGate(runtimeGeneration, request, blocked) { draft, notes ->
             ActiveProfileLinkRequest(
                 appState = appState,
                 watcher = watcher,
                 request = request,
                 draft = draft,
+                notes = notes,
                 reporting = { reporting.value },
                 onReport = {
                     launchLinkReport(appState, watcher, request, runtimeGeneration, reporting)
@@ -181,17 +182,22 @@ internal fun DeviceLinkRequestPresentation(
     }
 }
 
-/** A lock hides the comparison. Only a different runtime, profile or prompt resets the entered choices. */
+/**
+ * A lock hides the comparison. Only a different runtime, profile or prompt resets the entered choices and the consent
+ * page's notes, so after App Lock the page still says why the last unlock did not go through, or that leaving the app
+ * locked it again. The unlock itself lives in the page, so approving after the lock always asks again (#6219).
+ */
 @Composable
 internal fun DeviceLinkApprovalGate(
     runtimeGeneration: Int,
     request: DeviceLinkRequest,
     blocked: Boolean,
-    content: @Composable (DeviceLinkApprovalDraft) -> Unit,
+    content: @Composable (DeviceLinkApprovalDraft, DeviceLinkConsentNotes) -> Unit,
 ) {
     key(runtimeGeneration, request.accountRef, request.promptId) {
         val draft = rememberApprovalDraft()
-        if (!blocked) content(draft)
+        val notes = rememberDeviceLinkConsentNotes(request.promptId)
+        if (!blocked) content(draft, notes)
     }
 }
 
@@ -205,7 +211,8 @@ internal fun WhiteNoiseAppState.profileName(accountRef: String): String {
  * The active profile's request over the whole window. Link device and Don't link go to MDK through a controller bound
  * to this profile and runtime; closing the window only returns the request to the chat list's notice. A failed
  * command is shown once and leaves the request, and the choices entered, in place. Touches that began before the
- * window appeared are ignored, and a repeated request's Review devices runs [onReviewDevices].
+ * window appeared are ignored, and a repeated request's Review devices runs [onReviewDevices]. The consent step
+ * explains its last unlock through the host's [notes], which outlast App Lock hiding the window.
  */
 @Suppress("LongParameterList")
 @Composable
@@ -214,6 +221,7 @@ private fun ActiveProfileLinkRequest(
     watcher: DeviceLinkRequestWatcher,
     request: DeviceLinkRequest,
     draft: DeviceLinkApprovalDraft,
+    notes: DeviceLinkConsentNotes,
     reporting: () -> Boolean,
     onReport: () -> Unit,
     onReviewDevices: () -> Unit,
@@ -250,7 +258,7 @@ private fun ActiveProfileLinkRequest(
     val reportCurrent: () -> Unit = {
         if (canRespond() && controller.running == null) onReport()
     }
-    DeviceLinkConsentDialog(appState, watcher, request, prompt, ::canRespond, reportCurrent) { canApprove ->
+    DeviceLinkConsentDialog(appState, watcher, request, prompt, notes, ::canRespond, reportCurrent) { canApprove ->
         DeviceLinkRequestContent(
             state = prompt.state,
             running = controller.running,
