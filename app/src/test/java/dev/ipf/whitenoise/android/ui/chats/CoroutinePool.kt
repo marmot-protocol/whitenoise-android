@@ -8,7 +8,8 @@ import kotlinx.coroutines.ExecutorCoroutineDispatcher
  * pictures there, so a test that asks this pool knows of work that no fixture can count.
  */
 internal object CoroutinePool {
-    private val threads = Class.forName("java.lang.management.ManagementFactory").getMethod("getThreadMXBean").invoke(null)
+    private val threads =
+        Class.forName("java.lang.management.ManagementFactory").getMethod("getThreadMXBean").invoke(null)
     private val threadTime =
         Class.forName("java.lang.management.ThreadMXBean").getMethod("getThreadCpuTime", Long::class.java)
     private val report =

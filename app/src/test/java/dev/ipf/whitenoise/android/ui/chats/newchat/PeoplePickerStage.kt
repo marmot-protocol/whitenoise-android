@@ -212,8 +212,7 @@ internal class PeoplePickerStage(
     }
 
     /** Whether the open list offers to look further by [offer]. */
-    fun isOffered(offer: String): Boolean =
-        composeRule.onAllNodes(hasTestTag(offer)).fetchSemanticsNodes().isNotEmpty()
+    fun isOffered(offer: String) = composeRule.onAllNodes(hasTestTag(offer)).fetchSemanticsNodes().isNotEmpty()
 
     /** The row of [person], whose name the search field can hold as well. */
     fun rowOf(person: String): SemanticsMatcher = hasText(person) and hasSetTextAction().not()

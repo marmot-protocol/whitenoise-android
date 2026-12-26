@@ -105,8 +105,7 @@ class WaitingPictureReasonsTest {
             }
         val wrong =
             cases.filter { (saving, first, second) ->
-                val holds = listOf(first, second).any { it.reasonHolds(saving) }
-                asksForPicture(saving, first, second) != holds
+                asksForPicture(saving, first, second) != (first.mayLoad(saving) || second.mayLoad(saving))
             }
         assertEquals(emptyList<Any>(), wrong)
         assertEquals("the savers are asked off the main thread", emptyList<String>(), questionsOnTheMainThread)
@@ -134,8 +133,7 @@ class WaitingPictureReasonsTest {
     }
 
     /** Whether this caller alone would be enough to request the picture. */
-    private fun Caller.reasonHolds(saving: Saving): Boolean =
-        keepsReason && (waiter != Waiter.PRE_WARM || saving == Saving.NEVER)
+    private fun Caller.mayLoad(saving: Saving) = keepsReason && (waiter != Waiter.PRE_WARM || saving == Saving.NEVER)
 
     /** Whether the picture's host is contacted after [callers] waited for the same picture, one after the other. */
     private fun asksForPicture(
@@ -216,8 +214,7 @@ class WaitingPictureReasonsTest {
     }
 
     /** Whether the shared picture still waits or downloads. */
-    private fun isUnderway(): Boolean =
-        AvatarImageLoader.isPreWarmQueuedForTest(PICTURE) || AvatarImageLoader.isInFlightForTest(PICTURE)
+    private fun isUnderway() = with(AvatarImageLoader) { isPreWarmQueuedForTest(PICTURE) || isInFlightForTest(PICTURE) }
 
     /** Turns [saver] on or off, on a metered network. */
     private fun save(

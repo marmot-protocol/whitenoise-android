@@ -113,7 +113,8 @@ class LeaveMissingFromDetailsTest {
         native.group = fixture.left().withPicture()
         archive(chat)
         composeRule.runOnIdle { chats.recompute(scheduleBackgroundEnrichment = false) }
-        assertTrue("the row still shows the held-back leave", chats.archivedItems.single().group.leaveBlocked)
+        val row = chats.archivedItems.single()
+        assertTrue("the row still shows the held-back leave", row.group.leaveBlocked)
         stage.assertAllRequested(groupPicturePlaces, chat)
     }
 
