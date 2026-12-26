@@ -1,0 +1,155 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/IdentityImageCropControls.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "IdentityImageCropBody",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/IdentityImageCropControls.kt",
+        "anchor": "fun IdentityImageCropBody(",
+        "test_ids": [
+          "PRO-002",
+          "GRP-003",
+          "AXY-027"
+        ]
+      },
+      {
+        "surface": "IdentityImageCropControls",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/IdentityImageCropControls.kt",
+        "anchor": "fun IdentityImageCropControls(",
+        "test_ids": [
+          "PRO-002",
+          "GRP-003",
+          "AXY-027"
+        ]
+      },
+      {
+        "surface": "IdentityImageCropStepButton",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/IdentityImageCropControls.kt",
+        "anchor": "fun IdentityImageCropStepButton(",
+        "test_ids": [
+          "PRO-002",
+          "GRP-003",
+          "AXY-027"
+        ]
+      },
+      {
+        "surface": "string:identity_crop_rotate",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/IdentityImageCropControls.kt",
+        "anchor": "R.string.photo_editor_rotate_clockwise",
+        "test_ids": [
+          "PRO-002",
+          "GRP-003",
+          "AXY-027"
+        ]
+      },
+      {
+        "surface": "R.string.media_viewer_zoom_out",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/IdentityImageCropControls.kt",
+        "anchor": "R.string.media_viewer_zoom_out",
+        "test_ids": [
+          "AXY-027"
+        ]
+      },
+      {
+        "surface": "R.string.media_viewer_zoom_image",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/IdentityImageCropControls.kt",
+        "anchor": "R.string.media_viewer_zoom_image",
+        "test_ids": [
+          "AXY-027"
+        ]
+      },
+      {
+        "surface": "R.string.identity_crop_move_left",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/IdentityImageCropControls.kt",
+        "anchor": "R.string.identity_crop_move_left",
+        "test_ids": [
+          "AXY-027"
+        ]
+      },
+      {
+        "surface": "R.string.identity_crop_move_up",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/IdentityImageCropControls.kt",
+        "anchor": "R.string.identity_crop_move_up",
+        "test_ids": [
+          "AXY-027"
+        ]
+      },
+      {
+        "surface": "R.string.identity_crop_move_down",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/IdentityImageCropControls.kt",
+        "anchor": "R.string.identity_crop_move_down",
+        "test_ids": [
+          "AXY-027"
+        ]
+      },
+      {
+        "surface": "R.string.identity_crop_move_right",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/IdentityImageCropControls.kt",
+        "anchor": "R.string.identity_crop_move_right",
+        "test_ids": [
+          "AXY-027"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "TalkBack actions on the crop area",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/IdentityImageCropControls.kt",
+        "anchor": "fun identityImageCropActions(",
+        "test_ids": [
+          "AXY-027"
+        ]
+      },
+      {
+        "surface": "Step announcements",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/IdentityImageCropControls.kt",
+        "anchor": "fun rememberIdentityImageCropStepAnnouncer(",
+        "test_ids": [
+          "AXY-027"
+        ]
+      },
+      {
+        "surface": "R.string.media_viewer_image_scale",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/IdentityImageCropControls.kt",
+        "anchor": "R.string.media_viewer_image_scale",
+        "test_ids": [
+          "AXY-027"
+        ]
+      },
+      {
+        "surface": "R.string.identity_crop_moved_left",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/IdentityImageCropControls.kt",
+        "anchor": "R.string.identity_crop_moved_left",
+        "test_ids": [
+          "AXY-027"
+        ]
+      },
+      {
+        "surface": "R.string.identity_crop_moved_up",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/IdentityImageCropControls.kt",
+        "anchor": "R.string.identity_crop_moved_up",
+        "test_ids": [
+          "AXY-027"
+        ]
+      },
+      {
+        "surface": "R.string.identity_crop_moved_down",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/IdentityImageCropControls.kt",
+        "anchor": "R.string.identity_crop_moved_down",
+        "test_ids": [
+          "AXY-027"
+        ]
+      },
+      {
+        "surface": "R.string.identity_crop_moved_right",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/IdentityImageCropControls.kt",
+        "anchor": "R.string.identity_crop_moved_right",
+        "test_ids": [
+          "AXY-027"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

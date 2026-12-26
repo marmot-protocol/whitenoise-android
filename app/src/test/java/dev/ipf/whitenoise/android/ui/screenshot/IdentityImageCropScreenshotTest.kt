@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.media.IdentityImageCropShape
 import dev.ipf.whitenoise.android.media.editor.EditorPixelSize
@@ -17,7 +18,9 @@ import org.robolectric.annotation.Config
  *
  * The mask is the promise the surface makes: whatever it frames is what gets uploaded. These record
  * both shapes against a source with an off-centre landmark, so a mask that drifts, stretches or
- * stops clipping is visible rather than something only the published bytes would reveal.
+ * stops clipping is visible rather than something only the published bytes would reveal. The
+ * zoom, turn and move controls are recorded on a 320 dp phone dark, right to left at twice the
+ * font size, and on its side, where they sit beside the crop.
  */
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class IdentityImageCropScreenshotTest : ShotsComposeTest() {
@@ -28,14 +31,34 @@ class IdentityImageCropScreenshotTest : ShotsComposeTest() {
     @Test
     fun groupCropSquareLight() = capture(IdentityImageCropShape.RoundedSquare, "identity_crop_rounded_square_light")
 
+    /** Zoomed in on a small phone in dark theme, every zoom and move control is enabled. */
+    @Test
+    @Config(qualifiers = "en-w320dp-h640dp-mdpi")
+    fun avatarCropZoomedDark() =
+        capture(IdentityImageCropShape.Circle, "identity_crop_circle_zoomed_dark", dark = true, zoomSteps = 2)
+
+    /** Right to left at twice the font size, the zoom row mirrors while the moves keep on-screen order. */
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w320dp-h640dp-mdpi", fontScale = 2f)
+    fun avatarCropRtlLargeFont() = capture(IdentityImageCropShape.Circle, "identity_crop_circle_rtl_large_font")
+
+    /** On a phone on its side the controls sit beside the crop, which keeps the window's height. */
+    @Test
+    @Config(qualifiers = "en-w640dp-h320dp-mdpi")
+    fun groupCropLandscapeLight() =
+        capture(IdentityImageCropShape.RoundedSquare, "identity_crop_rounded_square_landscape_light")
+
+    /** Opens the crop over the landmark source, takes [zoomSteps] zoom-in taps and records the dialog as [name]. */
     private fun capture(
         shape: IdentityImageCropShape,
         name: String,
+        dark: Boolean = false,
+        zoomSteps: Int = 0,
     ) {
         val preview = landmarkSource()
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false, amoled = false) {
+            WhiteNoiseTheme(darkTheme = dark, amoled = false) {
                 IdentityImageCropDialog(
                     preview = preview.asImageBitmap(),
                     sourceSize = EditorPixelSize(preview.width, preview.height),
@@ -46,6 +69,10 @@ class IdentityImageCropScreenshotTest : ShotsComposeTest() {
             }
         }
         composeRule.mainClock.advanceTimeBy(ADVANCE_MILLIS)
+        repeat(zoomSteps) {
+            composeRule.onNodeWithTag("identity_crop.zoom_in").performClick()
+            composeRule.mainClock.advanceTimeBy(ADVANCE_MILLIS)
+        }
         composeRule.onNodeWithTag("identity_crop.dialog").captureRoboImage("src/test/snapshots/$name.png")
     }
 

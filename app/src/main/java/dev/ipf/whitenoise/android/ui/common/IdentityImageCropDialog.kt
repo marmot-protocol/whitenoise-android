@@ -4,10 +4,8 @@ import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,7 +15,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -35,7 +32,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.FilterQuality
@@ -49,10 +45,16 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -132,16 +134,16 @@ internal fun IdentityImageCropDialog(
                     val selected = crop
                     surface.close { onConfirm(selected) }
                 })
-                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    IdentityImageCropCanvas(
-                        preview = preview,
-                        sourceSize = sourceSize,
-                        crop = crop,
-                        shape = shape,
-                        onCrop = { transform -> crop = transform(crop) },
-                    )
-                }
-                IdentityImageCropActions(onRotate = { crop = crop.rotatedClockwise() })
+                IdentityImageCropEditor(
+                    preview = preview,
+                    sourceSize = sourceSize,
+                    shape = shape,
+                    crop = crop,
+                    onCrop = { transform -> crop = transform(crop) },
+                    onStep = { step -> crop.stepped(step, sourceSize).takeIf { it != crop }?.also { crop = it } },
+                    onRotate = { crop = crop.rotatedClockwise() },
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
             }
         }
     }
@@ -174,7 +176,56 @@ private fun IdentityImageCropTopBar(
     )
 }
 
-/** The masked square that shows exactly the pixels the crop selects. */
+/**
+ * The crop and the controls that adjust it without a gesture, arranged by [IdentityImageCropBody].
+ *
+ * [onStep] applies a step and returns the new crop, or null when the step changed nothing. Each change is announced
+ * from the dialog's own window, which is where TalkBack's focus is.
+ */
+@Composable
+private fun IdentityImageCropEditor(
+    preview: ImageBitmap,
+    sourceSize: EditorPixelSize,
+    shape: IdentityImageCropShape,
+    crop: IdentityImageCrop,
+    onCrop: ((IdentityImageCrop) -> IdentityImageCrop) -> Unit,
+    onStep: (IdentityImageCropStep) -> IdentityImageCrop?,
+    onRotate: () -> Unit,
+    modifier: Modifier,
+) {
+    val announceStep = rememberIdentityImageCropStepAnnouncer()
+    IdentityImageCropBody(
+        modifier = modifier,
+        crop = {
+            IdentityImageCropCanvas(
+                preview = preview,
+                sourceSize = sourceSize,
+                crop = crop,
+                shape = shape,
+                onCrop = onCrop,
+                actions =
+                    identityImageCropActions(crop, sourceSize) { step ->
+                        onStep(step)?.let { announceStep(step, it, true) }
+                    },
+            )
+        },
+        controls = { placement ->
+            IdentityImageCropControls(
+                crop = crop,
+                sourceSize = sourceSize,
+                onStep = { step -> onStep(step)?.let { announceStep(step, it, false) } },
+                onRotate = onRotate,
+                modifier = placement,
+            )
+        },
+    )
+}
+
+/**
+ * The masked square that shows exactly the pixels the crop selects, as large as its slot allows.
+ *
+ * TalkBack reads it as the crop area with its zoom, and offers [actions] to zoom and move it without a gesture.
+ */
 @Composable
 private fun IdentityImageCropCanvas(
     preview: ImageBitmap,
@@ -182,6 +233,7 @@ private fun IdentityImageCropCanvas(
     crop: IdentityImageCrop,
     shape: IdentityImageCropShape,
     onCrop: ((IdentityImageCrop) -> IdentityImageCrop) -> Unit,
+    actions: List<CustomAccessibilityAction>,
 ) {
     // A gesture sends many deltas before anything recomposes, so it reports how to change the crop
     // rather than what to set it to. Handing over a value would apply every delta of a drag to
@@ -192,15 +244,20 @@ private fun IdentityImageCropCanvas(
             IdentityImageCropShape.Circle -> RoundedCornerShape(percent = 50)
             IdentityImageCropShape.RoundedSquare -> RoundedCornerShape(IdentityImageCropDefaults.MaskCorner)
         }
+    val areaLabel = stringResource(R.string.identity_crop_area)
+    val zoomLabel = identityImageCropZoomLabel(crop, LocalResources.current)
     Box(
         modifier =
             Modifier
-                .fillMaxWidth()
                 .padding(IdentityImageCropDefaults.EdgePadding)
                 .aspectRatio(1f)
                 .clip(maskShape)
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                .testTag("identity_crop.canvas"),
+                .semantics {
+                    contentDescription = areaLabel
+                    stateDescription = zoomLabel
+                    customActions = actions
+                }.testTag("identity_crop.canvas"),
     ) {
         Canvas(
             modifier =
@@ -234,23 +291,6 @@ private fun IdentityImageCropCanvas(
                     filterQuality = FilterQuality.Medium,
                 )
             }
-        }
-    }
-}
-
-/** Turning sits under the picture, the only control the canvas itself needs. */
-@Composable
-private fun IdentityImageCropActions(onRotate: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(IdentityImageCropDefaults.EdgePadding),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        FilledTonalIconButton(onClick = onRotate, modifier = Modifier.testTag("identity_crop.rotate")) {
-            Icon(
-                painterResource(R.drawable.ic_refresh),
-                contentDescription = stringResource(R.string.photo_editor_rotate_clockwise),
-            )
         }
     }
 }

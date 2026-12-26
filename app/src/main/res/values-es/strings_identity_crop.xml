@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="identity_crop_area">Área de recorte</string>
+    <string name="identity_crop_move_left">Mover la foto a la izquierda</string>
+    <string name="identity_crop_move_right">Mover la foto a la derecha</string>
+    <string name="identity_crop_move_up">Mover la foto hacia arriba</string>
+    <string name="identity_crop_move_down">Mover la foto hacia abajo</string>
+    <string name="identity_crop_moved_left">Movida a la izquierda</string>
+    <string name="identity_crop_moved_right">Movida a la derecha</string>
+    <string name="identity_crop_moved_up">Movida hacia arriba</string>
+    <string name="identity_crop_moved_down">Movida hacia abajo</string>
+</resources>
