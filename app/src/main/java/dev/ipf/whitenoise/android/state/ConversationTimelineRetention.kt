@@ -1,7 +1,11 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.TimelineMessageChangeFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.marmotkit.TimelineRemoveReasonFfi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Rows the app keeps beyond MDK's bounded window.
@@ -139,6 +143,9 @@ internal fun ConversationController.pruneRetainedTimelineRows(prepared: Prepared
             .take(excess)
             .map { (id, _) -> id }
             .toList()
+    if (evicted.any { authoritativeTimelineOrderByMessageId.getValue(it) < windowLow }) {
+        window.pagePosition.onOldestRowsEvicted()
+    }
     evicted.forEach(::removeProjectedRecord)
     return evicted
 }
@@ -172,6 +179,51 @@ internal fun departedRetainedIds(
                     else -> true
                 }
         }.keys
+}
+
+/** Whether rows held from before an extending page stay, which they do unless the page starts the history. */
+internal fun keepsRowsBefore(
+    page: TimelinePageFfi,
+    heldOrder: Map<String, ULong>,
+    pageOrder: Map<String, ULong>,
+): Boolean {
+    val low = pageOrder.values.minOrNull() ?: return false
+    return page.hasMoreBefore && heldOrder.values.any { it < low }
+}
+
+/**
+ * The oldest row shown when [handle]'s window does not reach it. MDK starts again from the opening size when a window
+ * returns to the newest message, while the timeline keeps the rows it has shown. MDK pages from its window, so an
+ * older page would only bring rows that are already on screen.
+ */
+internal fun ConversationController.oldestShownRowOutsideWindow(handle: PagingHandle): String? {
+    val windowRows = handle.latestInstalledPage?.messages ?: return null
+    val oldestShown =
+        timeline
+            .firstOrNull { it.authoritativeOrder != null && retainsTimelineRecord(it.record.messageIdHex) }
+            ?.record
+            ?.messageIdHex
+    return oldestShown?.takeIf { id -> windowRows.none { it.messageIdHex == id } }
+}
+
+/**
+ * Moves the window to the oldest row shown; callers hold the active-call guard. Null when it reaches that row already
+ * or cannot jump, or once [handle] has retired. A row that MDK dropped while its window was elsewhere leaves the
+ * timeline, and the next one is tried.
+ */
+internal suspend fun ConversationController.moveToOldestShownRow(handle: PagingHandle): TimelinePageOutcome? {
+    val target = oldestShownRowOutsideWindow(handle)
+    if (target == null || !ownsTimelineHandle(handle)) return null
+    return when (val jump = withContext(Dispatchers.IO) { handle.jumpToMessage(target) }) {
+        is ConversationJumpOutcome.Window -> jump.outcome
+        ConversationJumpOutcome.Unsupported -> null
+        ConversationJumpOutcome.Missing -> {
+            if (ownsTimelineHandle(handle)) {
+                applyTimelineChanges(listOf(TimelineMessageChangeFfi.Remove(target, TimelineRemoveReasonFfi.PRUNED)))
+            }
+            moveToOldestShownRow(handle)
+        }
+    }
 }
 
 /** How far [order] lies outside the closed range, zero when inside it. */

@@ -1,0 +1,206 @@
+package dev.ipf.whitenoise.android.ui.conversation
+
+import android.os.Looper
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.state.BoundedConversationWindow
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ConversationLiveSubscriptions
+import dev.ipf.whitenoise.android.state.ConversationPageLoad
+import dev.ipf.whitenoise.android.state.ConversationPagingOrigin
+import dev.ipf.whitenoise.android.state.FfiConversationWindowHandle
+import dev.ipf.whitenoise.android.state.MAX_RETAINED_TIMELINE_ROWS
+import dev.ipf.whitenoise.android.state.MESSAGE_EDIT_EVENT_KIND
+import dev.ipf.whitenoise.android.state.ScriptedConversationGroupStateSubscription
+import dev.ipf.whitenoise.android.state.conversationTimelineGroupRoster
+import dev.ipf.whitenoise.android.state.conversationTimelineMemberSnapshot
+import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
+import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.loadOlderPageInternal
+import dev.ipf.whitenoise.android.state.returnToLatestWindow
+import dev.ipf.whitenoise.android.state.timelineRecord
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.Duration
+
+/**
+ * Older history after a return to the newest messages. MDK shrinks its window to the opening size then, while the
+ * app keeps the rows it has shown, so the window no longer says what lies before them.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "en")
+class ReturnedWindowPagingTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    /** A chat whose visible rows nearly fit on screen loads its history once and then leaves MDK alone. */
+    @Test
+    fun aChatThatNearlyFitsOnScreenStopsPagingOnceItIsLoaded() =
+        withWindow(rowCount = 70, hiddenEvery = 2) { window, controller ->
+            composeRule.setContent { PagedTranscript(controller) }
+            awaitCondition { !controller.hasMoreBefore }
+            settle()
+            val commands = window.commands.toList()
+            assertEquals("LATEST", commands.last())
+            settle()
+            assertEquals("still paging: $commands", commands.size, window.commands.size)
+            assertFalse(controller.hasMoreBefore)
+        }
+
+    /** A reader back at the top of the rows kept on screen gets the ones before them. */
+    @Test
+    fun olderPagesGoOnFromTheOldestRowShown() =
+        withWindow(rowCount = 500) { window, controller ->
+            repeat(7) { controller.assertOlderPageAdvances(window) }
+            val shown = controller.timeline.size
+            assertTrue(onMain { controller.returnToLatestWindow() })
+            assertEquals("the rows shown stay", shown, controller.timeline.size)
+            controller.assertOlderPageAdvances(window)
+        }
+
+    /** The oldest row shown can expire while the window is at the newest messages. The page still comes. */
+    @Test
+    fun anOlderPageSkipsARowThatMdkDroppedMeanwhile() =
+        withWindow(rowCount = 200) { window, controller ->
+            repeat(2) { controller.assertOlderPageAdvances(window) }
+            assertTrue(onMain { controller.returnToLatestWindow() })
+            window.rows.removeAt(window.rows.size - controller.timeline.size)
+            controller.assertOlderPageAdvances(window)
+        }
+
+    /** The app keeps a limited number of rows. The oldest ones it drops on a return can be loaded again. */
+    @Test
+    fun rowsTheAppDroppedOnAReturnCanBeLoadedAgain() =
+        withWindow(rowCount = MAX_RETAINED_TIMELINE_ROWS + 20) { window, controller ->
+            while (controller.hasMoreBefore) {
+                assertEquals(ConversationPageLoad.ADVANCED, controller.pageOlderFromTheTop())
+            }
+            assertTrue(onMain { controller.returnToLatestWindow() })
+            assertEquals(MAX_RETAINED_TIMELINE_ROWS, controller.timeline.size)
+            assertEquals(window.rows[20].messageIdHex, controller.oldestShown())
+            assertEquals(ConversationPageLoad.ADVANCED, controller.pageOlderFromTheTop())
+            assertEquals(window.rows.first().messageIdHex, controller.oldestShown())
+        }
+
+    /** One older page brings new rows, and the timeline shows the newest part of the chat without a gap. */
+    private fun ConversationController.assertOlderPageAdvances(window: BoundedConversationWindow) {
+        val load = pageOlderFromTheTop()
+        assertEquals("${window.commands}", ConversationPageLoad.ADVANCED, load)
+        val newest = window.rows.takeLast(timeline.size)
+        assertEquals(newest.map { it.messageIdHex }, timeline.map { it.record.messageIdHex })
+    }
+
+    private fun ConversationController.oldestShown(): String = timeline.first().record.messageIdHex
+
+    /** Pages as the prefetch does for a reader a few rows below the oldest one. */
+    private fun ConversationController.pageOlderFromTheTop(): ConversationPageLoad =
+        onMain {
+            loadOlderPageInternal(timeline[ROWS_BELOW_TOP].record.messageIdHex, ConversationPagingOrigin.AUTOMATIC)
+        }
+
+    /** The production paging loops over a reversed list of the controller's rows, twelve of them on screen. */
+    @Composable
+    private fun PagedTranscript(controller: ConversationController) {
+        val listState = rememberLazyListState()
+        val viewport = remember(listState) { ConversationTimelineViewport(listState) }
+        val coordinator =
+            remember(listState) { ConversationScrollCoordinator(LazyListConversationScrollWriter(listState)) }
+        val anchored = remember { ConversationSeededTailState(initialTimelineAnchored = true, initialCommitted = true) }
+        val publication = controller.timeline
+        val rows = publication.filter(::conversationTimelineRowVisible)
+        LaunchedEffect(controller) { collectOlderPagingRequests(listState, controller, anchored, coordinator) }
+        LaunchedEffect(controller) { collectNewerPagingRequests(viewport, controller, anchored, coordinator) }
+        LazyColumn(
+            state = listState,
+            reverseLayout = true,
+            modifier =
+                Modifier.height(480.dp).measureConversationTimelinePadding(viewport, 0.dp, 0.dp, publication),
+        ) {
+            items(rows.size, key = { rows[rows.lastIndex - it].presentationId }) { index ->
+                Text(rows[rows.lastIndex - index].record.plaintext.orEmpty(), Modifier.height(40.dp))
+            }
+        }
+    }
+
+    private fun withWindow(
+        rowCount: Int,
+        hiddenEvery: Int = Int.MAX_VALUE,
+        check: (BoundedConversationWindow, ConversationController) -> Unit,
+    ) {
+        val rows =
+            MutableList(rowCount) { index ->
+                val row = timelineRecord((index + 1).toString(16).padStart(64, '0'), (index + 1).toULong())
+                if (index % hiddenEvery == 1) row.copy(kind = MESSAGE_EDIT_EVENT_KIND) else row
+            }
+        val window = BoundedConversationWindow(rows)
+        val group = conversationTimelineTestGroup()
+        val subscriptions =
+            ConversationLiveSubscriptions(
+                openTimeline = { _, _, _ -> FfiConversationWindowHandle(window, release = {}) },
+                openGroupState = { _, _ -> ScriptedConversationGroupStateSubscription(group) },
+            )
+        val controller =
+            ConversationController(
+                appState = conversationTimelineTestAppState(subscriptions),
+                initialGroup = group,
+                initialMemberSnapshot = conversationTimelineMemberSnapshot(),
+                groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
+                startOnConstruction = true,
+            )
+        try {
+            awaitCondition { controller.hasMoreBefore && controller.window.readySubscription != null }
+            check(window, controller)
+        } finally {
+            controller.onCleared()
+        }
+    }
+
+    /** Runs [block] on the main thread as the screen does, which also has to run the commits it posts there. */
+    private fun <T> onMain(block: suspend () -> T): T {
+        val result = CoroutineScope(Dispatchers.Main.immediate).async { block() }
+        awaitCondition { result.isCompleted }
+        return runBlocking { result.await() }
+    }
+
+    private fun awaitCondition(condition: () -> Boolean) =
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            advance()
+            condition()
+        }
+
+    /** Gives window commands time to finish and the paging loops time to ask again. */
+    private fun settle() {
+        var frames = 0
+        awaitCondition { ++frames > SETTLE_FRAMES }
+    }
+
+    private fun advance() {
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
+        Snapshot.sendApplyNotifications()
+    }
+
+    private companion object {
+        const val ROWS_BELOW_TOP = 10
+        const val SETTLE_FRAMES = 100
+    }
+}

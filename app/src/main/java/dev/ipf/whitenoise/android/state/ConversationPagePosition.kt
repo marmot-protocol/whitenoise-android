@@ -10,21 +10,33 @@ import dev.ipf.marmotkit.TimelinePageFfi
 internal class ConversationPagePosition {
     var messageIds by mutableStateOf(emptyList<String>())
         private set
+
+    /** Whether there is history before the oldest row held, which can be older than the window's first row. */
     var hasMoreBefore by mutableStateOf(false)
         private set
     var hasMoreAfter by mutableStateOf(false)
 
-    /** Publishes a page and reports whether the newest boundary moved or gained more history. */
+    /**
+     * Publishes a page and reports whether the newest boundary moved or gained more history. A page behind held rows
+     * ([keepsRowsBefore]) only says that something is before itself, which those rows are, so the last answer about
+     * what lies before them stays.
+     */
     fun publish(
         page: TimelinePageFfi,
         precomputedMessageIds: List<String>? = null,
+        keepsRowsBefore: Boolean = false,
     ): Boolean {
         val nextIds = precomputedMessageIds ?: page.messages.map(TimelineMessageRecordFfi::messageIdHex)
         val newerEdgeChanged = nextIds.lastOrNull() != messageIds.lastOrNull() || (page.hasMoreAfter && !hasMoreAfter)
         messageIds = nextIds
-        hasMoreBefore = page.hasMoreBefore
+        if (!keepsRowsBefore) hasMoreBefore = page.hasMoreBefore
         hasMoreAfter = page.hasMoreAfter
         return newerEdgeChanged
+    }
+
+    /** Notes that the oldest rows held were dropped to save memory and can be paged in again. */
+    fun onOldestRowsEvicted() {
+        hasMoreBefore = true
     }
 
     /** Drops the retired window's IDs while retaining the last known pagination flags. */
@@ -45,6 +57,7 @@ internal fun ConversationController.commitPagePosition(
 ) {
     val revision = nextFrame?.revision
     val newWindow = revision != null && revision.generation != previousFrame?.revision?.generation
-    val newerEdgeChanged = updatePagination && window.pagePosition.publish(page, prepared.rawMessageIds)
+    val newerEdgeChanged =
+        updatePagination && window.pagePosition.publish(page, prepared.rawMessageIds, prepared.keepsRowsBefore)
     automaticPaging.onPageApplied(replaceWindow, revision, renewNewerDemand = newWindow || newerEdgeChanged)
 }
