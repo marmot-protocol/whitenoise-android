@@ -149,7 +149,8 @@ private fun GroupPolicySectionGroup(
         }
         groupMediaServersRow(controller, onOpenMediaServers)
         if (controller.isSelfMember) {
-            groupAccountDevicesRows(inputs.accountDevicesReadiness, controller.waitingNames(), !mutationsBlocked) {
+            val enabled = !mutationsBlocked && controller.accountDevices.confirmedForVisit
+            groupAccountDevicesRows(inputs.accountDevicesReadiness, controller.waitingNames(), enabled) {
                 accountDevicesConfirmOpen = true
             }
         }
@@ -356,6 +357,7 @@ private fun GroupManagementDialogs(
                 !mutationsBlocked &&
                     actingMemberHex != null &&
                     controller.isSelfAdmin &&
+                    controller.accountDevices.confirmedForVisit &&
                     inputs.accountDevicesReadiness?.activation == AccountDevicesActivationFfi.ELIGIBLE,
             onConfirm = {
                 accountDevicesConfirmOpen = false

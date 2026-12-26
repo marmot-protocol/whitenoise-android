@@ -6,6 +6,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -453,6 +454,7 @@ class ProfileGroupLastMessageControllerTest {
                     nowMillis = { testScheduler.currentTime },
                     loaded = found("expiring", "soon gone", expiresAtMillis = DEADLINE_MILLIS),
                 )
+            backgroundScope.launch { controller.expireLoadedAnswer() }
             controller.start(backgroundScope, CONTEXT)
             runCurrent()
             assertEquals("expiring", controller.shownMessageId())

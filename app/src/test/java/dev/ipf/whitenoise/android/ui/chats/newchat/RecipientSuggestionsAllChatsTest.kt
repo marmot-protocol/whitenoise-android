@@ -9,6 +9,7 @@ import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.AccountSwitchLocalSnapshot
 import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ChatsController
+import dev.ipf.whitenoise.android.state.MembershipRemoval
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatRow
 import dev.ipf.whitenoise.android.state.presentedRow
@@ -25,7 +26,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -64,18 +64,15 @@ class RecipientSuggestionsAllChatsTest {
         assertEquals(1, listReads)
     }
 
-    /**
-     * An older direct chat suggests its peer without naming the chat. Picking such a person asks MDK for the
-     * existing chat, whereas a named chat that is not loaded could not be opened.
-     */
+    /** An older direct chat suggests its peer and names the chat, so picking them revalidates it by ID. */
     @Test
-    fun anOlderDirectChatSuggestsItsPeerWithoutNamingTheChat() {
+    fun anOlderDirectChatSuggestsItsPeerAndNamesTheChat() {
         collect(suggestionsState(olderName = ""))
         composeRule.waitUntil(WAIT_MS) { suggestedPeople().size == 2 }
 
         val peer = suggestions.single { it.accountIdHex == PEER_B }
         assertEquals(RecipientSearch.Source.InDm, peer.source)
-        assertNull(peer.existingDmGroupIdHex)
+        assertEquals(OLDER, peer.existingDmGroupIdHex)
     }
 
     /** Archived chats suggest nobody, whether or not the chat list has loaded them. */
@@ -179,7 +176,7 @@ class RecipientSuggestionsAllChatsTest {
         composeRule.waitUntil(WAIT_MS) { suggestedPeople() == listOf(PEER_A, PEER_B) }
 
         composeRule.runOnIdle {
-            controller.removeChatRow("c4".repeat(32))
+            controller.removeChatRow("c4".repeat(32), removal = MembershipRemoval.LocalDeletion)
             controller.recompute(scheduleBackgroundEnrichment = false)
             Snapshot.sendApplyNotifications()
         }
@@ -192,6 +189,46 @@ class RecipientSuggestionsAllChatsTest {
         secondRead.complete(listOf(presentedRow(LOADED), olderRow("Older group", archived = false)))
         composeRule.waitForIdle()
         assertEquals(listOf(PEER_A, PEER_B), suggestedPeople())
+    }
+
+    /** A person from a deleted older chat leaves at once, even when the replacement read then fails. */
+    @Test
+    fun aDeletedOlderChatStopsSuggestingItsPeople() = deletingTheOlderChat(MembershipRemoval.LocalDeletion)
+
+    /** A removal that does not say which chat left withholds every older chat until a read succeeds. */
+    @Test
+    fun anUnexplainedRemovalWithholdsOlderPeopleUntilARead() = deletingTheOlderChat(MembershipRemoval.Ambiguous)
+
+    /** Removes the older chat, holds the replacement read, then fails it. */
+    private fun deletingTheOlderChat(removal: MembershipRemoval) {
+        val secondRead = CompletableDeferred<List<PresentedChatRowFfi>>()
+        val state =
+            suggestionsState(
+                presented = {
+                    if (listReads == 1) {
+                        listOf(presentedRow(LOADED), olderRow("Older group", archived = false))
+                    } else {
+                        secondRead.await()
+                    }
+                },
+            )
+        val controller = controllers.single()
+        collect(state)
+        composeRule.waitUntil(WAIT_MS) { suggestedPeople() == listOf(PEER_A, PEER_B) }
+
+        composeRule.runOnIdle {
+            controller.removeChatRow(OLDER, removal = removal)
+            controller.recompute(scheduleBackgroundEnrichment = false)
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.waitUntil(WAIT_MS) {
+            Snapshot.sendApplyNotifications()
+            listReads == 2 && suggestedPeople() == listOf(PEER_A)
+        }
+
+        secondRead.completeExceptionally(IllegalStateException("read failed"))
+        composeRule.waitForIdle()
+        assertEquals(listOf(PEER_A), suggestedPeople())
     }
 
     /** Renders the suggestions as every people picker does. */

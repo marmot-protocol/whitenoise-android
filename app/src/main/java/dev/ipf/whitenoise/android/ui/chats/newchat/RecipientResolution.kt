@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.ui.chats.newchat
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -127,15 +126,11 @@ internal fun isPlainNameQuery(
     return true
 }
 
-/** Holds the last settled older-chat list for one account-wide holder across in-flight re-reads. */
-private class LastSettledOlderChats(
-    var value: List<ChatListItem> = emptyList(),
-)
-
 /**
  * People to suggest from every active chat of the account. The loaded chat-list rows answer the first frame. Chats
  * further down the list are read from local storage when the screen opens or a chat comes or goes, with member lists
- * they still miss, and only add people. The loaded rows stay alone before the first read settles, when it fails, and
+ * they still miss, and only add people. While a replacement read is pending, the previous one keeps the chats that
+ * cannot have been removed since. The loaded rows stay alone before the first read settles, when a read fails, and
  * after an account or runtime change.
  */
 @Composable
@@ -153,29 +148,25 @@ internal fun rememberRecipientCandidates(
     val blocks = appState.runtimeMirrors.blocks
     val blockRevision = blocks.revision
     val blocksAvailable = blocks.available
-    val lastOlderChats = remember(holder) { LastSettledOlderChats() }
     LaunchedEffect(holder, accountWide.snapshot, ownsChats) {
         val withoutMembers = accountWide.snapshot?.missingMemberGroupIds { !it.group.archived }.orEmpty()
         if (ownsChats && withoutMembers.isNotEmpty()) holder.readMembersLocally(withoutMembers)
     }
-    val liveOlderChats =
-        remember(accountWide, ownsChats, rosterRevision, blockRevision, blocksAvailable) {
-            accountWide
-                .items()
+    // The last successful read, held until a replacement settles. It is observed, so a failed one drops it at once.
+    val lastRead = holder.value.snapshot
+    val membershipRevision = appState.groupPresentationChatsController?.materializedGroupsRevision
+    val olderChats =
+        remember(lastRead, ownsChats, membershipRevision, rosterRevision, blockRevision, blocksAvailable) {
+            lastRead
                 ?.takeIf { ownsChats }
-                ?.filterNot { it.group.archived }
+                ?.survivingItems()
+                .orEmpty()
+                .filterNot { it.group.archived }
         }
-    SideEffect {
-        when {
-            !ownsChats || accountWide.readFailed -> lastOlderChats.value = emptyList()
-            liveOlderChats != null -> lastOlderChats.value = liveOlderChats
-        }
-    }
-    val settledOlderChats = liveOlderChats ?: lastOlderChats.value.takeIf { ownsChats }.orEmpty()
     val extraChats =
-        remember(settledOlderChats, ownsChats, chatsRevision, rosterRevision, blockRevision, blocksAvailable) {
+        remember(olderChats, ownsChats, chatsRevision, rosterRevision, blockRevision, blocksAvailable) {
             if (ownsChats) {
-                mergeForwardTargets(appState.forwardTargets(), settledOlderChats)
+                mergeForwardTargets(appState.forwardTargets(), olderChats)
                     .filterNot { it.group.archived }
             } else {
                 emptyList()
@@ -198,16 +189,15 @@ internal fun rememberRecipientCandidates(
  * person shares a 1:1 with the active account, otherwise "in N groups" — with
  * the DM signal winning over the group count.
  *
- * A direct chat among [olderChats] is not named as the existing chat: opening
- * by name needs a loaded row, while a pick without one asks MDK for the chat.
+ * Every direct chat stays named as the existing chat, loaded or not. Opening revalidates that exact chat, reading
+ * its row when the loaded list does not hold it.
  */
 internal fun deriveRecipientCandidates(
     appState: WhiteNoiseAppState,
     activeAccountIdHex: String?,
     olderChats: List<ChatListItem> = emptyList(),
-): List<RecipientSearch.Candidate> {
-    val olderIds = olderChats.mapTo(HashSet()) { it.id }
-    return deriveRecipientCandidates(
+): List<RecipientSearch.Candidate> =
+    deriveRecipientCandidates(
         chatListItems = appState.chatListItems + olderChats,
         activeAccountIdHex = activeAccountIdHex,
         displayName = appState::displayName,
@@ -216,10 +206,8 @@ internal fun deriveRecipientCandidates(
         candidate.copy(
             // The flag reads displayName's own authored layer, so local account labels and notification hints agree.
             displayNameIsRealName = appState.authoredDisplayNameOrNull(candidate.accountIdHex) != null,
-            existingDmGroupIdHex = candidate.existingDmGroupIdHex?.takeUnless { it in olderIds },
         )
     }
-}
 
 internal fun canSubmitNewChatSheet(
     directMessage: Boolean,

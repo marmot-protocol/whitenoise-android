@@ -215,6 +215,43 @@ private suspend fun ChatsController.loadIndexedDirectChatItem(
         ?.let { projectChatRow(it) }
 }
 
+/**
+ * Revalidates picker provenance against the chat's current row and an authoritative local [groupDetails] read
+ * (#1701). A chat the retained window does not hold is read by its exact ID, so an index miss cannot create a second
+ * direct chat beside it. Only a successful read that finds no such chat lets the caller look further.
+ */
+@Suppress("ReturnCount") // Guard returns keep missing-account, read-failure, and absent-chat outcomes explicit.
+internal suspend fun ChatsController.resolveProvenanceDirectChat(
+    provenanceGroupIdHex: String?,
+    targetReference: String,
+    diagnosticAttempt: DmCreationAttempt? = null,
+): NewMessageDirectChatResolution {
+    val unavailable = NewMessageDirectChatResolution(item = null, createRequired = false)
+    val account = accountRef ?: return unavailable
+    val epoch = bindEpoch
+    val named = provenanceGroupIdHex?.trim()?.takeIf { it.isNotEmpty() }
+    var outsideWindow: ChatListItem? = null
+    if (named != null && chatItemForGroup(named) == null) {
+        val read =
+            runCatchingCancellable { appState.marmotIo { presentedChatListRow(account, named) } }
+                .onFailure { diagnosticAttempt?.failed(DmCreationPhase.EXISTING_LOOKUP, it) }
+        if (read.isFailure || accountRef != account || !isActiveBindEpoch(epoch)) return unavailable
+        val row =
+            read.getOrNull()?.row?.takeIf { it.groupIdHex.equals(named, ignoreCase = true) }
+                ?: return NewMessageDirectChatResolution(item = null, createRequired = true)
+        outsideWindow = projectChatRow(row)
+    }
+    return resolveDirectChatGroup(
+        account = account,
+        epoch = epoch,
+        activeAccountIdHex = boundAccountIdHex() ?: appState.activeAccount?.accountIdHex,
+        groupIdHex = named,
+        targetReference = targetReference,
+        chatItemForGroup = { id -> chatItemForGroup(id) ?: outsideWindow?.takeIf { it.id.equals(id, true) } },
+        diagnosticAttempt = diagnosticAttempt,
+    )
+}
+
 /** Revalidates one candidate against its current row and an authoritative local group-details read. */
 internal suspend fun ChatsController.resolveDirectChatGroup(
     account: String,

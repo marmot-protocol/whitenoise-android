@@ -37,7 +37,8 @@ internal fun rememberGroupAccountDevicesConfirmation(controller: ConversationCon
 /**
  * MDK's answer to whether this group can take linked devices as it is now, requested when the details open and again
  * whenever the group changes. Null until read, and null when linked devices are not part of this build. An obsolete
- * confirmation closes through [onEligibilityLost]. The controller keeps the answer for the next visit.
+ * confirmation closes through [onEligibilityLost]. The controller keeps the answer for the next visit, which shows it
+ * at once but offers no change until its own read settles.
  */
 @Composable
 internal fun observeGroupAccountDevicesReadiness(
@@ -45,6 +46,7 @@ internal fun observeGroupAccountDevicesReadiness(
     onEligibilityLost: () -> Unit,
 ): AccountDevicesReadinessFfi? {
     val devices = controller.accountDevices
+    remember(devices) { devices.openVisit() }
     val revision = if (linkedDevicesAvailable()) devices.revision else null
     LaunchedEffect(devices, revision) { revision?.let(devices::request) }
     val readiness = devices.currentReadiness

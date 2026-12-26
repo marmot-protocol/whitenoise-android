@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.profile
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,7 +69,6 @@ internal class ProfileGroupLastMessageController(
 
     /** The loaded answer while it is shown and no read has confirmed it yet. */
     private var unconfirmed = loaded
-    private var unconfirmedExpiry: Job? = null
 
     private var generation = 0L
     private var job: Job? = null
@@ -83,19 +83,22 @@ internal class ProfileGroupLastMessageController(
     ) {
         this.scope = scope
         this.context = context
-        val shown = unconfirmed
-        launchRead(keepUnconfirmed = shown != null)
-        shown?.expiresAtMillis?.let { deadline ->
-            unconfirmedExpiry =
-                scope.launch {
-                    delay((deadline - nowMillis()).coerceAtLeast(0L))
-                    if (unconfirmed === shown) {
-                        unconfirmed = null
-                        state = ProfileGroupLastMessageUiState.Loading
-                    }
-                }
-        }
+        launchRead(keepUnconfirmed = unconfirmed != null)
     }
+
+    /**
+     * Waits out the loaded answer's disappearing deadline and drops it if no read has replaced it. It runs from the
+     * moment the answer is presented, because [start] waits for the event subscription.
+     */
+    suspend fun expireLoadedAnswer() {
+        val shown = unconfirmed ?: return
+        val deadline = shown.expiresAtMillis ?: return
+        delay((deadline - nowMillis()).coerceAtLeast(0L))
+        if (unconfirmed === shown) show(ProfileGroupLastMessageUiState.Loading)
+    }
+
+    /** Hides whatever is shown and reads again, after what may be shown about this member changed. */
+    fun rereadFromHidden() = launchRead()
 
     /** Re-attempts the last read after [ProfileGroupLastMessageUiState.Unavailable]. */
     fun retry() {
@@ -127,7 +130,6 @@ internal class ProfileGroupLastMessageController(
         generation++
         job?.cancel()
         job = null
-        unconfirmedExpiry?.cancel()
         affectedDuringRead.clear()
         scope = null
         context = null
@@ -140,7 +142,6 @@ internal class ProfileGroupLastMessageController(
     private fun launchRead(keepUnconfirmed: Boolean = false) {
         val attempt = ++generation
         job?.cancel()
-        unconfirmedExpiry?.cancel()
         affectedDuringRead.clear()
         if (!keepUnconfirmed) show(ProfileGroupLastMessageUiState.Loading)
         val scope = scope ?: return
@@ -203,6 +204,7 @@ internal fun rememberProfileGroupLastMessageController(
     canApply: () -> Boolean,
     find: suspend (ProfileGroupContext, Long) -> ProfileGroupLastMessageResult =
         { readContext, now -> appState.findLatestGroupMemberMessage(readContext, now) },
+    loaded: (ProfileGroupContext) -> ProfileGroupLastMessageResult.Found? = appState::loadedLatestGroupMemberMessage,
 ): ProfileGroupLastMessageController {
     val currentCanApply by rememberUpdatedState(canApply)
     // The read scope must outlive the LaunchedEffect that starts it: that effect completes as soon
@@ -215,10 +217,11 @@ internal fun rememberProfileGroupLastMessageController(
             ProfileGroupLastMessageController(
                 find = find,
                 canApply = { currentCanApply() },
-                loaded = context?.let(appState::loadedLatestGroupMemberMessage),
+                loaded = context?.let(loaded),
             )
         }
     DisposableEffect(controller) { onDispose { controller.close() } }
+    LaunchedEffect(controller) { controller.expireLoadedAnswer() }
     rememberProfileLastMessageRefresh(appState, controller, context) { boundContext ->
         controller.start(compositionScope, boundContext)
     }

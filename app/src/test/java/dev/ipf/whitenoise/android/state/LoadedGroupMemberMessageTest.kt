@@ -92,6 +92,39 @@ class LoadedGroupMemberMessageTest {
             }
         }
 
+    /**
+     * The first frame runs during composition, so it never opens the hidden-message store. A hide written only to
+     * the store shows that: the asynchronous lookup reads it, while the first frame relies on what is in memory.
+     */
+    @Test
+    fun theFirstFrameDoesNotReadTheHiddenMessageStore() =
+        withOpenChat {
+            assertTrue(
+                MessageHidePreferences.hideMessage(
+                    appState.hiddenMessagesStore,
+                    ACCOUNT_REF,
+                    GROUP_ID,
+                    newest.messageIdHex,
+                ) != null,
+            )
+
+            assertEquals(newest.messageIdHex, loadedMessageId())
+            assertEquals(
+                setOf(newest.messageIdHex),
+                appState.hiddenMessageIdsInGroupOrNull(ACCOUNT_REF, GROUP_ID),
+            )
+        }
+
+    /** While the chat's visibility is unresolved, the first frame offers nothing and leaves it to the IO read. */
+    @Test
+    fun unresolvedVisibilityOffersNothingOnTheFirstFrame() =
+        withOpenChat {
+            val key = checkNotNull(MessageHidePreferences.preferenceKey(ACCOUNT_REF, GROUP_ID))
+            appState.hiddenMessageStoreRecovery().withheldTimelines.value = setOf(key)
+
+            assertNull(loadedMessageId())
+        }
+
     /** Reading older history can leave newer messages unloaded, so the newest one here proves nothing. */
     @Test
     fun aChatScrolledAwayFromItsNewestMessagesOffersNothing() =

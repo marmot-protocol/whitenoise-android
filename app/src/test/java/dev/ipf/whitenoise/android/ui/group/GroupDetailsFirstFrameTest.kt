@@ -8,9 +8,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountDevicesActivationFfi
 import dev.ipf.marmotkit.AccountDevicesReadinessFfi
@@ -23,11 +27,14 @@ import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.accountDevicesReadinessTestController
 import dev.ipf.whitenoise.android.state.groupConversationSnapshotFixture
+import dev.ipf.whitenoise.android.state.refreshManagementState
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.conversation.ConversationWindowVisibleEffect
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -65,6 +72,33 @@ class GroupDetailsFirstFrameTest {
         assertNull(controller.accountDevices.currentReadiness)
     }
 
+    /**
+     * An eligible answer read ahead shows the row at once even though the group has not changed, but turning on
+     * linked devices cannot be undone, so it waits for the read this visit started.
+     */
+    @Test fun aReadAheadAnswerShowsTheActionButCannotTurnItOn() {
+        val eligible = AccountDevicesReadinessFfi(AccountDevicesActivationFfi.ELIGIBLE, null, emptyList())
+        val fresh = CompletableDeferred<AccountDevicesReadinessFfi>()
+        var reads = 0
+        val controller = overviewController(admin = true) { if (++reads == 1) eligible else fresh.await() }
+        // An open chat already holds its roster and policies, so opening Group Info changes neither.
+        runBlocking { controller.refreshManagementState() }
+        controller.accountDevices.readAhead()
+        compose.waitUntil { controller.accountDevices.lastAnswer != null }
+
+        compose.setUiOtherContent {
+            GroupDetailsScreen(controller.appState, controller, onBack = {}, onLeft = {})
+        }
+        compose.waitUntil { reads == 2 }
+        compose.onNodeWithTag("chat_info.group_management").performScrollTo().performClick()
+
+        compose.onNodeWithTag(GROUP_ACCOUNT_DEVICES_ENABLE_TAG).performScrollTo().assertIsNotEnabled()
+        compose.runOnIdle { assertEquals(eligible, controller.accountDevices.currentReadiness) }
+
+        compose.runOnIdle { fresh.complete(eligible) }
+        compose.onNodeWithTag(GROUP_ACCOUNT_DEVICES_ENABLE_TAG).assertIsEnabled()
+    }
+
     /** Before MDK answers, only the height of the encryption line is there: no text, tag or description. */
     @Test fun encryptionLineKeepsItsPlaceAndClaimsNothingUntilItIsRead() {
         val controller = overviewController { enabled }
@@ -92,7 +126,7 @@ class GroupDetailsFirstFrameTest {
     /** Once an eligible chat's MLS read settles as classical or unavailable, the reserved footer gap drops. */
     @Test fun settledNonQuantumSafeChatDropsReservedEncryptionSlot() {
         val controller = overviewController { enabled }
-        val gate = kotlinx.coroutines.CompletableDeferred<dev.ipf.marmotkit.AppGroupMlsStateFfi?>()
+        val gate = CompletableDeferred<dev.ipf.marmotkit.AppGroupMlsStateFfi?>()
         compose.setUiOtherContent {
             val encryption = rememberChatEncryptionStatus(controller.appState, controller) { gate.await() }
             Column(Modifier.testTag("slot")) {
@@ -173,10 +207,13 @@ class GroupDetailsFirstFrameTest {
             .size.height
 
     /** An open group chat of this account whose linked-device answers come from [readiness]. */
-    private fun overviewController(readiness: suspend () -> AccountDevicesReadinessFfi): ConversationController {
+    private fun overviewController(
+        admin: Boolean = false,
+        readiness: suspend () -> AccountDevicesReadinessFfi,
+    ): ConversationController {
         val self = ConversationTimelineTestIds.ACCOUNT_ID
         val account = ConversationTimelineTestIds.ACCOUNT_REF
-        val snapshot = groupConversationSnapshotFixture("Weekend hikers", admin = false)
+        val snapshot = groupConversationSnapshotFixture("Weekend hikers", admin = admin)
         val state =
             WhiteNoiseAppState(
                 context = context,

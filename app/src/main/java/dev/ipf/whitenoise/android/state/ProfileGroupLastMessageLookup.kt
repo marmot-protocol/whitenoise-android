@@ -59,6 +59,8 @@ internal sealed interface ProfileGroupLastMessageResult {
  * A row is eligible when it is user-authored conversation text or an attachment-only message, is not
  * deleted, invalidated on a losing branch, past its disappearing deadline or hidden on this device.
  * Edits, reactions, deletes and membership events therefore never answer the row.
+ *
+ * A blocked member's history stays stored but is never answered, whether the block landed before or during the read.
  */
 internal suspend fun WhiteNoiseAppState.findLatestGroupMemberMessage(
     context: ProfileGroupContext,
@@ -68,23 +70,30 @@ internal suspend fun WhiteNoiseAppState.findLatestGroupMemberMessage(
     // through the whole group to find this sender, which is exactly the unbounded read this lookup
     // refuses; report that it cannot answer instead of implying the member has no messages.
     val sender = nativeSenderFilter(setOf(context.memberIdHex)) ?: return ProfileGroupLastMessageResult.Unavailable
+    blockedLastMessageAnswer(context)?.let { return it }
     return try {
         val hiddenIds =
             withContext(Dispatchers.IO) {
                 hiddenMessageIdsInGroupOrNull(context.accountRef, context.groupIdHex)
-            } ?: return ProfileGroupLastMessageResult.Unavailable
-        readLatestGroupMemberMessage(
-            groupIdHex = context.groupIdHex,
-            senderIdHex = sender,
-            hiddenIds = hiddenIds,
-            nowMillis = nowMillis,
-            readPage = { query ->
-                messageSearchNativeGate.read {
-                    // No traced overload here: #4892 asks for no extra telemetry beyond the read itself.
-                    marmotIo { timelineMessages(context.accountRef, query) }
-                }
-            },
-        )
+            }
+        if (hiddenIds == null) {
+            ProfileGroupLastMessageResult.Unavailable
+        } else {
+            val result =
+                readLatestGroupMemberMessage(
+                    groupIdHex = context.groupIdHex,
+                    senderIdHex = sender,
+                    hiddenIds = hiddenIds,
+                    nowMillis = nowMillis,
+                    readPage = { query ->
+                        messageSearchNativeGate.read {
+                            // No traced overload here: #4892 asks for no extra telemetry beyond the read itself.
+                            marmotIo { timelineMessages(context.accountRef, query) }
+                        }
+                    },
+                )
+            blockedLastMessageAnswer(context) ?: result
+        }
     } catch (cancellation: CancellationException) {
         throw cancellation
     } catch (_: Exception) {
@@ -93,10 +102,22 @@ internal suspend fun WhiteNoiseAppState.findLatestGroupMemberMessage(
 }
 
 /**
+ * What the row answers in place of a message while this member's messages may not be shown, or null when they may.
+ * A blocked member has nothing available here. An unknown block list cannot prove that, so it offers a retry.
+ */
+private fun WhiteNoiseAppState.blockedLastMessageAnswer(context: ProfileGroupContext): ProfileGroupLastMessageResult? =
+    when (runtimeMirrors.blocks.automaticHoldFor(context.accountRef, context.memberIdHex)) {
+        null -> null
+        AutomaticAttachmentHold.BlockedSender -> ProfileGroupLastMessageResult.Exhausted
+        else -> ProfileGroupLastMessageResult.Unavailable
+    }
+
+/**
  * The answer of [findLatestGroupMemberMessage] taken from the messages the open conversation has already loaded, or
- * null when they cannot prove it. It reads nothing from MDK. The same eligibility rules apply, and it also withholds
- * messages being deleted here, people who are or may be blocked, and chats this account has left. The window must hold
- * the newest messages of this account's conversation in the current runtime.
+ * null when they cannot prove it. It reads nothing from MDK or the hidden-message store: visibility is what that
+ * conversation last published, so it is safe during composition. The same eligibility rules apply, and it also
+ * withholds messages being deleted or hidden here, people who are or may be blocked, and chats this account has left.
+ * The window must hold the newest messages of this account's conversation in the current runtime.
  */
 internal fun WhiteNoiseAppState.loadedLatestGroupMemberMessage(
     context: ProfileGroupContext,
@@ -104,24 +125,34 @@ internal fun WhiteNoiseAppState.loadedLatestGroupMemberMessage(
 ): ProfileGroupLastMessageResult.Found? =
     Snapshot.withoutReadObservation {
         val sender = nativeSenderFilter(setOf(context.memberIdHex)) ?: return@withoutReadObservation null
-        if (runtimeMirrors.blocks.isBlockedOrUnresolved(context.accountRef, context.memberIdHex)) {
-            return@withoutReadObservation null
-        }
+        if (blockedLastMessageAnswer(context) != null) return@withoutReadObservation null
         val controller =
             conversationControllers
                 .newestMatching(context.accountRef, context.groupIdHex)
                 ?.takeIf { it.holdsNewestMessagesFor(this) }
                 ?: return@withoutReadObservation null
-        val hiddenIds =
-            hiddenMessageIdsInGroupOrNull(context.accountRef, context.groupIdHex)
-                ?: return@withoutReadObservation null
-        val removed = controller.deletedMessageIds + controller.pendingTimelineRemovedMessageIds
+        val visible = controller.resolvedVisibleMessageIds() ?: return@withoutReadObservation null
         controller.timelineRecords.values
             .filter {
-                it.messageIdHex !in removed && it.isEligibleGroupMemberMessage(sender, hiddenIds, nowMillis)
+                it.messageIdHex in visible && it.isEligibleGroupMemberMessage(sender, emptySet(), nowMillis)
             }.maxWithOrNull(compareBy({ it.timelineAt }, { it.messageIdHex }))
             ?.toFoundResult()
     }
+
+/**
+ * The messages this conversation shows right now, or null when it last published without a readable hide list. It
+ * uses only what is already in memory.
+ */
+private fun ConversationController.resolvedVisibleMessageIds(): Set<String>? {
+    val key = MessageHidePreferences.preferenceKey(conversationAccountRef, group.groupIdHex)
+    if (key != null && key in appState.hiddenMessageStoreRecovery().withheldTimelines.value) return null
+    val removed =
+        deletedMessageIds +
+            pendingTimelineRemovedMessageIds +
+            batchDeletePresentation.pendingLocalHideIds.value +
+            appState.cachedHiddenMessageIdsInGroup(conversationAccountRef, group.groupIdHex)
+    return timeline.mapNotNullTo(HashSet()) { row -> row.record.messageIdHex.takeIf { it !in removed } }
+}
 
 /** Whether this conversation still speaks for [appState]'s runtime and its loaded messages reach the newest one. */
 private fun ConversationController.holdsNewestMessagesFor(appState: WhiteNoiseAppState): Boolean =

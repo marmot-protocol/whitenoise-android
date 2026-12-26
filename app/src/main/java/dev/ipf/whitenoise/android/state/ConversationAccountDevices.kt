@@ -50,6 +50,7 @@ internal class ConversationAccountDevices(
     private val requested = MutableStateFlow<AccountDevicesReadRevision?>(null)
     private var reader: Job? = null
     private var readAheadStarted = false
+    private var openedWith: AccountDevicesAnswer? = null
 
     /** Identifies the answer the visible screen needs now, or null while this conversation may not read one. */
     val revision: AccountDevicesReadRevision?
@@ -87,6 +88,15 @@ internal class ConversationAccountDevices(
 
     /** The answer for the group as it is now. Only this one may offer turning on linked devices. */
     val currentReadiness: AccountDevicesReadinessFfi? get() = settled?.takeIf { it.revision == revision }?.readiness
+
+    /** Marks what is already known as a new Group Info visit opens. That visit may show it but not act on it. */
+    fun openVisit() {
+        openedWith = settled
+    }
+
+    /** Whether [currentReadiness] was settled during this visit. Only then may it turn on linked devices. */
+    val confirmedForVisit: Boolean
+        get() = settled?.let { it !== openedWith && it.revision == revision } == true
 
     /** Asks for a fresh answer to [wanted]. A read already running for it is reused. */
     fun request(wanted: AccountDevicesReadRevision) {

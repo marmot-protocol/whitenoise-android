@@ -6,6 +6,7 @@ import androidx.compose.runtime.snapshotFlow
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.TimelineMessageChangeFfi
 import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
+import dev.ipf.whitenoise.android.state.AutomaticAttachmentHold
 import dev.ipf.whitenoise.android.state.ProfileGroupContext
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.hiddenMessageIdsInGroupOrNull
@@ -15,6 +16,7 @@ import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 
 /** Finds projected changes that can replace the preview or remove its source message (#4892). */
@@ -58,7 +60,9 @@ internal fun rememberProfileLastMessageRefresh(
         // An unreadable list answers null. Once it reads again, a lookup that came back Unavailable is retried,
         // after waiting for a lookup in flight, which may have read the list while it was still unreadable.
         var sawUnreadable = false
+        // A cache miss reads the secure store, which a hide in progress can hold, so it stays off Main.
         snapshotFlow { appState.hiddenMessageIdsInGroupOrNull(context.accountRef, context.groupIdHex) }
+            .flowOn(Dispatchers.IO)
             .collect { hidden ->
                 if (hidden == null) {
                     sawUnreadable = true
@@ -71,6 +75,18 @@ internal fun rememberProfileLastMessageRefresh(
                     if (settled == ProfileGroupLastMessageUiState.Unavailable) controller.retry()
                 }
                 controller.refreshIfShownAffected(hidden)
+            }
+    }
+    LaunchedEffect(controller, context) {
+        if (context == null) return@LaunchedEffect
+        // A block, unblock or newly loaded block list changes what may be shown, including during a pending read.
+        var held: AutomaticAttachmentHold? = null
+        snapshotFlow { appState.runtimeMirrors.blocks.automaticHoldFor(context.accountRef, context.memberIdHex) }
+            .collect { hold ->
+                if (hold != held) {
+                    held = hold
+                    controller.rereadFromHidden()
+                }
             }
     }
     LaunchedEffect(controller, context) {

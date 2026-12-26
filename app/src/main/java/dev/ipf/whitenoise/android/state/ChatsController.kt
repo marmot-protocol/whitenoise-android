@@ -20,9 +20,7 @@ import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.marmotkit.SelectedChatPreviewFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
-import dev.ipf.whitenoise.android.diagnostics.DmCreationAttempt
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
-import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessageDirectChatResolution
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -992,29 +990,6 @@ class ChatsController private constructor(
     fun chatItemForGroup(groupIdHex: String): ChatListItem? {
         val row = chatRowsByGroup[chatRowKey(groupIdHex)] ?: chatRows.firstOrNull { it.groupIdHex.equals(groupIdHex, ignoreCase = true) }
         return row?.let { projectChatRow(it) }
-    }
-
-    /**
-     * Revalidate picker provenance against the current backing row and an
-     * authoritative local [groupDetails] read (#1701). Uses [chatRowsByGroup],
-     * not the debounced [items] snapshot.
-     */
-    internal suspend fun resolveProvenanceDirectChat(
-        provenanceGroupIdHex: String?,
-        targetReference: String,
-        diagnosticAttempt: DmCreationAttempt? = null,
-    ): NewMessageDirectChatResolution {
-        val unavailable = NewMessageDirectChatResolution(item = null, createRequired = false)
-        val account = accountRef ?: return unavailable
-        return resolveDirectChatGroup(
-            account = account,
-            epoch = bindEpoch,
-            activeAccountIdHex = boundAccountIdHex() ?: appState.activeAccount?.accountIdHex,
-            groupIdHex = provenanceGroupIdHex,
-            targetReference = targetReference,
-            chatItemForGroup = ::chatItemForGroup,
-            diagnosticAttempt = diagnosticAttempt,
-        )
     }
 
     // Lightweight membership probe over the raw rows — no per-row ChatListItem
