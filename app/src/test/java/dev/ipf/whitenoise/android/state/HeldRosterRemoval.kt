@@ -144,7 +144,21 @@ internal class HeldRosterRemoval(
                 refuseSecond()
                 val result =
                     removals.inviteMembersWithPlan(accountRef, groupIdHex, memberRefs, initialAdminRefs)
-                return if (failInvitePlan) result.copy(plan = failedPlan(memberRefs.single())) else result
+                val withPlan = if (failInvitePlan) result.copy(plan = failedPlan(memberRefs.single())) else result
+                return if (secondDisposition == SendAcceptDispositionFfi.PUBLISHED) {
+                    withPlan
+                } else {
+                    val baseSummary =
+                        withPlan.invite.summary
+                            ?: testGroupMutationResult(
+                                HELD_ROSTER_MEMBERS,
+                                listOf(HELD_ROSTER_ACCOUNT),
+                                HELD_ROSTER_ACCOUNT,
+                                HELD_ROSTER_ACCOUNT,
+                            ).summary
+                    val summary = baseSummary.copy(acceptDisposition = secondDisposition)
+                    withPlan.copy(invite = withPlan.invite.copy(summary = summary))
+                }
             }
 
             override suspend fun acknowledgeGroupCatchingUp(

@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.ProductRecordResultFfi
+import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -16,6 +17,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -86,6 +88,114 @@ class ProfileGroupInviteNicknameTest {
             }
         }
 
+    /** A first group failing out of view still reports its hidden failure after switching back before group B ends. */
+    @Test
+    fun firstGroupFailingOutOfViewStillReportsHiddenFailureAfterSwitchingBackBeforeSecondFinishes() =
+        runBlocking {
+            val state = testAppState(failingFirstGroupNative())
+            val scope = CoroutineScope(Job() + Dispatchers.Main)
+            val releaseA = CompletableDeferred<Unit>()
+            val releaseB = CompletableDeferred<Unit>()
+            try {
+                withTimeout(TIMEOUT_MILLIS) {
+                    holdLock(scope, state, GROUP_A, releaseA)
+                    holdLock(scope, state, GROUP_B, releaseB)
+                    val targets =
+                        listOf(
+                            ProfileGroupInviteTarget(GROUP_A, "Group A"),
+                            ProfileGroupInviteTarget(GROUP_B, "Group B"),
+                        )
+                    assertTrue(state.startProfileGroupInvites(PERSON, "Alex", targets))
+                    state.switchTo(OTHER)
+                    releaseA.complete(Unit)
+                    awaitMainCondition {
+                        state.profileGroupInvites.state.value
+                            ?.groups
+                            ?.first()
+                            ?.result is ProfileGroupInviteResult.Failed
+                    }
+                    state.switchTo(ACCOUNT)
+                    releaseB.complete(Unit)
+                    awaitMainCondition {
+                        state.profileGroupInvites.state.value
+                            ?.isTerminal == true
+                    }
+                    assertEquals(AppText.Resource(R.string.toast_couldnt_add_members), state.toast?.title)
+                }
+            } finally {
+                releaseA.complete(Unit)
+                releaseB.complete(Unit)
+                scope.cancel()
+            }
+        }
+
+    /** Builds a two-account app state backed by [native]. */
+    private fun testAppState(native: MarmotInterface): WhiteNoiseAppState =
+        WhiteNoiseAppState(
+            context = ApplicationProvider.getApplicationContext(),
+            draftStore = DraftStore(StateBNoDrafts),
+            accountIdHexResolver = { ACCOUNT_ID },
+            accounts = listOf(stateBAccount(ACCOUNT, ACCOUNT_ID), stateBAccount(OTHER, "d4".repeat(32))),
+            activeAccountRef = ACCOUNT,
+            initialMarmotRuntime = AppMarmotRuntime("test", native),
+        )
+
+    /** Acquires [groupId]'s commit lock on [scope] until [release] completes. */
+    private suspend fun holdLock(
+        scope: CoroutineScope,
+        state: WhiteNoiseAppState,
+        groupId: String,
+        release: CompletableDeferred<Unit>,
+    ) {
+        val held = CompletableDeferred<Unit>()
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            state.withGroupCommitLock(ACCOUNT, groupId) {
+                held.complete(Unit)
+                release.await()
+            }
+        }
+        held.await()
+    }
+
+    /** Pumps Compose snapshots and the Robolectric main looper until [condition] holds. */
+    private suspend fun awaitMainCondition(condition: () -> Boolean) {
+        while (!condition()) {
+            Snapshot.sendApplyNotifications()
+            shadowOf(Looper.getMainLooper()).idleFor(10L, TimeUnit.MILLISECONDS)
+            delay(10L)
+        }
+    }
+
+    /** Native stub that fails group A and accepts group B. */
+    private fun failingFirstGroupNative(): MarmotInterface =
+        Proxy.newProxyInstance(
+            MarmotInterface::class.java.classLoader,
+            arrayOf(MarmotInterface::class.java),
+        ) { proxy, method, arguments ->
+            val args = arguments.orEmpty()
+            when (method.name.substringBefore('-')) {
+                "equals" -> proxy === args.first()
+                "hashCode" -> System.identityHashCode(proxy)
+                "toString" -> "ProfileGroupInviteTwoGroupRuntime"
+                "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
+                "groupCommitDelivery" -> null
+                "inviteMembersDetailed" -> {
+                    val groupId = args[1] as String
+                    if (groupId == GROUP_A) {
+                        failSuspendedNativeCall(arguments, MarmotKitException.InvalidKeyPackageEvent("bad key"))
+                    } else {
+                        testGroupMutationResult(
+                            listOf(ACCOUNT, PERSON),
+                            listOf(ACCOUNT),
+                            ACCOUNT,
+                            ACCOUNT,
+                        )
+                    }
+                }
+                else -> error("Unexpected native call: ${method.name}")
+            }
+        } as MarmotInterface
+
     /** Native stub that fails invite dispatch with an invalid key package error. */
     private fun failingInviteNative(): MarmotInterface =
         Proxy.newProxyInstance(
@@ -112,5 +222,6 @@ class ProfileGroupInviteNicknameTest {
         const val TIMEOUT_MILLIS = 15_000L
         val PERSON = "e3".repeat(32)
         val GROUP_A = "a1".repeat(32)
+        val GROUP_B = "b2".repeat(32)
     }
 }

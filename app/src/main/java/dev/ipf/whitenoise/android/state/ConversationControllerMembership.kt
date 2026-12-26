@@ -156,7 +156,7 @@ private suspend fun ConversationController.commitQueuedInvite(
                 val presented =
                     ownsRosterChange(owner) &&
                         presentInviteResult(account, runtimeGeneration, reply, progress.memberLabels)
-                if (!presented && !reply.succeeded) {
+                if (!presented && (!reply.succeeded || progress.acceptance == InviteAcceptance.UNCONFIRMED)) {
                     reportHiddenRosterFailure(owner, R.string.toast_couldnt_add_members)
                 }
                 GroupRosterChangeResult(

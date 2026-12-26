@@ -196,6 +196,9 @@ internal class ProfileGroupInvites(
                         if (unanswered && !cancelledQuestion && !current.staysInView()) {
                             current.unanswered += group.target
                         }
+                        if (result is ProfileGroupInviteResult.Failed && !current.staysInView()) {
+                            current.hiddenFailures += group.target
+                        }
                         publishResult(index, if (cancelledQuestion) ProfileGroupInviteResult.Cancelled else result)
                     }
                 }
@@ -235,8 +238,13 @@ internal class ProfileGroupInvites(
         val cancelled = groups.any { it.result == ProfileGroupInviteResult.Cancelled }
         val phase = if (cancelled) ProfileGroupInvitePhase.Cancelled else ProfileGroupInvitePhase.Finished
         snapshots.value = current.copy(groups = groups, phase = phase)
-        val failed = groups.filter { it.result is ProfileGroupInviteResult.Failed }.map { it.target }
-        if (failed.isNotEmpty() && !request.staysInView()) request.reportHidden(failed)
+        val failed =
+            if (!request.staysInView()) {
+                groups.filter { it.result is ProfileGroupInviteResult.Failed }.map { it.target }
+            } else {
+                request.hiddenFailures.toList()
+            }
+        if (failed.isNotEmpty()) request.reportHidden(failed)
     }
 
     /** Drops both the visible snapshot and its retained retry handler. */
@@ -263,6 +271,9 @@ internal class ProfileGroupInvites(
     ) {
         /** Destinations still waiting although the user never chose to wait, as their account was leaving view. */
         val unanswered = mutableListOf<ProfileGroupInviteTarget>()
+
+        /** Destinations that failed out of view, even if the user switched back before settle. */
+        val hiddenFailures = mutableListOf<ProfileGroupInviteTarget>()
 
         /** Names those destinations in a notice, as another account's operation replaces the strip that lists them. */
         fun reportUnanswered() {

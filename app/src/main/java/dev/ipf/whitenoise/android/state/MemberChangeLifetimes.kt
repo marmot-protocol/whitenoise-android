@@ -94,7 +94,8 @@ internal fun WhiteNoiseAppState.staysInView(accountRef: String): Boolean =
 internal fun WhiteNoiseAppState.mayAskAbout(target: GroupChangeTarget): Boolean =
     ownsGroupChange(target) &&
         !teardownRunning(target.accountRef) &&
-        accountSwitchHandoff.captureForAccount(target.accountRef) != null
+        accountSwitchHandoff.captureForAccount(target.accountRef) != null &&
+        (target.switchGeneration == null || accountSwitchHandoff.isCurrent(target.switchGeneration))
 
 /**
  * Reports a member change that failed out of view, naming its account and [groupTitles]: neither is on screen. While a

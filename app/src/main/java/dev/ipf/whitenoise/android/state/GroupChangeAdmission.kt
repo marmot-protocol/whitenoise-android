@@ -71,6 +71,7 @@ internal data class GroupChangeTarget(
     val retentionSeconds: ULong? = null,
     val commitRefused: Boolean = false,
     val colorSeed: String = groupIdHex,
+    val switchGeneration: Long? = null,
 )
 
 /** One question to the user: wait, or let this one group change to [target] through despite [caution]. */
@@ -220,6 +221,7 @@ internal suspend fun <T> WhiteNoiseAppState.runGroupChange(
         admitGroupChange(
             ask = { cautions ->
                 val refused = GroupChangeCaution.Undelivered in cautions && groupCommitRefused(accountRef, groupIdHex)
+                val switchGeneration = accountSwitchHandoff.capture()
                 val target =
                     GroupChangeTarget(
                         accountRef,
@@ -232,19 +234,21 @@ internal suspend fun <T> WhiteNoiseAppState.runGroupChange(
                         retentionSeconds,
                         refused,
                         chatItem(accountRef, groupIdHex)?.avatarColorSeed ?: groupIdHex,
+                        switchGeneration,
                     )
                 val current = wanted()
+                val sameTurn = { wanted() && accountSwitchHandoff.isCurrent(switchGeneration) }
                 when {
                     !askUser || !mayAskAbout(target) -> GroupChangeAnswer.Unavailable
                     !current -> GroupChangeAnswer.Withdrawn
                     else -> {
                         val answer =
                             outsideGroupCommitLock(accountRef, groupIdHex) {
-                                askWhileWanted(wanted) {
+                                askWhileWanted(sameTurn) {
                                     groupChangeConfirmations.askAllAnswers(cautions, invite, target)
                                 }
                             }
-                        if (answer == GroupChangeAnswer.Wait || wanted()) answer else GroupChangeAnswer.Withdrawn
+                        if (answer == GroupChangeAnswer.Wait || sameTurn()) answer else GroupChangeAnswer.Withdrawn
                     }
                 }
             },
