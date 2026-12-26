@@ -235,33 +235,59 @@ class ContactDetailsResidueTest {
             recordUnconfirmedWipe(wiping)
             wiped = true
 
-            var detailsAtImport: String? = "login not reached"
-            var picturesAtImport = true
-            lateinit var restarted: WhiteNoiseAppState
-            val engine =
-                object : IdentityLoginCalls by RecordingIdentityLoginCalls(loginFails = { error("unused") }) {
-                    override suspend fun login(
-                        nsec: String,
-                        relays: List<String>,
-                        keyPackageRelays: List<String>,
-                        selectedRelaysOnly: Boolean,
-                    ): AccountSummaryFfi {
-                        val store = restarted.contactPictureStore.detailsStore
-                        detailsAtImport = ContactNicknamePreferences.readNickname(store, LEAVING, CONTACT)
-                        picturesAtImport = leavingPictures.exists()
-                        wiped = false
-                        return account(LEAVING)
-                    }
-                }
-            restarted = appState(active = STAYING, identityLoginCalls = engine)
-
-            restarted.identityImport.importIdentity("nsec1" + "q".repeat(58))
+            val (restarted, detailsAtImport, picturesAtImport) = importAfterWipe(leavingPictures)
 
             assertNull(detailsAtImport)
             assertFalse(picturesAtImport)
             assertRemoved(restarted, LEAVING)
             assertKept(restarted, STAYING)
         }
+
+    /**
+     * Leftover contact details from a wipe whose journal already finished (or predates contactPending) are still
+     * removed before same-key import can restore the label, while a listed account keeps its details.
+     */
+    @Test
+    fun importingTheSameKeyClearsContactDetailsWithoutAPendingJournal() =
+        runMainLooperTest {
+            val wiping = appState(active = LEAVING)
+            seed(wiping, LEAVING)
+            seed(wiping, STAYING)
+            val leavingPictures = pictureDirectory(wiping, LEAVING)
+            wiped = true
+
+            val (restarted, detailsAtImport, picturesAtImport) = importAfterWipe(leavingPictures)
+
+            assertNull(detailsAtImport)
+            assertFalse(picturesAtImport)
+            assertRemoved(restarted, LEAVING)
+            assertKept(restarted, STAYING)
+        }
+
+    /** Runs a same-key import and reports what contact details and picture directory existed when login ran. */
+    private suspend fun importAfterWipe(leavingPictures: File): Triple<WhiteNoiseAppState, String?, Boolean> {
+        var detailsAtImport: String? = "login not reached"
+        var picturesAtImport = true
+        lateinit var restarted: WhiteNoiseAppState
+        val engine =
+            object : IdentityLoginCalls by RecordingIdentityLoginCalls(loginFails = { error("unused") }) {
+                override suspend fun login(
+                    nsec: String,
+                    relays: List<String>,
+                    keyPackageRelays: List<String>,
+                    selectedRelaysOnly: Boolean,
+                ): AccountSummaryFfi {
+                    val store = restarted.contactPictureStore.detailsStore
+                    detailsAtImport = ContactNicknamePreferences.readNickname(store, LEAVING, CONTACT)
+                    picturesAtImport = leavingPictures.exists()
+                    wiped = false
+                    return account(LEAVING)
+                }
+            }
+        restarted = appState(active = STAYING, identityLoginCalls = engine)
+        restarted.identityImport.importIdentity("nsec1" + "q".repeat(58))
+        return Triple(restarted, detailsAtImport, picturesAtImport)
+    }
 
     /** A damaged journal written before native removal proves nothing, so a still-listed account keeps everything. */
     @Test

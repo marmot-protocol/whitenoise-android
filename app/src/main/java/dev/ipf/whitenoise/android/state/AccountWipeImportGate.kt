@@ -8,15 +8,16 @@ import kotlinx.coroutines.withContext
  * Settles wipes that a process stop cut short before an import or signer login can restore their label. A record
  * still awaiting its removal confirmation is checked against the native inventory: an absent account was removed, so
  * its cleanup runs, and the confirmation it leaves behind keeps the session closed until that cleanup succeeds.
- * Accounts still listed are never touched. Throws [AccountWipeCleanupPending], so nothing is imported, when the
- * removal cannot be recorded, or when an unreadable record leaves absent accounts' contact details undeletable.
+ * Absent accounts whose journal predates contact tracking, already finished, or cannot be read also have their
+ * contact details removed here before import runs. Accounts still listed are never touched. Throws
+ * [AccountWipeCleanupPending], so nothing is imported, when cleanup fails or cannot be recorded.
  */
 internal suspend fun WhiteNoiseAppState.settleInterruptedWipes() {
     val scan = readAccountWipeCleanup { scan() }
     // A journal that cannot be listed is treated like an unreadable record.
     val unreadable = scan?.hasUnreadable ?: true
     val unconfirmed = scan?.entries.orEmpty().filter { it.contactPending && !it.removed && !it.voiceOnly }
-    if (unconfirmed.isEmpty() && !unreadable) return
+    if (marmotOrNull() == null && unconfirmed.isEmpty() && !unreadable) return
     val listed = marmotIo { listAccounts() }
     val present = listed.mapTo(mutableSetOf()) { it.label }
     val absent = unconfirmed.filterNot { it.account in present }
@@ -32,15 +33,14 @@ internal suspend fun WhiteNoiseAppState.settleInterruptedWipes() {
             if (!finished && recorded?.removed != true) settled = false
         }
     }
-    // An unreadable record names no account, so only absence from the inventory proves which details may go.
-    if (unreadable) {
-        val departed = AccountResidueMatch.absentFrom(listed)
-        val removed =
-            withContext(Dispatchers.IO) {
-                attemptResidueCleanup("interrupted wipe contacts") { contactPictureStore.removeAccounts(departed) }
-            }
-        if (!removed) settled = false
-    }
+    // Remove contact details for every account absent from the native inventory, covering pre-upgrade journals,
+    // already-finished journals, and unreadable records without touching any still-listed account.
+    val departed = AccountResidueMatch.absentFrom(listed)
+    val removed =
+        withContext(Dispatchers.IO) {
+            attemptResidueCleanup("interrupted wipe contacts") { contactPictureStore.removeAccounts(departed) }
+        }
+    if (!removed) settled = false
     if (!settled) {
         presentAccountWipeCleanupFailure()
         throw AccountWipeCleanupPending()
