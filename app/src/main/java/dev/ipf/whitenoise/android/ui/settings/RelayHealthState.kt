@@ -55,18 +55,17 @@ internal class RelayWarningMutations {
 }
 
 private val sharedRelayWarningMutations =
-    WeakHashMap<WhiteNoiseAppState, MutableMap<Pair<Int, String>, RelayWarningMutations>>()
+    WeakHashMap<WhiteNoiseAppState, MutableMap<String, RelayWarningMutations>>()
 
-/** Returns the shared warning-mutation queue for [account] in [appState]'s current runtime. */
+/** Returns the shared warning-mutation queue for [account] across Relays remounts in [appState]. */
 private fun relayWarningMutations(
     appState: WhiteNoiseAppState,
-    runtimeGeneration: Int,
     account: String,
 ): RelayWarningMutations =
     synchronized(sharedRelayWarningMutations) {
         sharedRelayWarningMutations
             .getOrPut(appState) { mutableMapOf() }
-            .getOrPut(runtimeGeneration to account) { RelayWarningMutations() }
+            .getOrPut(account) { RelayWarningMutations() }
     }
 
 /**
@@ -261,7 +260,7 @@ internal fun rememberRelayHealthEvents(
                         }
                     },
                     restoreWarnings = { appState.marmotIo { clearDismissedRelayWarnings(ref) } },
-                    warningMutations = relayWarningMutations(appState, appState.runtimeGeneration, ref),
+                    warningMutations = relayWarningMutations(appState, ref),
                 )
             }
         }

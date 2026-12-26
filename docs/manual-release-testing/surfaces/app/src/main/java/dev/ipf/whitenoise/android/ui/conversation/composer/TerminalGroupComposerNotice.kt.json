@@ -9,7 +9,7 @@
         "anchor": "fun TerminalGroupComposerNotice(",
         "test_ids": [
           "GRP-057",
-          "SET-134"
+          "SET-138"
         ]
       },
       {
@@ -68,7 +68,7 @@
         "anchor": "R.string.group_upgrade_stop_waiting",
         "test_ids": [
           "GRP-057",
-          "SET-134"
+          "SET-138"
         ]
       }
     ]

@@ -271,6 +271,34 @@ class ActionFinishesAfterLeavingTest {
         assertEquals(7u, audit.retention.maxAgeDays)
     }
 
+    /** Reopening Diagnostics while a storage-period save is still in flight shows the new period once it finishes. */
+    @Test fun reopeningDiagnosticsShowsCompletedRetention() {
+        val audit = PrivacyAuditFixture(enabled = true, beforeRead = auditRead::hold)
+        val lifecycle = showDiagnostics(audit)
+        compose.onNodeWithTag("settings.list").performScrollToNode(hasText("Keep audit logs for"))
+        auditRead.holdNext("auditLogRetention")
+        compose.runOnIdle {
+            lifecycle.currentState = Lifecycle.State.CREATED
+            lifecycle.currentState = Lifecycle.State.RESUMED
+        }
+        await { auditRead.held }
+        compose.onNodeWithText("Keep audit logs for").performClick()
+        compose.onNodeWithText("7 days").performClick()
+        compose.onNodeWithText("Delete older logs").performClick()
+        compose.waitForIdle()
+
+        leave()
+        open = true
+        compose.waitForIdle()
+        assertEquals(0, audit.retentionWrites)
+        auditRead.release()
+
+        await {
+            audit.retentionWrites == 1 && compose.onAllNodesWithText("7 days").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(7u, audit.retention.maxAgeDays)
+    }
+
     /** Opens the chat list notice with a warning, taps Hide and waits until MDK has the request. */
     private fun hideSignInWarning(state: WhiteNoiseAppState) {
         val item = CompromiseWarningItemFfi(CompromiseWarningReasonFfi.REJECTED_SIGN_IN, "slot", null, 1u)

@@ -10,7 +10,7 @@
         "test_ids": [
           "SET-093",
           "SET-127",
-          "SET-134"
+          "SET-138"
         ]
       }
     ],
@@ -21,7 +21,7 @@
         "anchor": "R.string.relay_health_dismiss",
         "test_ids": [
           "SET-127",
-          "SET-134"
+          "SET-138"
         ]
       },
       {

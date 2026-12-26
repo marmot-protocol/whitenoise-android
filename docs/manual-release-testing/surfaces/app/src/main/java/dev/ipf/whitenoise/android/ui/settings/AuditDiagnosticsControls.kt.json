@@ -17,7 +17,7 @@
         "anchor": "fun AuditDeliverySection(",
         "test_ids": [
           "SEC-018",
-          "SET-134"
+          "SET-138"
         ]
       },
       {
@@ -26,7 +26,7 @@
         "anchor": "fun AuditRetentionRow(",
         "test_ids": [
           "SEC-018",
-          "SET-134"
+          "SET-138"
         ]
       },
       {
@@ -85,7 +85,7 @@
         "anchor": "R.string.audit_delivery_resume",
         "test_ids": [
           "SEC-018",
-          "SET-134"
+          "SET-138"
         ]
       },
       {

@@ -31,7 +31,12 @@ import kotlinx.coroutines.launch
 /** Refreshes local audit state on entry and when the settings screen returns to the foreground. */
 @Composable
 internal fun rememberAuditDiagnosticsSettings(appState: WhiteNoiseAppState): AuditDiagnosticsSettings {
-    val settings = remember(appState, appState.runtimeGeneration) { appState.auditDiagnosticsSettings() }
+    val settings =
+        remember(appState, appState.runtimeGeneration) {
+            appState.diagnostics.auditDiagnosticsSettings(appState.runtimeGeneration) {
+                appState.auditDiagnosticsSettings()
+            }
+        }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(settings, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
