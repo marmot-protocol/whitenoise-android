@@ -209,8 +209,8 @@ internal fun ConversationController.oldestShownRowOutsideWindow(handle: PagingHa
 /**
  * Moves the window to the oldest retained row; callers hold the active-call guard. Null when it reaches that row
  * already or cannot jump, or once [handle] has retired. Rows MDK dropped while its window was elsewhere are pruned
- * directly from the retained indexes and published once on exit, without legacy 200-row live trimming or
- * `pendingTimelineRemovedMessageIds` fast-path disablement.
+ * directly from the retained indexes and published once on exit, without the 200-row trimming of live changes. The
+ * screen is told which rows went, so that it drops a selected one.
  */
 internal suspend fun ConversationController.moveToOldestShownRow(handle: PagingHandle): TimelinePageOutcome? {
     val removedIds = linkedSetOf<String>()
@@ -237,6 +237,7 @@ internal suspend fun ConversationController.moveToOldestShownRow(handle: PagingH
                 }
         }
     } finally {
+        pendingTimelineRemovedMessageIds = pendingTimelineRemovedMessageIds + removedIds
         if (removedIds.isNotEmpty() && ownsTimelineHandle(handle)) {
             timelineWindowGeneration.advance()
             cachedWindowIndexSnapshot = null

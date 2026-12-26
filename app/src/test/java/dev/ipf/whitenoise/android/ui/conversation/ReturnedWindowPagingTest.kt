@@ -84,20 +84,21 @@ class ReturnedWindowPagingTest {
         withWindow(rowCount = 200) { window, controller ->
             repeat(2) { controller.assertOlderPageAdvances(window) }
             assertTrue(onMain { controller.returnToLatestWindow() })
-            window.rows.removeAt(window.rows.size - controller.timeline.size)
+            val dropped = window.rows.removeAt(window.rows.size - controller.timeline.size)
             controller.assertOlderPageAdvances(window)
-            assertTrue(
-                "pruning a missing oldest row must not permanently disable incremental fast-paths",
-                controller.pendingTimelineRemovedMessageIds.isEmpty(),
+            assertEquals(
+                "the screen drops a selected row only when it is told",
+                setOf(dropped.messageIdHex),
+                controller.pendingTimelineRemovedMessageIds,
             )
         }
 
     /**
      * Skipping pruned oldest rows past 200 retained rows keeps all remaining retained rows even when
-     * `hasLoadedOlderPages` is false (e.g. after forward paging from unread) and leaves fast-paths enabled.
+     * `hasLoadedOlderPages` is false (e.g. after forward paging from unread), and names each pruned row to the screen.
      */
     @Test
-    fun missingOldestRowsDoNotTrimPastLiveCapOrDisableFastPaths() =
+    fun missingOldestRowsDoNotTrimPastLiveCap() =
         withWindow(rowCount = 300) { window, controller ->
             repeat(4) { controller.assertOlderPageAdvances(window) }
             assertEquals(250, controller.timelineRecords.size)
@@ -108,16 +109,13 @@ class ReturnedWindowPagingTest {
                 controller.protectedTimelineMessageIds.clear()
             }
             val oldestIndex = window.rows.size - controller.timelineRecords.size
-            repeat(3) { window.rows.removeAt(oldestIndex) }
+            val dropped = List(3) { window.rows.removeAt(oldestIndex).messageIdHex }
             controller.assertOlderPageAdvances(window)
             assertTrue(
                 "retained rows beyond the 200-row live cap must not be trimmed",
                 controller.timelineRecords.size > 250,
             )
-            assertTrue(
-                "pendingTimelineRemovedMessageIds must stay empty after pruning missing rows",
-                controller.pendingTimelineRemovedMessageIds.isEmpty(),
-            )
+            assertEquals(dropped.toSet(), controller.pendingTimelineRemovedMessageIds)
         }
 
     /**

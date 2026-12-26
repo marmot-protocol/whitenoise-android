@@ -4,7 +4,7 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "An older page moves MDK's window to the oldest row shown when a return to the newest message left that row outside",
+        "surface": "An older page moves MDK's window to the oldest row kept, shown or hidden, when a return to the newest message left that row outside",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationTimelineRetention.kt",
         "anchor": "internal suspend fun ConversationController.moveToOldestShownRow(",
         "test_ids": [

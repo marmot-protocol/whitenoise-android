@@ -184,7 +184,7 @@ class LinkedDeviceManagementControllerTest {
             assertEquals(LinkedDeviceActionFailure.Other(LinkedDeviceAction.Rename, error), controller.failure)
         }
 
-    /** Only MDK's device-group refusal details are read as a refusal reason. */
+    /** Only the code of MDK's refusal error is read as a refusal reason. */
     @Test
     fun onlyDeviceGroupRefusalsCarryAReason() {
         val refused = MarmotKitException.Refused("label_too_long")
