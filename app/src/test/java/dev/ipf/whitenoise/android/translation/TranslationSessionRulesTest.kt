@@ -235,6 +235,10 @@ class TranslationSessionRulesTest {
                 tap()
                 deleteTranscript(0)
             },
+            Path("one transcript replaced", different, kept("fr", CAPTION)) {
+                tap()
+                storeTranscript("0", "it spoken")
+            },
             Path("one transcript deleted after it made room", different, kept("fr", CAPTION)) {
                 tap("0")
                 tap(CAPTION)
@@ -310,24 +314,28 @@ class TranslationSessionRulesTest {
                 controller.readAnchoredAtSeconds[MESSAGE] = (clockMillis / 1_000L).toULong()
             }
             val typed = controller.translationSource(MESSAGE, 1uL)
-            val transcripts =
-                VoiceTranscriptionScope(
-                    controller.appState.receivedVoiceTranscripts,
-                    controller.boundAccountRef.orEmpty(),
-                    automatic = false,
-                    controller.group.groupIdHex,
-                )
             parts =
                 path.languages.mapValues { (part, language) ->
                     if (part == CAPTION) return@mapValues typed
-                    val key = "$MESSAGE#$part#1"
-                    transcripts.storeResult(key, AudioTranscriptUi(AudioTranscriptPhase.COMPLETE, "$language spoken"))
-                    typed.copy(text = "$language spoken", recording = key)
+                    typed.copy(text = "$language spoken", recording = storeTranscript(part, "$language spoken"))
                 }
             otherSources = others.map { controller.translationSource(it.messageIdHex, 1uL) }
             test.backgroundScope.launch { session.observeReplyLanguage(controller) }
             test.backgroundScope.launch { session.observeRenditions(controller) }
             if (path.replyFirst) reply()
+        }
+
+        /** Finishes the transcript of the recording [part] with [text] and returns its attachment key. */
+        fun storeTranscript(
+            part: String,
+            text: String,
+        ): String {
+            val cache = controller.appState.receivedVoiceTranscripts
+            val account = controller.boundAccountRef.orEmpty()
+            val key = "$MESSAGE#$part#1"
+            VoiceTranscriptionScope(cache, account, automatic = false, controller.group.groupIdHex)
+                .storeResult(key, AudioTranscriptUi(AudioTranscriptPhase.COMPLETE, text))
+            return key
         }
 
         /** Selects the message as the reply. */
@@ -396,8 +404,10 @@ class TranslationSessionRulesTest {
         }
 
         /** Loads the stretch that covers the message's place, without the message. */
-        suspend fun loadWithoutIt() =
-            load(listOf(timelineRecord(rowId(900), timelineAt = 1uL)) + others, hasMoreBefore = true)
+        suspend fun loadWithoutIt() {
+            val older = timelineRecord(rowId(900), timelineAt = 1uL)
+            load(listOf(older) + others, hasMoreBefore = true)
+        }
 
         /** The sender edits the caption. */
         suspend fun edit() {
