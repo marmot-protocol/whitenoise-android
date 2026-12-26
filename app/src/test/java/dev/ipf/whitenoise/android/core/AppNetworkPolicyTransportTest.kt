@@ -10,6 +10,8 @@ import dev.ipf.whitenoise.android.state.deleteKeyPackageThroughSafeSourceRelays
 import dev.ipf.whitenoise.android.state.relayUrlResolveTimeCheckResult
 import kotlinx.coroutines.runBlocking
 import okhttp3.Dns
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -273,7 +275,10 @@ class AppNetworkPolicyTransportTest {
 
         deletedRelays.set(null)
         AppNetworkPolicy.withRouteForTest(
-            AppNetworkRoute.FailClosed("authenticated_proxy_credentials_unavailable"),
+            AppNetworkRoute.FailClosed(
+                reason = "authenticated_proxy_credentials_unavailable",
+                allowsMdkRelayTraffic = true,
+            ),
         ) {
             val result =
                 runBlocking {
@@ -281,6 +286,44 @@ class AppNetworkPolicyTransportTest {
                         sourceRelays = listOf("wss://relay.example.com"),
                         classify = { allowedClassification },
                         resolve = countingResolve,
+                        delete = { relays -> deletedRelays.set(relays) },
+                    )
+                }
+            assertEquals(KeyPackageDeletionResult.Deleted, result)
+            assertEquals(listOf("wss://relay.example.com"), deletedRelays.get())
+            assertEquals(0, dnsCalls.get())
+            val httpsBlocked =
+                runCatching { AppNetworkTransport.openHttpsConnection(URL("https://93.184.216.34/test")) }
+                    .exceptionOrNull()
+            assertTrue(httpsBlocked is ProxyRouteBlockedException)
+        }
+    }
+
+    /** Fails closed without platform DNS when KeyPackage deletion sees an unreadable network policy. */
+    @Test
+    fun keyPackageDeletionFailsClosedWhenNetworkPolicyUnavailable() {
+        val dnsCalls = AtomicInteger(0)
+        val deletedRelays = AtomicReference<List<String>?>(null)
+        val allowedClassification =
+            listOf(
+                RelayEndpointClassificationFfi(
+                    endpoint = "wss://relay.example.com",
+                    normalizedEndpoint = "wss://relay.example.com",
+                    policy = RelayEndpointPolicyFfi.ALLOWED,
+                ),
+            )
+        AppNetworkPolicy.withRouteForTest(
+            AppNetworkRoute.FailClosed("policy_read_failed", allowsMdkRelayTraffic = false),
+        ) {
+            val result =
+                runBlocking {
+                    deleteKeyPackageThroughSafeSourceRelays(
+                        sourceRelays = listOf("wss://relay.example.com"),
+                        classify = { allowedClassification },
+                        resolve = {
+                            dnsCalls.incrementAndGet()
+                            arrayOf(InetAddress.getByAddress(byteArrayOf(93, 184.toByte(), 216.toByte(), 34)))
+                        },
                         delete = { relays -> deletedRelays.set(relays) },
                     )
                 }
@@ -374,6 +417,44 @@ class AppNetworkPolicyTransportTest {
         }
     }
 
+    /** Verifies OkHttp Call.cancel() closes an in-flight Tor RESOLVE socket without waiting for timeout. */
+    @Test
+    fun okHttpCallCancelAbortsInFlightTorDnsImmediately() {
+        val server = ServerSocket(0, 2, InetAddress.getByName("127.0.0.1"))
+        val accepted = CountDownLatch(1)
+        val executor = Executors.newFixedThreadPool(2)
+        executor.submit {
+            runCatching {
+                server.accept().use { client ->
+                    accepted.countDown()
+                    client.getInputStream().read()
+                    Thread.sleep(5_000)
+                }
+            }
+        }
+        try {
+            val client = OkHttpClient.Builder().applyAppNetworkPolicy().build()
+            val call = client.newCall(Request.Builder().url("https://stalled-okhttp.example.com/").build())
+            val route = AppNetworkRoute.Socks5("127.0.0.1", server.localPort, torEgress = true)
+            val resultFuture =
+                executor.submit<Throwable?> {
+                    AppNetworkPolicy.withRouteForTest(route) {
+                        runCatching { call.execute().close() }.exceptionOrNull()
+                    }
+                }
+            assertTrue(accepted.await(2, TimeUnit.SECONDS))
+            val cancelStart = System.nanoTime()
+            call.cancel()
+            val error = resultFuture.get(2, TimeUnit.SECONDS)
+            val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - cancelStart)
+            assertTrue("Expected IOException after OkHttp call.cancel(), got $error", error is IOException)
+            assertTrue("Expected immediate OkHttp Tor DNS abort, took ${elapsedMs}ms", elapsedMs < 1_500)
+        } finally {
+            runCatching { server.close() }
+            executor.shutdownNow()
+        }
+    }
+
     private class MockSocks5Record {
         val resolvedHost = AtomicReference<String?>()
         val connectedIp = AtomicReference<ByteArray?>()
@@ -385,18 +466,19 @@ class AppNetworkPolicyTransportTest {
         connectPayload: ByteArray = ByteArray(0),
         block: (port: Int, record: MockSocks5Record) -> Unit,
     ) {
-        val server = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"))
+        val server = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 10_000 }
         val record = MockSocks5Record()
         val executor = Executors.newSingleThreadExecutor()
         val task =
             executor.submit {
                 server.accept().use { client ->
+                    client.soTimeout = 5_000
                     handleMockSocks5Client(client, resolveReplyIp, connectPayload, record)
                 }
             }
         try {
             block(server.localPort, record)
-            task.get()
+            task.get(10, TimeUnit.SECONDS)
         } finally {
             runCatching { server.close() }
             executor.shutdownNow()

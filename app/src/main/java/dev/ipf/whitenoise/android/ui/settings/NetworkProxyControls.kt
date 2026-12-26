@@ -75,6 +75,7 @@ internal fun rememberNetworkProxySummaryRes(
 @Composable
 internal fun NetworkProxyRestartCallout(
     restarting: Boolean,
+    enabled: Boolean = !restarting,
     onRestart: () -> Unit,
 ) {
     WhiteNoiseCallout(
@@ -89,6 +90,7 @@ internal fun NetworkProxyRestartCallout(
     ) {
         WhiteNoiseButton(
             onClick = onRestart,
+            enabled = enabled,
             loading = restarting,
             loadingLabel = stringResource(R.string.network_proxy_restarting),
             modifier = Modifier.fillMaxWidth().testTag("network_proxy.restart_button"),
@@ -174,6 +176,7 @@ internal fun NetworkProxyOrbotCard(
 }
 
 /** Custom SOCKS5 numeric IP:port, optional credentials, and Tor remote DNS switch. */
+@Suppress("LongMethod", "LongParameterList")
 @Composable
 internal fun NetworkProxyCustomFields(
     endpointField: TextFieldState,
@@ -181,6 +184,7 @@ internal fun NetworkProxyCustomFields(
     passwordField: TextFieldState,
     state: NetworkProxyUiState,
     onTorDnsChange: (Boolean) -> Unit,
+    onRemoveSavedCredentialsChange: (Boolean) -> Unit = {},
     onSubmit: () -> Unit,
 ) {
     val editable = state.loaded && !state.busy
@@ -239,6 +243,18 @@ internal fun NetworkProxyCustomFields(
             enabled = editable,
             modifier = Modifier.testTag("network_proxy.tor_dns_switch"),
         )
+        if (state.savedAuthenticated) {
+            switchRow(
+                key = "remove_credentials",
+                titleRes = R.string.network_proxy_remove_credentials_title,
+                checked = state.removeSavedCredentials,
+                onCheckedChange = onRemoveSavedCredentialsChange,
+                iconRes = R.drawable.ic_lock,
+                subtitleRes = R.string.network_proxy_remove_credentials_subtitle,
+                enabled = editable,
+                modifier = Modifier.testTag("network_proxy.remove_credentials_switch"),
+            )
+        }
     }
 }
 

@@ -4,33 +4,17 @@
   "categories": {
     "settings_controls": [
       {
-        "surface": "R.string.network_proxy_error_credentials_pair",
+        "surface": "R.string.network_proxy_error_reenter_credentials",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NetworkPolicyController.kt",
-        "anchor": "R.string.network_proxy_error_credentials_pair",
+        "anchor": "R.string.network_proxy_error_reenter_credentials",
         "test_ids": [
           "SEC-031"
         ]
       },
       {
-        "surface": "R.string.network_proxy_error_invalid_policy",
+        "surface": "R.string.network_proxy_error_open_orbot",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NetworkPolicyController.kt",
-        "anchor": "R.string.network_proxy_error_invalid_policy",
-        "test_ids": [
-          "SEC-031"
-        ]
-      },
-      {
-        "surface": "R.string.network_proxy_error_save_failed",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NetworkPolicyController.kt",
-        "anchor": "R.string.network_proxy_error_save_failed",
-        "test_ids": [
-          "SEC-031"
-        ]
-      },
-      {
-        "surface": "R.string.network_proxy_error_save_unavailable",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NetworkPolicyController.kt",
-        "anchor": "R.string.network_proxy_error_save_unavailable",
+        "anchor": "R.string.network_proxy_error_open_orbot",
         "test_ids": [
           "SEC-031"
         ]

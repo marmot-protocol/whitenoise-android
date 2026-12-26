@@ -133,13 +133,23 @@ internal object AppNetworkTransport {
 /** OkHttp [Dns] adapter that enforces [AppNetworkPolicy] and [HostSafety] on every lookup. */
 internal class AppProxyDns(
     private val localDns: Dns = Dns.SYSTEM,
+    private val registerAbort: (((() -> Unit)?) -> Unit)? = null,
 ) : Dns {
     /** Resolves [hostname] under [AppNetworkPolicy], wrapping blocked-route errors as [UnknownHostException]. */
     override fun lookup(hostname: String): List<InetAddress> =
         try {
-            AppNetworkTransport
-                .resolveHost(hostname) { host -> localDns.lookup(host).toTypedArray() }
-                .toList()
+            val runLookup = {
+                AppNetworkTransport
+                    .resolveHost(hostname) { host -> localDns.lookup(host).toTypedArray() }
+                    .toList()
+            }
+            if (registerAbort != null) {
+                val timeoutNanos = TimeUnit.MILLISECONDS.toNanos(Socks5Client.DEFAULT_TIMEOUT_MS.toLong())
+                val deadline = System.nanoTime() + timeoutNanos
+                AppNetworkTransport.withResolveContext(deadline, System::nanoTime, registerAbort, runLookup)
+            } else {
+                runLookup()
+            }
         } catch (error: UnknownHostException) {
             throw error
         } catch (error: IOException) {
@@ -215,7 +225,10 @@ internal fun ActiveConnectionCancellation.resolve(
     }
 
 /** Applies MDK's installation-wide network policy and host-safe DNS vetting to an OkHttp builder. */
-internal fun OkHttpClient.Builder.applyAppNetworkPolicy(localDns: Dns = Dns.SYSTEM): OkHttpClient.Builder =
-    proxy(Proxy.NO_PROXY)
-        .dns(AppProxyDns(localDns))
+internal fun OkHttpClient.Builder.applyAppNetworkPolicy(localDns: Dns = Dns.SYSTEM): OkHttpClient.Builder {
+    val tracker = OkHttpTorDnsCancelTracker()
+    return proxy(Proxy.NO_PROXY)
+        .eventListenerFactory(tracker)
+        .dns(AppProxyDns(localDns, tracker::registerForCurrentThread))
         .socketFactory(AppProxySocketFactory())
+}

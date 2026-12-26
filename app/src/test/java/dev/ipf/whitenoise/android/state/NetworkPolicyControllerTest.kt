@@ -246,31 +246,14 @@ class NetworkPolicyControllerTest {
 
             controller.testConnection("10.0.0.2:1080", "", "")
             assertEquals(0, gateway.checkCalls)
-            assertEquals(R.string.network_proxy_error_credentials_pair, controller.uiState.saveErrorRes)
+            assertEquals(R.string.network_proxy_error_reenter_credentials, controller.uiState.saveErrorRes)
             assertNull(controller.uiState.checkOutcome)
         }
 
     /** Returns Couldn't read instead of Off when reading the saved or installed network policy fails. */
     @Test fun loadNetworkProxySummaryReturnsUnavailableOnGatewayError() =
         runBlocking {
-            val failingGateway =
-                object : NetworkPolicyGateway {
-                    override suspend fun installedStatus(): NetworkStatusFfi? = error("keystore unavailable")
-
-                    override suspend fun loadSavedPolicy(): NetworkStatusFfi? = error("keystore unavailable")
-
-                    override suspend fun savePolicy(policy: NetworkPolicyFfi) = error("unused")
-
-                    override suspend fun checkPolicy(policy: NetworkPolicyFfi) = error("unused")
-
-                    override suspend fun isOrbotInstalled(): Boolean = false
-
-                    override fun openOrbot(): Boolean = false
-
-                    override fun openOrbotDownload(): Boolean = false
-
-                    override suspend fun restartProcess() = Unit
-                }
+            val failingGateway = FakeNetworkPolicyGateway().apply { failReads = true }
             assertEquals(R.string.network_proxy_summary_unavailable, loadNetworkProxySummaryRes(failingGateway))
         }
 
@@ -313,6 +296,146 @@ class NetworkPolicyControllerTest {
             }
         }
 
+    /** Requires credential re-entry when toggling Tor DNS on the same saved authenticated proxy endpoint. */
+    @Test fun torDnsEditOnSavedAuthenticatedProxyRequiresCredentialReentry() =
+        runBlocking {
+            val savedAuth =
+                NetworkStatusFfi(
+                    mode = NetworkModeFfi.REQUIRED,
+                    proxyEndpoint = "10.0.0.2:1080",
+                    authenticated = true,
+                    torEgress = false,
+                )
+            val gateway = FakeNetworkPolicyGateway(installed = savedAuth, saved = savedAuth)
+            val controller = NetworkPolicyController(gateway)
+            controller.load()
+            controller.setCustomTorEgress(true)
+
+            val saved = controller.save("10.0.0.2:1080", "", "")
+            assertFalse(saved)
+            assertNull(gateway.lastSavedPolicy)
+            assertEquals(R.string.network_proxy_error_reenter_credentials, controller.uiState.saveErrorRes)
+        }
+
+    /** Clears saved credentials on the same endpoint only when Remove saved credentials is toggled on. */
+    @Test fun explicitCredentialRemovalClearsSavedCredentialsOnSameEndpoint() =
+        runBlocking {
+            val savedAuth =
+                NetworkStatusFfi(
+                    mode = NetworkModeFfi.REQUIRED,
+                    proxyEndpoint = "10.0.0.2:1080",
+                    authenticated = true,
+                    torEgress = false,
+                )
+            val gateway =
+                FakeNetworkPolicyGateway(
+                    installed = savedAuth,
+                    saved = savedAuth,
+                    saveOutcome = NetworkPolicySaveFfi.SAVED_FOR_RESTART,
+                )
+            val controller = NetworkPolicyController(gateway)
+            controller.load()
+            assertFalse(controller.uiState.hasUnsavedChanges("10.0.0.2:1080", "", ""))
+
+            controller.setRemoveSavedCredentials(true)
+            assertTrue(controller.uiState.hasUnsavedChanges("10.0.0.2:1080", "", ""))
+            assertTrue(controller.save("10.0.0.2:1080", "", ""))
+            assertEquals("", gateway.lastSavedPolicy?.username)
+            assertEquals("", gateway.lastSavedPolicy?.password)
+            assertFalse(controller.uiState.savedAuthenticated)
+            assertFalse(controller.uiState.removeSavedCredentials)
+            assertTrue(controller.uiState.restartRequired)
+        }
+
+    /** Allows probing a new unauthenticated proxy endpoint even when the saved proxy uses credentials. */
+    @Test fun testConnectionOnDifferentUnauthenticatedEndpointSucceedsWhenSavedIsAuthenticated() =
+        runBlocking {
+            val savedAuth =
+                NetworkStatusFfi(
+                    mode = NetworkModeFfi.REQUIRED,
+                    proxyEndpoint = "10.0.0.2:1080",
+                    authenticated = true,
+                    torEgress = false,
+                )
+            val gateway =
+                FakeNetworkPolicyGateway(
+                    installed = savedAuth,
+                    saved = savedAuth,
+                    checkOutcome = NetworkCheckOutcomeFfi.NOT_TOR,
+                )
+            val controller = NetworkPolicyController(gateway)
+            controller.load()
+
+            controller.testConnection("10.0.0.9:1080", "", "")
+            assertEquals(1, gateway.checkCalls)
+            assertEquals(NetworkCheckOutcomeFfi.NOT_TOR, controller.uiState.checkOutcome)
+            assertNull(controller.uiState.saveErrorRes)
+        }
+
+    /** Ignores restart requests while a replacement policy save is still running. */
+    @Test fun restartAppIsIgnoredWhilePolicySaveIsInFlight() =
+        runBlocking {
+            val saveStarted = CompletableDeferred<Unit>()
+            val allowSaveFinish = CompletableDeferred<Unit>()
+            val direct = NetworkStatusFfi(NetworkModeFfi.OFF, null, false, false)
+            val gateway =
+                FakeNetworkPolicyGateway(
+                    installed = direct,
+                    saved = direct,
+                    saveOutcome = NetworkPolicySaveFfi.SAVED_FOR_RESTART,
+                ).apply {
+                    beforeSave = {
+                        saveStarted.complete(Unit)
+                        allowSaveFinish.await()
+                    }
+                }
+            val controller = NetworkPolicyController(gateway)
+            controller.load()
+            controller.selectOption(NetworkProxyOption.TorOrbot)
+
+            val saveJob = launch { controller.save(ORBOT_DEFAULT_ENDPOINT, "", "") }
+            saveStarted.await()
+            controller.restartApp()
+            assertFalse(gateway.restarted)
+            assertFalse(controller.uiState.restarting)
+            allowSaveFinish.complete(Unit)
+            saveJob.join()
+            assertTrue(controller.uiState.restartRequired)
+        }
+
+    /** Preserves restart-required state when SAVED_FOR_RESTART succeeds but the follow-up status read throws. */
+    @Test fun savedForRestartPreservesRestartRequiredWhenPostSaveStatusReadFails() =
+        runBlocking {
+            val direct = NetworkStatusFfi(NetworkModeFfi.OFF, null, false, false)
+            val gateway =
+                FakeNetworkPolicyGateway(
+                    installed = direct,
+                    saved = direct,
+                    saveOutcome = NetworkPolicySaveFfi.SAVED_FOR_RESTART,
+                )
+            gateway.beforeSave = { gateway.failReads = true }
+            val controller = NetworkPolicyController(gateway)
+            controller.load()
+            controller.selectOption(NetworkProxyOption.TorOrbot)
+
+            assertTrue(controller.save(ORBOT_DEFAULT_ENDPOINT, "", ""))
+            assertTrue(controller.uiState.restartRequired)
+            assertNull(controller.uiState.saveErrorRes)
+            assertFalse(controller.uiState.savedConfirmation)
+        }
+
+    /** Surfaces an inline error when neither Orbot nor a browser can open the Orbot action. */
+    @Test fun openOrInstallOrbotShowsErrorWhenIntentCannotLaunch() =
+        runBlocking {
+            val direct = NetworkStatusFfi(NetworkModeFfi.OFF, null, false, false)
+            val gateway = FakeNetworkPolicyGateway(installed = direct, saved = direct).apply { canLaunchOrbot = false }
+            val controller = NetworkPolicyController(gateway)
+            controller.load()
+
+            assertFalse(controller.openOrInstallOrbot())
+            assertEquals(R.string.network_proxy_error_open_orbot, controller.uiState.saveErrorRes)
+        }
+
     private class StubRestartContext : android.content.ContextWrapper(null) {
         override fun getApplicationContext(): android.content.Context = this
 
@@ -332,14 +455,18 @@ class NetworkPolicyControllerTest {
         var openedDownload: Boolean = false
         var restarted: Boolean = false
         var restartPending: Boolean = false
+        var failReads: Boolean = false
+        var canLaunchOrbot: Boolean = true
+        var beforeSave: (suspend () -> Unit)? = null
 
         override fun isRestartPending(): Boolean = restartPending
 
-        override suspend fun installedStatus(): NetworkStatusFfi? = installed
+        override suspend fun installedStatus(): NetworkStatusFfi? = if (failReads) error("read failed") else installed
 
-        override suspend fun loadSavedPolicy(): NetworkStatusFfi? = saved
+        override suspend fun loadSavedPolicy(): NetworkStatusFfi? = if (failReads) error("read failed") else saved
 
         override suspend fun savePolicy(policy: NetworkPolicyFfi): NetworkPolicySaveFfi {
+            beforeSave?.invoke()
             lastSavedPolicy = policy
             val status =
                 if (policy.mode == NetworkModeFfi.OFF) {
@@ -371,12 +498,12 @@ class NetworkPolicyControllerTest {
 
         override fun openOrbot(): Boolean {
             openedOrbot = true
-            return true
+            return canLaunchOrbot
         }
 
         override fun openOrbotDownload(): Boolean {
             openedDownload = true
-            return true
+            return canLaunchOrbot
         }
 
         override suspend fun restartProcess() {

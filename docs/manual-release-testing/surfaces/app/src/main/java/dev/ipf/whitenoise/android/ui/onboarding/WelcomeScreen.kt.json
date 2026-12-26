@@ -12,6 +12,14 @@
         ]
       },
       {
+        "surface": "OnboardingNetworkProxyAction",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/WelcomeScreen.kt",
+        "anchor": "fun OnboardingNetworkProxyAction(",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
         "surface": "OnboardingOfflineNotice",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/WelcomeScreen.kt",
         "anchor": "fun OnboardingOfflineNotice(",

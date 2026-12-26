@@ -3233,6 +3233,8 @@
     <string name="network_proxy_username_label">Käyttäjätunnus (valinnainen)</string>
     <string name="network_proxy_password_label">Salasana (valinnainen)</string>
     <string name="network_proxy_credentials_saved_hint">Tunnukset on tallennettu. Syötä molemmat uudelleen säilyttääksesi tai muuttaaksesi niitä.</string>
+    <string name="network_proxy_remove_credentials_title">Poista tallennetut tunnistetiedot</string>
+    <string name="network_proxy_remove_credentials_subtitle">Yhdistä tähän välityspalvelimeen ilman käyttäjänimeä tai salasanaa.</string>
     <string name="network_proxy_tor_dns_title">Käytä Tor-DNS:ää</string>
     <string name="network_proxy_tor_dns_subtitle">Selvitä isäntänimet Torin kautta paikallisen DNS:n sijaan</string>
     <string name="network_proxy_test_action">Testaa yhteys</string>
@@ -3243,7 +3245,7 @@
     <string name="network_proxy_restart_detail">Käynnistä White Noise uudelleen ottaaksesi tallennetun verkkoasetuksen käyttöön.</string>
     <string name="network_proxy_restart_action">Käynnistä White Noise uudelleen</string>
     <string name="network_proxy_restarting">Käynnistetään uudelleen…</string>
-    <string name="network_proxy_onion_note">.onion-välityspalvelimia ei vielä tueta. Push-ilmoitukset käyttävät yhä Google Play -palveluja välityspalvelimen ulkopuolella, ja tunnistetietoja vaativa välityspalvelin estää kartat, kuvahaun, osoitehaut, julkisen median ja päivitystarkistukset.</string>
+    <string name="network_proxy_onion_note">.onion-releitä ei vielä tueta. Push-ilmoitukset käyttävät yhä Google Play -palveluja välityspalvelimen ulkopuolella, ja tunnistetietoja vaativa välityspalvelin estää kartat, kuvahaun, osoitehaut, julkisen median ja päivitystarkistukset.</string>
     <string name="network_proxy_load_error">Tallennettua verkkoasetusta ei voitu lukea.</string>
     <string name="network_proxy_check_off">Suora tila ei käytä välityspalvelinta.</string>
     <string name="network_proxy_check_invalid">Tarkista välityspalvelimen osoite ja tunnukset.</string>
@@ -3253,11 +3255,13 @@
     <string name="network_proxy_check_timeout">Yhteys aikakatkaistiin.</string>
     <string name="network_proxy_check_invalid_response">Välityspalvelin palautti odottamattoman vastauksen.</string>
     <string name="network_proxy_error_invalid_endpoint">Syötä numeerinen IP-osoite ja portti (esim. 127.0.0.1:9050).</string>
+    <string name="network_proxy_error_reenter_credentials">Syötä tallennettu käyttäjänimi ja salasana uudelleen.</string>
     <string name="network_proxy_error_credentials_pair">Syötä sekä käyttäjätunnus että salasana tai jätä molemmat tyhjiksi.</string>
     <string name="network_proxy_error_credentials_invalid">Tunnukset sisältävät merkkejä, joita ei tueta.</string>
     <string name="network_proxy_error_credentials_length">Käyttäjätunnus ja salasana ovat liian pitkiä.</string>
     <string name="network_proxy_error_invalid_policy">Tarkista välityspalvelimen osoite ja tunnukset.</string>
     <string name="network_proxy_error_save_unavailable">Välityspalvelimen tunnuksia ei voitu tallentaa laitteelle.</string>
+    <string name="network_proxy_error_open_orbot">Orbotia tai selainta ei voitu avata.</string>
     <string name="network_proxy_error_save_failed">Verkkoasetusta ei voitu tallentaa.</string>
     <string name="network_proxy_startup_failure_message">White Noise ei voinut ladata tallennettua välityspalvelinasetusta, joten käynnistys pysäytettiin välityspalvelimen ohittamisen estämiseksi.</string>
     <string name="network_proxy_startup_switch_direct">Vaihda suoraan ja yritä uudelleen</string>

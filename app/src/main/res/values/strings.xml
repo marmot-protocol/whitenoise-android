@@ -3374,6 +3374,8 @@
     <string name="network_proxy_username_label">Username (optional)</string>
     <string name="network_proxy_password_label">Password (optional)</string>
     <string name="network_proxy_credentials_saved_hint">Credentials are saved. Re-enter both to keep or change them.</string>
+    <string name="network_proxy_remove_credentials_title">Remove saved credentials</string>
+    <string name="network_proxy_remove_credentials_subtitle">Connect to this proxy without a username or password.</string>
     <string name="network_proxy_tor_dns_title">Use Tor DNS</string>
     <string name="network_proxy_tor_dns_subtitle">Resolve hostnames through Tor instead of locally</string>
     <string name="network_proxy_test_action">Test connection</string>
@@ -3394,11 +3396,13 @@
     <string name="network_proxy_check_timeout">Connection timed out.</string>
     <string name="network_proxy_check_invalid_response">Proxy returned an unexpected response.</string>
     <string name="network_proxy_error_invalid_endpoint">Enter a numeric IP address and port (for example 127.0.0.1:9050).</string>
+    <string name="network_proxy_error_reenter_credentials">Re-enter your saved username and password.</string>
     <string name="network_proxy_error_credentials_pair">Enter both a username and a password, or leave both empty.</string>
     <string name="network_proxy_error_credentials_invalid">Credentials contain unsupported characters.</string>
     <string name="network_proxy_error_credentials_length">Username and password are too long.</string>
     <string name="network_proxy_error_invalid_policy">Check the proxy address and credentials.</string>
     <string name="network_proxy_error_save_unavailable">Couldn’t save proxy credentials to device storage.</string>
+    <string name="network_proxy_error_open_orbot">Couldn’t open Orbot or a browser.</string>
     <string name="network_proxy_error_save_failed">Couldn’t save network setting.</string>
     <string name="network_proxy_startup_failure_message">White Noise couldn’t load your saved proxy setting, so startup stopped to avoid bypassing your proxy.</string>
     <string name="network_proxy_startup_switch_direct">Switch to direct &amp; retry</string>

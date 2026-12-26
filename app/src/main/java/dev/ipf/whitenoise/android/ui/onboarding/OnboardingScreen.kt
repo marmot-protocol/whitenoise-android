@@ -213,7 +213,7 @@ internal fun OnboardingScreen(
             signInField = signInField,
             signingInState = signingInState,
             onSignInCancelled = { onBackFromSignIn?.invoke() },
-            onOpenNetworkProxy = if (onBackFromSignIn == null) ({ networkProxyOpen = true }) else null,
+            onOpenNetworkProxy = { networkProxyOpen = true },
             networkProxyLabelRes = networkProxyLabelRes,
             creatingIdentity = false,
             signingInBusy = inFlightAction == OnboardingAction.Importing,

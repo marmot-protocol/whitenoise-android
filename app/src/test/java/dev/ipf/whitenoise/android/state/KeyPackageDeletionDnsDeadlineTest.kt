@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.RelayEndpointClassificationFfi
 import dev.ipf.marmotkit.RelayEndpointPolicyFfi
+import dev.ipf.whitenoise.android.core.DirectNetworkPolicyRule
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -13,11 +14,15 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.net.InetAddress
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class KeyPackageDeletionDnsDeadlineTest {
+    @get:Rule
+    val directNetworkPolicy = DirectNetworkPolicyRule()
+
     /** An unresponsive resolver must terminate with recovery before the caller's longer safety timeout. */
     @Test
     fun stalledResolutionReturnsRecoveryAndCancelsTheLookup() =

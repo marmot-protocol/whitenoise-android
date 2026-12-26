@@ -18,6 +18,14 @@
         "test_ids": [
           "SEC-031"
         ]
+      },
+      {
+        "surface": "NetworkProxyScreenEffects",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyScreen.kt",
+        "anchor": "fun NetworkProxyScreenEffects(",
+        "test_ids": [
+          "SEC-031"
+        ]
       }
     ],
     "settings_controls": [

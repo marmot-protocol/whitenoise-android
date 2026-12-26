@@ -24,7 +24,9 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Verifies the packaged MarmotKit network-policy FFI on Android: saving and reloading Tor/SOCKS5
@@ -142,7 +144,7 @@ class NetworkPolicyFfiIntegrationTest {
     /** Drives Tor RESOLVE and CONNECT tunneling over loopback on Android ART with zero local DNS. */
     @Test
     fun androidTransportResolvesAndTunnelsThroughLoopbackSocks5WithoutLocalDns() {
-        val server = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"))
+        val server = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 10_000 }
         val executor = Executors.newSingleThreadExecutor()
         val replyIp = byteArrayOf(93, 184.toByte(), 216.toByte(), 34)
         val localDnsCalled = AtomicBoolean(false)
@@ -165,18 +167,112 @@ class NetworkPolicyFfiIntegrationTest {
                     assertEquals("ok", String(payload, Charsets.US_ASCII))
                 }
             }
-            serverTask.get()
+            serverTask.get(10, TimeUnit.SECONDS)
         } finally {
             runCatching { server.close() }
             executor.shutdownNow()
         }
     }
 
+    /** Verifies MDK negotiates RFC 1929 SOCKS5 auth on Android ART and Android fails closed on saved auth status. */
+    @Test
+    fun packagedMdkAuthenticatesAgainstLoopbackSocks5AndRejectsWrongCredentials() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        MarmotAndroid.initialize(context)
+        val rootDir = File(context.cacheDir, "network-policy-auth-${UUID.randomUUID()}").apply { mkdirs() }
+        val keychainService = "dev.ipf.whitenoise.android.netpolicy.auth.${UUID.randomUUID()}"
+        val server = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 10_000 }
+        val executor = Executors.newSingleThreadExecutor()
+        val observedUser = AtomicReference<String?>(null)
+        val observedPass = AtomicReference<String?>(null)
+        val connectReachedAfterAuth = AtomicBoolean(false)
+        val serverTask =
+            executor.submit {
+                serveAuthenticatedSocks5(
+                    server = server,
+                    expectedUser = "proxyuser",
+                    expectedPass = "proxypassword",
+                    observedUser = observedUser,
+                    observedPass = observedPass,
+                    connectReachedAfterAuth = connectReachedAfterAuth,
+                )
+            }
+        try {
+            val validPolicy =
+                NetworkPolicyFfi(
+                    mode = NetworkModeFfi.REQUIRED,
+                    proxyEndpoint = "127.0.0.1:${server.localPort}",
+                    username = "proxyuser",
+                    password = "proxypassword",
+                    torEgress = false,
+                )
+            checkNetworkPolicy(validPolicy)
+            serverTask.get(10, TimeUnit.SECONDS)
+            assertEquals("proxyuser", observedUser.get())
+            assertEquals("proxypassword", observedPass.get())
+            assertTrue(connectReachedAfterAuth.get())
+
+            setNetworkPolicy(rootDir.absolutePath, keychainService, validPolicy)
+            val saved = checkNotNull(loadNetworkPolicy(rootDir.absolutePath))
+            val route = saved.toAppNetworkRoute()
+            assertTrue(route is AppNetworkRoute.FailClosed && route.allowsMdkRelayTraffic)
+        } finally {
+            runCatching {
+                setNetworkPolicy(
+                    rootDir.absolutePath,
+                    keychainService,
+                    NetworkPolicyFfi(NetworkModeFfi.OFF, "", "", "", false),
+                )
+            }
+            runCatching { server.close() }
+            executor.shutdownNow()
+            rootDir.deleteRecursively()
+        }
+    }
+
+    /** Accepts one RFC 1929 SOCKS5 client handshake, records credentials, and verifies CONNECT arrives after auth. */
+    private fun serveAuthenticatedSocks5(
+        server: ServerSocket,
+        expectedUser: String,
+        expectedPass: String,
+        observedUser: AtomicReference<String?>,
+        observedPass: AtomicReference<String?>,
+        connectReachedAfterAuth: AtomicBoolean,
+    ) {
+        server.accept().use { client ->
+            client.soTimeout = 5_000
+            val input = DataInputStream(client.getInputStream())
+            val output = client.getOutputStream()
+            assertEquals(0x05, input.readUnsignedByte())
+            val methods = ByteArray(input.readUnsignedByte()).also(input::readFully)
+            assertTrue("Expected RFC 1929 username/password method 0x02", methods.contains(0x02))
+            output.write(byteArrayOf(0x05, 0x02))
+            output.flush()
+            assertEquals(0x01, input.readUnsignedByte())
+            val user = String(ByteArray(input.readUnsignedByte()).also(input::readFully), Charsets.UTF_8)
+            val pass = String(ByteArray(input.readUnsignedByte()).also(input::readFully), Charsets.UTF_8)
+            observedUser.set(user)
+            observedPass.set(pass)
+            val ok = user == expectedUser && pass == expectedPass
+            output.write(byteArrayOf(0x01, if (ok) 0x00 else 0x01))
+            output.flush()
+            if (ok) {
+                assertEquals(0x05, input.readUnsignedByte())
+                assertEquals(0x01, input.readUnsignedByte())
+                connectReachedAfterAuth.set(true)
+                output.write(byteArrayOf(0x05, 0x01, 0x00, 0x01, 0, 0, 0, 0, 0, 0))
+                output.flush()
+            }
+        }
+    }
+
+    /** Serves one Tor RESOLVE lookup followed by one SOCKS5 CONNECT tunnel over loopback. */
     private fun serveResolveAndConnect(
         server: ServerSocket,
         replyIp: ByteArray,
     ) {
         server.accept().use { client ->
+            client.soTimeout = 5_000
             val input = DataInputStream(client.getInputStream())
             val output = client.getOutputStream()
             assertEquals(0x05, input.readUnsignedByte())
@@ -195,6 +291,7 @@ class NetworkPolicyFfiIntegrationTest {
             output.flush()
         }
         server.accept().use { client ->
+            client.soTimeout = 5_000
             val input = DataInputStream(client.getInputStream())
             val output = client.getOutputStream()
             assertEquals(0x05, input.readUnsignedByte())

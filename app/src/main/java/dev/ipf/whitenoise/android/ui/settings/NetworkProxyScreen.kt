@@ -31,6 +31,7 @@ import dev.ipf.whitenoise.android.state.NetworkPolicyGateway
 import dev.ipf.whitenoise.android.state.NetworkProxyOption
 import dev.ipf.whitenoise.android.state.NetworkProxyUiState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.hasUnsavedChanges
 import dev.ipf.whitenoise.android.state.networkPolicyGateway
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.clearSecretText
@@ -70,49 +71,31 @@ internal fun NetworkProxyScreenContent(
     // Keep proxy credentials out of Android saved instance state so plaintext never leaves memory.
     val usernameField = remember { TextFieldState() }
     val passwordField = remember { TextFieldState() }
-
-    if (handleSystemBack) {
-        BackHandler { if (!state.restarting) onBack() }
-    } else {
-        BackHandler(enabled = state.restarting) {}
-    }
-
-    LaunchedEffect(controller) { if (!controller.uiState.loaded) controller.load() }
-    LaunchedEffect(controller.initialCustomEndpoint, state.loaded) {
-        if (state.loaded && endpointField.text.toString() != controller.initialCustomEndpoint) {
-            endpointField.setTextAndPlaceCursorAtEnd(controller.initialCustomEndpoint)
-        }
-    }
     var lastObservedInputs by remember {
         mutableStateOf(
             Triple(endpointField.text.toString(), usernameField.text.toString(), passwordField.text.toString()),
         )
     }
-    LaunchedEffect(endpointField.text, usernameField.text, passwordField.text) {
-        val current =
-            Triple(endpointField.text.toString(), usernameField.text.toString(), passwordField.text.toString())
-        if (current != lastObservedInputs) {
-            lastObservedInputs = current
-            controller.clearTransientFeedback()
-        }
-    }
-    LifecycleResumeEffect(controller) {
-        scope.launch { controller.refreshOrbotStatus() }
-        onPauseOrDispose { }
-    }
-    DisposableEffect(usernameField, passwordField) {
-        onDispose {
-            usernameField.clearSecretText()
-            passwordField.clearSecretText()
-        }
-    }
+
+    NetworkProxyScreenEffects(
+        controller = controller,
+        state = state,
+        endpointField = endpointField,
+        usernameField = usernameField,
+        passwordField = passwordField,
+        handleSystemBack = handleSystemBack,
+        onBack = onBack,
+        lastObservedInputs = { lastObservedInputs },
+        onInputsObserved = { lastObservedInputs = it },
+    )
 
     val endpointText = endpointField.text.toString()
     val usernameText = usernameField.text.toString()
     val passwordText = passwordField.text.toString()
     val hasChanges =
-        state.loaded && controller.hasUnsavedChanges(endpointText, usernameText, passwordText)
+        state.loaded && state.hasUnsavedChanges(endpointText, usernameText, passwordText)
 
+    /** Persists the current form inputs and clears secret fields when the save succeeds. */
     fun saveNow() {
         scope.launch {
             val saved = controller.save(endpointText, usernameText, passwordText)
@@ -154,6 +137,14 @@ internal fun NetworkProxyScreenContent(
                 onSelectOption = controller::selectOption,
                 onOpenOrbot = { controller.openOrInstallOrbot() },
                 onTorDnsChange = controller::setCustomTorEgress,
+                onRemoveSavedCredentialsChange = { remove ->
+                    if (remove) {
+                        lastObservedInputs = Triple(endpointField.text.toString(), "", "")
+                        usernameField.clearSecretText()
+                        passwordField.clearSecretText()
+                    }
+                    controller.setRemoveSavedCredentials(remove)
+                },
                 onSubmit = { if (hasChanges && !state.busy) saveNow() },
             )
             networkProxyFeedbackItems(
@@ -166,6 +157,55 @@ internal fun NetworkProxyScreenContent(
     }
 }
 
+/** Runs lifecycle, Back-handling, endpoint sync, and secret-clearing effects for [NetworkProxyScreenContent]. */
+@Suppress("LongParameterList")
+@Composable
+private fun NetworkProxyScreenEffects(
+    controller: NetworkPolicyController,
+    state: NetworkProxyUiState,
+    endpointField: TextFieldState,
+    usernameField: TextFieldState,
+    passwordField: TextFieldState,
+    handleSystemBack: Boolean,
+    onBack: () -> Unit,
+    lastObservedInputs: () -> Triple<String, String, String>,
+    onInputsObserved: (Triple<String, String, String>) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    if (handleSystemBack) {
+        BackHandler { if (!state.restarting) onBack() }
+    } else {
+        BackHandler(enabled = state.restarting) {}
+    }
+    LaunchedEffect(controller) { if (!controller.uiState.loaded) controller.load() }
+    LaunchedEffect(controller.initialCustomEndpoint, state.loaded) {
+        if (state.loaded && endpointField.text.toString() != controller.initialCustomEndpoint) {
+            endpointField.setTextAndPlaceCursorAtEnd(controller.initialCustomEndpoint)
+        }
+    }
+    LaunchedEffect(endpointField.text, usernameField.text, passwordField.text) {
+        val current =
+            Triple(endpointField.text.toString(), usernameField.text.toString(), passwordField.text.toString())
+        if (current != lastObservedInputs()) {
+            onInputsObserved(current)
+            if (current.second.isNotEmpty() || current.third.isNotEmpty()) {
+                controller.setRemoveSavedCredentials(false)
+            }
+            controller.clearTransientFeedback()
+        }
+    }
+    LifecycleResumeEffect(controller) {
+        scope.launch { controller.refreshOrbotStatus() }
+        onPauseOrDispose { }
+    }
+    DisposableEffect(usernameField, passwordField) {
+        onDispose {
+            usernameField.clearSecretText()
+            passwordField.clearSecretText()
+        }
+    }
+}
+
 /** Emits pending-restart and load-error banners at the top of the Network & proxy list. */
 private fun LazyListScope.networkProxyStatusItems(
     state: NetworkProxyUiState,
@@ -173,7 +213,11 @@ private fun LazyListScope.networkProxyStatusItems(
 ) {
     if (state.restartRequired) {
         item(key = "network_proxy.restart") {
-            NetworkProxyRestartCallout(restarting = state.restarting, onRestart = onRestart)
+            NetworkProxyRestartCallout(
+                restarting = state.restarting,
+                enabled = !state.busy,
+                onRestart = onRestart,
+            )
         }
     }
     state.loadErrorRes?.let { errorRes ->
@@ -197,6 +241,7 @@ private fun LazyListScope.networkProxyOptionItems(
     onSelectOption: (NetworkProxyOption) -> Unit,
     onOpenOrbot: () -> Unit,
     onTorDnsChange: (Boolean) -> Unit,
+    onRemoveSavedCredentialsChange: (Boolean) -> Unit,
     onSubmit: () -> Unit,
 ) {
     item(key = "network_proxy.mode_section") {
@@ -225,6 +270,7 @@ private fun LazyListScope.networkProxyOptionItems(
                 passwordField = passwordField,
                 state = state,
                 onTorDnsChange = onTorDnsChange,
+                onRemoveSavedCredentialsChange = onRemoveSavedCredentialsChange,
                 onSubmit = onSubmit,
             )
         }

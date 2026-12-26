@@ -270,6 +270,22 @@
         ]
       },
       {
+        "surface": "R.string.network_proxy_remove_credentials_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "R.string.network_proxy_remove_credentials_subtitle",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_remove_credentials_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "R.string.network_proxy_remove_credentials_title",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
         "surface": "R.string.network_proxy_tor_dns_subtitle",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
         "anchor": "R.string.network_proxy_tor_dns_subtitle",

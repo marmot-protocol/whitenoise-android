@@ -26,35 +26,62 @@ class AndroidNetworkProxyCoverageTest {
     /** Verifies every production OkHttpClient builder call applies `applyAppNetworkPolicy`. */
     @Test
     fun everyProductionOkHttpBuilderAppliesAppNetworkPolicy() {
-        val builderPattern = Regex("""OkHttpClient\s*\.\s*Builder\s*\(""")
-        val directCtorPattern = Regex("""\bOkHttpClient\s*\(\s*\)""")
         val files = allProductionKotlinFiles().filter { it.name != "AppNetworkTransport.kt" }
         var totalBuilders = 0
         val offenders = mutableListOf<String>()
         for (file in files) {
-            val text = file.readText()
-            if (directCtorPattern.containsMatchIn(text)) {
-                offenders += "${file.invariantSeparatorsPath} (direct OkHttpClient())"
-            }
-            for (match in builderPattern.findAll(text)) {
-                totalBuilders++
-                val buildEnd = text.indexOf(".build()", match.range.first)
-                val chain =
-                    if (buildEnd > match.range.first) {
-                        text.substring(match.range.first, buildEnd)
-                    } else {
-                        text.substring(match.range.first, minOf(text.length, match.range.first + 600))
-                    }
-                if (".applyAppNetworkPolicy(" !in chain) {
-                    offenders += "${file.invariantSeparatorsPath}@${match.range.first}"
-                }
-            }
+            val result = inspectOkHttpBuilders(file.invariantSeparatorsPath, file.readText())
+            totalBuilders += result.builderCount
+            offenders += result.offenders
         }
         assertTrue("Expected at least 4 production OkHttpClient builders, found $totalBuilders", totalBuilders >= 4)
         assertTrue(
             "Every production OkHttpClient.Builder() must call applyAppNetworkPolicy(): $offenders",
             offenders.isEmpty(),
         )
+    }
+
+    /** Verifies a neighbouring guarded builder cannot mask an earlier unguarded OkHttpClient.Builder(). */
+    @Test
+    fun unguardedBuilderFollowedByGuardedBuilderIsRejected() {
+        val sample =
+            """
+            val unguarded = OkHttpClient.Builder()
+            val guarded = OkHttpClient.Builder().applyAppNetworkPolicy().build()
+            """.trimIndent()
+        val result = inspectOkHttpBuilders("Sample.kt", sample)
+        assertTrue("Expected unguarded builder to be flagged", result.offenders.size == 1)
+    }
+
+    private data class BuilderInspection(
+        val builderCount: Int,
+        val offenders: List<String>,
+    )
+
+    /** Checks each OkHttpClient.Builder() chain independently within [text]. */
+    private fun inspectOkHttpBuilders(
+        path: String,
+        text: String,
+    ): BuilderInspection {
+        val builderPattern = Regex("""OkHttpClient\s*\.\s*Builder\s*\(""")
+        val directCtorPattern = Regex("""\bOkHttpClient\s*\(\s*\)""")
+        val offenders = mutableListOf<String>()
+        if (directCtorPattern.containsMatchIn(text)) offenders += "$path (direct OkHttpClient())"
+        val matches = builderPattern.findAll(text).toList()
+        for ((index, match) in matches.withIndex()) {
+            val nextBuilderStart = matches.getOrNull(index + 1)?.range?.first ?: text.length
+            val buildEnd = text.indexOf(".build()", match.range.first)
+            val chainEnd =
+                if (buildEnd in match.range.first..nextBuilderStart) {
+                    buildEnd
+                } else {
+                    minOf(nextBuilderStart, match.range.first + 600)
+                }
+            if (".applyAppNetworkPolicy(" !in text.substring(match.range.first, chainEnd)) {
+                offenders += "$path@${match.range.first}"
+            }
+        }
+        return BuilderInspection(matches.size, offenders)
     }
 
     /** Verifies no production source opens connections, raw sockets, or DNS outside approved chokepoints. */

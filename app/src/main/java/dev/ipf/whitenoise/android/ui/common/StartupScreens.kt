@@ -35,6 +35,7 @@ import dev.ipf.whitenoise.android.diagnostics.PerformancePerceivedLoading
 import dev.ipf.whitenoise.android.state.ErrorPresentation
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.resetSavedNetworkPolicyToDirect
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /** Literal prototype loading chrome; indeterminate feedback never estimates native bootstrap progress. */
@@ -122,17 +123,18 @@ internal const val STARTUP_SHARE_TEST_TAG = "startup-share-diagnostics"
 internal const val STARTUP_RESET_NETWORK_POLICY_TEST_TAG = "startup-reset-network-policy"
 
 /** Hosts [StartupFailureScreen] for [appState], wiring direct-mode recovery when a proxy policy fails closed. */
+@Suppress("LongParameterList")
 @Composable
 internal fun StartupFailureRoute(
-    title: String,
     appState: WhiteNoiseAppState,
     error: ErrorPresentation,
     onShareDiagnostics: (() -> Unit)?,
+    title: String = stringResource(R.string.white_noise_couldnt_start),
+    retryScope: CoroutineScope = rememberCoroutineScope(),
     resetPolicy: (suspend () -> Result<Unit>)? = null,
     onRetryBootstrap: (suspend () -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var resettingNetworkPolicy by remember(error) { mutableStateOf(false) }
     val retry = onRetryBootstrap ?: { appState.retryBootstrap() }
     val reset = resetPolicy ?: { resetSavedNetworkPolicyToDirect(context) }
@@ -144,7 +146,7 @@ internal fun StartupFailureRoute(
                 {
                     if (!resettingNetworkPolicy) {
                         resettingNetworkPolicy = true
-                        scope.launch {
+                        retryScope.launch {
                             val outcome = reset()
                             resettingNetworkPolicy = false
                             if (outcome.isSuccess) {
@@ -160,7 +162,7 @@ internal fun StartupFailureRoute(
             },
         resettingNetworkPolicy = resettingNetworkPolicy,
         onShareDiagnostics = onShareDiagnostics,
-        onRetry = { if (!resettingNetworkPolicy) scope.launch { retry() } },
+        onRetry = { if (!resettingNetworkPolicy) retryScope.launch { retry() } },
     )
 }
 

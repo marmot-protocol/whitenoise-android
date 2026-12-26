@@ -258,8 +258,15 @@ private suspend fun relayHostResolveTimeCheckResult(
     host: String,
     resolve: KeyPackageDeletionHostResolver,
 ): RelayResolveTimeCheckResult =
-    when (AppNetworkPolicy.currentRoute()) {
-        is AppNetworkRoute.FailClosed -> RelayResolveTimeCheckResult.Unavailable
+    when (val route = AppNetworkPolicy.currentRoute()) {
+        is AppNetworkRoute.FailClosed ->
+            if (!route.allowsMdkRelayTraffic) {
+                RelayResolveTimeCheckResult.Unavailable
+            } else if (HostSafety.isPrivateOrLoopbackHost(host)) {
+                RelayResolveTimeCheckResult.Blocked
+            } else {
+                RelayResolveTimeCheckResult.Passed
+            }
         is AppNetworkRoute.Socks5 ->
             if (HostSafety.isPrivateOrLoopbackHost(host)) {
                 RelayResolveTimeCheckResult.Blocked

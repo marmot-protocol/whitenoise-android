@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.annotation.StringRes
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.NetworkCheckOutcomeFfi
 import dev.ipf.marmotkit.NetworkModeFfi
 import dev.ipf.marmotkit.NetworkPolicyFfi
@@ -41,6 +42,7 @@ internal data class NetworkProxyUiState(
     val selectedOption: NetworkProxyOption = NetworkProxyOption.Direct,
     val customTorEgress: Boolean = false,
     val savedAuthenticated: Boolean = false,
+    val removeSavedCredentials: Boolean = false,
     val orbotInstalled: Boolean = false,
     val saving: Boolean = false,
     val checking: Boolean = false,
@@ -200,4 +202,13 @@ internal fun NetworkCheckOutcomeFfi.messageRes(): Int =
         NetworkCheckOutcomeFfi.PROXY_UNREACHABLE -> R.string.network_proxy_check_unreachable
         NetworkCheckOutcomeFfi.TIMEOUT -> R.string.network_proxy_check_timeout
         NetworkCheckOutcomeFfi.INVALID_RESPONSE -> R.string.network_proxy_check_invalid_response
+    }
+
+/** Maps a native policy save exception to a localized user-facing error message resource. */
+@StringRes
+internal fun mapSaveErrorRes(error: Throwable): Int =
+    when (error) {
+        is MarmotKitException.InvalidNetworkPolicy -> R.string.network_proxy_error_invalid_policy
+        is MarmotKitException.NetworkPolicyUnavailable -> R.string.network_proxy_error_save_unavailable
+        else -> R.string.network_proxy_error_save_failed
     }

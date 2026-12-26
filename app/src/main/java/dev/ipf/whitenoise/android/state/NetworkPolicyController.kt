@@ -1,15 +1,11 @@
 package dev.ipf.whitenoise.android.state
 
-import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.NetworkCheckOutcomeFfi
-import dev.ipf.marmotkit.NetworkModeFfi
 import dev.ipf.marmotkit.NetworkPolicyFfi
 import dev.ipf.marmotkit.NetworkPolicySaveFfi
-import dev.ipf.marmotkit.NetworkStatusFfi
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CancellationException
 
@@ -57,6 +53,7 @@ internal class NetworkPolicyController(
                     selectedOption = option,
                     customTorEgress = option == NetworkProxyOption.CustomSocks5 && displayStatus?.torEgress == true,
                     savedAuthenticated = displayStatus?.authenticated == true,
+                    removeSavedCredentials = false,
                     orbotInstalled = orbotInstalled,
                     restartRequired = isNetworkRestartRequired(live, saved, gateway.isRestartPending()),
                     loadErrorRes = null,
@@ -93,6 +90,7 @@ internal class NetworkPolicyController(
         uiState =
             uiState.copy(
                 selectedOption = option,
+                removeSavedCredentials = false,
                 checkOutcome = null,
                 saveErrorRes = null,
                 savedConfirmation = false,
@@ -110,26 +108,21 @@ internal class NetworkPolicyController(
             )
     }
 
+    /** Toggles explicit removal of saved SOCKS5 credentials on the current endpoint. */
+    fun setRemoveSavedCredentials(remove: Boolean) {
+        uiState =
+            uiState.copy(
+                removeSavedCredentials = remove,
+                checkOutcome = null,
+                saveErrorRes = null,
+                savedConfirmation = false,
+            )
+    }
+
     /** Clears transient validation or probe feedback when text inputs change. */
     fun clearTransientFeedback() {
         if (uiState.saveErrorRes != null || uiState.checkOutcome != null || uiState.savedConfirmation) {
             uiState = uiState.copy(saveErrorRes = null, checkOutcome = null, savedConfirmation = false)
-        }
-    }
-
-    /** Returns true when current form inputs differ from the last saved/installed policy. */
-    fun hasUnsavedChanges(
-        customEndpoint: String,
-        username: String,
-        password: String,
-    ): Boolean {
-        val baseline = effectiveNetworkStatus(uiState.savedStatus ?: uiState.liveStatus)
-        val hasNewCredentials = username.isNotEmpty() || password.isNotEmpty()
-        return when (uiState.selectedOption) {
-            NetworkProxyOption.Direct -> baseline.mode != NetworkModeFfi.OFF
-            NetworkProxyOption.TorOrbot -> !isOrbotPresetStatus(baseline)
-            NetworkProxyOption.CustomSocks5 ->
-                hasCustomSocks5Changes(baseline, customEndpoint.trim(), uiState.customTorEgress, hasNewCredentials)
         }
     }
 
@@ -141,13 +134,8 @@ internal class NetworkPolicyController(
         password: String,
     ) {
         if (uiState.busy) return
-        val needsCredentialReentry =
-            uiState.selectedOption == NetworkProxyOption.CustomSocks5 &&
-                uiState.savedAuthenticated &&
-                username.isEmpty() &&
-                password.isEmpty()
-        if (needsCredentialReentry) {
-            uiState = uiState.copy(saveErrorRes = R.string.network_proxy_error_credentials_pair, checkOutcome = null)
+        if (uiState.needsSavedCredentialReentry(customEndpoint, username, password)) {
+            uiState = uiState.copy(saveErrorRes = R.string.network_proxy_error_reenter_credentials, checkOutcome = null)
             return
         }
         when (
@@ -186,6 +174,14 @@ internal class NetworkPolicyController(
         password: String,
     ): Boolean {
         if (uiState.busy) return false
+        if (uiState.needsSavedCredentialReentry(customEndpoint, username, password)) {
+            uiState =
+                uiState.copy(
+                    saveErrorRes = R.string.network_proxy_error_reenter_credentials,
+                    savedConfirmation = false,
+                )
+            return false
+        }
         return when (
             val validated =
                 validateCandidatePolicy(
@@ -208,91 +204,59 @@ internal class NetworkPolicyController(
     @Suppress("TooGenericExceptionCaught")
     private suspend fun persistValidPolicy(policy: NetworkPolicyFfi): Boolean {
         uiState = uiState.copy(saving = true, saveErrorRes = null, savedConfirmation = false)
-        return try {
-            val result = gateway.savePolicy(policy)
-            val saved = gateway.loadSavedPolicy() ?: policy.toStatus()
-            val live = gateway.installedStatus()
-            val needsRestart =
-                result == NetworkPolicySaveFfi.SAVED_FOR_RESTART ||
-                    isNetworkRestartRequired(live, saved, gateway.isRestartPending())
-            uiState =
-                uiState.copy(
-                    saving = false,
-                    liveStatus = live,
-                    savedStatus = saved,
-                    savedAuthenticated = saved.authenticated,
-                    restartRequired = needsRestart,
-                    saveErrorRes = null,
-                    savedConfirmation = !needsRestart,
-                )
-            true
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (error: Throwable) {
-            uiState =
-                uiState.copy(
-                    saving = false,
-                    saveErrorRes = mapSaveErrorRes(error),
-                    savedConfirmation = false,
-                )
-            false
-        }
+        val result =
+            try {
+                gateway.savePolicy(policy)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Throwable) {
+                uiState =
+                    uiState.copy(
+                        saving = false,
+                        saveErrorRes = mapSaveErrorRes(error),
+                        savedConfirmation = false,
+                    )
+                return false
+            }
+        val optimisticSaved = policy.toStatus()
+        val (saved, live) =
+            try {
+                (gateway.loadSavedPolicy() ?: optimisticSaved) to gateway.installedStatus()
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Throwable) {
+                optimisticSaved to uiState.liveStatus
+            }
+        val needsRestart =
+            result == NetworkPolicySaveFfi.SAVED_FOR_RESTART ||
+                isNetworkRestartRequired(live, saved, gateway.isRestartPending())
+        uiState =
+            uiState.copy(
+                saving = false,
+                liveStatus = live,
+                savedStatus = saved,
+                savedAuthenticated = saved.authenticated,
+                removeSavedCredentials = false,
+                restartRequired = needsRestart,
+                saveErrorRes = null,
+                savedConfirmation = !needsRestart,
+            )
+        return true
     }
 
-    /** Launches Orbot if installed, otherwise opens the official Orbot website. */
-    fun openOrInstallOrbot(): Boolean = if (uiState.orbotInstalled) gateway.openOrbot() else gateway.openOrbotDownload()
+    /** Launches Orbot if installed, otherwise opens the official Orbot website, surfacing launch failure inline. */
+    fun openOrInstallOrbot(): Boolean {
+        val opened = if (uiState.orbotInstalled) gateway.openOrbot() else gateway.openOrbotDownload()
+        if (!opened) {
+            uiState = uiState.copy(saveErrorRes = R.string.network_proxy_error_open_orbot, savedConfirmation = false)
+        }
+        return opened
+    }
 
     /** Triggers a clean process restart so the newly saved policy becomes active immediately. */
     suspend fun restartApp() {
-        if (uiState.restarting) return
+        if (uiState.busy) return
         uiState = uiState.copy(restarting = true)
         gateway.restartProcess()
     }
 }
-
-/** Returns true when [status] matches the unauthenticated Tor (Orbot) preset on 127.0.0.1:9050. */
-private fun isOrbotPresetStatus(status: NetworkStatusFfi): Boolean =
-    status.mode == NetworkModeFfi.REQUIRED &&
-        status.torEgress &&
-        !status.authenticated &&
-        status.proxyEndpoint == ORBOT_DEFAULT_ENDPOINT
-
-/** Returns true when custom SOCKS5 inputs differ from [baseline] or supply new credentials. */
-private fun hasCustomSocks5Changes(
-    baseline: NetworkStatusFfi,
-    trimmedEndpoint: String,
-    customTorEgress: Boolean,
-    hasNewCredentials: Boolean,
-): Boolean {
-    val endpointOrModeChanged =
-        baseline.mode != NetworkModeFfi.REQUIRED || baseline.proxyEndpoint != trimmedEndpoint
-    return endpointOrModeChanged || baseline.torEgress != customTorEgress || hasNewCredentials
-}
-
-/** Projects a written [NetworkPolicyFfi] into its non-secret [NetworkStatusFfi] representation. */
-private fun NetworkPolicyFfi.toStatus(): NetworkStatusFfi =
-    when (mode) {
-        NetworkModeFfi.OFF ->
-            NetworkStatusFfi(
-                mode = NetworkModeFfi.OFF,
-                proxyEndpoint = null,
-                authenticated = false,
-                torEgress = false,
-            )
-        NetworkModeFfi.REQUIRED ->
-            NetworkStatusFfi(
-                mode = NetworkModeFfi.REQUIRED,
-                proxyEndpoint = proxyEndpoint,
-                authenticated = username.isNotEmpty() && password.isNotEmpty(),
-                torEgress = torEgress,
-            )
-    }
-
-/** Maps a native policy save exception to a localized user-facing error message resource. */
-@StringRes
-private fun mapSaveErrorRes(error: Throwable): Int =
-    when (error) {
-        is MarmotKitException.InvalidNetworkPolicy -> R.string.network_proxy_error_invalid_policy
-        is MarmotKitException.NetworkPolicyUnavailable -> R.string.network_proxy_error_save_unavailable
-        else -> R.string.network_proxy_error_save_failed
-    }

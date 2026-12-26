@@ -31,6 +31,7 @@ internal sealed interface AppNetworkRoute {
     /** Fail-closed state refusing all Android-owned network and DNS calls without direct fallback. */
     data class FailClosed(
         val reason: String,
+        val allowsMdkRelayTraffic: Boolean = false,
     ) : AppNetworkRoute
 
     /** True when Android must skip local relay DNS resolution so hostnames never leak outside the proxy. */
@@ -65,7 +66,10 @@ internal fun NetworkStatusFfi.toAppNetworkRoute(): AppNetworkRoute =
         NetworkModeFfi.OFF -> AppNetworkRoute.Direct
         NetworkModeFfi.REQUIRED ->
             if (authenticated) {
-                AppNetworkRoute.FailClosed("authenticated_proxy_credentials_unavailable")
+                AppNetworkRoute.FailClosed(
+                    reason = "authenticated_proxy_credentials_unavailable",
+                    allowsMdkRelayTraffic = true,
+                )
             } else {
                 parseNumericProxyEndpoint(proxyEndpoint)?.let { (host, port) ->
                     AppNetworkRoute.Socks5(host = host, port = port, torEgress = torEgress)

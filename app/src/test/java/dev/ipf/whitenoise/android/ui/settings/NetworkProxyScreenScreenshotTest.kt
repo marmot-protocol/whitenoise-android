@@ -1,17 +1,24 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import android.app.Application
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.MarmotInterface
@@ -32,11 +39,15 @@ import dev.ipf.whitenoise.android.state.NetworkPolicyGateway
 import dev.ipf.whitenoise.android.state.NetworkProxyOption
 import dev.ipf.whitenoise.android.state.NetworkProxyUiState
 import dev.ipf.whitenoise.android.state.ORBOT_DEFAULT_ENDPOINT
+import dev.ipf.whitenoise.android.state.RecordingIdentityLoginCalls
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.setDefaultDisappearingMessagesSeconds
+import dev.ipf.whitenoise.android.state.signInTestAppState
 import dev.ipf.whitenoise.android.ui.common.STARTUP_RESET_NETWORK_POLICY_TEST_TAG
+import dev.ipf.whitenoise.android.ui.common.STARTUP_RETRY_TEST_TAG
 import dev.ipf.whitenoise.android.ui.common.StartupFailureRoute
 import dev.ipf.whitenoise.android.ui.common.StartupFailureScreen
+import dev.ipf.whitenoise.android.ui.onboarding.OnboardingRoute
 import dev.ipf.whitenoise.android.ui.onboarding.WelcomeScreen
 import dev.ipf.whitenoise.android.ui.onboarding.assertWelcomeActionsAtBottom
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
@@ -349,6 +360,108 @@ class NetworkProxyScreenScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithTag(STARTUP_RESET_NETWORK_POLICY_TEST_TAG).performClick()
         composeRule.waitForIdle()
         assertEquals(listOf("reset", "retry"), events)
+    }
+
+    /** Verifies StartupFailureRoute retry keeps running on the parent scope after Failed leaves composition. */
+    @Test fun startupFailureRouteRetrySurvivesRouteDisposalOnParentScope() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val state =
+            WhiteNoiseAppState(
+                context = app,
+                draftStore = DraftStore.forContext(app),
+                accountIdHexResolver = { null },
+                accounts = emptyList(),
+                activeAccountRef = null,
+            )
+        val error =
+            ErrorPresentation(
+                message = AppText.Resource(R.string.network_proxy_startup_failure_message),
+                report = "White Noise error report\noperation=NETWORK_POLICY_UNAVAILABLE",
+                retryable = true,
+                networkPolicyRecovery = false,
+            )
+        var showFailure by mutableStateOf(true)
+        var retryCompleted = false
+        composeRule.setContent {
+            val parentScope = rememberCoroutineScope()
+            ShotsTheme(darkTheme = true, amoled = true) {
+                if (showFailure) {
+                    StartupFailureRoute(
+                        title = "White Noise couldn't start",
+                        appState = state,
+                        error = error,
+                        onShareDiagnostics = null,
+                        retryScope = parentScope,
+                        onRetryBootstrap = {
+                            showFailure = false
+                            kotlinx.coroutines.yield()
+                            retryCompleted = true
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(STARTUP_RETRY_TEST_TAG).performClick()
+        composeRule.waitForIdle()
+        assertEquals(false, showFailure)
+        assertEquals(true, retryCompleted)
+    }
+
+    /** Verifies first-run Chats -> Sign in exposes the pre-login Network & proxy action through OnboardingRoute. */
+    @Test fun onboardingRouteExposesNetworkProxyOnFirstRunSignIn() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val engine = RecordingIdentityLoginCalls(loginFails = { error("unexpected sign-in") })
+        val state = signInTestAppState(app, engine)
+        state.firstRunChats.updateNickname("Apricot Heron")
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = true) {
+                OnboardingRoute(state)
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(app.getString(R.string.first_run_sign_in_existing)).performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("onboarding.sign_in.network_proxy").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("network_proxy.list").assertIsDisplayed()
+    }
+
+    /** Verifies WelcomeScreen's pre-login Network & proxy action stays below top and inside side window insets. */
+    @Test fun welcomeNetworkProxyBarRespectsTopAndHorizontalWindowInsets() {
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = true) {
+                WelcomeScreen(
+                    busy = false,
+                    creatingIdentity = false,
+                    onSignIn = {},
+                    onSignUp = {},
+                    savedAccounts = emptyList(),
+                    reactivatingAccountLabel = null,
+                    onContinueWithSavedAccount = {},
+                    onRecoverSavedAccount = {},
+                    offlineErrorVisible = false,
+                    onOfflineRetry = {},
+                    onOpenNetworkProxy = {},
+                    contentWindowInsets = WindowInsets(left = 24.dp, top = 48.dp, right = 24.dp, bottom = 0.dp),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        val rootBounds = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        val proxyBounds =
+            composeRule.onNodeWithTag("onboarding.welcome.network_proxy").fetchSemanticsNode().boundsInRoot
+        val topInsetPx = with(composeRule.density) { 48.dp.toPx() }
+        val sideInsetPx = with(composeRule.density) { 24.dp.toPx() }
+        val maxRightPx = rootBounds.right - sideInsetPx
+        org.junit.Assert.assertTrue(
+            "Expected proxy button top (${proxyBounds.top}) >= top inset ($topInsetPx)",
+            proxyBounds.top >= topInsetPx - 0.5f,
+        )
+        org.junit.Assert.assertTrue(
+            "Expected proxy button right (${proxyBounds.right}) <= maxRight ($maxRightPx)",
+            proxyBounds.right <= maxRightPx + 0.5f,
+        )
     }
 
     /** Verifies a disappearing-timer write captured for one profile does not overwrite another after a switch. */
