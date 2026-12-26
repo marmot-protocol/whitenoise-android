@@ -4741,7 +4741,7 @@ class WhiteNoiseAppState private constructor(
 
     /** Retire only the toast observed by the caller, preserving a newer notice. */
     fun clearToast(notice: ToastMessage? = toast) {
-        if (toast === notice) toast = hiddenToastQueue.onCleared(notice)?.also { raisedToasts++ }
+        if (toast === notice) toast = hiddenToastQueue.onCleared(notice)
     }
 
     fun clearTransientNotice(notice: TransientNotice? = transientNotice) = transientNotices.dismiss(notice)

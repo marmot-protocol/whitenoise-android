@@ -139,6 +139,40 @@ class GroupSelectedRemovalTest {
             assertNull(controller.appState.transientNotice)
         }
 
+    /** A completion-unknown multi-person removal after switching accounts reports the hidden group-named notice. */
+    @Test
+    fun completionUnknownRemovalAfterSwitchReportsHiddenFailure() =
+        removing(listOf(ana, ben)) { native, controller ->
+            val held = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val holder =
+                async {
+                    controller.appState.withGroupCommitLock("alice", "group") {
+                        held.complete(Unit)
+                        release.await()
+                    }
+                }
+            held.await()
+            native.onRemove = {
+                native.remove(it, disposition = dev.ipf.marmotkit.SendAcceptDispositionFfi.COMPLETION_UNKNOWN)
+            }
+            val removal = async { runCatching { controller.removeSelectedMembers(listOf(ana, ben)) } }
+            waitUntil { controller.presentedMembers.size == 1 }
+            controller.appState.switchActiveAccountForTest("bea")
+            release.complete(Unit)
+            holder.await()
+            assertFalse(removal.await().getOrDefault(true))
+            assertEquals(
+                AppText.Resource(R.string.toast_couldnt_remove_member),
+                controller.appState.toast?.title,
+            )
+            assertTrue(
+                controller.appState.toast?.detail is AppText.Resource &&
+                    (controller.appState.toast?.detail as AppText.Resource).resId ==
+                    R.string.toast_member_change_check_group,
+            )
+        }
+
     /** A removal that fails after the chat is closed reports the hidden group-named failure notice. */
     @Test
     fun failingAfterClosingChatReportsHiddenGroupNamedFailure() =

@@ -294,6 +294,48 @@ class PersonGroupsMembershipAuthorityTest {
         }
     }
 
+    /** Profile removal keeps its specific failure reason when another chat is open and a toast is already up. */
+    @Test fun removalFailureWithAnotherChatOpenAndExistingToastStillReportsSpecificReason() =
+        assertRemovalFailureReportsSpecificReason(openGroup = "other-open-group")
+
+    /** Profile removal keeps its specific failure reason when no chat is open and a toast is already up. */
+    @Test fun removalFailureWithNoChatOpenAndExistingToastStillReportsSpecificReason() {
+        assertRemovalFailureReportsSpecificReason(openGroup = null)
+    }
+
+    /** Verifies profile removal delivers its own failure reason regardless of route ownership or active toasts. */
+    private fun assertRemovalFailureReportsSpecificReason(openGroup: String?) {
+        val fixture = MembershipAuthorityFixture()
+        val mounted = mutableStateOf(true)
+        var feedback: ToastMessage? = null
+        try {
+            fixture.state.conversationControllers.setOpenConversationRoute(
+                fixture.state.activeAccountRef,
+                openGroup,
+            )
+            fixture.state.present(R.string.toast_couldnt_add_members, R.string.error_try_again)
+            mount(
+                fixture,
+                mutableStateOf(listOf(fixture.fast, fixture.slow)),
+                mounted,
+                onFeedback = { feedback = it },
+            )
+            awaitMenu(fixture, fixture.fast.id)
+            openConfirmation(fixture)
+            fixture.failures += fixture.fast.id
+            rule.onNodeWithTag("confirmation.confirm").performClick()
+            awaitAuthority { feedback != null }
+            rule.runOnIdle {
+                assertEquals(AppText.Resource(R.string.toast_couldnt_remove_member), feedback?.title)
+                assertEquals(AppText.Resource(R.string.person_group_memberships_unavailable), feedback?.detail)
+            }
+        } finally {
+            fixture.close()
+            rule.runOnIdle { mounted.value = false }
+            rule.waitForIdle()
+        }
+    }
+
     /** Opens the real per-row overflow action and its production confirmation. */
     private fun openConfirmation(fixture: MembershipAuthorityFixture) {
         rule.onNodeWithTag("groups_in_common.menu.${fixture.fast.id}").performClick()

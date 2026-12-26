@@ -18,7 +18,7 @@ import androidx.compose.runtime.rememberUpdatedState
  * leave. Releasing the hold publishes nothing by itself; the next ownership change dismisses as usual.
  */
 @Composable
-@Suppress("FunctionNaming") // Unit-returning Compose effects use component-style names.
+@Suppress("FunctionNaming", "LongParameterList") // Unit-returning Compose effects use component-style names.
 internal fun ConversationNotificationOwnershipEffect(
     selectedChatId: String?,
     selectedGroupIdHex: String?,
@@ -27,30 +27,69 @@ internal fun ConversationNotificationOwnershipEffect(
     navigationAccountStable: Boolean,
     timelineVisible: Boolean,
     openDismissalHeld: Boolean = false,
+    onRouteChanged: ((accountRef: String?, groupIdHex: String?) -> Unit)? = null,
     onOwnershipChanged: (accountRef: String?, groupIdHex: String?, dismissOpened: Boolean) -> Unit,
 ) {
-    val resolvedAccountRef =
+    val routeAccountRef =
         renderedAccountRef.takeIf {
             navigationAccountStable &&
-                timelineVisible &&
                 selectedChatId != null &&
                 selectedChatId == renderedChatId
         }
+    val route =
+        ConversationNotificationOwnership(
+            accountRef = routeAccountRef,
+            groupIdHex = selectedGroupIdHex.takeIf { routeAccountRef != null },
+        )
+    val resolvedAccountRef = routeAccountRef.takeIf { timelineVisible }
     val ownership =
         ConversationNotificationOwnership(
             accountRef = resolvedAccountRef,
             groupIdHex = selectedGroupIdHex.takeIf { resolvedAccountRef != null },
         )
     val currentOnOwnershipChanged by rememberUpdatedState(onOwnershipChanged)
+    val currentOnRouteChanged by rememberUpdatedState(onRouteChanged)
     val lastPublishedOwnership = remember { arrayOfNulls<ConversationNotificationOwnership>(1) }
+    val lastPublishedRoute = remember { arrayOfNulls<ConversationNotificationOwnership>(1) }
     // Ownership is part of the committed UI state. Publish it synchronously
     // after a successful composition instead of queueing a coroutine that can
     // lag behind an already-visible conversation on a saturated dispatcher.
     SideEffect {
+        if (lastPublishedRoute[0] != route) {
+            lastPublishedRoute[0] = route
+            currentOnRouteChanged?.invoke(route.accountRef, route.groupIdHex)
+        }
         if (lastPublishedOwnership[0] != ownership) {
             lastPublishedOwnership[0] = ownership
             currentOnOwnershipChanged(ownership.accountRef, ownership.groupIdHex, !openDismissalHeld)
         }
+    }
+}
+
+/** Bridges [MainShell] route and timeline visibility to both notification ownership and open-route tracking. */
+@Composable
+@Suppress("FunctionNaming", "LongParameterList")
+internal fun MainShellConversationOwnershipEffect(
+    appState: dev.ipf.whitenoise.android.state.WhiteNoiseAppState,
+    selectedChatId: String?,
+    selectedGroupIdHex: String?,
+    renderedChatId: String?,
+    renderedAccountRef: String?,
+    navigationAccountStable: Boolean,
+    timelineVisible: Boolean,
+    openDismissalHeld: Boolean = false,
+) {
+    ConversationNotificationOwnershipEffect(
+        selectedChatId = selectedChatId,
+        selectedGroupIdHex = selectedGroupIdHex,
+        renderedChatId = renderedChatId,
+        renderedAccountRef = renderedAccountRef,
+        navigationAccountStable = navigationAccountStable,
+        timelineVisible = timelineVisible,
+        openDismissalHeld = openDismissalHeld,
+        onRouteChanged = appState.conversationControllers::setOpenConversationRoute,
+    ) { accountRef, groupIdHex, dismissOpened ->
+        appState.setActiveConversationFromUi(accountRef, groupIdHex, dismissOpened)
     }
 }
 

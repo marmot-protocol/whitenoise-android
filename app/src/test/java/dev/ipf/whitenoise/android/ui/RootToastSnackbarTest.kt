@@ -120,12 +120,13 @@ class RootToastSnackbarTest {
         }
     }
 
-    /** Saturating the hidden failure queue preserves every overflowed account and group in follow-up notices. */
+    /** Saturating the hidden failure queue preserves every overflowed account and group in arrival order. */
     @Test fun queueSaturationPreservesEveryAffectedAccountAndGroupInOverflowNotice() {
         val state = emptyAppState()
         val host = SnackbarHostState()
         val account = requireNotNull(state.activeAccountRef)
         val otherAccount = "backup-account"
+        val thirdAccount = "third-account"
         composeRule.setContent {
             RootToastSnackbarEffect(state, host, retryLabel = "Retry", onScreen = MutableStateFlow(true))
         }
@@ -153,15 +154,30 @@ class RootToastSnackbarTest {
                 listOf("Group 19"),
             ) { true }
         }
+        // Drain one active snackbar to free a slot, then enqueue a newer failure: it must not overtake older overflow.
         val shown = mutableListOf<String>()
+        val first = composeRule.runOnIdle { requireNotNull(host.currentSnackbarData) }
+        shown += first.visuals.message
+        composeRule.runOnIdle {
+            first.dismiss()
+            state.reportHiddenMemberChangeFailure(
+                thirdAccount,
+                R.string.toast_couldnt_update_admin,
+                listOf("Group 20"),
+            ) { true }
+        }
         while (true) {
             val current = composeRule.runOnIdle { host.currentSnackbarData } ?: break
             shown += current.visuals.message
             composeRule.runOnIdle { current.dismiss() }
         }
-        assertEquals(19, shown.size)
-        assertTrue(shown.any { it.contains("Group 17") && it.contains("Group 18") && it.contains(account) })
-        assertTrue(shown.any { it.contains("Group 19") && it.contains(otherAccount) })
+        assertEquals(20, shown.size)
+        val overflowAccountIdx =
+            shown.indexOfFirst { it.contains("Group 17") && it.contains("Group 18") && it.contains(account) }
+        val overflowOtherIdx = shown.indexOfFirst { it.contains("Group 19") && it.contains(otherAccount) }
+        val newerIdx = shown.indexOfFirst { it.contains("Group 20") && it.contains(thirdAccount) }
+        assertTrue(overflowAccountIdx >= 0 && overflowOtherIdx > overflowAccountIdx)
+        assertTrue("newer arrival must not overtake older overflow", newerIdx > overflowOtherIdx)
         composeRule.runOnIdle { assertNull(state.toast) }
     }
 }

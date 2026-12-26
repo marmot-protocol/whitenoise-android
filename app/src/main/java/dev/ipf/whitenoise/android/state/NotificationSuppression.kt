@@ -15,29 +15,10 @@ internal data class NotificationSuppression(
     val readsHeld: Boolean = false,
     /** All started conversation hosts have stopped. A retained route may still be mounted. */
     val conversationHostStopped: Boolean = false,
-    /** Whether the UI has published active-conversation ownership at least once in this session. */
-    val activeConversationTracked: Boolean = false,
 ) {
     /** Whether the retained conversation can be visible in a foreground activity. */
     val conversationHostInForeground: Boolean
         get() = inForeground && !conversationHostStopped
-
-    /**
-     * Whether [accountRef] and [groupIdHex] is the active conversation on screen. Once active-route tracking has
-     * started, it decides even while an outgoing controller animates out or a reopened chat mounts a replacement;
-     * isolated controller tests without route tracking fall back to [fallbackOpen].
-     */
-    fun isConversationInView(
-        accountRef: String,
-        groupIdHex: String,
-        fallbackOpen: () -> Boolean,
-    ): Boolean =
-        if (activeConversationTracked) {
-            activeConversationAccountRef == accountRef &&
-                activeConversationGroupIdHex.equals(groupIdHex, ignoreCase = true)
-        } else {
-            fallbackOpen()
-        }
 
     /** The app entered the foreground. The UI re-arms the active conversation when a chat is actually visible. */
     fun onForeground(): NotificationSuppression = copy(inForeground = true)
@@ -59,16 +40,8 @@ internal data class NotificationSuppression(
         accountRef: String?,
     ): NotificationSuppression =
         if (groupIdHex == null) {
-            copy(
-                activeConversationGroupIdHex = null,
-                activeConversationAccountRef = null,
-                activeConversationTracked = true,
-            )
+            copy(activeConversationGroupIdHex = null, activeConversationAccountRef = null)
         } else {
-            copy(
-                activeConversationGroupIdHex = groupIdHex,
-                activeConversationAccountRef = accountRef,
-                activeConversationTracked = true,
-            )
+            copy(activeConversationGroupIdHex = groupIdHex, activeConversationAccountRef = accountRef)
         }
 }

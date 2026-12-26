@@ -80,10 +80,42 @@ internal class GroupChangeConfirmation(
     val target: GroupChangeTarget,
     private val decision: CompletableDeferred<Boolean>,
 ) {
+    private var resolution: GroupChangeAnswer? = null
+
     /** Records the user's answer; only the first answer counts. */
     fun answer(proceed: Boolean) {
-        decision.complete(proceed)
+        val next = if (proceed) GroupChangeAnswer.Continue else GroupChangeAnswer.Wait
+        val won =
+            synchronized(this) {
+                if (resolution == null) {
+                    resolution = next
+                    true
+                } else {
+                    false
+                }
+            }
+        if (won) decision.complete(proceed)
     }
+
+    /** Withdraws the question without counting as a user Wait so callers end or re-ask cleanly. */
+    fun withdraw() {
+        val won =
+            synchronized(this) {
+                if (resolution == null) {
+                    resolution = GroupChangeAnswer.Withdrawn
+                    true
+                } else {
+                    false
+                }
+            }
+        if (won) decision.complete(false)
+    }
+
+    /** Returns the recorded resolution once [decision] has completed. */
+    internal fun resolvedAnswer(proceed: Boolean): GroupChangeAnswer =
+        synchronized(this) {
+            resolution ?: if (proceed) GroupChangeAnswer.Continue else GroupChangeAnswer.Wait
+        }
 }
 
 /**
@@ -113,19 +145,33 @@ internal class GroupChangeConfirmations {
         cautions: List<GroupChangeCaution>,
         invite: Boolean,
         target: GroupChangeTarget,
-    ): Boolean = questions.withLock { cautions.all { show(it, invite, target) } }
+    ): Boolean = askAllAnswers(cautions, invite, target) == GroupChangeAnswer.Continue
 
-    /** Puts one question on screen until it is answered or its change is cancelled. */
+    /** Shows each of [cautions] in turn and distinguishes a user Wait from a dialog withdrawal. */
+    internal suspend fun askAllAnswers(
+        cautions: List<GroupChangeCaution>,
+        invite: Boolean,
+        target: GroupChangeTarget,
+    ): GroupChangeAnswer =
+        questions.withLock {
+            for (caution in cautions) {
+                val answer = show(caution, invite, target)
+                if (answer != GroupChangeAnswer.Continue) return@withLock answer
+            }
+            GroupChangeAnswer.Continue
+        }
+
+    /** Puts one question on screen until it is answered, withdrawn, or its change is cancelled. */
     private suspend fun show(
         caution: GroupChangeCaution,
         invite: Boolean,
         target: GroupChangeTarget,
-    ): Boolean {
+    ): GroupChangeAnswer {
         val decision = CompletableDeferred<Boolean>()
         val question = GroupChangeConfirmation(caution, invite, target, decision)
         pending = question
         try {
-            return decision.await()
+            return question.resolvedAnswer(decision.await())
         } finally {
             if (pending === question) pending = null
         }
@@ -194,7 +240,9 @@ internal suspend fun <T> WhiteNoiseAppState.runGroupChange(
                     else -> {
                         val answer =
                             outsideGroupCommitLock(accountRef, groupIdHex) {
-                                askWhileWanted(wanted) { groupChangeConfirmations.askAll(cautions, invite, target) }
+                                askWhileWanted(wanted) {
+                                    groupChangeConfirmations.askAllAnswers(cautions, invite, target)
+                                }
                             }
                         if (answer == GroupChangeAnswer.Wait || wanted()) answer else GroupChangeAnswer.Withdrawn
                     }
@@ -247,7 +295,7 @@ private suspend fun WhiteNoiseAppState.resolveReviewedMemberRef(reference: Strin
  */
 internal suspend fun askWhileWanted(
     wanted: () -> Boolean,
-    question: suspend () -> Boolean,
+    question: suspend () -> GroupChangeAnswer,
 ): GroupChangeAnswer =
     coroutineScope {
         val answer = async { question() }
@@ -255,7 +303,7 @@ internal suspend fun askWhileWanted(
             withTimeoutOrNull(GROUP_CHANGE_RECHECK_MILLIS) { answer.join() }
         }
         if (answer.isCompleted) {
-            if (answer.await()) GroupChangeAnswer.Continue else GroupChangeAnswer.Wait
+            answer.await()
         } else {
             answer.cancelAndJoin()
             GroupChangeAnswer.Withdrawn

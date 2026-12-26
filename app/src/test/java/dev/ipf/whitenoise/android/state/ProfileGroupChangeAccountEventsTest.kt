@@ -583,14 +583,17 @@ class ProfileGroupChangeAccountEventsTest {
                     ) { true }
                     val first = checkNotNull(state.toast)
                     val firstCount = state.raisedToasts
+                    val firstSequence = state.hiddenToastQueue.shownSequence
                     state.clearToast(first)
                     val second = checkNotNull(state.toast)
                     assertTrue("second identical notice must replace the first instance", second !== first)
                     assertEquals(first, second)
-                    assertEquals(firstCount + 1, state.raisedToasts)
+                    assertEquals(firstCount, state.raisedToasts)
+                    assertEquals(firstSequence + 1, state.hiddenToastQueue.shownSequence)
                     state.clearToast(second)
                     assertEquals(AppText.Resource(R.string.toast_couldnt_remove_member), state.toast?.title)
-                    assertEquals(firstCount + 2, state.raisedToasts)
+                    assertEquals(firstCount, state.raisedToasts)
+                    assertEquals(firstSequence + 2, state.hiddenToastQueue.shownSequence)
                     state.clearToast()
                     assertNull(state.toast)
                 }

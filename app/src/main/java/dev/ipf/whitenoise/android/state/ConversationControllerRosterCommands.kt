@@ -38,12 +38,14 @@ internal class QueuedRosterChangedException : IllegalStateException("Roster auth
 internal fun ConversationController.reportRosterFailure(
     owner: GroupRosterQueueOwner,
     @StringRes title: Int,
+    inViewOverride: (() -> Boolean)? = null,
     inConversation: () -> Unit,
 ) {
     val groupInView =
-        appState.suppression.isConversationInView(owner.accountRef, group.groupIdHex) {
-            !rosterAuthorityClosed || mountedSuccessor(owner) != null
-        }
+        inViewOverride?.invoke()
+            ?: appState.conversationControllers.isConversationRouteOpen(owner.accountRef, group.groupIdHex) {
+                !rosterAuthorityClosed || mountedSuccessor(owner) != null
+            }
     if (ownsRosterChange(owner) && groupInView) inConversation() else reportHiddenRosterFailure(owner, title)
 }
 

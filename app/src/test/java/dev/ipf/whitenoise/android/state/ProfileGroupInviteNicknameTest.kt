@@ -1,0 +1,116 @@
+package dev.ipf.whitenoise.android.state
+
+import android.os.Looper
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.ProductRecordResultFfi
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.lang.reflect.Proxy
+import java.util.concurrent.TimeUnit
+
+/** Verifies profile invite failures resolve private nicknames under the confirming account after a switch. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class ProfileGroupInviteNicknameTest {
+    /** A profile invite failing while another account is active uses the confirming account's private nickname. */
+    @Test
+    fun inviteFailureAfterSwitchUsesConfirmingAccountNickname() =
+        runBlocking {
+            val state =
+                WhiteNoiseAppState(
+                    context = ApplicationProvider.getApplicationContext(),
+                    draftStore = DraftStore(StateBNoDrafts),
+                    accountIdHexResolver = { ACCOUNT_ID },
+                    accounts = listOf(stateBAccount(ACCOUNT, ACCOUNT_ID), stateBAccount(OTHER, "d4".repeat(32))),
+                    activeAccountRef = ACCOUNT,
+                    initialMarmotRuntime = AppMarmotRuntime("test", failingInviteNative()),
+                )
+            val scope = CoroutineScope(Job() + Dispatchers.Main)
+            val release = CompletableDeferred<Unit>()
+            val held = CompletableDeferred<Unit>()
+            try {
+                withTimeout(TIMEOUT_MILLIS) {
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                        state.withGroupCommitLock(ACCOUNT, GROUP_A) {
+                            held.complete(Unit)
+                            release.await()
+                        }
+                    }
+                    held.await()
+                    state.setContactNickname(PERSON, "Confirming Nick")
+                    assertTrue(
+                        state.startProfileGroupInvites(
+                            PERSON,
+                            "Alex",
+                            listOf(ProfileGroupInviteTarget(GROUP_A, "Group A")),
+                        ),
+                    )
+                    state.switchTo(OTHER)
+                    state.setContactNickname(PERSON, "Other Nick")
+                    release.complete(Unit)
+                    while (state.profileGroupInvites.state.value
+                            ?.isTerminal != true
+                    ) {
+                        Snapshot.sendApplyNotifications()
+                        shadowOf(Looper.getMainLooper()).idleFor(10L, TimeUnit.MILLISECONDS)
+                        delay(10L)
+                    }
+                    state.switchTo(ACCOUNT)
+                    val operation = checkNotNull(state.profileGroupInvites.state.value)
+                    val failed = operation.groups.first().result as ProfileGroupInviteResult.Failed
+                    val rendered = failed.error.message.resolve(ApplicationProvider.getApplicationContext())
+                    assertTrue("expected confirming nickname in: $rendered", rendered.contains("Confirming Nick"))
+                    assertFalse("must not leak active nickname in: $rendered", rendered.contains("Other Nick"))
+                }
+            } finally {
+                release.complete(Unit)
+                scope.cancel()
+            }
+        }
+
+    /** Native stub that fails invite dispatch with an invalid key package error. */
+    private fun failingInviteNative(): MarmotInterface =
+        Proxy.newProxyInstance(
+            MarmotInterface::class.java.classLoader,
+            arrayOf(MarmotInterface::class.java),
+        ) { proxy, method, arguments ->
+            val args = arguments.orEmpty()
+            when (method.name.substringBefore('-')) {
+                "equals" -> proxy === args.first()
+                "hashCode" -> System.identityHashCode(proxy)
+                "toString" -> "ProfileGroupInviteNicknameRuntime"
+                "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
+                "groupCommitDelivery" -> null
+                "inviteMembersDetailed" ->
+                    failSuspendedNativeCall(arguments, MarmotKitException.InvalidKeyPackageEvent("bad key package"))
+                else -> error("Unexpected native call: ${method.name}")
+            }
+        } as MarmotInterface
+
+    private companion object {
+        const val ACCOUNT = ConversationTimelineTestIds.ACCOUNT_REF
+        val ACCOUNT_ID = ConversationTimelineTestIds.ACCOUNT_ID
+        const val OTHER = "other-account"
+        const val TIMEOUT_MILLIS = 15_000L
+        val PERSON = "e3".repeat(32)
+        val GROUP_A = "a1".repeat(32)
+    }
+}

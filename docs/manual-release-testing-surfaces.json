@@ -8310,6 +8310,16 @@
         ]
       },
       {
+        "surface": "MainShellConversationOwnershipEffect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/ConversationNotificationOwnershipEffect.kt",
+        "anchor": "fun MainShellConversationOwnershipEffect(",
+        "test_ids": [
+          "NTF-009",
+          "NTF-015",
+          "GRP-070"
+        ]
+      },
+      {
         "surface": "ConversationControllerReleasedPerformanceMarker",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/ConversationRoutePerformance.kt",
         "anchor": "fun ConversationControllerReleasedPerformanceMarker(",

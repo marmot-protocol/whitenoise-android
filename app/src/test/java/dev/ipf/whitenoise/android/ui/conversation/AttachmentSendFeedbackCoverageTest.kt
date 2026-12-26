@@ -35,6 +35,7 @@ import dev.ipf.whitenoise.android.state.chatListItemFromProjection
 import dev.ipf.whitenoise.android.state.fakeFileTransferControl
 import dev.ipf.whitenoise.android.state.finishMediaFixture
 import dev.ipf.whitenoise.android.state.notificationChatListRow
+import dev.ipf.whitenoise.android.state.reportHiddenMemberChangeFailure
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerPdfState
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import kotlinx.coroutines.Dispatchers
@@ -89,6 +90,30 @@ class AttachmentSendFeedbackCoverageTest {
             shelf.engine.onReadChunk = { shelf.awaitMediaSessionEnd() }
             shelf.tapSend()
             shelf.assertRefusedWithNotice()
+        }
+
+    /** Advancing a previously queued hidden failure notice during a pending send must not silence its refusal. */
+    @Test
+    fun advancingAQueuedHiddenNoticeDuringPendingSendDoesNotSilenceRefusal() =
+        eachDocument { shelf ->
+            shelf.state.reportHiddenMemberChangeFailure(
+                ACCOUNT_REF,
+                R.string.toast_couldnt_remove_member,
+                listOf("Group A"),
+            ) { true }
+            shelf.state.reportHiddenMemberChangeFailure(
+                ACCOUNT_REF,
+                R.string.toast_couldnt_remove_member,
+                listOf("Group B"),
+            ) { true }
+            val firstToast = requireNotNull(shelf.state.toast)
+            shelf.engine.onReadChunk = {
+                shelf.state.clearToast(firstToast)
+                shelf.awaitMediaSessionEnd()
+            }
+            shelf.tapSend()
+            assertEquals(listOf(false), shelf.results)
+            assertEquals(AppText.Resource(R.string.toast_send_failed), shelf.state.toast?.title)
         }
 
     /** An earlier send, such as a reply that is still uploading, holds the shelf. */

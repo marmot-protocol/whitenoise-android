@@ -16,10 +16,16 @@ private sealed interface SelectedRemovalOutcome {
     data object Declined : SelectedRemovalOutcome
 
     /**
-     * MDK took the change and no relay has confirmed it, so it is neither done nor failed. The member list cannot tell:
-     * MDK takes the people off it as soon as it accepts the change, while everyone else still sees them in the group.
+     * MDK accepted the change for background delivery ([SendAcceptDispositionFfi.ACCEPTED_PENDING]). Quiet out of view.
      */
     data object StillSending : SelectedRemovalOutcome
+
+    /**
+     * MDK returned [SendAcceptDispositionFfi.COMPLETION_UNKNOWN] or its reply was lost after everyone left the list.
+     * In view it shows the pending-delivery notice; out of view it reports a hidden failure so the user checks the
+     * group.
+     */
+    data object Unknown : SelectedRemovalOutcome
 
     /**
      * [remaining] of the selected people are still in the group, or null when the list could not be read again.
@@ -37,11 +43,11 @@ private enum class SelectedRemovalReply {
     /** Everyone is off the list, by a published change or because nobody was left to send. */
     REMOVED,
 
-    /**
-     * MDK took the change and may still publish it, now or after a restart. Its contract for this answer is to show
-     * the change as unresolved and never to send it anew.
-     */
-    KEPT,
+    /** MDK accepted the change for background delivery ([SendAcceptDispositionFfi.ACCEPTED_PENDING]). */
+    PENDING,
+
+    /** MDK returned [SendAcceptDispositionFfi.COMPLETION_UNKNOWN], so completion must be checked by the user. */
+    UNKNOWN,
 
     /** Nothing is established yet, so the member list decides. */
     OPEN,
@@ -105,6 +111,10 @@ internal suspend fun ConversationController.removeSelectedMembers(
             SelectedRemovalOutcome.Declined -> Unit
             SelectedRemovalOutcome.StillSending ->
                 if (ownsRosterChange(owner)) presentSelectedRemoval(owner, selected, result)
+            SelectedRemovalOutcome.Unknown ->
+                reportRosterFailure(owner, R.string.toast_couldnt_remove_member) {
+                    presentSelectedRemoval(owner, selected, result)
+                }
             is SelectedRemovalOutcome.Settled ->
                 if (result.remaining?.isEmpty() == true) {
                     if (ownsRosterChange(owner)) presentSelectedRemoval(owner, selected, result)
@@ -172,13 +182,14 @@ private suspend fun ConversationController.attemptSelectedRemoval(
             withRosterChangeAuthority<SelectedRemovalReadBack?>(owner, true, null, retrySuperseded = true, block = read)
         }
     return when {
-        call.reply == SelectedRemovalReply.KEPT -> SelectedRemovalOutcome.StillSending
+        call.reply == SelectedRemovalReply.PENDING -> SelectedRemovalOutcome.StillSending
+        call.reply == SelectedRemovalReply.UNKNOWN -> SelectedRemovalOutcome.Unknown
         // Nothing was sent, so an unreadable list leaves nothing in doubt.
         readBack == null ->
             SelectedRemovalOutcome.Settled(selected.takeIf { call.sent.isEmpty() }, failure = call.failure)
         call.refusedMissingMember && readBack.remaining.size in 1..<call.sent.size ->
             attemptSelectedRemoval(owner, readBack.remaining)
-        call.replyLost && readBack.remaining.isEmpty() -> SelectedRemovalOutcome.StillSending
+        call.replyLost && readBack.remaining.isEmpty() -> SelectedRemovalOutcome.Unknown
         else -> SelectedRemovalOutcome.Settled(readBack.remaining, readBack.stillAdmin, call.failure)
     }
 }
@@ -236,14 +247,15 @@ private fun ConversationController.replyFromResult(
     result: GroupMutationResultFfi,
 ): SelectedRemovalReply {
     val applied = origin.maySendRosterChange(owner) && applyMutationDetails(owner.accountRef, result.details)
-    return if (result.summary.acceptDisposition != SendAcceptDispositionFfi.PUBLISHED) {
-        SelectedRemovalReply.KEPT
-    } else if (applied) {
-        replyFromList(selected)
-    } else if (!origin.maySendRosterChange(owner)) {
-        SelectedRemovalReply.REMOVED
-    } else {
-        SelectedRemovalReply.OPEN
+    return when (result.summary.acceptDisposition) {
+        SendAcceptDispositionFfi.ACCEPTED_PENDING -> SelectedRemovalReply.PENDING
+        SendAcceptDispositionFfi.COMPLETION_UNKNOWN -> SelectedRemovalReply.UNKNOWN
+        SendAcceptDispositionFfi.PUBLISHED ->
+            when {
+                applied -> replyFromList(selected)
+                !origin.maySendRosterChange(owner) -> SelectedRemovalReply.REMOVED
+                else -> SelectedRemovalReply.OPEN
+            }
     }
 }
 
@@ -272,7 +284,7 @@ private fun ConversationController.presentSelectedRemoval(
 ) {
     when (outcome) {
         SelectedRemovalOutcome.Declined -> Unit
-        SelectedRemovalOutcome.StillSending ->
+        SelectedRemovalOutcome.StillSending, SelectedRemovalOutcome.Unknown ->
             // The same words as the notice in Chat info, without an action: MDK sends the change again by itself.
             appState.presentConversationTransient(
                 owner.accountRef,

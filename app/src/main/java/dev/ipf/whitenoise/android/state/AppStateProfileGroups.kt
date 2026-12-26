@@ -146,7 +146,7 @@ internal fun WhiteNoiseAppState.startProfileGroupInvites(
                 onSuccess = { ProfileGroupInviteResult.Accepted(it) },
                 onFailure = { error ->
                     if (error is GroupChangeDeclinedException) return@fold ProfileGroupInviteResult.Waited
-                    val detail = failureDetail(error, profileGroupInviteFailureDetail(error, ref))
+                    val detail = failureDetail(error, profileGroupInviteFailureDetail(account, error, ref))
                     ProfileGroupInviteResult.Failed(privacySafeErrorPresentation("PROFILE_GROUP_INVITE", error, detail))
                 },
             ) ?: ProfileGroupInviteResult.Unanswered
@@ -211,17 +211,20 @@ private suspend fun WhiteNoiseAppState.inviteProfileToGroup(
         if (declined.withdrawn) null else Result.failure(declined)
     }
 
-/** The failure guidance for an invite, naming the recipient [ref] when relevant. */
+/** The failure guidance for an invite, naming the recipient [ref] under [account]'s own nicknames when relevant. */
 private fun WhiteNoiseAppState.profileGroupInviteFailureDetail(
+    account: String,
     error: Throwable,
     ref: String,
-): AppText =
-    if (isDuplicateSignatureKeyError(error.readableMessage())) {
-        AppText.Resource(R.string.toast_couldnt_add_member_duplicate_detail, listOf(displayName(ref)))
+): AppText {
+    val nameFor: (String) -> String = { displayNameForAccount(account, it) }
+    return if (isDuplicateSignatureKeyError(error.readableMessage())) {
+        AppText.Resource(R.string.toast_couldnt_add_member_duplicate_detail, listOf(nameFor(ref)))
     } else {
         inviteFailureDetail(
             error,
-            ::displayName,
-            if (error is MarmotKitException.InvalidKeyPackageEvent) displayName(ref) else null,
+            nameFor,
+            if (error is MarmotKitException.InvalidKeyPackageEvent) nameFor(ref) else null,
         )
     }
+}

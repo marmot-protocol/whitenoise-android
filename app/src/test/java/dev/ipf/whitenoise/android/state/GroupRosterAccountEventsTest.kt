@@ -392,16 +392,16 @@ class GroupRosterAccountEventsTest {
     }
 
     /**
-     * Pressing Back clears active chat ownership while the outgoing controller is still mounted during exit motion;
-     * a failed invite plan returning in that interval must surface the group-and-account snackbar instead of a
-     * chat-scoped notice the chat list cannot show.
+     * Pressing Back clears open conversation route ownership while the outgoing controller is still mounted during
+     * exit motion; a failed invite plan returning in that interval must surface the group-and-account snackbar instead
+     * of a chat-scoped notice the chat list cannot show.
      */
     @Test
     fun anInvitePlanThatFailsAfterBackWithMountedControllerIsReportedAppWide() =
         withHeldRemoval(waiting = { inviteMembers(listOf(INVITEE)) }) { second ->
-            appState.setActiveConversationFromUi(ACCOUNT, controller.group.groupIdHex, dismissOpened = false)
+            appState.conversationControllers.setOpenConversationRoute(ACCOUNT, controller.group.groupIdHex)
             failInvitePlan = true
-            appState.clearActiveConversation()
+            appState.conversationControllers.setOpenConversationRoute(null, null)
             assertFalse(finish(second))
             assertEquals(listOf(listOf(INVITEE)), invited.toList())
             assertEquals(hiddenFailure(R.string.toast_couldnt_add_members), appState.toast)
@@ -417,11 +417,11 @@ class GroupRosterAccountEventsTest {
     fun anInvitePlanThatFailsAfterReopeningSameChatReportsInChat() =
         withHeldRemoval(waiting = { inviteMembers(listOf(INVITEE)) }) { second ->
             val groupIdHex = controller.group.groupIdHex
-            appState.setActiveConversationFromUi(ACCOUNT, groupIdHex, dismissOpened = false)
+            appState.conversationControllers.setOpenConversationRoute(ACCOUNT, groupIdHex)
             failInvitePlan = true
-            appState.clearActiveConversation()
+            appState.conversationControllers.setOpenConversationRoute(null, null)
             controller.onCleared()
-            appState.setActiveConversationFromUi(ACCOUNT, groupIdHex, dismissOpened = false)
+            appState.conversationControllers.setOpenConversationRoute(ACCOUNT, groupIdHex)
             assertFalse(finish(second))
             assertEquals(listOf(listOf(INVITEE)), invited.toList())
             assertEquals(ConversationNoticeDestination(ACCOUNT, groupIdHex), appState.transientNotice?.conversation)

@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -9,6 +10,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Recomposer
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -21,8 +23,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
+import java.util.concurrent.TimeUnit
 
 /**
  * The app's own question dialogs for [state] on a real screen, so tests meet whatever they do by themselves. Compose's
@@ -45,6 +51,22 @@ internal class MountedQuestions(
 
     /** Shows every state change that has been applied since the last frame. */
     fun drawFrame() = frames.sendFrame(System.nanoTime())
+
+    /** Pumps Compose and the main looper until an open dialog exposes the button reading [label]. */
+    suspend fun awaitButton(
+        label: Int,
+        timeoutMillis: Long = 5_000L,
+    ): () -> Unit =
+        withTimeout(timeoutMillis) {
+            while (true) {
+                Snapshot.sendApplyNotifications()
+                shadowOf(Looper.getMainLooper()).idleFor(10L, TimeUnit.MILLISECONDS)
+                drawFrame()
+                button(label)?.let { return@withTimeout it }
+                delay(10L)
+            }
+            error("unreachable")
+        }
 
     /** The press action of the button reading [label] in an open dialog, or null while none shows it. */
     fun button(label: Int): (() -> Unit)? {

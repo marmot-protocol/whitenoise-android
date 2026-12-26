@@ -191,7 +191,7 @@ internal fun ConversationController.presentReconciledInviteAccepted(
     )
 }
 
-/** Whether [account] in [runtimeGeneration] is still active and this conversation is currently in view. */
+/** Whether [account] in [runtimeGeneration] is still active and this conversation route is currently in view. */
 internal fun ConversationController.ownsInviteNoticePublication(
     account: String,
     runtimeGeneration: Int,
@@ -199,7 +199,7 @@ internal fun ConversationController.ownsInviteNoticePublication(
     appState.activeAccountRef == account &&
         appState.runtimeGeneration == runtimeGeneration &&
         !isAccountTeardownRequested() &&
-        appState.suppression.isConversationInView(account, group.groupIdHex) { !controllerCleared }
+        appState.conversationControllers.isConversationRouteOpen(account, group.groupIdHex) { !controllerCleared }
 
 /**
  * Captures existing invite-plan IDs for this group before invoking MDK, or null if the local read failed so

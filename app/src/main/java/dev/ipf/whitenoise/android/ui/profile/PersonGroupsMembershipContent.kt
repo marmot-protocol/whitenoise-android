@@ -347,27 +347,44 @@ private fun launchMembershipRemoval(
     }
     appState.launchMutation {
         var removed = false
+        var failureFeedback: ToastMessage? = null
         try {
-            removed = performMembershipRemoval(appState, state.owner, controller, rosterOwner, context)
+            removed =
+                performMembershipRemoval(state.owner, controller, rosterOwner, context) { failureFeedback = it }
         } finally {
             controller?.onCleared()
             if (!removed && state.owner.canAct()) state.retryGroup(context.row.id)
-            completeMembershipRemoval(appState, state, removed, previousToast, onMembershipChanged, onFeedback, onRetry)
+            completeMembershipRemoval(
+                appState,
+                state,
+                removed,
+                previousToast,
+                onMembershipChanged,
+                onFeedback,
+                onRetry,
+                failureFeedback,
+            )
         }
     }
 }
 
 /** Re-reads authority under the group lock after admission and distinguishes unavailable evidence from roster drift. */
+@Suppress("LongParameterList")
 private suspend fun performMembershipRemoval(
-    appState: WhiteNoiseAppState,
     owner: PersonProfileOwner,
     controller: ConversationController?,
     rosterOwner: GroupRosterQueueOwner?,
     context: MembershipRemovalContext,
+    onFailure: (ToastMessage) -> Unit,
 ): Boolean {
     if (controller == null || rosterOwner == null) {
         if (owner.canAct()) {
-            appState.present(R.string.toast_couldnt_remove_member, R.string.person_group_memberships_unavailable)
+            onFailure(
+                ToastMessage(
+                    AppText.Resource(R.string.toast_couldnt_remove_member),
+                    AppText.Resource(R.string.person_group_memberships_unavailable),
+                ),
+            )
         }
         return false
     }
@@ -376,6 +393,11 @@ private suspend fun performMembershipRemoval(
         memberIdHex = context.person,
         unavailableDetail = R.string.person_group_memberships_unavailable,
         rosterChangedDetail = R.string.toast_group_roster_changed,
+        profileFeedback =
+            dev.ipf.whitenoise.android.state.ProfileRemovalFeedback(
+                isVisitActive = owner::canAct,
+                onFailure = onFailure,
+            ),
     )
 }
 
@@ -389,6 +411,7 @@ internal suspend fun completeMembershipRemoval(
     onMembershipChanged: suspend () -> Unit,
     onFeedback: (ToastMessage?) -> Unit,
     onRetry: () -> Unit,
+    failureFeedback: ToastMessage? = null,
 ) {
     // The parent profile owns its account-wide refresh even after this child visit has retired.
     try {
@@ -401,7 +424,7 @@ internal suspend fun completeMembershipRemoval(
             if (removed) {
                 ToastMessage(AppText.Resource(R.string.toast_member_removed), tier = NoticeTier.Confirmation)
             } else {
-                personProfileFeedback(previousToast, appState.toast)
+                failureFeedback ?: personProfileFeedback(previousToast, appState.toast)
             }
         onFeedback(feedback)
         state.retry++

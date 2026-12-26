@@ -55,11 +55,15 @@ internal fun GroupChangeConfirmationDialog(
         onDismiss = {
             if (appState == null || appState.canDismissGroupChangeQuestion(question)) {
                 question.answer(proceed = false)
+            } else {
+                question.withdraw()
             }
         },
         onDismissStart = {
             if (appState == null || appState.canDismissGroupChangeQuestion(question)) {
                 question.answer(proceed = false)
+            } else {
+                question.withdraw()
             }
         },
         destructive = true,

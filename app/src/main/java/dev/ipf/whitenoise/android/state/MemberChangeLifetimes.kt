@@ -2,6 +2,9 @@ package dev.ipf.whitenoise.android.state
 
 import android.icu.text.ListFormatter
 import androidx.annotation.StringRes
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CancellationException
@@ -87,9 +90,11 @@ internal fun WhiteNoiseAppState.memberChangeQuestionCheck(accountRef: String): (
 internal fun WhiteNoiseAppState.staysInView(accountRef: String): Boolean =
     activeAccountRef == accountRef && accountSwitchHandoff.captureForAccount(accountRef) != null
 
-/** Whether [target]'s question may be shown: its account is in view and no switch is taking it away. */
+/** Whether [target]'s question may be shown or answered: its account is staying in view with no teardown running. */
 internal fun WhiteNoiseAppState.mayAskAbout(target: GroupChangeTarget): Boolean =
-    ownsGroupChange(target) && accountSwitchHandoff.captureForAccount(target.accountRef) != null
+    ownsGroupChange(target) &&
+        !teardownRunning(target.accountRef) &&
+        accountSwitchHandoff.captureForAccount(target.accountRef) != null
 
 /**
  * Reports a member change that failed out of view, naming its account and [groupTitles]: neither is on screen. While a
@@ -138,6 +143,10 @@ internal class HiddenToastQueue {
     private val overflow = LinkedHashMap<OverflowKey, OverflowBucket>()
     private val ownerByNotice = java.util.IdentityHashMap<ToastMessage, String>()
 
+    /** Advances when a queued hidden notice becomes active without touching [WhiteNoiseAppState.raisedToasts]. */
+    var shownSequence by mutableIntStateOf(0)
+        private set
+
     /** Marks [notice] as retained for [accountRef] after it becomes the active toast. */
     fun trackActive(
         accountRef: String,
@@ -146,7 +155,7 @@ internal class HiddenToastQueue {
         ownerByNotice[notice] = accountRef
     }
 
-    /** Queues [notice] for [accountRef] behind an active toast, merging into a per-account overflow notice if full. */
+    /** Queues [notice] for [accountRef] behind an active toast, preserving arrival order across overflow buckets. */
     fun enqueue(
         accountRef: String,
         @StringRes title: Int,
@@ -154,7 +163,7 @@ internal class HiddenToastQueue {
         notice: ToastMessage,
         buildNotice: (List<String>) -> ToastMessage,
     ) {
-        if (queued.size < MAX_QUEUED_HIDDEN_TOASTS) {
+        if (overflow.isEmpty() && queued.size < MAX_QUEUED_HIDDEN_TOASTS) {
             ownerByNotice[notice] = accountRef
             queued.addLast(QueuedNotice(accountRef, notice))
         } else {
@@ -179,10 +188,13 @@ internal class HiddenToastQueue {
     fun onCleared(cleared: ToastMessage?): ToastMessage? {
         cleared?.let(ownerByNotice::remove)
         val nextQueued = queued.removeFirstOrNull()?.notice
-        return nextQueued ?: overflow.entries.firstOrNull()?.let { (key, bucket) ->
-            overflow.remove(key)
-            bucket.buildNotice(bucket.groups.toList()).also { ownerByNotice[it] = key.accountRef }
-        }
+        val next =
+            nextQueued ?: overflow.entries.firstOrNull()?.let { (key, bucket) ->
+                overflow.remove(key)
+                bucket.buildNotice(bucket.groups.toList()).also { ownerByNotice[it] = key.accountRef }
+            }
+        if (next != null) shownSequence++
+        return next
     }
 
     /** Whether [notice] is a retained hidden failure owned by [accountRef]. */
