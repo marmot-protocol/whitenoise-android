@@ -35,33 +35,48 @@ private fun ConversationAlertPreferences.pinMentionsOnlyDefaults(
         .all { setEnabled(accountRef, groupIdHex, it, false, mayWrite) }
 
 /**
- * Moves every Android-stored All/Only-mentions choice into MDK's per-chat mode (#5283), for every account.
+ * Moves every Android-stored All/Only-mentions choice into MDK's per-chat mode (#5283), for every account, including
+ * a mentions-only choice a stopped category save still owes MDK.
  *
  * Only-mentions becomes MDK's direct-mentions-only, unless the user had turned on a non-mention category for that
  * chat: MDK would drop those messages, so the chat moves to All and its other non-mention categories are saved
  * off. MDK keeps this mode per device and never syncs it, so nothing else can have set it.
  * An entry leaves the Android store only after MDK reports the migrated mode, so a failed write, a
- * crash or an unknown account leaves it for the next launch, and a rerun writes the same value again.
+ * crash or an unknown account leaves it for the next launch, and a rerun writes the same value again. Each chat
+ * waits for its turn behind a running save, and an entry that save already settled is skipped.
  */
 internal suspend fun WhiteNoiseAppState.migrateLegacyNotifyModes() {
     chatMutePreferences.pendingModes().forEach { (accountRef, groupIdHex, legacy) ->
-        val target =
-            when {
-                legacy != ChatNotifyMode.MENTIONS_ONLY -> ChatNotificationModeFfi.ALL
-                !hasEnabledNonMentionChoice(accountRef, groupIdHex) -> ChatNotificationModeFfi.DIRECT_MENTIONS_ONLY
-                else -> {
-                    val pinned =
-                        withContext(Dispatchers.IO) {
-                            conversationAlertPreferences.pinMentionsOnlyDefaults(accountRef, groupIdHex)
-                        }
-                    if (!pinned) return@forEach
-                    ChatNotificationModeFfi.ALL
-                }
+        chatMuteRepository.transition(accountRef, groupIdHex) {
+            if (chatMutePreferences.pendingMode(accountRef, groupIdHex) == legacy) {
+                migrateNotifyMode(accountRef, groupIdHex, legacy)
             }
-        if (chatMuteRepository.setMode(accountRef, groupIdHex, target).getOrNull()?.mode == target) {
-            withContext(Dispatchers.IO) {
-                chatMutePreferences.confirmNotifyModeMigrated(accountRef, groupIdHex, legacy)
+        }
+    }
+}
+
+/** Writes one chat's [legacy] choice to MDK as [migrateLegacyNotifyModes] describes, and drops it once MDK has it. */
+private suspend fun WhiteNoiseAppState.migrateNotifyMode(
+    accountRef: String,
+    groupIdHex: String,
+    legacy: ChatNotifyMode,
+) {
+    val target =
+        when {
+            legacy != ChatNotifyMode.MENTIONS_ONLY -> ChatNotificationModeFfi.ALL
+            !hasEnabledNonMentionChoice(accountRef, groupIdHex) -> ChatNotificationModeFfi.DIRECT_MENTIONS_ONLY
+            else -> {
+                val pinned =
+                    withContext(Dispatchers.IO) {
+                        conversationAlertPreferences.pinMentionsOnlyDefaults(accountRef, groupIdHex)
+                    }
+                if (!pinned) return
+                ChatNotificationModeFfi.ALL
             }
+        }
+    if (chatMuteRepository.setMode(accountRef, groupIdHex, target).getOrNull()?.mode == target) {
+        withContext(Dispatchers.IO) {
+            chatMutePreferences.confirmNotifyModeMigrated(accountRef, groupIdHex, legacy)
         }
     }
 }
@@ -98,9 +113,9 @@ internal fun WhiteNoiseAppState.lastWrittenNotifyMode(
  * asked for it cannot stop the save between MDK's mode write and the category write. The caller may stop waiting —
  * the save still finishes. Saves for one chat run one at a time in call order, from the mode read through the last
  * write or rollback, so a later tap never finishes first. A request made after the account or runtime changed is
- * refused, and once the account is signed out or wiped no further MDK or preference write happens, while a plain
- * switch to another account lets the save finish. A failure is reported only while the account and runtime are
- * still current. Returns whether the choice was saved.
+ * refused, and once the account is signed out or wiped no further MDK or preference write happens, even after the
+ * same label signs back in, while a plain switch to another account lets the save finish. A failure is reported
+ * only while the account and runtime are still current. Returns whether the choice was saved.
  */
 internal suspend fun WhiteNoiseAppState.saveAlertChoice(
     accountRef: String,
@@ -126,16 +141,20 @@ internal suspend fun WhiteNoiseAppState.saveAlertChoice(
 
 /**
  * Whether a save begun for [accountRef] under [runtime] may still write: the account is signed in and not being
- * signed out or wiped, the copy of it that was here when the save began is still on this device, and the runtime
+ * signed out or wiped, it is still in the signing session the save began in (so signing the same label back in
+ * does not revive it), the copy of it that was here when the save began is still on this device, and the runtime
  * was not wiped. Switching to another account does not stop the save.
  */
 private fun WhiteNoiseAppState.alertWriteFence(
     accountRef: String,
     runtime: Int,
 ): () -> Boolean {
+    val teardown = accountSession.teardownSuppression
+    val session = teardown.signingSession(accountRef)
     val copy = accountSession.copyLifetimes.capture(accountRef)
     return {
         canStillSendMute(accountRef) &&
+            teardown.signingSession(accountRef) == session &&
             accountSession.copyLifetimes.isCurrent(accountRef, copy) &&
             runtimeGeneration == runtime
     }
@@ -167,11 +186,14 @@ private suspend fun WhiteNoiseAppState.writeAlertChoice(
 }
 
 /**
- * Turns [channel] on in a mentions-only chat: saves the chat's other non-mention categories off, moves MDK to All,
- * then saves [channel] on. When a step after MDK took All fails, MDK goes back to direct mentions only, so the chat
- * never keeps All without the category the user asked for. The other categories stay saved off, which is what
- * mentions-only already gave them. Every write, the rollback included, happens only while [mayWrite] allows it.
- * Returns whether every step was confirmed.
+ * Turns [channel] on in a mentions-only chat. It first records what MDK is owed if the save stops (the chat's choice
+ * still waiting to migrate, otherwise mentions-only), saves the other unset non-mention categories off, moves MDK to
+ * All, then saves [channel] on. If a step after MDK took All fails, MDK goes back to direct mentions only, so the
+ * chat never keeps All without the category the user asked for, unless another non-mention category is on, which
+ * All must keep delivering, as migration decides. The record leaves once MDK's mode matches the categories. If the
+ * save stops before that (a refused or failed rollback, sign-out, a failed wipe or a crash), the record stays, so
+ * the chat shows and filters as that choice, and the next launch's migration settles MDK from it and the categories.
+ * Every write happens only while [mayWrite] allows it. Returns whether every step was confirmed.
  */
 @Suppress("ReturnCount") // Each write must succeed before the next one runs.
 private suspend fun WhiteNoiseAppState.leaveMentionsOnly(
@@ -180,20 +202,27 @@ private suspend fun WhiteNoiseAppState.leaveMentionsOnly(
     channel: NotificationChannelSpec,
     mayWrite: () -> Boolean,
 ): Boolean {
-    val pinned =
+    val owed = chatMutePreferences.pendingMode(accountRef, groupIdHex) ?: ChatNotifyMode.MENTIONS_ONLY
+    val prepared =
         withContext(Dispatchers.IO) {
-            conversationAlertPreferences.pinMentionsOnlyDefaults(accountRef, groupIdHex, channel, mayWrite)
+            chatMutePreferences.keepPendingMode(accountRef, groupIdHex, owed, mayWrite) &&
+                conversationAlertPreferences.pinMentionsOnlyDefaults(accountRef, groupIdHex, channel, mayWrite)
         }
-    if (!pinned) return false
+    if (!prepared) return false
     val all = ChatNotificationModeFfi.ALL
     if (chatMuteRepository.setMode(accountRef, groupIdHex, all, mayWrite).getOrNull()?.mode != all) return false
     val saved =
         withContext(Dispatchers.IO) {
-            mayWrite() &&
-                chatMutePreferences.confirmNotifyModeMigrated(accountRef, groupIdHex, null) &&
-                conversationAlertPreferences.setEnabled(accountRef, groupIdHex, channel, true, mayWrite)
+            conversationAlertPreferences.setEnabled(accountRef, groupIdHex, channel, true, mayWrite)
         }
     val onlyMentions = ChatNotificationModeFfi.DIRECT_MENTIONS_ONLY
-    if (!saved) chatMuteRepository.setMode(accountRef, groupIdHex, onlyMentions, mayWrite)
+    val settled =
+        saved ||
+            hasEnabledNonMentionChoice(accountRef, groupIdHex) ||
+            chatMuteRepository.setMode(accountRef, groupIdHex, onlyMentions, mayWrite).getOrNull()?.mode == onlyMentions
+    if (settled) {
+        // Removing the record writes no account data back, so it needs no fence.
+        withContext(Dispatchers.IO) { chatMutePreferences.confirmNotifyModeMigrated(accountRef, groupIdHex, owed) }
+    }
     return saved
 }

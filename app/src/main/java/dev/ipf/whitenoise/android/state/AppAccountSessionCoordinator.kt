@@ -106,19 +106,25 @@ internal data class AccountSessionTeardown(
 /**
  * Tracks accounts currently undergoing sign-out or destructive wipe on one app-state instance,
  * plus whole-device erase-all runs, using reference counts so nested or overlapping brackets
- * always clear on completion or error without suppressing unrelated accounts.
+ * always clear on completion or error without suppressing unrelated accounts. It also counts
+ * the brackets each account has entered, which ends that account's signing session.
  */
 internal class AccountTeardownSuppression {
     private val lock = Any()
     private val accounts = mutableMapOf<String, Int>()
     private var allAccounts = 0
+    private val ended = mutableMapOf<String, Long>()
+    private var allEnded = 0L
 
     /** Marks [accountRef] as tearing down for the duration of [block], always clearing on exit. */
     suspend fun <T> suppressing(
         accountRef: String,
         block: suspend () -> T,
     ): T {
-        synchronized(lock) { accounts[accountRef] = (accounts[accountRef] ?: 0) + 1 }
+        synchronized(lock) {
+            accounts[accountRef] = (accounts[accountRef] ?: 0) + 1
+            ended[accountRef] = (ended[accountRef] ?: 0L) + 1
+        }
         return try {
             block()
         } finally {
@@ -131,7 +137,10 @@ internal class AccountTeardownSuppression {
 
     /** Marks every account as tearing down during a full device erase, always clearing on exit. */
     suspend fun <T> suppressingAll(block: suspend () -> T): T {
-        synchronized(lock) { allAccounts += 1 }
+        synchronized(lock) {
+            allAccounts += 1
+            allEnded += 1
+        }
         return try {
             block()
         } finally {
@@ -141,6 +150,13 @@ internal class AccountTeardownSuppression {
 
     /** True while [accountRef] or every account on this runtime has an active teardown bracket. */
     fun isSuppressed(accountRef: String): Boolean = synchronized(lock) { allAccounts > 0 || accountRef in accounts }
+
+    /**
+     * Which signing session [accountRef] is in. It moves on when a sign-out, wipe or erase-all of the account begins,
+     * and a label is only signed in again after one of those, so work captured before never matches once the same
+     * label signs back in. Both counts only grow, so their sum changes whenever either does.
+     */
+    fun signingSession(accountRef: String): Long = synchronized(lock) { allEnded + (ended[accountRef] ?: 0L) }
 }
 
 /**

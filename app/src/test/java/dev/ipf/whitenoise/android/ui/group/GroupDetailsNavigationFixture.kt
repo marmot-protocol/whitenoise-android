@@ -4,6 +4,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
+import dev.ipf.marmotkit.ChatNotificationModeFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.GroupRosterFfi
@@ -179,13 +180,19 @@ internal fun invokeDetachedReviewClick(action: () -> Boolean) {
     }
 }
 
-/** Reuses the same controller, group and account fixture for independently selected notification tests. */
-internal fun notificationControlsFixture(): GroupDetailsTestController =
-    detailsController(detailsGroup(), identity = GroupDetailsIdentityFixture(marmotRuntime = chatModeRuntime()))
+/**
+ * Reuses the same controller, group and account fixture for independently selected notification tests, with MDK
+ * holding [mode] for the chat until a test writes another.
+ */
+internal fun notificationControlsFixture(mode: ChatNotificationModeFfi = ChatNotificationModeFfi.ALL) =
+    detailsController(detailsGroup(), identity = GroupDetailsIdentityFixture(marmotRuntime = chatModeRuntime(mode)))
 
-/** Answers MDK's per-chat notification settings and mode writes like an unmuted chat; every other native call fails. */
-private fun chatModeRuntime(): dev.ipf.whitenoise.android.state.AppMarmotRuntime {
-    var mode = dev.ipf.marmotkit.ChatNotificationModeFfi.ALL
+/**
+ * Answers MDK's per-chat notification settings and mode writes like an unmuted chat that starts at [initial]; every
+ * other native call fails.
+ */
+private fun chatModeRuntime(initial: ChatNotificationModeFfi): dev.ipf.whitenoise.android.state.AppMarmotRuntime {
+    var mode = initial
     val native =
         java.lang.reflect.Proxy.newProxyInstance(
             dev.ipf.marmotkit.MarmotInterface::class.java.classLoader,
@@ -209,7 +216,7 @@ private fun chatModeRuntime(): dev.ipf.whitenoise.android.state.AppMarmotRuntime
                 "recordHostTiming" -> dev.ipf.marmotkit.ProductRecordResultFfi.IGNORED_DISABLED
                 "chatNotificationSettings" -> settings()
                 "setChatNotificationMode" -> {
-                    mode = args!![2] as dev.ipf.marmotkit.ChatNotificationModeFfi
+                    mode = args!![2] as ChatNotificationModeFfi
                     settings()
                 }
                 else -> error("Read unavailable in notification controls fixture: ${method.name}")

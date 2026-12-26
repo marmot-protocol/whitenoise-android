@@ -1,10 +1,12 @@
 package dev.ipf.whitenoise.android.ui.group
 
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -14,9 +16,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.marmotkit.ChatNotificationModeFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.ConversationAlertPreferences
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
+import dev.ipf.whitenoise.android.state.ChatNotifyMode
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -49,6 +53,23 @@ class GroupDetailsNotificationControlsTest {
     }
 
     /**
+     * A legacy All choice still waiting to move to MDK shows as All in chat details while MDK reports direct mentions
+     * only, after that MDK mode first showed as Only mentions.
+     */
+    @Test
+    fun pendingAllChoiceShowsUntilMdkHoldsIt() {
+        clearChoiceFiles()
+        val fixture = notificationControlsFixture(ChatNotificationModeFfi.DIRECT_MENTIONS_ONLY)
+        render(fixture, darkTheme = false, amoled = false)
+        composeRule.onNodeWithTag("chat_info.chat_settings").performScrollTo().performClick()
+        composeRule.onNodeWithText(context.getString(R.string.notifications)).performScrollTo()
+        awaitNotificationsValue(R.string.notify_only_mentions)
+        val groupId = fixture.controller.group.groupIdHex
+        fixture.appState.chatMutePreferences.setNotifyForMode(ACCOUNT_REF, groupId, ChatNotifyMode.ALL)
+        awaitNotificationsValue(R.string.notify_all_messages)
+    }
+
+    /**
      * Opens the chat's Notifications page, turns Group messages and Reactions off, then Group messages back on, and
      * checks the saved choices, the switches and the screenshots along the way.
      */
@@ -57,13 +78,7 @@ class GroupDetailsNotificationControlsTest {
         amoled: Boolean = false,
         suffix: String = "",
     ) {
-        listOf("whitenoise.chat_mute", "whitenoise.conversation_alerts").forEach { name ->
-            context
-                .getSharedPreferences(name, Context.MODE_PRIVATE)
-                .edit()
-                .clear()
-                .commit()
-        }
+        clearChoiceFiles()
         val fixture = notificationControlsFixture()
         val groupId = fixture.controller.group.groupIdHex
         render(fixture, darkTheme = darkTheme, amoled = amoled)
@@ -127,6 +142,30 @@ class GroupDetailsNotificationControlsTest {
             condition()
         }
 
+    /**
+     * Waits, idling the main looper, until the chat's Notifications row in details shows [label] as its value. The
+     * row's merged node carries both its title and its value.
+     */
+    private fun awaitNotificationsValue(
+        @StringRes label: Int,
+    ) = awaitSaved {
+        val row = hasText(context.getString(R.string.notifications))
+        val value = hasText(context.getString(label), substring = true)
+        composeRule.onAllNodes(row and value).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    /** Clears the stored All/Only-mentions choices and the per-category alert choices before a test renders. */
+    private fun clearChoiceFiles() {
+        listOf("whitenoise.chat_mute", "whitenoise.conversation_alerts").forEach { name ->
+            context
+                .getSharedPreferences(name, Context.MODE_PRIVATE)
+                .edit()
+                .clear()
+                .commit()
+        }
+    }
+
+    /** Whether the switch tagged [tag] is enabled and shows [state]. */
     private fun alertControlReady(
         tag: String,
         state: ToggleableState,
@@ -140,6 +179,7 @@ class GroupDetailsNotificationControlsTest {
         return !node.contains(SemanticsProperties.Disabled) && node[SemanticsProperties.ToggleableState] == state
     }
 
+    /** Renders chat details for [testController] in the requested theme and waits for the first frame. */
     private fun render(
         testController: GroupDetailsTestController,
         darkTheme: Boolean,

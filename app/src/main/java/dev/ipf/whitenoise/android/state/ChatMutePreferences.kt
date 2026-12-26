@@ -33,7 +33,8 @@ internal data class LegacyMuteEntry(
 
 /**
  * Read-once migration sources: the ALL/MENTIONS choices that predate MDK's per-chat notification mode (#5283),
- * and legacy mutes. Entries leave only after MDK confirms the migrated value.
+ * legacy mutes, and the mentions-only choice a category save owes MDK until it finishes. Entries leave only after
+ * MDK confirms the migrated value.
  */
 class ChatMutePreferences(
     context: Context,
@@ -75,6 +76,27 @@ class ChatMutePreferences(
                         if (saved) _state.value = ChatNotificationState(remaining)
                     }
                 }
+            }
+        }
+    }
+
+    /**
+     * Records [mode] as a choice MDK still owes this chat, so the next launch's migration applies it unless the entry
+     * is confirmed first. Writes only while [mayWrite] allows it, under the lock account removal takes, so an account
+     * being signed out or wiped never gets the entry back. Returns whether the store was saved.
+     */
+    internal fun keepPendingMode(
+        accountRef: String,
+        groupIdHex: String,
+        mode: ChatNotifyMode,
+        mayWrite: () -> Boolean,
+    ): Boolean {
+        val key = compositeKeyOrNull(accountRef, groupIdHex) ?: return false
+        return synchronized(mutationLock) {
+            if (!mayWrite()) return@synchronized false
+            val updated = _state.value.notificationModes + (key to mode)
+            persistModes(preferences.edit(), updated).commit().also { saved ->
+                if (saved) _state.value = ChatNotificationState(updated)
             }
         }
     }

@@ -24,6 +24,7 @@ import dev.ipf.whitenoise.android.state.isConversationMutePending
 import dev.ipf.whitenoise.android.state.lastWrittenNotifyMode
 import dev.ipf.whitenoise.android.state.muteConversationFor
 import dev.ipf.whitenoise.android.state.muteConversationUntil
+import dev.ipf.whitenoise.android.state.pendingMode
 import dev.ipf.whitenoise.android.state.setConversationMuted
 
 /**
@@ -89,7 +90,10 @@ internal class ConversationMuteControl(
     }
 }
 
-/** Reads the conversation's mute state the way chat details always has: list row first, targeted read otherwise. */
+/**
+ * Reads the conversation's mute state the way chat details always has: list row first, targeted read otherwise. Its
+ * All/Only-mentions mode is a choice still waiting to move to MDK when there is one, otherwise MDK's mode.
+ */
 @Composable
 internal fun rememberConversationMuteControl(
     appState: WhiteNoiseAppState,
@@ -109,11 +113,14 @@ internal fun rememberConversationMuteControl(
     }
     val display = appState.groupDetailsMuteDisplay(groupIdHex, controller.latestChatListRow, targetedMuteSettings)
     val pending = appState.isConversationMutePending(groupIdHex)
-    // MDK owns the All/Only-mentions mode, a choice waiting to migrate still shows until MDK holds it.
+    // MDK owns the All/Only-mentions mode, a choice waiting to migrate still shows until MDK holds it — All included,
+    // which the mode the category save reads leaves out.
     var notifyMode by remember(appState.activeAccountRef, groupIdHex) { mutableStateOf(ChatNotifyMode.ALL) }
     LaunchedEffect(appState.activeAccountRef, groupIdHex, pendingModes, modeWrites) {
         val accountRef = appState.activeAccountRef ?: return@LaunchedEffect
-        val read = appState.conversationNotifyModeOrNull(accountRef, groupIdHex)
+        val read =
+            appState.chatMutePreferences.pendingMode(accountRef, groupIdHex)
+                ?: appState.conversationNotifyModeOrNull(accountRef, groupIdHex)
         (read ?: appState.lastWrittenNotifyMode(accountRef, groupIdHex))?.let { notifyMode = it }
     }
     val dialogOpen = remember(controller) { mutableStateOf(false) }
