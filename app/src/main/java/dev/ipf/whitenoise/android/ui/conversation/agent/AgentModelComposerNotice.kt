@@ -231,7 +231,7 @@ internal fun ComposerAgentModelStatus(
         onRetry = retry,
         onDismiss =
             if (selected.status == AgentModelChangeStatus.Unconfirmed) {
-                { progress.finishModelPrompt(selected) }
+                { progress.dismissModelChange(selected) }
             } else {
                 null
             },

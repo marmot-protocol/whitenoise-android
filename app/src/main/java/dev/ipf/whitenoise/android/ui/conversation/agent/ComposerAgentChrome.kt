@@ -7,9 +7,9 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.modelChangesForPrompt
 import dev.ipf.whitenoise.android.ui.conversation.ConversationComposerAttachments
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerModelGate
-import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerModelSendCheck
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerStopAction
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
+import dev.ipf.whitenoise.android.ui.conversation.composer.composerModelSendCheckFor
 
 internal class ComposerAgentChrome(
     val status: @Composable () -> Unit,
@@ -54,7 +54,8 @@ internal fun rememberComposerAgentChrome(
     val sessions = rememberComposerModelSessions(controller)
     val progress = rememberAgentRequestProgress(controller)
     val target = activity?.messageTarget?.pubkeyHex
-    val tracksModelChange = progress.trackedModelAgents.isNotEmpty()
+    // Once a choice was answered the gate stays, so a waiting Send sees the answer count after the last choice goes.
+    val keepsModelGate = progress.trackedModelAgents.isNotEmpty() || progress.modelAnswers > 0L
     val canFollowUp = !hasPendingAttachments
     val status: @Composable () -> Unit =
         remember(controller, working, activity, onReviewAgentItem, target, textState, sessions, canFollowUp) {
@@ -65,8 +66,8 @@ internal fun rememberComposerAgentChrome(
             }
         }
     val modelGate =
-        remember(tracksModelChange, controller, target, progress, sessions, canFollowUp) {
-            if (tracksModelChange) buildComposerModelGate(controller, target, progress, sessions, canFollowUp) else null
+        remember(keepsModelGate, controller, target, progress, sessions, canFollowUp) {
+            if (keepsModelGate) buildComposerModelGate(controller, target, progress, sessions, canFollowUp) else null
         }
     val stop =
         if (controller.isDirectConversation) {
@@ -80,7 +81,10 @@ internal fun rememberComposerAgentChrome(
     }
 }
 
-/** Builds a draft-free model gate so keystrokes re-evaluate only inside [ComposerModelSendObserver]. */
+/**
+ * Builds a draft-free model gate so keystrokes re-evaluate only inside [ComposerModelSendObserver]. With no choice
+ * tracked it allows every draft without reading its recipients, and still reports the answer count.
+ */
 private fun buildComposerModelGate(
     controller: ConversationController,
     target: String?,
@@ -89,15 +93,13 @@ private fun buildComposerModelGate(
     canFollowUp: Boolean,
 ): ComposerModelGate =
     { outgoing ->
-        val mentions = rememberComposerModelMentions(controller, target, outgoing)
-        val changes = mentions?.let { controller.modelChangesForPrompt(progress, it) }
-        ComposerModelSendCheck(
-            outgoing = outgoing,
-            allowed =
-                changes?.all {
-                    val current = sessions[it.target.agent.lowercase()]?.modelSession()
-                    it.allowsPrompt(current, allowFollowUp = canFollowUp && changes.size == 1)
-                } == true,
-            modelAcceptances = progress.modelAcceptances,
-        )
+        val tracked = progress.trackedModelAgents.isNotEmpty()
+        val mentions = if (tracked) rememberComposerModelMentions(controller, target, outgoing) else emptySet()
+        composerModelSendCheckFor(outgoing, mentions, progress.modelAnswers) { addressed ->
+            val changes = controller.modelChangesForPrompt(progress, addressed)
+            changes.all {
+                val current = sessions[it.target.agent.lowercase()]?.modelSession()
+                it.allowsPrompt(current, allowFollowUp = canFollowUp && changes.size == 1)
+            }
+        }
     }

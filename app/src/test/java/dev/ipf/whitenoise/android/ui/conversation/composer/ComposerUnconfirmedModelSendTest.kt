@@ -48,6 +48,7 @@ class ComposerUnconfirmedModelSendTest {
     private val editor = ComposerTextState(TextFieldValue("hello"))
     private val sent = mutableListOf<String>()
     private var recipientsKnown by mutableStateOf(true)
+    private var mentionsKnown by mutableStateOf(true)
 
     /** Keyboard Send and the Send button both keep the draft, Use sends nothing, and the next Send sends it once. */
     @Test
@@ -72,6 +73,7 @@ class ComposerUnconfirmedModelSendTest {
     @Test
     fun useWhileTheRecipientsAreReadSendsNothingUntilANewSend() {
         recipientsKnown = false
+        mentionsKnown = false
         showComposer()
         composeRule.onNode(hasSetTextAction()).performImeAction()
         composeRule.runOnIdle { model.useCurrent() }
@@ -104,10 +106,50 @@ class ComposerUnconfirmedModelSendTest {
         assertOnlyANewSendPublishes()
     }
 
-    /** Finishes the recipient read the composer is waiting on. */
+    /** A Send waiting after an earlier Use still goes out when the used-up choice takes the model check away. */
+    @Test
+    fun aWaitingSendSurvivesTheLastModelChoiceBeingUsedUp() {
+        model.useCurrent()
+        recipientsKnown = false
+        showComposer()
+        composeRule.onNode(hasSetTextAction()).performImeAction()
+        composeRule.runOnIdle { model.finish() }
+        settleRecipients()
+        composeRule.runOnIdle { assertEquals("the waiting Send went out once", listOf("hello"), sent) }
+    }
+
+    /** Keyboard Send while a confirmed model's check and preview still read the recipients waits, then goes out. */
+    @Test
+    fun keyboardSendWhileAConfirmedModelReadsItsRecipientsGoesOutOnceTheyAreKnown() {
+        model.useCurrent()
+        recipientsKnown = false
+        mentionsKnown = false
+        showComposer()
+        composeRule.onNode(hasSetTextAction()).performImeAction()
+        composeRule.runOnIdle { assertEquals("nothing goes out yet", emptyList<String>(), sent) }
+        settleRecipients()
+        composeRule.runOnIdle { assertEquals("the waiting Send went out once", listOf("hello"), sent) }
+    }
+
+    /** A keyboard Send waits for the model check's own read of the recipients when the preview already knows them. */
+    @Test
+    fun keyboardSendWaitsForTheModelChecksOwnRead() {
+        model.useCurrent()
+        mentionsKnown = false
+        showComposer()
+        composeRule.onNode(hasSetTextAction()).performImeAction()
+        composeRule.runOnIdle { assertEquals(emptyList<String>(), sent) }
+        settleRecipients()
+        composeRule.runOnIdle { assertEquals("the waiting Send went out once", listOf("hello"), sent) }
+    }
+
+    /** Finishes the recipient reads the composer is waiting on, the preview's and the model check's. */
     private fun settleRecipients() {
         composeRule.waitForIdle()
-        composeRule.runOnIdle { recipientsKnown = true }
+        composeRule.runOnIdle {
+            recipientsKnown = true
+            mentionsKnown = true
+        }
         composeRule.waitForIdle()
     }
 
@@ -132,7 +174,7 @@ class ComposerUnconfirmedModelSendTest {
                         accepted()
                     },
                     textState = editor,
-                    agentModelGate = { outgoing -> model.check(outgoing) },
+                    agentModelGate = if (model.tracked) { outgoing -> model.check(outgoing, mentionsKnown) } else null,
                     agentRecipientPreview = { outgoing -> model.preview(outgoing, recipientsKnown) },
                 )
             }
@@ -165,19 +207,29 @@ internal class UnconfirmedAgentModel(
         choice = made
     }
 
-    /** The composer's model check for [outgoing], blocked until the draft's choice allows a prompt. */
-    fun check(outgoing: String): ComposerModelSendCheck =
-        ComposerModelSendCheck(
-            outgoing = outgoing,
-            allowed = progress.modelChange(AGENT)?.allowsPrompt(REPORTED, allowFollowUp = false) != false,
-            modelAcceptances = progress.modelAcceptances,
-        )
+    /**
+     * The composer's model check for [outgoing], built as production builds it: blocked until the draft's choice allows
+     * a prompt, and still reading the addressed agents until [mentionsKnown].
+     */
+    fun check(
+        outgoing: String,
+        mentionsKnown: Boolean = true,
+    ): ComposerModelSendCheck =
+        composerModelSendCheckFor(outgoing, setOf(AGENT).takeIf { mentionsKnown }, progress.modelAnswers) {
+            progress.modelChange(AGENT)?.allowsPrompt(REPORTED, allowFollowUp = false) != false
+        }
 
     /** Accepts the model the agent reports, as the notice's "Use" button does. */
     fun useCurrent() = progress.useCurrentModel(requireNotNull(choice), REPORTED)
 
+    /** Whether a model choice is tracked. Production has no model check without one. */
+    val tracked: Boolean get() = progress.trackedModelAgents.isNotEmpty()
+
+    /** Uses up the current choice, as a published prompt that carried it does. */
+    fun finish() = progress.finishModelPrompt(requireNotNull(progress.modelChange(AGENT)))
+
     /** Drops the unconfirmed choice, as the notice's dismiss button does. */
-    fun dismiss() = progress.finishModelPrompt(requireNotNull(choice))
+    fun dismiss() = progress.dismissModelChange(requireNotNull(choice))
 
     /** The recipient preview for [outgoing], which production settles before Send; [known] false keeps it reading. */
     fun preview(

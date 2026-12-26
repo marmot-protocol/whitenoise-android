@@ -17,14 +17,20 @@ internal typealias ComposerModelGate = @Composable (String) -> ComposerModelSend
 
 /**
  * Whether the agents' model choices for [outgoing] allow a prompt now. The Send button is enabled by [allowed], and
- * Enter submits through [submission], so both refuse the same draft. [modelAcceptances] counts the models accepted
- * with Use, which ends a Send still waiting for its recipients.
+ * Enter submits through [submission], so both refuse the same draft. [modelAnswers] counts the model choices
+ * answered with Use or Dismiss, and a new answer ends a Send still waiting for its recipients. Until
+ * [recipientsKnown], the check cannot tell which agents the draft addresses, so it refuses the draft without that
+ * being a model refusal: a Send waits instead.
  */
 internal data class ComposerModelSendCheck(
     val outgoing: String,
     val allowed: Boolean,
-    val modelAcceptances: Long = 0L,
+    val modelAnswers: Long = 0L,
+    val recipientsKnown: Boolean = true,
 ) {
+    /** True when the model choices of the agents [text] addresses refuse it. Such a Send never waits. */
+    fun refuses(text: String): Boolean = !allowed && recipientsKnown && text == outgoing
+
     /**
      * The prompt for [text], or null while the model check refuses it, which leaves the draft in the composer as the
      * disabled Send button does. A keyboard action can arrive before recomposition with text this check has not seen,
@@ -47,6 +53,26 @@ internal fun ComposerModelSendCheck?.submissionFor(
         submission(outgoing, draftText)
     }
 
+/**
+ * The check for [outgoing] once the agents it addresses are read: [mentions] is null while that read runs, and
+ * [allows] says whether the model choices for the mentioned agents allow a prompt.
+ */
+internal fun composerModelSendCheckFor(
+    outgoing: String,
+    mentions: Set<String>?,
+    modelAnswers: Long,
+    allows: (Set<String>) -> Boolean,
+): ComposerModelSendCheck =
+    ComposerModelSendCheck(
+        outgoing = outgoing,
+        allowed = mentions?.let(allows) == true,
+        modelAnswers = modelAnswers,
+        recipientsKnown = mentions != null,
+    )
+
+/** True when the latest model check refuses [outgoing] for the agents it addresses, not while it still reads them. */
+internal fun ComposerModelSendHolder.refuses(outgoing: String): Boolean = current?.refuses(outgoing) == true
+
 /** Delegates submission gating through the holder's latest observed [ComposerModelSendCheck]. */
 internal fun ComposerModelSendHolder.submissionFor(
     outgoing: String,
@@ -68,6 +94,9 @@ internal class ComposerModelSendHolder {
     var recipientPreview: ComposerAgentRecipientPreview? = null
         private set
 
+    /** The last answer count a model check reported. The check stays once a choice was answered, so it keeps count. */
+    private var modelAnswersSeen: Long? = null
+
     /** The Send that waits for [recipientPreview]. */
     var waitingTap by mutableStateOf<ComposerWaitingTap?>(null)
 
@@ -85,7 +114,8 @@ internal class ComposerModelSendHolder {
 
     /**
      * Commits the latest draft checks after composition and keeps recipient reads scoped to the agent button. A model
-     * accepted with Use since a Send started waiting ends that Send, so accepting a model never publishes the draft.
+     * choice answered with Use or Dismiss while a Send waits ends that Send, so an answer never publishes the draft.
+     * Only a new answer does that: a prompt that uses up the last choice leaves the count, and the waiting Send, alone.
      */
     fun commit(
         check: ComposerModelSendCheck?,
@@ -93,7 +123,10 @@ internal class ComposerModelSendHolder {
     ) {
         seeded = true
         current = check
-        if (waitingTap?.let { it.modelAcceptances != (check?.modelAcceptances ?: 0L) } == true) waitingTap = null
+        check?.modelAnswers?.let { answers ->
+            if (modelAnswersSeen?.let { it != answers } == true) waitingTap = null
+            modelAnswersSeen = answers
+        }
         recipientPreview = recipients
         agentMention = recipients?.let { preview -> preview.addressed?.let(::ComposerAgentMention) ?: agentMention }
         val nextAllowed = check?.allowed != false
@@ -104,7 +137,8 @@ internal class ComposerModelSendHolder {
 /**
  * Observes the model gate and recipient preview outside [ComposerBar]'s restart scope. [holder] supplies the
  * current results to submission callbacks and lets the agent button update independently of Send. A Send tapped
- * before its recipients were known calls [submit] again once they settle, which rechecks the model.
+ * before its recipients, or the model check's own read of them, were known calls [submit] again once both settle,
+ * which rechecks the model.
  */
 @Composable
 internal fun ComposerModelSendObserver(
@@ -119,7 +153,7 @@ internal fun ComposerModelSendObserver(
     val recipients = composerRecipientPreview(preview, textState, translation)
     holder.seedInitial(check, recipients)
     SideEffect { holder.commit(check, recipients) }
-    holder.SendWaitingTap(recipients, submit)
+    holder.SendWaitingTap(recipients, check, submit)
 }
 
 /** Evaluates the active draft or translated text for model-aware Send. */

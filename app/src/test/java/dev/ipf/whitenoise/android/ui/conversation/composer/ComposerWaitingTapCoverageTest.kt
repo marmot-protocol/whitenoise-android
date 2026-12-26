@@ -28,6 +28,10 @@ import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MessageTextCopy
+import dev.ipf.whitenoise.android.state.AgentModelChange
+import dev.ipf.whitenoise.android.state.AgentModelSession
+import dev.ipf.whitenoise.android.state.AgentRequestProgress
+import dev.ipf.whitenoise.android.state.AgentRequestTarget
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
@@ -38,11 +42,13 @@ import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.agentMessageTargetPreferences
 import dev.ipf.whitenoise.android.state.currentControllerTargetHex
+import dev.ipf.whitenoise.android.state.retainedAgentRequestProgress
 import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
 import dev.ipf.whitenoise.android.ui.conversation.agent.ComposerAgentRecipientPreview
 import dev.ipf.whitenoise.android.ui.conversation.agent.captureTap
 import dev.ipf.whitenoise.android.ui.conversation.agent.captureTargetLost
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentMessageTarget
+import dev.ipf.whitenoise.android.ui.conversation.agent.rememberComposerAgentChrome
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberComposerAgentRecipientPreviewSlot
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -299,6 +305,40 @@ class ComposerWaitingTapCoverageTest {
             assertEquals("the tap needed no new recipient read", 0, refreshes)
         }
 
+    /** Keyboard Send through the production chrome with recipients still unread waits for them, then sends once. */
+    @Test
+    fun keyboardSendThroughTheProductionChromeWaitsForUnreadRecipients() =
+        withOpenModelChoice { _, _, verify ->
+            keyboardSend()
+            assertProgress(shown = true)
+            verify()
+            assertEquals(listOf(CAPTION), sent)
+        }
+
+    /** Use on another agent's choice while a keyboard Send waits ends that Send. A separate Send sends once. */
+    @Test
+    fun useWhileASendWaitsSendsNothingUntilANewSend() =
+        withOpenModelChoice { progress, choice, verify ->
+            keyboardSend()
+            composeRule.runOnIdle { progress.useCurrentModel(choice, OTHER_AGENT_SESSION) }
+            verify()
+            assertEquals(emptyList<String>(), sent)
+            tap()
+            assertEquals(listOf(CAPTION), sent)
+        }
+
+    /** Dismiss while a keyboard Send waits ends that Send even when it removes the last choice. */
+    @Test
+    fun dismissWhileASendWaitsSendsNothingUntilANewSend() =
+        withOpenModelChoice { progress, choice, verify ->
+            keyboardSend()
+            composeRule.runOnIdle { progress.dismissModelChange(choice) }
+            verify()
+            assertEquals(emptyList<String>(), sent)
+            tap()
+            assertEquals(listOf(CAPTION), sent)
+        }
+
     /** The ring appears after a short delay and leaves when the message goes out. */
     @Test
     fun aTapWaitingForItsRecipientsShowsProgress() {
@@ -452,16 +492,55 @@ class ComposerWaitingTapCoverageTest {
     ) = composeRule.setContent {
         WhiteNoiseTheme {
             CompositionLocalProvider(LocalKnownAgentAccounts provides knownAgents) {
-                Composer(attachments, clearOnSend, recipients)
+                Composer(attachments, clearOnSend, null, recipients)
             }
         }
     }
 
-    /** The production composer that [show] places, with the test's send callbacks. */
+    /**
+     * Shows the composer with the production chrome's model gate and recipient preview, in a group whose member list
+     * is not verified yet, with [AGENT_A] saved as the agent and an unconfirmed model choice open for [AGENT_B].
+     * [block] gets the progress, that choice, and a call that verifies the member list so the recipients can be read.
+     * The saved agent's display name is seeded without an `npub1` prefix: the prefixed text would need the native
+     * Markdown parser, which the JVM harness does not load, so the recipient read would never settle.
+     */
+    private fun withOpenModelChoice(block: (AgentRequestProgress, AgentModelChange, () -> Unit) -> Unit) =
+        withController { state, controller ->
+            state.agentMessageTargetPreferences.updateTarget(ACCOUNT, GROUP, AGENT_A)
+            state.profiles.npubs.put(AGENT_A, "agent-a")
+            val progress = controller.retainedAgentRequestProgress()
+            val requested = AgentModelChange(AgentRequestTarget("row", AGENT_B, isSession = true), "s", "new", "t")
+            progress.beginModelChange(requested)
+            progress.observeModelSession(requested, null, now = 0L)
+            val choice = requireNotNull(progress.modelChange(AGENT_B))
+            composeRule.setContent {
+                WhiteNoiseTheme {
+                    val chrome = rememberComposerAgentChrome(controller, null, textState, false, { { true } }) {}
+                    Composer(attachments = false, clearOnSend = true, chrome.modelGate, chrome.recipientPreview)
+                }
+            }
+            block(progress, choice) {
+                composeRule.runOnIdle { controller.membersVerified = true }
+                composeRule.waitForIdle()
+            }
+        }
+
+    /**
+     * Presses the keyboard's Send, lets the submit and the recipient reads it starts settle, then moves past the delay
+     * before the waiting ring shows, so the ring's timer counts from the frame that records the waiting Send.
+     */
+    private fun keyboardSend() {
+        composeRule.onNode(hasSetTextAction()).performImeAction()
+        composeRule.waitForIdle()
+        waitForProgress()
+    }
+
+    /** The production composer that [show] places, with the test's send callbacks and an optional model check. */
     @Composable
     private fun Composer(
         attachments: Boolean,
         clearOnSend: Boolean,
+        modelGate: ComposerModelGate?,
         recipients: @Composable (String) -> ComposerAgentRecipientPreview?,
     ) {
         Surface(Modifier.width(360.dp)) {
@@ -481,6 +560,7 @@ class ComposerWaitingTapCoverageTest {
                     answer = onResult
                     if (answerNow) onResult(true)
                 },
+                agentModelGate = modelGate,
                 agentRecipientPreview = recipients,
             )
             AfterComposer(settled)
@@ -520,5 +600,8 @@ class ComposerWaitingTapCoverageTest {
         val GROUP = "b2".repeat(32)
         val AGENT_A = "aa".repeat(32)
         val AGENT_B = "bb".repeat(32)
+
+        /** The session [AGENT_B] reports, whose model Use accepts. */
+        val OTHER_AGENT_SESSION = AgentModelSession("row", "s", "current", false, null, 1L)
     }
 }
