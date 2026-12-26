@@ -75,9 +75,9 @@
         ]
       },
       {
-        "surface": "string:copy_public_key",
+        "surface": "string:ai_agents_copy_my_public_key",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AiAgentsScreen.kt",
-        "anchor": "R.string.copy_public_key",
+        "anchor": "R.string.ai_agents_copy_my_public_key",
         "test_ids": [
           "SET-016",
           "SET-017"

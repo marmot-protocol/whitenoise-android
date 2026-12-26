@@ -41,9 +41,10 @@ import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /**
- * AI Agents: one setup prompt for every supported harness, the public key it carries, the harnesses it works
- * with, and the setup guide. Only the active account's public npub reaches the clipboard, and nothing here
- * installs a connector, creates an account or contacts an agent.
+ * AI Agents: one setup prompt for every supported harness, agent key review directly under its disclosure,
+ * the public key it carries, the harnesses it works with, and the setup guide. Only the active account's
+ * public npub reaches the clipboard, and nothing here installs a connector, creates an account or contacts
+ * an agent.
  */
 @Composable
 internal fun AiAgentsScreen(
@@ -126,12 +127,20 @@ internal fun AiAgentsContent(
                 }
             }
             item(key = "search.AiAgents.5") {
+                SettingsExplainer(stringResource(R.string.ai_agents_setup_prompt_disclosure))
+            }
+            item(key = "search.AiAgents.6") {
+                SettingsGroup(modifier = Modifier.testTag("ai_agents.review")) {
+                    reviewAgentKeyRow(enabled = npub != null, onReviewKey = onReviewKey)
+                }
+            }
+            item(key = "search.AiAgents.7") {
                 WithOutcome(outcomeOf(publicKeyOutcomes), feedbackEvent) {
                     SettingsGroup(modifier = Modifier.testTag("ai_agents.key")) {
                         row("public_key") { rowContext ->
                             SettingsAction(
                                 context = rowContext,
-                                title = stringResource(R.string.copy_public_key),
+                                title = stringResource(R.string.ai_agents_copy_my_public_key),
                                 onClick = {
                                     npub?.let { copyAndReport(publicKeyLabel, it, R.string.public_key_copied) }
                                 },
@@ -145,22 +154,11 @@ internal fun AiAgentsContent(
                     }
                 }
             }
-            item(key = "search.AiAgents.6") {
-                SettingsExplainer(stringResource(R.string.ai_agents_setup_prompt_disclosure))
-            }
             item(key = "search.AiAgents.8") { SettingsSection(stringResource(R.string.ai_agents_works_with)) }
             item(key = "search.AiAgents.9") { AgentHarnessGrid() }
-            item(key = "search.AiAgents.7") {
+            item(key = "search.AiAgents.10") {
                 WithOutcome(outcomeOf(guideOutcomes), feedbackEvent) {
                     SettingsGroup(modifier = Modifier.testTag("ai_agents.manual")) {
-                        linkRow(
-                            "review_agent_key",
-                            R.string.ai_agent_review_key,
-                            onReviewKey,
-                            iconRes = R.drawable.ic_cable,
-                            modifier = Modifier.testTag("ai_agents.review_key"),
-                            enabled = npub != null,
-                        )
                         linkRow(
                             "docs",
                             R.string.ai_agents_setup_guide,
@@ -174,6 +172,21 @@ internal fun AiAgentsContent(
             }
         }
     }
+}
+
+/** The agent key check, directly under the setup disclosure and before the provider grid. */
+private fun SettingsGroupScope.reviewAgentKeyRow(
+    enabled: Boolean,
+    onReviewKey: () -> Unit,
+) {
+    linkRow(
+        "review_agent_key",
+        R.string.ai_agent_review_key,
+        onReviewKey,
+        iconRes = R.drawable.ic_cable,
+        modifier = Modifier.testTag("ai_agents.review_key"),
+        enabled = enabled,
+    )
 }
 
 /** The primary action: copies the one setup prompt. */

@@ -2,6 +2,7 @@
 <resources>
     <string name="ai_agents_setup_intro">复制设置提示，并粘贴到你电脑上的 AI 代理中。它会在做任何更改之前向你解释一切，然后给你它的公钥，以便开始聊天。</string>
     <string name="ai_agents_copy_setup_prompt">复制设置提示</string>
+    <string name="ai_agents_copy_my_public_key">复制我的公钥</string>
     <string name="ai_agents_setup_prompt_disclosure">提示只会分享你的公钥。</string>
     <string name="ai_agents_works_with">适用于</string>
     <string name="ai_agents_setup_guide">阅读设置指南</string>
