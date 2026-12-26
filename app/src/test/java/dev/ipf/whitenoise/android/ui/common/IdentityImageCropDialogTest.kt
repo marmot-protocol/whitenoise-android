@@ -26,11 +26,14 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.media.IDENTITY_IMAGE_MAX_ZOOM
 import dev.ipf.whitenoise.android.media.IdentityImageCrop
 import dev.ipf.whitenoise.android.media.IdentityImageCropShape
 import dev.ipf.whitenoise.android.media.editor.EditorPixelSize
+import dev.ipf.whitenoise.android.media.identityImageMaxZoom
+import dev.ipf.whitenoise.android.media.renderIdentityImageDraft
+import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -41,6 +44,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.ByteArrayOutputStream
 
 /** That the crop surface answers the finger on it, and its controls and TalkBack actions without one. */
 @RunWith(RobolectricTestRunner::class)
@@ -109,10 +113,31 @@ class IdentityImageCropDialogTest {
         composeRule.onNodeWithTag("identity_crop.confirm").performClick()
         composeRule.waitForIdle()
         val crop = requireNotNull(confirmed.value) { "the surface must confirm a crop" }
-        assertEquals("zooming in must stop at the largest zoom", IDENTITY_IMAGE_MAX_ZOOM, crop.zoom, TOLERANCE)
+        assertEquals("zooming in must stop at the largest zoom", identityImageMaxZoom(SIZE), crop.zoom, TOLERANCE)
         val rect = crop.rectFor(SIZE)
         assertTrue("the crop must stay on the picture, was $rect", minOf(rect.left, rect.top, 1f - rect.bottom) >= 0f)
         assertEquals("moving left must stop at the right bound", RIGHT_BOUND_FOCUS, crop.focusX, TOLERANCE)
+    }
+
+    /** On a small picture the most Zoom in offers still publishes through Done, rather than failing to prepare. */
+    @Test fun theLargestZoomOfferedOnASmallPicturePublishes() {
+        val small = source(SMALL_EDGE, SMALL_EDGE)
+        val confirmed = show(small)
+        val zoomIn = composeRule.onNodeWithTag("identity_crop.zoom_in")
+        var taps = 0
+        while (SemanticsProperties.Disabled !in zoomIn.fetchSemanticsNode().config && taps < ZOOM_STEPS_PAST_MAX) {
+            zoomIn.performClick()
+            taps++
+        }
+        zoomIn.assertIsNotEnabled()
+        composeRule.onNodeWithTag("identity_crop.confirm").performClick()
+        composeRule.waitForIdle()
+        val crop = requireNotNull(confirmed.value) { "the surface must confirm a crop" }
+        assertTrue("Zoom in must have zoomed before it stopped, after $taps taps", crop.zoom > 1f)
+        val png = ByteArrayOutputStream()
+        small.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, png)
+        val draft = runBlocking { renderIdentityImageDraft(png.toByteArray(), crop, MediaQuality.Standard) }
+        assertTrue("the largest offered crop must publish bytes", draft.plaintext.isNotEmpty())
     }
 
     /** TalkBack reads the crop area with its zoom and can take every available step from it without the buttons. */
@@ -292,10 +317,9 @@ class IdentityImageCropDialogTest {
         }
     }
 
-    /** Renders the surface over a fixed landscape source and captures what it confirms. */
-    private fun show(): Captured {
+    /** Renders the surface over [preview], a landscape source unless a test passes one, and captures its result. */
+    private fun show(preview: Bitmap = source()): Captured {
         val captured = Captured()
-        val preview = source()
         composeRule.setUiOtherContent {
             IdentityImageCropDialog(
                 preview = preview.asImageBitmap(),
@@ -341,11 +365,15 @@ class IdentityImageCropDialogTest {
     /** The zoom as the crop area states it. */
     private fun zoom(percent: Int): String = context().getString(R.string.media_viewer_image_scale, percent)
 
-    private fun source(): Bitmap {
-        val bitmap = Bitmap.createBitmap(SOURCE_WIDTH, SOURCE_HEIGHT, Bitmap.Config.ARGB_8888)
-        for (x in 0 until SOURCE_WIDTH) {
-            for (y in 0 until SOURCE_HEIGHT) {
-                bitmap.setPixel(x, y, if (x < SOURCE_WIDTH / 2) Color.RED else Color.BLUE)
+    /** A [width] by [height] picture, red on its left half and blue on its right. */
+    private fun source(
+        width: Int = SOURCE_WIDTH,
+        height: Int = SOURCE_HEIGHT,
+    ): Bitmap {
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        for (x in 0 until width) {
+            for (y in 0 until height) {
+                bitmap.setPixel(x, y, if (x < width / 2) Color.RED else Color.BLUE)
             }
         }
         return bitmap
@@ -360,6 +388,10 @@ class IdentityImageCropDialogTest {
     private companion object {
         const val SOURCE_WIDTH = 240
         const val SOURCE_HEIGHT = 120
+
+        /** A small square picture, where 8x would leave fewer than the 32 pixels the renderer publishes. */
+        const val SMALL_EDGE = 128
+        const val PNG_QUALITY = 100
 
         /** Half the square's width on a 2:1 source, which is as far left as a crop can sit. */
         const val LEFT_BOUND_FOCUS = 0.3f

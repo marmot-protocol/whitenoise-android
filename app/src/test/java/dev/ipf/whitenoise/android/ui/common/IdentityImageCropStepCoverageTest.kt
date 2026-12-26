@@ -6,6 +6,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.IDENTITY_IMAGE_MAX_ZOOM
 import dev.ipf.whitenoise.android.media.IdentityImageCrop
 import dev.ipf.whitenoise.android.media.editor.EditorPixelSize
+import dev.ipf.whitenoise.android.media.editor.minimumCropPixels
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -48,6 +49,7 @@ class IdentityImageCropStepCoverageTest {
                     val widthPx = (rect.right - rect.left) * size.width
                     val heightPx = (rect.bottom - rect.top) * size.height
                     assertEquals("$step must keep the selection square", widthPx, heightPx, PIXEL_TOLERANCE)
+                    assertTrue("$step left a crop too small to render", widthPx >= minimumCropPixels(size))
                     val changed = next.shows(size) != crop.shows(size)
                     val offered = crop.steppedOrNull(step, size)
                     assertEquals("$step must be offered exactly when it changes", next.takeIf { changed }, offered)
@@ -77,12 +79,30 @@ class IdentityImageCropStepCoverageTest {
         }
     }
 
+    /** On a small picture Zoom in stops at the smallest square the renderer still publishes, under every turn. */
+    @Test fun zoomingInASmallPictureStopsAtACropThatRenders() {
+        for (size in SMALL_SOURCES) {
+            for (turns in 0 until QUARTER_TURNS) {
+                var crop = IdentityImageCrop(quarterTurnsClockwise = turns)
+                var taps = 0
+                while (true) {
+                    crop = crop.steppedOrNull(IdentityImageCropStep.ZoomIn, size) ?: break
+                    taps++
+                    assertTrue("Zoom in on $size never reached its clamp", taps <= MAX_TAPS_TO_CLAMP)
+                }
+                val rect = crop.rectFor(size)
+                val sidePx = minOf(rect.width * size.width, rect.height * size.height)
+                assertTrue("the last zoom offered on $size leaves $sidePx px", sidePx >= minimumCropPixels(size))
+            }
+        }
+    }
+
     /** A move offered while zoomed in, taken after zooming out pressed the picture against that edge, is no step. */
     @Test fun aMoveThatOnlyPullsBackAStaleFocusIsNotAStep() {
         val size = EditorPixelSize(SOURCE_LONG, SOURCE_SHORT)
         var crop = IdentityImageCrop(zoom = START_ZOOM)
         repeat(MAX_TAPS_TO_CLAMP) { crop = crop.steppedOrNull(IdentityImageCropStep.MoveLeft, size) ?: crop }
-        val zoomedOut = crop.zoomedBy(1f / START_ZOOM)
+        val zoomedOut = crop.zoomedBy(1f / START_ZOOM, size)
         val rect = zoomedOut.rectFor(size)
         assertTrue("zooming out must leave the focus past the edge", zoomedOut.focusX > (rect.left + rect.right) / 2)
         assertNotEquals(zoomedOut, zoomedOut.stepped(IdentityImageCropStep.MoveLeft, size))
@@ -166,6 +186,15 @@ class IdentityImageCropStepCoverageTest {
                 EditorPixelSize(SOURCE_SHORT, SOURCE_LONG),
                 EditorPixelSize(SOURCE_SHORT, SOURCE_SHORT),
                 EditorPixelSize(SOURCE_LONG * 10, SOURCE_SHORT),
+            )
+
+        /** Pictures small enough that 8x would leave fewer pixels than the renderer publishes. */
+        val SMALL_SOURCES =
+            listOf(
+                EditorPixelSize(128, 128),
+                EditorPixelSize(100, 75),
+                EditorPixelSize(90, 255),
+                EditorPixelSize(40, 33),
             )
 
         /** Each move and the screen direction its arrow sends the picture, with y pointing down. */

@@ -51,8 +51,8 @@ internal fun IdentityImageCrop.stepped(
     oriented: EditorPixelSize,
 ): IdentityImageCrop =
     when (step) {
-        IdentityImageCropStep.ZoomOut -> zoomedBy(1f / ZOOM_STEP_FACTOR)
-        IdentityImageCropStep.ZoomIn -> zoomedBy(ZOOM_STEP_FACTOR)
+        IdentityImageCropStep.ZoomOut -> zoomedBy(1f / ZOOM_STEP_FACTOR, oriented)
+        IdentityImageCropStep.ZoomIn -> zoomedBy(ZOOM_STEP_FACTOR, oriented)
         IdentityImageCropStep.MoveLeft -> pannedBy(-MOVE_STEP_SHARE, 0f, UNIT_MASK, oriented)
         IdentityImageCropStep.MoveUp -> pannedBy(0f, -MOVE_STEP_SHARE, UNIT_MASK, oriented)
         IdentityImageCropStep.MoveDown -> pannedBy(0f, MOVE_STEP_SHARE, UNIT_MASK, oriented)

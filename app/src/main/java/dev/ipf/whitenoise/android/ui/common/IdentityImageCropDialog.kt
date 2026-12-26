@@ -264,7 +264,7 @@ private fun IdentityImageCropCanvas(
                     detectTransformGestures { _, pan, zoom, _ ->
                         val viewport = size.width.toFloat()
                         currentOnCrop { previous ->
-                            previous.zoomedBy(zoom).pannedBy(pan.x, pan.y, viewport, sourceSize)
+                            previous.zoomedBy(zoom, sourceSize).pannedBy(pan.x, pan.y, viewport, sourceSize)
                         }
                     }
                 },
