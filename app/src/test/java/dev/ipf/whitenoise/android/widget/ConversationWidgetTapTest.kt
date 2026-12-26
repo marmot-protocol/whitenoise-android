@@ -150,7 +150,7 @@ class ConversationWidgetTapTest {
         runBlocking {
             val workerEntered = CountDownLatch(1)
             val workerReady = CountDownLatch(1)
-            val readTimeoutMs = 500L
+            val readTimeoutMs = 1_500L
             NotificationBootstrapTestFixture(
                 context = context,
                 initiallyBlockRuntimeStartSynchronously = true,

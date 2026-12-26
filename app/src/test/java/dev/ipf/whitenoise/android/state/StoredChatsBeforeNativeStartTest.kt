@@ -980,7 +980,9 @@ internal class StoredChatsBeforeNativeStartTest : StoredChatsBeforeNativeStartTe
             blockRows.set(true)
             fixture.bootstrapActionableTimeoutMillis = 1L
             fixture.retryBootstrap()
-            awaitMeanwhile("retry reaches second native start") { holdSecondStart.count == 0L }
+            fixture.runWithMainLooperPumping {
+                awaitMeanwhile("retry reaches second native start") { holdSecondStart.count == 0L }
+            }
             assertTrue("slow retry timed out while SELF stayed active", fixture.appState.phase is AppPhase.Failed)
             withTimeout(TIMEOUT_MS) {
                 while (!fixture.onMain { fixture.appState.marmotOrNull() != null }) delay(1L)
