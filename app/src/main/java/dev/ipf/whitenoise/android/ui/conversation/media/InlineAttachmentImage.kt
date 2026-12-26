@@ -123,7 +123,11 @@ internal class InlineAnimationSource(
     }
 
     /** Records that the row loaded the file and returns the [picture] decoded from it. */
-    fun loaded(picture: DecodedAttachmentPresentation): DecodedAttachmentPresentation {
+    fun loaded(
+        picture: DecodedAttachmentPresentation,
+        replacedMissingStill: Boolean = false,
+    ): DecodedAttachmentPresentation {
+        if (replacedMissingStill) file.missing = true
         file.arrived = true
         file.lostAgain = false
         return picture

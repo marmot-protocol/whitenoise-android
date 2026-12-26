@@ -770,7 +770,7 @@ internal fun rememberImageLoadState(
                 presentationPersisted = false
                 recordDecodedStaticThumbnail(loadTarget, decoded, requestedMaxEdgePx, decodeRequest, bodyToken)
                 mediaApplyHostAttempt.replace(appState.beginHostPerformance(HostPerformanceOperationFfi.MEDIA_APPLY))
-                presentation = animationSource.loaded(decoded)
+                presentation = animationSource.loaded(decoded, replacedMissingStill = presentation != null && !playable)
                 presentationMaxEdgePx = requestedMaxEdgePx
             } else {
                 val cause = (decodeResult as? ImagePreviewDecodeResult.Failed)?.cause
