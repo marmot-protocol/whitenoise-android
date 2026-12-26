@@ -81,7 +81,7 @@ class AccountWipeSafetyTest {
         assertBackupStepInsteadOfTheSheet()
     }
 
-    /** A clipboard copy is not a durable copy, and the wipe clears the app's own clipboard, so the step stays (#6379). */
+    /** A clipboard copy is not durable, and the wipe clears the app's own clipboard, so the step stays (#6379). */
     @Test
     fun copyingTheKeyToTheClipboardStillGetsTheBackupStep() {
         render(PrivateKeyReminderStage.Pending)

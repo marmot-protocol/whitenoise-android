@@ -334,7 +334,7 @@ class ImportedIdentitySetupRoutingTest {
             }
         }
 
-    /** Amber sign-in re-registers the stable signer after login and before activation, and saves Amber as its signer. */
+    /** Amber sign-in re-registers the stable signer after login, before activation, and saves Amber as its signer. */
     private fun assertAmberLoginRegisteredTheSigner(fixture: Fixture) {
         val afterLogin = fixture.calls.toList().dropWhile { it != "loginExternalSigner" }
         val activation = afterLogin.indexOf("attachmentDownloadPolicy")
