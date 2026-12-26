@@ -434,7 +434,7 @@ private fun NewMessageAccountScreen(
             npub = candidate.npub.ifBlank { candidate.accountIdHex },
             hexForProgress = candidate.accountIdHex,
             recipientName = candidate.displayName,
-            existingDmGroupIdHex = candidate.existingDmGroupIdHex,
+            existingDmGroupIdHex = candidate.directChatId(candidates),
         )
     }
 
@@ -562,3 +562,7 @@ private fun NewMessageAccountScreen(
         )
     }
 }
+
+/** Existing direct chat for this search candidate, falling back to the loaded recipient-candidate map. */
+private fun RecipientSearch.Candidate.directChatId(candidates: RecipientCandidateSet): String? =
+    existingDmGroupIdHex ?: candidates.knownDirectChatId(accountIdHex)

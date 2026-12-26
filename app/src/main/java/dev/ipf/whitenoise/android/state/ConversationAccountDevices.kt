@@ -37,6 +37,14 @@ internal data class AccountDevicesReadRevision(
 internal class AccountDevicesAnswer(
     val readiness: AccountDevicesReadinessFfi,
     val revision: AccountDevicesReadRevision,
+    /** The Group Info visit that asked for the read, so an earlier read never counts for a later visit. */
+    val visit: Int = 0,
+)
+
+/** One wanted read. A later visit asks again even while an earlier read for the same group state is running. */
+private data class AccountDevicesRequest(
+    val revision: AccountDevicesReadRevision,
+    val visit: Int,
 )
 
 /**
@@ -47,10 +55,10 @@ internal class ConversationAccountDevices(
     private val controller: ConversationController,
 ) {
     private var settled by mutableStateOf<AccountDevicesAnswer?>(null)
-    private val requested = MutableStateFlow<AccountDevicesReadRevision?>(null)
+    private val requested = MutableStateFlow<AccountDevicesRequest?>(null)
     private var reader: Job? = null
     private var readAheadStarted = false
-    private var openedWith: AccountDevicesAnswer? = null
+    private var visit = 0
     private var failed by mutableStateOf<AccountDevicesReadRevision?>(null)
 
     /** Identifies the answer the visible screen needs now, or null while this conversation may not read one. */
@@ -90,22 +98,23 @@ internal class ConversationAccountDevices(
     /** The answer for the group as it is now. Only this one may offer turning on linked devices. */
     val currentReadiness: AccountDevicesReadinessFfi? get() = settled?.takeIf { it.revision == revision }?.readiness
 
-    /** Marks what is already known as a new Group Info visit opens. That visit may show it but not act on it. */
-    fun openVisit() {
-        openedWith = settled
+    /** Starts a new Group Info visit. It may show what is already known, or still being read, but not act on it. */
+    fun openVisit(): Int {
+        visit++
+        return visit
     }
 
-    /** Whether [currentReadiness] was settled during this visit. Only then may it turn on linked devices. */
+    /** Whether [currentReadiness] comes from a read this visit asked for. Only then may it turn on linked devices. */
     val confirmedForVisit: Boolean
-        get() = settled?.let { it !== openedWith && it.revision == revision } == true
+        get() = settled?.let { it.visit == visit && it.revision == revision } == true
 
     /** Whether the newest read for the group as it is now failed, leaving nothing this visit may act on. */
     val freshReadFailed: Boolean get() = failed?.let { it == revision } == true && !confirmedForVisit
 
-    /** Asks for a fresh answer to [wanted]. A read already running for it is reused. */
+    /** Asks for a fresh answer to [wanted]. A read this visit already asked for is reused. */
     fun request(wanted: AccountDevicesReadRevision) {
         failed = null
-        requested.value = wanted
+        requested.value = AccountDevicesRequest(wanted, visit)
         if (reader == null) reader = controller.controllerScope.launch { serveRequests() }
     }
 
@@ -126,15 +135,20 @@ internal class ConversationAccountDevices(
     private suspend fun serveRequests() {
         snapshotFlow { revision?.owner }.collectLatest { owner ->
             settled = settled?.takeIf { it.revision.owner == owner }
-            requested.collect { wanted ->
+            requested.collect { request ->
+                val wanted = request?.revision
                 if (wanted == null || wanted.owner != owner) return@collect
                 val readiness = controller.readAccountDevicesReadiness()
                 // A failed read keeps the last answer and is remembered, so the screen can offer to read again.
                 if (revision?.owner == owner) {
-                    if (readiness != null) settled = AccountDevicesAnswer(readiness, wanted) else failed = wanted
+                    if (readiness != null) {
+                        settled = AccountDevicesAnswer(readiness, wanted, request.visit)
+                    } else if (request.visit == visit) {
+                        failed = wanted
+                    }
                 }
                 // Finished: the next visit reads again, even when this group state has not changed.
-                requested.compareAndSet(wanted, null)
+                requested.compareAndSet(request, null)
             }
         }
     }

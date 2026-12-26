@@ -3,12 +3,14 @@ package dev.ipf.whitenoise.android.ui.chats.newchat
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AppGroupMlsStateFfi
 import dev.ipf.marmotkit.AppProtocolProfileFfi
@@ -29,10 +31,12 @@ import dev.ipf.whitenoise.android.state.AccountSwitchLocalSnapshot
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ChatsController
+import dev.ipf.whitenoise.android.state.DIRECT_LOOKUP_TIMEOUT_MS
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatRow
 import dev.ipf.whitenoise.android.state.presentedRow
+import dev.ipf.whitenoise.android.state.removeChatRowOptimistically
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_HEX
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
@@ -43,6 +47,7 @@ import dev.ipf.whitenoise.android.ui.share.member
 import dev.ipf.whitenoise.android.ui.share.profile
 import dev.ipf.whitenoise.android.ui.share.testAccount
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
@@ -56,6 +61,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -128,6 +134,81 @@ class KnownDirectChatPickerTest {
         assertEquals(listOf(OLDER), opened)
         assertEquals(listOf(OLDER, OLDER), native.rowReads.toList())
         assertEquals(0, native.creates.get())
+    }
+
+    /** A pasted key of the older chat's person opens that chat, as tapping their listed row does. */
+    @Test fun pastingTheOlderContactsKeyOpensTheSameDirectChat() {
+        val state = state()
+        show { NewMessage(state) }
+        val tag = "creation.person.$PEER_B"
+        composeRule.waitUntil(WAIT_MS) {
+            settled { composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+        }
+
+        composeRule.onNode(hasSetTextAction()).performTextInput(PEER_B)
+        tapPerson(PEER_B)
+        composeRule.waitUntil(WAIT_MS) { settled { opened.isNotEmpty() } }
+
+        assertEquals(listOf(OLDER), opened)
+        assertEquals(0, native.creates.get())
+    }
+
+    /** A read of the older chat that never answers releases the picker and offers Retry for the same chat. */
+    @Test fun aStalledReadOfTheOlderChatOffersRetry() {
+        native.rowStalls = true
+        val state = state()
+        show { NewMessage(state) }
+
+        tapPerson(PEER_B)
+        composeRule.waitUntil(WAIT_MS) { settled { native.rowReads.isNotEmpty() } }
+        ShadowLooper.idleMainLooper(DIRECT_LOOKUP_TIMEOUT_MS + 1, TimeUnit.MILLISECONDS)
+        awaitRetry()
+        assertEquals(emptyList<String>(), opened)
+
+        native.rowStalls = false
+        composeRule.onAllNodesWithText(context.getString(R.string.retry)).onFirst().performClick()
+        composeRule.waitUntil(WAIT_MS) { settled { opened.isNotEmpty() } }
+
+        assertEquals(listOf(OLDER), opened)
+        assertEquals(listOf(OLDER, OLDER), native.rowReads.toList())
+        assertEquals(0, native.creates.get())
+    }
+
+    /** Delete from device admitted while the older chat's row is being read never reopens it. */
+    @Test fun aDeletionDuringTheRowReadDoesNotReopenTheChat() {
+        assertDeletionSupersedes { native.rowGate = it }
+    }
+
+    /** Delete from device admitted while the older chat's members are being read never reopens it. */
+    @Test fun aDeletionDuringTheGroupDetailsReadDoesNotReopenTheChat() {
+        assertDeletionSupersedes { native.detailsGate = it }
+    }
+
+    /** Holds one read open, admits a local deletion meanwhile and expects Retry instead of an open chat. */
+    private fun assertDeletionSupersedes(hold: (CompletableDeferred<Unit>) -> Unit) {
+        val gate = CompletableDeferred<Unit>()
+        hold(gate)
+        val state = state()
+        show { NewMessage(state) }
+
+        tapPerson(PEER_B)
+        composeRule.waitUntil(WAIT_MS) { settled { native.held.get() == 1 } }
+        composeRule.runOnIdle {
+            controllers.single().removeChatRowOptimistically(OLDER)
+            gate.complete(Unit)
+        }
+        awaitRetry()
+
+        assertEquals(emptyList<String>(), opened)
+        assertEquals(0, native.creates.get())
+    }
+
+    /** Waits until the picker offers Retry. */
+    private fun awaitRetry() {
+        val retry = context.getString(R.string.retry)
+        composeRule.waitUntil(WAIT_MS) {
+            settled { composeRule.onAllNodesWithText(retry).fetchSemanticsNodes().isNotEmpty() }
+        }
     }
 
     /** Add members offers the older chat's person and selects them without creating a chat. */
@@ -269,6 +350,22 @@ class KnownDirectChatPickerTest {
 
         @Volatile var indexStalls = false
 
+        @Volatile var rowStalls = false
+
+        @Volatile var rowGate: CompletableDeferred<Unit>? = null
+
+        @Volatile var detailsGate: CompletableDeferred<Unit>? = null
+
+        /** How many reads have reached a held gate. */
+        val held = AtomicInteger()
+
+        /** Waits on [gate] when a test holds one, counting the read that reached it. */
+        private suspend fun pass(gate: CompletableDeferred<Unit>?) {
+            if (gate == null) return
+            held.incrementAndGet()
+            gate.await()
+        }
+
         val engine: MarmotInterface =
             object : MarmotInterface by unavailable() {
                 /** No direct chat is indexed; optionally never answers. */
@@ -281,19 +378,26 @@ class KnownDirectChatPickerTest {
                     return null
                 }
 
+                /** Serves the keyed row, optionally failing, stalling or waiting first. */
                 override suspend fun presentedChatListRow(
                     accountRef: String,
                     groupIdHex: String,
                 ): PresentedChatRowFfi {
                     rowReads += groupIdHex
                     check(rowReadFailures.getAndDecrement() <= 0) { "row read failed" }
+                    if (rowStalls) awaitCancellation()
+                    pass(rowGate)
                     return directRow(groupIdHex)
                 }
 
+                /** Serves the direct chat's members, optionally waiting first. */
                 override suspend fun groupDetails(
                     accountRef: String,
                     groupIdHex: String,
-                ): GroupDetailsFfi = details(groupIdHex, if (groupIdHex == LOADED) PEER_A else PEER_B)
+                ): GroupDetailsFfi {
+                    pass(detailsGate)
+                    return details(groupIdHex, if (groupIdHex == LOADED) PEER_A else PEER_B)
+                }
 
                 override suspend fun startDirectConversationWithOptions(
                     accountRef: String,

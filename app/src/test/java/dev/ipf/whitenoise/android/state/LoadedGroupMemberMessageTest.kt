@@ -142,6 +142,61 @@ class LoadedGroupMemberMessageTest {
             }
         }
 
+    /** A held batch "Delete for me" keeps its message out of the search, whether admitted before or during the read. */
+    @Test
+    fun theConfirmingSearchNeverAnswersWithAMessageBeingHidden() =
+        runBlocking {
+            val (earlier, pending) =
+                listOf(ConversationActionFixtures.MESSAGE_ID to "earlier", hexId(9) to "pending")
+                    .mapIndexed { index, entry ->
+                        hydratedRecord(
+                            entry.first,
+                            20uL + index.toUInt(),
+                            entry.second,
+                            ConversationActionFixtures.TARGET_ID,
+                        ).copy(groupIdHex = ConversationActionFixtures.GROUP_ID)
+                    }
+            var reads = 0
+            var duringRead: (() -> Unit)? = null
+            val appState =
+                ConversationActionFixtures.appState(
+                    ConversationActionFixtures.native { name, _ ->
+                        check(name == "timelineMessages") { "unexpected native call: $name" }
+                        reads++
+                        duringRead?.invoke()
+                        TimelinePageFfi(listOf(earlier, pending), hasMoreBefore = false, hasMoreAfter = false)
+                    },
+                    marmotIoDispatcher = Dispatchers.Unconfined,
+                )
+            val account = ConversationActionFixtures.TARGET_REF
+            appState.runtimeMirrors.blocks.install(BlockListSnapshotFfi(1uL, emptyList()), account)
+            val context =
+                ProfileGroupContext(account, ConversationActionFixtures.GROUP_ID, ConversationActionFixtures.TARGET_ID)
+            val controller = ConversationActionFixtures.controller(appState)
+            appState.attachConversationController(controller)
+            val held = controller.batchDeletePresentation.pendingLocalHideIds
+
+            /** The message the confirming search currently answers with. */
+            suspend fun answer(): String {
+                val found = appState.findLatestGroupMemberMessage(context) as ProfileGroupLastMessageResult.Found
+                return found.messageIdHex
+            }
+
+            try {
+                held.value = setOf(pending.messageIdHex)
+                assertEquals(earlier.messageIdHex, answer())
+                assertEquals(1, reads)
+
+                held.value = emptySet()
+                duringRead = { held.value = setOf(pending.messageIdHex) }
+                assertEquals(earlier.messageIdHex, answer())
+                assertEquals(3, reads)
+            } finally {
+                controller.onCleared()
+                appState.runtimeMirrors.blocks.stop()
+            }
+        }
+
     /**
      * The first frame runs during composition, so it never opens the hidden-message store. A hide written only to
      * the store shows that: the asynchronous lookup reads it, while the first frame relies on what is in memory.

@@ -81,19 +81,7 @@ internal suspend fun WhiteNoiseAppState.findLatestGroupMemberMessage(
         if (hiddenIds == null) {
             ProfileGroupLastMessageResult.Unavailable
         } else {
-            val result =
-                readLatestGroupMemberMessage(
-                    groupIdHex = context.groupIdHex,
-                    senderIdHex = sender,
-                    hiddenIds = hiddenIds,
-                    nowMillis = nowMillis,
-                    readPage = { query ->
-                        messageSearchNativeGate.read {
-                            // No traced overload here: #4892 asks for no extra telemetry beyond the read itself.
-                            marmotIo { timelineMessages(context.accountRef, query) }
-                        }
-                    },
-                )
+            val result = readShowableGroupMemberMessage(context, sender, hiddenIds, nowMillis)
             withheldLastMessageAnswer(context) ?: result
         }
     } catch (cancellation: CancellationException) {
@@ -102,6 +90,47 @@ internal suspend fun WhiteNoiseAppState.findLatestGroupMemberMessage(
         ProfileGroupLastMessageResult.Unavailable
     }
 }
+
+/**
+ * The newest message of [senderIdHex] that is not being removed here. A delete or hide admitted while the search ran
+ * excludes its message and searches once more; a second one leaves the answer unavailable.
+ */
+private suspend fun WhiteNoiseAppState.readShowableGroupMemberMessage(
+    context: ProfileGroupContext,
+    senderIdHex: String,
+    hiddenIds: Set<String>,
+    nowMillis: Long,
+): ProfileGroupLastMessageResult {
+    /** One bounded search that skips [excluded]. */
+    suspend fun search(excluded: Set<String>) =
+        readLatestGroupMemberMessage(context.groupIdHex, senderIdHex, excluded, nowMillis) { query ->
+            messageSearchNativeGate.read {
+                // No traced overload here: #4892 asks for no extra telemetry beyond the read itself.
+                marmotIo { timelineMessages(context.accountRef, query) }
+            }
+        }
+
+    /** What a pending or stored delete or hide covers at this moment. */
+    fun removed() =
+        conversationControllers
+            .newestMatching(context.accountRef, context.groupIdHex)
+            ?.messageIdsBeingRemoved()
+            .orEmpty() + cachedHiddenMessageIdsInGroup(context.accountRef, context.groupIdHex)
+
+    /** Whether this answer names a message that is now being removed. */
+    fun ProfileGroupLastMessageResult.isRemoved(): Boolean =
+        this is ProfileGroupLastMessageResult.Found &&
+            messageIdHex in removed()
+
+    val excluded = hiddenIds + removed()
+    val first = search(excluded)
+    val answer = if (first.isRemoved()) search(excluded + removed()) else first
+    return if (answer.isRemoved()) ProfileGroupLastMessageResult.Unavailable else answer
+}
+
+/** Messages a delete or hide in this conversation is removing, before MDK or the hidden-message store says so. */
+private fun ConversationController.messageIdsBeingRemoved(): Set<String> =
+    deletedMessageIds + pendingTimelineRemovedMessageIds + batchDeletePresentation.pendingLocalHideIds.value
 
 /**
  * What the row answers in place of a message while this member's messages may not be shown, or null when they may.
@@ -158,11 +187,8 @@ internal fun WhiteNoiseAppState.loadedLatestGroupMemberMessage(
 private fun ConversationController.resolvedVisibleMessageIds(): Set<String>? {
     val key = MessageHidePreferences.preferenceKey(conversationAccountRef, group.groupIdHex)
     if (key != null && key in appState.hiddenMessageStoreRecovery().withheldTimelines.value) return null
-    val removed =
-        deletedMessageIds +
-            pendingTimelineRemovedMessageIds +
-            batchDeletePresentation.pendingLocalHideIds.value +
-            appState.cachedHiddenMessageIdsInGroup(conversationAccountRef, group.groupIdHex)
+    val hidden = appState.cachedHiddenMessageIdsInGroup(conversationAccountRef, group.groupIdHex)
+    val removed = messageIdsBeingRemoved() + hidden
     return timeline.mapNotNullTo(HashSet()) { row -> row.record.messageIdHex.takeIf { it !in removed } }
 }
 

@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.state.MembershipRemoval
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatRow
 import dev.ipf.whitenoise.android.state.foldGroupRecordForTest
+import dev.ipf.whitenoise.android.state.invalidateMemberCacheForGroup
 import dev.ipf.whitenoise.android.state.presentedRow
 import dev.ipf.whitenoise.android.state.removeChatRow
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_HEX
@@ -220,6 +221,43 @@ class RecipientSuggestionsAllChatsTest {
     /** A removal that does not say which chat left withholds every older chat until a read succeeds. */
     @Test
     fun anUnexplainedRemovalWithholdsOlderPeopleUntilARead() = deletingTheOlderChat(MembershipRemoval.Ambiguous)
+
+    /** A roster whose reread failed is read again after a second invalidation and suggests the new member. */
+    @Test
+    fun aFailedRereadOfAnInvalidatedOlderRosterRetriesOnTheNextInvalidation() {
+        var reads = 0
+        val state =
+            suggestionsState(
+                olderRoster = {
+                    reads++
+                    when (reads) {
+                        1 -> roster(PEER_B)
+                        2 -> error("temporary roster read failure")
+                        else -> roster(PEER_C)
+                    }
+                },
+            )
+        val controller = controllers.single()
+        collect(state)
+        composeRule.waitUntil(WAIT_MS) { suggestedPeople() == listOf(PEER_A, PEER_B) }
+
+        composeRule.runOnIdle {
+            controller.invalidateMemberCacheForGroup(OLDER)
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.waitUntil(WAIT_MS) { reads == 2 }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            controller.invalidateMemberCacheForGroup(OLDER)
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.waitUntil(WAIT_MS) {
+            Snapshot.sendApplyNotifications()
+            suggestedPeople() == listOf(PEER_A, PEER_C)
+        }
+        assertEquals(3, reads)
+    }
 
     /** Removes the older chat, holds the replacement read, then fails it. */
     private fun deletingTheOlderChat(removal: MembershipRemoval) {

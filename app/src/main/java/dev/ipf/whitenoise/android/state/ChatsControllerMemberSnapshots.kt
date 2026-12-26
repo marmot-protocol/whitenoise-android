@@ -39,8 +39,6 @@ internal fun ChatsController.invalidateMemberCacheForGroup(groupIdHex: String): 
         memberCacheByGroup = memberCacheByGroup - groupIdHex
     }
     memberCacheLifetime.advance()
-    // Open pickers observe this, so they read an invalidated off-window roster again.
-    memberSnapshotsRevision += 1L
     return true
 }
 

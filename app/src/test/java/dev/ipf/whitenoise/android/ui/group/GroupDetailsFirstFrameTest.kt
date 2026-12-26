@@ -99,6 +99,31 @@ class GroupDetailsFirstFrameTest {
         compose.onNodeWithTag(GROUP_ACCOUNT_DEVICES_ENABLE_TAG).assertIsEnabled()
     }
 
+    /** A read-ahead still running when Group Info opens fills the row, but only this visit's read enables it. */
+    @Test fun aReadAheadStillRunningWhenTheVisitOpensCannotTurnItOn() {
+        val eligible = AccountDevicesReadinessFfi(AccountDevicesActivationFfi.ELIGIBLE, null, emptyList())
+        val earlier = CompletableDeferred<AccountDevicesReadinessFfi>()
+        val fresh = CompletableDeferred<AccountDevicesReadinessFfi>()
+        var reads = 0
+        val controller = overviewController(admin = true) { if (++reads == 1) earlier.await() else fresh.await() }
+        runBlocking { controller.refreshManagementState() }
+        controller.accountDevices.readAhead()
+        compose.waitUntil { reads == 1 }
+
+        compose.setUiOtherContent {
+            GroupDetailsScreen(controller.appState, controller, onBack = {}, onLeft = {})
+        }
+        compose.onNodeWithTag("chat_info.group_management").performScrollTo().performClick()
+        compose.runOnIdle { earlier.complete(eligible) }
+        compose.waitUntil { reads == 2 }
+
+        compose.onNodeWithTag(GROUP_ACCOUNT_DEVICES_ENABLE_TAG).performScrollTo().assertIsNotEnabled()
+        compose.runOnIdle { assertEquals(eligible, controller.accountDevices.currentReadiness) }
+
+        compose.runOnIdle { fresh.complete(eligible) }
+        compose.onNodeWithTag(GROUP_ACCOUNT_DEVICES_ENABLE_TAG).assertIsEnabled()
+    }
+
     /** After this visit's read fails, a tap reads again, and only a successful answer lets the admin turn it on. */
     @Test fun aFailedFreshReadCanBeRetriedFromTheAction() {
         val eligible = AccountDevicesReadinessFfi(AccountDevicesActivationFfi.ELIGIBLE, null, emptyList())
@@ -183,6 +208,44 @@ class GroupDetailsFirstFrameTest {
         }
         compose.waitUntil { slotHeight() == 0 }
         assertEquals(0, slotHeight())
+    }
+
+    /** Cancelling a pending leave keeps only the line's place until a fresh read answers, even one that fails. */
+    @Test fun cancellingAPendingLeaveNeverShowsTheEarlierEncryptionAnswer() {
+        val controller = overviewController { enabled }
+        val quantumSafe =
+            groupConversationSnapshotFixture("Weekend hikers", admin = false)
+                .details
+                .mlsState
+                .copy(encryptionStatus = dev.ipf.marmotkit.GroupEncryptionStatusFfi.POST_QUANTUM)
+        val second = CompletableDeferred<dev.ipf.marmotkit.AppGroupMlsStateFfi?>()
+        var reads = 0
+        compose.setUiOtherContent {
+            val encryption =
+                rememberChatEncryptionStatus(controller.appState, controller) {
+                    if (++reads == 1) quantumSafe else second.await()
+                }
+            Column(Modifier.testTag("slot")) {
+                ChatEncryptionFooterSlot(encryption.status, controller, loading = encryption.loading)
+            }
+        }
+        val title = context.getString(R.string.chat_encryption_quantum_safe_title)
+        compose.onNodeWithText(title).assertExists()
+        val reserved = slotHeight()
+
+        compose.runOnIdle { controller.applyGroupStateForTest(controller.group.copy(leaveRequestPending = true)) }
+        compose.onNodeWithText(title).assertDoesNotExist()
+        compose.runOnIdle { controller.applyGroupStateForTest(controller.group.copy(leaveRequestPending = false)) }
+        compose.waitForIdle()
+        compose.waitUntil { reads == 2 }
+
+        compose.onNodeWithText(title).assertDoesNotExist()
+        compose.onNodeWithTag(CHAT_ENCRYPTION_STATUS_TAG).assertDoesNotExist()
+        assertEquals(reserved, slotHeight())
+
+        compose.runOnIdle { second.complete(null) }
+        compose.waitUntil { slotHeight() == 0 }
+        compose.onNodeWithText(title).assertDoesNotExist()
     }
 
     /** A chat that can never show the line reserves nothing for it. */

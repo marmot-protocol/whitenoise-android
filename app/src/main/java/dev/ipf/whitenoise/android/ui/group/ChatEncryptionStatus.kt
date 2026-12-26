@@ -148,7 +148,7 @@ internal data class ChatEncryptionStatusState(
 /**
  * Loads MDK MLS state silently for eligible active chats even when Developer mode is off so Chat/Group Info
  * can show proven quantum-safe status, preserving cached state across transient read failures while
- * clearing immediately on account, group, or runtime changes.
+ * clearing immediately on account, group, runtime or eligibility changes.
  */
 @Composable
 internal fun rememberChatEncryptionStatus(
@@ -159,8 +159,9 @@ internal fun rememberChatEncryptionStatus(
     val group = controller.group
     val owner = Triple(controller, appState.activeAccountRef, appState.runtimeGeneration)
     val eligible = isEligibleForActiveEncryptionStatus(group, controller.isSelfMember)
-    var mlsState by remember(owner, group.groupIdHex) { mutableStateOf<AppGroupMlsStateFfi?>(null) }
-    var settled by remember(owner, group.groupIdHex) { mutableStateOf(false) }
+    // Keyed on eligibility too: an answer from before a pending leave is never shown again without a fresh read.
+    var mlsState by remember(owner, group.groupIdHex, eligible) { mutableStateOf<AppGroupMlsStateFfi?>(null) }
+    var settled by remember(owner, group.groupIdHex, eligible) { mutableStateOf(false) }
     LaunchedEffect(owner, group.groupIdHex, eligible) {
         if (eligible) {
             settled = false

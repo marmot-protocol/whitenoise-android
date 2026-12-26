@@ -145,15 +145,16 @@ internal fun rememberRecipientCandidates(
     val accountWide = holder.current()
     val chatsRevision = appState.forwardTargetsRevision
     val rosterRevision = appState.profileGroupPickerRevision
+    val invalidationRevision = appState.groupPresentationChatsController?.memberFetches?.invalidationRevision
     val blocks = appState.runtimeMirrors.blocks
     val blockRevision = blocks.revision
     val blocksAvailable = blocks.available
-    // Keyed on the missing set itself, so an invalidated roster is read again and a failed read is not repeated.
+    // Keyed on the missing set and invalidation counter so a failed reread retries on the next invalidation.
     val withoutMembers =
-        remember(accountWide.snapshot, rosterRevision) {
+        remember(accountWide.snapshot, rosterRevision, invalidationRevision) {
             accountWide.snapshot?.missingMemberGroupIds { !it.group.archived }.orEmpty()
         }
-    LaunchedEffect(holder, accountWide.snapshot, ownsChats, withoutMembers) {
+    LaunchedEffect(holder, accountWide.snapshot, ownsChats, withoutMembers, invalidationRevision) {
         if (ownsChats && withoutMembers.isNotEmpty()) holder.readMembersLocally(withoutMembers)
     }
     // The last successful read, held until a replacement settles. It is observed, so a failed one drops it at once.

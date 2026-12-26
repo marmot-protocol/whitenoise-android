@@ -86,7 +86,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverview.kt",
         "anchor": "controller.accountDevices.lastAnswer",
         "test_ids": [
-          "GRP-073"
+          "GRP-074"
         ]
       }
     ],
