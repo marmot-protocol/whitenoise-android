@@ -45,7 +45,7 @@ class SharedPictureDownloadTest(
         GroupAvatarImageLoader.clear()
         AvatarImageLoader.attachProfileImageFetcher { url, _ -> serve(url) }
         elsewhere.hold()
-        await { requests.containsAll(HeldPictureDownloads.urls) }
+        await { elsewhere.holdEverySlot }
     }
 
     /** Lets the held downloads end and restores the process-wide loaders. */
@@ -95,7 +95,7 @@ class SharedPictureDownloadTest(
         assertEquals(emptyList<String>(), asked())
 
         joined = true
-        assertNotNull(ask { joined }.result())
+        assertNotNull(ask(awaitQueued = false) { joined }.result())
         assertEquals(listOf(PICTURE), asked())
     }
 
@@ -116,7 +116,10 @@ class SharedPictureDownloadTest(
         assertEquals(listOf(PICTURE), asked())
     }
 
-    /** Asks for the picture on this [route] and by default waits until the download has its place in the queue. */
+    /**
+     * Asks for the picture on this [route] and waits until the download has its place in the queue. A caller that asks
+     * once the slots are free passes [awaitQueued] as false, because its download can be over before anyone looks.
+     */
     private fun ask(
         awaitQueued: Boolean = true,
         allowRemoteFetch: (() -> Boolean)?,
@@ -154,11 +157,11 @@ class SharedPictureDownloadTest(
     private fun asked(): List<String> = requests - HeldPictureDownloads.urls
 
     /** The outcome of one caller. */
-    private fun Deferred<Any?>.result(): Any? = runBlocking { withTimeout(5_000L) { await() } }
+    private fun Deferred<Any?>.result(): Any? = runBlocking { withTimeout(HANGS_AFTER_MILLIS) { await() } }
 
-    /** Waits until [condition] holds. */
+    /** Waits until [condition] holds, which must stay true once it is. */
     private fun await(condition: () -> Boolean) {
-        val deadline = System.nanoTime() + 5_000_000_000L
+        val deadline = System.nanoTime() + HANGS_AFTER_MILLIS * 1_000_000L
         while (!condition()) {
             check(System.nanoTime() < deadline) { "timed out" }
             Thread.sleep(5L)
@@ -168,6 +171,9 @@ class SharedPictureDownloadTest(
     companion object {
         private const val PICTURE = "https://profiles.example/shared.png"
         private const val BANNER_WIDTH = 720
+
+        /** Far more than any step takes. It only ends a run that hangs. */
+        private const val HANGS_AFTER_MILLIS = 20_000L
         private val UNIQUE = MediaTrustDomain.Unique
 
         /** One run per [Route]. */

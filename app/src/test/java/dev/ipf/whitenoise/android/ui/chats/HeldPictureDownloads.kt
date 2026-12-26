@@ -18,15 +18,27 @@ internal class HeldPictureDownloads(
 ) {
     @Volatile private var answered = CountDownLatch(0)
 
+    @Volatile private var started = CountDownLatch(0)
+
+    /**
+     * Whether every slot is taken. Until then a chat's own picture can still find a free one, start and finish, and
+     * a test that waits for it to queue would never see it.
+     */
+    val holdEverySlot: Boolean get() = started.count == 0L
+
     /** The image of [url], which waits while [url] is one of the pictures from elsewhere. */
     fun answer(url: String): ByteArray {
         if (url in urls) await()
         return ChatPictureStage.pictureBytes
     }
 
-    /** Starts the downloads from elsewhere, for people's pictures and for groups' own images. */
+    /**
+     * Starts the downloads from elsewhere, for people's pictures and for groups' own images. They hold the slots only
+     * once [holdEverySlot] says so.
+     */
     fun hold() {
         answered = CountDownLatch(1)
+        started = CountDownLatch(urls.size + 1)
         urls.forEach { url -> scope.launch { AvatarImageLoader.load(url, MediaTrustDomain.Unique, publicUrl = true) } }
         scope.launch(Dispatchers.IO) {
             GroupAvatarImageLoader.load("elsewhere") {
@@ -39,9 +51,11 @@ internal class HeldPictureDownloads(
     /** Lets the downloads from elsewhere finish, so the next ones in the queue get their turn. */
     fun release() = answered.countDown()
 
-    /** Waits for [release], and no longer than a test may take. */
+    /** Takes the slot of the calling download until [release], and no longer than a test may take. */
     private fun await() {
-        check(answered.await(MAX_WAIT_SECONDS, TimeUnit.SECONDS)) { "the held downloads were never released" }
+        val released = answered
+        started.countDown()
+        check(released.await(MAX_WAIT_SECONDS, TimeUnit.SECONDS)) { "the held downloads were never released" }
     }
 
     companion object {
