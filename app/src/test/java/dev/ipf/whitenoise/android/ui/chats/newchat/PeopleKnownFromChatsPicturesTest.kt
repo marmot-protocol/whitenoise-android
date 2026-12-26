@@ -26,8 +26,10 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.PeoplePickerStage.Companion.p
 import dev.ipf.whitenoise.android.ui.common.FollowedPeople
 import dev.ipf.whitenoise.android.ui.conversation.messages.openSenderProfile
 import dev.ipf.whitenoise.android.ui.group.AddMemberSelectionSaver
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -213,15 +215,22 @@ class PeopleKnownFromChatsPicturesTest {
         checks.assertNone()
     }
 
-    /** Someone the user looks up in the directory loads, as every public profile found that way does. */
+    /**
+     * Someone the user looks up in the directory loads, as every public profile found that way does. The list offers
+     * the directory only once MDK's search on this device ended, which can take longer than the rest of the page.
+     */
     @Test
     fun aDirectoryResultIsRequested() {
         pickers.open { left() }
         SEARCHED.forEach { name ->
             val asked =
                 pickers.requestsOf(name) {
+                    pickers.deviceAnswers = CompletableDeferred()
                     pickers.search("Hana")
-                    composeRule.onNodeWithTag("people.lookup.directory").performScrollTo().performClick()
+                    checks.assertNone("$name, before the lookup")
+                    assertFalse("$name offers the directory too early", pickers.isOffered(DIRECTORY))
+                    pickers.deviceAnswers.complete(Unit)
+                    pickers.takeOffer(DIRECTORY)
                     checks.settleUntil("the directory is asked") { pickers.source.directoryStreams.isNotEmpty() }
                     val stream = pickers.source.directoryStreams.last()
                     stream.complete(profiles.last())
@@ -277,5 +286,9 @@ class PeopleKnownFromChatsPicturesTest {
                 assertEquals("$name, alone $soleMember", NONE, asked)
             }
         }
+    }
+
+    private companion object {
+        const val DIRECTORY = "people.lookup.directory"
     }
 }

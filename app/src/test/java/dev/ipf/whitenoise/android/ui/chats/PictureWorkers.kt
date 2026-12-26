@@ -11,9 +11,12 @@ import java.util.concurrent.atomic.AtomicInteger
 /**
  * Everything that can still contact a picture's host after the screen is idle: the lists being computed, the calls into
  * MDK and the downloads of the app's loaders. A test that expects no request asks whether they are [busy], because a
- * request that only comes late would pass otherwise.
+ * request that only comes late would pass otherwise. While [readHeld], the test keeps MDK's own copy of a picture back,
+ * and the loader waits for it without any work behind it.
  */
-internal class PictureWorkers {
+internal class PictureWorkers(
+    private val readHeld: () -> Boolean = { false },
+) {
     private val waiting = AtomicInteger()
 
     /** Runs a call that keeps its thread until the test [answer]s it, which is no work that will end by itself. */
@@ -33,7 +36,7 @@ internal class PictureWorkers {
      */
     fun busy(elsewhere: HeldPictureDownloads? = null): Boolean =
         CoroutinePool.tasks() > waiting.get() + (elsewhere?.keptThreads ?: 0) ||
-            (elsewhere?.holding != true && loadersBusy())
+            (elsewhere?.holding != true && !readHeld() && loadersBusy())
 
     /** Whether any picture is queued or downloading. */
     private fun loadersBusy(): Boolean =

@@ -36,6 +36,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.cacheKey
 import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
+import dev.ipf.whitenoise.android.ui.chats.PictureWorkers
 import dev.ipf.whitenoise.android.ui.chats.awaitPictureWork
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.ACCOUNT_ID
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.SECOND_MEMBER_HEX
@@ -239,7 +240,7 @@ class SecondaryAvatarBlockedZeroFetchGuardTest {
         try {
             composeRule.setContent { WhiteNoiseTheme { AgentSurfaces(state, controller) } }
             composeRule.waitUntil(10_000) { fixture.avatarReads.get() > 0 }
-            settleAvatarLoads()
+            settleAvatarLoads(PictureWorkers(readHeld = { !releaseRead.isCompleted }))
             assertNull(AvatarImageLoader.cachedImage(key))
             assertEquals(emptyList<String>(), fetchedAvatarUrls.toList())
         } finally {
@@ -284,7 +285,7 @@ class SecondaryAvatarBlockedZeroFetchGuardTest {
         ).also { trackedControllers += it }
 
     /** Waits until every request that the screen can lead to was made or turned down. */
-    private fun settleAvatarLoads() = composeRule.awaitPictureWork()
+    private fun settleAvatarLoads(workers: PictureWorkers = PictureWorkers()) = composeRule.awaitPictureWork(workers)
 
     /** Encodes the known magenta pixels for the held native read. */
     private fun pictureBytes(): ByteArray {

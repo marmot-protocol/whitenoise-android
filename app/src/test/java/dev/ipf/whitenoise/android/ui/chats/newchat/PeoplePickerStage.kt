@@ -36,6 +36,7 @@ import dev.ipf.whitenoise.android.ui.common.FollowedPeople
 import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEntityPickerSheet
 import dev.ipf.whitenoise.android.ui.settings.rememberSettingsPeople
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 
@@ -49,8 +50,15 @@ internal class PeoplePickerStage(
     val stage = ChatPictureStage(composeRule)
     private val checks get() = stage.checks
 
+    /** When MDK answers a search on this device: at once, unless a test holds the answer back. */
+    @Volatile var deviceAnswers = CompletableDeferred(Unit)
+
     /** MDK's searches: on this device, in the directory and by address. */
-    val source = RecordingRecipientSearchSource { query -> profiles.filter { it.matches(query) } }
+    val source =
+        RecordingRecipientSearchSource { query ->
+            deviceAnswers.await()
+            profiles.filter { it.matches(query) }
+        }
 
     /** The chat list the pickers read. */
     lateinit var chats: ChatsController
@@ -173,13 +181,19 @@ internal class PeoplePickerStage(
     fun requestsForATypedName(title: String = "Hana"): Map<String, Set<String>> =
         SEARCHED.associateWith { name -> requestsOf(name, people = emptyList()) { search("Han", title) } }
 
-    /** Types [text] into the open list's search and waits until Hana, by her [title], is the only one it found. */
+    /**
+     * Types [text] into the open list's search and waits until Hana, by her [title], is the only one it found. The
+     * chats alone can name her, so MDK was asked by then too, and its answer may still be on its way.
+     */
     fun search(
         text: String,
         title: String = "Hana",
     ) {
         checks.startOver()
+        source.deviceQueries.clear()
         composeRule.onNode(hasSetTextAction()).performTextReplacement(text)
+        // A key names its person, so it is not a name MDK looks for.
+        if (text != OTHER_MEMBER) checks.settleUntil("MDK is asked for the name") { text in source.deviceQueries }
         checks.settleUntil("the search found Hana alone") { isListed(title) && !isListed("Alice") }
     }
 
@@ -187,13 +201,19 @@ internal class PeoplePickerStage(
     fun lookUpAddress() {
         source.addressAnswers.trySend(OTHER_MEMBER)
         composeRule.onNode(hasSetTextAction()).performTextReplacement("hana@elsewhere.example")
-        val offer = "people.lookup.address"
-        checks.settleUntil("the address is offered") {
-            composeRule.onAllNodes(hasTestTag(offer)).fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithTag(offer).performScrollTo().performClick()
+        takeOffer("people.lookup.address")
         checks.settleUntil("the address belongs to Hana") { isListed("Hana") }
     }
+
+    /** Taps [offer] once the open list makes it, which is after the search on this device ended. */
+    fun takeOffer(offer: String) {
+        checks.settleUntil("$offer is offered") { isOffered(offer) }
+        composeRule.onNodeWithTag(offer).performScrollTo().performClick()
+    }
+
+    /** Whether the open list offers to look further by [offer]. */
+    fun isOffered(offer: String): Boolean =
+        composeRule.onAllNodes(hasTestTag(offer)).fetchSemanticsNodes().isNotEmpty()
 
     /** The row of [person], whose name the search field can hold as well. */
     fun rowOf(person: String): SemanticsMatcher = hasText(person) and hasSetTextAction().not()
