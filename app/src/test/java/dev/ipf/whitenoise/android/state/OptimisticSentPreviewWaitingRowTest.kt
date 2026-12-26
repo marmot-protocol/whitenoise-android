@@ -168,6 +168,61 @@ class OptimisticSentPreviewWaitingRowTest {
             assertEquals("temp", withoutNativeTail.projection().lastMessage?.messageIdHex)
         }
 
+    /** Once MDK folds a waiting row with unread messages past the baseline, Mark as read targets that native tail. */
+    @Test
+    fun markAllReadTargetsTheFoldedNativeWaitingTailIncludingEmptyBaseline() =
+        runBlocking {
+            val readTargets = mutableListOf<String>()
+            val manualClears = mutableListOf<Boolean>()
+            val cleared = waitingRow()
+            val foldedWithUnread =
+                waitingRow().copy(hasUnread = true, unreadCount = 2uL, manuallyMarkedUnread = false)
+
+            val withBaseline =
+                controllerWithFakeMarmot(
+                    initialRow = row(CHAT, "Beta", 10uL),
+                    onMarkRead = {
+                        readTargets += it
+                        cleared
+                    },
+                    onSetManualUnread = {
+                        manualClears += it
+                        cleared
+                    },
+                )
+            withBaseline.applyOptimisticSentPreview(CHAT, preview("temp", "hello", 20uL))
+            withBaseline.setChatListVisible(false)
+            replaceRows(withBaseline, listOf(foldedWithUnread))
+            withBaseline.setChatListVisible(true)
+
+            assertTrue(withBaseline.markAllRead(withBaseline.items.single()))
+            assertEquals(listOf("native"), readTargets)
+            assertEquals(emptyList<Boolean>(), manualClears)
+
+            readTargets.clear()
+            manualClears.clear()
+            val emptyBaseline =
+                controllerWithFakeMarmot(
+                    initialRow = row(CHAT, "Beta", 10uL).copy(lastMessage = null),
+                    onMarkRead = {
+                        readTargets += it
+                        cleared
+                    },
+                    onSetManualUnread = {
+                        manualClears += it
+                        cleared
+                    },
+                )
+            emptyBaseline.applyOptimisticSentPreview(CHAT, preview("temp", "hello", 20uL))
+            emptyBaseline.setChatListVisible(false)
+            replaceRows(emptyBaseline, listOf(foldedWithUnread))
+            emptyBaseline.setChatListVisible(true)
+
+            assertTrue(emptyBaseline.markAllRead(emptyBaseline.items.single()))
+            assertEquals(listOf("native"), readTargets)
+            assertEquals(emptyList<Boolean>(), manualClears)
+        }
+
     /** Builds a controller backed by a fake native runtime that records read-action calls. */
     private fun controllerWithFakeMarmot(
         initialRow: ChatListRowFfi,

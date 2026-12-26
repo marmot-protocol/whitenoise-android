@@ -17,6 +17,7 @@ import kotlinx.coroutines.withContext
  * does not own. Image replacement additionally guards the stable attachment id
  * with a digest, so an editor opened against stale bytes fails closed.
  */
+@Suppress("TooManyFunctions") // Cohesive serialized mutation boundary for hydrated MDK message drafts.
 internal class MessageDraftRepository(
     private val gateway: MessageDraftGateway,
     private val editorSessions: EditorSessionStore,
@@ -283,12 +284,10 @@ internal class MessageDraftRepository(
                 if (editorSessions.reconcile(committedDigests) == null) {
                     return@withContext Result.failure(editorSessionStoreUnavailable())
                 }
-                val sourceLeaseReferences =
-                    editorSessions.sourceLeaseReferenceCounts()
-                        ?: return@withContext Result.failure(editorSessionStoreUnavailable())
                 val reconciledSources =
-                    sources.reconcile(sourceLeaseReferences)
+                    sources.reconcile(editorSessions)
                         ?: return@withContext Result.failure(editorSourceStoreUnavailable())
+                sources.clearIfUnused()
                 Result.success(reconciledSources)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -296,6 +295,12 @@ internal class MessageDraftRepository(
                 Result.failure(cause)
             }
         }
+
+    /** Releases or updates [leaseId] against the current editor sessions after a session removal or replacement. */
+    fun releaseRemovedLease(
+        sources: EditorSourceStore,
+        leaseId: String,
+    ): Boolean = sources.releaseForRemovedSession(leaseId, editorSessions)
 
     /**
      * Runs one mutation under the draft's lock, re-running it once after a lost revision race. An [attachmentOnly]

@@ -109,7 +109,7 @@ internal class PhotoEditorCommitter(
                 val previousLease = result.previousEditorSession?.sourceLeaseId
                 if (!result.editorSessionRecoveryPending && previousLease != null && previousLease != sourceLeaseId) {
                     withContext(NonCancellable + sourceDispatcher) {
-                        runCatching { sources.release(previousLease) }
+                        runCatching { drafts.releaseRemovedLease(sources, previousLease) }
                     }
                 }
                 PhotoEditorCommitResult.Success(

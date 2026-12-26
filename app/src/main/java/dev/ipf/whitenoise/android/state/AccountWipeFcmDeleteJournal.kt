@@ -89,7 +89,7 @@ internal suspend fun reconcilePendingFcmDeleteJournal(
                                 withContext(storageDispatcher) {
                                     runCatching { pushTokenStore.recordPendingFcmTokenDelete() }.getOrDefault(false)
                                 }
-                            recorded && journal.record(entry.copy(removed = true, fcmTokenDelete = false))
+                            recorded && journal.record(entry.copy(fcmTokenDelete = false))
                         }
                         wipeInProgress -> false
                         else -> journal.record(entry.copy(fcmTokenDelete = false))

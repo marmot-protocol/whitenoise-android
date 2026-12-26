@@ -130,7 +130,7 @@ internal fun WhiteNoiseAppState.purgeWipedAccountEditorState(wipedRef: String): 
     runCatching {
         sessionsRemoved = editorSessionStore.removeAccount(wipedRef)
         if (sessionsRemoved) {
-            val reconciled = editorSessionStore.sourceLeaseReferenceCounts()?.let(editorSourceStore::reconcile)
+            val reconciled = editorSourceStore.reconcile(editorSessionStore)
             sourcesReconciled = reconciled != null && editorSourceStore.clearIfUnused()
         }
     }.onFailure {

@@ -372,18 +372,25 @@ internal class PhotoDraftStager(
         removeAttachment(accountRef, groupIdHex, photo.attachment.id, photo.attachmentDigest, photo.sourceLeaseId)
     }
 
-    /** Removes the exact native attachment and releases the editor lease only after the native commit. */
+    /** Removes the exact native attachment and reconciles its editor lease against remaining sessions after commit. */
+    @Suppress("LongParameterList") // Draft identity, expected digest, fallback lease, and optional test hook.
     suspend fun removeAttachment(
         accountRef: String,
         groupIdHex: String,
         attachmentId: String,
         expectedDigest: String? = null,
         fallbackLeaseId: String? = null,
+        afterRemove: suspend () -> Unit = {},
     ): MessageDraftMutationResult {
         val result = drafts.removeAttachment(accountRef, groupIdHex, attachmentId, expectedDigest)
         if (result is MessageDraftMutationResult.Success) {
+            afterRemove()
             val lease = result.previousEditorSession?.sourceLeaseId ?: fallbackLeaseId
-            if (lease != null) withContext(NonCancellable + ioDispatcher) { runCatching { sources.release(lease) } }
+            if (lease != null) {
+                withContext(NonCancellable + ioDispatcher) {
+                    runCatching { sources.releaseForRemovedSession(lease, sessions) }
+                }
+            }
         }
         return result
     }

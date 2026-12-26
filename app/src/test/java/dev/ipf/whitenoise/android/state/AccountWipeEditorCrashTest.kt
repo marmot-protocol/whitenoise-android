@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import android.app.Application
+import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import dev.ipf.marmotkit.MarmotInterface
@@ -16,11 +17,13 @@ import dev.ipf.whitenoise.android.media.editor.EditorSourceStore
 import dev.ipf.whitenoise.android.media.editor.InMemoryEditorPayloads
 import dev.ipf.whitenoise.android.media.editor.InMemoryEditorStrings
 import dev.ipf.whitenoise.android.media.editor.InMemoryMessageDraftGateway
+import dev.ipf.whitenoise.android.media.editor.MessageDraftMutationResult
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
 import dev.ipf.whitenoise.android.media.editor.PhotoDraftStageResult
 import dev.ipf.whitenoise.android.media.editor.PhotoDraftStager
 import dev.ipf.whitenoise.android.media.editor.PhotoEditRecipe
 import dev.ipf.whitenoise.android.media.editor.PhotoEditorRenderer
+import dev.ipf.whitenoise.android.notifications.PushTokenStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
@@ -220,6 +223,180 @@ class AccountWipeEditorCrashTest {
             assertFalse(restarted.readAccountWipeCleanup { hasRecord(WIPED) })
             assertNull(payloads.values[WIPED])
             assertArrayEquals(bytes, restarted.editorSourceStore.bytes(success.photo.sourceLeaseId))
+        }
+
+    /**
+     * Removing one of two surviving drafts that share a photo original while a wipe recovery runs between session
+     * deletion and lease release must not double-decrement and delete the surviving draft's original.
+     */
+    @Test
+    fun wipeRecoveryDuringRemovalOfSharedPhotoKeepsTheSurvivingDraftsOriginal() =
+        runBlocking {
+            seedPhotoEdits(WIPED)
+            assertTrue(open(WIPED, SURVIVING).prepareAccountWipeCleanup(WIPED, null, retireSession = false))
+
+            val restarted = open(SURVIVING)
+            val bytes = pngBytes()
+            val uri = Uri.parse("content://photo-editor/shared-photo")
+            shadowOf(context.contentResolver).registerInputStreamSupplier(uri) { ByteArrayInputStream(bytes) }
+            val gateway = InMemoryMessageDraftGateway()
+            val drafts = MessageDraftRepository(gateway, restarted.editorSessionStore, Dispatchers.Unconfined)
+            val stager =
+                PhotoDraftStager(
+                    contentResolver = context.contentResolver,
+                    sources = restarted.editorSourceStore,
+                    sessions = restarted.editorSessionStore,
+                    renderer =
+                        PhotoEditorRenderer(
+                            renderDispatcher = Dispatchers.Unconfined,
+                            memoryBudgetBytes = { Long.MAX_VALUE },
+                        ),
+                    drafts = drafts,
+                    ioDispatcher = Dispatchers.Unconfined,
+                )
+
+            val first =
+                stager.stage(uri, "slot-1", SURVIVING, "aa11bb22", MediaQuality.Standard)
+                    as PhotoDraftStageResult.Success
+            val second =
+                stager.stage(uri, "slot-2", SURVIVING, "aa11bb22", MediaQuality.Standard)
+                    as PhotoDraftStageResult.Success
+            assertEquals(first.photo.sourceLeaseId, second.photo.sourceLeaseId)
+            assertEquals(2, restarted.editorSourceStore.lease(first.photo.sourceLeaseId)?.references)
+
+            var wipeRan = false
+            val removed =
+                stager.removeAttachment(
+                    accountRef = SURVIVING,
+                    groupIdHex = "aa11bb22",
+                    attachmentId = first.photo.attachment.id,
+                    expectedDigest = first.photo.attachmentDigest,
+                    fallbackLeaseId = first.photo.sourceLeaseId,
+                    afterRemove = {
+                        wipeRan = true
+                        restarted.reconcileResidue()
+                    },
+                )
+
+            assertTrue(removed is MessageDraftMutationResult.Success)
+            assertTrue(wipeRan)
+            assertFalse(restarted.readAccountWipeCleanup { hasRecord(WIPED) })
+            assertNull(payloads.values[WIPED])
+            assertEquals(1, restarted.editorSourceStore.lease(second.photo.sourceLeaseId)?.references)
+            assertArrayEquals(bytes, restarted.editorSourceStore.bytes(second.photo.sourceLeaseId))
+        }
+
+    /**
+     * A wipe recovery running after a pick saved its session and before its in-flight pin is released must not count
+     * the same photo twice and leak its encrypted original after removal.
+     */
+    @Test
+    fun wipeRecoveryAfterSessionSaveBeforePinReleaseDoesNotDoubleCountOriginal() =
+        runBlocking {
+            seedPhotoEdits(WIPED)
+            assertTrue(open(WIPED, SURVIVING).prepareAccountWipeCleanup(WIPED, null, retireSession = false))
+
+            val restarted = open(SURVIVING)
+            val bytes = pngBytes()
+            val uri = Uri.parse("content://photo-editor/saved-before-unpin")
+            shadowOf(context.contentResolver).registerInputStreamSupplier(uri) { ByteArrayInputStream(bytes) }
+            val drafts =
+                MessageDraftRepository(
+                    InMemoryMessageDraftGateway(),
+                    restarted.editorSessionStore,
+                    Dispatchers.Unconfined,
+                )
+            val stager =
+                PhotoDraftStager(
+                    contentResolver = context.contentResolver,
+                    sources = restarted.editorSourceStore,
+                    sessions = restarted.editorSessionStore,
+                    renderer =
+                        PhotoEditorRenderer(
+                            renderDispatcher = Dispatchers.Unconfined,
+                            memoryBudgetBytes = { Long.MAX_VALUE },
+                        ),
+                    drafts = drafts,
+                    ioDispatcher = Dispatchers.Unconfined,
+                )
+
+            var wipeRan = false
+            val staged =
+                stager.stage(
+                    uri = uri,
+                    attachmentSlotId = "slot-1",
+                    accountRef = SURVIVING,
+                    groupIdHex = "aa11bb22",
+                    quality = MediaQuality.Standard,
+                    onLockedResult = {
+                        wipeRan = true
+                        restarted.reconcileResidue()
+                    },
+                )
+
+            val success = staged as PhotoDraftStageResult.Success
+            assertTrue(wipeRan)
+            assertEquals(1, restarted.editorSourceStore.lease(success.photo.sourceLeaseId)?.references)
+
+            val removed =
+                stager.removeAttachment(
+                    accountRef = SURVIVING,
+                    groupIdHex = "aa11bb22",
+                    attachmentId = success.photo.attachment.id,
+                    expectedDigest = success.photo.attachmentDigest,
+                    fallbackLeaseId = success.photo.sourceLeaseId,
+                )
+
+            assertTrue(removed is MessageDraftMutationResult.Success)
+            assertNull(restarted.editorSourceStore.lease(success.photo.sourceLeaseId))
+            assertNull(restarted.editorSourceStore.bytes(success.photo.sourceLeaseId))
+        }
+
+    /**
+     * Draining a pending push-token deletion from the wipe journal must not mark an unconfirmed wipe as removed, so a
+     * later wipe retry still checks native storage before deleting private drafts or originals.
+     */
+    @Test
+    fun fcmTokenCleanupDoesNotMarkUnconfirmedWipeRemoved() =
+        runBlocking {
+            seedPhotoEdits(WIPED)
+            val voiceStore = VoiceDraftStore(context.noBackupFilesDir.resolve("voice-drafts"))
+            val voiceKey = VoiceNoteKey(WIPED, "aa11bb22")
+            val capture =
+                voiceStore
+                    .recordingDirectory(voiceKey)
+                    .resolve("voice.m4a")
+                    .apply { writeBytes(minimalCleanM4aBytes()) }
+            val voiceFile = checkNotNull(voiceStore.commit(voiceKey, capture, 1_500L, stopReason = null)).file
+            assertTrue(voiceFile.exists())
+            assertTrue(
+                open(WIPED).accountWipeCleanupJournal().record(
+                    AccountWipeCleanup(WIPED, null, removed = false, fcmTokenDelete = true),
+                ),
+            )
+
+            val pushTokenStore =
+                PushTokenStore(context.getSharedPreferences("account-wipe-editor-crash-push", Context.MODE_PRIVATE))
+            val reconciled =
+                reconcilePendingFcmDeleteJournal(
+                    appContext = context,
+                    pushTokenStore = pushTokenStore,
+                    storageDispatcher = Dispatchers.Unconfined,
+                    authoritativeAccounts = emptyList(),
+                    wipeInProgress = false,
+                )
+            assertNotNull(reconciled)
+
+            val restarted = openWithLookup { throw MarmotKitException.TransportClosed() }
+            val recordAfterFcm = restarted.readAccountWipeCleanup { pendingFor(WIPED) }
+            assertEquals(false, recordAfterFcm?.fcmTokenDelete)
+            assertEquals(false, recordAfterFcm?.removed)
+
+            restarted.reconcileResidue()
+
+            restarted.assertKept(WIPED)
+            assertTrue(voiceFile.exists())
+            assertTrue(restarted.readAccountWipeCleanup { hasRecord(WIPED) })
         }
 
     /** Builds a small valid PNG for in-flight photo staging tests. */

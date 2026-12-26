@@ -195,25 +195,66 @@ internal class EditorSourceStore(
             true
         }
 
+    /**
+     * Reconciles a single [leaseId] against current [sessions] and in-flight pins under [lock] after a session removal
+     * or replacement, so an intervening wipe reconciliation cannot cause a double-decrement that deletes a surviving
+     * draft's shared original.
+     */
+    fun releaseForRemovedSession(
+        leaseId: String,
+        sessions: EditorSessionStore,
+    ): Boolean =
+        withLoaded(false) {
+            val liveSessions = sessions.sourceLeaseReferenceCounts() ?: return false
+            val current = leases[leaseId] ?: return true
+            val live = liveSessions[leaseId] ?: 0
+            val pinned = pinnedInFlight[leaseId] ?: 0
+            val desired = if (pinned > 0) (live + pinned).coerceAtMost(current.references) else live
+            if (desired > 0) {
+                if (current.references == desired) return true
+                val updated = current.copy(references = desired)
+                if (!persistLocked(leases + (leaseId to updated))) return false
+                leases[leaseId] = updated
+                true
+            } else {
+                retireLocked(leases - leaseId, setOf(leaseId))
+            }
+        }
+
     fun reconcile(liveLeaseIds: Set<String>): Int? = reconcile(liveLeaseIds.associateWith { 1 })
 
-    /** Reconciles both ownership and deduplicated reference counts, preserving leases pinned by in-flight picks. */
-    fun reconcile(liveLeaseReferences: Map<String, Int>): Int? =
+    /**
+     * Reconciles leases against live [sessions] and in-flight pins atomically under [lock], closing the window between
+     * session snapshot capture and in-flight pin handoff.
+     */
+    fun reconcile(sessions: EditorSessionStore): Int? =
         withLoaded(null) {
-            val validReferences = linkedMapOf<String, Int>()
-            liveLeaseReferences.forEach { (id, count) -> if (count > 0) validReferences[id] = count }
-            pinnedInFlight.forEach { (id, count) ->
-                if (count > 0) validReferences[id] = (validReferences[id] ?: 0) + count
-            }
-            val stale = leases.keys - validReferences.keys
-            val updated =
-                leases
-                    .filterKeys { it in validReferences }
-                    .mapValues { (id, lease) -> lease.copy(references = requireNotNull(validReferences[id])) }
-            if (stale.isEmpty() && updated == leases) return 0
-            if (!retireLocked(updated, stale)) return null
-            stale.size
+            val liveLeaseReferences = sessions.sourceLeaseReferenceCounts() ?: return null
+            reconcileLocked(liveLeaseReferences)
         }
+
+    /** Reconciles both ownership and deduplicated reference counts, preserving leases pinned by in-flight picks. */
+    fun reconcile(liveReferences: Map<String, Int>): Int? = withLoaded(null) { reconcileLocked(liveReferences) }
+
+    /** Reconciles loaded leases against [liveLeaseReferences] and [pinnedInFlight] while holding [lock]. */
+    private fun reconcileLocked(liveLeaseReferences: Map<String, Int>): Int? {
+        val validReferences = linkedMapOf<String, Int>()
+        liveLeaseReferences.forEach { (id, count) -> if (count > 0) validReferences[id] = count }
+        pinnedInFlight.forEach { (id, count) ->
+            if (count > 0) {
+                val combined = (validReferences[id] ?: 0) + count
+                validReferences[id] = leases[id]?.references?.let { combined.coerceAtMost(it) } ?: combined
+            }
+        }
+        val stale = leases.keys - validReferences.keys
+        val updated =
+            leases
+                .filterKeys { it in validReferences }
+                .mapValues { (id, lease) -> lease.copy(references = requireNotNull(validReferences[id])) }
+        if (stale.isEmpty() && updated == leases) return 0
+        if (!retireLocked(updated, stale)) return null
+        return stale.size
+    }
 
     /**
      * Makes [kept] the leases and deletes the payloads of [retired], whose records stay on disk until those payloads
