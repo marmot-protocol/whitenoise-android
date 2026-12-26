@@ -110,7 +110,10 @@ internal fun ShareImportErrorDialog(
                         Text(stringResource(R.string.share_import_rejected_count, payload.importRejectedCount))
                     }
                     payload.importErrors.distinct().forEach { Text(it.localizedMessage(payload)) }
-                    Text(stringResource(R.string.share_import_recovery))
+                    // That message already says what to do instead, and sharing again would fail the same way.
+                    if (payload.importErrors.any { it != ShareImportError.Scheme }) {
+                        Text(stringResource(R.string.share_import_recovery))
+                    }
                 }
             },
             confirmButton = {
