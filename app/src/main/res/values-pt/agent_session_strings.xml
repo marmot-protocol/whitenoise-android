@@ -25,7 +25,10 @@
     <string name="agent_tool_exit_code">Código de saída %1$d</string>
     <string name="agent_item_running">Em execução</string>
     <string name="agent_tool_cwd">Em %1$s</string>
-    <string name="agent_tool_output_cut">Saída encurtada. Tamanho total: %1$d caracteres.</string>
+    <plurals name="agent_tool_output_cut">
+        <item quantity="one">Saída encurtada. Tamanho total: %1$d caractere.</item>
+        <item quantity="other">Saída encurtada. Tamanho total: %1$d caracteres.</item>
+    </plurals>
     <string name="agent_tool_input">Entrada</string>
     <string name="agent_tool_output">Saída</string>
     <string name="agent_approval_answered">Respondido: %1$s</string>

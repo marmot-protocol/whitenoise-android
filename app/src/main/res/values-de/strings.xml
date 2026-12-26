@@ -517,12 +517,18 @@
     <string name="forward_payload_too_large">Diese Anhänge sind zusammen zu groß zum Weiterleiten</string>
     <string name="forward_failed_expired">Der Anhang ist vor dem Weiterleiten abgelaufen</string>
     <string name="forward_failed_session_changed">Konto gewechselt. Schließe das Fenster und versuche es erneut.</string>
-    <string name="forward_failed_after_partial">%1$s · %2$d von %3$d Nachrichten gesendet</string>
+    <plurals name="forward_failed_after_partial">
+        <item quantity="one">%1$s · %2$d von %3$d Nachricht gesendet</item>
+        <item quantity="other">%1$s · %2$d von %3$d Nachrichten gesendet</item>
+    </plurals>
     <plurals name="forward_completed_summary">
         <item quantity="one">An %1$d Chat weitergeleitet</item>
         <item quantity="other">An %1$d Chats weitergeleitet</item>
     </plurals>
-    <string name="forward_partial_summary">An %1$d von %2$d Chats weitergeleitet</string>
+    <plurals name="forward_partial_summary">
+        <item quantity="one">An %1$d von %2$d Chat weitergeleitet</item>
+        <item quantity="other">An %1$d von %2$d Chats weitergeleitet</item>
+    </plurals>
     <string name="forward_failed_summary">Weiterleiten an die ausgewählten Chats fehlgeschlagen</string>
     <string name="forward_start_failed">Weiterleiten konnte nicht gestartet werden. Schließe das Fenster und versuche es erneut.</string>
     <string name="forward_restore_discarded">Die unfertige Weiterleitung konnte nicht sicher wiederhergestellt werden und wurde verworfen</string>
@@ -777,7 +783,10 @@
     <string name="event">Veranstaltung</string>
     <string name="ref">Ref</string>
     <string name="size">Größe</string>
-    <string name="bytes_count">%1$d Bytes</string>
+    <plurals name="bytes_count">
+        <item quantity="one">%1$d Byte</item>
+        <item quantity="other">%1$d Bytes</item>
+    </plurals>
     <string name="local">Lokal</string>
     <string name="relay">Relais</string>
     <string name="unknown">Unbekannte Gruppe</string>
@@ -995,7 +1004,10 @@
     <string name="toast_notification_permission_denied">Benachrichtigungsberechtigung verweigert</string>
     <string name="toast_signed_out">Abmelden</string>
     <string name="group_title_invite_from">Einladung von %1$s</string>
-    <string name="group_title_people_count">Gruppe mit %1$d Personen</string>
+    <plurals name="group_title_people_count">
+        <item quantity="one">Gruppe mit %1$d Person</item>
+        <item quantity="other">Gruppe mit %1$d Personen</item>
+    </plurals>
     <string name="just_you">Nur du</string>
     <string name="one_member">1 Mitglied</string>
     <plurals name="members_count">
@@ -1111,7 +1123,10 @@
         <item quantity="other">Dadurch werden %1$d Nachrichten in der Chatansicht dieses Profils auf diesem Gerät ausgeblendet. Andere können sie weiterhin sehen.</item>
     </plurals>
     <string name="batch_delete_complete">Ausgewählte Nachrichten entfernt</string>
-    <string name="batch_delete_failure_progress">%1$d von %2$d ausgewählten Nachrichten entfernt</string>
+    <plurals name="batch_delete_failure_progress">
+        <item quantity="one">%1$d von %2$d ausgewählten Nachricht entfernt</item>
+        <item quantity="other">%1$d von %2$d ausgewählten Nachrichten entfernt</item>
+    </plurals>
     <string name="batch_delete_failures_local">Lokales Entfernen fehlgeschlagen: %1$d</string>
     <string name="batch_delete_failures_everyone">Löschen für alle fehlgeschlagen: %1$d</string>
     <string name="batch_delete_failures_mixed">Lokales Entfernen fehlgeschlagen: %1$d · Löschen für alle fehlgeschlagen: %2$d</string>
@@ -2160,7 +2175,10 @@
     <string name="setup_title">Konto einrichten</string>
     <string name="setup_working">Dein Konto wird geprüft…</string>
     <string name="setup_stage_label">Stufe %1$d von %2$d · %3$s</string>
-    <string name="setup_stage_completed">%1$d von %2$d Phasen abgeschlossen</string>
+    <plurals name="setup_stage_completed">
+        <item quantity="one">%1$d von %2$d Phase abgeschlossen</item>
+        <item quantity="other">%1$d von %2$d Phasen abgeschlossen</item>
+    </plurals>
     <string name="setup_stage_time_help">Manche Prüfungen dauern länger.</string>
     <string name="setup_stage_unavailable">Der Fortschritt der Einrichtungsphase ist nicht verfügbar</string>
     <string name="setup_acknowledge_single_device">Ich verstehe – weiter</string>

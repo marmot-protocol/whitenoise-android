@@ -74,6 +74,17 @@ class ChatFolderChipModelTest {
         assertEquals(0, chips.single().trailingCount)
     }
 
+    /** A folder that only filters loaded rows keeps its chip while those rows may be missing its chats (#6387). */
+    @Test fun loadedRowFolderStaysVisibleWhileHeldRowsMayMissItsChats() {
+        val people = ChatFolder("people", "People", "", order = 0, systemKind = null)
+        val rules = mapOf(people.id to ChatFolderRule(includeMemberPubkeys = setOf("peer")))
+        val loaded = listOf(item("g1", unread = false, members = 2))
+        val partial = chips(listOf(people), loaded, rules = rules, partialFolderIds = setOf(people.id))
+        assertEquals(listOf(people.id), partial.map { it.folderId })
+        val complete = chips(listOf(people), loaded, rules = rules)
+        assertTrue("every chat is held, so the empty folder hides", complete.isEmpty())
+    }
+
     @Test fun archivedChipCountsItsUnread() {
         val chips =
             chips(
@@ -126,6 +137,7 @@ class ChatFolderChipModelTest {
         manual: Map<String, Set<String>> = emptyMap(),
         pendingFolderIds: Set<String> = emptySet(),
         selectedFolderId: String? = null,
+        partialFolderIds: Set<String> = emptySet(),
     ) = chatFolderChipModels(
         folders = folders,
         activeItems = activeItems,
@@ -145,6 +157,7 @@ class ChatFolderChipModelTest {
         },
         pendingFolderIds = pendingFolderIds,
         selectedFolderId = selectedFolderId,
+        partialFolderIds = partialFolderIds,
     )
 
     private fun defaultRules(): Map<String, ChatFolderRule> =

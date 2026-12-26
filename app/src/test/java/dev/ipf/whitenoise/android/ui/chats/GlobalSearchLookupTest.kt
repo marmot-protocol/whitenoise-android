@@ -154,7 +154,7 @@ class GlobalSearchLookupTest {
     /** Starts the replacement effect and advances its real debounce on Compose's virtual clock. */
     private fun advanceLookup() {
         composeRule.waitForIdle()
-        composeRule.mainClock.advanceTimeBy(CHAT_LIST_SEARCH_DEBOUNCE_MS)
+        composeRule.mainClock.advanceTimeBy(CHAT_LIST_SEARCH_LONGEST_PAUSE_MS)
         composeRule.waitForIdle()
     }
 
@@ -221,7 +221,7 @@ class GlobalSearchLookupTest {
 
     /** Lets [needle]'s debounced first read reach the store and land. */
     private fun land(needle: String) {
-        composeRule.mainClock.advanceTimeBy(CHAT_LIST_SEARCH_DEBOUNCE_MS + FRAME_MILLIS)
+        composeRule.mainClock.advanceTimeBy(CHAT_LIST_SEARCH_LONGEST_PAUSE_MS + FRAME_MILLIS)
         composeRule.waitUntil(WAIT_MILLIS) { needle in asked }
         if (needle.length > 1) composeRule.onNodeWithTag(GLOBAL_SEARCH_RESULTS_LOADING_TAG).assertDoesNotExist()
         gates.computeIfAbsent(needle) { CompletableDeferred() }.complete(Unit)
@@ -251,7 +251,7 @@ class GlobalSearchLookupTest {
             }
         if (controller != null) {
             DisposableEffect(controller) { onDispose { controller.close() } }
-            LaunchedEffect(controller, query) { controller.search(query, CHAT_LIST_SEARCH_DEBOUNCE_MS) }
+            LaunchedEffect(controller, query) { controller.search(query, CHAT_LIST_SEARCH_LONGEST_PAUSE_MS) }
         }
         val state = controller?.shownState(query)
         SideEffect { frames += state }
