@@ -14,6 +14,7 @@ import dev.ipf.marmotkit.RetentionSweepReportFfi
 import dev.ipf.marmotkit.RetentionSweepStatusFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.playbackPlaintextFileName
@@ -46,7 +47,7 @@ import java.util.concurrent.atomic.AtomicLong
 /**
  * Part of the [RestoredForwardSourceCoverageTest] gate (#6383): the retention sweep's saved-forward cleanup waits on
  * the forward store, so an open chat applies its prune first. A busy store never holds back the pruned message's card
- * dismissal or the eviction of its decrypted copy.
+ * dismissal or the eviction of its decrypted copy, and a chat closed during its sweep still gets the cleanup.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
@@ -116,6 +117,57 @@ class RetentionSweepForwardCleanupOrderTest {
             }
         }
 
+    /**
+     * The chat closes while MDK's report for its admitted sweep is still on its way. Once the report lands, the saved
+     * forward whose source deadline has passed is still cleared, though the closed chat runs no further sweep.
+     */
+    @Test
+    fun aChatClosedDuringItsSweepStillClearsTheExpiredForward() =
+        runBlocking {
+            val sweeps = AtomicInteger(0)
+            val report = CountDownLatch(1)
+            val io = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+            val nowMillis = AtomicLong(NOW_MILLIS)
+            val scripted = expiringVoiceNoteSubscriptions()
+            val marmot = sweepingMarmot(sweeps, nowMillis, secondReport = report)
+            val appState =
+                conversationTimelineTestAppState(
+                    scripted.subscriptions,
+                    marmotRuntime = AppMarmotRuntime("test", marmot),
+                    marmotIoDispatcher = io,
+                )
+            val store = ForwardTestPendingStore()
+            appState.forwardRequestPersistence.override(SerializedPendingForwardRequestStore(store))
+            val controller = openChat(appState, nowMillis)
+            try {
+                store.save(forwardExpiringAt(controller, deadlineSeconds = NOW_MILLIS / 1_000L + 2L))
+                awaitConversationCondition { controller.timeline.size == 1 && sweeps.get() == 1 }
+                nowMillis.set(NOW_MILLIS + 5_000L)
+                controller.signalForegroundSweepScheduleChanged()
+                awaitConversationCondition { sweeps.get() == 2 }
+                controller.onCleared()
+                report.countDown()
+                val cleared = runCatching { awaitConversationCondition { store.current == null } }.isSuccess
+                assertTrue("a chat closed during its sweep must still clear the expired forward", cleared)
+            } finally {
+                report.countDown()
+                controller.onCleared()
+                awaitOpenedTimelineSubscriptionsClosed(scripted)
+                io.close()
+            }
+        }
+
+    /** A saved text forward from [controller]'s chat whose source disappears at [deadlineSeconds]. */
+    private fun forwardExpiringAt(
+        controller: ConversationController,
+        deadlineSeconds: Long,
+    ): PendingForwardRequest {
+        val groupId = controller.group.groupIdHex
+        val payload = ForwardMessagePayload.Text(groupId, EXPIRED_TEXT, "words", deadlineSeconds.toULong())
+        val account = requireNotNull(controller.boundAccountRef)
+        return PendingForwardRequest("expired", account, groupId, listOf(payload), account, listOf("dest-a"))
+    }
+
     /** Opens the test chat on [appState], reading time from [nowMillis], with its foreground sweep running. */
     private fun openChat(
         appState: WhiteNoiseAppState,
@@ -137,10 +189,14 @@ class RetentionSweepForwardCleanupOrderTest {
         }
     }
 
-    /** Counts retention sweeps, and prunes the test row once [nowMillis] passes its deadline. */
+    /**
+     * Counts retention sweeps, and prunes the test row once [nowMillis] passes its deadline. When [secondReport] is
+     * given, the second sweep's report waits for it.
+     */
     private fun sweepingMarmot(
         sweeps: AtomicInteger,
         nowMillis: AtomicLong,
+        secondReport: CountDownLatch? = null,
     ): MarmotInterface =
         Proxy.newProxyInstance(MarmotInterface::class.java.classLoader, arrayOf(MarmotInterface::class.java)) {
             proxy,
@@ -149,7 +205,7 @@ class RetentionSweepForwardCleanupOrderTest {
             ->
             when {
                 method.name.startsWith("sweepExpiredRetention") -> {
-                    sweeps.incrementAndGet()
+                    if (sweeps.incrementAndGet() == 2) secondReport?.await(10, TimeUnit.SECONDS)
                     val pruned = nowMillis.get() >= NOW_MILLIS + 1_000L
                     RetentionSweepReportFfi(groups = listOf(sweepOutcome(pruned)))
                 }
@@ -228,6 +284,7 @@ class RetentionSweepForwardCleanupOrderTest {
 
     private companion object {
         const val EXPIRED = "e1e1"
+        val EXPIRED_TEXT = "e2".repeat(32)
         val HASH = "aa".repeat(32)
         const val NOW_MILLIS = 1_700_000_000_000L
         const val TEST_CHANNEL = "forward-cleanup-test"

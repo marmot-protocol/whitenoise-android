@@ -68,12 +68,12 @@ internal suspend fun ConversationController.runForegroundDisappearingMessageSwee
                         }
                     }
                 }
+                // After the visible cleanup and outliving the chat: a forward past its source's deadline is cleared.
+                appState.launchExpiredForwardRetirement(account, nowMillis)
             }
             // A chat closed while its sweep finished is not republished.
             coroutineContext.ensureActive()
             publishTimelineFromIndexes()
-            // Last, since it waits on the forward store: a saved forward past its source's deadline is cleared (#6383).
-            appState.retireExpiredPendingForward(account, nowMillis)
         }
         awaitForegroundDisappearingSweepSchedule(forceCheckOnStart, observedStartGeneration)
     }

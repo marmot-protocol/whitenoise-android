@@ -328,7 +328,11 @@ internal fun cleanupForwardProbeTempDirs() {
     trackedForwardTestTempDirs.keys.toList().forEach(::cleanupForwardProbeTempDir)
 }
 
-/** Creates a conversation controller backed by a clean disk cache and a proxy MarmotInterface. */
+/**
+ * Creates a conversation controller backed by a clean disk cache and a proxy MarmotInterface. Without
+ * [onOpenMessageWindow], MDK's one-message lookup serves the chat's own rows, which Confirm asks about for every
+ * captured text (#6383), and any other id fails as an unexpected lookup.
+ */
 @Suppress("LongParameterList")
 internal fun createForwardLocalProbeController(
     controllers: MutableList<ConversationController>,
@@ -372,7 +376,9 @@ internal fun createForwardLocalProbeController(
     val boundary =
         overrideMarmot ?: buildForwardProbeMarmotBoundary(
             allMethods,
-            onOpenMessageWindow,
+            onOpenMessageWindow ?: { id ->
+                allRecords.firstOrNull { it.messageIdHex == id } ?: error("Unexpected openConversationWindow($id)")
+            },
             onWindowAllocated,
             onAttachmentHistoryPage,
             onLocalAssets,

@@ -23,13 +23,16 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Part of the [RestoredForwardSourceCoverageTest] gate (#6383): MDK's answer about a restored text's source holds for
- * the request. A rejection stays final when an older copy of the source loads afterwards, one failed lookup at Confirm
- * is checked again rather than leaving Confirm with nothing started, and an unreadable hide list holds the check.
+ * the request. A rejection stays final when an older copy of the source loads afterwards, or counts while MDK's
+ * answer is on its way. One failed lookup at Confirm is checked again rather than leaving Confirm with nothing
+ * started, and an unreadable hide list holds the check.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -87,6 +90,66 @@ class RestoredTextSourceRecheckTest {
         val current = requireNotNull(validation)
         assertTrue("an older copy loaded after MDK's rejection must not revive the restore", current.gate.shouldDiscard)
         assertFalse("Confirm must stay refused", current.gate.confirmEnabled || current.canSubmit())
+    }
+
+    /**
+     * The chat's first page counts while MDK's answer about a restored text's source is still on its way, and that
+     * page holds an older copy of the source. The lookup is not dropped: MDK's answer that the source is gone
+     * discards the restore, and a Confirm tapped before it lands sends nothing.
+     */
+    @Test
+    fun aStalePageThatCountsBeforeMdkAnswersCannotLetConfirmSend() {
+        val lookups = AtomicInteger(0)
+        val mdkAnswers = CountDownLatch(1)
+        val olderCopy = timelineRecord(SOURCE_ID, 4uL, plaintext = TEXT).copy(retentionExpiresAt = FAR_FUTURE)
+        val conversation =
+            probeController(loaded = listOf(olderCopy)) { id ->
+                if (id == SOURCE_ID) {
+                    lookups.incrementAndGet()
+                    mdkAnswers.await(10, TimeUnit.SECONDS)
+                }
+                null
+            }
+        try {
+            val store = holdFirstPageAndRestore(conversation, olderCopy)
+            composeRule.waitUntil(timeoutMillis = 5_000) { lookups.get() >= 1 }
+            composeRule.runOnIdle { conversation.hasPublishedAuthoritativeTimeline = true }
+            composeRule.waitForIdle()
+            if (isConfirmEnabled()) composeRule.onNodeWithTag("forward.confirm").performClick()
+            composeRule.waitForIdle()
+            mdkAnswers.countDown()
+            val discarded = runCatching { composeRule.waitUntil(timeoutMillis = 5_000) { store.current == null } }
+            assertNull("a stale page must not let Confirm send the text", conversation.appState.forwarding.state.value)
+            assertTrue("MDK's answer must still discard the restore", discarded.isSuccess)
+        } finally {
+            mdkAnswers.countDown()
+        }
+    }
+
+    /**
+     * Waits for [olderCopy] to load, holds the first page so it does not count, then saves a restored request for it
+     * and mounts the restored picker host. Returns the request store.
+     */
+    private fun holdFirstPageAndRestore(
+        conversation: ConversationController,
+        olderCopy: TimelineMessageRecordFfi,
+    ): ForwardTestPendingStore {
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            val loaded = conversation.timeline.any { it.record.messageIdHex == olderCopy.messageIdHex }
+            conversation.hasPublishedAuthoritativeTimeline && loaded
+        }
+        composeRule.runOnIdle { conversation.hasPublishedAuthoritativeTimeline = false }
+        val store = ForwardTestPendingStore.install(conversation)
+        ForwardTestPendingStore.attachDestinationChats(conversation, chatsControllers, listOf(DESTINATION))
+        conversation.appState.accountListLoaded = true
+        val payload = ForwardMessagePayload.Text(conversation.group.groupIdHex, SOURCE_ID, TEXT, FAR_FUTURE)
+        store.save(ForwardTestPendingStore.pendingRequest("stale-page", conversation, listOf(payload), DESTINATION))
+        composeRule.setContent {
+            CompositionLocalProvider(LocalForwardNativeFreshnessIntervalMs provides 60_000L) {
+                RestoredForwardRequestHost(conversation.appState, conversation)
+            }
+        }
+        return store
     }
 
     /**
@@ -152,7 +215,7 @@ class RestoredTextSourceRecheckTest {
                 assertEquals(ForwardMediaSourceState.Pending, conversation.validateLiveTextForwardPayload(payload))
                 assertEquals(
                     ForwardOffWindowSourceOutcome.Indeterminate,
-                    conversation.validateOffWindowTextForwardPayload(payload).outcome,
+                    conversation.checkCapturedTextSource(payload, pendingSendAllowed = false).outcome,
                 )
             } finally {
                 securePrefs.edit().remove("payload").commit()

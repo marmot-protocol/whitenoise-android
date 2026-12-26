@@ -7,18 +7,15 @@ import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.core.forwardEpochSecondsNow
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.FORWARD_INDETERMINATE_RETRY_BASE_DELAY_MS
-import dev.ipf.whitenoise.android.state.FORWARD_INDETERMINATE_RETRY_LIMIT
 import dev.ipf.whitenoise.android.state.ForwardMediaSourceState
 import dev.ipf.whitenoise.android.state.ForwardOffWindowSourceOutcome
 import dev.ipf.whitenoise.android.state.PendingForwardRequest
 import dev.ipf.whitenoise.android.state.TextSourceCheck
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.awaitCapturedTextSources
 import dev.ipf.whitenoise.android.state.loadedTextForwardSource
 import dev.ipf.whitenoise.android.state.validateLiveTextForwardPayload
-import dev.ipf.whitenoise.android.state.validateOffWindowTextForwardPayload
 import dev.ipf.whitenoise.android.ui.conversation.rememberForwardEligibilityNowSeconds
-import kotlinx.coroutines.delay
 
 /** MDK checks for restored text sources outside the loaded window, bound to the owner that produced them. */
 internal data class RestoredTextSourceVerdict(
@@ -56,10 +53,10 @@ internal class RestoredTextForwardValidation(
 
 /**
  * Validates a restored request's text payloads the way [rememberRestoredForwardValidation] validates its media
- * (#6383). Loaded sources are judged from live controller state, sources outside the window are looked up in MDK, and
- * the state turns [ForwardMediaSourceState.Invalid] at the first saved, loaded or looked-up disappearing deadline, so
- * the restored picker discards with its usual notice. MDK's rejection of a source is final for the request, as the
- * media path's is. Confirm re-checks every source before sending.
+ * (#6383). Every source is looked up in MDK, loaded or not, and live controller state can reject one meanwhile. The
+ * state turns [ForwardMediaSourceState.Invalid] at the first saved, loaded or looked-up disappearing deadline, so the
+ * restored picker discards with its usual notice. MDK's rejection of a source is final for the request, as the media
+ * path's is. Confirm asks MDK about every source again before sending.
  */
 @Composable
 internal fun rememberRestoredTextForwardValidation(
@@ -75,15 +72,14 @@ internal fun rememberRestoredTextForwardValidation(
     val textPayloads = payloads.filterIsInstance<ForwardMessagePayload.Text>()
     val deadlines = textPayloads.mapNotNull { it.expiresAtSeconds?.takeIf { deadline -> deadline > 0uL } }.distinct()
     val nowSeconds = rememberForwardEligibilityNowSeconds(deadlines)
-    val pending =
-        textPayloads.filter {
-            controller.validateLiveTextForwardPayload(it, nowSeconds) == ForwardMediaSourceState.Pending
-        }
     val freshnessMs = LocalForwardNativeFreshnessIntervalMs.current
-    // Keyed by source id, so a deadline learned from the lookup does not start another round.
-    LaunchedEffect(request.requestId, account, generation, pending.map { it.sourceMessageIdHex }, freshnessMs) {
-        if (account != null && pending.isNotEmpty()) {
-            lookUpRestoredTextSources(appState, controller, account, generation, pending, freshnessMs, publish)
+    // Keyed by every source id, not by which ones live state has yet to settle: a page that loads a copy of a source
+    // while MDK is answering must not cancel the lookup, and a learned deadline must not start another round.
+    LaunchedEffect(request.requestId, account, generation, textPayloads.map { it.sourceMessageIdHex }, freshnessMs) {
+        if (account != null && textPayloads.isNotEmpty()) {
+            controller.awaitCapturedTextSources(textPayloads, account, generation, false, freshnessMs) { checks ->
+                publish(RestoredTextSourceVerdict(account, generation, checks))
+            }
         }
     }
     return RestoredTextForwardValidation(
@@ -127,9 +123,9 @@ private fun List<ForwardMessagePayload>.withLearnedTextDeadlines(
 }
 
 /**
- * Aggregates live and MDK verdicts across restored text payloads (Invalid > Pending > Valid). A verdict produced for
- * another account or runtime never settles a source. MDK's rejection outranks the live row, which may be an older copy
- * that the chat's first page loads after the lookup.
+ * Aggregates live and MDK verdicts across restored text payloads (Invalid > Pending > Valid). Live state can reject a
+ * source, but only MDK's answer settles one as present: a loaded row may be an older copy that the chat's first page
+ * loads while MDK is answering. A verdict produced for another account or runtime never settles a source.
  */
 @Suppress("LongParameterList")
 internal fun restoredTextSourceState(
@@ -146,8 +142,8 @@ internal fun restoredTextSourceState(
             val checked = settled[payload.sourceMessageIdHex]?.outcome
             val live = controller.validateLiveTextForwardPayload(payload, nowSeconds)
             when {
-                checked == ForwardOffWindowSourceOutcome.Invalid -> ForwardMediaSourceState.Invalid
-                live != ForwardMediaSourceState.Pending -> live
+                checked == ForwardOffWindowSourceOutcome.Invalid || live == ForwardMediaSourceState.Invalid ->
+                    ForwardMediaSourceState.Invalid
                 checked == ForwardOffWindowSourceOutcome.Valid -> ForwardMediaSourceState.Valid
                 else -> ForwardMediaSourceState.Pending
             }
@@ -160,48 +156,11 @@ internal fun restoredTextSourceState(
 }
 
 /**
- * Looks [payloads] up in MDK and passes each round to [onRound], retrying transient failures with the media path's
- * bounded backoff and then every [freshnessMs]. Returns the round in which every source settled or one was gone, the
- * unsettled round when [freshnessMs] allows no further try, or null once the owner changes.
- */
-@Suppress("LongParameterList", "ReturnCount")
-private suspend fun lookUpRestoredTextSources(
-    appState: WhiteNoiseAppState,
-    controller: ConversationController,
-    account: String,
-    generation: Int,
-    payloads: List<ForwardMessagePayload.Text>,
-    freshnessMs: Long,
-    onRound: (RestoredTextSourceVerdict) -> Unit,
-): RestoredTextSourceVerdict? {
-    var attempt = 0
-    while (true) {
-        val checks = payloads.associate { it.sourceMessageIdHex to controller.validateOffWindowTextForwardPayload(it) }
-        if (appState.activeAccountRef != account || appState.runtimeGeneration != generation) return null
-        val round = RestoredTextSourceVerdict(account, generation, checks)
-        onRound(round)
-        val outcomes = checks.values.map(TextSourceCheck::outcome)
-        val unsettled =
-            ForwardOffWindowSourceOutcome.Indeterminate in outcomes &&
-                ForwardOffWindowSourceOutcome.Invalid !in outcomes
-        val wait =
-            if (attempt < FORWARD_INDETERMINATE_RETRY_LIMIT) {
-                FORWARD_INDETERMINATE_RETRY_BASE_DELAY_MS * (attempt + 1)
-            } else {
-                freshnessMs
-            }
-        if (!unsettled || wait <= 0L) return round
-        attempt += 1
-        delay(wait)
-    }
-}
-
-/**
- * Re-checks every restored text source right before sending, asking MDK about any outside the loaded window, so a
- * source deleted or expired since the picker restored cannot be sent. A failed lookup is tried again, as the restore's
- * own check is, for as long as this submission owns the picker: dismissing it or changing its selection cancels the
- * check. A source found gone is published through [publish], which makes the picker discard the request with its
- * notice.
+ * Asks MDK about every restored text source right before sending, loaded or not, so neither a loaded copy of a source
+ * nor a lookup cancelled while the restore checked it can let Confirm send a source deleted or expired since. A failed
+ * lookup is tried again, as the restore's own check is, for as long as this submission owns the picker: dismissing it
+ * or changing its selection cancels the check. A source found gone is published through [publish], which makes the
+ * picker discard the request with its notice.
  */
 @Suppress("LongParameterList")
 private suspend fun verifyRestoredTextForSubmit(
@@ -214,11 +173,12 @@ private suspend fun verifyRestoredTextForSubmit(
     val account = appState.activeAccountRef ?: return false
     val generation = appState.runtimeGeneration
     val last =
-        lookUpRestoredTextSources(appState, controller, account, generation, payloads, freshnessMs) { round ->
-            val outcomes = round.checksByMessageId.values.map(TextSourceCheck::outcome)
-            if (ForwardOffWindowSourceOutcome.Invalid in outcomes) publish(round)
+        controller.awaitCapturedTextSources(payloads, account, generation, false, freshnessMs) { checks ->
+            if (checks.values.any { it.outcome == ForwardOffWindowSourceOutcome.Invalid }) {
+                publish(RestoredTextSourceVerdict(account, generation, checks))
+            }
         }
-    return last != null && last.checksByMessageId.values.all { it.outcome == ForwardOffWindowSourceOutcome.Valid }
+    return last != null && last.values.all { it.outcome == ForwardOffWindowSourceOutcome.Valid }
 }
 
 /** Holds confirm until every restored text source is valid, and discards the restore once any source is gone. */

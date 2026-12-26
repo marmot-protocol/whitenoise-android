@@ -429,13 +429,14 @@ class RestoredForwardSourceCoverageTest {
 
     /**
      * Saves one restored text forward of [sourceId] and mounts the production restore host. Only [loaded] rows are in
-     * the controller's window; [lookup] answers MDK's one-message window, and null means MDK no longer retains it.
+     * the controller's window; [lookup] answers MDK's one-message window, which by default holds the loaded rows, and
+     * null means MDK no longer retains the source.
      */
     private fun restore(
         sourceId: String = SOURCE_ID,
         loaded: List<TimelineMessageRecordFfi> = emptyList(),
         savedExpiresAt: ULong? = null,
-        lookup: (String) -> TimelineMessageRecordFfi? = { error("unexpected off-window lookup for $it") },
+        lookup: (String) -> TimelineMessageRecordFfi? = { id -> loaded.firstOrNull { it.messageIdHex == id } },
     ): Restored {
         val conversation = probeController(loaded, lookup)
         val store = ForwardTestPendingStore.install(conversation)

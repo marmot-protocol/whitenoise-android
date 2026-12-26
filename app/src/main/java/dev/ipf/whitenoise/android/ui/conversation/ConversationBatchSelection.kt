@@ -383,7 +383,7 @@ internal fun BatchForwardSheetHost(
     liveForwardPayloads: (() -> List<ForwardMessagePayload>)? = null,
     onDismiss: () -> Unit,
 ) {
-    val payloads = actionStates.forwardSnapshot.value
+    val payloads = rememberBatchForwardPayloads(actionStates, controller)
     val selectionValid = actionStates.isSelectionValid(payloads, liveForwardPayloads)
     val mediaStates =
         payloads
@@ -412,13 +412,7 @@ internal fun BatchForwardSheetHost(
             runtimeGeneration = appState.runtimeGeneration,
             revision = mediaCacheRevision,
         )
-    val hasMedia = payloads.any { it is ForwardMessagePayload.Media }
-    val verifySubmit: (suspend () -> Boolean)? =
-        if (hasMedia || payloadsNeedNativeSubmitVerification(payloads, controller)) {
-            { verifyBatchForwardForSubmit(payloads, controller, appState, selectedMessages, actionStates) }
-        } else {
-            null
-        }
+    val verifySubmit = rememberBatchForwardVerifySubmit(payloads, controller, appState, selectedMessages, actionStates)
     ForwardMessageSheet(
         origin = actionStates.forwardOrigin.value,
         appState = appState,
