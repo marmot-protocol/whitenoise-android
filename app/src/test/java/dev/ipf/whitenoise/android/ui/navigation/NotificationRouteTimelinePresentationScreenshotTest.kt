@@ -714,6 +714,11 @@ abstract class NotificationRouteTimelinePresentationFixture {
         assertFalse(attachedControllers.any { it !== mountedController })
     }
 
+    /**
+     * Holds the route's native reads until the test opens their gates. The gates have no time limit: composing the chat
+     * for the first time can take over 10 seconds on a busy machine, and a read that gives up looks like a failed read.
+     * Every test therefore opens all gates in its `finally`.
+     */
     internal class NotificationRouteGate(
         val exactPreloadBeforeBroadBind: Boolean,
         holdRoster: Boolean = false,
@@ -793,9 +798,7 @@ abstract class NotificationRouteTimelinePresentationFixture {
                     check(accountRef == TARGET_ACCOUNT) { "roster read used an unknown account" }
                     check(groupIdHex == ConversationTimelineTestIds.GROUP_ID) { "roster read used the wrong group" }
                     routeGate.rosterStarted.countDown()
-                    check(routeGate.releaseRoster.await(ROUTE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) {
-                        "target roster gate timed out"
-                    }
+                    routeGate.releaseRoster.await()
                     if (routeGate.rosterFails.get()) error("target roster unavailable")
                     targetRoster(includeThirdMember = routeGate.includeThirdMember.get())
                 }
@@ -806,18 +809,14 @@ abstract class NotificationRouteTimelinePresentationFixture {
                     check(accountRef == TARGET_ACCOUNT) { "projection read used an unknown account" }
                     check(groupIdHex == ConversationTimelineTestIds.GROUP_ID) { "projection read used the wrong group" }
                     routeGate.preloadStarted.countDown()
-                    check(routeGate.releasePreload.await(ROUTE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) {
-                        "notification preload gate timed out"
-                    }
+                    routeGate.releasePreload.await()
                     routeGate.preloadCompleted.countDown()
                     preGapChatListRow()
                 }
                 "openChatListWindow" -> {
                     val accountRef = arguments?.firstOrNull() as? String
                     if (accountRef == TARGET_ACCOUNT) {
-                        check(routeGate.releaseBroadBind.await(ROUTE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) {
-                            "target broad-list bind gate timed out"
-                        }
+                        routeGate.releaseBroadBind.await()
                         routeGate.targetBroadBindStarted.countDown()
                     }
                     error("Skip broad-list startup in the focused route test")

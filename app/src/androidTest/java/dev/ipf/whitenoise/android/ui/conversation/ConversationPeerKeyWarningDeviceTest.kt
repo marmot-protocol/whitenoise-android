@@ -103,7 +103,7 @@ class ConversationPeerKeyWarningDeviceTest {
         awaitWarning(count = 1)
         composeRule.onNodeWithTag(WARNING_TAG).performTouchInput { click() }
         composeRule.onNode(isDialog()).assertIsDisplayed()
-        composeRule.onNodeWithText(composeRule.activity.getString(R.string.peer_key_missing)).assertIsDisplayed()
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.peer_key_pinned_missing)).assertIsDisplayed()
 
         val shortId =
             composeRule
