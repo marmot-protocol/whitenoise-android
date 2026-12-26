@@ -11,6 +11,9 @@ internal suspend fun ConversationController.reconcileAdminChange(
     failure: Throwable? = null,
 ): GroupRosterChangeResult {
     val confirmed = withRosterChangeAuthority(owner, true, null) { authoritativeAdminRoleMatches(change) }
+    if (failure != null && groupChangeStillSending(failure, shown = confirmed == true)) {
+        return stillSendingRosterChange(owner)
+    }
     if (ownsRosterChange(owner)) {
         when {
             confirmed == true -> presentAdminCommitOutcome(GroupAdministrationCommitOutcome.COMMITTED, change.admin)

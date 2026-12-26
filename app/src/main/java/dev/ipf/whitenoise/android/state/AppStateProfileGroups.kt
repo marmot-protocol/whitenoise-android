@@ -94,7 +94,7 @@ internal suspend fun WhiteNoiseAppState.profileMembershipController(
     }
 }
 
-/** Makes [targetRef] an admin of [groupIdHex] and returns the confirmation for the committed change. */
+/** Makes [targetRef] an admin of [groupIdHex] and returns the notice that says it is done or still being sent. */
 suspend fun WhiteNoiseAppState.promoteProfileInGroup(
     targetRef: String,
     groupIdHex: String,
@@ -107,9 +107,9 @@ suspend fun WhiteNoiseAppState.promoteProfileInGroup(
     val stillCurrent = { activeAccountRef == account && runtimeGeneration == runtime }
     return runCatchingCancellable {
         // The lock is released only while the user decides, and held again for the acknowledgement and retry.
-        val promoted =
+        val outcome =
             withGroupCommitLock(account, groupId) {
-                if (!stillCurrent()) return@withGroupCommitLock false
+                if (!stillCurrent()) return@withGroupCommitLock null
                 runGroupChange(
                     account,
                     groupId,
@@ -121,23 +121,19 @@ suspend fun WhiteNoiseAppState.promoteProfileInGroup(
                             promoteAdminDetailed(account, groupId, target)
                         }
                     if (stillCurrent()) chatsController?.applyProfileGroupDetails(account, result.details)
+                    result.adminOutcome()
                 }
-                true
             }
-        if (promoted && stillCurrent()) {
-            presentConversationTransient(
-                accountRef = account,
-                groupIdHex = groupId,
-                titleRes = R.string.toast_admin_added,
-            )
-        } else {
-            null
+        when {
+            outcome == null || !stillCurrent() -> null
+            outcome == GroupAdministrationCommitOutcome.STILL_SENDING ->
+                presentGroupChangeStillSending(account, groupId)
+            else -> presentConversationTransient(account, groupId, R.string.toast_admin_added)
         }
-    }.onFailure { error ->
-        if (stillCurrent()) {
-            presentFailure(R.string.toast_couldnt_update_admin, "PROFILE_GROUP_ADMIN_UPDATE", error)
-        }
-    }.getOrNull()
+    }.getOrElse { error ->
+        val change = OptimisticGroupRosterMutation.SetAdmin(target, admin = true)
+        presentProfileRoleFailure(account, groupId, change, error, stillCurrent)
+    }
 }
 
 /** Accepts an already-reviewed profile and its role choices under the current account and runtime. */

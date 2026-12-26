@@ -21,6 +21,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.NoticeTier
 import dev.ipf.whitenoise.android.state.ToastMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.groupChangeStillSendingNotice
 import dev.ipf.whitenoise.android.state.isRetired
 import dev.ipf.whitenoise.android.state.profileMembershipController
 import dev.ipf.whitenoise.android.state.removeMember
@@ -373,7 +374,11 @@ private suspend fun performMembershipRemoval(
     }
 }
 
-/** Refreshes authoritative parent state after success while feedback remains owned by the active visit. */
+/**
+ * Refreshes authoritative parent state after success while feedback remains owned by the active visit. A removal that
+ * MDK is still sending has left this device's roster too, so the parent reads it again, and this page repeats the
+ * notice that only the group's own chat would show.
+ */
 @Suppress("LongParameterList")
 internal suspend fun completeMembershipRemoval(
     appState: WhiteNoiseAppState,
@@ -384,9 +389,12 @@ internal suspend fun completeMembershipRemoval(
     onFeedback: (ToastMessage?) -> Unit,
     onRetry: () -> Unit,
 ) {
+    val failure = personProfileFeedback(previousToast, appState.toast)
+    val sending =
+        if (removed || failure != null) null else appState.groupChangeStillSendingNotice(state.removingGroupId)
     // The parent profile owns its account-wide refresh even after this child visit has retired.
     try {
-        if (removed) onMembershipChanged()
+        if (removed || sending != null) onMembershipChanged()
     } finally {
         if (state.owner.canAct()) state.removingGroupId = null
     }
@@ -395,9 +403,10 @@ internal suspend fun completeMembershipRemoval(
             if (removed) {
                 ToastMessage(AppText.Resource(R.string.toast_member_removed), tier = NoticeTier.Confirmation)
             } else {
-                personProfileFeedback(previousToast, appState.toast)
+                failure
             }
         onFeedback(feedback)
+        sending?.let { appState.presentTransient(it.title, it.detail, it.kind) }
         state.retry++
         onRetry()
     }

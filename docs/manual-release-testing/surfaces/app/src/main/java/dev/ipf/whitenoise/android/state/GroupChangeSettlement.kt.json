@@ -1,0 +1,38 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupChangeSettlement.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [],
+    "settings_controls": [],
+    "source_coverage": [
+      {
+        "surface": "Profile promotion failure: toast_couldnt_update_admin",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupChangeSettlement.kt",
+        "anchor": "R.string.toast_couldnt_update_admin",
+        "test_ids": [
+          "GRP-034"
+        ]
+      },
+      {
+        "surface": "R.string.group_pending_commit_sending_body",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupChangeSettlement.kt",
+        "anchor": "R.string.group_pending_commit_sending_body",
+        "test_ids": [
+          "GRP-006",
+          "GRP-007",
+          "GRP-072"
+        ]
+      },
+      {
+        "surface": "R.string.group_pending_commit_sending_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupChangeSettlement.kt",
+        "anchor": "R.string.group_pending_commit_sending_title",
+        "test_ids": [
+          "GRP-006",
+          "GRP-007",
+          "GRP-072"
+        ]
+      }
+    ]
+  }
+}

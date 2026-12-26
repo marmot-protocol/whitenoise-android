@@ -38,14 +38,6 @@
         ]
       },
       {
-        "surface": "Profile promotion failure: toast_couldnt_update_admin",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateProfileGroups.kt",
-        "anchor": "R.string.toast_couldnt_update_admin",
-        "test_ids": [
-          "GRP-034"
-        ]
-      },
-      {
         "surface": "Use the shared fallback for profile invitation failures",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateProfileGroups.kt",
         "anchor": "inviteFailureDetail(",

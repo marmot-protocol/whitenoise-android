@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.GroupMutationResultFfi
 import dev.ipf.marmotkit.MarmotKitException
-import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
 import kotlinx.coroutines.CancellationException
@@ -53,16 +52,10 @@ private data class SelectedRemovalCall(
     val sent: List<String> = emptyList(),
     val failure: Throwable? = null,
 ) {
-    /**
-     * Whether MDK may have taken the change although its reply was lost. It refuses a missing member before it takes
-     * anything, and a roster that changed during the device question stops the call before it is made again.
-     */
-    val replyLost: Boolean
-        get() =
-            sent.isNotEmpty() &&
-                failure != null &&
-                failure !is MarmotKitException.MemberNotInGroup &&
-                failure !is QueuedRosterChangedException
+    /** Whether MDK took the change, by its reply or, when that was lost, by [everyoneGone] from the list. */
+    fun stillSending(everyoneGone: Boolean): Boolean =
+        reply == SelectedRemovalReply.KEPT ||
+            (sent.isNotEmpty() && failure != null && groupChangeStillSending(failure, shown = everyoneGone))
 }
 
 /** The selected people still in the group and the account's rights, from one fresh read. */
@@ -145,13 +138,12 @@ private suspend fun ConversationController.attemptSelectedRemoval(
             SelectedRemovalReadBack(stillInGroup(selected), canAdministerMembersFromAuthoritativeRoster())
         }
     return when {
-        call.reply == SelectedRemovalReply.KEPT -> SelectedRemovalOutcome.StillSending
+        call.stillSending(readBack?.remaining?.isEmpty() == true) -> SelectedRemovalOutcome.StillSending
         // Nothing was sent, so an unreadable list leaves nothing in doubt.
         readBack == null ->
             SelectedRemovalOutcome.Settled(selected.takeIf { call.sent.isEmpty() }, failure = call.failure)
         call.failure is MarmotKitException.MemberNotInGroup && readBack.remaining.size in 1..<call.sent.size ->
             attemptSelectedRemoval(owner, readBack.remaining)
-        call.replyLost && readBack.remaining.isEmpty() -> SelectedRemovalOutcome.StillSending
         else -> SelectedRemovalOutcome.Settled(readBack.remaining, readBack.stillAdmin, call.failure)
     }
 }
@@ -207,7 +199,7 @@ private fun ConversationController.replyFromResult(
 ): SelectedRemovalReply {
     val applied = origin.ownsRosterChange(owner) && applyMutationDetails(owner.accountRef, result.details)
     return when {
-        result.summary.acceptDisposition != SendAcceptDispositionFfi.PUBLISHED -> SelectedRemovalReply.KEPT
+        groupChangeStillSending(result) -> SelectedRemovalReply.KEPT
         applied -> replyFromList(selected)
         else -> SelectedRemovalReply.OPEN
     }
@@ -239,14 +231,7 @@ private fun ConversationController.presentSelectedRemoval(
     when (outcome) {
         SelectedRemovalOutcome.Declined -> Unit
         SelectedRemovalOutcome.StillSending ->
-            // The same words as the notice in Chat info, without an action: MDK sends the change again by itself.
-            appState.presentConversationTransient(
-                owner.accountRef,
-                owner.groupIdHex,
-                R.string.group_pending_commit_sending_title,
-                AppText.Resource(R.string.group_pending_commit_sending_body),
-                TransientNoticeKind.Information,
-            )
+            appState.presentGroupChangeStillSending(owner.accountRef, owner.groupIdHex)
         is SelectedRemovalOutcome.Settled -> presentSettledRemoval(selected, outcome)
     }
 }

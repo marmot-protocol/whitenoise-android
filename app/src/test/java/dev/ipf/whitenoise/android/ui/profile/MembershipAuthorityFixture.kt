@@ -4,6 +4,7 @@ import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.GroupConversationSnapshotFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ChatListItem
@@ -26,6 +27,9 @@ internal class MembershipAuthorityFixture {
     val failures = ConcurrentHashMap.newKeySet<String>()
     val removedGroups = ConcurrentHashMap.newKeySet<String>()
     val commits = CopyOnWriteArrayList<Pair<String, List<String>>>()
+
+    /** How native answers a removal. It takes the person off this device's list whichever way it answers. */
+    @Volatile var removalDisposition = SendAcceptDispositionFfi.PUBLISHED
     val actorName = "Local admin"
     val actorNpub = "npub1424242424242424242424242424242424242424242424242424qamrcaj"
     val personNpub = "npub1enxvenxvenxvenxvenxvenxvenxvenxvenxvenxvenxvenxvenxqn2pktz"
@@ -169,6 +173,7 @@ internal class MembershipAuthorityFixture {
                         self,
                         account,
                     ).copy(details = after.details, managementState = after.managementState)
+                        .also { it.summary = it.summary.copy(acceptDisposition = removalDisposition) }
                 }
                 "npub" ->
                     when (args!![0]) {

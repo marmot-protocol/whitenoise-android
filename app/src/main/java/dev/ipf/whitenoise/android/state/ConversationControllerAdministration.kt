@@ -68,6 +68,7 @@ internal suspend fun ConversationController.resolveCanonicalInviteRefs(
         null
     }
 
+/** Says how a change of an admin role ended. Returns whether it is done, which one still being sent is not. */
 internal fun ConversationController.presentAdminCommitOutcome(
     outcome: GroupAdministrationCommitOutcome,
     adminAdded: Boolean,
@@ -78,6 +79,10 @@ internal fun ConversationController.presentAdminCommitOutcome(
                 if (adminAdded) R.string.toast_admin_added else R.string.toast_admin_removed,
             )
             true
+        }
+        GroupAdministrationCommitOutcome.STILL_SENDING -> {
+            conversationAccountRef?.let { appState.presentGroupChangeStillSending(it, group.groupIdHex) }
+            false
         }
         GroupAdministrationCommitOutcome.ROSTER_CHANGED -> {
             presentRosterChanged(R.string.toast_couldnt_update_admin)
@@ -296,11 +301,11 @@ internal fun ConversationController.ownsBlockedLeaveAction(
         appState.activeAccountRef == account &&
         appState.runtimeGeneration == conversationRuntimeGeneration
 
-/** Finish the already-granted transfer even if its caller is cancelled. */
+/** Finish the already-granted transfer even if its caller is cancelled, and say whether a relay has the step-down. */
 internal suspend fun ConversationController.completeAdminTransfer(
     account: String,
     target: String,
-) {
+): GroupAdministrationCommitOutcome =
     withContext(NonCancellable) {
         val demoteResult =
             try {
@@ -319,5 +324,5 @@ internal suspend fun ConversationController.completeAdminTransfer(
                 throw declined.refusal
             }
         applyMutationDetails(account, demoteResult.details)
+        demoteResult.adminOutcome()
     }
-}

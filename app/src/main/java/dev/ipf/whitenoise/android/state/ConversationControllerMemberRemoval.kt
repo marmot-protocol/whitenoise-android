@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.GroupMutationResultFfi
-import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CancellationException
 
@@ -53,14 +52,15 @@ private suspend fun ConversationController.removeQueuedMembers(
                     if (selected.isEmpty()) return@withRosterChangeAuthority rejectedRemovals(targets)
                     val result =
                         invokeQueuedRemovals(this@removeQueuedMembers, owner, selected) { attempted = selected }
+                    settleKeptRosterChange(owner, result, targets.size)?.let { return@withRosterChangeAuthority it }
                     if (!ownsRosterChange(owner)) return@withRosterChangeAuthority rejectedRemovals(targets)
-                    if (applyConfirmedRemovals(owner, result)) {
+                    if (applyMutationDetails(owner.accountRef, result.details)) {
                         removalOutcomes(targets, attempted)
                     } else {
                         this@removeQueuedMembers.reconcileRemovals(owner, targets, attempted)
                     }
                 }?.also { result ->
-                    if (!result.confirmed.all { it } && ownsRosterChange(owner)) {
+                    if (result.failed && ownsRosterChange(owner)) {
                         presentRemovalFailure(result.authorityUncertain)
                     }
                 } ?: rejectedRemovals(targets, authorityUncertain = true).also {
@@ -71,14 +71,6 @@ private suspend fun ConversationController.removeQueuedMembers(
             rejectedRemovals(targets)
         }
     }
-
-/** Applies the returned details before deciding whether a separate roster read is necessary. */
-private fun ConversationController.applyConfirmedRemovals(
-    owner: GroupRosterQueueOwner,
-    result: GroupMutationResultFfi,
-): Boolean =
-    applyMutationDetails(owner.accountRef, result.details) &&
-        result.summary.acceptDisposition != SendAcceptDispositionFfi.COMPLETION_UNKNOWN
 
 /** Distinguishes stale authority from an ambiguous native completion. */
 private suspend fun ConversationController.handleRemovalFailure(
@@ -131,7 +123,11 @@ private suspend fun ConversationController.reconcileRemovalFailure(
     failure: Throwable,
 ): GroupRosterChangeResult {
     val result = reconcileRemovals(owner, targets, attempted)
-    if (!result.confirmed.all { it } && ownsRosterChange(owner)) {
+    val gone = targets.filterIndexed { index, _ -> result.confirmed[index] }
+    if (groupChangeStillSending(failure, shown = attempted.isNotEmpty() && gone.containsAll(attempted))) {
+        return stillSendingRosterChange(owner, targets.size)
+    }
+    if (result.failed && ownsRosterChange(owner)) {
         val detail =
             if (result.authorityUncertain) R.string.toast_group_member_change_unconfirmed else R.string.error_try_again
         recordMutationFailure(

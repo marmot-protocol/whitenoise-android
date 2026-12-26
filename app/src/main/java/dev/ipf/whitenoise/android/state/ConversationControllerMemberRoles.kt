@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.GroupMutationResultFfi
-import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.state.OptimisticGroupRosterMutation.SetAdmin
@@ -41,6 +40,7 @@ private suspend fun ConversationController.commitQueuedAdminChange(
                     )
                 }
                 val result = invokeQueuedAdminChange(this@commitQueuedAdminChange, owner, change) { invoked = true }
+                settleKeptRosterChange(owner, result)?.let { return@withRosterChangeAuthority it }
                 if (applyConfirmedAdminChange(owner, change, result)) {
                     val confirmed = presentAdminCommitOutcome(GroupAdministrationCommitOutcome.COMMITTED, change.admin)
                     GroupRosterChangeResult(listOf(confirmed))
@@ -67,7 +67,6 @@ private fun ConversationController.applyConfirmedAdminChange(
 ): Boolean =
     ownsRosterChange(owner) &&
         applyMutationDetails(owner.accountRef, result.details) &&
-        result.summary.acceptDisposition != SendAcceptDispositionFfi.COMPLETION_UNKNOWN &&
         authoritativeAdminRoleMatches(change)
 
 /** Sends the exact reviewed member role change and rechecks it before acknowledging consent. */
@@ -158,12 +157,19 @@ suspend fun ConversationController.stepDownAsAdmin(): Boolean =
                             }
                         }
                     applyMutationDetails(account, result.details)
-                    GroupAdministrationCommitOutcome.COMMITTED
+                    result.adminOutcome()
                 }
             presentAdminCommitOutcome(outcome, adminAdded = false)
-        }.onFailure {
-            recordMutationFailure(R.string.toast_couldnt_update_admin, "GROUP_SELF_DEMOTE", it)
-        }.getOrDefault(false)
+        }.getOrElse { failure ->
+            val change = SetAdmin(activeAccountIdHex, admin = false)
+            presentRoleChangeFailure(
+                account,
+                change,
+                failure,
+                R.string.toast_couldnt_update_admin,
+                "GROUP_SELF_DEMOTE",
+            )
+        }
     }
 
 /**
@@ -175,8 +181,10 @@ suspend fun ConversationController.stepDownAsAdmin(): Boolean =
  * on, issue #417). If the grant succeeds but the self-demote fails, the
  * target keeps the admin rights they were just given and we surface a
  * partial-failure toast naming the mid-state rather than the generic
- * "couldn't update admin" copy. The caller (active account) must be an
- * admin; the target must not already be one.
+ * "couldn't update admin" copy. While no relay has the grant, MDK refuses
+ * another change, so the transfer stops there and says that the grant is
+ * still being sent. The caller (active account) must be an admin; the
+ * target must not already be one.
  */
 @Suppress("MaxLineLength")
 suspend fun ConversationController.transferAdmin(member: AppGroupMemberRecordFfi): Boolean =
@@ -198,13 +206,13 @@ suspend fun ConversationController.transferAdmin(member: AppGroupMemberRecordFfi
         // a self-demote failure reports the partial state honestly.
         var grantedBeforeDemote = false
         runCatchingCancellable {
-            val transferCommitted =
+            val outcome =
                 appState.withGroupCommitLock(account, group.groupIdHex) {
-                    val currentMember =
-                        authoritativeAdministrationTarget(target)
-                            ?: return@withGroupCommitLock false
-                    if (!GroupProjector.canTransferAdminTo(group, currentMember, activeAccountIdHex)) {
-                        return@withGroupCommitLock false
+                    val currentMember = authoritativeAdministrationTarget(target)
+                    if (currentMember == null ||
+                        !GroupProjector.canTransferAdminTo(group, currentMember, activeAccountIdHex)
+                    ) {
+                        return@withGroupCommitLock GroupAdministrationCommitOutcome.ROSTER_CHANGED
                     }
                     val promoteResult =
                         appState.runGroupChange(
@@ -217,36 +225,41 @@ suspend fun ConversationController.transferAdmin(member: AppGroupMemberRecordFfi
                                 promoteAdminDetailed(account, group.groupIdHex, target)
                             }
                         }
-                    grantedBeforeDemote = true
+                    grantedBeforeDemote = !groupChangeStillSending(promoteResult)
                     applyMutationDetails(account, promoteResult.details)
+                    if (!grantedBeforeDemote) return@withGroupCommitLock promoteResult.adminOutcome()
                     // The grant has already landed on the MLS group. If the scope is
                     // cancelled now, skipping the demote would strand both accounts as
                     // admin without telling the caller (runCatchingCancellable propagates
                     // cancellation past the partial-state branch). Run it to completion.
                     completeAdminTransfer(account, target)
-                    true
                 }
-            if (!transferCommitted) {
-                appState.present(
-                    R.string.toast_couldnt_update_admin,
-                    R.string.toast_cant_transfer_admin,
-                    copyable = true,
-                )
-                return@runCatchingCancellable false
-            }
-            presentConversationTransient(R.string.toast_admin_transferred)
-            true
-        }.onFailure {
+            presentTransferOutcome(outcome)
+        }.getOrElse { failure ->
             if (grantedBeforeDemote) {
                 // Target is now an admin but we couldn't step down. Tell the user
                 // so they can retry the step-down (or revoke the grant).
-                recordMutationFailure(
-                    R.string.toast_granted_but_couldnt_step_down,
-                    "GROUP_ADMIN_TRANSFER_STEP_DOWN",
-                    it,
-                )
+                val stepDown = SetAdmin(activeAccountIdHex.orEmpty(), admin = false)
+                val title = R.string.toast_granted_but_couldnt_step_down
+                presentRoleChangeFailure(account, stepDown, failure, title, "GROUP_ADMIN_TRANSFER_STEP_DOWN")
             } else {
-                recordMutationFailure(R.string.toast_couldnt_update_admin, "GROUP_ADMIN_TRANSFER", it)
+                val grant = SetAdmin(target, admin = true)
+                val title = R.string.toast_couldnt_update_admin
+                presentRoleChangeFailure(account, grant, failure, title, "GROUP_ADMIN_TRANSFER")
             }
-        }.getOrDefault(false)
+        }
+    }
+
+/** Reports a transfer that reached its end. Returns whether both of its changes are done. */
+private fun ConversationController.presentTransferOutcome(outcome: GroupAdministrationCommitOutcome): Boolean =
+    when (outcome) {
+        GroupAdministrationCommitOutcome.COMMITTED -> {
+            presentConversationTransient(R.string.toast_admin_transferred)
+            true
+        }
+        GroupAdministrationCommitOutcome.STILL_SENDING -> presentAdminCommitOutcome(outcome, adminAdded = false)
+        else -> {
+            appState.present(R.string.toast_couldnt_update_admin, R.string.toast_cant_transfer_admin, copyable = true)
+            false
+        }
     }

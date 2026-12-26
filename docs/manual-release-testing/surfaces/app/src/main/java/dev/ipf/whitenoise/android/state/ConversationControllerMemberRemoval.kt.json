@@ -51,6 +51,14 @@
         "test_ids": [
           "GRP-070"
         ]
+      },
+      {
+        "surface": "Removal of one person that no relay has confirmed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerMemberRemoval.kt",
+        "anchor": "settleKeptRosterChange(",
+        "test_ids": [
+          "GRP-006"
+        ]
       }
     ]
   }

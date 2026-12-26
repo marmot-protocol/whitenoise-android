@@ -16,10 +16,14 @@ internal data class GroupRosterQueueOwner(
     val activationGeneration: Long,
 )
 
+/** One result per queued change. [stillSending] says that MDK keeps an unconfirmed change, so it has not failed. */
 internal data class GroupRosterChangeResult(
     val confirmed: List<Boolean>,
     val authorityUncertain: Boolean = false,
-)
+    val stillSending: Boolean = false,
+) {
+    val failed: Boolean get() = !stillSending && !confirmed.all { it }
+}
 
 /** A running turn may still shed local invite targets until its first handoff. */
 internal class GroupRosterChangeTurn(

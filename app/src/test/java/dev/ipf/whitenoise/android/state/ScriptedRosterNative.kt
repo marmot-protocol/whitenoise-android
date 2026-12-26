@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import androidx.compose.runtime.MutableState
 import dev.ipf.marmotkit.GroupConversationSnapshotFfi
+import dev.ipf.marmotkit.GroupDetailsFfi
 import dev.ipf.marmotkit.GroupMutationResultFfi
 import dev.ipf.marmotkit.InviteMembersWithPlanResultFfi
 import dev.ipf.marmotkit.MarmotInterface
@@ -10,8 +11,8 @@ import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * A native group whose roster, rights and removal reply each test sets. Every removal call is recorded. [self] is the
- * account's member id and [accountRef] its account.
+ * A native group whose roster, rights and replies each test sets. Every removal and every change of an admin role is
+ * recorded. [self] is the account's member id and [accountRef] its account.
  */
 internal class ScriptedRosterNative(
     @Volatile var roster: List<String>,
@@ -26,6 +27,9 @@ internal class ScriptedRosterNative(
     val calls = CopyOnWriteArrayList<List<String>>()
     val invited = CopyOnWriteArrayList<List<String>>()
 
+    /** The role changes that reached native, as the member and whether they were to be an admin. */
+    val roleCalls = CopyOnWriteArrayList<Pair<String, Boolean>>()
+
     /** People this device no longer lists although no relay has confirmed the change, so everyone else still does. */
     val unpublished = CopyOnWriteArrayList<String>()
 
@@ -33,6 +37,8 @@ internal class ScriptedRosterNative(
     @Volatile var npubs = emptyMap<String, String>()
 
     @Volatile var onRemove: suspend (List<String>) -> GroupMutationResultFfi = { remove(it) }
+
+    @Volatile var onRole: suspend (String, Boolean) -> GroupMutationResultFfi = { id, admin -> setRole(id, admin) }
 
     /**
      * Replies as MDK does: it takes [ids] off this device's roster as soon as it accepts the change, also when
@@ -46,6 +52,30 @@ internal class ScriptedRosterNative(
         roster = roster - (ids - stillListed.toSet()).toSet()
         if (disposition != SendAcceptDispositionFfi.PUBLISHED) unpublished += ids
         return state().also { it.summary = it.summary.copy(acceptDisposition = disposition) }
+    }
+
+    /**
+     * Gives [id] the role on this device as soon as MDK accepts the change, as [remove] does for people. With [shown]
+     * false this device still lists the old role.
+     */
+    fun setRole(
+        id: String,
+        admin: Boolean,
+        disposition: SendAcceptDispositionFfi = SendAcceptDispositionFfi.PUBLISHED,
+        shown: Boolean = true,
+    ): GroupMutationResultFfi {
+        if (shown) admins = if (admin) admins + id else admins - id
+        if (disposition != SendAcceptDispositionFfi.PUBLISHED) unpublished += id
+        return state().also { it.summary = it.summary.copy(acceptDisposition = disposition) }
+    }
+
+    /** Records one role change, then replies as the test scripted. */
+    private suspend fun changeRole(
+        id: String,
+        admin: Boolean,
+    ): GroupMutationResultFfi {
+        roleCalls += id to admin
+        return onRole(id, admin)
     }
 
     /** The current roster and rights as one native reply. */
@@ -71,6 +101,35 @@ internal class ScriptedRosterNative(
                 ): GroupMutationResultFfi {
                     calls += memberRefs.toList()
                     return onRemove(memberRefs)
+                }
+
+                /** Makes someone an admin as the test scripted. */
+                override suspend fun promoteAdminDetailed(
+                    accountRef: String,
+                    groupIdHex: String,
+                    memberRef: String,
+                ) = changeRole(memberRef, admin = true)
+
+                /** Takes the role from someone else as the test scripted. */
+                override suspend fun demoteAdminDetailed(
+                    accountRef: String,
+                    groupIdHex: String,
+                    memberRef: String,
+                ) = changeRole(memberRef, admin = false)
+
+                /** Takes the role from the account itself as the test scripted. */
+                override suspend fun selfDemoteAdminDetailed(
+                    accountRef: String,
+                    groupIdHex: String,
+                ) = changeRole(self, admin = false)
+
+                /** The members and rights on this device, or an error while the list is unreadable. */
+                override suspend fun groupDetails(
+                    accountRef: String,
+                    groupIdHex: String,
+                ): GroupDetailsFfi {
+                    if (!readable) throw MarmotKitException.Runtime("unreadable")
+                    return state().details
                 }
 
                 /** The fresh read of members and rights, counted, or an error while the list is unreadable. */
