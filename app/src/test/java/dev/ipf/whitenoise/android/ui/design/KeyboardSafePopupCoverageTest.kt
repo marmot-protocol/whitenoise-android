@@ -87,11 +87,21 @@ class KeyboardSafePopupCoverageTest {
         )
     }
 
+    /** Callers can style and name the scrim, and an unnamed scrim still reads as a localized Dismiss button. */
     @Test fun keyboardSafePopupAcceptsCallerScrimStylingAndSemantics() {
         val source = keyboardSafePopupSource().readText()
         val body = source.functionBody("KeyboardSafePopup")
         assertTrue("scrim customization must remain optional", "scrimModifier: Modifier = Modifier" in source)
         assertTrue("the full-window dismissal scrim must apply caller decoration", ".then(scrimModifier)" in body)
+        val afterCaller = body.substringAfter(".then(scrimModifier)")
+        assertTrue(
+            "every scrim must default to a localized Dismiss button that a caller's own name and role override",
+            "contentDescription = dismissLabel" in afterCaller && "role = Role.Button" in afterCaller,
+        )
+        assertTrue(
+            "the popup's own dismissal action must name itself",
+            "onClick(label = dismissLabel)" in body.substringBefore(".then(scrimModifier)"),
+        )
     }
 
     /** The popup passes the caller's position provider through to the platform popup. */

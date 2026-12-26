@@ -12,7 +12,7 @@
     <string name="share_import_metadata">檔案中繼資料無效或大小已變更。</string>
     <string name="share_import_storage">私有儲存空間無法使用或已滿。</string>
     <string name="share_import_interrupted">匯入已中斷。請重新分享檔案。</string>
-    <string name="share_import_progress">檔案 %1$d/%2$d：%3$d 位元組</string>
+    <string name="share_import_progress">檔案 %1$d/%2$d：%3$s</string>
     <string name="share_import_rejected_count">未匯入的檔案：%1$d</string>
     <string name="share_import_recovered_limit">選取的附件超過了 100 個。傳送前請移除多餘的附件。</string>
 </resources>

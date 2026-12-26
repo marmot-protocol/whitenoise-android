@@ -98,7 +98,7 @@ class NotificationFirstPostIntegrationTest {
 
     /** Proves typed Markdown and a known mention are complete on the sole first write. */
     @Test
-    fun typedMarkdownMentionIsResolvedOnTheOnlyFirstWriteWithinTheDeadline() =
+    fun typedMarkdownMentionIsResolvedOnTheOnlyFirstWrite() =
         runBlocking {
             val events = CopyOnWriteArrayList<NotificationFirstPostTimingEvent>()
             NotificationBootstrapTestFixture(
@@ -118,7 +118,6 @@ class NotificationFirstPostIntegrationTest {
                     delay(NO_ADDITIONAL_WRITE_WINDOW_MS)
                     val contentEvent = events.single { it.stage == NotificationFirstPostTimingStage.ContentComplete }
                     assertEquals("resolved_before_deadline", contentEvent.outcome)
-                    assertTrue(contentEvent.stageElapsedMillis in 0L..FIRST_POST_CONTENT_DEADLINE_MS)
                     assertEquals("hello @Alice", fixture.activeNotification().contentText())
                     assertFalse(fixture.activeNotification().contentText().contains("**"))
                     assertFalse(fixture.activeNotification().contentText().contains(MENTION_NPUB))
@@ -244,7 +243,6 @@ class NotificationFirstPostIntegrationTest {
                     delay(NO_ADDITIONAL_WRITE_WINDOW_MS)
                     val contentEvent = events.single { it.stage == NotificationFirstPostTimingStage.ContentComplete }
                     assertEquals("resolved_before_deadline", contentEvent.outcome)
-                    assertTrue(contentEvent.stageElapsedMillis in 0L..FIRST_POST_CONTENT_DEADLINE_MS)
                     assertEquals(
                         "Persisted Alice",
                         fixture
@@ -453,28 +451,42 @@ class NotificationFirstPostIntegrationTest {
                     fixture.awaitNotificationPosted()
                     awaitLatch(fetchStarted)
                     val contentEvent = events.single { it.stage == NotificationFirstPostTimingStage.ContentComplete }
-                    assertTrue(
-                        "cold avatar work must not outlive the same bounded content outcome",
-                        contentEvent.outcome in setOf("resolved_before_deadline", "timeout_fallback"),
+                    assertEquals(
+                        "cold avatar work must not hold the card",
+                        "resolved_before_deadline",
+                        contentEvent.outcome,
                     )
-                    assertTrue(contentEvent.stageElapsedMillis in 0L..FIRST_POST_CONTENT_DEADLINE_MS)
-                    val expectedWritesBeforeAvatar = if (contentEvent.outcome == "resolved_before_deadline") 1 else 2
-                    assertEquals(expectedWritesBeforeAvatar, writesAtFetch.get())
-                    assertEquals(expectedWritesBeforeAvatar, writes.get())
+                    assertEquals(1, writesAtFetch.get())
+                    assertEquals(1, writes.get())
                     releaseFetch.countDown()
-                    withTimeout(5_000L) {
-                        while (AvatarImageLoader.peekBitmap(AVATAR_URL) == null) delay(10L)
-                    }
-                    awaitPlatformWrites(expectedWritesBeforeAvatar + 1)
-                    delay(NO_ADDITIONAL_WRITE_WINDOW_MS)
-                    assertEquals(expectedWritesBeforeAvatar + 1, FirstPostRecordingNotificationManager.posts.size)
-                    val pictured = FirstPostRecordingNotificationManager.posts.last()
-                    assertTrue(pictured.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
-                    assertEquals("the picture is not a text correction", expectedWritesBeforeAvatar, writes.get())
+                    assertPictureAddedSilently(writes)
                 }
             } finally {
                 releaseFetch.countDown()
                 fixture.close()
+            }
+        }
+
+    /** Waits for the fetched avatar and checks that it arrives in exactly one silent, non-text write. */
+    private suspend fun assertPictureAddedSilently(writes: AtomicInteger) {
+        withTimeout(5_000L) {
+            while (AvatarImageLoader.peekBitmap(AVATAR_URL) == null) delay(10L)
+        }
+        awaitPlatformWrites(2)
+        delay(NO_ADDITIONAL_WRITE_WINDOW_MS)
+        assertEquals(2, FirstPostRecordingNotificationManager.posts.size)
+        val pictured = FirstPostRecordingNotificationManager.posts.last()
+        assertTrue(pictured.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+        assertEquals("the picture is not a text correction", 1, writes.get())
+    }
+
+    /** The other tests here lift this limit or hold a read past it, so this one pins the value the app itself uses. */
+    @Test
+    fun theAppGivesTheFirstContentSeventyFiveMilliseconds() =
+        runBlocking {
+            NotificationBootstrapTestFixture(context = context, keepFirstPostContentDeadline = true).use { fixture ->
+                val stage = fixture.appState.notificationFirstPostContentCoordinator.startStage()
+                assertEquals(75L, stage.deadlineAtElapsedMillis - stage.startedAtElapsedMillis)
             }
         }
 
@@ -492,6 +504,7 @@ class NotificationFirstPostIntegrationTest {
                     senderPictureUrl = AVATAR_URL,
                     previewText = "**resolved text**",
                     notificationFirstPostTimingObserver = events::add,
+                    keepFirstPostContentDeadline = true,
                     onDisplayName = { call, _ ->
                         if (call == 1) releaseFirstRead.await(5, TimeUnit.SECONDS)
                         "Alice"
@@ -659,6 +672,7 @@ class NotificationFirstPostIntegrationTest {
                 context = context,
                 previewText = "**resolved after fallback**",
                 messageIdHex = MESSAGE_ID_HEX,
+                keepFirstPostContentDeadline = true,
                 onDisplayName = { _, _ ->
                     releaseFirstRead.await(5, TimeUnit.SECONDS)
                     "Alice"
@@ -872,7 +886,6 @@ class NotificationFirstPostIntegrationTest {
         const val AVATAR_URL = "https://profiles.example/alice.png"
         const val MENTION_NPUB = "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6"
         const val MENTION_ACCOUNT_ID_HEX = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-        const val FIRST_POST_CONTENT_DEADLINE_MS = 100L
         const val NO_ADDITIONAL_WRITE_WINDOW_MS = 250L
     }
 }

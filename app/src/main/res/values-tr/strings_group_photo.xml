@@ -9,4 +9,5 @@
     <string name="group_photo_upload_title">Bu fotoğraf grup için kullanılsın mı?</string>
     <string name="group_photo_upload_notice">Fotoğraf herkese açık bir görsel sunucusuna yüklenecek. Bağlantıya sahip herkes görüntüleyebilecek.</string>
     <string name="group_photo_upload_confirm">Devam</string>
+    <string name="group_image_emoji_remove">Kaldır: %1$s</string>
 </resources>

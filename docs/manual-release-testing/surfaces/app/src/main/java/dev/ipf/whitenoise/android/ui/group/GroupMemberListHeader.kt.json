@@ -9,7 +9,17 @@
         "anchor": "fun GroupMemberListHeader(",
         "test_ids": [
           "GRP-001",
-          "GRP-054"
+          "GRP-054",
+          "GRP-072"
+        ]
+      },
+      {
+        "surface": "GroupMemberHeadingRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberListHeader.kt",
+        "anchor": "fun GroupMemberHeadingRow(",
+        "test_ids": [
+          "GRP-054",
+          "GRP-072"
         ]
       },
       {
