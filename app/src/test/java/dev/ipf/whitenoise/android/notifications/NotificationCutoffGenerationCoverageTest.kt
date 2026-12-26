@@ -13,10 +13,10 @@ class NotificationCutoffGenerationCoverageTest {
         val dismiss =
             appModuleSource("$NOTIFICATIONS/ConversationNotificationRetirement.kt")
                 .functionBody("dismissDeterministicCard")
-        val veto = dismiss.indexOf("ConversationCardPostedRegistry.hasPostedAfter(key.tag, key.id, cutoffMs)")
+        val veto = dismiss.indexOf("ConversationCardPostedRegistry.hasPostedAfter(key.tag, key.id, effectiveCutoffMs)")
         assertTrue("retirement checks for a newer app write", veto >= 0)
         assertTrue("the veto precedes the stale listing", veto < dismiss.indexOf("val listed ="))
-        assertTrue("the veto precedes the cancel", veto < dismiss.indexOf("publisher.cancelNotification("))
+        assertTrue("the veto precedes the cancel", veto < dismiss.lastIndexOf("cancelDeterministicCard("))
     }
 
     private companion object {
