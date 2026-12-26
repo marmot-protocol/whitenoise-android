@@ -25,13 +25,19 @@ internal class ConversationAlertPreferences(
         channel: NotificationChannelSpec,
     ): Boolean? = key(accountRef, groupIdHex, channel)?.let { _state.value[it] }
 
+    /**
+     * Saves [enabled] for [channel] in the chat. [mayWrite] is asked under the lock [clearAccount] takes, so a write
+     * it refuses can never land after the account's choices were cleared. Returns whether the choice was saved.
+     */
     fun setEnabled(
         accountRef: String,
         groupIdHex: String,
         channel: NotificationChannelSpec,
         enabled: Boolean,
+        mayWrite: () -> Boolean = { true },
     ): Boolean =
         synchronized(mutationLock) {
+            if (!mayWrite()) return@synchronized false
             val canonicalId = groupIdHex.lowercase()
             val key = key(accountRef, canonicalId, channel) ?: return@synchronized false
             val index = indexKey(accountRef)

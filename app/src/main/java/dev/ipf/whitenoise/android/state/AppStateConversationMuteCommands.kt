@@ -62,7 +62,7 @@ fun WhiteNoiseAppState.muteConversationUntil(
 }
 
 /** Whether [accountRef] is signed in and not being signed out or wiped, whatever account is active meanwhile. */
-private fun WhiteNoiseAppState.canStillSendMute(accountRef: String): Boolean =
+internal fun WhiteNoiseAppState.canStillSendMute(accountRef: String): Boolean =
     accounts.any { it.label == accountRef && !it.signedOut } &&
         !accountSession.teardownSuppression.isSuppressed(accountRef)
 

@@ -32,33 +32,9 @@ internal fun WhiteNoiseAppState.groupDetailsMuteDisplay(
         )
     }
 
-fun WhiteNoiseAppState.conversationNotifyMode(groupIdHex: String): ChatNotifyMode {
-    val accountRef = activeAccountRef ?: return ChatNotifyMode.ALL
-    return chatMutePreferences.mode(accountRef, groupIdHex)
-}
-
 fun WhiteNoiseAppState.conversationVibrationPattern(groupIdHex: String): ConversationVibrationPattern {
     val accountRef = activeAccountRef ?: return ConversationVibrationPattern.SYSTEM_DEFAULT
     return conversationVibrationPreferences.pattern(accountRef, groupIdHex)
-}
-
-/** The All/Only-mentions preference to show when the chat isn't muted. */
-fun WhiteNoiseAppState.conversationRestoreNotifyMode(groupIdHex: String): ChatNotifyMode {
-    val accountRef = activeAccountRef ?: return ChatNotifyMode.ALL
-    return chatMutePreferences.restoreNotifyMode(accountRef, groupIdHex)
-}
-
-fun WhiteNoiseAppState.setConversationNotifyMode(
-    groupIdHex: String,
-    mode: ChatNotifyMode,
-) {
-    val accountRef = activeAccountRef ?: return
-    if (mode == ChatNotifyMode.NONE) {
-        setConversationMuted(groupIdHex, true)
-    } else {
-        chatMutePreferences.setNotifyForMode(accountRef, groupIdHex, mode)
-        setConversationMuted(groupIdHex, false)
-    }
 }
 
 internal fun WhiteNoiseAppState.acceptAuthoritativeMuteProjection(
@@ -69,12 +45,4 @@ internal fun WhiteNoiseAppState.acceptAuthoritativeMuteProjection(
 ) {
     accountRef ?: return
     chatMuteOwner.acceptProjection(ChatMutePreferences.compositeKey(accountRef, groupIdHex), muted, mutedUntilMs)
-}
-
-fun WhiteNoiseAppState.setConversationNotifyForMode(
-    groupIdHex: String,
-    mode: ChatNotifyMode,
-) {
-    val accountRef = activeAccountRef ?: return
-    chatMutePreferences.setNotifyForMode(accountRef, groupIdHex, mode)
 }

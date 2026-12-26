@@ -18,17 +18,19 @@ import dev.ipf.whitenoise.android.state.ChatNotifyMode
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.authoritativeConversationMuteSettings
-import dev.ipf.whitenoise.android.state.conversationRestoreNotifyMode
+import dev.ipf.whitenoise.android.state.conversationNotifyModeOrNull
 import dev.ipf.whitenoise.android.state.groupDetailsMuteDisplay
 import dev.ipf.whitenoise.android.state.isConversationMutePending
+import dev.ipf.whitenoise.android.state.lastWrittenNotifyMode
 import dev.ipf.whitenoise.android.state.muteConversationFor
 import dev.ipf.whitenoise.android.state.muteConversationUntil
-import dev.ipf.whitenoise.android.state.setConversationNotifyMode
+import dev.ipf.whitenoise.android.state.pendingMode
+import dev.ipf.whitenoise.android.state.setConversationMuted
 
 /**
  * One mute/unmute owner for a conversation, shared by chat details and the optional header shortcut so both
- * read the same MDK state and run the same commands. Muting asks for a duration; unmuting restores the
- * All/Only-mentions preference the mute hid.
+ * read the same MDK state and run the same commands. Muting asks for a duration, unmuting leaves MDK's
+ * All/Only-mentions mode as it was.
  */
 internal class ConversationMuteControl(
     private val appState: WhiteNoiseAppState,
@@ -36,7 +38,8 @@ internal class ConversationMuteControl(
     val muted: Boolean,
     val mutedUntilMs: Long?,
     val pending: Boolean,
-    val restoreMode: ChatNotifyMode,
+    /** MDK's All/Only-mentions mode for the chat, independent of the mute. */
+    val notifyMode: ChatNotifyMode,
     private val dialogOpen: MutableState<Boolean>,
     /** False once the account, runtime or chat that built this control is no longer current. */
     private val isCurrent: () -> Boolean,
@@ -64,10 +67,10 @@ internal class ConversationMuteControl(
         dialogOpen.value = true
     }
 
-    /** Restores the notify mode saved before the mute; no confirmation. */
+    /** Clears the mute without confirmation. */
     fun unmute() {
         if (!isCurrent()) return
-        appState.setConversationNotifyMode(groupIdHex, restoreMode)
+        appState.setConversationMuted(groupIdHex, false)
     }
 
     /** Closes the duration choice and mutes until [target]. */
@@ -87,15 +90,18 @@ internal class ConversationMuteControl(
     }
 }
 
-/** Reads the conversation's mute state the way chat details always has: list row first, targeted read otherwise. */
+/**
+ * Reads the conversation's mute state the way chat details always has: list row first, targeted read otherwise. Its
+ * All/Only-mentions mode is a choice still waiting to move to MDK when there is one, otherwise MDK's mode.
+ */
 @Composable
 internal fun rememberConversationMuteControl(
     appState: WhiteNoiseAppState,
     controller: ConversationController,
 ): ConversationMuteControl {
     val groupIdHex = controller.group.groupIdHex
-    val chatNotificationState by appState.chatMutePreferences.state.collectAsState()
-    val notificationModes = chatNotificationState.notificationModes
+    val pendingModes by appState.chatMutePreferences.state.collectAsState()
+    val modeWrites by appState.chatMuteRepository.modeWrites.collectAsState()
     var targetedMuteSettings by remember(appState.activeAccountRef, groupIdHex) {
         mutableStateOf<ChatNotificationSettingsFfi?>(null)
     }
@@ -107,11 +113,16 @@ internal fun rememberConversationMuteControl(
     }
     val display = appState.groupDetailsMuteDisplay(groupIdHex, controller.latestChatListRow, targetedMuteSettings)
     val pending = appState.isConversationMutePending(groupIdHex)
-    // Android retains only the All/Only-mentions preference behind MDK's mute.
-    val restoreMode =
-        remember(appState.activeAccountRef, groupIdHex, notificationModes) {
-            appState.conversationRestoreNotifyMode(groupIdHex)
-        }
+    // MDK owns the All/Only-mentions mode, a choice waiting to migrate still shows until MDK holds it — All included,
+    // which the mode the category save reads leaves out.
+    var notifyMode by remember(appState.activeAccountRef, groupIdHex) { mutableStateOf(ChatNotifyMode.ALL) }
+    LaunchedEffect(appState.activeAccountRef, groupIdHex, pendingModes, modeWrites) {
+        val accountRef = appState.activeAccountRef ?: return@LaunchedEffect
+        val read =
+            appState.chatMutePreferences.pendingMode(accountRef, groupIdHex)
+                ?: appState.conversationNotifyModeOrNull(accountRef, groupIdHex)
+        (read ?: appState.lastWrittenNotifyMode(accountRef, groupIdHex))?.let { notifyMode = it }
+    }
     val dialogOpen = remember(controller) { mutableStateOf(false) }
     // A callback captured before an account switch or runtime restart must not write to the new session.
     val runtime = appState.runtimeGeneration
@@ -121,7 +132,7 @@ internal fun rememberConversationMuteControl(
         display.muted,
         display.mutedUntilMs,
         pending,
-        restoreMode,
+        notifyMode,
         dialogOpen,
         isCurrent = { controller.isCurrentGroupMutationOwner(appState, runtime) },
     )

@@ -50,7 +50,7 @@ class NewGroupNotificationDefaultsTest {
         }
     }
 
-    /** New groups and DMs deliver ordinary messages; explicit mentions-only remains scoped to one account/group. */
+    /** New groups and DMs deliver ordinary messages, a mentions-only choice awaiting migration stays scoped. */
     @Test
     fun allMessagesDefaultAndExplicitMentionsReachDeliveryPolicy() {
         val state = freshState()
@@ -58,7 +58,7 @@ class NewGroupNotificationDefaultsTest {
             val ordinary = update()
             assertTrue(state.shouldPostNotification(ordinary, false))
             assertTrue(state.shouldPostNotification(ordinary.copy(isDm = true), false))
-            state.setConversationNotifyForMode("group", ChatNotifyMode.MENTIONS_ONLY)
+            state.chatMutePreferences.setNotifyForMode("alice", "group", ChatNotifyMode.MENTIONS_ONLY)
             assertFalse(state.shouldPostNotification(ordinary, false))
             assertTrue(state.shouldPostNotification(ordinary.copy(isMention = true), false))
             assertTrue(state.shouldPostNotification(ordinary.copy(accountRef = "bob"), false))
@@ -70,7 +70,7 @@ class NewGroupNotificationDefaultsTest {
         }
     }
 
-    /** Normal mute keeps supported mentions; unmute restores either saved mode without changing preferences. */
+    /** Normal mute keeps supported mentions, unmute leaves either mode as it was without writing a host choice. */
     @Test
     fun muteAndUnmuteRestoreEachSelectedMode() =
         runTest {
@@ -84,10 +84,9 @@ class NewGroupNotificationDefaultsTest {
             }
             try {
                 for (mode in listOf(ChatNotifyMode.ALL, ChatNotifyMode.MENTIONS_ONLY)) {
-                    state.setConversationNotifyForMode("group", mode)
+                    state.chatMutePreferences.setNotifyForMode("alice", "group", mode)
                     state.setConversationMuted("group", true)
                     assertTrue(gateway.current.muted)
-                    assertEquals(mode, state.conversationRestoreNotifyMode("group"))
                     assertFalse(state.shouldPostNotification(update(), gateway.current.muted))
                     assertTrue(state.shouldPostNotification(update().copy(isMention = true), gateway.current.muted))
                     assertFalse(
@@ -98,7 +97,7 @@ class NewGroupNotificationDefaultsTest {
                     )
                     state.setConversationMuted("group", false)
                     assertFalse(gateway.current.muted)
-                    assertEquals(mode, state.conversationNotifyMode("group"))
+                    assertEquals(mode, state.chatMutePreferences.pendingMode("alice", "group"))
                     assertEquals(
                         mode == ChatNotifyMode.ALL,
                         state.shouldPostNotification(update(), gateway.current.muted),
@@ -163,6 +162,16 @@ class NewGroupNotificationDefaultsTest {
         ): ChatNotificationSettingsFfi {
             current = read(accountRef, groupIdHex).copy(muted = true, mutedUntilMs = mutedUntilMs)
             commands += true
+            return current
+        }
+
+        /** Models a confirmed native mode write, which leaves the mute alone. */
+        override fun setMode(
+            accountRef: String,
+            groupIdHex: String,
+            mode: ChatNotificationModeFfi,
+        ): ChatNotificationSettingsFfi {
+            current = read(accountRef, groupIdHex).copy(mode = mode)
             return current
         }
 

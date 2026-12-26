@@ -80,6 +80,13 @@ private class AdmissionMuteGateway : ChatMuteGateway {
         return current
     }
 
+    /** Not exercised here, a mode write would be a test bug. */
+    override fun setMode(
+        accountRef: String,
+        groupIdHex: String,
+        mode: ChatNotificationModeFfi,
+    ): ChatNotificationSettingsFfi = error("mode writes are outside this test")
+
     /** MDK's notification settings for the test chat, muted or not, notifying for every message otherwise. */
     private fun settings(muted: Boolean) =
         ChatNotificationSettingsFfi(

@@ -44,6 +44,7 @@ import dev.ipf.whitenoise.android.state.ChatNotifyMode
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.captureConversationChannelWriteGuard
 import dev.ipf.whitenoise.android.state.conversationAlertPreferences
+import dev.ipf.whitenoise.android.state.saveAlertChoice
 import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
 import dev.ipf.whitenoise.android.ui.common.observeLifecycleEvent
 import dev.ipf.whitenoise.android.ui.settings.SettingsExplainer
@@ -299,9 +300,12 @@ private fun NotificationCategoriesLoadingRow() {
     }
 }
 
-/** Renders prepared category rows and coalesces taps until Android returns control. */
+/**
+ * Renders prepared category rows and coalesces taps until Android returns control. An alert save runs in the
+ * account-owned [saveAlertChoice], so leaving this page never cuts it short, and it reports its own failure.
+ */
 @Suppress("LongMethod", "LongParameterList", "CyclomaticComplexMethod")
-// Lifecycle-owned channel launch and durable alert writes share one scope.
+// Lifecycle-owned channel launches and the waits on account-owned alert saves share one scope.
 @Composable
 private fun LoadedNotificationCategories(
     appState: WhiteNoiseAppState,
@@ -356,13 +360,7 @@ private fun LoadedNotificationCategories(
                 pendingChannel = setting.channel
                 coroutineScope.launch {
                     try {
-                        val saved =
-                            withContext(Dispatchers.IO) {
-                                preferences.setEnabled(accountRef, groupIdHex, setting.channel, enabled)
-                            }
-                        if (!saved && appState.activeAccountRef == accountRef) {
-                            appState.present(R.string.toast_notification_scope_update_failed)
-                        }
+                        appState.saveAlertChoice(accountRef, groupIdHex, setting.channel, enabled)
                     } finally {
                         pendingChannel = null
                     }

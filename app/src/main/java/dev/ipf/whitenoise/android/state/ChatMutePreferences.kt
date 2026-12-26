@@ -31,7 +31,11 @@ internal data class LegacyMuteEntry(
     val restoreMode: ChatNotifyMode,
 )
 
-/** Android-owned ALL/MENTIONS delivery preference plus a read-once legacy mute migration source. */
+/**
+ * Read-once migration sources: the ALL/MENTIONS choices that predate MDK's per-chat notification mode (#5283),
+ * legacy mutes, and the mentions-only choice a category save owes MDK until it finishes. Entries leave only after
+ * MDK confirms the migrated value.
+ */
 class ChatMutePreferences(
     context: Context,
     private val preferences: SharedPreferences =
@@ -50,11 +54,52 @@ class ChatMutePreferences(
         compositeKeyOrNull(accountRef, groupIdHex)?.let(_state.value.notificationModes::get)
             ?: ChatNotifyMode.ALL
 
-    /** Returns the delivery preference retained beneath the independent native mute. */
-    fun restoreNotifyMode(
+    /**
+     * Drops a choice once MDK holds it. With [expected], a choice that changed since it was read stays for the
+     * next pass. Returns whether the store was saved.
+     */
+    internal fun confirmNotifyModeMigrated(
         accountRef: String,
         groupIdHex: String,
-    ): ChatNotifyMode = mode(accountRef, groupIdHex)
+        expected: ChatNotifyMode?,
+    ): Boolean {
+        val key = compositeKeyOrNull(accountRef, groupIdHex) ?: return false
+        return synchronized(mutationLock) {
+            val modes = _state.value.notificationModes
+            val current = modes[key]
+            when {
+                current == null -> true
+                expected != null && current != expected -> false
+                else -> {
+                    val remaining = modes - key
+                    persistModes(preferences.edit(), remaining).commit().also { saved ->
+                        if (saved) _state.value = ChatNotificationState(remaining)
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Records [mode] as a choice MDK still owes this chat, so the next launch's migration applies it unless the entry
+     * is confirmed first. Writes only while [mayWrite] allows it, under the lock account removal takes, so an account
+     * being signed out or wiped never gets the entry back. Returns whether the store was saved.
+     */
+    internal fun keepPendingMode(
+        accountRef: String,
+        groupIdHex: String,
+        mode: ChatNotifyMode,
+        mayWrite: () -> Boolean,
+    ): Boolean {
+        val key = compositeKeyOrNull(accountRef, groupIdHex) ?: return false
+        return synchronized(mutationLock) {
+            if (!mayWrite()) return@synchronized false
+            val updated = _state.value.notificationModes + (key to mode)
+            persistModes(preferences.edit(), updated).commit().also { saved ->
+                if (saved) _state.value = ChatNotificationState(updated)
+            }
+        }
+    }
 
     /** Persists explicit opt-in or mentions-only without modifying native mute state. */
     fun setNotifyForMode(
@@ -265,3 +310,20 @@ class ChatMutePreferences(
                     .associateWith { ChatNotifyMode.MENTIONS_ONLY }
     }
 }
+
+/** The choice still waiting to move to MDK, or null once MDK owns this chat's mode. */
+internal fun ChatMutePreferences.pendingMode(
+    accountRef: String,
+    groupIdHex: String,
+): ChatNotifyMode? {
+    val key = ChatMutePreferences.compositeKeyOrNull(accountRef, groupIdHex) ?: return null
+    return state.value.notificationModes[key]
+}
+
+/** Every choice still waiting to move to MDK, as account, group and mode. */
+internal fun ChatMutePreferences.pendingModes(): List<Triple<String, String, ChatNotifyMode>> =
+    state.value.notificationModes.mapNotNull { (key, mode) ->
+        val account = key.substringBeforeLast('|', missingDelimiterValue = "")
+        val group = key.substringAfterLast('|', missingDelimiterValue = "")
+        Triple(account, group, mode).takeIf { account.isNotEmpty() && group.isNotEmpty() }
+    }

@@ -1,11 +1,16 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.ChatNotificationModeFfi
 import dev.ipf.marmotkit.ChatNotificationSettingsFfi
 import dev.ipf.marmotkit.MarmotInterface
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -25,6 +30,13 @@ internal interface ChatMuteGateway {
     fun unmute(
         accountRef: String,
         groupIdHex: String,
+    ): ChatNotificationSettingsFfi
+
+    /** Sets which messages in one chat notify (mdk#4318), leaving the mute unchanged. */
+    fun setMode(
+        accountRef: String,
+        groupIdHex: String,
+        mode: ChatNotificationModeFfi,
     ): ChatNotificationSettingsFfi
 }
 
@@ -46,6 +58,13 @@ internal class MarmotChatMuteGateway(
         accountRef: String,
         groupIdHex: String,
     ): ChatNotificationSettingsFfi = marmot().clearChatMuted(accountRef, groupIdHex)
+
+    /** Writes the chat's notification mode to MDK. */
+    override fun setMode(
+        accountRef: String,
+        groupIdHex: String,
+        mode: ChatNotificationModeFfi,
+    ): ChatNotificationSettingsFfi = marmot().setChatNotificationMode(accountRef, groupIdHex, mode)
 }
 
 /** Serialized, off-main command boundary for MDK-owned chat mute state. */
@@ -57,6 +76,16 @@ internal class ChatMuteRepository(
     private val lockTable = mutableMapOf<Key, Entry>()
     private val commandQueueGuard = Any()
     private val commandTails = mutableMapOf<Key, CompletableDeferred<Unit>>()
+
+    /** Each chat's multi-step notification changes, so one runs from its first read to its last write alone. */
+    private val transitions = KeyedMutexPool()
+    private val _modeWrites = MutableStateFlow<Map<Pair<String, String>, ChatNotificationModeFfi>>(emptyMap())
+
+    /**
+     * The last mode MDK confirmed for each chat written in this process, keyed by account and group. A change
+     * makes screens read MDK again, and the value stands in when that read fails.
+     */
+    val modeWrites: StateFlow<Map<Pair<String, String>, ChatNotificationModeFfi>> = _modeWrites.asStateFlow()
 
     suspend fun settings(
         accountRef: String,
@@ -91,6 +120,35 @@ internal class ChatMuteRepository(
                 matches = { !it.muted },
             ) { gateway.unmute(accountRef, groupIdHex) }
         }
+
+    /**
+     * Runs [block] as the chat's only multi-step notification change, after every earlier one has finished, in the
+     * order the calls arrived. Single commands keep their own queue, so [block] may still call them.
+     */
+    suspend fun <T> transition(
+        accountRef: String,
+        groupIdHex: String,
+        block: suspend () -> T,
+    ): T = transitions.withLock(ChatMutePreferences.compositeKey(accountRef, groupIdHex), block)
+
+    /**
+     * Writes [mode] to MDK, an ambiguous failure succeeds only when MDK already reports [mode]. A write that
+     * [isCurrent] no longer allows when its turn comes fails without reaching MDK.
+     */
+    suspend fun setMode(
+        accountRef: String,
+        groupIdHex: String,
+        mode: ChatNotificationModeFfi,
+        isCurrent: () -> Boolean = { true },
+    ): Result<ChatNotificationSettingsFfi> =
+        command(accountRef, groupIdHex) {
+            check(isCurrent()) { "Chat notification write retired" }
+            resolveAmbiguous(
+                accountRef = accountRef,
+                groupIdHex = groupIdHex,
+                matches = { it.mode == mode },
+            ) { gateway.setMode(accountRef, groupIdHex, mode) }
+        }.onSuccess { confirmed -> _modeWrites.update { it + ((accountRef to groupIdHex) to confirmed.mode) } }
 
     private suspend fun command(
         accountRef: String,
