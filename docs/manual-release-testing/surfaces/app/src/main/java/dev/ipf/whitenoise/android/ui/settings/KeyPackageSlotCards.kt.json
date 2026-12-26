@@ -20,6 +20,16 @@
         "test_ids": [
           "SET-102"
         ]
+      },
+      {
+        "surface": "KeyPackageSlotOverflowMenu",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
+        "anchor": "fun KeyPackageSlotOverflowMenu(",
+        "test_ids": [
+          "ACC-016",
+          "ACC-018",
+          "SET-102"
+        ]
       }
     ],
     "settings_controls": [
@@ -99,6 +109,26 @@
         "surface": "R.string.delete_key_package",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
         "anchor": "R.string.delete_key_package",
+        "test_ids": [
+          "ACC-016",
+          "ACC-018",
+          "SET-102"
+        ]
+      },
+      {
+        "surface": "R.string.developer_delete_package",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
+        "anchor": "R.string.developer_delete_package",
+        "test_ids": [
+          "ACC-016",
+          "ACC-018",
+          "SET-102"
+        ]
+      },
+      {
+        "surface": "R.string.more_options",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
+        "anchor": "R.string.more_options",
         "test_ids": [
           "ACC-016",
           "ACC-018",

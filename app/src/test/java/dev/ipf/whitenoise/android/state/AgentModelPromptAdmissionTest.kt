@@ -61,19 +61,17 @@ class AgentModelPromptAdmissionTest {
                 val target = AgentRequestTarget("row", "agent", isSession = true)
                 val change = AgentModelChange(target, "session", "model", "token", "request", Long.MAX_VALUE)
                 progress.beginModelChange(change, answersUnaddressed = true)
-                val refused = mutableListOf<AgentModelPromptChoices>()
-                val prompt = ComposerAgentPrompt("prompt", onHeld = { refused += it })
+                val prompt = ComposerAgentPrompt("prompt")
                 assertNull(app.prepareMountedAgentModelPrompt(controller, progress, prompt.text, false, prompt))
-                assertEquals(listOf(AgentModelPromptChoices(emptySet(), listOf(change))), refused)
                 assertEquals(listOf("messages", "timelineMessages"), reads)
             } finally {
                 controller.onCleared()
             }
         }
 
-    /** A released media send can finish its upload after the person dismisses its model choice. */
+    /** Queued media whose agent has not confirmed the model when it would publish is refused before publishing. */
     @Test
-    fun releasedMediaDoesNotPublishAfterItsModelIsDismissed() =
+    fun queuedMediaDoesNotPublishWhileItsModelIsUnconfirmed() =
         runTest {
             val app = scriptedMediaSendAppState(StandardTestDispatcher(testScheduler), countingNative(mutableListOf()))
             val controller = fileBackedController(app) { _, _ -> error("unused") }
@@ -84,13 +82,11 @@ class AgentModelPromptAdmissionTest {
                 progress.beginModelChange(choice, answersUnaddressed = true)
                 val retained = RetainedMediaUpload(emptyList(), "caption")
                 retained.checksAgentModelBeforePublish = true
-                retained.releasedModelChoices = AgentModelPromptChoices(emptySet(), listOf(choice))
-                progress.finishModelPrompt(requireNotNull(progress.modelChange("agent")))
 
                 val failure =
                     runCatchingCancellable {
                         controller.admitComposerMediaAgentPrompt("alice", retained) {
-                            error("released a dismissed model")
+                            error("published media for an unconfirmed model")
                         }
                     }.exceptionOrNull()
                 assertTrue("admission must refuse before publishing", failure is AgentModelPromptHeld)

@@ -274,6 +274,7 @@ private fun LocalNotificationPresenter.postEnrichedAvatarCard(
 ) {
     val enriched = cardContent.enrichedIdentityNotification(active, sender, identity) ?: return
     val manager = NotificationManagerCompat.from(context)
+    var posted = enriched
     if (
         publisher.postNotificationSafely(
             manager,
@@ -281,13 +282,9 @@ private fun LocalNotificationPresenter.postEnrichedAvatarCard(
             content.notificationId,
             enriched,
             mustBeLive = true,
+            onOutgoingBuilt = { posted = it },
         ) == NotificationCardWriteResult.WRITTEN
     ) {
-        publisher.retainPostedCardUnlessDismissed(
-            showToken,
-            manager,
-            content.notificationTag,
-            content.notificationId,
-        )
+        publisher.retainPostedCardUnlessDismissed(showToken, manager, posted)
     }
 }

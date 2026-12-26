@@ -8,6 +8,7 @@
     <string name="explanation_account_keys_reveal">在此屏幕上显示或隐藏您的私钥，不会复制或分享。</string>
     <string name="explanation_account_keys_sign_out">在此设备上退出该个人资料。群组、历史记录和草稿会保留，您可以从账户选择器重新登录。</string>
     <string name="explanation_account_keys_wipe">从此设备永久移除该账户，包括消息、群组加密数据和已存储的密钥。重新登录需要已保存的密钥副本，之前的群组将丢失。</string>
+    <string name="explanation_account_keys_wipe_signer">从此设备永久移除该账户，包括消息和群组加密数据。签名器保管你的密钥，你可以通过它重新登录，但之前的群组将丢失。</string>
     <string name="explanation_account_keys_signout_invitation_keys">开启后，退出登录时会从中继移除您已发布的邀请密钥，因此在您退出登录期间，没有人能邀请您加入新群组。</string>
     <string name="explanation_settings_profile_row">打开此个人资料的“分享与连接”。点按简短密钥可复制完整公钥。</string>
     <string name="explanation_settings_profile_picture">打开此头像的选项。</string>

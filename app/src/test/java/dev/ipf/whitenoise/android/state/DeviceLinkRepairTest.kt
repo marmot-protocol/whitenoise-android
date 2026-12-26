@@ -53,6 +53,7 @@ class DeviceLinkRepairTest {
             verifyLostReply(discardCommitted = true)
         }
 
+    /** After a reset without an answer, a start is refused until a repeated reset has discarded and published once. */
     private suspend fun verifyLostReply(discardCommitted: Boolean) {
         val owner = DeviceLinkRepair(preferences, "aa")
         var discarded = 0
@@ -75,7 +76,7 @@ class DeviceLinkRepairTest {
         var publications = 0
         reopened.reset(
             discard = {
-                if (discarded == 1) throw MarmotKitException.Runtime("device group refused: no_device_group")
+                if (discarded == 1) throw MarmotKitException.Refused("no_device_group")
                 discarded++
             },
             rotate = { publications++ },
@@ -103,7 +104,7 @@ class DeviceLinkRepairTest {
     fun refusedResetDoesNotRotateOnTheNextStart() =
         runTest {
             val owner = DeviceLinkRepair(preferences, "aa")
-            val busy = MarmotKitException.Runtime("device group refused: device_group_busy")
+            val busy = MarmotKitException.Refused("device_group_busy")
             val result = runCatching { owner.reset({ throw busy }, { error("Reset was refused") }) }
             assertEquals(busy, result.exceptionOrNull())
             DeviceLinkRepair(preferences, "aa").start({ error("No reset committed") }, { snapshot })

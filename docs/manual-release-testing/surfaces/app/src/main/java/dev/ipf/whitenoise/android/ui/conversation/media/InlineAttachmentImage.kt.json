@@ -42,6 +42,14 @@
           "MED-026",
           "MED-032"
         ]
+      },
+      {
+        "surface": "No Retry over a GIF that plays from the viewer's file",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/InlineAttachmentImage.kt",
+        "anchor": "val playbackStarted: Boolean",
+        "test_ids": [
+          "MED-099"
+        ]
       }
     ]
   },
