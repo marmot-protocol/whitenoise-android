@@ -24,7 +24,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.OfficialAccounts
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
@@ -49,14 +48,7 @@ internal fun GroupReviewPersonIdentity(
 ) {
     val person = rememberGroupReviewPerson(appState, member)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Avatar(
-            person.publicName ?: person.identifier,
-            member.accountIdHex,
-            48.dp,
-            pictureUrl = person.picture,
-            pictureDomain = AvatarImageLoader.publicProfiles(),
-            followedAccount = member.accountIdHex,
-        )
+        GroupReviewPersonAvatar(appState, member, person, 48.dp)
         GroupReviewPersonText(person, role)
     }
 }
@@ -252,6 +244,7 @@ internal fun GroupReviewDestinationIdentity(
             groupAnimation = group.groupAnimation,
             // A group's picture never decodes in the public-profile worker; without its account, single-use.
             pictureDomain = dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique,
+            permission = group.permission,
         )
         EmojiLabel(group.name, style = MaterialTheme.typography.titleSmall)
         actionLabel?.let { Text(it) }

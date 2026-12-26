@@ -489,6 +489,7 @@ private fun departureOutcomeDetail(
         else -> R.string.toast_leave_not_confirmed_history_kept
     }
 
+/** Names the chats a batch action applies to, each with the picture its own membership allows. */
 @Composable
 private fun ChatDepartureReviewTargets(
     request: PendingChatDeparture,
@@ -505,6 +506,7 @@ private fun ChatDepartureReviewTargets(
                 avatar.image,
                 groupAnimation = avatar.groupAnimation,
                 colorSeed = target.colorSeed,
+                permission = avatar.permission,
             ),
             actionLabel =
                 stringResource(

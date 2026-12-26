@@ -61,6 +61,9 @@ internal fun chatListDisplayGroup(
                     archived = row.archived,
                     reinitialized = upgraded,
                     pendingConfirmation = row.pendingConfirmation,
+                    // MDK reports a leave on both records in no fixed order, so the first of them counts.
+                    leaveRequestPending = row.leaveRequestPending || baseGroup.leaveRequestPending,
+                    leaveBlocked = row.leaveBlocked && baseGroup.leaveBlocked,
                     selfMembership = row.selfMembership,
                 ),
             previous = baseGroup,

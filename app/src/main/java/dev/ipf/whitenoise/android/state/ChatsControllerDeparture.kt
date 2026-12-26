@@ -463,7 +463,7 @@ internal suspend fun ChatsController.confirmChatListDeparture(
             appState.marmotIo { chatListRow(account, groupIdHex) }
         }.getOrNull()
     if (!isCurrent()) return false
-    departureRow?.let { foldChatRow(it) }
+    departureRow?.let { foldDeparture(it) }
     val confirmed =
         departureRow != null && !departureRow.leaveRequestPending && departureRow.selfMembership.isNonMember()
     if (!confirmed) presentLeaveUnconfirmed()

@@ -1196,7 +1196,7 @@ class ChatsController private constructor(
         groupIdHex: String,
         deleteAfterLeave: Boolean = false,
         onStage: (ChatDepartureStage) -> Unit = {},
-    ): Boolean = runChatListDeparture(groupIdHex, deleteAfterLeave, onStage)
+    ): Boolean = whileLeaving(groupIdHex) { runChatListDeparture(groupIdHex, deleteAfterLeave, onStage) }
 
     /** Explicit single-chat departure; unconfirmed leave never admits local deletion. */
     suspend fun leaveAndDeleteFromChatList(
@@ -1232,7 +1232,7 @@ class ChatsController private constructor(
         groupIdHex: String,
         newAdmin: AppGroupMemberRecordFfi,
         onStage: (ChatDepartureStage) -> Unit = {},
-    ): Boolean = runChatListAdminHandover(groupIdHex, newAdmin, onStage)
+    ): Boolean = whileLeaving(groupIdHex) { runChatListAdminHandover(groupIdHex, newAdmin, onStage) }
 
     private val batchActions = ChatListBatchActions(this)
 

@@ -92,6 +92,12 @@ internal class ConversationSelfLeftState(
      */
     private var accountStaysOnRoster by mutableStateOf(seededAccountStaysOnRoster)
 
+    /**
+     * Whether MDK's newest record says the user stays after a leave it had held back. The page keeps showing the leave
+     * until it has read the member list again, but the chat's pictures belong to a member at once (#6279).
+     */
+    var stays by mutableStateOf(false)
+
     /** Whether the roster drops this account: it left, and no other device of it keeps it in the group. */
     private val hidesAccount: Boolean
         get() = selfLeft && !accountStaysOnRoster

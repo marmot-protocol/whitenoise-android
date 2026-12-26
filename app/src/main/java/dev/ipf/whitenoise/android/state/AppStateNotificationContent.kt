@@ -503,20 +503,21 @@ private suspend fun WhiteNoiseAppState.prepareLateNotificationIdentity(
                 storedShown = storedShown,
                 row = { row?.takeUnless { reaction && it.contact != null } },
                 encryptedGroupLoader = { encryptedGroupIdentityLoader(update) },
-                urlLoader = { url, domain, group -> latePictureLoader(url, domain, update.sender.accountIdHex, group) },
+                urlLoader = { url, domain, group -> latePictureLoader(url, domain, update, group) },
             ).copy(storedSenderLoader = storedSender.loader)
     return if (pictures.mayRefresh) LateNotificationIdentity(content, pictures) else null
 }
 
-/** Late refresh reuses the first post's cache and worker; device and App Lock gate remote fetch and publication. */
+/** Late refresh reuses the first post's cache and worker; device, App Lock and the chat gate fetch and publication. */
 private fun WhiteNoiseAppState.latePictureLoader(
     url: String,
     domain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
-    sender: String?,
+    update: NotificationUpdateFfi,
     group: Boolean,
 ): suspend () -> Bitmap? =
     lockCheckedPictureLoader(url, domain, { !notificationRemoteAvatarFetchAllowed() }) { target, trust ->
-        AvatarImageLoader.loadBitmap(target, trust, sender, group, ::notificationRemoteAvatarFetchAllowed)
+        val mayRequest = { mayRequestNotificationPicture(update) }
+        AvatarImageLoader.loadBitmap(target, trust, update.sender.accountIdHex, group, allowRemoteFetch = mayRequest)
     }
 
 /**
@@ -578,10 +579,9 @@ internal suspend fun WhiteNoiseAppState.encryptedGroupIdentityLoader(update: Not
                     else ->
                         runCatchingCancellable {
                             GroupAvatarImageLoader
-                                .load(key, ::notificationRemoteAvatarFetchAllowed) {
+                                .load(key, allowRemoteFetch = { mayRequestNotificationPicture(update) }) { mayStart ->
                                     marmotTransfer {
-                                        takeIf { notificationRemoteAvatarFetchAllowed() }
-                                            ?.downloadGroupBlossomImage(update.accountRef, groupId)
+                                        if (mayStart()) downloadGroupBlossomImage(update.accountRef, groupId) else null
                                     }
                                 }?.asAndroidBitmap()
                                 ?.takeUnless { !notificationRemoteAvatarFetchAllowed() }

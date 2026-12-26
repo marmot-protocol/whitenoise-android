@@ -1,0 +1,52 @@
+package dev.ipf.whitenoise.android.ui.chats
+
+import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
+import dev.ipf.whitenoise.android.media.MediaTrustDomain
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/**
+ * Pictures from elsewhere that take every download slot, so whatever a chat asks for has to wait for its turn. Their
+ * hosts answer only after [release].
+ */
+internal class HeldPictureDownloads(
+    private val scope: CoroutineScope,
+) {
+    @Volatile private var answered = CountDownLatch(0)
+
+    /** The image of [url], which waits while [url] is one of the pictures from elsewhere. */
+    fun answer(url: String): ByteArray {
+        if (url in urls) await()
+        return ChatPictureStage.pictureBytes
+    }
+
+    /** Starts the downloads from elsewhere, for people's pictures and for groups' own images. */
+    fun hold() {
+        answered = CountDownLatch(1)
+        urls.forEach { url -> scope.launch { AvatarImageLoader.load(url, MediaTrustDomain.Unique, publicUrl = true) } }
+        scope.launch(Dispatchers.IO) {
+            GroupAvatarImageLoader.load("elsewhere") {
+                await()
+                ChatPictureStage.pictureBytes
+            }
+        }
+    }
+
+    /** Lets the downloads from elsewhere finish, so the next ones in the queue get their turn. */
+    fun release() = answered.countDown()
+
+    /** Waits for [release], and no longer than a test may take. */
+    private fun await() {
+        check(answered.await(MAX_WAIT_SECONDS, TimeUnit.SECONDS)) { "the held downloads were never released" }
+    }
+
+    companion object {
+        /** As many addresses as the loader downloads people's pictures at once. */
+        val urls = setOf("https://elsewhere.example/one.png", "https://elsewhere.example/two.png")
+        private const val MAX_WAIT_SECONDS = 30L
+    }
+}

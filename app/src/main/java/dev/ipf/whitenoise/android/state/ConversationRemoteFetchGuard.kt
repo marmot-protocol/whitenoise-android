@@ -61,10 +61,11 @@ internal fun ConversationController.automaticMediaBlockedFor(senderPubkeyHex: St
 
 /**
  * Whether no picture of this conversation or its people may be requested (#6279): the invite is pending or
- * unresolved, or the user has left. Attachments and other media keep [automaticMediaBlockedByPendingInvite].
+ * unresolved, or the user has left or is leaving. Attachments and other media keep
+ * [automaticMediaBlockedByPendingInvite].
  */
 internal val ConversationController.withholdsPictures: Boolean
-    get() = automaticMediaBlockedByPendingInvite || group.withholdsPictures
+    get() = automaticMediaBlockedByPendingInvite || (group.withholdsPictures && !selfMembership.stays)
 
 /** Whether [personHex]'s picture may not be requested here, because pictures are withheld or a person is blocked. */
 internal fun ConversationController.remotePictureBlockedFor(personHex: String?): Boolean =

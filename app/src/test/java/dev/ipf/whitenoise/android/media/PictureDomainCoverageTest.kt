@@ -30,6 +30,22 @@ class PictureDomainCoverageTest {
     }
 
     /**
+     * Each call that can contact a picture's host names its permission, null where no chat has a say (#6279). A
+     * download can wait for a long time, so one without a permission would still run after the user has left its chat.
+     */
+    @Test
+    fun pictureDownloadsNameTheirPermission() {
+        val loaders = listOf("AvatarImageLoader", "GroupAvatarImageLoader", "PrivateContactAvatarLoader")
+        val downloads = "(load|loadBanner|loadBitmap|fetchBytes|preWarm)"
+        val patterns = loaders.associateWith { Regex("""(?<![A-Za-z0-9_])$it\s*\.\s*$downloads\(""") }
+        val calls =
+            mainSources.flatMap { file -> patterns.flatMap { (loader, pattern) -> calls(file, pattern, loader) } }
+        assertTrue("the scan found the loaders' callers", calls.size > 15)
+        val undeclared = calls.filter { call -> call.arguments.none { it.name == "allowRemoteFetch" } }
+        assertEquals("downloads without a permission", emptyList<String>(), undeclared.map { it.location })
+    }
+
+    /**
      * Each production photo-editor inspection, preview and render names its worker domain: its draft's shared outgoing
      * domain, or single-use for an identity or contact picture. The renderer's single-use default is never relied on.
      */

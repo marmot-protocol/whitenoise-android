@@ -31,20 +31,25 @@ internal class AvatarInFlightRequest(
     val result = CompletableDeferred<ImageBitmap?>()
     val fetchCompleted = CompletableDeferred<Unit>()
 
+    /** Everyone who asked for this picture, also those who left the screen since. */
+    val callers = PictureFlightCallers()
+
     /** Callers still awaiting [result]; counted under the loader lock, released when each one returns or leaves. */
     val waiters = AtomicInteger()
 }
 
 /**
  * Created under the loader lock, so a stored decode's skip check always sees this caller counted, and a caller that
- * is not [abandonable] pins the decode before that check can run.
+ * is not [abandonable] pins the decode before that check can run. [allowRemoteFetch] joins the download's callers.
  */
 internal class PendingAvatarRequest(
     private val request: AvatarInFlightRequest,
     abandonable: Boolean,
+    allowRemoteFetch: (() -> Boolean)?,
 ) : AvatarRequest {
     init {
         request.waiters.incrementAndGet()
+        request.callers.add(allowRemoteFetch)
         if (!abandonable) request.abandonable = false
     }
 
@@ -56,6 +61,49 @@ internal class PendingAvatarRequest(
             return image
         } finally {
             request.waiters.decrementAndGet()
+        }
+    }
+}
+
+/** How one fetch or decode ended. */
+internal sealed interface AvatarImageFetchResult {
+    class Success(
+        val image: ImageBitmap,
+        val animatedSource: ByteArray? = null,
+    ) : AvatarImageFetchResult
+
+    data object Failed : AvatarImageFetchResult
+
+    data object Unavailable : AvatarImageFetchResult
+}
+
+/**
+ * Everyone who asked for one shared download, each with their own permission to contact the picture's host (#6279). The
+ * download may wait long enough for the user to leave the chat it was queued for, so they are asked again at its turn.
+ * A caller that left the screen still counts, because its download finishes for the next time it is shown.
+ */
+internal class PictureFlightCallers {
+    private val permissions = mutableListOf<(() -> Boolean)?>()
+
+    /** Adds one caller, under the loader's lock. A null [permission] may have the picture at any time. */
+    fun add(permission: (() -> Boolean)?) {
+        permissions += permission
+    }
+
+    /**
+     * Whether nobody may have the picture any more, and then runs [retire] under the loader's [lock], so the next
+     * caller starts anew. Someone who joins while the others are asked is asked too. Permissions read app state, so
+     * they never run under the lock.
+     */
+    fun allRefuse(
+        lock: Any,
+        retire: () -> Unit,
+    ): Boolean {
+        while (true) {
+            val asked = synchronized(lock) { permissions.toList() }
+            if (asked.any { it == null || it() }) return false
+            val complete = synchronized(lock) { (permissions.size == asked.size).also { if (it) retire() } }
+            if (complete) return true
         }
     }
 }

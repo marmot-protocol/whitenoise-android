@@ -9,6 +9,8 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.BlockListSnapshotFfi
+import dev.ipf.marmotkit.ChatConversationKindFfi
+import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.GroupRosterFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
@@ -27,6 +29,7 @@ import dev.ipf.whitenoise.android.ui.screenshot.ShotsDetailsFixture
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsLook
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
+import dev.ipf.whitenoise.android.ui.share.chatRow
 import kotlinx.coroutines.runBlocking
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CopyOnWriteArrayList
@@ -45,6 +48,8 @@ internal class InvitedProfileFixture(
     private val image: (String) -> ByteArray = { IMAGE },
     /** The native runtime, for a screen that reads more than the conversation holds. */
     private val runtime: AppMarmotRuntime? = null,
+    /** Whether the account also knows the published profile of [OTHER_MEMBER], who is in the same group. */
+    private val otherMemberKnown: Boolean = false,
 ) {
     val requests = CopyOnWriteArrayList<String>()
     val foreground = ProfileGroupForegroundState()
@@ -56,9 +61,10 @@ internal class InvitedProfileFixture(
             requests += url
             image(url)
         }
+        val known = if (otherMemberKnown) listOf(INVITER, OTHER_MEMBER) else listOf(INVITER)
         runBlocking {
-            if (npubKnown) state.warmNpubsBlocking(listOf(INVITER))
-            state.warmProfilePresentationsBlocking(listOf(INVITER))
+            if (npubKnown) state.warmNpubsBlocking(known)
+            state.warmProfilePresentationsBlocking(known)
         }
         AvatarImageLoader.clear()
         requests.clear()
@@ -99,6 +105,12 @@ internal class InvitedProfileFixture(
     /** The same group after the user joined it and left it later. */
     fun left(): AppGroupRecordFfi = accepted().copy(selfMembership = SelfMembershipFfi.LEFT)
 
+    /** The same group after the user left it, while their request has not reached the relays. */
+    fun leaving(): AppGroupRecordFfi = accepted().copy(leaveRequestPending = true, leaveRequestedAtMs = 1uL)
+
+    /** The same request once MDK holds it back, because the user is the group's last admin. */
+    fun leaveHeldBack(): AppGroupRecordFfi = left().copy(leaveRequestPending = true, leaveBlocked = true)
+
     /** The same group after another member removed the user. */
     fun removed(): AppGroupRecordFfi = accepted().copy(selfMembership = SelfMembershipFfi.REMOVED)
 
@@ -116,6 +128,21 @@ internal class InvitedProfileFixture(
             startOnConstruction = false,
             groupRosterReader = { _, _ -> roster(group) },
             inviteAcceptor = { _, _ -> joined?.invoke() ?: accepted() },
+        )
+
+    /** [group] as MDK's own chat-list row reports it. */
+    fun chatListRow(group: AppGroupRecordFfi): ChatListRowFfi =
+        chatRow(group.groupIdHex).copy(
+            title = group.name,
+            groupName = group.name,
+            conversationKind = if (directMessage) ChatConversationKindFfi.DIRECT else ChatConversationKindFfi.GROUP,
+            archived = group.archived,
+            avatarUrl = group.avatarUrl,
+            pendingConfirmation = group.pendingConfirmation,
+            selfMembership = group.selfMembership,
+            leaveRequestPending = group.leaveRequestPending,
+            leaveRequestedAtMs = group.leaveRequestedAtMs,
+            leaveBlocked = group.leaveBlocked,
         )
 
     /** The chat-list row of [group]. */
@@ -172,6 +199,14 @@ internal class InvitedProfileFixture(
             ),
         )
 
+    /** The published profile of [person], for the people this account knows. */
+    private fun profileOf(person: String): UserProfileMetadataFfi? =
+        when (person.lowercase()) {
+            INVITER -> PROFILE
+            OTHER_MEMBER -> OTHER_PROFILE.takeIf { otherMemberKnown }
+            else -> null
+        }
+
     /** One signed-in account that knows the inviter's published profile and blocks nobody. */
     private fun appState(): WhiteNoiseAppState =
         WhiteNoiseAppState(
@@ -180,9 +215,9 @@ internal class InvitedProfileFixture(
             accountIdHexResolver = { reference -> PEOPLE[reference] ?: reference.takeIf { it in PEOPLE.values } },
             accounts = listOf(ShotsFixtures.account(ACCOUNT_REF, ACCOUNT)),
             activeAccountRef = ACCOUNT_REF,
-            profileReader = { person -> PROFILE.takeIf { person.equals(INVITER, ignoreCase = true) } },
+            profileReader = ::profileOf,
             npubPresentationReader = { person -> PEOPLE.entries.firstOrNull { it.value == person }?.key },
-            profileDisplayNameReader = { person -> "Alice".takeIf { person.equals(INVITER, ignoreCase = true) } },
+            profileDisplayNameReader = { person -> profileOf(person)?.displayName },
             profileRefreshRequest = {},
             initialMarmotRuntime = runtime,
         ).also { state ->
@@ -200,6 +235,7 @@ internal class InvitedProfileFixture(
         const val PICTURE_URL = "https://profiles.example/inviter-alice.png"
         const val BANNER_URL = "https://profiles.example/inviter-alice-banner.png"
         const val GROUP_PICTURE_URL = "https://pictures.example/book-club.png"
+        const val OTHER_PICTURE_URL = "https://elsewhere.example/hana.png"
         private val PEOPLE =
             mapOf(
                 ACCOUNT_REF to ACCOUNT,
@@ -217,6 +253,8 @@ internal class InvitedProfileFixture(
                 nip05 = null,
                 lud16 = null,
             )
+        private val OTHER_PROFILE =
+            PROFILE.copy(name = "hana", displayName = "Hana", picture = OTHER_PICTURE_URL, banner = null)
         private val IMAGE: ByteArray =
             ByteArrayOutputStream()
                 .also { out ->

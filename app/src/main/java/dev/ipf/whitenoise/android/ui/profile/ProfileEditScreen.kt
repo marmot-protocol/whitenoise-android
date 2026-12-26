@@ -108,7 +108,7 @@ internal fun ProfileBannerControl(
     showValidationError: Boolean = true,
     owner: String? = null,
     imageLoader: suspend (String, Int) -> ImageBitmap? = { url, width ->
-        AvatarImageLoader.loadBanner(url, width, AvatarImageLoader.publicProfiles(), owner)
+        loadEditedBanner(url, width, owner)
     },
     onClick: () -> Unit,
 ) {
@@ -247,7 +247,7 @@ internal fun ProfileHeroHeader(
         remember(pictureUrl, seed) { mutableStateOf(pictureUrl == null || avatarImage != null) }
     LaunchedEffect(pictureUrl, seed, contentReady) {
         if (contentReady && avatarImage == null && pictureUrl != null) {
-            avatarImage = AvatarImageLoader.load(pictureUrl, AvatarImageLoader.publicProfiles(), seed)
+            avatarImage = loadEditedPicture(pictureUrl, seed)
             avatarLoadFinished = true
         }
     }

@@ -48,13 +48,11 @@ internal fun WhiteNoiseAppState.holdsInvitePictures(
     invite: ProfileInviteContext,
     conversation: ConversationController?,
 ): Boolean {
-    val page =
-        conversation?.takeIf {
-            it.boundAccountRef == invite.accountRef && it.group.groupIdHex.equals(invite.groupIdHex, ignoreCase = true)
-        }
+    val page = conversation?.takeIf { it.shows(invite) }
     if (page != null) {
         val confirmed = page.inviteConfirmationAuthority.isConfirmed(page.group)
-        return page.withholdsPictures || (invite.withheldAtOpening && !page.group.isJoined(confirmed))
+        val joined = page.selfMembership.stays || page.group.isJoined(confirmed)
+        return page.withholdsPictures || (invite.withheldAtOpening && !joined)
     }
     val row =
         attachedChatList.forAccount(invite.accountRef)?.currentChatListItemForPreWarm(invite.groupIdHex)
@@ -65,10 +63,11 @@ internal fun WhiteNoiseAppState.holdsInvitePictures(
 
 /**
  * Whether the user is in this group. A declined invitation is archived, so an archived group counts only when MDK
- * [confirmed] the Join.
+ * [confirmed] the Join. An admin whose leave MDK holds back is still in it.
  */
 private fun AppGroupRecordFfi.isJoined(confirmed: Boolean = false): Boolean =
     when (selfMembership) {
         SelfMembershipFfi.MEMBER -> confirmed || !archived
+        SelfMembershipFfi.LEFT -> leaveBlocked
         else -> false
     }

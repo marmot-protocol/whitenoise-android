@@ -161,7 +161,9 @@ private suspend fun LocalNotificationPresenter.resolveNotificationAvatarBitmap(
         val restricted = restrictNotificationAvatarSource(url, allowed)
         if (!allowed) {
             return@withContext if (restricted != null && PrivateContactAvatarLoader.isPrivate(restricted)) {
-                PrivateContactAvatarLoader.load(restricted, profileOwner = owner)?.asAndroidBitmap()
+                PrivateContactAvatarLoader
+                    .load(restricted, profileOwner = owner, allowRemoteFetch = { false })
+                    ?.asAndroidBitmap()
             } else {
                 AvatarImageLoader.peekBitmap(url)
             }

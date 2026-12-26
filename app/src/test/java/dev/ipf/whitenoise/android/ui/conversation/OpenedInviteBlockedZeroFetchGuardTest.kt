@@ -5,8 +5,6 @@ import android.os.Looper
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.BlockListSnapshotFfi
@@ -52,7 +50,6 @@ import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.sampleO
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.sampleReactionEntry
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.setWifiNetwork
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.sha256Hex
-import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.testTitleCopy
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.timelineMessage
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentItemRowContext
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentItemTimelineRow
@@ -510,32 +507,15 @@ class OpenedInviteBlockedZeroFetchGuardTest {
         }
     }
 
+    /** The chat header inside the open chat's scope, where the app draws it. */
     @Composable
     @Suppress("FunctionNaming")
     private fun TestConversationTopBar(
         state: WhiteNoiseAppState,
         controller: ConversationController,
         dmHint: Boolean,
-    ) {
-        ConversationTopBar(
-            selectionMode = false,
-            selectedCount = 0,
-            onCloseSelection = {},
-            searchOpen = false,
-            searchQuery = "",
-            onSearchQueryChange = {},
-            onClearSearch = {},
-            onCloseSearch = {},
-            onSearchAction = {},
-            searchFocusRequester = remember { FocusRequester() },
-            appState = state,
-            controller = controller,
-            groupTitleCopy = testTitleCopy(),
-            openedAsDmHint = dmHint,
-            openDetailsDescription = "Details",
-            onOpenDetails = {},
-            onBack = {},
-        )
+    ) = ConversationScope(controller, ACCOUNT, controller.group.groupIdHex) {
+        TopBarUnderTest(state, controller, "Details", openedAsDmHint = dmHint)
     }
 
     @Composable

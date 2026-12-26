@@ -423,6 +423,7 @@ class SecondaryAvatarBlockedZeroFetchGuardTest {
         return null
     }
 
+    /** Draws every secondary place that shows a person of the blocked conversation. */
     @Composable
     @Suppress("FunctionNaming")
     private fun SecondaryAvatarSurfaces(

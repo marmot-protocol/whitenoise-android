@@ -209,5 +209,6 @@ internal fun GroupReviewAvatar(
         picture = group.image,
         groupAnimation = group.groupAnimation,
         pictureDomain = MediaTrustDomain.Unique,
+        permission = group.permission,
     )
 }

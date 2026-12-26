@@ -15,6 +15,9 @@ internal class AttachedChatList(
     /** Tracks optimistic or awaiting-authority Join projections until positive native confirmation settles. */
     val unconfirmedInviteJoins = UnconfirmedInviteJoinTracker()
 
+    /** Chats whose leave the user confirmed and MDK has not recorded yet. */
+    val leavingChats = LeavingChats()
+
     /** Group names, descriptions and timers the user changed that MDK has not confirmed yet. */
     val pendingGroupEdits = PendingGroupEdits()
 

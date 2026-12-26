@@ -412,6 +412,7 @@ internal fun ProfileSheetAdminActions(
     )
 }
 
+/** Shows the confirmation for the moderation action that is waiting for an answer. */
 @Composable
 @Suppress("FunctionNaming", "LongParameterList")
 private fun ProfileSheetModerationDialogs(
@@ -436,6 +437,7 @@ private fun ProfileSheetModerationDialogs(
             groupAvatar.image,
             groupAnimation = groupAvatar.groupAnimation,
             colorSeed = controller.avatarColorSeed,
+            permission = groupAvatar.permission,
         )
     val reviewMember =
         RecipientSearch.Candidate(

@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.state.isRenderable
 import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.state.withholdsPictures
 import dev.ipf.whitenoise.android.ui.common.Avatar
+import dev.ipf.whitenoise.android.ui.common.rememberChatPictures
 import dev.ipf.whitenoise.android.ui.common.rememberDurableAvatar
 
 /**
@@ -36,6 +37,8 @@ internal fun rememberConversationSenderAvatarPicture(
         domain = MediaTrustDomain.publicProfiles(controller.boundAccountRef),
         acquireMissing = allowRemoteFetch,
         rowCopyEdgePx = size?.let { with(LocalDensity.current) { it.roundToPx() } },
+        permission = rememberChatPictures(appState, controller.boundAccountRef, controller.group.groupIdHex),
+        pictureOwner = sender,
     )
 
 /** The durable avatar selected by the conversation window for this sender. */

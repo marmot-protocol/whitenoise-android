@@ -4,6 +4,7 @@ import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 
 /**
  * What the places of [composeRule] asked a picture's host for: the app's own downloads in [invited] and those MDK was
@@ -37,6 +38,15 @@ internal class PictureRequestChecks(
     fun await(vararg requests: String) {
         repeat(20) { if (all() != requests.toSet()) settle() }
         assertEquals(requests.toSet(), all())
+    }
+
+    /** Lets loads go on until [condition] holds, which [expectation] describes. */
+    fun settleUntil(
+        expectation: String,
+        condition: () -> Boolean,
+    ) {
+        repeat(20) { if (!condition()) settle() }
+        assertTrue(expectation, condition())
     }
 
     /** Lets picture loads that already started reach their recorder. */

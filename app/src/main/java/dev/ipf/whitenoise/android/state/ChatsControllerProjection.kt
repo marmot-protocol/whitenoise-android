@@ -380,12 +380,8 @@ internal fun ChatsController.preWarmNotificationAvatars(
     val profiles =
         dev.ipf.whitenoise.android.media.MediaTrustDomain
             .publicProfiles(accountRef)
-    val groupIdHex = item.group.groupIdHex
-    val allowConversationPreWarm: () -> Boolean = {
-        val current = currentChatListItemForPreWarm(groupIdHex) ?: item
-        appState.appLock.notificationActionsAllowed &&
-            appState.chatListAvatarFetchEligibility(current, accountRef).allowConversationRemoteFetch
-    }
+    val pictures = ChatPictures(appState, accountRef, item.group.groupIdHex)
+    val allowConversationPreWarm: () -> Boolean = { pictures.allows(null) && mayPreWarm(item) }
     if (eligibility.allowConversationRemoteFetch && item.selectedAvatarAsset == null) {
         val conversationAvatar =
             ProfileSanitizer.protocolImageUrl(item.group.avatarUrl)
@@ -400,7 +396,7 @@ internal fun ChatsController.preWarmNotificationAvatars(
             item.avatarAccount,
             groupUrl,
             allowConversationPreWarm,
-            appState::notificationRemoteAvatarFetchAllowed,
+            allowRemoteFetch = appState::notificationRemoteAvatarFetchAllowed,
         )
         item.avatarAccount
             ?.takeUnless { blocks.isBlockedOrUnresolved(accountRef, it) }
@@ -414,6 +410,13 @@ internal fun ChatsController.preWarmNotificationAvatars(
             ?.takeUnless { it.equals(item.storedPicturePeer(), ignoreCase = true) }
             ?.let { appState.preWarmProfileAvatar(it, profiles, allowConversationPreWarm) }
     }
+}
+
+/** Whether neither the app lock nor [item]'s row as it is now holds a picture back that waited to be warmed. */
+private fun ChatsController.mayPreWarm(item: ChatListItem): Boolean {
+    val current = currentChatListItemForPreWarm(item.group.groupIdHex) ?: item
+    return appState.appLock.notificationActionsAllowed &&
+        appState.chatListAvatarFetchEligibility(current, accountRef).allowConversationRemoteFetch
 }
 
 internal fun ChatsController.firstFrameAvatarSeed(item: ChatListItem): ChatListAvatarSeed? {

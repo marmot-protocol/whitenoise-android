@@ -153,9 +153,9 @@ suspend fun ConversationController.acknowledgeDisbandFailure(): Boolean =
  * overflow) fall back to the generic "Left chat" copy.
  */
 suspend fun ConversationController.leaveGroup(displayName: String? = null): Boolean =
-    withMutationLockResult(false) {
+    leavingThisChat {
         lastMutationError = null
-        val account = conversationAccountRef ?: return@withMutationLockResult false
+        val account = conversationAccountRef ?: return@leavingThisChat false
         val activeAccountIdHex = conversationAccountIdHex
         // Decide the leave from a live roster read rather than the in-memory
         // `members` count, which can be stale (#811). If the roster is just
@@ -172,7 +172,7 @@ suspend fun ConversationController.leaveGroup(displayName: String? = null): Bool
             )
         if (!soleMember && !GroupProjector.canLeaveGroup(group, activeAccountIdHex, liveMemberCount)) {
             appState.present(R.string.toast_make_another_admin_before_leaving, R.string.toast_group_needs_admin)
-            return@withMutationLockResult false
+            return@leavingThisChat false
         }
         var demotedBeforeLeave = false
         runCatchingCancellable {

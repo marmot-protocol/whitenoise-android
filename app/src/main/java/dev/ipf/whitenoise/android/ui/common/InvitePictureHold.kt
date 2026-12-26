@@ -10,7 +10,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.PendingProfileSheet
 import dev.ipf.whitenoise.android.state.ProfileInviteContext
+import dev.ipf.whitenoise.android.state.ProfilePictures
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.chatPictures
 import dev.ipf.whitenoise.android.state.holdsInvitePictures
 
 /**
@@ -40,7 +42,8 @@ internal val LocalInvitePictureHold = staticCompositionLocalOf<InvitePictureHold
 /**
  * Draws [content] with [personHex]'s pictures held while [invite] is unanswered or a chat the user has left. Leaving
  * holds them and joining releases them in place, and the user's own pictures never wait. [conversation] is the open
- * page, which knows the answer before the chat list.
+ * page, which knows the answer before the chat list. While nothing is held, a download that had to wait still asks the
+ * chat when its turn comes. A profile of no chat is a neutral place.
  */
 @Suppress("FunctionNaming")
 @Composable
@@ -58,5 +61,13 @@ internal fun HoldInvitePictures(
     // A profile opened from here starts withheld, also when the user left only after this one opened.
     val origin = invite?.takeIf { held && !self }?.copy(withheldAtOpening = true)
     val hold = origin?.let { InvitePictureHold(it, personHex, appState.pendingProfileSheet) }
-    CompositionLocalProvider(LocalInvitePictureHold provides hold, content = content)
+    val permission =
+        remember(appState, conversation, invite, personHex) {
+            invite?.let { ProfilePictures(appState.chatPictures(it, conversation), personHex) }
+        }
+    CompositionLocalProvider(
+        LocalInvitePictureHold provides hold,
+        LocalPicturePermission provides permission,
+        content = content,
+    )
 }

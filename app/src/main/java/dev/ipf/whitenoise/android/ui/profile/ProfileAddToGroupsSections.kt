@@ -104,6 +104,7 @@ internal fun ProfileAddToGroupsReview(
                 avatar.image,
                 groupAnimation = avatar.groupAnimation,
                 colorSeed = item.avatarColorSeed,
+                permission = avatar.permission,
             )
         }
     GroupMembersReviewDialog(

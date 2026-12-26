@@ -13,7 +13,8 @@ internal suspend fun WhiteNoiseAppState.notificationPictureGroup(update: Notific
 /**
  * Warms the pictures of a posted card like [NotificationAvatarCoordinator.preWarm], and names none while the chat
  * withholds its pictures (#6279): a message can still arrive for a chat the user has just left. MDK's row is read
- * right before the request, and a row that cannot be read counts as withheld, so the card keeps what it drew.
+ * first, and a row that cannot be read counts as withheld, so the card keeps what it drew. A download that had to wait
+ * asks again when its turn comes.
  */
 internal suspend fun WhiteNoiseAppState.preWarmNotificationPictures(
     update: NotificationUpdateFfi,
@@ -21,7 +22,8 @@ internal suspend fun WhiteNoiseAppState.preWarmNotificationPictures(
     senderStored: Boolean,
 ): PreWarmedNotificationAvatars =
     if (allowsNotificationPictures(update)) {
-        notificationAvatarCoordinator.preWarm(update, engineMuted, senderStored)
+        val pictures = ChatPictures(this, update.accountRef, update.groupIdHex)
+        notificationAvatarCoordinator.preWarm(update, engineMuted, senderStored) { pictures.allows(null) }
     } else {
         PreWarmedNotificationAvatars(null, null)
     }
@@ -34,3 +36,7 @@ private suspend fun WhiteNoiseAppState.allowsNotificationPictures(update: Notifi
         }.getOrNull()
     return row?.withholdsPictures == false
 }
+
+/** Whether a picture for a card of [update]'s chat may be requested now: no lock covers it, nor has the user left. */
+internal fun WhiteNoiseAppState.mayRequestNotificationPicture(update: NotificationUpdateFfi): Boolean =
+    notificationRemoteAvatarFetchAllowed() && ChatPictures(this, update.accountRef, update.groupIdHex).allows(null)

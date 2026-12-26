@@ -9,6 +9,7 @@ import dev.ipf.marmotkit.AvatarAssetFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.ChatRowAvatarPixels
 import dev.ipf.whitenoise.android.core.GroupProjector
+import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
 import dev.ipf.whitenoise.android.core.withholdsPictures
 import dev.ipf.whitenoise.android.state.ChatListAvatarSeed
@@ -42,6 +43,8 @@ internal data class GroupAvatarPresentation(
      */
     val pictureDomain: dev.ipf.whitenoise.android.media.MediaTrustDomain =
         dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique,
+    /** The chat's own permission, which a download of [pictureUrl] asks when its turn comes. */
+    val permission: PicturePermission? = null,
 )
 
 /** Maximum local read for an evicted animated source, matching the existing encoded avatar budget. */
@@ -232,7 +235,7 @@ internal fun rememberGroupAvatarClassification(
 
 /**
  * Keeps selected native pixels and their exact retained classification under the same presentation owner. The
- * pixels decode in [domain], the selection's [durableGroupPictureDomain].
+ * pixels decode in [domain], the selection's [durableGroupPictureDomain]. [permission] is the chat's own.
  */
 @Composable
 @Suppress("LongParameterList") // Mirrors the existing selected durable-avatar inputs.
@@ -244,6 +247,7 @@ internal fun rememberSelectedDurableGroupAvatar(
     seed: ChatListAvatarSeed?,
     personPicture: Boolean,
     domain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
+    permission: PicturePermission?,
     acquireMissing: Boolean = true,
     rowCopyEdgePx: Int? = null,
 ): GroupAvatarPresentation {
@@ -260,6 +264,7 @@ internal fun rememberSelectedDurableGroupAvatar(
             seededImage = ownedSeed?.image,
             displayKey = displayKey,
             acquireMissing = acquireMissing,
+            permission = permission,
             rowCopyEdgePx = rowCopyEdgePx,
         )
     // Live replacements and prepared rows can adopt exact pixels without starting their own load.

@@ -86,12 +86,14 @@ internal object PrivateContactAvatarLoader {
     /**
      * Decodes under the displayed account; a missing/corrupt file uses only its public fallback, and a read a network
      * recovery retired gives null so the recovery retry reads it again. [onStoredMissing] runs
-     * once the stored file is known not to give pixels, before that fallback is fetched.
+     * once the stored file is known not to give pixels, before that fallback is fetched. [allowRemoteFetch] is asked
+     * for the fallback alone, because the stored file contacts nobody.
      */
     suspend fun load(
         source: String,
         accountRef: String? = null,
         profileOwner: String? = null,
+        allowRemoteFetch: (() -> Boolean)? = null,
         onStoredMissing: () -> Unit = {},
     ): ImageBitmap? {
         val selection =
@@ -114,7 +116,9 @@ internal object PrivateContactAvatarLoader {
         val published =
             dev.ipf.whitenoise.android.media.MediaTrustDomain
                 .publicProfiles(accountRef ?: activeAccount?.invoke())
-        return selection.second?.let { AvatarImageLoader.load(it, published, profileOwner) }
+        return selection.second?.let {
+            AvatarImageLoader.load(it, published, profileOwner, allowRemoteFetch = allowRemoteFetch)
+        }
     }
 
     /**
