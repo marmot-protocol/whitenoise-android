@@ -99,7 +99,7 @@ internal fun interface PhotoSourceReadGate {
 internal typealias PhotoSourceRead = ProviderReadResult<EditorSourceStageResult.Success?>
 
 /** Acquires a bounded URI source, running the untrusted provider read inside [readGate] when one is given. */
-@Suppress("LongParameterList") // Resolver, store, URI, timeout, ownership ref, and optional lane gate.
+@Suppress("LongParameterList") // Provider inputs, read gate, and lease delivery/cleanup.
 internal suspend fun acquirePermittedUriSource(
     contentResolver: ContentResolver,
     sources: EditorSourceStore,
@@ -107,33 +107,30 @@ internal suspend fun acquirePermittedUriSource(
     limits: ProviderReadLimits,
     owned: AtomicReference<String?>,
     readGate: PhotoSourceReadGate?,
+    onAbandonedLease: (String) -> Unit,
 ): ProviderReadResult<EditorSourceStageResult.Success?> =
     if (readGate != null) {
-        readGate.read { acquireBoundedUriSource(contentResolver, sources, uri, limits, owned) }
+        readGate.read { acquireBoundedUriSource(contentResolver, sources, uri, limits, owned, onAbandonedLease) }
     } else {
-        acquireBoundedUriSource(contentResolver, sources, uri, limits, owned)
+        acquireBoundedUriSource(contentResolver, sources, uri, limits, owned, onAbandonedLease)
     }
 
 /** Reads [uri] behind a stall watchdog, recording its lease in [owned] or releasing late abandoned leases. */
-@Suppress("MissingUseCall") // EditorSourceStore.stageUri closes the returned stream via use; handle closes on abort.
+@Suppress("LongParameterList", "MissingUseCall") // The store or abort handle closes the stream.
 private suspend fun acquireBoundedUriSource(
     contentResolver: ContentResolver,
     sources: EditorSourceStore,
     uri: Uri,
     limits: ProviderReadLimits,
     owned: AtomicReference<String?>,
+    onAbandonedLease: (String) -> Unit,
 ): ProviderReadResult<EditorSourceStageResult.Success?> =
     runCatchingException {
         runBoundedProviderRead(
             timeoutMs = limits.idleMs,
             authority = uri.authority,
             firstByteTimeoutMs = limits.firstByteMs,
-            onAbandoned = { late ->
-                if (late is EditorSourceStageResult.Success) {
-                    runCatching { sources.release(late.lease.id) }
-                    runCatching { sources.unpinInFlight(late.lease.id) }
-                }
-            },
+            onAbandoned = { late -> (late as? EditorSourceStageResult.Success)?.lease?.id?.let(onAbandonedLease) },
         ) { handle ->
             sources.stageUri(contentResolver, uri, pinInFlight = true) { resolver, source ->
                 resolver.openBoundedInputStream(source, handle)

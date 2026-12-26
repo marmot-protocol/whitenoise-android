@@ -101,7 +101,7 @@ internal class EditorSourceStore(
     /**
      * Stores [bytes] encrypted under a new lease, or adds a reference to a lease with the same digest and size, and
      * returns them with the lease. When [pinInFlight] is true, pins the lease in memory under the same lock until
-     * [unpinInFlight] runs, so a concurrent wipe reconciliation cannot delete an uncommitted pick's source.
+     * [finishStaging] runs, so a concurrent wipe reconciliation cannot delete an uncommitted pick's source.
      */
     fun stageBytes(
         bytes: ByteArray,
@@ -154,13 +154,16 @@ internal class EditorSourceStore(
         if (pinInFlight) pinnedInFlight[leaseId] = (pinnedInFlight[leaseId] ?: 0) + 1
     }
 
-    /** Releases one in-flight staging pin acquired via [stageBytes] or [stageUri]. */
-    fun unpinInFlight(leaseId: String) {
-        synchronized(lock) {
-            val remaining = (pinnedInFlight[leaseId] ?: 0) - 1
+    /** Drops one staging pin and keeps its original only if a session or another pick still needs it. */
+    fun finishStaging(
+        leaseId: String,
+        sessions: EditorSessionStore,
+    ): Boolean =
+        withLoaded(false) {
+            val remaining = (pinnedInFlight[leaseId] ?: return true) - 1
             if (remaining > 0) pinnedInFlight[leaseId] = remaining else pinnedInFlight.remove(leaseId)
+            reconcileLeaseLocked(leaseId, sessions)
         }
-    }
 
     /** The payload for a known lease, or null. */
     fun bytes(leaseId: String): ByteArray? =
@@ -203,23 +206,25 @@ internal class EditorSourceStore(
     fun releaseForRemovedSession(
         leaseId: String,
         sessions: EditorSessionStore,
-    ): Boolean =
-        withLoaded(false) {
-            val liveSessions = sessions.sourceLeaseReferenceCounts() ?: return false
-            val current = leases[leaseId] ?: return true
-            val live = liveSessions[leaseId] ?: 0
-            val pinned = pinnedInFlight[leaseId] ?: 0
-            val desired = if (pinned > 0) (live + pinned).coerceAtMost(current.references) else live
-            if (desired > 0) {
-                if (current.references == desired) return true
-                val updated = current.copy(references = desired)
-                if (!persistLocked(leases + (leaseId to updated))) return false
-                leases[leaseId] = updated
-                true
-            } else {
-                retireLocked(leases - leaseId, setOf(leaseId))
-            }
-        }
+    ): Boolean = withLoaded(false) { reconcileLeaseLocked(leaseId, sessions) }
+
+    /** Uses current [sessions] and pins to update or retire the loaded lease under [lock]. */
+    private fun reconcileLeaseLocked(
+        leaseId: String,
+        sessions: EditorSessionStore,
+    ): Boolean {
+        val current = leases[leaseId] ?: return true
+        val liveSessions = sessions.sourceLeaseReferenceCounts() ?: return false
+        val live = liveSessions[leaseId] ?: 0
+        val pinned = pinnedInFlight[leaseId] ?: 0
+        val desired = if (pinned > 0) (live + pinned).coerceAtMost(current.references) else live
+        if (desired == 0) return retireLocked(leases - leaseId, setOf(leaseId))
+        if (current.references == desired) return true
+        val updated = current.copy(references = desired)
+        if (!persistLocked(leases + (leaseId to updated))) return false
+        leases[leaseId] = updated
+        return true
+    }
 
     fun reconcile(liveLeaseIds: Set<String>): Int? = reconcile(liveLeaseIds.associateWith { 1 })
 

@@ -147,9 +147,9 @@ internal class PhotoDraftStager(
             }?.let { return it }
 
         val owned = AtomicReference<String?>(null)
-        var handedOff = false
         try {
-            val read = acquirePermittedUriSource(contentResolver, sources, uri, readLimits, owned, readGate)
+            val read =
+                acquirePermittedUriSource(contentResolver, sources, uri, readLimits, owned, readGate, ::finishSource)
             val staged =
                 when (read) {
                     ProviderReadResult.TimedOut,
@@ -166,12 +166,10 @@ internal class PhotoDraftStager(
                         legacyOccurrenceIndex?.let {
                             findLegacyExisting(staged.lease.id, it, accountRef, groupIdHex, domain)
                         }
-                    // The restored draft keeps its own lease; this pick's reference is released below.
                     val outcome =
                         if (restored != null) {
                             PhotoDraftStageResult.Success(restored)
                         } else {
-                            handedOff = true
                             stageLease(
                                 leaseId = staged.lease.id,
                                 sourceBytes = staged.sourceBytes,
@@ -187,7 +185,7 @@ internal class PhotoDraftStager(
                 }
             }
         } finally {
-            withContext(NonCancellable + ioDispatcher) { finishOwned(owned, handedOff) }
+            withContext(NonCancellable + ioDispatcher) { owned.getAndSet(null)?.let(::finishSource) }
         }
     }
 
@@ -208,12 +206,10 @@ internal class PhotoDraftStager(
         val domain = outgoingDomain(pick)
         findExisting(attachmentId, accountRef, groupIdHex, domain)?.let { return it }
         val owned = AtomicReference<String?>(null)
-        var handedOff = false
         try {
             val staged =
                 acquireSource(owned) { sources.stageBytes(sourceBytes, pinInFlight = true) }
                     ?: return PhotoDraftStageResult.SourceUnavailable
-            handedOff = true
             return stageLease(
                 leaseId = staged.lease.id,
                 sourceBytes = staged.sourceBytes,
@@ -224,7 +220,7 @@ internal class PhotoDraftStager(
                 domain = domain,
             )
         } finally {
-            withContext(NonCancellable + ioDispatcher) { finishOwned(owned, handedOff) }
+            withContext(NonCancellable + ioDispatcher) { owned.getAndSet(null)?.let(::finishSource) }
         }
     }
 
@@ -243,22 +239,14 @@ internal class PhotoDraftStager(
             }
         }.getOrNull()
 
-    /**
-     * Releases the in-flight pin on [owned], and releases its lease too when it was never handed to [stageLease].
-     */
-    private fun finishOwned(
-        owned: AtomicReference<String?>,
-        handedOff: Boolean,
-    ) {
-        val leaseId = owned.getAndSet(null) ?: return
-        if (!handedOff) runCatching { sources.release(leaseId) }
-        runCatching { sources.unpinInFlight(leaseId) }
+    /** Settles [leaseId] on the I/O or provider cleanup dispatcher after staging, including a late abandoned read. */
+    private fun finishSource(leaseId: String) {
+        runCatching { sources.finishStaging(leaseId, sessions) }
     }
 
     /**
-     * One transaction owns inspection, Original fallback, MDK commit and lease cleanup, decoding in [domain]. It
-     * prepares [sourceBytes], the plaintext [leaseId] just stored, so a pick never decrypts its own source again, and
-     * renders them from the one inspection made here.
+     * Inspects and commits [sourceBytes] from [leaseId], with Original-quality fallback and decoding in [domain].
+     * A pick never decrypts its own source again and renders from the one inspection made here.
      */
     @Suppress("LongMethod", "CyclomaticComplexMethod", "LongParameterList")
     private suspend fun stageLease(
@@ -270,74 +258,63 @@ internal class PhotoDraftStager(
         quality: MediaQuality,
         domain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
     ): PhotoDraftStageResult {
-        var committed = false
-        try {
-            val inspected = renderer.inspect(sourceBytes, domain)
-            if (inspected is PhotoEditorInspectResult.Failure) {
-                return PhotoDraftStageResult.NotEditable(inspected.reason)
-            }
-            val source = inspected as PhotoEditorInspectResult.Success
-            val attachment =
-                originalAttachment(sourceBytes, attachmentId, quality, domain)
-                    ?: run {
-                        val rendered = renderer.render(sourceBytes, PhotoEditRecipe.Original, quality, domain, source)
-                        if (rendered !is PhotoEditorRenderResult.Success) {
-                            return PhotoDraftStageResult.SourceUnavailable
-                        }
-                        MessageDraftAttachmentFfi(
-                            id = attachmentId,
-                            fileName = OutgoingMediaNames.randomFileName(rendered.image.fileExtension),
-                            mediaType = rendered.image.mediaType,
-                            plaintext = rendered.image.bytes,
-                            dim = "${rendered.image.width}x${rendered.image.height}",
-                            thumbhash = rendered.image.thumbhash,
-                            durationSeconds = null,
-                            waveformSamples = emptyList(),
-                        )
-                    }
-            val digest = attachment.editorDigest()
-            val pending =
-                EditorAttachmentSession(
-                    accountRef = accountRef,
-                    groupIdHex = groupIdHex,
-                    attachmentId = attachment.id,
-                    attachmentDigest = digest,
-                    sourceLeaseId = leaseId,
-                    qualityPreference = quality.preferenceValue,
-                    recipe = PhotoEditRecipe.Original,
-                    phase = EditorSessionPhase.Pending,
-                    updatedAtMs = 0L,
-                )
-            currentCoroutineContext().ensureActive()
-            return commitStagedAttachment(
-                drafts,
-                accountRef,
-                groupIdHex,
-                attachment,
-                pending,
-                onSuccess = {
-                    committed = true
-                    PhotoDraftStageResult.Success(
-                        DraftBackedPhoto(
-                            attachment = attachment,
-                            attachmentDigest = digest,
-                            sourceLeaseId = leaseId,
-                            sourceInfo = source.source,
-                            recipe = PhotoEditRecipe.Original,
-                            quality = quality,
-                        ),
-                    )
-                },
-                onRecoverDuplicate = { reread -> recover(reread, accountRef, groupIdHex, domain) },
-            )
-        } finally {
-            // Cancellation and every pre-commit failure must relinquish the
-            // new reference. Once MDK + the session record commit, the draft
-            // owns that reference until removal or successful supersession.
-            if (!committed) {
-                withContext(NonCancellable + ioDispatcher) { runCatching { sources.release(leaseId) } }
-            }
+        val inspected = renderer.inspect(sourceBytes, domain)
+        if (inspected is PhotoEditorInspectResult.Failure) {
+            return PhotoDraftStageResult.NotEditable(inspected.reason)
         }
+        val source = inspected as PhotoEditorInspectResult.Success
+        val attachment =
+            originalAttachment(sourceBytes, attachmentId, quality, domain)
+                ?: run {
+                    val rendered = renderer.render(sourceBytes, PhotoEditRecipe.Original, quality, domain, source)
+                    if (rendered !is PhotoEditorRenderResult.Success) {
+                        return PhotoDraftStageResult.SourceUnavailable
+                    }
+                    MessageDraftAttachmentFfi(
+                        id = attachmentId,
+                        fileName = OutgoingMediaNames.randomFileName(rendered.image.fileExtension),
+                        mediaType = rendered.image.mediaType,
+                        plaintext = rendered.image.bytes,
+                        dim = "${rendered.image.width}x${rendered.image.height}",
+                        thumbhash = rendered.image.thumbhash,
+                        durationSeconds = null,
+                        waveformSamples = emptyList(),
+                    )
+                }
+        val digest = attachment.editorDigest()
+        val pending =
+            EditorAttachmentSession(
+                accountRef = accountRef,
+                groupIdHex = groupIdHex,
+                attachmentId = attachment.id,
+                attachmentDigest = digest,
+                sourceLeaseId = leaseId,
+                qualityPreference = quality.preferenceValue,
+                recipe = PhotoEditRecipe.Original,
+                phase = EditorSessionPhase.Pending,
+                updatedAtMs = 0L,
+            )
+        currentCoroutineContext().ensureActive()
+        return commitStagedAttachment(
+            drafts,
+            accountRef,
+            groupIdHex,
+            attachment,
+            pending,
+            onSuccess = {
+                PhotoDraftStageResult.Success(
+                    DraftBackedPhoto(
+                        attachment = attachment,
+                        attachmentDigest = digest,
+                        sourceLeaseId = leaseId,
+                        sourceInfo = source.source,
+                        recipe = PhotoEditRecipe.Original,
+                        quality = quality,
+                    ),
+                )
+            },
+            onRecoverDuplicate = { reread -> recover(reread, accountRef, groupIdHex, domain) },
+        )
     }
 
     /** The Original-quality attachment for the user's own pick, inspected in its draft's outgoing [domain]. */
