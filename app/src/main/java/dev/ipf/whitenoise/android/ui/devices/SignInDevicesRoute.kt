@@ -26,43 +26,8 @@ import dev.ipf.whitenoise.android.state.signInAlerts
 import dev.ipf.whitenoise.android.state.signInAlertsApply
 import dev.ipf.whitenoise.android.ui.common.chatRowBadgeDiameter
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 
 internal const val DEVICES_ROW_BADGE_TAG = "settings.account.linked_devices.badge"
-
-/** One-shot hint to push straight into Sign-in review when Devices opens from a review banner or link report. */
-internal object PendingSignInReviewEntry {
-    private val lock = Any()
-    private var accountRef: String? = null
-    private val sequence = MutableStateFlow(0L)
-    val requests: StateFlow<Long> = sequence.asStateFlow()
-
-    fun request(account: String) {
-        synchronized(lock) {
-            accountRef = account
-            sequence.value += 1
-        }
-    }
-
-    fun consume(account: String): Boolean =
-        synchronized(lock) {
-            if (accountRef == account) {
-                accountRef = null
-                true
-            } else {
-                false
-            }
-        }
-
-    suspend fun collectFor(
-        account: String,
-        onOpen: () -> Unit,
-    ) {
-        requests.collect { if (consume(account)) onOpen() }
-    }
-}
 
 /**
  * Carries a request to open an account's Devices screen (from an alert, notification tap or link report) to
@@ -116,7 +81,11 @@ internal fun SignInDevicesRequestEffect(
         val openReview =
             request.linkReportGeneration != null ||
                 appState.signInAlerts.snapshot(request.accountRef)?.tier == SignInAlertTier.Review
-        if (openReview) PendingSignInReviewEntry.request(request.accountRef)
+        if (openReview) {
+            appState.signInAlerts.requestSignInReview(request.accountRef, appState.runtimeGeneration)
+        } else {
+            appState.signInAlerts.clearSignInReview(request.accountRef)
+        }
         appState.deviceLinkRequests.close()
         onOpen()
         appState.signInAlerts.updateDevicesRequest(request)

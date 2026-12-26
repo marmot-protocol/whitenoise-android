@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.devices
 
 import android.content.Context
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -9,6 +10,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.CompromiseWarningItemFfi
+import dev.ipf.marmotkit.CompromiseWarningReasonFfi
 import dev.ipf.marmotkit.LinkChatProgressFfi
 import dev.ipf.marmotkit.LinkedDeviceStatusFfi
 import dev.ipf.whitenoise.android.R
@@ -23,6 +26,7 @@ import dev.ipf.whitenoise.android.state.SignInListState
 import dev.ipf.whitenoise.android.state.SignInReviewController
 import dev.ipf.whitenoise.android.state.SignInReviewNative
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.signInAlerts
 import dev.ipf.whitenoise.android.state.withChatProgress
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.profile.ProfileReadiness
@@ -259,10 +263,9 @@ class LinkedDevicesContentTest {
         compose.onNodeWithTag(SIGN_INS_CHECK_TAG).assertIsNotEnabled()
     }
 
-    /** Requesting PendingSignInReviewEntry while LinkedDevicesPages is already composed pushes SignInReviewPage. */
+    /** Requesting sign-in review on SignInAlerts while LinkedDevicesPages is composed pushes SignInReviewPage. */
     @Test fun pendingSignInReviewEntryPushesSignInReviewWhileRouteIsComposed() {
         val account = "personal"
-        PendingSignInReviewEntry.consume(account)
         val app =
             WhiteNoiseAppState(
                 context = context,
@@ -271,6 +274,7 @@ class LinkedDevicesContentTest {
                 accounts = emptyList(),
                 activeAccountRef = account,
             )
+        app.signInAlerts.clearSignInReview()
         val controller = DeviceLinkController(account, inertProxy(DeviceLinkNative::class.java))
         val management =
             DeviceManagement(
@@ -284,11 +288,38 @@ class LinkedDevicesContentTest {
         }
         compose.onNodeWithTag(LINKED_DEVICES_LIST_TAG).assertIsDisplayed()
         compose.onNodeWithTag(SIGN_INS_PAGE_TAG).assertDoesNotExist()
-        PendingSignInReviewEntry.request(account)
+        // A request for a different runtime generation must not hijack this route.
+        app.signInAlerts.requestSignInReview(account, app.runtimeGeneration + 1)
+        compose.waitForIdle()
+        compose.onNodeWithTag(SIGN_INS_PAGE_TAG).assertDoesNotExist()
+        // A matching live request pushes SignInReviewPage and consumes itself.
+        app.signInAlerts.requestSignInReview(account, app.runtimeGeneration)
         compose.waitForIdle()
         compose.onNodeWithTag(SIGN_INS_PAGE_TAG).assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.sign_ins_status_checking)).assertIsDisplayed()
         compose.onNodeWithTag(SIGN_INS_CHECK_TAG).assertIsNotEnabled()
+        assertNull(app.signInAlerts.signInReviewRequest)
+    }
+
+    /** Switching dialogScopeKey (account/runtime) closes open hub dialogs so they never leak across profiles. */
+    @Test fun compromiseDialogResetsWhenDialogScopeKeyChanges() {
+        val scopeKey = mutableStateOf("account-a" to 1)
+        val warning = CompromiseWarningItemFfi(CompromiseWarningReasonFfi.REJECTED_SIGN_IN, "slot", null, 1u)
+        compose.setContent {
+            WhiteNoiseTheme {
+                LinkedDevicesContent(
+                    fixtureRosterState(),
+                    onBack = {},
+                    health = LinkedDevicesHealth(review = SignInReviewState(warning = listOf(warning))),
+                    dialogScopeKey = scopeKey.value,
+                )
+            }
+        }
+        compose.onNodeWithTag(COMPROMISE_WARNING_TAG).performClick()
+        compose.onNodeWithText(context.getString(R.string.compromise_dialog_title)).assertIsDisplayed()
+        scopeKey.value = "account-b" to 1
+        compose.waitForIdle()
+        compose.onNodeWithText(context.getString(R.string.compromise_dialog_title)).assertDoesNotExist()
     }
 
     @Suppress("UNCHECKED_CAST")

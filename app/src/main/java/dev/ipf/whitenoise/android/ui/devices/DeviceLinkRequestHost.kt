@@ -89,9 +89,9 @@ internal fun DeviceLinkRequestHost(
     SideEffect { watcher.blocked = blocked }
     LaunchedEffect(watcher, appState.activeAccountRef) { watcher.reoffer() }
     var devicesOpen by remember(appState.activeAccountRef, runtimeGeneration) { mutableStateOf(false) }
-    val devicesRequest = appState.signInAlerts.devicesRequest
-    LaunchedEffect(devicesRequest) {
-        if (devicesRequest != null) devicesOpen = false
+    val signInAlerts = appState.signInAlerts
+    LaunchedEffect(signInAlerts.devicesRequest, signInAlerts.signInReviewRequest) {
+        if (signInAlerts.devicesRequest != null || signInAlerts.signInReviewRequest != null) devicesOpen = false
     }
     val reporting = remember(watcher) { mutableStateOf(false) }
     if (devicesOpen && !blocked) DeviceLinkDevicesWindow(appState, onClose = { devicesOpen = false })
@@ -125,9 +125,7 @@ internal fun DeviceLinkRequestHost(
                 request = request,
                 draft = draft,
                 reporting = { reporting.value },
-                onReport = {
-                    launchLinkReport(appState, watcher, request, runtimeGeneration, reporting)
-                },
+                onReport = { launchLinkReport(appState, watcher, request, runtimeGeneration, reporting) },
                 onReviewDevices = showDevices,
             )
         }
@@ -370,7 +368,7 @@ internal fun DeviceLinkOtherProfileDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = dismiss, enabled = acceptsInput) {
+            TextButton(onClick = { closeNow(onNotNow) }, enabled = acceptsInput) {
                 Text(stringResource(R.string.link_request_not_now))
             }
         },

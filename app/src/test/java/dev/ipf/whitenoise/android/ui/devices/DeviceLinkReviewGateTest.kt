@@ -2,24 +2,37 @@ package dev.ipf.whitenoise.android.ui.devices
 
 import android.content.Context
 import android.os.Looper
+import android.os.SystemClock
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.DeviceLinkEmojiFfi
 import dev.ipf.marmotkit.DeviceLinkPromptFfi
 import dev.ipf.marmotkit.DeviceLinkPromptStateFfi
 import dev.ipf.marmotkit.DeviceLinkSnapshotFfi
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.DeviceLinkRequestWatcher
+import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.signInAlerts
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -31,6 +44,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.lang.reflect.Proxy
 import java.time.Duration
 
 /** Review on another profile's request shows its comparison only after a read made after the switch succeeds. */
@@ -154,6 +168,94 @@ class DeviceLinkReviewGateTest {
         compose.onNodeWithText(COMPARISON).assertDoesNotExist()
     }
 
+    /** Not now on another profile's dialog closes immediately even if a profile switch finishes mid-animation. */
+    @Test fun notNowOnOtherProfileClosesImmediatelyBeforeProfileSwitchCompletes() {
+        runBlocking { watcher.refresh(accounts) }
+        watcher.open(watcher.queue.notice!!)
+        compose.setContent {
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                val request = watcher.queue.presented ?: return@CompositionLocalProvider
+                WhiteNoiseTheme {
+                    DeviceLinkRequestPresentation(
+                        watcher = watcher,
+                        request = request,
+                        activeAccountRef = active,
+                        blocked = false,
+                        profileName = "Work",
+                        onReview = {},
+                    ) { Text(COMPARISON) }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithText(context.getString(R.string.link_request_not_now)).performClick()
+        // Immediately complete the profile switch before any dialog exit animation can finish.
+        active = "b"
+        compose.mainClock.advanceTimeByFrame()
+        assertNull(watcher.queue.presented)
+        compose.onNodeWithText(COMPARISON).assertDoesNotExist()
+    }
+
+    /** When a sign-in review/devices request arrives while DeviceLinkDevicesWindow is open, the window closes. */
+    @Test fun devicesWindowClosesWhenSignInReviewRequestArrives() {
+        val account = "personal"
+        var currentPrompt = comparingPrompt("prior")
+        val native =
+            Proxy.newProxyInstance(
+                MarmotInterface::class.java.classLoader,
+                arrayOf(MarmotInterface::class.java),
+            ) { proxy, method, arguments ->
+                when (method.name) {
+                    "deviceLinkSnapshot" -> DeviceLinkSnapshotFfi(null, listOf(currentPrompt), emptyList())
+                    "toString" -> "DevicesWindowTestProxy"
+                    "hashCode" -> System.identityHashCode(proxy)
+                    "equals" -> proxy === arguments?.firstOrNull()
+                    else -> error("Simulated unavailable call: ${method.name}")
+                }
+            } as MarmotInterface
+        val summary = AccountSummaryFfi(account, "aa".repeat(32), true, false, false, true, false)
+        val app =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore(UiOtherFixtures.NoDrafts),
+                accountIdHexResolver = { summary.accountIdHex },
+                accounts = listOf(summary),
+                activeAccountRef = account,
+                initialMarmotRuntime = AppMarmotRuntime("devices-window-test", native),
+                marmotIoDispatcher = Dispatchers.Unconfined,
+            )
+        app.signInAlerts.clearSignInReview()
+        runBlocking { app.deviceLinkRequests.refresh(listOf(account)) }
+        app.deviceLinkRequests.refuse(requireNotNull(app.deviceLinkRequests.queue.notice))
+        currentPrompt = comparingPrompt("p")
+        runBlocking { app.deviceLinkRequests.refresh(listOf(account)) }
+        app.deviceLinkRequests.open(requireNotNull(app.deviceLinkRequests.queue.notice))
+        compose.setContent {
+            WhiteNoiseTheme {
+                val blocked = app.signInAlerts.devicesRequest != null
+                DeviceLinkRequestHost(app, blocked = blocked)
+            }
+        }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(SystemClock.uptimeMillis() + 100L)
+        compose.onNodeWithTag(DEVICE_LINK_PRIMARY_TAG).assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(LINKED_DEVICES_LIST_TAG).assertIsDisplayed()
+
+        // A sign-in notification/request arrives, then clears once Settings routing completes.
+        app.signInAlerts.requestDevices(account)
+        compose.waitForIdle()
+        val req = requireNotNull(app.signInAlerts.devicesRequest)
+        app.signInAlerts.requestSignInReview(account, app.runtimeGeneration)
+        app.signInAlerts.updateDevicesRequest(req)
+        compose.waitForIdle()
+
+        // The chat-list Devices window must NOT remount over the navigated Sign-ins to review screen.
+        compose.onNodeWithTag(LINKED_DEVICES_LIST_TAG).assertDoesNotExist()
+        app.signInAlerts.clearSignInReview()
+    }
+
     /** Reads both profiles, opens the notice for profile "b"'s request and shows it while [active] picks the branch. */
     private fun showRequestOnB() {
         runBlocking { watcher.refresh(accounts) }
@@ -188,6 +290,15 @@ class DeviceLinkReviewGateTest {
                 slotIdHex = null,
                 requestedAt = 1uL,
                 state = DeviceLinkPromptStateFfi.Preparing,
+            )
+
+        /** A comparing prompt used to trigger the repeated-request warning with Review devices. */
+        fun comparingPrompt(id: String) =
+            DeviceLinkPromptFfi(
+                promptId = id,
+                slotIdHex = null,
+                requestedAt = 1uL,
+                state = DeviceLinkPromptStateFfi.Comparing(listOf(DeviceLinkEmojiFfi("🦊", "Fox"))),
             )
     }
 }

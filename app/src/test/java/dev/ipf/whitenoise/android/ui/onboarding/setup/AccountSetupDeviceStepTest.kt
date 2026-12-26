@@ -10,6 +10,7 @@ import androidx.compose.ui.test.performScrollTo
 import dev.ipf.marmotkit.OnboardingActionFfi
 import dev.ipf.marmotkit.OnboardingDeviceDiscoveryFfi
 import dev.ipf.marmotkit.OnboardingIssueFfi
+import dev.ipf.marmotkit.OnboardingStatusFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
@@ -71,8 +72,15 @@ class AccountSetupDeviceStepTest {
         composeRule.onAllNodesWithText(FOUND_NOTE).assertCountEquals(0)
     }
 
-    /** Stage progress stays at 6 for manual/unknown Stage 5 even while busy, and at 5 for auto-ack. */
+    /** Stage progress stays at 5 during CHECKING & auto-ack, and at 6 for manual/unknown Stage 5 even while busy. */
     @Test fun stageProgressStaysConsistentAcrossUnknownManualConfirmAndAutoAck() {
+        val checking =
+            setupSnapshot(OnboardingStepFfi.SINGLE_DEVICE, emptyList()).also {
+                it.steps.first { step -> step.step == OnboardingStepFfi.SINGLE_DEVICE }.status =
+                    OnboardingStatusFfi.CHECKING
+            }
+        assertEquals(5, resolveStageProgress(AccountSetupState(snapshot = checking, busy = false)).total)
+
         val unknown =
             setupSnapshot(OnboardingStepFfi.SINGLE_DEVICE, listOf(OnboardingActionFfi.CONTINUE_ANYWAY)).also {
                 it.singleDeviceNotice =

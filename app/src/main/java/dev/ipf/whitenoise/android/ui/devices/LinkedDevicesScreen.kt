@@ -57,9 +57,10 @@ internal fun LinkedDevicesContent(
     showLoading: Boolean = true,
     onShowChatSyncInfo: (() -> Unit)? = null,
     onOpenSignInReview: (() -> Unit)? = null,
+    dialogScopeKey: Any = Unit,
 ) {
-    var showCompromiseDialog by rememberSaveable { mutableStateOf(false) }
-    var showLeftoverDialog by rememberSaveable { mutableStateOf(false) }
+    var showCompromiseDialog by rememberSaveable(dialogScopeKey) { mutableStateOf(false) }
+    var showLeftoverDialog by rememberSaveable(dialogScopeKey) { mutableStateOf(false) }
 
     SettingsScaffold(title = stringResource(R.string.linked_devices_title), onBack = onBack) {
         SettingsList(modifier = Modifier.testTag(LINKED_DEVICES_LIST_TAG)) {

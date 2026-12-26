@@ -74,11 +74,12 @@ class DeviceLinkRequestPresentationCoverageTest {
         assertTrue(decline.indexOf("watcher.refuse(request)") in 0 until decline.indexOf("controller.decline("))
     }
 
-    /** A failed profile switch closes the watcher only on the false branch, and pending Not now runs immediately. */
+    /** Failed profile switch closes watcher only on the false branch, and both Not now actions run immediately. */
     @Test
     fun failedProfileSwitchClosesWatcherAndDoesNotPreCloseDialog() {
         val otherDialog = appModuleSource(HOST).functionBody("DeviceLinkOtherProfileDialog")
         assertTrue("closeNow(onReview)" !in otherDialog)
+        assertTrue("closeNow(onNotNow)" in otherDialog)
         val pendingDialog = appModuleSource(HOST).functionBody("DeviceLinkReviewPendingDialog")
         assertTrue("closeNow(onNotNow)" in pendingDialog)
         val host = appModuleSource(HOST).functionBody("DeviceLinkRequestHost")
