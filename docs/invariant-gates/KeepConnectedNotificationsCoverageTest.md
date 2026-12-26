@@ -8,4 +8,4 @@ Android never starts or keeps Keep connected on its own unless the person chose 
 
 ## Owning primitive or boundary
 
-`canKeepConnected` in `notifications/BackgroundConnectionPolicy.kt`, asked by `BackgroundConnectionBootReceiver`, `NotificationStreamForegroundService.runSupervisedBootstrap` and `NotificationBootstrapHost.keepConnectedMayRun`, and `notificationsShown` with `pauseNotificationDeliveryReconciliation` in `state/NotificationDeliveryControllerNativePushSync.kt`
+`canKeepConnected` in `notifications/BackgroundConnectionPolicy.kt`, asked by `BackgroundConnectionBootReceiver`, `NotificationStreamForegroundService.runSupervisedBootstrap` and `NotificationBootstrapHost.keepConnectedMayRun`, and `notificationsShown`, `pauseOrDropStaleReconciliation` and `pauseNotificationDeliveryReconciliation` in `state/NotificationDeliveryControllerNativePushSync.kt`

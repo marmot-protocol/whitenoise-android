@@ -49,6 +49,17 @@ internal suspend fun NotificationDeliveryController.notificationsShown(): Boolea
     localNotificationPermissionGranted && withContext(Dispatchers.IO) { notificationsAllowed(appContext) }
 
 /**
+ * Answers for delivery reconciliation once it has read [notificationsShown]: the paused result while Android does not
+ * show the app's notifications, false when an account switch began during that read, and null when reconciliation may
+ * go on. The caller reads account settings only after this, so a switch cannot apply one account's settings to another.
+ */
+internal suspend fun NotificationDeliveryController.pauseOrDropStaleReconciliation(): Boolean? {
+    val accountSwitch = accountSwitchHandoff.capture()
+    if (!notificationsShown()) return pauseNotificationDeliveryReconciliation()
+    return if (accountSwitchHandoff.isCurrent(accountSwitch)) null else false
+}
+
+/**
  * Retains required sign-out cleanup while refused notifications pause registration and fallback mutation. A running
  * Keep connected stops, since it may not run without notifications, but the choice stays so it returns with them
  * (#6381). Only delivery reconciliation reaches this, which a background service start skips, so a push wake cannot

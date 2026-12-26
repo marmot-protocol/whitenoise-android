@@ -279,8 +279,8 @@ internal class NotificationDeliveryController(
             observePushState { pushTokenStore.resetNativePushRegistrationSyncAttempts() }
         }
         refreshLocalNotificationPermission()
+        pauseOrDropStaleReconciliation()?.let { return it }
         val settings = localNotificationSettings
-        if (!notificationsShown()) return pauseNotificationDeliveryReconciliation()
         return if (settings == null) {
             syncNativePushRegistrationIfEnabled()
         } else {
@@ -302,8 +302,8 @@ internal class NotificationDeliveryController(
         includeBackgroundAccountModes: Boolean,
     ): Boolean {
         refreshLocalNotificationPermission()
+        pauseOrDropStaleReconciliation()?.let { return it }
         val settings = localNotificationSettings
-        if (!notificationsShown()) return pauseNotificationDeliveryReconciliation()
         if (settings == null) return syncNativePushRegistrationIfEnabled()
         val intentGeneration = beginDeliveryModeTransaction()
         var handedOff = false
