@@ -18,6 +18,15 @@
         "test_ids": [
           "PRO-016"
         ]
+      },
+      {
+        "surface": "Last message already loaded in the open chat",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ProfileGroupLastMessageLookup.kt",
+        "anchor": "fun WhiteNoiseAppState.loadedLatestGroupMemberMessage(",
+        "test_ids": [
+          "PRO-023",
+          "PRO-016"
+        ]
       }
     ]
   },

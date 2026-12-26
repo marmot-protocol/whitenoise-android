@@ -267,5 +267,6 @@ internal fun ConversationWindowVisibleEffect(
         repeat(2) { withFrameNanos { } }
         controller.markWindowVisibleForPresentationTiming()
         inboundTiming.visible(inboundGeneration)
+        controller.accountDevices.readAhead()
     }
 }

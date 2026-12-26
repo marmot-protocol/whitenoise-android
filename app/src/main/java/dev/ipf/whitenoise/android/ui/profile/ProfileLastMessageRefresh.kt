@@ -6,15 +6,20 @@ import androidx.compose.runtime.snapshotFlow
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.TimelineMessageChangeFfi
 import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
+import dev.ipf.whitenoise.android.state.AutomaticAttachmentHold
 import dev.ipf.whitenoise.android.state.ProfileGroupContext
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.hasLeftProfileGroup
 import dev.ipf.whitenoise.android.state.hiddenMessageIdsInGroupOrNull
+import dev.ipf.whitenoise.android.state.isEligibleGroupMemberMessage
 import dev.ipf.whitenoise.android.state.openRuntimeEventStream
 import dev.ipf.whitenoise.android.state.rememberHiddenMessageStoreRecoveryRevision
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 
 /** Finds projected changes that can replace the preview or remove its source message (#4892). */
@@ -22,14 +27,8 @@ internal fun profileLastMessageAffectedIds(
     event: MarmotEventFfi,
     accountRef: String,
     groupIdHex: String,
-): List<String> {
-    val projection = (event as? MarmotEventFfi.ProjectionUpdated)?.update
-    val timeline =
-        projection
-            ?.takeIf { it.accountLabel == accountRef }
-            ?.update
-            ?.takeIf { it.groupIdHex == groupIdHex } ?: return emptyList()
-    return timeline.changes.mapNotNull { change ->
+): List<String> =
+    event.profileTimelineChanges(accountRef, groupIdHex).mapNotNull { change ->
         when (change) {
             is TimelineMessageChangeFfi.Remove -> change.messageIdHex
             is TimelineMessageChangeFfi.Upsert ->
@@ -41,7 +40,50 @@ internal fun profileLastMessageAffectedIds(
                 }
         }
     }
+
+/** The local history order, including a stable message-ID tie break within the same second. */
+internal data class ProfileLastMessagePosition(
+    val timelineAt: ULong,
+    val messageIdHex: String,
+) : Comparable<ProfileLastMessagePosition> {
+    override fun compareTo(other: ProfileLastMessagePosition): Int {
+        val timeOrder = timelineAt.compareTo(other.timelineAt)
+        return if (timeOrder == 0) messageIdHex.compareTo(other.messageIdHex) else timeOrder
+    }
 }
+
+/** Refreshes a settled preview for a new eligible message and withdraws a changed or removed source. */
+internal fun ProfileGroupLastMessageController.onProjectionEvent(
+    event: MarmotEventFfi,
+    context: ProfileGroupContext,
+    nowMillis: Long = System.currentTimeMillis(),
+) {
+    val affected = profileLastMessageAffectedIds(event, context.accountRef, context.groupIdHex)
+    if (affected.isNotEmpty()) refreshIfShownAffected(affected)
+    event
+        .profileTimelineChanges(context.accountRef, context.groupIdHex)
+        .asSequence()
+        .filterIsInstance<TimelineMessageChangeFfi.Upsert>()
+        .filter {
+            it.trigger == TimelineUpdateTriggerFfi.NEW_MESSAGE &&
+                it.message.isEligibleGroupMemberMessage(context.memberIdHex, emptySet(), nowMillis)
+        }.map { ProfileLastMessagePosition(it.message.timelineAt, it.message.messageIdHex) }
+        .maxOrNull()
+        ?.let { refreshForNewMessage(it) }
+}
+
+/** Only consume the projected changes of this profile's account and conversation. */
+private fun MarmotEventFfi.profileTimelineChanges(
+    accountRef: String,
+    groupIdHex: String,
+): List<TimelineMessageChangeFfi> =
+    (this as? MarmotEventFfi.ProjectionUpdated)
+        ?.update
+        ?.takeIf { it.accountLabel == accountRef }
+        ?.update
+        ?.takeIf { it.groupIdHex == groupIdHex }
+        ?.changes
+        .orEmpty()
 
 /** Subscribes before the first read so changes during it can invalidate the selected answer. */
 @Composable
@@ -58,7 +100,9 @@ internal fun rememberProfileLastMessageRefresh(
         // An unreadable list answers null. Once it reads again, a lookup that came back Unavailable is retried,
         // after waiting for a lookup in flight, which may have read the list while it was still unreadable.
         var sawUnreadable = false
+        // A cache miss reads the secure store, which a hide in progress can hold, so it stays off Main.
         snapshotFlow { appState.hiddenMessageIdsInGroupOrNull(context.accountRef, context.groupIdHex) }
+            .flowOn(Dispatchers.IO)
             .collect { hidden ->
                 if (hidden == null) {
                     sawUnreadable = true
@@ -75,6 +119,24 @@ internal fun rememberProfileLastMessageRefresh(
     }
     LaunchedEffect(controller, context) {
         if (context == null) return@LaunchedEffect
+        observeProfileRemovalRollback(appState, controller, context)
+    }
+    LaunchedEffect(controller, context) {
+        if (context == null) return@LaunchedEffect
+        // A block, unblock, newly loaded block list or departure changes what may be shown, including during a read.
+        var held: Pair<AutomaticAttachmentHold?, Boolean> = null to false
+        snapshotFlow {
+            appState.runtimeMirrors.blocks.automaticHoldFor(context.accountRef, context.memberIdHex) to
+                appState.hasLeftProfileGroup(context)
+        }.collect { next ->
+            if (next != held) {
+                held = next
+                controller.rereadFromHidden()
+            }
+        }
+    }
+    LaunchedEffect(controller, context) {
+        if (context == null) return@LaunchedEffect
         val stream =
             appState.marmotOrNull()?.let {
                 runCatchingCancellable { appState.openRuntimeEventStream() }.getOrNull()
@@ -85,13 +147,28 @@ internal fun rememberProfileLastMessageRefresh(
             runCatchingCancellable {
                 while (true) {
                     val event = withContext(Dispatchers.IO) { stream.next() } ?: break
-                    controller.refreshIfShownAffected(
-                        profileLastMessageAffectedIds(event, context.accountRef, context.groupIdHex),
-                    )
+                    controller.onProjectionEvent(event, context)
                 }
             }
         } finally {
             withContext(NonCancellable) { runCatching { stream.destroy() } }
         }
+    }
+}
+
+/** A failed delete or hide can make a newer answer eligible again without changing stored history. */
+private suspend fun observeProfileRemovalRollback(
+    appState: WhiteNoiseAppState,
+    controller: ProfileGroupLastMessageController,
+    context: ProfileGroupContext,
+) {
+    snapshotFlow {
+        appState.conversationControllers
+            .newestMatching(context.accountRef, context.groupIdHex)
+            ?.batchDeletePresentation
+            ?.takeUnless { it.retired }
+            ?.removalRollbackRevision ?: 0L
+    }.drop(1).collect { revision ->
+        if (revision != 0L) controller.rereadFromHidden()
     }
 }

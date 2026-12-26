@@ -23,6 +23,11 @@ internal fun groupPickerPerson(
     selectedMemberAvatarUrl(candidate, appState.contactAvatarSource(candidate.accountIdHex)),
 )
 
+/** The direct chat already known for [accountIdHex], so a pasted or scanned key opens it like its listed row does. */
+internal fun List<RecipientSearch.Candidate>.knownDirectChatId(accountIdHex: String): String? =
+    firstOrNull { it.accountIdHex.equals(accountIdHex, ignoreCase = true) && it.existingDmGroupIdHex != null }
+        ?.existingDmGroupIdHex
+
 /**
  * Checked rows lead with the shared checkbox and keep long-press profile preview;
  * setup rows are non-clickable with optional role controls.

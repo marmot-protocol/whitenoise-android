@@ -19,6 +19,14 @@
           "NCH-003",
           "NCH-016"
         ]
+      },
+      {
+        "surface": "People from chats beyond the loaded list",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientResolution.kt",
+        "anchor": "fun rememberRecipientCandidates(",
+        "test_ids": [
+          "NCH-017"
+        ]
       }
     ]
   },

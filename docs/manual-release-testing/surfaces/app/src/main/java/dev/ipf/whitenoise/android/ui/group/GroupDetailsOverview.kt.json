@@ -80,6 +80,14 @@
         "test_ids": [
           "MED-108"
         ]
+      },
+      {
+        "surface": "Linked devices line on the first frame",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverview.kt",
+        "anchor": "controller.accountDevices.lastAnswer",
+        "test_ids": [
+          "GRP-074"
+        ]
       }
     ],
     "composable_surfaces": [

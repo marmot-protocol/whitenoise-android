@@ -8,7 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileLastMessageRefresh.kt",
         "anchor": "profileLastMessageAffectedIds(",
         "test_ids": [
-          "PRO-016"
+          "PRO-016",
+          "PRO-023"
         ]
       }
     ]

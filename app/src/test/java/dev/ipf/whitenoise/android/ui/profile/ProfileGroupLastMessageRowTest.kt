@@ -3,7 +3,13 @@ package dev.ipf.whitenoise.android.ui.profile
 import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -15,6 +21,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
@@ -25,6 +32,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.time.ZoneId
 import java.util.Locale
 
@@ -115,6 +124,55 @@ class ProfileGroupLastMessageRowTest {
 
         assertEquals(1, retries)
     }
+
+    /** The rows below must not move when the answer replaces the loading text (#6403). */
+    @Test
+    @Config(qualifiers = "w360dp-h780dp-mdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun everyRowIsEquallyTall() = assertEveryStateIsEquallyTall(widthDp = 360, fontScale = 1f)
+
+    /** Large text wraps the status lines past two on a phone, and every state still reserves the same height. */
+    @Test
+    @Config(qualifiers = "w320dp-h780dp-mdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun everyRowIsEquallyTallAtLargeText() = assertEveryStateIsEquallyTall(widthDp = 320, fontScale = 2f)
+
+    /** A long shipped translation wraps differently from English and must not move the rows below either. */
+    @Test
+    @Config(qualifiers = "ru-w320dp-h780dp-mdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun everyRowIsEquallyTallInRussianAtLargeText() = assertEveryStateIsEquallyTall(widthDp = 320, fontScale = 2f)
+
+    /** Cycles one row through every state and requires the loading height each time. */
+    private fun assertEveryStateIsEquallyTall(
+        widthDp: Int,
+        fontScale: Float,
+    ) {
+        var state by mutableStateOf<ProfileGroupLastMessageUiState>(ProfileGroupLastMessageUiState.Loading)
+        composeRule.setUiOtherContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
+                Box(Modifier.width(widthDp.dp).testTag("row")) {
+                    ProfileGroupLastMessageRow(state = state, onOpen = {}, onRetry = {})
+                }
+            }
+        }
+        val loading = rowHeight()
+        composeRule.runOnIdle {
+            state = ProfileGroupLastMessageUiState.Found(MESSAGE_ID, "See you at eight", TIMELINE_AT_SECONDS)
+        }
+        assertEquals(loading, rowHeight())
+        composeRule.runOnIdle { state = ProfileGroupLastMessageUiState.Exhausted }
+        assertEquals(loading, rowHeight())
+        composeRule.runOnIdle { state = ProfileGroupLastMessageUiState.Unavailable }
+        assertEquals(loading, rowHeight())
+    }
+
+    private fun rowHeight(): Int =
+        composeRule
+            .onNodeWithTag("row")
+            .fetchSemanticsNode()
+            .size.height
 
     private fun setRow(
         state: ProfileGroupLastMessageUiState,

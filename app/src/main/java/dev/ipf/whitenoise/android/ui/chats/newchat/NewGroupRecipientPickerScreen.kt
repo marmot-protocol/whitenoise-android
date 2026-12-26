@@ -84,10 +84,7 @@ private fun NewGroupRecipientAccountScreen(
     val addressFallback = recipientAddressDomain(query) != null && resolution.resolvedHex == null
     val addressResultLabel = stringResource(R.string.user_search_address_result)
     val activeHex = appState.accountHexForRef(account) ?: appState.activeAccount?.accountIdHex
-    val candidates =
-        remember(appState.chatListItems, activeHex, appState.profileRevisionForCompose) {
-            deriveRecipientCandidates(appState, activeHex)
-        }
+    val candidates = rememberRecipientCandidates(appState, activeHex)
     val profileRevision = appState.profileRevisionForCompose
     val matches =
         rememberNewGroupPickerMatches(

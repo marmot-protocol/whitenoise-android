@@ -4,7 +4,9 @@ import dev.ipf.whitenoise.android.state.ProfileGroupContext
 import dev.ipf.whitenoise.android.state.ProfileGroupLastMessageResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -376,11 +378,116 @@ class ProfileGroupLastMessageControllerTest {
             assertEquals("shown", (controller.state as ProfileGroupLastMessageUiState.Found).messageIdHex)
         }
 
+    /** The open chat's answer shows before the first read and stays until that read replaces it. */
+    @Test
+    fun aLoadedMessageShowsUntilTheReadConfirmsOrReplacesIt() =
+        runTest {
+            val finish = CompletableDeferred<Unit>()
+            val controller =
+                controller(loaded = found("loaded", "from the chat")) { _, _ ->
+                    finish.await()
+                    found("newer", "from storage")
+                }
+            assertEquals("loaded", controller.shownMessageId())
+            controller.start(backgroundScope, CONTEXT)
+            runCurrent()
+            assertEquals("loaded", controller.shownMessageId())
+            finish.complete(Unit)
+            runCurrent()
+            assertEquals("newer", controller.shownMessageId())
+        }
+
+    /** A loaded message that is deleted or hidden during the read leaves at once, and that read cannot return it. */
+    @Test
+    fun anAffectedLoadedMessageLeavesAtOnce() =
+        runTest {
+            val finishRefresh = CompletableDeferred<Unit>()
+            var reads = 0
+            val controller =
+                controller(loaded = found("loaded", "from the chat")) { _, _ ->
+                    if (++reads == 1) awaitCancellation() else finishRefresh.await()
+                    found("older", "still there")
+                }
+            controller.start(backgroundScope, CONTEXT)
+            runCurrent()
+            controller.refreshIfShownAffected(setOf("LOADED"))
+            assertEquals(ProfileGroupLastMessageUiState.Loading, controller.state)
+            finishRefresh.complete(Unit)
+            runCurrent()
+            assertEquals("older", controller.shownMessageId())
+            assertEquals(2, reads)
+        }
+
+    /** The confirming read may find a message that was removed meanwhile, so it is read again before it shows. */
+    @Test
+    fun aRemovedMessageFoundByTheConfirmingReadIsReadAgain() =
+        runTest {
+            val finish = CompletableDeferred<Unit>()
+            var reads = 0
+            val controller =
+                controller(loaded = found("loaded", "from the chat")) { _, _ ->
+                    if (++reads == 1) {
+                        finish.await()
+                        found("removed", "gone")
+                    } else {
+                        found("loaded", "from the chat")
+                    }
+                }
+            controller.start(backgroundScope, CONTEXT)
+            runCurrent()
+            controller.refreshIfShownAffected(setOf("removed"))
+            assertEquals("loaded", controller.shownMessageId())
+            finish.complete(Unit)
+            runCurrent()
+            assertEquals("loaded", controller.shownMessageId())
+            assertEquals(2, reads)
+        }
+
+    /** A disappearing loaded message leaves at its deadline even while the read is still running. */
+    @Test
+    fun aLoadedMessageLeavesAtItsDeadlineDuringTheRead() =
+        runTest {
+            val controller =
+                ProfileGroupLastMessageController(
+                    find = { _, _ -> awaitCancellation() },
+                    canApply = { true },
+                    nowMillis = { testScheduler.currentTime },
+                    loaded = found("expiring", "soon gone", expiresAtMillis = DEADLINE_MILLIS),
+                )
+            backgroundScope.launch { controller.expireLoadedAnswer() }
+            controller.start(backgroundScope, CONTEXT)
+            runCurrent()
+            assertEquals("expiring", controller.shownMessageId())
+            advanceTimeBy(DEADLINE_MILLIS)
+            runCurrent()
+            assertEquals(ProfileGroupLastMessageUiState.Loading, controller.state)
+        }
+
+    /** A failed read says so instead of leaving an unconfirmed message on screen. */
+    @Test
+    fun aFailedReadReplacesTheLoadedMessage() =
+        runTest {
+            val controller =
+                controller(loaded = found("loaded", "from the chat")) { _, _ ->
+                    ProfileGroupLastMessageResult.Unavailable
+                }
+            controller.start(backgroundScope, CONTEXT)
+            runCurrent()
+            assertEquals(ProfileGroupLastMessageUiState.Unavailable, controller.state)
+        }
+
+    /** The message the row offers to open, or null when it offers none. */
+    private fun ProfileGroupLastMessageController.shownMessageId(): String? {
+        val found = state as? ProfileGroupLastMessageUiState.Found
+        return found?.messageIdHex
+    }
+
     /** Binds the controller to the test scheduler and a controllable presentation owner. */
     private fun controller(
         canApply: () -> Boolean = { true },
+        loaded: ProfileGroupLastMessageResult.Found? = null,
         find: suspend (ProfileGroupContext, Long) -> ProfileGroupLastMessageResult,
-    ) = ProfileGroupLastMessageController(find = find, canApply = canApply)
+    ) = ProfileGroupLastMessageController(find = find, canApply = canApply, loaded = loaded)
 
     /** Builds a lookup answer with a known posting time and an optional disappearing deadline. */
     private fun found(

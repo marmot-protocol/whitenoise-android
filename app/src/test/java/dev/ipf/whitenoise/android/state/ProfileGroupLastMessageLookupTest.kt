@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.BlockListSnapshotFfi
+import dev.ipf.marmotkit.BlockedUserFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
@@ -430,6 +432,7 @@ class ProfileGroupLastMessageHostTest {
                         }
                     },
                 )
+            state.runtimeMirrors.blocks.install(blockList(), TARGET_REF)
 
             val result =
                 state.findLatestGroupMemberMessage(
@@ -461,6 +464,7 @@ class ProfileGroupLastMessageHostTest {
                         error("No native read expected, but saw $name")
                     },
                 )
+            state.runtimeMirrors.blocks.install(blockList(), TARGET_REF)
 
             val result =
                 state.findLatestGroupMemberMessage(
@@ -470,6 +474,67 @@ class ProfileGroupLastMessageHostTest {
             assertEquals(Unavailable, result)
             assertEquals(emptyList<String>(), nativeCalls)
         }
+
+    /** Shared history stays after a block, but the profile neither reads nor shows the blocked member's message. */
+    @Test
+    fun anAlreadyBlockedMembersMessageIsNeverRead() =
+        runBlocking {
+            val nativeCalls = mutableListOf<String>()
+            val state =
+                ConversationActionFixtures.appState(
+                    ConversationActionFixtures.native { name, _ ->
+                        nativeCalls += name
+                        error("No native read expected, but saw $name")
+                    },
+                )
+            state.runtimeMirrors.blocks.install(blockList(TARGET_ID), TARGET_REF)
+            val context = ProfileGroupContext(TARGET_REF, GROUP_ID, TARGET_ID)
+
+            assertNull(state.loadedLatestGroupMemberMessage(context))
+            assertEquals(Exhausted, state.findLatestGroupMemberMessage(context, nowMillis = 10_000L))
+            assertEquals(emptyList<String>(), nativeCalls)
+        }
+
+    /** A block that lands while the history read is pending withholds the message that read returns. */
+    @Test
+    fun aBlockLandingDuringTheReadHidesItsAnswer() =
+        runBlocking {
+            lateinit var state: WhiteNoiseAppState
+            var reads = 0
+            state =
+                ConversationActionFixtures.appState(
+                    ConversationActionFixtures.native { name, _ ->
+                        when (name) {
+                            "timelineMessages" -> {
+                                reads++
+                                state.runtimeMirrors.blocks.install(blockList(TARGET_ID, revision = 2uL), TARGET_REF)
+                                TimelinePageFfi(listOf(answerRecord()), hasMoreBefore = false, hasMoreAfter = false)
+                            }
+                            "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
+                            else -> error("Unexpected native call: $name")
+                        }
+                    },
+                )
+            state.runtimeMirrors.blocks.install(blockList(), TARGET_REF)
+
+            val result =
+                state.findLatestGroupMemberMessage(
+                    ProfileGroupContext(TARGET_REF, GROUP_ID, TARGET_ID),
+                    nowMillis = 10_000L,
+                )
+
+            assertEquals(1, reads)
+            assertEquals(Exhausted, result)
+        }
+
+    /** A published block list naming [blocked], or nobody. */
+    private fun blockList(
+        blocked: String? = null,
+        revision: ULong = 1uL,
+    ) = BlockListSnapshotFfi(
+        revision,
+        listOfNotNull(blocked?.let { BlockedUserFfi(it, isPrivate = false, createdAtMs = 1L) }),
+    )
 
     /** Returns a row whose sender and group match the recorded native query. */
     private fun answerRecord(): TimelineMessageRecordFfi =

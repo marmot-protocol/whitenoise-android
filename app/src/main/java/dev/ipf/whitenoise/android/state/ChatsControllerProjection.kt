@@ -115,6 +115,12 @@ internal fun ChatsController.withRetainedName(record: AppGroupRecordFfi): AppGro
 @VisibleForTesting
 internal fun ChatsController.foldGroupRecordForTest(record: AppGroupRecordFfi) = foldGroup(record)
 
+/** Applies a successful archive write even when a picker still holds a pre-write account-wide snapshot. */
+internal fun ChatsController.applyLocalArchiveUpdate(record: AppGroupRecordFfi) {
+    archiveActions.committedArchives.record(record)
+    applyLocalGroupUpdate(record)
+}
+
 /** Applies a local group mutation and invalidates any older roster fetch. */
 internal fun ChatsController.applyLocalGroupProjection(
     record: AppGroupRecordFfi,

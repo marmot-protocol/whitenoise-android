@@ -7,6 +7,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -514,6 +515,33 @@ internal class BatchDeletePresentation {
     val retryState = mutableStateOf<BatchDeleteRetryState?>(null)
     val pendingIds = mutableStateOf<Set<String>>(emptySet())
     val pendingLocalHideIds = mutableStateOf<Set<String>>(emptySet())
+    var removalRollbackRevision by mutableLongStateOf(0L)
+        private set
+
+    /** Settles an admitted delete or hide and lets profile reads detect failures even between frames. */
+    fun finishPendingRemoval(
+        messageId: String,
+        mayRestore: Boolean,
+    ) {
+        val pending = pendingIds.value
+        if (messageId !in pending) return
+        pendingIds.value = pending - messageId
+        pendingLocalHideIds.value -= messageId
+        if (mayRestore) noteRemovalRollback()
+    }
+
+    /** Releases any deletes or hides that did not produce a result before the batch ended. */
+    fun releasePendingRemovals(mayRestore: (String) -> Boolean) {
+        val pending = pendingIds.value
+        pendingIds.value = emptySet()
+        pendingLocalHideIds.value = emptySet()
+        if (!retired && pending.any(mayRestore)) noteRemovalRollback()
+    }
+
+    /** Signals a released removal even if admission and rollback share one snapshot. */
+    fun noteRemovalRollback() {
+        if (!retired) removalRollbackRevision++
+    }
 
     /** Account cleanup retires this presentation even when the original route was already closed. */
     var retired by mutableStateOf(false)

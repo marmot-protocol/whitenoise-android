@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.state.LockableHiddenMessageStore
 import dev.ipf.whitenoise.android.state.MessageHidePreferences
 import dev.ipf.whitenoise.android.state.ProfileGroupContext
 import dev.ipf.whitenoise.android.state.ProfileGroupLastMessageResult
+import dev.ipf.whitenoise.android.state.hiddenMessageStoreRecovery
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.CompletableDeferred
@@ -73,6 +74,8 @@ class ProfileLastMessageHideListRecoveryTest {
             SideEffect { controller = profile }
         }
         awaitSteps("the first lookup") { calls.get() == 1 }
+        val recovery = appState.hiddenMessageStoreRecovery()
+        awaitSteps("the locked hide list to enter recovery") { synchronized(recovery) { key in recovery.pendingKeys } }
 
         store.locked.set(false)
         awaitSteps("the scheduled reread") { appState.hiddenMessageIdsByAccountGroup[key] != null }

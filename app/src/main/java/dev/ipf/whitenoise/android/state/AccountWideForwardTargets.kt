@@ -45,6 +45,7 @@ internal suspend fun ChatsController.readAccountWideForwardTargets(): AccountWid
     if (account == null || read == null) return AccountWideRead.Unavailable
     val epoch = bindEpoch
     val membershipRevision = materializedGroupsRevision
+    val archiveRevision = archiveActions.committedArchives.revision
     val membership = AccountWideMembershipMark(ambiguousMembershipRemovalsRevision, locallyDeletedGroupCount)
     val result =
         runCatchingCancellable {
@@ -64,6 +65,7 @@ internal suspend fun ChatsController.readAccountWideForwardTargets(): AccountWid
                     checkNotNull(result.getOrThrow()),
                     membershipRevision,
                     membership,
+                    archiveRevision,
                 ),
             )
     }
@@ -80,6 +82,7 @@ internal class AccountWideForwardTargets(
     private val presented: List<PresentedChatRowFfi>,
     private val membershipRevision: Long,
     private val membership: AccountWideMembershipMark,
+    private val archiveRevision: Long,
 ) {
     /** A successful read stops proving completeness when its controller is rebound or cleared. */
     val isCurrent: Boolean get() = controller.isActiveBindEpoch(epoch)
@@ -116,10 +119,32 @@ internal class AccountWideForwardTargets(
         }
 
     /** Rejects expired bindings and prefers the current retained window over the account-wide snapshot. */
-    fun items(blocks: BlockListMirror = controller.appState.runtimeMirrors.blocks): List<ChatListItem> {
-        if (!hasCurrentMembership) return emptyList()
+    fun items(blocks: BlockListMirror = controller.appState.runtimeMirrors.blocks): List<ChatListItem> =
+        if (hasCurrentMembership) eligibleBeyondWindow(presented, blocks) else emptyList()
+
+    /**
+     * The chats of this read that are safe to keep offering while its replacement is pending: none after a removal
+     * of unknown cause, and never one deleted from this device or archived here since the read.
+     */
+    fun survivingItems(blocks: BlockListMirror = controller.appState.runtimeMirrors.blocks): List<ChatListItem> {
+        if (!coversCurrentMembership) return emptyList()
+        val deletedIds = controller.locallyDeletedGroupIdsSince(membership.localDeletions)
+        return eligibleBeyondWindow(
+            presented.filterNot {
+                val id = it.row.groupIdHex.lowercase(Locale.ROOT)
+                id in deletedIds || controller.archiveActions.committedArchives.archivedSince(id, archiveRevision)
+            },
+            blocks,
+        )
+    }
+
+    /** Projects the [rows] the retained window does not hold, keeping the eligible forward targets. */
+    private fun eligibleBeyondWindow(
+        rows: List<PresentedChatRowFfi>,
+        blocks: BlockListMirror,
+    ): List<ChatListItem> {
         val accountId = controller.boundAccountIdHex()
-        return presented
+        return rows
             .filterNot { controller.containsGroup(it.row.groupIdHex) }
             .map { controller.projectPresentedRow(it, accountId) }
             .filter { isEligibleForwardTarget(it, accountId, controller.isForwardTargetDmPeerBlocked(it, blocks)) }
@@ -213,17 +238,7 @@ internal class AccountWideForwardTargets(
     suspend fun readMembersLocally(groupIds: Set<String>): Set<String> {
         if (!isCurrent) return emptySet()
         val requested = presented.filter { it.row.groupIdHex in groupIds }
-        controller.resolveForwardTargetMembers(
-            requested,
-            awaitInFlight = true,
-            retryIncomplete = false,
-            leaveSelfOnly = true,
-        )
-        val selfOnly = controller.memberFetches.awaitSelfOnlyDirectConfirmation(groupIds)
-        if (selfOnly.isNotEmpty()) {
-            val unconfirmed = requested.filter { it.row.groupIdHex in selfOnly }
-            controller.resolveForwardTargetMembers(unconfirmed, awaitInFlight = true, retryIncomplete = false)
-        }
+        controller.readPickerMembersLocally(requested.map { it.row })
         return groupIds.filterTo(linkedSetOf()) { isCurrent && !controller.hasMemberSnapshot(it) }
     }
 }

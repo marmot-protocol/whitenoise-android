@@ -32,6 +32,7 @@ internal suspend fun attemptOpenOrStartProfileChat(
     directChatLookupAlreadyStarted: Boolean = false,
     diagnosticAttempt: DmCreationAttempt? = null,
     invitationRecipientName: (String) -> String? = { recipientName },
+    existingDmGroupIdHex: String? = null,
 ): StartChatAttemptResult {
     val existingChatResult =
         if (retryGroupIdHex == null) {
@@ -58,6 +59,7 @@ internal suspend fun attemptOpenOrStartProfileChat(
                             detail = AppText.Resource(R.string.couldnt_load_chats),
                             diagnosticReport = null,
                             recipientName = recipientName,
+                            existingDmGroupIdHex = existingDmGroupIdHex,
                         ),
                     )
                 }

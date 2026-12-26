@@ -12,10 +12,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.ipf.marmotkit.AccountDevicesActivationFfi
+import dev.ipf.marmotkit.AccountDevicesReadinessFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.DisbandRequestFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.disbandGroup
 import dev.ipf.whitenoise.android.state.enableAccountDevices
 import dev.ipf.whitenoise.android.state.enableGroupDisbanding
@@ -148,11 +150,41 @@ private fun GroupPolicySectionGroup(
             )
         }
         groupMediaServersRow(controller, onOpenMediaServers)
-        if (controller.isSelfMember) {
-            groupAccountDevicesRows(inputs.accountDevicesReadiness, controller.waitingNames(), !mutationsBlocked) {
-                accountDevicesConfirmOpen = true
-            }
+        groupPolicyAccountDevicesRows(controller, inputs.accountDevicesReadiness, mutationsBlocked) {
+            accountDevicesConfirmOpen = true
         }
+    }
+}
+
+/**
+ * The linked-devices rows for a member. Only an answer read during this visit opens the confirmation. When that read
+ * failed, tapping the row reads again instead, and the action turns on nothing until the new answer arrives.
+ */
+private fun SettingsGroupScope.groupPolicyAccountDevicesRows(
+    controller: ConversationController,
+    readiness: AccountDevicesReadinessFfi?,
+    mutationsBlocked: Boolean,
+    onEnableRequested: () -> Unit,
+) {
+    if (!controller.isSelfMember) return
+    val devices = controller.accountDevices
+    val confirmed = devices.confirmedForVisit
+    val readFailed = devices.freshReadFailed
+    if (readiness == null && readFailed) {
+        actionRow(
+            "retry_account_devices_readiness",
+            R.string.retry,
+            { devices.revision?.let(devices::request) },
+            iconRes = R.drawable.ic_device,
+            subtitleRes = R.string.group_account_devices_title,
+            modifier = Modifier.testTag(GROUP_ACCOUNT_DEVICES_RETRY_TAG),
+            enabled = !mutationsBlocked,
+        )
+        return
+    }
+    val enabled = !mutationsBlocked && (confirmed || readFailed)
+    groupAccountDevicesRows(readiness, controller.waitingNames(), enabled) {
+        if (confirmed) onEnableRequested() else devices.revision?.let(devices::request)
     }
 }
 
@@ -356,6 +388,7 @@ private fun GroupManagementDialogs(
                 !mutationsBlocked &&
                     actingMemberHex != null &&
                     controller.isSelfAdmin &&
+                    controller.accountDevices.confirmedForVisit &&
                     inputs.accountDevicesReadiness?.activation == AccountDevicesActivationFfi.ELIGIBLE,
             onConfirm = {
                 accountDevicesConfirmOpen = false

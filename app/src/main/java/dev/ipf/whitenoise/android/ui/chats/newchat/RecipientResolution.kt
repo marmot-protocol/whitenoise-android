@@ -11,9 +11,14 @@ import dev.ipf.whitenoise.android.core.Nip05Resolver
 import dev.ipf.whitenoise.android.core.ProfileFieldValidation
 import dev.ipf.whitenoise.android.core.RecipientReference
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.authoredDisplayNameOrNull
+import dev.ipf.whitenoise.android.state.groupPresentationChatsController
+import dev.ipf.whitenoise.android.state.mergeForwardTargets
+import dev.ipf.whitenoise.android.state.profileGroupPickerRevision
 import dev.ipf.whitenoise.android.state.resolveNostrEntityAccountIdHex
+import dev.ipf.whitenoise.android.ui.profile.rememberProfileAccountWideGroups
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.filter
@@ -120,9 +125,76 @@ internal fun isPlainNameQuery(
 }
 
 /**
+ * People to suggest from every active chat of the account. The loaded chat-list rows answer the first frame. Chats
+ * further down the list are read from local storage when the screen opens, a chat comes or goes, or an action changes
+ * a chat outside the loaded rows. Missing member lists are read locally too. While a replacement read is pending,
+ * the previous one keeps chats that cannot have been removed since. The loaded rows stay alone before the first
+ * read settles, when a read fails, and after an account or runtime change.
+ */
+@Composable
+internal fun rememberRecipientCandidates(
+    appState: WhiteNoiseAppState,
+    activeAccountIdHex: String?,
+): List<RecipientSearch.Candidate> {
+    val accountRef = appState.activeAccountRef
+    // During an account switch the chat list can still belong to the previous account.
+    val chatsController =
+        appState.groupPresentationChatsController?.takeIf { accountRef != null && it.accountRef == accountRef }
+    val ownsChats = chatsController != null
+    val holder =
+        rememberProfileAccountWideGroups(
+            appState,
+            enabled = ownsChats,
+            refreshRevision = appState.runtimeMirrors.offWindowEvents.actions,
+        )
+    val accountWide = holder.current()
+    val chatsRevision = chatsController?.forwardTargetsRevision
+    val rosterRevision = appState.profileGroupPickerRevision
+    val invalidationRevision = chatsController?.memberFetches?.invalidationRevision
+    val blocks = appState.runtimeMirrors.blocks
+    val blockRevision = blocks.revision
+    val blocksAvailable = blocks.available
+    // Keyed on the missing set and invalidation counter so a failed reread retries on the next invalidation.
+    val withoutMembers =
+        remember(accountWide.snapshot, rosterRevision, invalidationRevision) {
+            accountWide.snapshot?.missingMemberGroupIds { !it.group.archived }.orEmpty()
+        }
+    LaunchedEffect(holder, accountWide.snapshot, ownsChats, withoutMembers, invalidationRevision) {
+        if (ownsChats && withoutMembers.isNotEmpty()) holder.readMembersLocally(withoutMembers)
+    }
+    readMissingRetainedRecipientRosters(chatsController, chatsRevision, rosterRevision, invalidationRevision)
+    val olderChats =
+        rememberSurvivingRecipientChats(
+            holder.value.snapshot,
+            chatsController,
+            rosterRevision,
+            invalidationRevision,
+            blocks,
+        )
+    val activeChats =
+        remember(
+            olderChats,
+            chatsController,
+            chatsRevision,
+            rosterRevision,
+            invalidationRevision,
+            blockRevision,
+            blocksAvailable,
+        ) {
+            chatsController
+                ?.let { controller ->
+                    mergeForwardTargets(controller.forwardTargets(), olderChats).filterNot { it.group.archived }
+                }.orEmpty()
+        }
+    return remember(activeChats, activeAccountIdHex, appState.profileRevisionForCompose) {
+        deriveRecipientCandidates(appState, activeAccountIdHex, activeChats)
+    }
+}
+
+/**
  * Distinct, non-active-account recipient candidates derived on demand from the
- * already-loaded chat-list state — UI-derived, not a new cache of protocol data
- * (AGENTS.md), since no profile-enumeration FFI exists.
+ * [activeChats] held by the account or read beyond its retained window — UI-derived, not a
+ * new cache of protocol data (AGENTS.md), since no profile-enumeration FFI exists.
  *
  * Candidates are ordered by recency of last activity (#831): the chat list is
  * walked most-recent-first so the first chat that surfaces a pubkey fixes its
@@ -130,19 +202,25 @@ internal fun isPlainNameQuery(
  * Each candidate carries a [RecipientSearch.Source] hint — "in DM" when the
  * person shares a 1:1 with the active account, otherwise "in N groups" — with
  * the DM signal winning over the group count.
+ *
+ * Every direct chat stays named as the existing chat, loaded or not. Opening revalidates that exact chat, reading
+ * its row when the loaded list does not hold it.
  */
-internal fun deriveRecipientCandidates(
+private fun deriveRecipientCandidates(
     appState: WhiteNoiseAppState,
     activeAccountIdHex: String?,
+    activeChats: List<ChatListItem>,
 ): List<RecipientSearch.Candidate> =
     deriveRecipientCandidates(
-        chatListItems = appState.chatListItems,
+        chatListItems = activeChats,
         activeAccountIdHex = activeAccountIdHex,
         displayName = appState::displayName,
         npub = appState::npubForDisplay,
     ).map { candidate ->
-        // The flag reads displayName's own authored layer, so local account labels and notification hints agree.
-        candidate.copy(displayNameIsRealName = appState.authoredDisplayNameOrNull(candidate.accountIdHex) != null)
+        candidate.copy(
+            // The flag reads displayName's own authored layer, so local account labels and notification hints agree.
+            displayNameIsRealName = appState.authoredDisplayNameOrNull(candidate.accountIdHex) != null,
+        )
     }
 
 internal fun canSubmitNewChatSheet(
@@ -323,17 +401,6 @@ internal fun recipientNip05Verified(
         resolvedHex != null &&
         nip05ResolvedHex != null &&
         nip05ResolvedHex.equals(resolvedHex, ignoreCase = true)
-
-internal fun canInviteFromEmptyGroup(
-    isSelfMember: Boolean,
-    isSelfAdmin: Boolean,
-    membersLoaded: Boolean,
-    memberCount: Int,
-): Boolean =
-    isSelfMember &&
-        isSelfAdmin &&
-        membersLoaded &&
-        memberCount == 1
 
 /**
  * Whether the pubkey [resolvedHex] the Add Member preview settled on is already

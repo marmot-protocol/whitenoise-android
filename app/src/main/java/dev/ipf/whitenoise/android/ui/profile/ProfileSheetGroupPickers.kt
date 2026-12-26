@@ -51,6 +51,7 @@ import dev.ipf.whitenoise.android.ui.chats.ChatPickerRow
 import dev.ipf.whitenoise.android.ui.chats.newchat.FlowSearchField
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupMembersReviewDialog
 import dev.ipf.whitenoise.android.ui.chats.newchat.MemberReviewGroup
+import dev.ipf.whitenoise.android.ui.common.PickerQuery
 import dev.ipf.whitenoise.android.ui.common.PreparedGroupAvatarContent
 import dev.ipf.whitenoise.android.ui.common.VISIBLE_GROUP_AVATAR_LIMIT
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactButton
@@ -298,10 +299,9 @@ private fun profileGroupRows(
     query: String,
     onlyIds: Set<String>?,
 ): List<Pair<ChatListItem, String>> {
-    val needle = query.trim()
+    val search = PickerQuery(query)
     return titledGroups.filter { (item, title) ->
-        (onlyIds == null || item.group.groupIdHex in onlyIds) &&
-            (needle.isEmpty() || title.contains(needle, ignoreCase = true))
+        (onlyIds == null || item.group.groupIdHex in onlyIds) && search.matchesName(title)
     }
 }
 
@@ -373,12 +373,8 @@ internal fun ProfileMakeAdminContent(
         }
     val filteredGroups =
         remember(titledGroups, query) {
-            val needle = query.trim()
-            if (needle.isEmpty()) {
-                titledGroups
-            } else {
-                titledGroups.filter { (_, title) -> title.contains(needle, ignoreCase = true) }
-            }
+            val search = PickerQuery(query)
+            titledGroups.filter { (_, title) -> search.matchesName(title) }
         }
     LaunchedEffect(groups) {
         if (groups.none { it.group.groupIdHex == selectedGroupId }) selectedGroupId = null

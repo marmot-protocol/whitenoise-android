@@ -256,7 +256,9 @@ suspend fun ConversationController.setArchived(archived: Boolean): Boolean =
                         // own archive-change event reconverges the projection.
                         if (mutationPresentation.groupAuthorityEpoch == authorityEpochBefore) {
                             if (mutationPresentation.ownsCurrentPresentation()) group = updated
-                            appState.attachedChatList.applyLocalGroupUpdate(updated, account)
+                            appState.attachedChatList
+                                .forAccount(account)
+                                ?.applyLocalArchiveUpdate(updated)
                         }
                     }
                     presentConversationTransient(

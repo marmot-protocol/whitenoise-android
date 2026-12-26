@@ -4,7 +4,9 @@ package dev.ipf.whitenoise.android.ui.group
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,15 +17,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AppGroupMlsStateFfi
@@ -136,28 +143,46 @@ internal suspend fun ConversationController.groupMlsStateSilently(): AppGroupMls
     }.getOrNull()
 }
 
+/** Resolved encryption status for this visit alongside whether the fresh MLS read is still running. */
+internal data class ChatEncryptionStatusState(
+    val status: ChatEncryptionStatus?,
+    val loading: Boolean,
+)
+
 /**
  * Loads MDK MLS state silently for eligible active chats even when Developer mode is off so Chat/Group Info
  * can show proven quantum-safe status, preserving cached state across transient read failures while
- * clearing immediately on account, group, or runtime changes.
+ * clearing immediately on account, group, runtime or eligibility changes.
  */
 @Composable
 internal fun rememberChatEncryptionStatus(
     appState: WhiteNoiseAppState,
     controller: ConversationController,
     loadMlsState: suspend () -> AppGroupMlsStateFfi? = controller::groupMlsStateSilently,
-): ChatEncryptionStatus? {
+): ChatEncryptionStatusState {
     val group = controller.group
     val owner = Triple(controller, appState.activeAccountRef, appState.runtimeGeneration)
     val eligible = isEligibleForActiveEncryptionStatus(group, controller.isSelfMember)
-    var mlsState by remember(owner, group.groupIdHex) { mutableStateOf<AppGroupMlsStateFfi?>(null) }
+    // Keyed on eligibility too: an answer from before a pending leave is never shown again without a fresh read.
+    var mlsState by remember(owner, group.groupIdHex, eligible) { mutableStateOf<AppGroupMlsStateFfi?>(null) }
+    var settled by remember(owner, group.groupIdHex, eligible) { mutableStateOf(false) }
     LaunchedEffect(owner, group.groupIdHex, eligible) {
         if (eligible) {
-            val loaded = loadMlsState()
-            if (loaded != null) mlsState = loaded
+            settled = false
+            try {
+                val loaded = loadMlsState()
+                if (loaded != null) mlsState = loaded
+            } finally {
+                settled = true
+            }
+        } else {
+            settled = true
         }
     }
-    return resolveChatEncryptionStatus(group, controller.isSelfMember, mlsState)
+    return ChatEncryptionStatusState(
+        status = resolveChatEncryptionStatus(group, controller.isSelfMember, mlsState),
+        loading = eligible && !settled,
+    )
 }
 
 /**
@@ -226,6 +251,36 @@ internal fun ChatEncryptionStatusSection(
                     },
                 )
             }
+        }
+    }
+}
+
+/**
+ * The line below the chat controls. While MDK's fresh read for this visit is still running, only its height is kept so
+ * nothing moves when a quantum-safe line arrives. An empty answer releases the space as soon as the scroll position
+ * fits the shorter content, so settling at the bottom cannot pull the controls away from the user's finger.
+ */
+@Composable
+internal fun ChatEncryptionFooterSlot(
+    status: ChatEncryptionStatus?,
+    controller: ConversationController,
+    loading: Boolean = false,
+    scrollState: ScrollState? = null,
+) {
+    var keptSpace by remember(controller) { mutableStateOf(false) }
+    var reservedHeight by remember(controller) { mutableIntStateOf(0) }
+    val removingSpaceWouldClampScroll =
+        keptSpace && scrollState != null && scrollState.value > (scrollState.maxValue - reservedHeight).coerceAtLeast(0)
+    val reserve =
+        status == null &&
+            isEligibleForActiveEncryptionStatus(controller.group, controller.isSelfMember) &&
+            (loading || removingSpaceWouldClampScroll)
+    SideEffect { keptSpace = reserve }
+    if (status == ChatEncryptionStatus.QUANTUM_SAFE) {
+        ChatEncryptionStatusSection(status)
+    } else if (reserve) {
+        Box(Modifier.onSizeChanged { reservedHeight = it.height }.alpha(0f).clearAndSetSemantics {}) {
+            QuantumSafeChatFooter(ChatEncryptionStatus.QUANTUM_SAFE, Modifier)
         }
     }
 }

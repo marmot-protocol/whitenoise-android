@@ -211,6 +211,22 @@
           "GRP-001",
           "GRP-055"
         ]
+      },
+      {
+        "surface": "Retry next to Linked devices",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+        "anchor": "R.string.retry",
+        "test_ids": [
+          "GRP-044"
+        ]
+      },
+      {
+        "surface": "Linked devices",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+        "anchor": "R.string.group_account_devices_title",
+        "test_ids": [
+          "GRP-044"
+        ]
       }
     ]
   },

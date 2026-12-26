@@ -164,10 +164,7 @@ internal fun ContactPickerScreen(
     }
 
     val activeHex = appState.activeAccount?.accountIdHex
-    val candidates =
-        remember(appState.chatListItems, activeHex, appState.profileRevisionForCompose) {
-            deriveRecipientCandidates(appState, activeHex)
-        }
+    val candidates = rememberRecipientCandidates(appState, activeHex)
     val identifierQuery = query.isNotBlank() && !isPlainNameQuery(query, appState::accountIdHexForMention)
     val discovered = lookup.search.candidates
     val followedIds = lookup.search.followedAccountIds

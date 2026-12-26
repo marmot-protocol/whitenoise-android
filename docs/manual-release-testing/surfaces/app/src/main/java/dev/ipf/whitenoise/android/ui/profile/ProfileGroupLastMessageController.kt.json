@@ -18,6 +18,14 @@
         "test_ids": [
           "PRO-016"
         ]
+      },
+      {
+        "surface": "Loaded last message shown until the search confirms it",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileGroupLastMessageController.kt",
+        "anchor": "appState::loadedLatestGroupMemberMessage",
+        "test_ids": [
+          "PRO-023"
+        ]
       }
     ]
   },

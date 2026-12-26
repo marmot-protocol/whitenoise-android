@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ExistingDirectConversationFfi
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.PresentedChatRowFfi
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.diagnostics.DmCreationAttempt
 import dev.ipf.whitenoise.android.diagnostics.DmCreationFailure
@@ -207,12 +208,79 @@ private suspend fun ChatsController.loadIndexedDirectChatItem(
 ): ChatListItem? {
     if (indexed == null || retainedItem != null) return null
     val groupIdHex = indexed.groupIdHex
-    return runCatchingCancellable { appState.marmotIo { presentedChatListRow(account, groupIdHex) } }
-        .onFailure { diagnosticAttempt?.failed(DmCreationPhase.EXISTING_LOOKUP, it) }
-        .getOrNull()
+    val read =
+        withDirectChatLookupDeadline(diagnosticAttempt) {
+            readKeyedDirectChatRow(account, groupIdHex, diagnosticAttempt)
+        }
+    return read
+        ?.getOrNull()
+        ?.singleOrNull()
         ?.row
         ?.takeIf { it.groupIdHex.equals(groupIdHex, ignoreCase = true) }
         ?.let { projectChatRow(it) }
+}
+
+/**
+ * Reads one chat's row by its exact ID after admitted removals. An empty list is a completed miss;
+ * a failure or a retired runtime proves nothing about the chat. The caller owns the deadline.
+ */
+private suspend fun ChatsController.readKeyedDirectChatRow(
+    account: String,
+    groupIdHex: String,
+    diagnosticAttempt: DmCreationAttempt?,
+): Result<List<PresentedChatRowFfi>?> =
+    runCatchingCancellable {
+        readAfterRemovals { listOfNotNull(appState.marmotIo { presentedChatListRow(account, groupIdHex) }) }
+    }.onFailure { diagnosticAttempt?.failed(DmCreationPhase.EXISTING_LOOKUP, it) }
+
+/**
+ * Revalidates picker provenance against the chat's current row and an authoritative local [groupDetails] read
+ * (#1701). A chat the retained window does not hold is read by its exact ID, so an index miss cannot create a second
+ * direct chat beside it. Only a successful read that finds no such chat lets the caller look further. If a chat is
+ * removed during either read or the shared deadline expires, the answer is unavailable and the caller can retry.
+ */
+internal suspend fun ChatsController.resolveProvenanceDirectChat(
+    provenanceGroupIdHex: String?,
+    targetReference: String,
+    diagnosticAttempt: DmCreationAttempt? = null,
+): NewMessageDirectChatResolution {
+    val unavailable = NewMessageDirectChatResolution(item = null, createRequired = false)
+    val account = accountRef ?: return unavailable
+    val epoch = bindEpoch
+    val named = provenanceGroupIdHex?.trim()?.takeIf { it.isNotEmpty() }
+    val removals = ambiguousMembershipRemovalsRevision
+    val deleted = locallyDeletedGroupCount
+    val unchangedRemovals = {
+        ambiguousMembershipRemovalsRevision == removals && locallyDeletedGroupCount == deleted
+    }
+    val resolution =
+        withDirectChatLookupDeadline(diagnosticAttempt) {
+            var outsideWindow: ChatListItem? = null
+            if (named != null && chatItemForGroup(named) == null) {
+                val read = readKeyedDirectChatRow(account, named, diagnosticAttempt).getOrNull()
+                if (read == null || accountRef != account || !isActiveBindEpoch(epoch)) {
+                    return@withDirectChatLookupDeadline unavailable
+                }
+                val row = read.singleOrNull()?.row?.takeIf { it.groupIdHex.equals(named, ignoreCase = true) }
+                if (row == null) {
+                    return@withDirectChatLookupDeadline NewMessageDirectChatResolution(
+                        item = null,
+                        createRequired = true,
+                    )
+                }
+                outsideWindow = projectChatRow(row)
+            }
+            resolveDirectChatGroup(
+                account = account,
+                epoch = epoch,
+                activeAccountIdHex = boundAccountIdHex() ?: appState.activeAccount?.accountIdHex,
+                groupIdHex = named,
+                targetReference = targetReference,
+                chatItemForGroup = { id -> chatItemForGroup(id) ?: outsideWindow?.takeIf { it.id.equals(id, true) } },
+                diagnosticAttempt = diagnosticAttempt,
+            )
+        }
+    return if (resolution != null && unchangedRemovals()) resolution else unavailable
 }
 
 /** Revalidates one candidate against its current row and an authoritative local group-details read. */

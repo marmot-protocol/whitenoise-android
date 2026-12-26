@@ -44,6 +44,17 @@ internal fun ConversationController.ownsBatchDeleteAccount(): Boolean {
         !appState.accountSession.teardownSuppression.isSuppressed(account)
 }
 
+/** Makes a failed single delete eligible for profile lookup again if it was never stored. */
+internal fun ConversationController.rollbackOptimisticDelete(messageId: String) {
+    if (messageId !in optimisticDeleteTombstones) return
+    optimisticDeleteTombstones = optimisticDeleteTombstones - messageId
+    if (canRestoreMessageAfterRemoval(messageId)) batchDeletePresentation.noteRemovalRollback()
+}
+
+/** A disposed controller or terminal conversation open can no longer resolve a pending roster. */
+internal fun ConversationController.isWaitingForBatchDeleteRoster(): Boolean =
+    !controllerCleared && !terminalLoadFailure && !membersVerified && memberRosterState == GroupRosterLoadState.LOADING
+
 /** Publishes retry state only while its original account can still present the batch. */
 internal fun ConversationController.publishInterruptedBatchDeleteRetry(
     attempts: List<BatchDeleteAttempt>,
