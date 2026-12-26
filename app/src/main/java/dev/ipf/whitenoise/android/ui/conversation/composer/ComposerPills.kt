@@ -108,7 +108,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -590,41 +589,16 @@ internal fun ComposerPill(
             mode = expansionMode,
             dismissInProgress = dismissInProgress,
         )
-    val textMeasurer = rememberTextMeasurer()
     val compactDraftMeasurement =
         compactMeasurementWidth?.let { measurementWidth ->
-            val editingWidthPx =
-                with(density) {
-                    (measurementWidth - (EditingEditorStartInset + ExpandedEditorEndInset))
-                        .coerceAtLeast(1.dp)
-                        .roundToPx()
-                }
-            val compactWidthPx =
-                with(density) {
-                    (measurementWidth - (compactEditorStartInset + compactMeasurementTrailingReserve))
-                        .coerceAtLeast(1.dp)
-                        .roundToPx()
-                }
-            val startsEditing = editingRequested && !multilineControlsSuppressed
-            remember(
-                transformedText.text,
-                composerTextStyle,
-                editingWidthPx,
-                compactWidthPx,
-                startsEditing,
-                multilineControlsSuppressed,
-                textMeasurer,
-            ) {
-                composerDestinationTextLayout(
-                    measurer = textMeasurer,
-                    text = transformedText.text,
-                    style = composerTextStyle,
-                    editingWidthPx = editingWidthPx,
-                    compactWidthPx = compactWidthPx,
-                    startsEditing = startsEditing,
-                    multilineControlsSuppressed = multilineControlsSuppressed,
-                )
-            }
+            rememberComposerDraftMeasurement(
+                text = transformedText.text,
+                style = composerTextStyle,
+                editingWidth = measurementWidth - (EditingEditorStartInset + ExpandedEditorEndInset),
+                compactWidth = measurementWidth - (compactEditorStartInset + compactMeasurementTrailingReserve),
+                startsEditing = editingRequested && !multilineControlsSuppressed,
+                multilineControlsSuppressed = multilineControlsSuppressed,
+            )
         }
     val compactTextLayout = compactDraftMeasurement?.layout
     // Keep the natural destination measurable while a manual viewport clips the same editor.
