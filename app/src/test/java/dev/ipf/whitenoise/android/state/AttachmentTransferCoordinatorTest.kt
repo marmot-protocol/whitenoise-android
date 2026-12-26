@@ -579,6 +579,68 @@ class AttachmentTransferCoordinatorTest {
             assertEquals(AttachmentTransferState.Resolving, coordinator.acquireState("file", false).value)
         }
 
+    /** A retry refusal arriving after the body was verified cannot take the local copy away. */
+    @Test
+    fun lateRetryRefusalKeepsAVerifiedBodyAvailable() =
+        withCoordinator { coordinator ->
+            val state = coordinator.acquireState("file", initiallyAvailable = false)
+            val unwinding = unwindingTransfer(coordinator)
+            coordinator.cancel("file")
+            coordinator.refresh("file") { true }
+            unwinding.assertStillUnwinding()
+
+            coordinator.recordExplicitRetryFailure("file", AttachmentTransferState.Failed)
+            assertEquals(AttachmentTransferState.Available, state.value)
+            unwinding.finish()
+            assertEquals(AttachmentTransferState.Available, state.value)
+        }
+
+    /** A cache hit still in flight when native acknowledges a Cancel is kept, while a held miss stays rejected. */
+    @Test
+    fun cancelAcknowledgementDoesNotDiscardAnInFlightCacheHit() =
+        withCoordinator { coordinator ->
+            listOf(
+                true to AttachmentTransferState.Available,
+                false to AttachmentTransferState.Cancelled,
+            ).forEach { (cached, expected) ->
+                val key = "file-$cached"
+                val state = coordinator.acquireState(key, initiallyAvailable = false)
+                val transfer =
+                    coordinator.request(key, load = {
+                        CompletableDeferred<Unit>().await()
+                        byteArrayOf(1)
+                    }) { true }
+                val acknowledge = coordinator.cancel(key)
+                assertTrue(transfer.isCancelled)
+                val probe = CompletableDeferred<Boolean>()
+                val refresh = async(start = CoroutineStart.UNDISPATCHED) { coordinator.refresh(key) { probe.await() } }
+
+                acknowledge(true)
+                probe.complete(cached)
+                refresh.await()
+                assertEquals(expected, state.value)
+                assertEquals(AttachmentCancellationState.None, coordinator.cancellationState(key).value)
+            }
+        }
+
+    /** A confirmation after the deadline still lands when the card left and returned in between. */
+    @Test
+    fun lateCancelConfirmationSurvivesTheCardLeavingAndReturning() =
+        withCoordinator { coordinator ->
+            coordinator.acquireState("file", initiallyAvailable = false)
+            val unwinding = unwindingTransfer(coordinator)
+            val acknowledge = coordinator.cancel("file")
+            acknowledge(false)
+            unwinding.finish()
+            coordinator.releaseState("file")
+
+            val state = coordinator.acquireState("file", initiallyAvailable = false)
+            assertEquals(AttachmentCancellationState.Unconfirmed, coordinator.cancellationState("file").value)
+            acknowledge(true)
+            assertEquals(AttachmentTransferState.Cancelled, state.value)
+            assertEquals(AttachmentCancellationState.None, coordinator.cancellationState("file").value)
+        }
+
     /** A transfer whose load keeps running after cancellation until [finish] is called. */
     private class UnwindingTransfer(
         val transfer: Deferred<ByteArray>,

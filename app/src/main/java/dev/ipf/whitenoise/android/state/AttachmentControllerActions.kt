@@ -190,6 +190,14 @@ internal fun ConversationController.attachmentCancellationState(
     attachmentIndex: Int,
 ) = attachmentTransfers.cancellationState(attachmentTransferKey(messageIdHex, attachmentIndex))
 
+/** Native phases that say nothing newer than an explicit host failure. */
+private val PHASES_HIDING_EXPLICIT_FAILURE =
+    setOf(
+        dev.ipf.marmotkit.AttachmentTransferStateFfi.CANCELLED,
+        dev.ipf.marmotkit.AttachmentTransferStateFfi.POLICY_BLOCKED,
+        dev.ipf.marmotkit.AttachmentTransferStateFfi.NOT_REQUESTED,
+    )
+
 /** Shows native progress and failures without letting passive observations re-arm trimmed plaintext. */
 internal fun attachmentFilePresentationState(
     host: AttachmentTransferState,
@@ -216,13 +224,10 @@ internal fun attachmentFilePresentationState(
                 .let { projected ->
                     val preserveNotRetained =
                         host == AttachmentTransferState.NotRetained && projected == AttachmentTransferState.Remote
+                    // A retry refused before native replaced the old Cancelled sample must still show as failed.
                     val preserveExplicitFailure =
                         host == AttachmentTransferState.Failed &&
-                            projected == AttachmentTransferState.Remote &&
-                            (
-                                native.phase == dev.ipf.marmotkit.AttachmentTransferStateFfi.POLICY_BLOCKED ||
-                                    native.phase == dev.ipf.marmotkit.AttachmentTransferStateFfi.NOT_REQUESTED
-                            )
+                            native.phase in PHASES_HIDING_EXPLICIT_FAILURE
                     if (preserveNotRetained || preserveExplicitFailure) host else projected
                 }
     }

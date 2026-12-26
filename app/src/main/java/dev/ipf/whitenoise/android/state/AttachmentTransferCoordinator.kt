@@ -40,6 +40,9 @@ internal class AttachmentTransferCoordinator(
 
     private val terminalLifetimes = mutableMapOf<String, StalenessGuard>()
     private val refreshLifetimes = mutableMapOf<String, StalenessGuard>()
+
+    // Cancel acknowledgements stale only a cache miss; a verified body still outranks them.
+    private val acknowledgementLifetimes = mutableMapOf<String, StalenessGuard>()
     private val observerCounts = mutableMapOf<String, Int>()
     private val cancellations = mutableMapOf<String, Any>()
     private val cancellationStates = mutableMapOf<String, MutableStateFlow<AttachmentCancellationState>>()
@@ -50,6 +53,8 @@ internal class AttachmentTransferCoordinator(
         val terminalToken: Long,
         val refreshLifetime: StalenessGuard,
         val refreshToken: Long,
+        val acknowledgementLifetime: StalenessGuard,
+        val acknowledgementToken: Long,
     )
 
     fun acquireState(
@@ -113,7 +118,8 @@ internal class AttachmentTransferCoordinator(
 
     /**
      * Publishes an immediate explicit retry-admission failure when no transfer for [key] can be joined. The retry
-     * superseded any pending Cancel, whose acknowledgement will not arrive, so its claim is dropped.
+     * superseded any pending Cancel, whose acknowledgement will not arrive, so its claim is dropped. A body verified
+     * while the retry was being admitted stays Available.
      */
     fun recordExplicitRetryFailure(
         key: String,
@@ -121,7 +127,7 @@ internal class AttachmentTransferCoordinator(
     ) {
         synchronized(lock) {
             if (active[key]?.isJoinable() == true) return
-            states[key]?.let { state ->
+            states[key]?.takeUnless { it.value == AttachmentTransferState.Available }?.let { state ->
                 cancellations.remove(key)
                 cancellationFlow(key).value = AttachmentCancellationState.None
                 publishTerminalState(key, state, failureState)
@@ -152,11 +158,14 @@ internal class AttachmentTransferCoordinator(
             synchronized(lock) {
                 val terminalLifetime = terminalLifetime(key)
                 val refreshLifetime = refreshLifetime(key)
+                val acknowledgementLifetime = ackLifetime(key)
                 RefreshClaim(
                     terminalLifetime = terminalLifetime,
                     terminalToken = terminalLifetime.capture(),
                     refreshLifetime = refreshLifetime,
                     refreshToken = refreshLifetime.advance(),
+                    acknowledgementLifetime = acknowledgementLifetime,
+                    acknowledgementToken = acknowledgementLifetime.capture(),
                 )
             }
         val available = probeForRefresh(probe)
@@ -175,7 +184,7 @@ internal class AttachmentTransferCoordinator(
             // The cache probe runs outside the lock. A transfer may finish and
             // publish a newer terminal state while the probe is suspended, so
             // never let that stale result overwrite the completion state.
-            val state = currentStateForRefresh(key, claim.terminalLifetime, claim.terminalToken) ?: return
+            val state = currentStateForRefresh(key, claim, available == true) ?: return
             // Only a verified body outranks a Cancel that native has not acknowledged yet.
             if (available == true || !isCancellationPending(key)) {
                 state.value = refreshedState(state.value, available)
@@ -351,11 +360,7 @@ internal class AttachmentTransferCoordinator(
                             } else {
                                 AttachmentCancellationState.Unconfirmed
                             }
-                        publishTerminalState(
-                            key,
-                            state,
-                            if (confirmed) AttachmentTransferState.Cancelled else AttachmentTransferState.Failed,
-                        )
+                        publishCancelAcknowledgement(key, state, confirmed)
                     }
                     if (confirmed) cancellations.remove(key)
                 }
@@ -444,17 +449,34 @@ internal class AttachmentTransferCoordinator(
     private fun cancellationFlow(key: String): MutableStateFlow<AttachmentCancellationState> =
         cancellationStates.getOrPut(key) { MutableStateFlow(AttachmentCancellationState.None) }
 
-    /** Returns mutable state only when no newer terminal publication superseded the probe. */
+    /**
+     * Returns mutable state only when nothing newer superseded the probe. A Cancel acknowledgement supersedes a miss,
+     * never a [verified] body.
+     */
     private fun currentStateForRefresh(
         key: String,
-        terminalLifetime: StalenessGuard,
-        terminalToken: Long,
-    ): MutableStateFlow<AttachmentTransferState>? =
-        states[key]?.takeUnless {
-            active[key]?.isJoinable() == true ||
-                terminalLifetimes[key] !== terminalLifetime ||
-                !terminalLifetime.isCurrent(terminalToken)
-        }
+        claim: RefreshClaim,
+        verified: Boolean,
+    ): MutableStateFlow<AttachmentTransferState>? {
+        val superseded =
+            terminalLifetimes[key] !== claim.terminalLifetime ||
+                !claim.terminalLifetime.isCurrent(claim.terminalToken)
+        val staleMiss = !verified && !claim.acknowledgementLifetime.isCurrent(claim.acknowledgementToken)
+        return states[key]?.takeUnless { active[key]?.isJoinable() == true || superseded || staleMiss }
+    }
+
+    /** Publishes a Cancel answer without advancing the terminal fence, so an in-flight cache hit can still land. */
+    private fun publishCancelAcknowledgement(
+        key: String,
+        state: MutableStateFlow<AttachmentTransferState>,
+        confirmed: Boolean,
+    ) {
+        val value = if (confirmed) AttachmentTransferState.Cancelled else AttachmentTransferState.Failed
+        state.value = value
+        policyBlocks.updateForTerminalState(key, value, null, "")
+        ackLifetime(key).advance()
+        availabilitySignals.onTerminal(key, value)
+    }
 
     /** Publishes a terminal transfer result and invalidates every suspended cache probe. */
     private fun publishTerminalState(
@@ -510,13 +532,17 @@ internal class AttachmentTransferCoordinator(
         return key in cancellations && acknowledgement == AttachmentCancellationState.Pending
     }
 
-    /** Removes per-key state and its guards once no joinable owner, observer, waiter or pending Cancel needs them. */
+    /**
+     * Removes per-key state and its guards once no joinable owner, observer, waiter or unconfirmed Cancel needs them.
+     * A timed-out Cancel keeps its claim, because native may still confirm it.
+     */
     private fun retireStateIfUnused(key: String) {
         val idle = active[key]?.isJoinable() != true && !availabilitySignals.hasWaiters(key)
-        if (observerCounts[key] == 0 && idle && !isCancellationPending(key)) {
+        if (observerCounts[key] == 0 && idle && key !in cancellations) {
             observerCounts.remove(key)
             terminalLifetimes.remove(key)
             refreshLifetimes.remove(key)
+            acknowledgementLifetimes.remove(key)
             states.remove(key)
             cancellations.remove(key)
             cancellationStates.remove(key)
@@ -550,4 +576,7 @@ internal class AttachmentTransferCoordinator(
 
     /** Returns the per-attachment fence for cache availability probes. */
     private fun refreshLifetime(key: String): StalenessGuard = refreshLifetimes.getOrPut(key, ::StalenessGuard)
+
+    /** Returns the per-attachment count of published Cancel acknowledgements. */
+    private fun ackLifetime(key: String): StalenessGuard = acknowledgementLifetimes.getOrPut(key, ::StalenessGuard)
 }
