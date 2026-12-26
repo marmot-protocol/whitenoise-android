@@ -1,16 +1,29 @@
 package dev.ipf.whitenoise.android.state
 
 import android.app.Notification
+import androidx.core.app.NotificationManagerCompat
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.RetentionSweepGroupOutcomeFfi
 import dev.ipf.marmotkit.RetentionSweepStatusFfi
+import dev.ipf.whitenoise.android.notifications.ConversationCardBarrier
+import dev.ipf.whitenoise.android.notifications.ConversationCardOp
+import dev.ipf.whitenoise.android.notifications.ConversationCardPostSynchronizer
 import dev.ipf.whitenoise.android.notifications.ConversationCardPostedRegistry
+import dev.ipf.whitenoise.android.notifications.ConversationCardTestHook
 import dev.ipf.whitenoise.android.notifications.EXTRA_PAYLOAD_REVISION
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.LocalNotificationPresenter
 import dev.ipf.whitenoise.android.notifications.NotificationDismissalKey
+import dev.ipf.whitenoise.android.notifications.NotificationPostPacer
+import dev.ipf.whitenoise.android.notifications.NotificationPreviewMode
+import dev.ipf.whitenoise.android.notifications.NotificationPreviewPreferences
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,6 +32,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 /** Covers delayed tray updates, targeted card fallback, cross-group media eviction order, and concurrent inserts. */
@@ -175,6 +189,197 @@ internal class PrunedNotificationEdgeCasesTest : NotificationCandidateRetryTestB
             assertPrunedTextGone()
         }
     }
+
+    /** A clean replacement posted after the final failed rewrite is spared by targeted fallback under the card lock. */
+    @Test
+    fun aCleanReplacementAfterFinalFailedRewriteIsSparedByFallback() =
+        withStoredRows { fixture ->
+            val freshId = "04".repeat(32)
+            val freshText = "clean replacement unread"
+            show(fixture.message(freshId, freshText))
+            val cleanReplacement = requireNotNull(liveCard(cardKey)).clone()
+            manager().cancel(cardKey.tag, cardKey.id)
+            ConversationCardPostedRegistry.clearPosted(cardKey.tag, cardKey.id)
+
+            show(fixture.message(OLDER_ID, PRUNED_TEXT))
+            show(fixture.message(MESSAGE_ID, NEWER_TEXT))
+            val rewriteAttempts = AtomicInteger(0)
+            val replaced = AtomicBoolean(false)
+            usePresenter(
+                fixture,
+                LocalNotificationPresenter(
+                    context,
+                    notificationPoster = { compat, tag, id, _ ->
+                        if (rewriteAttempts.incrementAndGet() >= 3 && replaced.compareAndSet(false, true)) {
+                            // Silently shed the third rewrite, then land a brand-new clean card before fallback runs.
+                            LocalNotificationPresenter(context)
+                                .publisher
+                                .postNotificationSafely(compat, tag, id, cleanReplacement)
+                        }
+                    },
+                ),
+            )
+            timeline.set(listOf(record(MESSAGE_ID, 12uL), record(freshId, 13uL)))
+            sweep(fixture)
+            assertTrue("clean replacement must have landed after final failed rewrite", replaced.get())
+            assertEquals(listOf(freshText), cardMessages())
+            assertPrunedTextGone()
+        }
+
+    /** A busy mention card exhausting the 6-pass budget cancels only the mention card and keeps a verified sibling. */
+    @Test
+    fun anUnresolvedMentionCardExhaustingPassBudgetKeepsVerifiedNormalCard() {
+        val mentionKey = LocalNotificationFormatter.mentionDismissalKey(ACCOUNT_REF, GROUP_ID)
+        val mentionIds = List(8) { index -> "%02x".format(index + 0x40).repeat(32) }
+        val pass = AtomicInteger(0)
+        withFixture(
+            onTimelineQuery = { _, query ->
+                if (query.beforeMessageId != null && query.beforeMessageId != MESSAGE_ID) {
+                    error("transient mention read failure")
+                }
+                steppedPage(query, timeline.get())
+            },
+        ) { fixture ->
+            val prebuiltMentions =
+                mentionIds.mapIndexed { idx, id ->
+                    show(fixture.message(id, "mention-$idx").copy(isMention = true))
+                    val card = requireNotNull(liveCard(mentionKey)).clone()
+                    manager().cancel(mentionKey.tag, mentionKey.id)
+                    ConversationCardPostedRegistry.clearPosted(mentionKey.tag, mentionKey.id)
+                    card
+                }
+            show(fixture.message(MESSAGE_ID, NEWER_TEXT))
+            val normalBefore = requireNotNull(liveCard(cardKey))
+            show(fixture.message(mentionIds[0], PRUNED_TEXT).copy(isMention = true))
+            val compat = NotificationManagerCompat.from(context)
+            val publisher = LocalNotificationPresenter(context).publisher
+            val activeProvider = { nm: android.app.NotificationManager ->
+                val step = pass.incrementAndGet()
+                if (step in 2..6) {
+                    publisher.postNotificationSafely(compat, mentionKey.tag, mentionKey.id, prebuiltMentions[step - 1])
+                }
+                nm.activeNotifications
+            }
+            usePresenter(fixture, LocalNotificationPresenter(context, activeNotificationsProvider = activeProvider))
+            timeline.set(listOf(record(MESSAGE_ID, 12uL)))
+            sweep(fixture)
+            assertNull("unresolved mention card must be cancelled after exhausting pass budget", liveCard(mentionKey))
+            val normalAfter = requireNotNull(liveCard(cardKey))
+            assertEquals(revision(normalBefore), revision(normalAfter))
+            assertEquals(listOf(NEWER_TEXT), cardMessages())
+        }
+    }
+
+    /** Continuous unpaced writes cannot stall a sweep from cancelling expired cards and advancing to the next group. */
+    @Test
+    fun pacingStarvationStillCancelsExpiredCardAndAdvancesToNextGroup() =
+        withStoredRows { fixture ->
+            val secondGroupId = "22".repeat(32)
+            val secondKey = LocalNotificationFormatter.conversationDismissalKey(ACCOUNT_REF, secondGroupId)
+            val clock = AtomicLong(1_000L)
+            val draining =
+                NotificationPostPacer(
+                    refillIntervalMillis = 10_000L,
+                    burstCapacity = 1,
+                    nowMillis = clock::get,
+                    sleep = { millis -> clock.addAndGet(millis) },
+                )
+            repeat(5) { draining.recordUnpaced() }
+            show(fixture.message(OLDER_ID, PRUNED_TEXT))
+            show(fixture.message(MESSAGE_ID, NEWER_TEXT))
+            show(fixture.message(OLDER_ID, PRUNED_TEXT).copy(groupIdHex = secondGroupId))
+            usePresenter(fixture, LocalNotificationPresenter(context, postPacer = draining))
+            timeline.set(listOf(record(MESSAGE_ID, 12uL)))
+            val outcomes =
+                listOf(
+                    RetentionSweepGroupOutcomeFfi(
+                        GROUP_ID,
+                        RetentionSweepStatusFfi.PRUNED,
+                        1uL,
+                        0uL,
+                        emptyList(),
+                        null,
+                    ),
+                    RetentionSweepGroupOutcomeFfi(
+                        secondGroupId,
+                        RetentionSweepStatusFfi.PRUNED,
+                        1uL,
+                        0uL,
+                        emptyList(),
+                        null,
+                    ),
+                )
+            fixture.appState.applyRetentionSweepOutcomes(ACCOUNT_REF, outcomes, null)
+            assertNull("starved rewrite falls back and cancels expired card", liveCard(cardKey))
+            assertNull("second group's expired-only card cancels without waiting on pacing", liveCard(secondKey))
+        }
+
+    /** When preview redaction turns a mixed card into a stamped hidden card, a concurrent sweep retains it safely. */
+    @Test
+    fun inFlightRedactedCardRetainsSafeHiddenPayloadAcrossSweep() =
+        withStoredRows { fixture ->
+            // Seed a legacy unstamped entry on screen so the pre-redaction MessagingStyle carries an unstamped item.
+            show(fixture.message(OLDER_ID, PRUNED_TEXT))
+            val legacyCard = requireNotNull(liveCard(cardKey)).clone()
+            val messages = legacyCard.extras.getParcelableArray(Notification.EXTRA_MESSAGES)
+            messages?.filterIsInstance<android.os.Bundle>()?.forEach { bundle ->
+                bundle.getBundle("extras")?.remove("wn_message_id")
+            }
+            manager().notify(cardKey.tag, cardKey.id, legacyCard)
+
+            val reachedWrite = CompletableDeferred<Unit>()
+            val releaseWrite = CompletableDeferred<Unit>()
+            ConversationCardPostSynchronizer.testHook =
+                object : ConversationCardTestHook {
+                    override fun onBarrier(
+                        op: ConversationCardOp,
+                        barrier: ConversationCardBarrier,
+                        notificationTag: String,
+                        notificationId: Int,
+                    ) {
+                        if (op == ConversationCardOp.SHOW_NOTIFY &&
+                            barrier == ConversationCardBarrier.BEFORE_PLATFORM_WRITE
+                        ) {
+                            kotlinx.coroutines.runBlocking {
+                                NotificationPreviewPreferences.setMode(
+                                    context,
+                                    NotificationPreviewMode.NONE,
+                                    scrub = { true },
+                                )
+                            }
+                        } else if (op == ConversationCardOp.SHOW_NOTIFY &&
+                            barrier == ConversationCardBarrier.AFTER_WRITE
+                        ) {
+                            reachedWrite.complete(Unit)
+                            kotlinx.coroutines.runBlocking { releaseWrite.await() }
+                        }
+                    }
+                }
+            try {
+                val showJob =
+                    kotlinx.coroutines.CoroutineScope(Dispatchers.IO).async(start = CoroutineStart.DEFAULT) {
+                        LocalNotificationPresenter(context)
+                            .show(fixture.message(MESSAGE_ID, NEWER_TEXT), redactContent = false) { "sender" }
+                    }
+                reachedWrite.await()
+                val capture =
+                    requireNotNull(
+                        fixture.appState.localNotificationPresenter.retirement
+                            .captureConversationDismissal(ACCOUNT_REF, GROUP_ID, endsWaits = false),
+                    )
+                releaseWrite.complete(Unit)
+                assertTrue("stamped redacted card must survive the concurrent sweep", showJob.await())
+                assertNotNull(liveCard(cardKey))
+                assertTrue(capture.cutoffMs > 0L)
+            } finally {
+                ConversationCardPostSynchronizer.testHook = null
+                NotificationPreviewPreferences.setMode(
+                    context,
+                    NotificationPreviewMode.FULL,
+                    scrub = { true },
+                )
+            }
+        }
 
     private fun withStoredRows(block: suspend (NotificationBootstrapTestFixture) -> Unit) =
         withFixture(onTimelineQuery = { _, query -> steppedPage(query, timeline.get()) }, block = block)

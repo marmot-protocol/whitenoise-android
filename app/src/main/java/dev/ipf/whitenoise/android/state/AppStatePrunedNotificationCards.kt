@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.notifications.ConversationDismissalRequest
+import dev.ipf.whitenoise.android.notifications.FailedCardFallbackTarget
+import dev.ipf.whitenoise.android.notifications.NotificationDismissalKey
 import dev.ipf.whitenoise.android.notifications.PrunedCardsCheckResult
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -26,20 +28,20 @@ internal suspend fun WhiteNoiseAppState.removePrunedNotificationContent(
         runCatchingCancellable { removePrunedMessages(request, clockMillis) }
             .getOrDefault(PrunedCardsCheckResult(trayUnreadable = true))
     if (result.succeeded) return
-    // A card written while the sweep ran can be newer than the boundary and still show pruned text, so take a new one.
-    val now =
-        localNotificationPresenter.retirement
-            .captureConversationDismissal(
-                request.accountRef,
-                request.groupIdHex,
-                endsWaits = false,
-                checkedBySweep = false,
-            )
     val fallback =
-        if (!result.trayUnreadable && result.failedKeys.isNotEmpty()) {
-            (now ?: request).copy(onlyKeys = result.failedKeys)
+        if (!result.trayUnreadable && result.failedTargets.isNotEmpty()) {
+            // Tie targeted fallback to the exact card generations/revisions that failed so a clean newer replacement
+            // posted after reconciliation gave up is spared under the card lock.
+            request.copy(cutoffMs = System.currentTimeMillis(), onlyKeyTargets = result.failedTargets)
         } else {
-            now ?: request
+            // When the tray itself could not be read, a card written while the sweep ran may still show pruned text.
+            localNotificationPresenter.retirement
+                .captureConversationDismissal(
+                    request.accountRef,
+                    request.groupIdHex,
+                    endsWaits = false,
+                    checkedBySweep = false,
+                ) ?: request
         }
     dismissCardsAfterSweep(fallback)
 }
@@ -57,7 +59,7 @@ private suspend fun WhiteNoiseAppState.dismissCardsAfterSweep(request: Conversat
  * Looks up the messages on the conversation's cards and drops the expired ones and those MDK no longer stores. Each
  * unreadable row and each card the tray does not list yet gets [PRUNED_CARD_PASSES] passes of its own before it leaves,
  * so a message posted during a late pass is still looked up. Only such a post adds a pass. Returns whether every card
- * was checked.
+ * was checked, keeping unresolved card keys separate from verified sibling cards.
  */
 private suspend fun WhiteNoiseAppState.removePrunedMessages(
     request: ConversationDismissalRequest,
@@ -70,26 +72,38 @@ private suspend fun WhiteNoiseAppState.removePrunedMessages(
         var failedReconcilePasses = 0
         var pass = 0
         var lastResult = PrunedCardsCheckResult(trayUnreadable = true)
-        var waits = false
+        var waitingKeys = emptySet<NotificationDismissalKey>()
         while (pass < MAX_PRUNED_CARD_TOTAL_PASSES) {
             if (pass++ > 0) delay(PRUNED_CARD_RETRY_MILLIS)
             readPendingCardMessages(request, shownUntilSeconds, rowReads)
             val nowSeconds = (clockMillis() / MILLIS_PER_SECOND).toULong()
             val outcome = reconcilePrunedCardsPass(request, nowSeconds, shownUntilSeconds, rowReads, unlistedPasses)
             lastResult = outcome.result
-            waits = outcome.waits
+            waitingKeys = outcome.waitingKeys
+            val waits = waitingKeys.isNotEmpty()
             if (!waits && !lastResult.succeeded) failedReconcilePasses += 1
             if (!waits && (lastResult.succeeded || failedReconcilePasses >= PRUNED_CARD_PASSES)) break
         }
-        if (waits) PrunedCardsCheckResult(trayUnreadable = true) else lastResult
+        if (lastResult.trayUnreadable || waitingKeys.isEmpty()) {
+            lastResult
+        } else {
+            val merged = LinkedHashMap(lastResult.failedTargets)
+            waitingKeys.forEach { key ->
+                merged.putIfAbsent(
+                    key,
+                    lastResult.observedTargets[key] ?: FailedCardFallbackTarget(null, null, System.currentTimeMillis()),
+                )
+            }
+            PrunedCardsCheckResult(failedTargets = merged, observedTargets = lastResult.observedTargets)
+        }
     }
 
 private data class PrunedCardPassOutcome(
     val result: PrunedCardsCheckResult,
-    val waits: Boolean,
+    val waitingKeys: Set<NotificationDismissalKey>,
 )
 
-/** Runs one reconciliation pass over the conversation's cards and reports whether any retry wait remains. */
+/** Runs one reconciliation pass over the conversation's cards and reports which keys still need another retry pass. */
 private suspend fun WhiteNoiseAppState.reconcilePrunedCardsPass(
     request: ConversationDismissalRequest,
     nowSeconds: ULong,
@@ -97,23 +111,23 @@ private suspend fun WhiteNoiseAppState.reconcilePrunedCardsPass(
     rowReads: Map<String, Int>,
     unlistedPasses: MutableMap<String, Int>,
 ): PrunedCardPassOutcome {
-    var waits = false
+    val waitingKeys = linkedSetOf<NotificationDismissalKey>()
     val result =
         localNotificationPresenter.reconciler.removePrunedMessages(
             request,
-            cancelsUnlistedCard = { generation ->
+            cancelsUnlistedCard = { key, generation ->
                 val isOutOfPasses = unlistedPasses.merge(generation, 1, Int::plus)!! >= PRUNED_CARD_PASSES
-                if (!isOutOfPasses) waits = true
+                if (!isOutOfPasses) waitingKeys += key
                 isOutOfPasses
             },
-        ) { messageIdHex ->
+        ) { key, messageIdHex ->
             shownUntilSeconds[messageIdHex]?.let { it > nowSeconds } ?: run {
                 val isReadAgain = (rowReads[messageIdHex] ?: 0) < PRUNED_CARD_PASSES
-                if (isReadAgain) waits = true
+                if (isReadAgain) waitingKeys += key
                 isReadAgain
             }
         }
-    return PrunedCardPassOutcome(result, waits)
+    return PrunedCardPassOutcome(result, waitingKeys)
 }
 
 /** Reads every unresolved message id on the conversation's message cards that still has read attempts left. */

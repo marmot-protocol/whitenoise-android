@@ -54,6 +54,23 @@ class NotificationPostPacer(
         }
 
     /**
+     * Takes one write token if one becomes available within [maxWaitMillis]. Returns false when unpaced writes keep
+     * the bucket empty past the budget so bounded sweep cleanup can fall back and continue instead of stalling.
+     */
+    suspend fun awaitSlotWithin(maxWaitMillis: Long): Boolean =
+        turns.withLock {
+            val deadline = nowMillis() + maxWaitMillis.coerceAtLeast(0L)
+            var wait = takeTokenOrWait()
+            while (wait > 0L) {
+                val remaining = deadline - nowMillis()
+                if (remaining <= 0L) return@withLock false
+                sleep(minOf(wait, remaining))
+                wait = takeTokenOrWait()
+            }
+            true
+        }
+
+    /**
      * Counts a write Android accepts at any rate, without waiting. The debt stops at [MAX_UNPACED_DEBT], so however
      * many first cards arrive together, the next update waits at most five refill intervals after the last one.
      */

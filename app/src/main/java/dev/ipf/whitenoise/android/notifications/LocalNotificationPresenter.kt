@@ -931,10 +931,8 @@ class LocalNotificationPresenter(
         primaryNotification: Notification,
         buildRetry: (() -> Notification)?,
     ): Boolean {
-        fun postAttempt(
-            notification: Notification,
-            mustBeLive: Boolean,
-        ): NotificationCardWriteResult =
+        var posted = primaryNotification
+        val postAttempt: (Notification, Boolean) -> NotificationCardWriteResult = { notification, mustBeLive ->
             publisher.postNotificationSafely(
                 notificationManager,
                 plan.tag,
@@ -944,22 +942,22 @@ class LocalNotificationPresenter(
                 mustBeLive = mustBeLive,
                 hiddenShortcut = plan.hiddenShortcut,
                 finalPostAllowed = plan.finalPostAllowed,
+                onOutgoingBuilt = { posted = it },
             )
-
+        }
         val cancel = { publisher.cancelNotification(notificationManager, plan.tag, plan.id) }
-        var postedNotification = primaryNotification
-        var result = postAttempt(primaryNotification, mustBeLive = plan.mustBeLive)
+        var result = postAttempt(primaryNotification, plan.mustBeLive)
         if (result == NotificationCardWriteResult.FAILED) {
             cancel()
             if (buildRetry != null && plan.showStillAllowed()) {
-                postedNotification = buildRetry()
-                result = postAttempt(postedNotification, mustBeLive = false)
+                posted = buildRetry()
+                result = postAttempt(posted, false)
                 if (result == NotificationCardWriteResult.FAILED) cancel()
             }
         }
         if (result != NotificationCardWriteResult.WRITTEN) return false
         awaitShowBarrier(ConversationCardBarrier.AFTER_WRITE, plan.tag, plan.id)
-        return publisher.retainPostedCardUnlessDismissed(plan.showToken, notificationManager, postedNotification)
+        return publisher.retainPostedCardUnlessDismissed(plan.showToken, notificationManager, posted)
     }
 
     /**

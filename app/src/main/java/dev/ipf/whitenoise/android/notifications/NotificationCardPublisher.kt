@@ -123,6 +123,7 @@ internal class NotificationCardPublisher
             allowPendingRewriteRetry: Boolean = false,
             finalPostAllowed: (() -> Boolean)? = null,
             hiddenShortcut: (() -> ShortcutInfoCompat)? = null,
+            onOutgoingBuilt: ((Notification) -> Unit)? = null,
         ): NotificationCardWriteResult =
             try {
                 if (finalPostAllowed != null) {
@@ -165,6 +166,7 @@ internal class NotificationCardPublisher
                         // A recovery builder can discard custom views and group alert behavior. Stamp a copy of
                         // the final platform payload so the revision describes exactly the card Android receives.
                         val outgoing = standard.clone().apply { extras.putString(EXTRA_PAYLOAD_REVISION, revision) }
+                        onOutgoingBuilt?.invoke(outgoing)
                         notificationPoster(manager, tag, id, outgoing)
                         recordAcceptedPayload(tag, id, outgoing, recordedAtMs, replacedRevision)
                     }
