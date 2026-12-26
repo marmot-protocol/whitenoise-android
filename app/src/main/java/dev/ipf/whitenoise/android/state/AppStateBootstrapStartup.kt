@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions") // Cohesive startup bootstrap and post-start completion helpers.
+
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AccountSummaryFfi
@@ -251,8 +253,15 @@ private fun WhiteNoiseAppState.startupLandingPublished(): Boolean =
 internal suspend fun WhiteNoiseAppState.leaveSetupOfFailedStartup(error: Throwable) {
     if (error is CancellationException) return
     appStateDebug(error) { "bootstrap failed: ${error.readableMessage()}" }
-    // An account still being opened would otherwise land on the error, as its chats or as its setup.
-    val opensAnother = accountSwitchHandoff.captureForAccount(activeAccountRef.orEmpty()) == null
-    if (opensAnother) accountSwitchHandoff.beginRequest()
+    // An account still being opened, an in-flight sign-in, or a typed sign-up form would otherwise land over the error
+    // or reappear when Retry moves the phase back to Bootstrapping.
+    accountSwitchHandoff.beginRequest()
     withContext(NonCancellable) { accountSetup.close() }
+}
+
+/** Finishes native start and leaves an account it ended before waiting for the notification receiver. */
+internal suspend fun WhiteNoiseAppState.completeStartupAfterNativeStart() {
+    finishNativeStart()
+    val left = leaveAccountEndedByNativeStart(::refreshAccountSnapshot, ::completeStartupAfterNativeStart)
+    if (!left) completeReceiverGatedStartup()
 }

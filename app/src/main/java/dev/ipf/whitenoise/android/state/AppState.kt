@@ -2511,6 +2511,7 @@ class WhiteNoiseAppState private constructor(
     internal var pendingNotificationPlatformSetup: Deferred<Unit>? = null
 
     /** Owns one bootstrap through native start and local activation; diagnostic observations never retry it. */
+    @Suppress("SuspendFunSwallowedCancellation") // A cancelled bootstrap releases the splash before rethrowing.
     private suspend fun bootstrapLocked() {
         try {
             if (resumeCompletedBootstrap()) return
@@ -2529,11 +2530,13 @@ class WhiteNoiseAppState private constructor(
             scheduleDisplayThumbnailReconciliation()
             scheduleAttachmentRemovalDrain()
             wipeAccountsUnlinkedWhileAway()
-        } catch (error: Throwable) {
-            leaveSetupOfFailedStartup(error)
+        } catch (error: CancellationException) {
             // A cancelled bootstrap must release the splash before cancellation reaches its caller.
             phase = AppPhase.Failed(bootstrapFailure(error))
-            if (error is CancellationException) throw error
+            throw error
+        } catch (error: Throwable) {
+            leaveSetupOfFailedStartup(error)
+            phase = AppPhase.Failed(bootstrapFailure(error))
         } finally {
             chatMuteOwner.upgrades.endBootstrap()
             abandonStartupChatListPrefetch(keepNotificationRow = bootstrapCompleted)
@@ -2588,18 +2591,11 @@ class WhiteNoiseAppState private constructor(
         accounts.firstOrNull { it.label == activeAccountRef && !it.signedOut }
             ?: accounts.firstOrNull { !it.signedOut }
 
-    /** Finishes native start and leaves an account it ended before waiting for the notification receiver. */
-    private suspend fun completeStartupAfterNativeStart() {
-        finishNativeStart()
-        val left = leaveAccountEndedByNativeStart(::refreshAccountSnapshot, ::completeStartupAfterNativeStart)
-        if (!left) completeReceiverGatedStartup()
-    }
-
     /**
      * Starts the process-owned listener with Marmot while deferring only its bounded readiness wait until a safe
      * local shell can render. Notification-sensitive reads remain behind that barrier and signer restoration.
      */
-    private suspend fun completeReceiverGatedStartup() {
+    internal suspend fun completeReceiverGatedStartup() {
         finishNativeStart()
         val receiverReady =
             StartupDiagnostics.stage(StartupDiagnosticStage.NOTIFICATION_RECEIVER) {
@@ -2627,7 +2623,7 @@ class WhiteNoiseAppState private constructor(
      * Waits for the native start that [startBootstrapRuntime] began, then runs the steps that need it. The wait holds
      * no account lifetime, so stored chats can open beside it. A failed start closes the open setup, then the runtime.
      */
-    private suspend fun finishNativeStart() {
+    internal suspend fun finishNativeStart() {
         if (nativeStart.isFinished()) return
         nativeStart.result().onFailure { accountSetup.close() }
         withAccountLifetime {
@@ -2862,7 +2858,7 @@ class WhiteNoiseAppState private constructor(
     suspend fun loginWithAmber() = identityImport.loginWithAmber()
 
     /** Publishes the newest engine account snapshot and rejects older list reads. */
-    private suspend fun refreshAccountSnapshot(): List<AccountSummaryFfi> =
+    internal suspend fun refreshAccountSnapshot(): List<AccountSummaryFfi> =
         measureHostPerformance(HostPerformanceOperationFfi.ACCOUNT_LOAD) {
             val requestToken = accountListLifetime.advance()
             val refreshedAccounts = marmotIo(MarmotTraceSection.ACCOUNT_LIST) { listAccountsWithAppAttachmentPolicy() }

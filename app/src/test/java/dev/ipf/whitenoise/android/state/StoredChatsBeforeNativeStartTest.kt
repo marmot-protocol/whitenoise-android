@@ -511,10 +511,14 @@ internal class StoredChatsBeforeNativeStartTest : StoredChatsBeforeNativeStartTe
         }
     }
 
-    /** The sign-up form is drawn above every phase as well. */
+    /** The sign-up form is drawn above every phase as well, and stays gone when Retry starts. */
     @Test
-    fun aFailedNativeStartReplacesTheOpenSignUpForm() =
-        withHeldStart(listOf(account()), onRuntimeStart = { error("synthetic start failure") }) { fixture, bootstrap ->
+    fun aFailedNativeStartReplacesTheOpenSignUpForm() {
+        val starts = AtomicInteger()
+        withHeldStart(
+            listOf(account()),
+            onRuntimeStart = { _ -> if (starts.incrementAndGet() == 1) error("synthetic start failure") },
+        ) { fixture, bootstrap ->
             awaitPhase(fixture, AppPhase.Ready)
             fixture.onMain { fixture.appState.beginProfileSignUp() }
             assertTrue("the form is open", fixture.appState.profileSignUpForPresentation != null)
@@ -522,7 +526,13 @@ internal class StoredChatsBeforeNativeStartTest : StoredChatsBeforeNativeStartTe
             bootstrap.await()
             assertTrue(fixture.appState.phase is AppPhase.Failed)
             assertNull(fixture.appState.profileSignUpForPresentation)
+
+            fixture.onMain { fixture.appState.retryBootstrap() }
+            assertNull(fixture.appState.profileSignUpForPresentation)
+            awaitPhase(fixture, AppPhase.Ready)
+            assertNull(fixture.appState.profileSignUpForPresentation)
         }
+    }
 
     /**
      * When start fails while no screen shows the error, the next startup reuses the open chats, whose block list
