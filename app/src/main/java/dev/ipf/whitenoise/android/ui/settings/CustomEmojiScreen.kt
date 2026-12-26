@@ -185,11 +185,12 @@ internal fun CustomEmojiContent(
                             explanation = stringResource(R.string.explanation_organize_custom_emoji_entry),
                             onClick = { onRemove(entry) },
                             leading = {
-                                EmojiArtImage(
-                                    entry.art,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(CustomEmojiRowImageSize),
-                                )
+                                val modifier = Modifier.size(CustomEmojiRowImageSize)
+                                if (entry.shortcode !in emoji.undrawable) {
+                                    EmojiArtImage(entry.art, contentDescription = null, modifier = modifier)
+                                } else {
+                                    Box(modifier)
+                                }
                             },
                         )
                     }
@@ -266,7 +267,7 @@ internal fun CustomEmojiNameDialog(
 ) {
     val field = rememberTextFieldState(suggestedCode)
     val code = field.text.toString()
-    val replaces = code.isNotEmpty() && existing[":$code:"] != null
+    val replaces = code.isNotEmpty() && existing.entries.any { it.shortcode == ":$code:" }
     WhiteNoiseAlertDialog(
         ownerKey = ownerKey,
         onDismissRequest = onDismiss,

@@ -48,3 +48,16 @@ internal fun requireStoredCursor(
         throw MarmotKitException.Runtime("timeline cursor no longer exists; refresh the timeline")
     }
 }
+
+/** Answers [query] from the stored [rows], oldest first, honouring its cursor and limit as MDK does. */
+internal fun steppedPage(
+    query: TimelineMessageQueryFfi,
+    rows: List<TimelineMessageRecordFfi>,
+): TimelinePageFfi {
+    requireStoredCursor(query, rows)
+    val before = query.beforeMessageId?.let { cursor -> rows.takeWhile { it.messageIdHex != cursor } }
+    val after = query.afterMessageId?.let { cursor -> rows.dropWhile { it.messageIdHex != cursor }.drop(1) }
+    val limit = query.limit?.toInt() ?: rows.size
+    val page = after?.take(limit) ?: (before ?: rows).takeLast(limit)
+    return TimelinePageFfi(messages = page, hasMoreBefore = false, hasMoreAfter = false)
+}
