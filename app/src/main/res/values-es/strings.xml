@@ -520,7 +520,7 @@
     <string name="forward_failed_expired">El archivo adjunto caducó antes de poder reenviarlo</string>
     <string name="forward_failed_session_changed">La cuenta cambió. Cierra y vuelve a intentarlo.</string>
     <plurals name="forward_failed_after_partial">
-        <item quantity="one">%1$s · Enviados %2$d de %3$d mensaje</item>
+        <item quantity="one">%1$s · Enviado %2$d de %3$d mensaje</item>
         <item quantity="other">%1$s · Enviados %2$d de %3$d mensajes</item>
     </plurals>
     <plurals name="forward_completed_summary">
@@ -1123,7 +1123,7 @@
     </plurals>
     <string name="batch_delete_complete">Mensajes seleccionados retirados</string>
     <plurals name="batch_delete_failure_progress">
-        <item quantity="one">Se quitaron %1$d de %2$d mensaje seleccionado</item>
+        <item quantity="one">Se quitó %1$d de %2$d mensaje seleccionado</item>
         <item quantity="other">Se quitaron %1$d de %2$d mensajes seleccionados</item>
     </plurals>
     <string name="batch_delete_failures_local">Fallos al quitar localmente: %1$d</string>

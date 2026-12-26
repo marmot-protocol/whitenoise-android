@@ -14,6 +14,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.ui.chats.ChatDepartureReview
+import dev.ipf.whitenoise.android.ui.common.pluralQuantity
 import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
 import dev.ipf.whitenoise.android.ui.group.groupDetailsSubtitle
 import dev.ipf.whitenoise.android.ui.group.requiredPluralQuantities
@@ -111,6 +112,14 @@ class CountLabelPluralCoverageTest {
         composeRule.waitForIdle()
         assertEquals(copies["base"], copies["font"])
         assertNotEquals(copies["base"], copies["ru"])
+    }
+
+    /** A count outside a plural resource's [Int] range takes the nearest valid quantity and never wraps around. */
+    @Test fun pluralQuantityClampsInsteadOfWrapping() {
+        assertEquals(0, pluralQuantity(-2_147_483_649L))
+        assertEquals(0, pluralQuantity(-1L))
+        assertEquals(1, pluralQuantity(1L))
+        assertEquals(Int.MAX_VALUE, pluralQuantity(Long.MAX_VALUE))
     }
 
     /** Every locale defines each count label as a plural with its CLDR categories, never as a plain string. */

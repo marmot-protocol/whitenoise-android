@@ -520,16 +520,16 @@
     <string name="forward_failed_expired">La pièce jointe a expiré avant de pouvoir être transférée</string>
     <string name="forward_failed_session_changed">Le compte a changé. Fermez et réessayez.</string>
     <plurals name="forward_failed_after_partial">
-        <item quantity="one">%1$s · %2$d sur %3$d message envoyé</item>
-        <item quantity="other">%1$s · %2$d sur %3$d messages envoyés</item>
+        <item quantity="one">%1$s · %2$d/%3$d message envoyé</item>
+        <item quantity="other">%1$s · %2$d/%3$d messages envoyés</item>
     </plurals>
     <plurals name="forward_completed_summary">
         <item quantity="one">Transféré vers %1$d discussion</item>
         <item quantity="other">Transféré vers %1$d discussions</item>
     </plurals>
     <plurals name="forward_partial_summary">
-        <item quantity="one">Transféré vers %1$d sur %2$d discussion</item>
-        <item quantity="other">Transféré vers %1$d sur %2$d discussions</item>
+        <item quantity="one">Transféré vers %1$d/%2$d discussion</item>
+        <item quantity="other">Transféré vers %1$d/%2$d discussions</item>
     </plurals>
     <string name="forward_failed_summary">Impossible de transférer vers les discussions sélectionnées</string>
     <string name="forward_start_failed">Impossible de démarrer le transfert. Fermez et réessayez.</string>
@@ -1123,8 +1123,8 @@
     </plurals>
     <string name="batch_delete_complete">Messages sélectionnés retirés</string>
     <plurals name="batch_delete_failure_progress">
-        <item quantity="one">%1$d sur %2$d message sélectionné a été retiré</item>
-        <item quantity="other">%1$d sur %2$d messages sélectionnés ont été retirés</item>
+        <item quantity="one">%1$d/%2$d message sélectionné a été retiré</item>
+        <item quantity="other">%1$d/%2$d messages sélectionnés ont été retirés</item>
     </plurals>
     <string name="batch_delete_failures_local">Échecs du retrait local : %1$d</string>
     <string name="batch_delete_failures_everyone">Échecs de la suppression pour tous : %1$d</string>

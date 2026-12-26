@@ -24,5 +24,5 @@ internal fun byteCountText(bytes: Long): String {
     return pluralStringResource(R.plurals.bytes_count, quantity, bytes)
 }
 
-/** [count] as a plural-rule quantity, capped at the largest [Int] since plural resources take an [Int]. */
-internal fun pluralQuantity(count: Long): Int = count.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+/** [count] as a plural-rule quantity, clamped to 0..[Int.MAX_VALUE] for plural resources, so it never wraps. */
+internal fun pluralQuantity(count: Long): Int = count.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()

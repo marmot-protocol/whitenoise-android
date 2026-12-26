@@ -520,8 +520,8 @@
     <string name="forward_failed_expired">L’allegato è scaduto prima di poter essere inoltrato</string>
     <string name="forward_failed_session_changed">L’account è cambiato. Chiudi e riprova.</string>
     <plurals name="forward_failed_after_partial">
-        <item quantity="one">%1$s · Inviato %2$d su %3$d messaggio</item>
-        <item quantity="other">%1$s · Inviati %2$d su %3$d messaggi</item>
+        <item quantity="one">%1$s · %2$d di %3$d messaggio inviato</item>
+        <item quantity="other">%1$s · %2$d di %3$d messaggi inviati</item>
     </plurals>
     <plurals name="forward_completed_summary">
         <item quantity="one">Inoltrato a %1$d chat</item>
@@ -1123,8 +1123,8 @@
     </plurals>
     <string name="batch_delete_complete">Messaggi selezionati rimossi</string>
     <plurals name="batch_delete_failure_progress">
-        <item quantity="one">Rimosso %1$d su %2$d messaggio selezionato</item>
-        <item quantity="other">Rimossi %1$d su %2$d messaggi selezionati</item>
+        <item quantity="one">%1$d di %2$d messaggio selezionato rimosso</item>
+        <item quantity="other">%1$d di %2$d messaggi selezionati rimossi</item>
     </plurals>
     <string name="batch_delete_failures_local">Rimozioni locali non riuscite: %1$d</string>
     <string name="batch_delete_failures_everyone">Eliminazioni per tutti non riuscite: %1$d</string>
