@@ -492,3 +492,21 @@ relay. The blob server fails immediately or after the first photo. The test
 returns to the conversation, retries the failed message, and checks the receiver's
 native history and decrypted photos. Two cases exercise eviction from the bounded retry cache. One of those removes the first source before
 retry to exercise re-selection while the remaining photo can still send.
+
+### GIF Retry after resizing
+
+For the focused MED-099 check, use a matching debug app and instrumentation pair built with
+`--init-script scripts/media-latency.init.gradle`. Install both in place on the test device.
+From the repository root, run the following with the serial of a disposable emulator.
+
+```sh
+python3 tools/attachment-fixture/gif_retry_runner.py --serial "$SERIAL"
+```
+
+For a dedicated physical test phone, also pass `--physical-fixture-serial "$SERIAL"`.
+The runner never installs or clears apps. It uses new loopback services and generated accounts
+for each case. The codec returns controlled frames so file arrival precedes picture readiness.
+The test taps Retry once, waits for playback, evicts the original while keeping the still,
+rotates the activity to landscape and back, then increases the picture's display density
+inside Compose. Both the album tile and single attachment must retain Retry and show one
+download in the server ledger. The phone's display preferences stay unchanged.

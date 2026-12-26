@@ -9,3 +9,11 @@ When images load only after a tap, a GIF that kept its picture but lost its file
 ## Owning primitive or boundary
 
 `ui/conversation/media/ImageLoadState.kt` (`animationNeedsTap`, `GifReloadEpochs`), `GiphyPixelCache.kt` (`giphyNeedsTap`) and `InlineAttachmentImage.kt` (`InlineAnimationSource.keepsStill`, `lostAgain`, `requestFile`)
+
+## Connected regression
+
+[HeldGifRetryDeviceTest](../../app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/media/HeldGifRetryDeviceTest.kt)
+uses a generated sender and receiver with automatic downloads off. It delays the decoder until the transfer
+has answered, removes the received GIF while retaining its still, rotates the activity and increases Compose
+density. The loopback server must see just one download for the single tap, for both a file and an album tile.
+See [the fixture instructions](../../tools/attachment-fixture/README.md#gif-retry-after-resizing).
