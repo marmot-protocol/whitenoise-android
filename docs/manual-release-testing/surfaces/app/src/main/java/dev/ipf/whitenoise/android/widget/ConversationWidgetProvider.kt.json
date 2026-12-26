@@ -72,7 +72,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/widget/ConversationWidgetProvider.kt",
         "anchor": "R.string.widget_row_account_chat",
         "test_ids": [
-          "SET-134"
+          "SET-138"
         ]
       }
     ]
