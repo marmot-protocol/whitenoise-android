@@ -144,6 +144,7 @@ internal data class PreparedWindowApply(
     val hasNewInboundRecord: Boolean = false,
     val preparedFrameDelta: PreparedWindowFrameDelta? = null,
     val compactedIndexSnapshot: ImmutableWindowIndexSnapshot? = null,
+    val keepsRowsBefore: Boolean = false,
 )
 
 /** Deterministic work counters plus separately measured preparation and main-commit durations. */
@@ -277,6 +278,7 @@ internal fun prepareWindowApply(
         hasNewInboundRecord = WindowApplyPreparationSupport.hasNewInboundRecord(rowsNeedingProjection, heldBefore),
         preparedFrameDelta = nextFrame?.let { prepareWindowFrameDelta(previous = previousFrame, next = it) },
         compactedIndexSnapshot = compacted,
+        keepsRowsBefore = mode == WindowApplyMode.EXTEND && keepsRowsBefore(page, heldOrder, authoritativeOrder),
     )
 }
 
