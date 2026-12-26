@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/tts/speech/SpokenForms.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Long runs of numbers, units, versions and words read as written without exhausting the stack of the thread preparing speech",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/tts/speech/SpokenForms.kt",
+        "anchor": "// Repeated groups in speech patterns are possessive",
+        "test_ids": [
+          "TTS-004"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

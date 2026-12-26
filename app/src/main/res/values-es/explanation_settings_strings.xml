@@ -7,7 +7,8 @@
     <string name="explanation_account_keys_export_raw">Comparte tu clave privada como texto sin cifrar con una app que elijas, tras una advertencia. La exportación cifrada es más segura.</string>
     <string name="explanation_account_keys_reveal">Muestra u oculta tu clave privada en esta pantalla. No la copia ni la comparte.</string>
     <string name="explanation_account_keys_sign_out">Cierra la sesión de este perfil en este dispositivo. Los grupos, el historial y los borradores se conservan, y puedes volver a entrar desde el selector de cuentas.</string>
-    <string name="explanation_account_keys_wipe">Elimina de forma permanente esta cuenta de este dispositivo, incluidos los mensajes, los datos de cifrado de grupos y la clave guardada. Puedes volver a entrar con la misma clave, pero los grupos anteriores desaparecen.</string>
+    <string name="explanation_account_keys_wipe">Elimina de forma permanente esta cuenta de este dispositivo, incluidos los mensajes, los datos de cifrado de grupos y la clave guardada. Para volver a entrar necesitas una copia guardada de la clave, y los grupos anteriores desaparecen.</string>
+    <string name="explanation_account_keys_wipe_signer">Elimina de forma permanente esta cuenta de este dispositivo, incluidos los mensajes y los datos de cifrado de grupos. Tu aplicación de firma guarda tu clave, así que puedes volver a entrar con ella, pero los grupos anteriores desaparecen.</string>
     <string name="explanation_account_keys_signout_invitation_keys">Si está activado, tus claves de invitación publicadas se eliminan de los relays al cerrar sesión, así que nadie puede invitarte a grupos nuevos mientras estés desconectado.</string>
     <string name="explanation_settings_profile_row">Abre Compartir y conectar para este perfil. Toca la clave corta para copiar la clave pública completa.</string>
     <string name="explanation_settings_profile_picture">Abre las opciones de esta foto de perfil.</string>

@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/media/sandbox/ProviderAdmission.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "A photo read starts although a silent provider still holds an overdue one",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/media/sandbox/ProviderAdmission.kt",
+        "anchor": "private fun admit(readNanos: Long): Read {",
+        "test_ids": [
+          "MED-118"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

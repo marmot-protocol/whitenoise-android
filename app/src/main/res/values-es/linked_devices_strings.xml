@@ -1,27 +1,21 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="linked_devices">Dispositivos</string>
     <string name="settings_search_alias_linked_devices">dispositivos vinculados|vincular dispositivo</string>
     <string name="group_account_devices_title">Dispositivos vinculados</string>
-    <string name="linked_devices_detail">Los mensajes que envías desde un dispositivo vinculado aparecen como tuyos en todos tus dispositivos vinculados.</string>
     <string name="linked_devices_this_device">Este dispositivo</string>
-    <string name="linked_devices_other_devices">Otros dispositivos</string>
-    <string name="linked_devices_removing">Eliminándose</string>
     <string name="linked_devices_unnamed">Dispositivo sin nombre</string>
     <string name="linked_devices_linked_on">Vinculado el %1$s</string>
-    <string name="linked_devices_last_active">Última actividad: %1$s</string>
-    <string name="linked_devices_no_activity_seen">Aún no se ha visto actividad</string>
-    <string name="linked_devices_status_inactive">Marcado como inactivo</string>
+    <string name="linked_devices_status_inactive">Inactivo</string>
     <string name="linked_devices_status_leaving">Cerrando sesión</string>
     <string name="linked_devices_status_moved">Se movió a otro conjunto de dispositivos</string>
     <string name="linked_devices_judged_inactive">Sin actividad durante 30 días</string>
     <string name="linked_devices_removal_pending">Eliminación en curso</string>
     <string name="linked_devices_empty">Todavía no hay dispositivos vinculados a esta cuenta.</string>
-    <string name="linked_devices_no_others">No hay otros dispositivos vinculados.</string>
     <string name="linked_devices_load_failed">No se pudieron cargar los dispositivos vinculados. Lo que se muestra puede estar desactualizado.</string>
     <string name="linked_devices_loading">Cargando dispositivos vinculados…</string>
     <string name="explanation_linked_devices_hub">Muestra los dispositivos vinculados a esta cuenta.</string>
-    <string name="explanation_linked_device_row">La última actividad indica cuándo otro de tus dispositivos vio este dispositivo en funcionamiento por última vez. Puede que ahora esté sin conexión.</string>
+    <string name="explanation_linked_device_row">«Activo» indica cuándo otro de tus dispositivos vio este dispositivo en funcionamiento por última vez. Puede que ahora esté sin conexión.</string>
     <string name="group_account_devices_enable">Permitir dispositivos vinculados</string>
     <string name="group_account_devices_enable_detail">Permite que los dispositivos vinculados de cada miembro se unan a este chat sin un administrador. No se puede desactivar.</string>
     <string name="group_account_devices_confirm_title">¿Permitir dispositivos vinculados en este chat?</string>
@@ -33,7 +27,7 @@
     <string name="group_account_devices_need_replacement">Un dispositivo de este chat tiene que volver a unirse primero.</string>
     <string name="group_account_devices_limit">Alguien tiene demasiados dispositivos en este chat.</string>
     <string name="toast_couldnt_enable_account_devices">No se pudieron permitir los dispositivos vinculados</string>
-    <string name="device_unlinked_title">Este dispositivo fue desvinculado</string>
+    <string name="device_unlinked_title">Dispositivo desvinculado</string>
     <string name="device_unlinked_detail">Otro de tus dispositivos ha desvinculado este de %1$s. Para volver a usar la cuenta aquí, quítala de este dispositivo, inicia sesión y vincúlalo.</string>
     <string name="device_unlinked_wiped_detail">Otro de tus dispositivos ha desvinculado este de %1$s, así que sus chats y datos se borraron de este dispositivo.</string>
     <string name="device_unlinked_wiped_partial_detail">Otro de tus dispositivos ha desvinculado este de %1$s, así que sus chats se borraron de este dispositivo, pero parte de la limpieza no terminó.</string>
@@ -112,9 +106,10 @@
     <string name="device_detail_rename">Cambiar nombre</string>
     <string name="device_detail_rename_detail">El nombre que se muestra para este dispositivo en todos tus dispositivos.</string>
     <string name="device_detail_keep">Conservar aunque esté inactivo</string>
-    <string name="device_detail_keep_detail">Tus dispositivos no eliminarán este automáticamente por inactividad. Puedes eliminarlo tú, y aún puede cerrar sesión.</string>
-    <string name="device_detail_add_to_chats_detail">Tus dispositivos pueden añadir este a los chats de esta cuenta. Desactivarlo no lo saca de los chats a los que ya se unió.</string>
-    <string name="device_detail_bring_history_detail">Se aplica a los chats a los que se añada este dispositivo a partir de ahora. No envía el historial de los chats a los que ya se unió.</string>
+    <string name="device_detail_keep_detail">No quitar este dispositivo automáticamente por inactividad.</string>
+    <string name="device_detail_keep_explanation">Tus dispositivos no eliminarán este automáticamente por inactividad. Puedes eliminarlo tú, y aún puede cerrar sesión.</string>
+    <string name="device_detail_add_to_chats_detail">Desactivar esto no lo quitará de los chats a los que ya se unió.</string>
+    <string name="device_detail_bring_history_detail">Comparte mensajes anteriores con este dispositivo en los chats a los que se una más adelante.</string>
     <string name="device_detail_remove">Eliminar dispositivo</string>
     <string name="device_detail_remove_detail">Elimina este dispositivo de tus dispositivos vinculados y de todos los chats. La cuenta se cierra allí.</string>
     <string name="device_detail_remove_confirm">¿Quitar %1$s? Se desvinculará y se cerrará su sesión. Tus otros dispositivos lo quitarán de los chats cuando sea posible.</string>
@@ -128,16 +123,16 @@
     <string name="device_repair_busy">Tus dispositivos aún están aplicando un cambio anterior. Inténtalo de nuevo más tarde.</string>
     <string name="device_action_failed">No se pudo cambiar este dispositivo</string>
     <string name="devices_closed_chats">Chats no compartidos con dispositivos vinculados: %1$d</string>
-    <string name="devices_closed_chats_detail">Puede que alguien de estos chats aún tenga que actualizar White Noise.</string>
     <string name="devices_leftover_chats">Chats que aún incluyen un dispositivo eliminado: %1$d</string>
     <string name="devices_leftover_chats_detail">Un administrador del chat tiene que eliminarlo allí.</string>
     <string name="devices_key_refresh_overdue">Mantén White Noise abierto y en línea para que otras personas puedan seguir añadiendo este dispositivo a chats nuevos.</string>
-    <string name="devices_stalled">Este dispositivo dejó de sincronizarse con tus otros dispositivos. Vuelve a vincularlo para solucionarlo.</string>
+    <string name="devices_key_refresh_notice_title">Mantén White Noise abierto y en línea</string>
     <string name="device_repair_confirm_again">Abre «Dispositivos» en Configuración y toca «Volver a vincular este dispositivo».</string>
     <string name="device_repair_try_link_again">Se ha restablecido el vínculo. Vuelve a vincular el dispositivo para terminar la reparación.</string>
     <string name="devices_repair">Volver a vincular este dispositivo</string>
     <string name="devices_repair_confirm">Tus chats y mensajes se quedan aquí. El vínculo actual se elimina definitivamente, así que después termina de volver a vincular el dispositivo.</string>
     <string name="sign_ins_section">Inicios de sesión por revisar</string>
+    <string name="sign_ins_status_checking">Comprobando…</string>
     <string name="sign_ins_check">Buscar inicios de sesión</string>
     <string name="sign_ins_check_detail">Busca ahora otros inicios de sesión en esta cuenta.</string>
     <string name="sign_ins_check_failed">No se pudieron comprobar los inicios de sesión. La lista de abajo puede estar desactualizada.</string>
@@ -149,7 +144,7 @@
     <string name="sign_in_question_before">¿Este dispositivo es tuyo?</string>
     <string name="sign_in_reject_title">¿Inició sesión otra persona?</string>
     <string name="sign_in_link_there">Para vincularlo, empieza solo en ese dispositivo. En Android, abre Configuración → Perfil → Dispositivos y toca «Vincular este dispositivo». En un iPhone, abre Configuración → Dispositivos y toca «Vincular a otro dispositivo». En un ordenador, abre Account &amp; devices → Linked devices → Link to another device → Start linking. Mantén abierta aquí la pantalla Conversaciones y después compara aquí los emojis para aprobarlo.</string>
-    <string name="sign_in_link_here">Para vincularlo, toca «Vincular este dispositivo» más arriba.</string>
+    <string name="sign_in_link_here">Para vincularlo, abre Dispositivos vinculados y toca «Vincular este dispositivo».</string>
     <string name="sign_in_previously_linked">Ya estuvo vinculado aquí.</string>
     <string name="sign_in_reject">No fui yo</string>
     <string name="sign_in_linked_elsewhere">Vinculado en otro dispositivo</string>
@@ -162,27 +157,26 @@
     <string name="compromise_warning_rejected">Un dispositivo que no reconoces inició sesión con tu clave privada.</string>
     <string name="compromise_warning_foreign_key">Alguien podría estar usando tu clave privada para recibir invitaciones a chats destinadas a este dispositivo.</string>
     <string name="compromise_warning_dismiss">Ocultar</string>
-    <string name="compromise_warning_dismiss_detail">Oculta esta advertencia en este dispositivo. No protege tu clave.</string>
     <string name="device_move_section">Traslado de este dispositivo</string>
     <string name="device_move_waiting">Esperando a que los otros dispositivos lo añadan</string>
     <string name="device_move_joining">Uniéndose a los otros dispositivos</string>
     <string name="device_move_made">Este dispositivo se movió a los otros dispositivos</string>
     <string name="device_move_failed">El traslado no terminó. Este dispositivo sigue confiando en sus dispositivos anteriores.</string>
     <string name="device_move_title">Mover este dispositivo</string>
-    <string name="device_move_detail">Cambia este dispositivo a otro conjunto de dispositivos vinculados a esta cuenta. Conservará sus chats.</string>
+    <string name="device_move_detail">Cambia a otro grupo de dispositivos. Los chats se quedan aquí.</string>
     <string name="device_move_old_sibling">%1$s sigue en tu conjunto anterior. Para traerlo, vincúlalo desde ese dispositivo.</string>
     <string name="device_move_old_sibling_unnamed">Un dispositivo sigue en tu conjunto anterior. Para traerlo, vincúlalo desde ese dispositivo.</string>
     <string name="device_move_dismiss">Descartar recordatorio</string>
     <string name="device_move_dismiss_detail">Oculta este recordatorio. No vincula ni elimina el dispositivo.</string>
     <string name="device_move_overridden">Algunos dispositivos que habías rechazado ya estaban vinculados allí, así que siguen vinculados.</string>
     <string name="link_offer_title">¿Vincular este dispositivo?</string>
-    <string name="link_offer_detail">Si usas esta cuenta en otro dispositivo, vincula este para ver aquí tus chats. Compararás los emojis de ambos dispositivos.</string>
+    <string name="link_offer_detail">Si usas esta cuenta en otro dispositivo, vincula este dispositivo ahora para usar tus chats en ambos.</string>
     <string name="link_offer_reminder">Vincula este dispositivo para ver los chats de tus otros dispositivos.</string>
     <string name="link_request_default_label">Dispositivo nuevo</string>
     <string name="device_move_advanced">Avanzado</string>
     <string name="setup_device_link_next">Después de iniciar sesión, puedes vincular este dispositivo para recibir los chats de tus otros dispositivos.</string>
     <string name="unlinked_account_remove_for">Quitar %1$s de este dispositivo</string>
-    <string name="unlinked_account_remove_detail">Este dispositivo se ha desvinculado. Si quitas la cuenta, sus chats y datos solo se borrarán de este dispositivo. Tus otros dispositivos conservarán sus datos. Inicia sesión de nuevo para vincular este dispositivo.</string>
+    <string name="unlinked_account_remove_detail">Elimina esta cuenta y vuelve a iniciar sesión para vincularla. Los chats locales se borrarán aquí; tus otros dispositivos siguen seguros.</string>
     <string name="unlinked_account_remove_confirm">Quitar de este dispositivo</string>
     <string name="unlinked_account_remove_failed">No se pudo quitar la cuenta de este dispositivo. Inténtalo de nuevo.</string>
     <string name="unlinked_account_removed">Cuenta quitada de este dispositivo</string>
@@ -219,12 +213,11 @@
     </plurals>
     <string name="link_request_expired_attempt">Un dispositivo intentó vincularse el %1$s.</string>
     <string name="link_consent_requested_at">Solicitud a las %1$s</string>
-    <string name="link_consent_access">El nuevo dispositivo podrá leer tus chats, incluido el historial, y enviar mensajes en tu nombre.</string>
-    <string name="link_consent_scam">White Noise nunca se pondrá en contacto contigo para pedirte que vincules un dispositivo o compruebes emojis. Si alguien te lo pidió, es una estafa.</string>
+    <string name="link_consent_access">El dispositivo nuevo podrá leer tus chats y enviar mensajes como tú.</string>
+    <string name="link_consent_scam">¿Alguien te pidió hacer esto? Recházalo. Es una estafa. Vincula solo un dispositivo que tengas en la mano.</string>
     <string name="link_consent_on_call">Estás en una llamada. Los estafadores suelen guiar a sus víctimas por teléfono para vincular un dispositivo.</string>
     <string name="link_consent_with_me">Tengo el dispositivo nuevo conmigo</string>
-    <string name="link_consent_did_not_start">Yo no inicié esto</string>
-    <string name="link_consent_someone_asked">Alguien me pidió que lo hiciera</string>
+    <string name="link_consent_wait_seconds">Espera %1$d s…</string>
     <string name="link_consent_unlock">Desbloquea este teléfono para comparar los emojis</string>
     <string name="link_consent_relocked">Se bloqueó de nuevo porque White Noise salió de la pantalla. Desbloquea para comparar los emojis.</string>
     <string name="link_device_auth_title">Confirma tu identidad para vincular este dispositivo</string>
@@ -253,4 +246,39 @@
     <string name="link_request_blocked_if_yours">Si es tu dispositivo, elimina en él este perfil y sus chats de White Noise. No basta con cerrar sesión. Después vuelve a iniciar sesión para vincularlo.</string>
     <string name="link_request_blocked_if_not">Si no es tuyo, alguien podría tener tu clave privada.</string>
     <string name="link_activity_ended_link_failed">La vinculación no se completó</string>
+    <string name="linked_devices_title">Dispositivos vinculados</string>
+    <string name="linked_devices_your_devices">Tus dispositivos</string>
+    <string name="linked_devices_active_on">Activo %1$s</string>
+    <string name="devices_key_refresh_notice_detail">De lo contrario, los chats nuevos podrían dejar de llegar a este dispositivo.</string>
+    <string name="devices_stalled_strip">Este dispositivo dejó de sincronizarse</string>
+    <string name="devices_stalled_action">Volver a vincular</string>
+    <string name="device_repair_confirm_in_screen">Toca Volver a vincular para terminar la reparación.</string>
+    <string name="devices_repair_detail">Restablece el vínculo de este dispositivo. Los chats se quedan aquí.</string>
+    <string name="compromise_strip_title">Tu clave secreta podría estar comprometida</string>
+    <string name="compromise_strip_action">Ver pasos</string>
+    <string name="compromise_dialog_title">Protege tu cuenta</string>
+    <string name="compromise_dialog_hide_disclaimer">Ocultar esto no protege tu clave.</string>
+    <string name="compromise_dialog_keep">Mantener aviso</string>
+    <string name="compromise_dialog_hide">Ocultar aviso</string>
+    <string name="devices_chats_not_on_linked">Chats que no están en dispositivos vinculados</string>
+    <string name="sign_ins_status_none">No se encontraron</string>
+    <string name="sign_ins_status_check_failed">No se pudo comprobar · Reintentar</string>
+    <string name="link_consent_title">¿Aprobar vinculación de dispositivo?</string>
+    <string name="link_consent_decline">Rechazar</string>
+    <plurals name="devices_count_to_check">
+        <item quantity="one">%1$d por revisar</item>
+        <item quantity="other">%1$d por revisar</item>
+    </plurals>
+    <plurals name="devices_leftover_chats_strip">
+        <item quantity="one">Dispositivo quitado aún en %1$d chat</item>
+        <item quantity="other">Dispositivo quitado aún en %1$d chats</item>
+    </plurals>
+    <plurals name="sign_ins_status_count">
+        <item quantity="one">%1$d por revisar</item>
+        <item quantity="other">%1$d por revisar</item>
+    </plurals>
+    <plurals name="sign_ins_status_count_refresh_failed">
+        <item quantity="one">%1$d por revisar · No se pudo actualizar</item>
+        <item quantity="other">%1$d por revisar · No se pudo actualizar</item>
+    </plurals>
 </resources>

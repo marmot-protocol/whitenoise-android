@@ -7,6 +7,8 @@ import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CancellationException
 
+private const val REMOVE_OPERATION = "GROUP_REMOVE_MEMBER"
+
 /** Removes [member] after its reviewed change reaches the app-owned roster queue. */
 suspend fun ConversationController.removeMember(
     member: AppGroupMemberRecordFfi,
@@ -84,11 +86,7 @@ private suspend fun ConversationController.removeQueuedMembers(
         var accepted = false
         try {
             runCatchingCancellable {
-                withStartingRosterAuthority(
-                    owner,
-                    refreshAuthorityBeforeCommit || refreshAuthority,
-                    retrySuperseded = refreshAuthority,
-                ) {
+                withStartingRosterAuthority(owner, refreshAuthorityBeforeCommit || refreshAuthority) {
                     val selected =
                         targets
                             .distinctBy(String::lowercase)
@@ -121,6 +119,7 @@ private suspend fun ConversationController.removeQueuedMembers(
                     presentRemovalFailure(
                         owner = owner,
                         authorityUncertain = false,
+                        unread = true,
                         unavailableDetail = unavailableDetail,
                         profileFeedback = profileFeedback,
                     )
@@ -157,6 +156,7 @@ private suspend fun ConversationController.handleRemovalFailure(
             presentRemovalFailure(
                 owner = owner,
                 authorityUncertain = false,
+                unread = failure.unread,
                 rosterChangedDetail = rosterChangedDetail,
                 profileFeedback = profileFeedback,
             )
@@ -216,7 +216,7 @@ private suspend fun ConversationController.reconcileRemovalFailure(
         } else {
             recordMutationFailure(
                 title = R.string.toast_couldnt_remove_member,
-                operationCode = "GROUP_REMOVE_MEMBER",
+                operationCode = REMOVE_OPERATION,
                 throwable = failure,
                 detail = AppText.Resource(detail),
             )
@@ -226,9 +226,11 @@ private suspend fun ConversationController.reconcileRemovalFailure(
 }
 
 /** Reports whether the current administrator must retry or wait for confirmed membership. */
+@Suppress("LongParameterList")
 private fun ConversationController.presentRemovalFailure(
     owner: GroupRosterQueueOwner,
     authorityUncertain: Boolean,
+    unread: Boolean = false,
     @StringRes unavailableDetail: Int? = null,
     @StringRes rosterChangedDetail: Int? = null,
     profileFeedback: ProfileRemovalFeedback? = null,
@@ -238,6 +240,7 @@ private fun ConversationController.presentRemovalFailure(
             when {
                 unavailableDetail != null -> unavailableDetail
                 authorityUncertain -> R.string.toast_group_member_change_unconfirmed
+                unread -> R.string.error_try_again
                 else -> checkNotNull(rosterChangedDetail)
             }
         profileFeedback.onFailure(
@@ -247,7 +250,8 @@ private fun ConversationController.presentRemovalFailure(
         when {
             unavailableDetail != null -> appState.present(R.string.toast_couldnt_remove_member, unavailableDetail)
             authorityUncertain ->
-                presentUnconfirmedRosterChange(R.string.toast_couldnt_remove_member, "GROUP_REMOVE_MEMBER")
+                presentUnconfirmedRosterChange(R.string.toast_couldnt_remove_member, REMOVE_OPERATION)
+            unread -> presentRosterRefusal(R.string.toast_couldnt_remove_member, REMOVE_OPERATION, unread = true)
             rosterChangedDetail != null -> appState.present(R.string.toast_couldnt_remove_member, rosterChangedDetail)
             else -> presentRosterChanged(R.string.toast_couldnt_remove_member)
         }

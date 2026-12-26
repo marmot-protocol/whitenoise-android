@@ -3,11 +3,13 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import androidx.compose.runtime.MutableState
+import androidx.lifecycle.Lifecycle
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.FORWARD_INDETERMINATE_RETRY_BASE_DELAY_MS
 import dev.ipf.whitenoise.android.state.FORWARD_INDETERMINATE_RETRY_LIMIT
 import dev.ipf.whitenoise.android.state.ForwardLocalProbeOutcome
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.awaitNextForwardFreshnessCheck
 import dev.ipf.whitenoise.android.state.resolveLocalForwardAttachmentIndicesWithStatus
 import kotlinx.coroutines.delay
 
@@ -31,6 +33,7 @@ internal suspend fun probeBubbleLocalForwardRevision(
     nativeOnlyIndices: Set<Int>,
     revision: Long,
     freshnessIntervalMs: Long,
+    lifecycle: Lifecycle,
     controller: ConversationController,
     appState: WhiteNoiseAppState,
     readHostCache: () -> Set<Int>,
@@ -84,6 +87,7 @@ internal suspend fun probeBubbleLocalForwardRevision(
         generation,
         revision,
         freshnessIntervalMs,
+        lifecycle,
         controller,
         readHostCache,
         cachedSources,
@@ -124,6 +128,7 @@ private suspend fun refreshMountedBubbleNativeVerdict(
     generation: Int,
     revision: Long,
     freshnessIntervalMs: Long,
+    lifecycle: Lifecycle,
     controller: ConversationController,
     readHostCache: () -> Set<Int>,
     cachedSources: MutableState<Set<Int>>,
@@ -133,7 +138,7 @@ private suspend fun refreshMountedBubbleNativeVerdict(
 ) {
     var keepRefreshing = freshnessIntervalMs > 0L
     while (keepRefreshing) {
-        delay(freshnessIntervalMs)
+        awaitNextForwardFreshnessCheck(freshnessIntervalMs, lifecycle)
         val currentMissing =
             if (sameContext()) {
                 val host = readHostCache()

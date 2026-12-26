@@ -25,7 +25,10 @@
     <string name="agent_tool_exit_code">Codice di uscita %1$d</string>
     <string name="agent_item_running">In esecuzione</string>
     <string name="agent_tool_cwd">Cartella: %1$s</string>
-    <string name="agent_tool_output_cut">Output accorciato. Lunghezza completa: %1$d caratteri.</string>
+    <plurals name="agent_tool_output_cut">
+        <item quantity="one">Output accorciato. Lunghezza completa: %1$d carattere.</item>
+        <item quantity="other">Output accorciato. Lunghezza completa: %1$d caratteri.</item>
+    </plurals>
     <string name="agent_tool_input">Input ricevuto</string>
     <string name="agent_tool_output">Output prodotto</string>
     <string name="agent_approval_answered">Risposta: %1$s</string>
@@ -123,6 +126,5 @@
     <string name="agent_model_follow_up_selected">Il messaggio verrà aggiunto al turno in corso con %1$s. %2$s verrà usato nel prossimo turno.</string>
     <string name="agent_model_follow_up">Continua nel turno in corso</string>
     <string name="agent_model_use_current">Usa %1$s</string>
-    <string name="agent_model_send_with_current">Invia con %1$s</string>
     <string name="agent_model_send_wait">Controlla il modello dell’agente prima di inviare</string>
 </resources>

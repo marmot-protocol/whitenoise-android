@@ -8,7 +8,8 @@
     <string name="explanation_account_keys_export_raw">Jakaa yksityisen avaimesi pelkkänä tekstinä valitsemallesi sovellukselle varoituksen jälkeen. Salattu vienti on turvallisempi.</string>
     <string name="explanation_account_keys_reveal">Näyttää tai piilottaa yksityisen avaimesi tässä näkymässä. Se ei kopioi eikä jaa avainta.</string>
     <string name="explanation_account_keys_sign_out">Kirjaa sinut ulos tästä profiilista tällä laitteella. Ryhmät, historia ja luonnokset säilyvät, ja voit kirjautua takaisin tilinvalitsimesta.</string>
-    <string name="explanation_account_keys_wipe">Poistaa tämän tilin pysyvästi tältä laitteelta, mukaan lukien viestit, ryhmien salaustiedot ja tallennetun avaimen. Voit kirjautua uudelleen samalla avaimella, mutta aiemmat ryhmät ovat poissa.</string>
+    <string name="explanation_account_keys_wipe">Poistaa tämän tilin pysyvästi tältä laitteelta, mukaan lukien viestit, ryhmien salaustiedot ja tallennetun avaimen. Uudelleen kirjautuminen vaatii avaimesta tallennetun kopion, ja aiemmat ryhmät ovat poissa.</string>
+    <string name="explanation_account_keys_wipe_signer">Poistaa tämän tilin pysyvästi tältä laitteelta, mukaan lukien viestit ja ryhmien salaustiedot. Allekirjoittajasi säilyttää avaintasi, joten voit kirjautua sen kautta uudelleen, mutta aiemmat ryhmät ovat poissa.</string>
     <string name="explanation_account_keys_signout_invitation_keys">Kun asetus on päällä, julkaistut kutsuavaimesi poistetaan releistä uloskirjautumisen yhteydessä, joten kukaan ei voi kutsua sinua uusiin ryhmiin, kun olet kirjautunut ulos.</string>
     <string name="explanation_settings_profile_row">Avaa tämän profiilin Jaa ja yhdistä -näkymän. Napauta lyhyttä avainta, jos haluat sen sijaan kopioida koko julkisen avaimen.</string>
     <string name="explanation_settings_profile_picture">Avaa tämän profiilikuvan vaihtoehdot.</string>

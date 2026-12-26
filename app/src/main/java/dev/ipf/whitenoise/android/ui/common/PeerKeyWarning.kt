@@ -12,7 +12,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -23,7 +22,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.graphemeBoundaryAtOrBefore
 import dev.ipf.whitenoise.android.state.PeerKeyDecision
@@ -40,7 +38,6 @@ import dev.ipf.whitenoise.android.state.resolvePeerKey
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
-import kotlinx.coroutines.launch
 
 /** Read state shown only after bounded retries exhaust or while an explicit manual retry runs. */
 private enum class PeerKeyReadState { IDLE, RETRYING, FAILED }
@@ -96,7 +93,6 @@ private fun PeerKeyObserver(
     peer: String?,
 ): PeerKeyWarningState {
     val revision by appState.peerKeyChanges.changes.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
     var presentation by remember { mutableStateOf<Pair<PeerKeyNotice, String>?>(null) }
     var readState by remember { mutableStateOf(PeerKeyReadState.IDLE) }
     var busy by remember { mutableStateOf(false) }
@@ -129,7 +125,7 @@ private fun PeerKeyObserver(
     ) { decision, onSuccess ->
         if (decisionTarget != null && !busy && decisionTarget == presentation) {
             busy = true
-            scope.launch {
+            appState.launchMutation {
                 try {
                     val result =
                         runCatchingCancellable { appState.resolvePeerKey(owner, decisionTarget.first, decision) }
@@ -159,11 +155,17 @@ internal fun PeerKeyWarningCard(warning: PeerKeyWarningState?) {
     }
     key(current) {
         PeerKeyCard(
-            current.first,
-            current.second,
-            warning.busy,
-            warning.readFailed || warning.decisionFailed,
-            warning.contactName,
+            notice = current.first,
+            npub = current.second,
+            busy = warning.busy,
+            failed = warning.readFailed || warning.decisionFailed,
+            contactName = warning.contactName,
+            onRetry =
+                if (warning.decisionFailed) {
+                    { warning.decide(PeerKeyDecision.DISMISS) {} }
+                } else {
+                    warning.retry
+                },
         ) {
             warning.decide(it) {}
         }
@@ -242,10 +244,23 @@ private const val WARNING_NAME_LIMIT = 24
 internal fun peerKeyTitle(
     missing: Boolean,
     contactName: String?,
+    pinned: Boolean = false,
 ): String {
-    val generic = stringResource(if (missing) R.string.peer_key_missing else R.string.peer_key_changed)
+    val generic =
+        stringResource(
+            when {
+                missing && pinned -> R.string.peer_key_pinned_missing
+                missing -> R.string.peer_key_missing
+                else -> R.string.peer_key_changed
+            },
+        )
     val name = warningDisplayName(contactName) ?: return generic
-    val format = if (missing) R.string.peer_key_missing_named else R.string.peer_key_changed_named
+    val format =
+        when {
+            missing && pinned -> R.string.peer_key_pinned_missing_named
+            missing -> R.string.peer_key_missing_named
+            else -> R.string.peer_key_changed_named
+        }
     val message = stringResource(format, name)
     return "\u2068$message\u2069"
 }
@@ -264,9 +279,8 @@ private fun String.warningName(): String? {
 }
 
 /**
- * The notice in place, on a contact's profile and on a pending invite. A device that has not upgraded reads as a next
- * step; a changed key stays an alert, and asks before it is hidden. Hiding accepts nothing. Above an invite in a short
- * window the notice keeps only the title and the action that explains it.
+ * The notice in place, on a contact's profile, joined chat, and pending invite. A non-blocking changed key stays a
+ * quiet inline row whose dialog only hides; a blocked invite or missing key uses a callout with an explicit review.
  */
 @Composable
 internal fun PeerKeyCard(
@@ -275,89 +289,57 @@ internal fun PeerKeyCard(
     busy: Boolean,
     failed: Boolean,
     contactName: String? = null,
+    onRetry: (() -> Unit)? = null,
     decide: (PeerKeyDecision) -> Unit,
 ) {
-    var choice by remember(notice) { mutableStateOf<PeerKeyDecision?>(null) }
     val missing = notice.alert.observedPqKeyHashHex == null
+    val pinned = notice.alert.pinnedPqKeyHashHex != null
     val enabled = !busy && npub.isNotEmpty()
     val name = warningDisplayName(contactName)
+    if (!missing && !notice.held) {
+        PeerKeyChangedInlineNotice(notice, npub, contactName, name, busy, failed, onRetry, decide)
+        return
+    }
+    var reviewOpen by remember(notice) { mutableStateOf(false) }
     WhiteNoiseCallout(
-        modifier = Modifier.padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin).testTag("peer.key.warning"),
-        title = peerKeyTitle(missing, contactName),
+        modifier =
+            Modifier
+                .padding(
+                    horizontal = WhiteNoiseSpacing.CompactScreenMargin,
+                    vertical = WhiteNoiseSpacing.NoticeVerticalInset,
+                ).testTag("peer.key.warning"),
+        title = peerKeyTitle(missing, contactName, pinned = pinned),
         text =
             if (failed || npub.isEmpty()) {
                 stringResource(R.string.peer_key_failed)
             } else {
                 peerKeyNoticeDetail(notice, name)
             },
-        icon = if (missing) R.drawable.ic_info else R.drawable.ic_warning,
+        icon = if (missing && !pinned) R.drawable.ic_info else R.drawable.ic_warning,
         isError = !missing,
     ) {
         FlowRow {
-            TextButton(enabled = enabled, onClick = { choice = PeerKeyDecision.CONFIRM }) {
-                Text(stringResource(if (missing) R.string.peer_key_details else R.string.peer_key_compare))
+            TextButton(enabled = enabled, onClick = { reviewOpen = true }) {
+                Text(stringResource(R.string.peer_key_details))
             }
             if (!notice.held) {
-                val onHide = {
-                    // Only a changed key asks first: hiding that alert must not read as accepting the new key.
-                    if (missing) decide(PeerKeyDecision.DISMISS) else choice = PeerKeyDecision.DISMISS
-                }
-                TextButton(enabled = enabled, onClick = onHide) {
+                TextButton(enabled = enabled, onClick = { decide(PeerKeyDecision.DISMISS) }) {
                     Text(stringResource(R.string.peer_key_hide_notice))
                 }
             }
         }
     }
-    choice?.let { chosen ->
-        val onDismiss = { choice = null }
-        val answer = { decision: PeerKeyDecision ->
-            choice = null
-            decide(decision)
-        }
-        if (missing) {
-            PeerKeyMissingReview(
-                notice = notice,
-                npub = npub,
-                contactName = contactName,
-                onDismiss = onDismiss,
-                onContinue = { answer(PeerKeyDecision.CONFIRM) },
-                onHide = { answer(PeerKeyDecision.DISMISS) },
-                confirmEnabled = enabled,
-            )
-        } else {
-            PeerKeyChangedDialog(notice, npub, contactName, chosen, onDismiss) { answer(chosen) }
-        }
-    }
-}
-
-/** Shows the new key to compare with the one the contact reads out, or asks before the alert is hidden. */
-@Composable
-private fun PeerKeyChangedDialog(
-    notice: PeerKeyNotice,
-    npub: String,
-    contactName: String?,
-    decision: PeerKeyDecision,
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
-) {
-    val hide = decision == PeerKeyDecision.DISMISS
-    val contact = warningDisplayName(contactName) ?: IdentityFormatter.short(npub)
-    // The dialog title does not scroll. Keep the exact fingerprint in the scrollable body.
-    ConfirmDialog(
-        title = if (hide) peerKeyTitle(missing = false, contactName) else stringResource(R.string.peer_key_compare),
-        message =
-            if (hide) {
-                stringResource(R.string.peer_key_hide, contact)
-            } else {
-                stringResource(R.string.peer_key_verify, contact, requireNotNull(notice.alert.observedPqKeyHashHex))
+    if (reviewOpen) {
+        PeerKeyCardReview(
+            notice = notice,
+            npub = npub,
+            contactName = contactName,
+            enabled = enabled,
+            onDismiss = { reviewOpen = false },
+            onDecision = { decision ->
+                reviewOpen = false
+                decide(decision)
             },
-        identity = { PeerKeyIdentity(IdentityFormatter.short(npub)) },
-        confirmLabel = stringResource(if (hide) R.string.peer_key_hide_notice else R.string.peer_key_confirm),
-        dismissLabel = stringResource(R.string.link_request_not_now),
-        onConfirm = onConfirm,
-        onDismiss = onDismiss,
-        destructive = false,
-        protectInput = true,
-        emojiLabels = false,
-    )
+        )
+    }
 }

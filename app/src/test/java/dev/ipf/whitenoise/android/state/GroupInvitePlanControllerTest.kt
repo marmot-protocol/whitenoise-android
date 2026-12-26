@@ -217,6 +217,28 @@ class GroupInvitePlanControllerTest {
             }
         }
 
+    /** A group that cannot be read again after the device question asks the user to try again. */
+    @Test
+    fun anUnreadableGroupAfterTheQuestionAsksToTryAgain() =
+        runTest {
+            var readable = true
+            GroupInvitePlanTestFixture(
+                onSnapshotRead = { check(readable) { "local snapshot read failed" } },
+                beforeInvite = { _, _, admission ->
+                    readable = false
+                    admission.recheckBeforeAcknowledgement()
+                    error("An unread group reached acknowledgement")
+                },
+            ).exercise { fixture ->
+                assertTrue(fixture.controller.refreshManagementState())
+                assertFalse(fixture.controller.inviteMembers(listOf(PEER)))
+                assertEquals(
+                    AppText.Resource(R.string.error_try_again),
+                    fixture.controller.lastMutationError?.message,
+                )
+            }
+        }
+
     /** A mixed-limit plan surfaces execution failures omitted from memberOutcomes while applying confirmed roles. */
     @Test
     fun durablePlanPartialFailureSurfacesExecutionFailureWithConfirmedAdmin() =

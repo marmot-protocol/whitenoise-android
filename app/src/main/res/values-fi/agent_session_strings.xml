@@ -25,7 +25,10 @@
     <string name="agent_tool_exit_code">Poistumiskoodi %1$d</string>
     <string name="agent_item_running">Käynnissä</string>
     <string name="agent_tool_cwd">Hakemistossa %1$s</string>
-    <string name="agent_tool_output_cut">Tuloste lyhennetty. Koko pituus: %1$d merkkiä.</string>
+    <plurals name="agent_tool_output_cut">
+        <item quantity="one">Tuloste lyhennetty. Koko pituus: %1$d merkki.</item>
+        <item quantity="other">Tuloste lyhennetty. Koko pituus: %1$d merkkiä.</item>
+    </plurals>
     <plurals name="agent_tool_diffs_cut">
         <item quantity="one">Vielä %1$d tiedosto jätetty pois</item>
         <item quantity="other">Vielä %1$d tiedostoa jätetty pois</item>
@@ -120,6 +123,5 @@
     <string name="agent_model_follow_up_selected">Lähettäminen lisää viestin agentin %1$s nykyiseen vuoroon. Malli %2$s on seuraavaa vuoroa varten.</string>
     <string name="agent_model_follow_up">Jatka nykyisellä vuorolla</string>
     <string name="agent_model_use_current">Käytä mallia %1$s</string>
-    <string name="agent_model_send_with_current">Lähetä mallilla %1$s</string>
     <string name="agent_model_send_wait">Tarkista agentin malli ennen lähettämistä</string>
 </resources>

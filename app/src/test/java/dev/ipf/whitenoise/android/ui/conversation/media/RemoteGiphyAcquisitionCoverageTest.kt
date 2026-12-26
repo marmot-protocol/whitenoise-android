@@ -326,15 +326,19 @@ class RemoteGiphyAcquisitionCoverageTest {
     @Test
     fun everyGiphyRowUsesSharedAcquisitionAndLivePermission() {
         val source = mainSource("ui/conversation/media/RemoteGiphyMediaBubble.kt")
+        val cache = mainSource("ui/conversation/media/GiphyPixelCache.kt")
         val row = source.functionBody("RemoteGiphyMediaBubble")
-        assertTrue("giphyAcquisition.useBytes(" in row)
+        val fetch = cache.functionBody("fetchRemoteGiphyPresentation")
+        assertTrue("fetchRemoteGiphyPresentation(controller, request)" in row)
+        assertTrue("giphyAcquisition.useBytes(controller, request, mayDownload = mayDownload)" in fetch)
         assertTrue(
-            "mayDownload = { remoteGiphyNetworkAllowed(controller, manualRequest, senderPubkeyHex, media.url) }" in row,
+            "remoteGiphyNetworkAllowed(controller, manualRequest, senderPubkeyHex, media.url)" in row,
         )
-        val loadKeys = "identity, shouldLoad, networkAllowed, retryToken, animationSource.fileMissing"
+        val loadKeys = "identity, shouldLoad, networkAllowed, retryToken, animationSource.autoReloadEpoch"
         assertTrue("LaunchedEffect($loadKeys)" in row)
-        assertTrue("!controller.ownsRetainedForegroundPresentation -> Unit" in row)
+        assertTrue("if (controller.ownsRetainedForegroundPresentation)" in row)
         assertFalse("SafeHttpsGet" in row)
+        assertFalse("SafeHttpsGet" in fetch)
         assertTrue("hostAllowed = { RemoteGiphyMedia.isAllowedMediaUrl" in source)
         assertTrue("maxBodyBytes = GIPHY_MAX_BODY_BYTES" in source)
         assertTrue("requestHeaders = mapOf(\"User-Agent\" to GIPHY_USER_AGENT)" in source)

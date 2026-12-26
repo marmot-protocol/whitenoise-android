@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -79,34 +78,6 @@ class AgentModelAliasTest {
         progress.beginModelChange(confirmed)
         progress.observeModelSession(confirmed, session(model = "claude-opus-4-1", version = 6L), now = 0L)
         assertEquals(AgentModelChangeStatus.Unconfirmed, progress.modelChange(AGENT)?.status)
-    }
-
-    /** A held draft is released once, and is forgotten when the choice that held it is finished. */
-    @Test
-    fun aHeldDraftIsReleasedOnceAndForgottenWithItsChoice() {
-        val composer = Any()
-        val change = selection("sonnet")
-        val replacement = change.copy(value = "opus")
-        val choices = AgentModelPromptChoices(setOf(AGENT), listOf(change))
-        val settled = choices.copy(models = listOf(replacement))
-        val prompt = HeldAgentModelPrompt("hello", choices, composer) { true }
-        val held = AgentModelHeldSend()
-        held.release(change, replacement)
-        assertEquals("nothing was held, so nothing is released", 0L, held.releases)
-
-        held.hold(prompt)
-        held.showOutgoing(composer, "hello", choices)
-        held.release(change, replacement)
-        assertEquals(1L, held.releases)
-        assertEquals(settled, held.take("hello", settled, composer)?.choices)
-        assertNull(held.take("hello", settled, composer))
-
-        val progress = AgentRequestProgress()
-        progress.beginModelChange(change)
-        progress.heldSend.hold(prompt)
-        progress.finishModelPrompt(change)
-        progress.heldSend.release(change, replacement)
-        assertEquals(0L, progress.heldSend.releases)
     }
 
     private fun selection(model: String): AgentModelChange =

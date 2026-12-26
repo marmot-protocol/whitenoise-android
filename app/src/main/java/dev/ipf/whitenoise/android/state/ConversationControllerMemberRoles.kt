@@ -34,7 +34,7 @@ private suspend fun ConversationController.commitQueuedAdminChange(
     appState.withMemberChangeLock(owner.accountRef, owner.groupIdHex) {
         var invoked = false
         try {
-            withStartingRosterAuthority(owner, refresh, retrySuperseded = refresh) {
+            withStartingRosterAuthority(owner, refresh) {
                 val refusal = adminChangeRefusal(change)
                 if (refusal != null) {
                     this@commitQueuedAdminChange.presentAdminRefusal(owner, refusal, change.admin)
@@ -58,9 +58,9 @@ private suspend fun ConversationController.commitQueuedAdminChange(
                 } else {
                     this@commitQueuedAdminChange.reconcileAdminChange(owner, change, accepted = accepted)
                 }
-            } ?: refusedAdminChange(owner)
-        } catch (_: QueuedRosterChangedException) {
-            refusedAdminChange(owner)
+            } ?: refusedAdminChange(owner, unread = true)
+        } catch (refused: QueuedRosterChangedException) {
+            refusedAdminChange(owner, refused.unread)
         } catch (declined: GroupChangeDeclinedException) {
             reportUnconsentedRosterChange(owner, R.string.toast_couldnt_update_admin, declined)
             GroupRosterChangeResult(listOf(false))
@@ -133,8 +133,13 @@ private fun ConversationController.adminChangeRefusal(change: SetAdmin): GroupAd
 }
 
 /** Reports a refusal before any role change was sent. */
-private fun ConversationController.refusedAdminChange(owner: GroupRosterQueueOwner): GroupRosterChangeResult {
-    presentAdminRefusal(owner, GroupAdministrationCommitOutcome.ROSTER_CHANGED, adminAdded = false)
+private fun ConversationController.refusedAdminChange(
+    owner: GroupRosterQueueOwner,
+    unread: Boolean,
+): GroupRosterChangeResult {
+    reportRosterFailure(owner, R.string.toast_couldnt_update_admin) {
+        presentRosterRefusal(R.string.toast_couldnt_update_admin, ADMIN_UPDATE_OPERATION, unread)
+    }
     return GroupRosterChangeResult(listOf(false), authorityUncertain = true)
 }
 

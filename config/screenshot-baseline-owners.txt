@@ -29,7 +29,7 @@
 *.SecondaryAvatarBlockedZeroFetchGuardTest.agentSurfacesDrawTheStoredPictureOnTheirFirstFrameWithoutFetchingTheUrl
 
 *.InviteKeyCheckTest.onlyAcceptWaitsForConfirmation
-*.KeyRefreshBannerTest.opensDevices
+*.KeyRefreshBannerTest.showsNoticeWithoutDeadEndButton
 
 *.MessageBubbleCodeBlockAndTextMenuTest.codePathNativeSelectionKeepsScrolledFilename
 *.MessageBubbleCodeBlockAndTextMenuTest.swipeOnFittingCodeBlockBeginsReply
@@ -261,6 +261,9 @@
 *.ContactPictureEditorScreenTest.amoled
 *.ContactPictureEditorScreenTest.largeRtl
 *.ContactPictureEditorScreenTest.noPrivatePicture
+*.ContactPictureEditorScreenTest.pickerUnavailable
+*.ContactPictureEditorScreenTest.pickerUnavailableDark
+*.ContactPictureEditorScreenTest.pickerUnavailableLargeRtl
 
 *.VoiceTransportBarTest.light
 *.VoiceTransportBarTest.dark

@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -52,6 +53,7 @@ import dev.ipf.whitenoise.android.ui.settings.StoredAttachmentsContent
 import dev.ipf.whitenoise.android.ui.share.GROUP_A
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.share.group
+import dev.ipf.whitenoise.android.ui.waitUntilIdleLooper
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -188,7 +190,9 @@ class DisplayZoneTest {
             attachmentReference("photo.png", "image/png", "a".repeat(64), "b".repeat(64), nonceHex = "c".repeat(24))
         val page = MediaViewerPage(MESSAGE_ID, 0, reference, true, "sender", seconds)
         try {
-            followsTheZone { FullScreenMediaViewer(controller, state, listOf(page), 0, {}, imageBytes = { photo }) }
+            followsTheZone(loaded = "photo.png") {
+                FullScreenMediaViewer(controller, state, listOf(page), 0, {}, imageBytes = { photo })
+            }
         } finally {
             controller.onCleared()
         }
@@ -212,20 +216,38 @@ class DisplayZoneTest {
             Column { NotificationProfileQuickSheetContent(listOf(PROFILE), active(), PROFILE.id, actions) }
         }
 
-    /** Moves the phone while [content] stays open, then opens [content] again in the new zone and compares both. */
-    private fun followsTheZone(content: @Composable () -> Unit) {
+    /**
+     * Moves the phone while [content] stays open, then opens [content] again in the new zone and compares both.
+     * [loaded] names a text that [content] shows only after a background load.
+     */
+    private fun followsTheZone(
+        loaded: String? = null,
+        content: @Composable () -> Unit,
+    ) {
         composeRule.setUiOtherContent { key(opened) { Surface { content() } } }
-        val evening = shownTexts()
-        composeRule.runOnIdle {
+        val evening = openedTexts(loaded)
+        changeOnScreen {
             TimeZone.setDefault(TimeZone.getTimeZone(zoneWhereTheHourIs(2, sentAt)))
             DateTimeFormatState.notifyWallClockJump()
         }
         val moved = shownTexts()
-        composeRule.runOnIdle { opened++ }
-        val reopened = shownTexts()
+        changeOnScreen { opened++ }
+        val reopened = openedTexts(loaded)
 
         assertNotEquals("the label has to depend on the zone", evening, reopened)
         assertEquals("the label that stayed on screen", reopened, moved)
+    }
+
+    /**
+     * Makes [change] and tells the open screen about it before returning. When background work of a screen ends, the
+     * test library lets that thread pass on every plain state change, and `waitForIdle` does not wait for the thread.
+     */
+    private fun changeOnScreen(change: () -> Unit) = composeRule.runOnIdle { Snapshot.withMutableSnapshot(change) }
+
+    /** The texts of a screen that was just opened, read once [loaded] shows, which `waitForIdle` does not wait for. */
+    private fun openedTexts(loaded: String?): List<String> {
+        if (loaded != null) composeRule.waitUntilIdleLooper { loaded in shownTexts() }
+        return shownTexts()
     }
 
     /** Every visible and spoken text, in every window. */

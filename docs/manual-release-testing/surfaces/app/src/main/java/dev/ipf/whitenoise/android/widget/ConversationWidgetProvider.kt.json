@@ -66,6 +66,14 @@
         "test_ids": [
           "SET-129"
         ]
+      },
+      {
+        "surface": "R.string.widget_row_account_chat",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/widget/ConversationWidgetProvider.kt",
+        "anchor": "R.string.widget_row_account_chat",
+        "test_ids": [
+          "SET-139"
+        ]
       }
     ]
   },

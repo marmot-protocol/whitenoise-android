@@ -229,8 +229,8 @@
     <string name="invite">邀請</string>
     <string name="new_chat">新聊天</string>
     <string name="error_not_white_noise_profile_qr">該 QR 程式碼不是 White Noise 設定檔。</string>
-    <string name="error_missing_key_package">未找到此使用者的可用聊天金鑰。請對方安裝或更新 White Noise 並開啟應用程式，然後重試。</string>
-    <string name="error_missing_key_package_for">未找到%1$s的可用聊天金鑰。請對方安裝或更新 White Noise 並開啟應用程式，然後重試。</string>
+    <string name="error_missing_key_package">請讓對方安裝或更新 White Noise 並開啟，然後再試一次。</string>
+    <string name="error_missing_key_package_for">請讓 %1$s 安裝或更新 White Noise 並開啟，然後再試一次。</string>
     <string name="invite_to_white_noise">邀請加入 White Noise</string>
     <string name="invite_friends">邀請朋友</string>
     <string name="invite_message">來 White Noise 加入我吧。無需手機號碼，沒有監控，真正保有隱私。點這裡下載：https://www.whitenoise.chat/download</string>
@@ -503,12 +503,16 @@
     <string name="forward_payload_too_large">這些附件合計過大，無法轉發</string>
     <string name="forward_failed_expired">附件在轉發前已過期</string>
     <string name="forward_failed_session_changed">帳號已變更。請關閉後重試。</string>
-    <string name="forward_failed_after_partial">%1$s · 已傳送 %2$d / %3$d 則訊息</string>
+    <plurals name="forward_failed_after_partial">
+        <item quantity="other">%1$s · 已傳送 %2$d / %3$d 則訊息</item>
+    </plurals>
     <plurals name="forward_completed_summary">
         <item quantity="one">已轉發至 %1$d 個聊天</item>
         <item quantity="other">已轉發至 %1$d 個聊天</item>
     </plurals>
-    <string name="forward_partial_summary">已轉發至 %1$d / %2$d 個聊天</string>
+    <plurals name="forward_partial_summary">
+        <item quantity="other">已轉發至 %1$d / %2$d 個聊天</item>
+    </plurals>
     <string name="forward_failed_summary">無法轉發至所選聊天</string>
     <string name="forward_start_failed">無法開始轉發。請關閉後重試。</string>
     <string name="forward_restore_discarded">無法安全還原未完成的轉發，已將其捨棄</string>
@@ -759,7 +763,9 @@
     <string name="event">活動</string>
     <string name="ref">參考號</string>
     <string name="size">尺寸</string>
-    <string name="bytes_count">%1$d 位元組</string>
+    <plurals name="bytes_count">
+        <item quantity="other">%1$d 位元組</item>
+    </plurals>
     <string name="local">本地</string>
     <string name="relay">中繼站</string>
     <string name="unknown">未知群組</string>
@@ -838,6 +844,8 @@
     <string name="notification_removed_as_admin_of_unnamed_group">你不再是群組管理員</string>
     <string name="background_connection_notification_title">White Noise 已連線</string>
     <string name="background_connection_notification_text">正在監聽訊息</string>
+    <string name="background_connection_stalled_title">White Noise 未連線</string>
+    <string name="background_connection_stalled_text">可能收不到新訊息。正在重試。</string>
     <string name="background_connection_notification_hint">長按以隱藏此通知</string>
     <string name="notification_channel_background_connection">背景連線</string>
     <string name="notification_channel_background_connection_description">保持 White Noise 連接以取得本地通知</string>
@@ -974,7 +982,9 @@
     <string name="toast_notification_permission_denied">通知權限被拒絕</string>
     <string name="toast_signed_out">登出</string>
     <string name="group_title_invite_from">來自 %1$s 的邀請</string>
-    <string name="group_title_people_count">%1$d 人群組</string>
+    <plurals name="group_title_people_count">
+        <item quantity="other">%1$d 人群組</item>
+    </plurals>
     <string name="just_you">只有你</string>
     <string name="one_member">1 位成員</string>
     <plurals name="members_count">
@@ -1037,6 +1047,7 @@
     <string name="notification_delivery_push">推播通知</string>
     <string name="notification_delivery_push_detail">使用 Google 伺服器（Firebase Cloud Messaging）短暫喚醒 White Noise，隨後它會安全地檢查訊息。</string>
     <string name="notification_delivery_local_detail">通知開啟時保持持久連線。</string>
+    <string name="notification_delivery_local_stalled">目前未連線。White Noise 會繼續嘗試。</string>
     <string name="notification_device_policy">裝置狀態</string>
     <string name="notification_device_policy_detail">權限決定提醒是否顯示。電池政策可能在兩種模式下延遲送達。返回時會重新整理。</string>
     <string name="notification_permission_status">通知權限</string>
@@ -1086,7 +1097,9 @@
         <item quantity="other">這會在此裝置上目前個人檔案的聊天介面中隱藏 %1$d 則訊息。其他人仍可看到。</item>
     </plurals>
     <string name="batch_delete_complete">已移除所選訊息</string>
-    <string name="batch_delete_failure_progress">已移除 %2$d 則所選訊息中的 %1$d 則</string>
+    <plurals name="batch_delete_failure_progress">
+        <item quantity="other">已移除 %2$d 則所選訊息中的 %1$d 則</item>
+    </plurals>
     <string name="batch_delete_failures_local">本機移除失敗：%1$d</string>
     <string name="batch_delete_failures_everyone">為所有人刪除失敗：%1$d</string>
     <string name="batch_delete_failures_mixed">本機移除失敗：%1$d · 為所有人刪除失敗：%2$d</string>
@@ -2088,7 +2101,9 @@
     <string name="setup_title">帳號設定</string>
     <string name="setup_working">正在檢查你的帳號…</string>
     <string name="setup_stage_label">第 %1$d 階段，共 %2$d 階段 · %3$s</string>
-    <string name="setup_stage_completed">已完成 %1$d/%2$d 個階段</string>
+    <plurals name="setup_stage_completed">
+        <item quantity="other">已完成 %1$d/%2$d 個階段</item>
+    </plurals>
     <string name="setup_stage_time_help">有些檢查需要更長的時間。</string>
     <string name="setup_stage_unavailable">設定階段進度不可用</string>
     <string name="setup_acknowledge_single_device">我明白了 — 繼續</string>
@@ -2237,10 +2252,11 @@
     <string name="onboarding_recover_setup_explanation">White Noise 無法完成這個個人檔案先前儲存的登入設定。重設會清除這些設定，並在這部裝置上登出該個人檔案。已發佈到中繼站的內容會保留在那裡，重設不會傳送新內容。\n\n重設前，請確認你仍持有此個人檔案的私鑰，或可使用對應的簽署應用程式。你需要用其中一種方式重新登入。</string>
     <string name="onboarding_recover_setup_success">已清除登入設定。請重新登入以設定此個人檔案。</string>
     <string name="onboarding_recover_setup_failed">無法重設登入設定。請再試一次。</string>
-    <string name="group_recovery_automatic_failed">無法復原群組同步。</string>
-    <string name="group_recovery_pending_reinvites">正在自動重試部分邀請。</string>
-    <string name="group_recovery_failed_reinvites">部分邀請無法復原。請從「群組詳細資料」重新邀請這些成員。</string>
-    <string name="group_recovery_review_invitation_from">來自 %1$s 的復原提議</string>
+    <string name="group_recovery_automatic_failed">自動還原失敗。</string>
+    <string name="group_recovery_title">群組還原</string>
+    <string name="group_recovery_pending_reinvites">正在重試待處理的邀請。</string>
+    <string name="group_recovery_failed_reinvites">部分邀請失敗。請在群組詳情中重新邀請。</string>
+    <string name="group_recovery_review_invitation_from">檢視來自 %1$s 的還原提議</string>
     <string name="group_recovery_check_failed">無法檢查群組復原狀態，請再試一次。</string>
     <string name="group_convergence_parked">此聊天已停止同步。你傳送的訊息會等到它跟上進度後再送出。</string>
     <string name="group_sync_details">同步詳情</string>
@@ -2252,7 +2268,8 @@
     <string name="group_convergence_retry_failed">無法重新同步此聊天，請稍後再試。</string>
     <string name="group_history_may_be_incomplete">此聊天中可能缺少部分較早的訊息。</string>
     <string name="group_history_before_rejoin">你已重新加入此聊天。重新加入之前的訊息可能缺漏。</string>
-    <string name="account_history_may_be_incomplete">此帳戶可能缺少部分訊息。White Noise 無法確認所有訊息都已送達。</string>
+    <string name="account_history_may_be_incomplete">White Noise 無法確認每則訊息都已送達。</string>
+    <string name="account_history_may_be_incomplete_title">部分訊息可能遺失</string>
     <string name="history_notice_dismiss_failed">無法忽略歷史記錄提示，請再試一次。</string>
     <string name="group_rejoin_title">復原此群組？</string>
     <string name="group_rejoin_invited_by">來自 %1$s\n%2$s</string>
@@ -2525,10 +2542,10 @@
     <string name="chat_list_delete_stopped_detail">\u2068已確認 %1$d 次刪除，共 %2$d 次。請重試「從此裝置刪除」以檢查結果。若仍然失敗，請重新啟動應用程式。\u2069</string>
     <string name="group_image_destination_refused_detail">上傳目標遭網路安全規則封鎖。請檢查上傳伺服器與網路設定，然後重試。</string>
     <string name="group_svg_rejected_detail">無法處理此 SVG。請選擇簡單的 SVG、PNG 或 JPEG。</string>
-    <string name="error_invalid_key_package">無法驗證此使用者發布的聊天金鑰。請對方更新 White Noise 並發布新的聊天金鑰，然後重試。</string>
-    <string name="error_invalid_key_package_for">無法驗證%1$s發布的聊天金鑰。請對方更新 White Noise 並發布新的聊天金鑰，然後重試。</string>
-    <string name="error_incompatible_key_package">對方的聊天金鑰不相容。請對方更新並開啟 White Noise，然後再試一次。</string>
-    <string name="error_incompatible_key_package_for">%1$s 的聊天金鑰不相容。請對方更新並開啟 White Noise，然後再試一次。</string>
+    <string name="error_invalid_key_package">對方需要更新並開啟 White Noise，然後再試一次。</string>
+    <string name="error_invalid_key_package_for">%1$s 需要更新並開啟 White Noise，然後再試一次。</string>
+    <string name="error_incompatible_key_package">對方需要更新 White Noise 才能加入此聊天。請讓對方更新並開啟，然後再試一次。</string>
+    <string name="error_incompatible_key_package_for">%1$s 需要更新 White Noise 才能加入此聊天。請讓對方更新並開啟，然後再試一次。</string>
     <string name="new_message_copy_inbox_instructions">複製操作說明</string>
     <string name="new_message_inbox_instructions">我無法在 White Noise 上與你開始聊天。可以在 White Noise 設定中檢查你的收件匣中繼，然後告訴我何時可以再試嗎？</string>
     <string name="error_missing_member_inbox">此使用者沒有可用的收件匣中繼。請對方在 White Noise 設定中檢查收件匣中繼，然後重試。</string>
@@ -2635,8 +2652,8 @@
     <string name="share_connect_save_to_gallery">儲存至相簿</string>
     <string name="media_storage_blocked_short">儲存空間不足</string>
     <string name="media_storage_blocked">儲存空間不足。請釋放空間，然後輕觸重試。</string>
-    <string name="error_obsolete_key_package">此使用者需要先更新 White Noise 才能被加入。請對方更新並開啟應用程式，然後重試。</string>
-    <string name="error_obsolete_key_package_for">%1$s 需要先更新 White Noise 才能被加入。請對方更新並開啟應用程式，然後重試。</string>
+    <string name="error_obsolete_key_package">對方需要先更新 White Noise 才能被加入。請讓對方更新並開啟，然後再試一次。</string>
+    <string name="error_obsolete_key_package_for">%1$s 需要先更新 White Noise 才能被加入。請讓對方更新並開啟，然後再試一次。</string>
     <string name="error_directory_lookup_incomplete">未能完成檢查此使用者是否可以被加入。請檢查網路連線，然後重試。</string>
     <string name="error_directory_lookup_incomplete_for">未能完成檢查 %1$s 是否可以被加入。請檢查網路連線，然後重試。</string>
     <string name="error_message_not_editable">此訊息已無法編輯。</string>

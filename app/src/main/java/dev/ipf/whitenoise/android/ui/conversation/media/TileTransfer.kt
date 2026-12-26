@@ -215,7 +215,12 @@ internal fun rememberTileTransfer(
     val probing = tileProbesNative(observing, mine, host, idleRemoteReady)
     val probed = rememberTileProbedPhase(controller, messageIdHex, attachmentIndex, reference, probing)
     val effectiveObserved = observed.suppressStalePolicyBlock(interactiveActive || retryPending, activeObserve)
-    val native = if (observing) effectiveObserved else probedTileProgress(probed, showIdleFailure)
+    val native =
+        when {
+            retryPending -> null
+            observing -> effectiveObserved
+            else -> probedTileProgress(probed, showIdleFailure)
+        }
     val effectiveHost = tileHostState(host, native, activeObserve && !mine, retryPending && !mine)
     val state = attachmentFilePresentationState(effectiveHost, native, cancellation)
     val untrusted = !mine && controller.isSenderUntrustedForAutoDownload(controller.timelineMessageSender(messageIdHex))

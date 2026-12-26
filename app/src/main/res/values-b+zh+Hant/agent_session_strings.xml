@@ -25,7 +25,9 @@
     <string name="agent_tool_exit_code">結束代碼 %1$d</string>
     <string name="agent_item_running">執行中</string>
     <string name="agent_tool_cwd">位於 %1$s</string>
-    <string name="agent_tool_output_cut">輸出已縮短。完整長度：%1$d 個字元。</string>
+    <plurals name="agent_tool_output_cut">
+        <item quantity="other">輸出已縮短。完整長度：%1$d 個字元。</item>
+    </plurals>
     <string name="agent_tool_input">輸入</string>
     <string name="agent_tool_output">輸出</string>
     <string name="agent_approval_answered">已回答：%1$s</string>
@@ -117,6 +119,5 @@
     <string name="agent_model_follow_up_selected">送出後會在目前這一輪向 %1$s 追問。%2$s 將用於下一輪。</string>
     <string name="agent_model_follow_up">在這一輪追問</string>
     <string name="agent_model_use_current">使用 %1$s</string>
-    <string name="agent_model_send_with_current">使用 %1$s 傳送</string>
     <string name="agent_model_send_wait">傳送之前請檢查代理的模型</string>
 </resources>

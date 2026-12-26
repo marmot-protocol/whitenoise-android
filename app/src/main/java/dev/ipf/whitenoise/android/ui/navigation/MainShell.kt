@@ -497,15 +497,6 @@ internal fun MainShell(
     val settingsStack = shellStateHolder.sectionState.settingsStack
 
     val folderState by appState.chatFolderPreferences.state.collectAsState()
-    val completeChatList =
-        folderState[chatListBindAccountRef]
-            ?.folders
-            ?.firstOrNull { it.id == selectedChatListFolderId }
-            ?.sort
-            ?.let { it != dev.ipf.whitenoise.android.state.ChatFolderSort.RECENT } == true
-
-    SideEffect { chatsController.folderSource.complete.value = completeChatList }
-
     mainShellFolderEffects(
         appState = appState,
         chatsController = chatsController,
