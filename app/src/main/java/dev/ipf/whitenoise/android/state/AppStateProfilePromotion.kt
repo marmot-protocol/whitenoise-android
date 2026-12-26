@@ -58,19 +58,25 @@ suspend fun WhiteNoiseAppState.promoteProfileInGroup(
         val name = groupTitle ?: appContext.getString(R.string.unknown)
         reportHiddenMemberChangeFailure(account, title, listOf(name)) { keepsMemberChange(account, captured, runtime) }
     }
-    val visible = { maySend() && activeAccountRef == account && accountSwitchHandoff.isCurrent(activation) }
+    val visible = { maySend() && mayAskAboutMemberChange(account) }
+    val sameVisit = { visible() && accountSwitchHandoff.isCurrent(activation) }
+    var sentDuring = activation
+    val canShowReply = { visible() && accountSwitchHandoff.isCurrent(sentDuring) }
+    // Waiting for the queue can span a switch. Pin a direct reply when its turn actually starts.
+    val start = { sentDuring = accountSwitchHandoff.capture() }
     var notice: TransientNotice? = null
     groupRosterChanges.submit(owner, OptimisticGroupRosterMutation.SetAdmin(target, admin = true)) { _, _ ->
         val promoted =
             runCatchingCancellable {
-                val reply = runLockedProfilePromotion(account, groupId, target, mayStart, maySend, reportHidden)
-                notice = presentProfilePromotionReply(owner, reply, visible(), reportHidden)
+                val reply =
+                    runLockedProfilePromotion(account, groupId, target, mayStart, canShowReply, reportHidden, start)
+                notice = presentProfilePromotionReply(owner, reply, canShowReply(), reportHidden)
                 reply == SendAcceptDispositionFfi.PUBLISHED
             }.getOrElse { error ->
                 if (error !is GroupChangeDeclinedException) {
-                    if (visible()) {
-                        notice = presentProfilePromotionFailure(account, groupId, target, error, visible)
-                    } else if (!mayAskAboutMemberChange(account)) {
+                    if (sameVisit()) {
+                        notice = presentProfilePromotionFailure(account, groupId, target, error, sameVisit)
+                    } else if (!visible()) {
                         reportHidden()
                     }
                 }
@@ -90,8 +96,10 @@ private suspend fun WhiteNoiseAppState.runLockedProfilePromotion(
     mayStart: () -> Boolean,
     maySend: () -> Boolean,
     reportHidden: () -> Unit,
+    onStart: () -> Unit,
 ): SendAcceptDispositionFfi? =
     withMemberChangeLock(account, groupId) {
+        onStart()
         try {
             if (mayStart()) commitProfilePromotion(account, groupId, target, mayStart, maySend) else null
         } catch (declined: GroupChangeDeclinedException) {
@@ -142,7 +150,7 @@ private suspend fun WhiteNoiseAppState.commitProfilePromotion(
     }
 }
 
-/** Only the original activation can show this reply. A hidden, uncertain outcome uses the account-wide warning. */
+/** Only the visit that sent the promotion may show its reply. Hidden failures name their account. */
 private fun WhiteNoiseAppState.presentProfilePromotionReply(
     owner: GroupRosterQueueOwner,
     reply: SendAcceptDispositionFfi?,
@@ -152,7 +160,11 @@ private fun WhiteNoiseAppState.presentProfilePromotionReply(
     val account = owner.accountRef
     val groupId = owner.groupIdHex
     if (!visible) {
-        if (reply == SendAcceptDispositionFfi.COMPLETION_UNKNOWN && !mayAskAboutMemberChange(account)) reportHidden()
+        if (reply == SendAcceptDispositionFfi.COMPLETION_UNKNOWN &&
+            (teardownRunning(account) || !mayAskAboutMemberChange(account))
+        ) {
+            reportHidden()
+        }
         return null
     }
     return when (reply) {

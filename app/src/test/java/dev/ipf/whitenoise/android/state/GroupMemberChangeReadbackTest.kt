@@ -87,7 +87,7 @@ class GroupMemberChangeReadbackTest {
                     native.fail(refusal, shown = true)
                     val message = "$change ${refusal.javaClass.simpleName}"
                     val done = answeringQuestions(controller.appState, proceed = true) { change.run(controller) }
-                    assertEquals(message, change != MemberChange.STEP_DOWN && !asksFirst(refusal), done)
+                    assertEquals(message, change == MemberChange.REMOVE && !asksFirst(refusal), done)
                     if (done) {
                         assertDone(controller, change.done, message)
                     } else {
@@ -106,8 +106,13 @@ class GroupMemberChangeReadbackTest {
                 native.fail(refusal, shown = true)
                 val state = controller.appState
                 val notice = answeringQuestions(state, proceed = true) { state.promoteProfileInGroup(ANA, "group") }
-                assertNull(refusal.javaClass.simpleName, notice)
-                assertFailed(controller, R.string.toast_couldnt_update_admin, refusal.javaClass.simpleName)
+                if (refusal is MarmotKitException.AlreadyAdmin) {
+                    assertEquals(state.transientNotice, notice)
+                    assertDone(controller, R.string.toast_admin_added)
+                } else {
+                    assertNull(refusal.javaClass.simpleName, notice)
+                    assertFailed(controller, R.string.toast_couldnt_update_admin, refusal.javaClass.simpleName)
+                }
             }
         }
     }
@@ -162,7 +167,7 @@ class GroupMemberChangeReadbackTest {
             assertFailed(controller, R.string.toast_couldnt_update_admin)
         }
 
-    /** Whoever left the account sees nothing about it, whatever the group read again then shows. */
+    /** A late readback never posts a notice into a new visit. Hidden errors must name their account. */
     @Test
     fun anAnswerReadAfterTheAccountLeftTheScreenSaysNothing() {
         for ((name, call) in everyCall) {
@@ -171,7 +176,7 @@ class GroupMemberChangeReadbackTest {
                     changing { native, controller ->
                         native.loseReply(shown, before = { native.onRead = { controller.appState.leave() } })
                         call(controller)
-                        assertSilent(controller, "$name, $departure during the readback, shown=$shown")
+                        assertNoConversationFeedback(controller, "$name, $departure during the readback, shown=$shown")
                     }
                 }
             }
@@ -192,7 +197,7 @@ class GroupMemberChangeReadbackTest {
                             native.setRole(id, admin, disposition).also { controller.appState.leave() }
                         }
                         call(controller)
-                        assertSilent(controller, "$name, $departure before the $disposition reply")
+                        assertNoConversationFeedback(controller, "$name, $departure before the $disposition reply")
                     }
                 }
             }
@@ -323,7 +328,7 @@ class GroupMemberChangeReadbackTest {
                         }
                     })
                     call(controller)
-                    assertSilent(controller, "$name: the answer came for an earlier visit")
+                    assertNoConversationFeedback(controller, "$name: the answer came for an earlier visit")
                     assertListed(native, later, "$name, after the switches")
                 } finally {
                     later.onCleared()
@@ -399,12 +404,17 @@ class GroupMemberChangeReadbackTest {
     /** The admins of the test group as the chat list holds them. */
     private fun adminsInChatList(chats: ChatsController): List<String> = chats.groupRecordsById.getValue("group").admins
 
-    /** Asserts that neither a notice nor an error was published. */
-    private fun assertSilent(
+    /** A former visit cannot publish conversational feedback. A hidden failure must identify its account. */
+    private fun assertNoConversationFeedback(
         controller: ConversationController,
         message: String,
     ) {
         assertNull(message, controller.appState.transientNotice)
-        assertNull(message, controller.appState.toast)
+        // The account-wide queue still owns failures when the confirming account is out of view.
+        controller.appState.toast?.let { failure ->
+            val detail = failure.detail as AppText.Resource
+            assertEquals(message, R.string.toast_member_change_check_group, detail.resId)
+            assertEquals(message, "alice", detail.args.last())
+        }
     }
 }

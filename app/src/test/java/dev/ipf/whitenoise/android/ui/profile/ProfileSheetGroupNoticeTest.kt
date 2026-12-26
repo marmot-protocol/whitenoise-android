@@ -100,7 +100,7 @@ class ProfileSheetGroupNoticeTest : GroupMemberSelectionPageTest() {
         }
         change(GroupMemberMenuAction.GrantAdmin)
         settle { native.roleCalls.isNotEmpty() }
-        openGroupsInCommon()
+        openGroupsInCommon(waitForMenu = false)
         assertNull(controller.appState.transientNotice)
         answer.complete(Unit)
         settle { controller.appState.transientNotice != null }
@@ -228,10 +228,12 @@ class ProfileSheetGroupNoticeTest : GroupMemberSelectionPageTest() {
     }
 
     /** Goes from the profile to its groups in common, as the user does. */
-    private fun openGroupsInCommon() {
+    private fun openGroupsInCommon(waitForMenu: Boolean = true) {
         composeRule.onNodeWithTag("person_profile.groups_hub").performScrollTo().performClick()
         composeRule.onNodeWithTag("person_profile.groups").performScrollTo().performClick()
-        settle { groupListed() }
+        // The menu is unavailable during the role change, even while the group is visible.
+        val tag = if (waitForMenu) GROUP_MENU else "groups_in_common.group.group"
+        settle { composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
     }
 
     /** Whether the page lists the chat with its menu, so the person can be removed there. */

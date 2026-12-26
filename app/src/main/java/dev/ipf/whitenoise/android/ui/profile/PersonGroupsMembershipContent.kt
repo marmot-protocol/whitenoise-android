@@ -372,6 +372,9 @@ private fun launchMembershipRemoval(
                 }
         } finally {
             controller?.onCleared()
+            if (removed && announced && state.owner.canAct()) {
+                appState.presentConversationTransient(context.account, context.row.id, R.string.toast_member_removed)
+            }
             if (!removed && state.owner.canAct()) state.retryGroup(context.row.id)
             completeMembershipRemoval(
                 appState,

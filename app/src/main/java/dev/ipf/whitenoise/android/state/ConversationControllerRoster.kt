@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 internal fun ConversationController.currentRosterChangeOwner(): GroupRosterQueueOwner? {
     val account = conversationAccountRef ?: return null
     return GroupRosterQueueOwner(account, group.groupIdHex, appState.captureMemberChanges(account))
+        .forVisit(appState.accountSwitchHandoff.capture())
         .takeIf(this::ownsRosterChange)
 }
 
@@ -43,6 +44,7 @@ internal fun ConversationController.mayStartRosterChange(owner: GroupRosterQueue
 internal fun ConversationController.ownsRosterChange(owner: GroupRosterQueueOwner): Boolean =
     maySendRosterChange(owner) &&
         appState.runtimeGeneration == conversationRuntimeGeneration &&
+        owner.feedbackVisit?.let(appState.accountSwitchHandoff::isCurrent) != false &&
         appState.mayAskAboutMemberChange(owner.accountRef)
 
 /** The [memberChangeQuestionCheck] of one attempt at [owner]'s change. */

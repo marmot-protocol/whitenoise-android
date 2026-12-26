@@ -13,7 +13,14 @@ internal data class GroupRosterQueueOwner(
     val accountRef: String,
     val groupIdHex: String,
     val memberChanges: Long,
-)
+) {
+    // A visit owns the feedback, never the queue. Keep this out of the data class equality and hash.
+    var feedbackVisit: Long? = null
+        private set
+
+    /** Capture the presenting account visit on a fresh owner before submitting its change. */
+    fun forVisit(visit: Long): GroupRosterQueueOwner = apply { feedbackVisit = visit }
+}
 
 /**
  * One result per queued change. [stillSending] says for each whether MDK keeps it unconfirmed, so it has not failed. A

@@ -89,9 +89,16 @@ internal suspend fun ConversationController.refreshRosterAuthority(stillWanted: 
  * list keeps whatever it learned while the answer was on its way.
  */
 private suspend fun ConversationController.readRosterAuthority(stillWanted: () -> Boolean): ManagementSnapshotRead {
+    val visit = appState.accountSwitchHandoff.capture()
     val chats = conversationAccountRef?.let(appState.attachedChatList::forAccount)
     val listing = chats?.let { ListedGroupRead(it, group.groupIdHex) }
-    return listing.use { readManagementSnapshot(stillWanted, mayList = { listing?.accepts() != false }) }
+    return listing.use {
+        readManagementSnapshot(stillWanted) {
+            appState.accountSwitchHandoff.isCurrent(visit) &&
+                chats === conversationAccountRef?.let(appState.attachedChatList::forAccount) &&
+                listing?.accepts() != false
+        }
+    }
 }
 
 /** Allows a fresh read only while the same controller, account and group still own the result. */
