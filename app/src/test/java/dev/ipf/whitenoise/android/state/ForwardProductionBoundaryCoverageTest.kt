@@ -147,7 +147,7 @@ class ForwardProductionBoundaryCoverageTest {
         assertTrue("admitForward(account, targetGroupIdHex, message, references, token)" in body)
         assertTrue("sendTextWithClientToken(account, targetGroupIdHex, message.text, token)" in admit)
         assertTrue("sendPreparedMediaWithClientToken(" in admit)
-        assertTrue("requireDestinationAccount()" in body.substringAfter("beforeAdmit = {").substringBefore("}"))
+        assertTrue("beforeAdmit = ::requireDestinationAccount" in body)
         assertFalse("retryGroupConvergence" in transportSource().readText())
         assertFalse("onvergence" in forwardDiagnosticsSource().readText())
         assertTrue(".async { marmotIo(block) }" in body)

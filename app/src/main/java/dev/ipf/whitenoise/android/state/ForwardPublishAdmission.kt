@@ -85,7 +85,8 @@ internal suspend fun admitForwardPublish(
  * Admits a token MDK does not yet know. A failed admission is classified from the token's status afterwards: owned
  * continues to the handoff wait, rejected is reported, a stale-epoch refusal is reported as rejected so Retry uploads
  * again, and anything else absent or unreadable means nothing was admitted. A successful acceptance for a different
- * token fails loudly instead of being counted.
+ * token fails loudly instead of being counted. A source deadline that [admit] reports before its native call passes
+ * through unchanged, since nothing was admitted (#6383).
  */
 @Suppress("ThrowsCount", "TooGenericExceptionCaught")
 private suspend fun admitOrClassify(
@@ -99,6 +100,8 @@ private suspend fun admitOrClassify(
             admit()
         } catch (cancellation: CancellationException) {
             throw cancellation
+        } catch (expired: ForwardAttachmentExpiredException) {
+            throw expired
         } catch (failure: Exception) {
             when (probeOrNull(probe)) {
                 LocalSendStatusFfi.Rejected, LocalSendStatusFfi.RefusedNewMembers ->

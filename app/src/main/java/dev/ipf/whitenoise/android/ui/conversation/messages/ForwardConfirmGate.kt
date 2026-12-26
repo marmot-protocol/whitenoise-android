@@ -172,19 +172,21 @@ internal fun MessageBubbleForwardAvailability.overlayState(
         openPayload = openPayload,
         pickerVisible = pickerVisible,
         confirmEnabled = confirmEnabled,
-        canConfirm = {
-            !localActionsRestricted &&
-                (
-                    openPayload is ForwardMessagePayload.Text ||
-                        (
-                            openPayload != null &&
-                                !isReprobing.value &&
-                                matchesLiveBubblePayload(openPayload, resolvePayload(), nowSeconds)
-                        )
-                )
-        },
+        canConfirm = { !localActionsRestricted && canConfirmSnapshot(openPayload) },
     )
 }
+
+/**
+ * Re-checks [snapshot] when Confirm is tapped, against the controller's current row and the current time, so a source
+ * removed or past its deadline since the last recomposition cannot be sent (#6383).
+ */
+private fun MessageBubbleForwardAvailability.canConfirmSnapshot(snapshot: ForwardMessagePayload?): Boolean =
+    when (snapshot) {
+        null -> false
+        is ForwardMessagePayload.Text -> matchesLiveBubblePayload(snapshot, null, forwardEpochSecondsNow())
+        is ForwardMessagePayload.Media ->
+            !isReprobing.value && matchesLiveBubblePayload(snapshot, resolvePayload(), forwardEpochSecondsNow())
+    }
 
 /**
  * True when a captured bubble snapshot can still be sent: text whose source is not gone or past its deadline at
@@ -196,7 +198,7 @@ private fun MessageBubbleForwardAvailability.matchesLiveBubblePayload(
     nowSeconds: ULong,
 ): Boolean =
     when (snapshot) {
-        is ForwardMessagePayload.Text -> !textSourceGone && !snapshot.isSourceExpiredAt(nowSeconds)
+        is ForwardMessagePayload.Text -> !isTextSourceGone() && !snapshot.isSourceExpiredAt(nowSeconds)
         is ForwardMessagePayload.Media ->
             live is ForwardMessagePayload.Media && matchesForwardMediaPayload(live, snapshot)
     }

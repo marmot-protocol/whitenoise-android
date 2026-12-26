@@ -26,6 +26,16 @@ internal fun isTextForwardSourceGone(record: TimelineMessageRecordFfi?): Boolean
 }
 
 /**
+ * True when the loaded row [messageIdHex] is gone for a text forward right now: removed, deleted, or invalidated other
+ * than by a failed send. An id this controller no longer holds, such as a pending send's temporary id once MDK
+ * confirms the message, is not gone, so a pending text stays forwardable (#2794).
+ */
+internal fun ConversationController.isLoadedTextSourceGone(messageIdHex: String): Boolean =
+    messageIdHex in deletedMessageIds ||
+        messageIdHex in pendingTimelineRemovedMessageIds ||
+        isTextForwardSourceGone(timeline.firstOrNull { it.record.messageIdHex == messageIdHex }?.projected)
+
+/**
  * Validates one forwarded text's source against live controller state (#6383). A text forward keeps the body it
  * accepted when its source is later edited or fails to send (#2794), so only a source that is gone stops it: one that
  * is deleted, hidden, invalidated or past its disappearing deadline, or one saved under a temporary local id, which

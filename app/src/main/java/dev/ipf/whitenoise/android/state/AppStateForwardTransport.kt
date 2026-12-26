@@ -247,8 +247,9 @@ internal fun WhiteNoiseAppState.forwardTransport(
          * the deadline can stop waiting while a blocking native call is still running. The publish span covers
          * admission and engine handoff, with admission timed on its own. A healthy forward never asks for
          * convergence, matching the attachment fixture's contract; stalled and rejected publishes are resolved from
-         * the token's status instead. [beforeAdmission] runs after the token's status read and only before a new
-         * admission, so a message MDK already owns is counted as sent and a source deadline is checked last (#6383).
+         * the token's status instead. [beforeAdmission] runs on the native lane right before a new admission's call,
+         * so a message MDK already owns is counted as sent and a deadline that passes while the admission waits for
+         * the lane still stops it (#6383).
          */
         @Suppress("LongParameterList")
         private suspend fun publishOne(
@@ -265,11 +266,13 @@ internal fun WhiteNoiseAppState.forwardTransport(
                     messageIndex = messageIndex,
                     token = token,
                     probe = { detachedNative { localSendStatus(account, targetGroupIdHex, token) } },
-                    beforeAdmit = {
-                        requireDestinationAccount()
-                        beforeAdmission()
+                    beforeAdmit = ::requireDestinationAccount,
+                    admit = {
+                        detachedNative {
+                            beforeAdmission()
+                            admitForward(account, targetGroupIdHex, message, references, token)
+                        }
                     },
-                    admit = { detachedNative { admitForward(account, targetGroupIdHex, message, references, token) } },
                     onAdmitted = {
                         if (admissionStartedAtMs != null) diagnostics?.admissionAccepted(admissionStartedAtMs)
                     },
