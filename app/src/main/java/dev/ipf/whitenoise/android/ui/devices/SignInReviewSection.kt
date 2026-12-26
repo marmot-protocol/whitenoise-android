@@ -134,6 +134,7 @@ internal fun LazyListScope.signInReview(
     if (state.startedFresh) {
         item(key = "sign-ins.started-fresh") { SettingsExplainer(stringResource(R.string.started_fresh_note)) }
     }
+    val checking = (!state.list.loaded && !state.list.checkFailed) || state.list.checking
     item(key = "sign-ins.rows") {
         SettingsGroup {
             actionRow(
@@ -142,8 +143,9 @@ internal fun LazyListScope.signInReview(
                 actions.onCheck,
                 iconRes = R.drawable.ic_refresh,
                 explanationRes = R.string.sign_ins_check_detail,
+                subtitleRes = R.string.sign_ins_status_checking.takeIf { checking },
                 modifier = Modifier.testTag(SIGN_INS_CHECK_TAG),
-                enabled = !state.busy,
+                enabled = (state.list.loaded || state.list.checkFailed) && !state.busy && !state.list.checking,
             )
             state.list.signIns.forEach { signIn ->
                 row(signIn.slotIdHex) { context -> SignInRow(context, signIn, state, actions) }

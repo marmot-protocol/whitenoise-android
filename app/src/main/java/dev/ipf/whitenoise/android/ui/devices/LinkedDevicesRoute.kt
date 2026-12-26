@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.DeviceLinkPromptStateFfi
@@ -44,7 +45,26 @@ internal data class LinkedDevicesPage(
     val deviceSlot: String? = null,
     val rejectingSlot: String? = null,
     val repairing: Boolean = false,
+    val showClosed: Boolean = false,
+    val showSignInReview: Boolean = false,
 )
+
+private val LinkedDevicesPageSaver =
+    listSaver<LinkedDevicesPage, Any?>(
+        save = {
+            listOf(it.linking, it.deviceSlot, it.rejectingSlot, it.repairing, it.showClosed, it.showSignInReview)
+        },
+        restore = {
+            LinkedDevicesPage(
+                linking = it[0] as Boolean,
+                deviceSlot = it[1] as String?,
+                rejectingSlot = it[2] as String?,
+                repairing = it[3] as Boolean,
+                showClosed = it[4] as Boolean,
+                showSignInReview = it[5] as Boolean,
+            )
+        },
+    )
 
 /**
  * Settings → Devices for the active account: the roster, a device's page, this device's own link, and the
@@ -71,7 +91,7 @@ internal fun LinkedDevicesScreen(
  * opened for one profile reopens over another. Leaving the link step with Back only closes it; only Cancel cancels.
  */
 @Composable
-private fun LinkedDevicesPages(
+internal fun LinkedDevicesPages(
     appState: WhiteNoiseAppState,
     controller: DeviceLinkController,
     management: DeviceManagement,
@@ -82,42 +102,41 @@ private fun LinkedDevicesPages(
     val key = controller.accountRef to appState.runtimeGeneration
     val auth = rememberLinkedDevicesAuth(appState, controller, key)
     val activity = rememberDeviceLinkActivity(appState, controller.accountRef)
-    var linking by rememberSaveable(key) { mutableStateOf(false) }
-    var deviceSlot by rememberSaveable(key) { mutableStateOf<String?>(null) }
-    var rejectingSlot by rememberSaveable(key) { mutableStateOf<String?>(null) }
-    var repairing by rememberSaveable(key) { mutableStateOf(false) }
-    var showClosed by rememberSaveable(key) { mutableStateOf(false) }
-    var showSignInReview by rememberSaveable(key) { mutableStateOf(false) }
-    LaunchedEffect(key) { if (PendingSignInReviewEntry.consume(controller.accountRef)) showSignInReview = true }
+    var page by rememberSaveable(key, stateSaver = LinkedDevicesPageSaver) { mutableStateOf(LinkedDevicesPage()) }
+    LaunchedEffect(key) {
+        PendingSignInReviewEntry.collectFor(controller.accountRef) { page = LinkedDevicesPage(showSignInReview = true) }
+    }
     // Read before the notice below clears the failure, so the step itself also says a link action failed.
     val stepFailureMessage = rememberLinkFailureMessage(controller)
     DeviceLinkFailureEffect(appState, controller)
     DeviceLinkOfferSettled(appState, controller)
-    val roster = controller.roster
-    DeviceManagementFailureEffect(appState, management, roster.roster)
+    DeviceManagementFailureEffect(appState, management, controller.roster.roster)
     ReopenedRepairEffect(controller, management)
     val progress = controller.link?.chatProgress.orEmpty()
-    val visibleRoster = remember(roster, progress) { roster.copy(roster = roster.roster?.withChatProgress(progress)) }
-    val openDevice = deviceSlot?.let { visibleRoster.roster?.device(it) }
+    val visibleRoster =
+        remember(controller.roster, progress) {
+            controller.roster.copy(roster = controller.roster.roster?.withChatProgress(progress))
+        }
+    val openDevice = page.deviceSlot?.let { visibleRoster.roster?.device(it) }
     val health = linkedDevicesHealthWithMissed(appState, controller, management, activity)
     val external = appState.signsExternally(controller.accountRef)
-    val onSyncInfo = chatSyncInfoEntry(management.devices.closedChats?.size) { showClosed = true }
     val actions =
-        linkedDevicesActions(scope, controller, management, auth) {
-            linking = it.linking
-            deviceSlot = it.deviceSlot
-            rejectingSlot = it.rejectingSlot
-            repairing = it.repairing
+        linkedDevicesActions(scope, controller, management, auth) { next ->
+            page = if (next.rejectingSlot != null) page.copy(rejectingSlot = next.rejectingSlot) else next
         }
     when {
-        linking ->
-            LinkThisDeviceRoute(controller, { linking = false }, stepFailureMessage, external) {
+        page.linking ->
+            LinkThisDeviceRoute(controller, { page = page.copy(linking = false) }, stepFailureMessage, external) {
                 authorizeDeviceLinkStart(scope, controller, auth)
             }
-        openDevice != null -> LinkedDeviceDetailRoute(openDevice, management, scope, auth) { deviceSlot = null }
-        showClosed -> LinkedDevicesClosedChatsRoute(appState, management.devices, { showClosed = false }, onOpenChat)
-        showSignInReview ->
-            SignInReviewPage(health.review, actions.review) { showSignInReview = false }
+        openDevice != null ->
+            LinkedDeviceDetailRoute(openDevice, management, scope, auth) { page = page.copy(deviceSlot = null) }
+        page.showClosed -> {
+            val close = { page = page.copy(showClosed = false) }
+            LinkedDevicesClosedChatsRoute(appState, management.devices, close, onOpenChat)
+        }
+        page.showSignInReview ->
+            SignInReviewPage(health.review, actions.review) { page = page.copy(showSignInReview = false) }
         !linkedDevicesFirstRead(controller, management) ->
             LinkedDevicesContent(LinkedDeviceRosterState(), onBack, showLoading = false)
         else ->
@@ -127,14 +146,14 @@ private fun LinkedDevicesPages(
                 linkedDevicesLinking(controller, management),
                 actions,
                 health,
-                onShowChatSyncInfo = onSyncInfo,
-                onOpenSignInReview = { showSignInReview = true },
+                onShowChatSyncInfo =
+                    chatSyncInfoEntry(management.devices.closedChats?.size) { page = page.copy(showClosed = true) },
+                onOpenSignInReview = { page = page.copy(showSignInReview = true) },
             )
     }
     val onRepaired = { onRepairComplete(appState, scope, controller) }
-    LinkedDevicesDialogs(management, auth, rejectingSlot, repairing, onRepaired) {
-        rejectingSlot = null
-        repairing = false
+    LinkedDevicesDialogs(management, auth, page.rejectingSlot, page.repairing, onRepaired) {
+        page = page.copy(rejectingSlot = null, repairing = false)
     }
 }
 

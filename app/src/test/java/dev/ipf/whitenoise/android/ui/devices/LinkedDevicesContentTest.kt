@@ -12,9 +12,19 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.LinkChatProgressFfi
 import dev.ipf.marmotkit.LinkedDeviceStatusFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.DeviceLinkController
+import dev.ipf.whitenoise.android.state.DeviceLinkNative
+import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.LinkedDeviceManagementController
+import dev.ipf.whitenoise.android.state.LinkedDeviceManagementNative
 import dev.ipf.whitenoise.android.state.LinkedDeviceRoster
 import dev.ipf.whitenoise.android.state.LinkedDeviceRosterState
+import dev.ipf.whitenoise.android.state.SignInListState
+import dev.ipf.whitenoise.android.state.SignInReviewController
+import dev.ipf.whitenoise.android.state.SignInReviewNative
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.withChatProgress
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.profile.ProfileReadiness
 import dev.ipf.whitenoise.android.ui.settings.AccountHubGroup
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -25,6 +35,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.lang.reflect.Proxy
 
 /** The roster screen renders MDK's roster truthfully in every read state, and its entry point follows the gate. */
 @RunWith(RobolectricTestRunner::class)
@@ -232,6 +243,59 @@ class LinkedDevicesContentTest {
         compose.onNodeWithTag("settings.account.linked_devices").performClick()
         compose.runOnIdle { assertEquals(1, opened) }
     }
+
+    /** SignInReviewPage shows Checking… and disables Check for sign-ins before the initial read finishes. */
+    @Test fun signInReviewPageShowsCheckingAndDisablesCheckWhileUnloaded() {
+        compose.setContent {
+            WhiteNoiseTheme {
+                SignInReviewPage(
+                    state = SignInReviewState(list = SignInListState(loaded = false)),
+                    actions = SignInReviewActions(),
+                    onBack = {},
+                )
+            }
+        }
+        compose.onNodeWithText(context.getString(R.string.sign_ins_status_checking)).assertIsDisplayed()
+        compose.onNodeWithTag(SIGN_INS_CHECK_TAG).assertIsNotEnabled()
+    }
+
+    /** Requesting PendingSignInReviewEntry while LinkedDevicesPages is already composed pushes SignInReviewPage. */
+    @Test fun pendingSignInReviewEntryPushesSignInReviewWhileRouteIsComposed() {
+        val account = "personal"
+        PendingSignInReviewEntry.consume(account)
+        val app =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore(UiOtherFixtures.NoDrafts),
+                accountIdHexResolver = { null },
+                accounts = emptyList(),
+                activeAccountRef = account,
+            )
+        val controller = DeviceLinkController(account, inertProxy(DeviceLinkNative::class.java))
+        val management =
+            DeviceManagement(
+                LinkedDeviceManagementController(account, inertProxy(LinkedDeviceManagementNative::class.java)),
+                SignInReviewController(account, inertProxy(SignInReviewNative::class.java)),
+            )
+        compose.setContent {
+            WhiteNoiseTheme {
+                LinkedDevicesPages(app, controller, management, onBack = {}, onOpenChat = null)
+            }
+        }
+        compose.onNodeWithTag(LINKED_DEVICES_LIST_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(SIGN_INS_PAGE_TAG).assertDoesNotExist()
+        PendingSignInReviewEntry.request(account)
+        compose.waitForIdle()
+        compose.onNodeWithTag(SIGN_INS_PAGE_TAG).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.sign_ins_status_checking)).assertIsDisplayed()
+        compose.onNodeWithTag(SIGN_INS_CHECK_TAG).assertIsNotEnabled()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> inertProxy(type: Class<T>): T =
+        Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, method, _ ->
+            error("Unexpected call: ${method.name}")
+        } as T
 
     /** Renders the roster screen for [state]. */
     private fun content(
