@@ -12,10 +12,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.ipf.marmotkit.AccountDevicesActivationFfi
+import dev.ipf.marmotkit.AccountDevicesReadinessFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.DisbandRequestFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.disbandGroup
 import dev.ipf.whitenoise.android.state.enableAccountDevices
 import dev.ipf.whitenoise.android.state.enableGroupDisbanding
@@ -148,12 +150,28 @@ private fun GroupPolicySectionGroup(
             )
         }
         groupMediaServersRow(controller, onOpenMediaServers)
-        if (controller.isSelfMember) {
-            val enabled = !mutationsBlocked && controller.accountDevices.confirmedForVisit
-            groupAccountDevicesRows(inputs.accountDevicesReadiness, controller.waitingNames(), enabled) {
-                accountDevicesConfirmOpen = true
-            }
+        groupPolicyAccountDevicesRows(controller, inputs.accountDevicesReadiness, mutationsBlocked) {
+            accountDevicesConfirmOpen = true
         }
+    }
+}
+
+/**
+ * The linked-devices rows for a member. Only an answer read during this visit opens the confirmation. When that read
+ * failed, tapping the row reads again instead, and the action turns on nothing until the new answer arrives.
+ */
+private fun SettingsGroupScope.groupPolicyAccountDevicesRows(
+    controller: ConversationController,
+    readiness: AccountDevicesReadinessFfi?,
+    mutationsBlocked: Boolean,
+    onEnableRequested: () -> Unit,
+) {
+    if (!controller.isSelfMember) return
+    val devices = controller.accountDevices
+    val confirmed = devices.confirmedForVisit
+    val enabled = !mutationsBlocked && (confirmed || devices.freshReadFailed)
+    groupAccountDevicesRows(readiness, controller.waitingNames(), enabled) {
+        if (confirmed) onEnableRequested() else devices.revision?.let(devices::request)
     }
 }
 

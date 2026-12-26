@@ -9,6 +9,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.whitenoise.android.state.ProfileGroupContext
 import dev.ipf.whitenoise.android.state.ProfileGroupLastMessageResult
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -18,6 +20,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -58,6 +61,7 @@ internal sealed interface ProfileGroupLastMessageUiState {
  * [canApply] is the sheet's presentation-owner check; every write to [state] goes through it, so a
  * late answer can never land on the next profile presentation.
  */
+@Suppress("TooManyFunctions") // Cohesive presentation-owned last-message lookup and expiry controller.
 internal class ProfileGroupLastMessageController(
     private val find: suspend (ProfileGroupContext, Long) -> ProfileGroupLastMessageResult,
     private val canApply: () -> Boolean,
@@ -95,6 +99,17 @@ internal class ProfileGroupLastMessageController(
         val deadline = shown.expiresAtMillis ?: return
         delay((deadline - nowMillis()).coerceAtLeast(0L))
         if (unconfirmed === shown) show(ProfileGroupLastMessageUiState.Loading)
+    }
+
+    /**
+     * Drops the loaded answer once the conversation behind it stops giving it, which covers a deletion that lands
+     * before the event subscription opens. Returns true once no unconfirmed answer is left to watch.
+     */
+    fun dropLoadedAnswerUnless(current: ProfileGroupLastMessageResult.Found?): Boolean {
+        val shown = unconfirmed ?: return true
+        if (current == shown) return false
+        show(ProfileGroupLastMessageUiState.Loading)
+        return true
     }
 
     /** Hides whatever is shown and reads again, after what may be shown about this member changed. */
@@ -217,11 +232,15 @@ internal fun rememberProfileGroupLastMessageController(
             ProfileGroupLastMessageController(
                 find = find,
                 canApply = { currentCanApply() },
-                loaded = context?.let(loaded),
+                // Read without observation, so a conversation change never recomposes the sheet's whole body.
+                loaded = context?.let { Snapshot.withoutReadObservation { loaded(it) } },
             )
         }
     DisposableEffect(controller) { onDispose { controller.close() } }
     LaunchedEffect(controller) { controller.expireLoadedAnswer() }
+    LaunchedEffect(controller) {
+        if (context != null) snapshotFlow { loaded(context) }.first(controller::dropLoadedAnswerUnless)
+    }
     rememberProfileLastMessageRefresh(appState, controller, context) { boundContext ->
         controller.start(compositionScope, boundContext)
     }

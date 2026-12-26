@@ -51,6 +51,7 @@ internal class ConversationAccountDevices(
     private var reader: Job? = null
     private var readAheadStarted = false
     private var openedWith: AccountDevicesAnswer? = null
+    private var failed by mutableStateOf<AccountDevicesReadRevision?>(null)
 
     /** Identifies the answer the visible screen needs now, or null while this conversation may not read one. */
     val revision: AccountDevicesReadRevision?
@@ -98,8 +99,12 @@ internal class ConversationAccountDevices(
     val confirmedForVisit: Boolean
         get() = settled?.let { it !== openedWith && it.revision == revision } == true
 
+    /** Whether the newest read for the group as it is now failed, leaving nothing this visit may act on. */
+    val freshReadFailed: Boolean get() = failed?.let { it == revision } == true && !confirmedForVisit
+
     /** Asks for a fresh answer to [wanted]. A read already running for it is reused. */
     fun request(wanted: AccountDevicesReadRevision) {
+        failed = null
         requested.value = wanted
         if (reader == null) reader = controller.controllerScope.launch { serveRequests() }
     }
@@ -124,8 +129,10 @@ internal class ConversationAccountDevices(
             requested.collect { wanted ->
                 if (wanted == null || wanted.owner != owner) return@collect
                 val readiness = controller.readAccountDevicesReadiness()
-                // A failed read keeps the last answer.
-                if (readiness != null && revision?.owner == owner) settled = AccountDevicesAnswer(readiness, wanted)
+                // A failed read keeps the last answer and is remembered, so the screen can offer to read again.
+                if (revision?.owner == owner) {
+                    if (readiness != null) settled = AccountDevicesAnswer(readiness, wanted) else failed = wanted
+                }
                 // Finished: the next visit reads again, even when this group state has not changed.
                 requested.compareAndSet(wanted, null)
             }

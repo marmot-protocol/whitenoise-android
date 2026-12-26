@@ -4,9 +4,11 @@ import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.BlockedUserFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds.ACCOUNT_REF
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds.GROUP_ID
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds.SENDER_ID
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -89,6 +91,54 @@ class LoadedGroupMemberMessageTest {
             withOpenChat {
                 applyGroupStateForTest(group.copy(selfMembership = membership))
                 assertNull(membership.name, loadedMessageId())
+            }
+        }
+
+    /** The confirming search neither runs for a departed group nor publishes what it read while the account left. */
+    @Test
+    fun theConfirmingSearchAnswersNothingForADepartedGroup() =
+        runBlocking {
+            var reads = 0
+            var leaveDuringRead: (() -> Unit)? = null
+            val message =
+                hydratedRecord(
+                    ConversationActionFixtures.MESSAGE_ID,
+                    20uL,
+                    "newest",
+                    ConversationActionFixtures.TARGET_ID,
+                ).copy(groupIdHex = ConversationActionFixtures.GROUP_ID)
+            val appState =
+                ConversationActionFixtures.appState(
+                    ConversationActionFixtures.native { name, _ ->
+                        check(name == "timelineMessages") { "unexpected native call: $name" }
+                        reads++
+                        leaveDuringRead?.invoke()
+                        TimelinePageFfi(listOf(message), hasMoreBefore = false, hasMoreAfter = false)
+                    },
+                    marmotIoDispatcher = Dispatchers.Unconfined,
+                )
+            val account = ConversationActionFixtures.TARGET_REF
+            appState.runtimeMirrors.blocks.install(BlockListSnapshotFfi(1uL, emptyList()), account)
+            val context =
+                ProfileGroupContext(account, ConversationActionFixtures.GROUP_ID, ConversationActionFixtures.TARGET_ID)
+            val controller = ConversationActionFixtures.controller(appState)
+            appState.attachConversationController(controller)
+            val member = controller.group
+            try {
+                val present = appState.findLatestGroupMemberMessage(context)
+                assertTrue(present is ProfileGroupLastMessageResult.Found)
+
+                leaveDuringRead = {
+                    controller.applyGroupStateForTest(member.copy(selfMembership = SelfMembershipFfi.LEFT))
+                }
+                assertEquals(ProfileGroupLastMessageResult.Exhausted, appState.findLatestGroupMemberMessage(context))
+                assertEquals(2, reads)
+
+                assertEquals(ProfileGroupLastMessageResult.Exhausted, appState.findLatestGroupMemberMessage(context))
+                assertEquals(2, reads)
+            } finally {
+                controller.onCleared()
+                appState.runtimeMirrors.blocks.stop()
             }
         }
 

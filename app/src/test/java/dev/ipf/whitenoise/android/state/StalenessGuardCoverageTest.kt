@@ -436,6 +436,8 @@ class StalenessGuardCoverageTest {
                 // One in-flight discard per message, its cache purge is account-keyed and notices recheck the owner.
                 "ConversationController.kt:applyDiscardOutcome" to
                     "single-flight discard command result with captured owner checks",
+                // Local ranking helper; resolveExistingDirectChat rechecks the binding before returning its result.
+                "DirectChatResolution.kt:resolve" to "call-local candidate cache, published by a guarded caller",
             )
         assertTrue(
             "every exemption must explain why no latest-wins guard is required",

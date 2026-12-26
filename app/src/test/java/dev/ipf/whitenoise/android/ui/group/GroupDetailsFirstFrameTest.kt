@@ -99,6 +99,43 @@ class GroupDetailsFirstFrameTest {
         compose.onNodeWithTag(GROUP_ACCOUNT_DEVICES_ENABLE_TAG).assertIsEnabled()
     }
 
+    /** After this visit's read fails, a tap reads again, and only a successful answer lets the admin turn it on. */
+    @Test fun aFailedFreshReadCanBeRetriedFromTheAction() {
+        val eligible = AccountDevicesReadinessFfi(AccountDevicesActivationFfi.ELIGIBLE, null, emptyList())
+        val retried = CompletableDeferred<AccountDevicesReadinessFfi>()
+        var reads = 0
+        val controller =
+            overviewController(admin = true) {
+                when (++reads) {
+                    1 -> eligible
+                    2 -> error("readiness read failed")
+                    else -> retried.await()
+                }
+            }
+        runBlocking { controller.refreshManagementState() }
+        controller.accountDevices.readAhead()
+        compose.waitUntil { controller.accountDevices.lastAnswer != null }
+        compose.setUiOtherContent {
+            GroupDetailsScreen(controller.appState, controller, onBack = {}, onLeft = {})
+        }
+        compose.waitUntil { reads == 2 }
+        compose.onNodeWithTag("chat_info.group_management").performScrollTo().performClick()
+        val confirmTitle = context.getString(R.string.group_account_devices_confirm_title)
+
+        compose
+            .onNodeWithTag(GROUP_ACCOUNT_DEVICES_ENABLE_TAG)
+            .performScrollTo()
+            .assertIsEnabled()
+            .performClick()
+        compose.waitUntil { reads == 3 }
+        compose.onNodeWithText(confirmTitle).assertDoesNotExist()
+        compose.onNodeWithTag(GROUP_ACCOUNT_DEVICES_ENABLE_TAG).assertIsNotEnabled()
+
+        compose.runOnIdle { retried.complete(eligible) }
+        compose.onNodeWithTag(GROUP_ACCOUNT_DEVICES_ENABLE_TAG).assertIsEnabled().performClick()
+        compose.onNodeWithText(confirmTitle).assertExists()
+    }
+
     /** Before MDK answers, only the height of the encryption line is there: no text, tag or description. */
     @Test fun encryptionLineKeepsItsPlaceAndClaimsNothingUntilItIsRead() {
         val controller = overviewController { enabled }

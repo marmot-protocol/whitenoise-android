@@ -390,12 +390,8 @@ private fun NewMessageAccountScreen(
                                         }
                                     }
                                 },
-                                createGroup = { target ->
-                                    creation.value { appState.createProfileChatGroup(target) }
-                                },
-                                loadCreatedChatListItem = { id ->
-                                    creation.value { appState.loadCreatedChatListItem(id) }
-                                },
+                                createGroup = { creation.value { appState.createProfileChatGroup(it) } },
+                                loadCreatedChatListItem = { creation.value { appState.loadCreatedChatListItem(it) } },
                                 displayName = appState::displayName,
                                 invitationRecipientName = { accountIdHex ->
                                     appState.contactDisplayNameCachedOrNull(accountIdHex)
@@ -405,6 +401,7 @@ private fun NewMessageAccountScreen(
                                 abandonCreateOpenTiming = { if (mayOpen()) appState.abandonChatCreateOpenTiming(it) },
                                 directChatLookupAlreadyStarted = preparedLookup != null,
                                 diagnosticAttempt = diagnosticAttempt,
+                                existingDmGroupIdHex = existingDmGroupIdHex,
                             )
                     ) {
                         is StartChatAttemptResult.Open ->
@@ -484,8 +481,14 @@ private fun NewMessageAccountScreen(
             agentSettings = { if (canInteract() && !inviteShareInProgress) agentSettingsOpen = true },
             lookup = lookup.actions.guardedBy(::canInteract),
             retryChat = {
-                startChatError?.let { error ->
-                    openOrCreateChat(error.npub, error.progressHex, error.recipientName, error.retryGroupIdHex)
+                startChatError?.let {
+                    openOrCreateChat(
+                        it.npub,
+                        it.progressHex,
+                        it.recipientName,
+                        it.retryGroupIdHex,
+                        it.existingDmGroupIdHex,
+                    )
                 }
             },
             pasteRejected = {

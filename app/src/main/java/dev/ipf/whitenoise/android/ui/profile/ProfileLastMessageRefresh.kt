@@ -9,6 +9,7 @@ import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
 import dev.ipf.whitenoise.android.state.AutomaticAttachmentHold
 import dev.ipf.whitenoise.android.state.ProfileGroupContext
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.hasLeftProfileGroup
 import dev.ipf.whitenoise.android.state.hiddenMessageIdsInGroupOrNull
 import dev.ipf.whitenoise.android.state.openRuntimeEventStream
 import dev.ipf.whitenoise.android.state.rememberHiddenMessageStoreRecoveryRevision
@@ -79,15 +80,17 @@ internal fun rememberProfileLastMessageRefresh(
     }
     LaunchedEffect(controller, context) {
         if (context == null) return@LaunchedEffect
-        // A block, unblock or newly loaded block list changes what may be shown, including during a pending read.
-        var held: AutomaticAttachmentHold? = null
-        snapshotFlow { appState.runtimeMirrors.blocks.automaticHoldFor(context.accountRef, context.memberIdHex) }
-            .collect { hold ->
-                if (hold != held) {
-                    held = hold
-                    controller.rereadFromHidden()
-                }
+        // A block, unblock, newly loaded block list or departure changes what may be shown, including during a read.
+        var held: Pair<AutomaticAttachmentHold?, Boolean> = null to false
+        snapshotFlow {
+            appState.runtimeMirrors.blocks.automaticHoldFor(context.accountRef, context.memberIdHex) to
+                appState.hasLeftProfileGroup(context)
+        }.collect { next ->
+            if (next != held) {
+                held = next
+                controller.rereadFromHidden()
             }
+        }
     }
     LaunchedEffect(controller, context) {
         if (context == null) return@LaunchedEffect

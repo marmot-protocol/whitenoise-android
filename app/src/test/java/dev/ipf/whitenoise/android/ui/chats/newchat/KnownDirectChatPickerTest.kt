@@ -22,6 +22,7 @@ import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.PresentedChatRowFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.TestNip19
 import dev.ipf.whitenoise.android.state.AccountSwitchLocalSnapshot
@@ -106,6 +107,26 @@ class KnownDirectChatPickerTest {
 
         assertEquals(listOf(OLDER), opened)
         assertEquals(listOf(OLDER), native.rowReads)
+        assertEquals(0, native.creates.get())
+    }
+
+    /** A failed read of the older chat keeps its ID, so Retry opens that chat instead of creating another. */
+    @Test fun retryingAFailedReadOpensTheSameOlderDirectChat() {
+        native.rowReadFailures.set(1)
+        val state = state()
+        show { NewMessage(state) }
+
+        tapPerson(PEER_B)
+        val retry = context.getString(R.string.retry)
+        composeRule.waitUntil(WAIT_MS) {
+            settled { composeRule.onAllNodesWithText(retry).fetchSemanticsNodes().isNotEmpty() }
+        }
+        assertEquals(emptyList<String>(), opened)
+        composeRule.onAllNodesWithText(retry).onFirst().performClick()
+        composeRule.waitUntil(WAIT_MS) { settled { opened.isNotEmpty() } }
+
+        assertEquals(listOf(OLDER), opened)
+        assertEquals(listOf(OLDER, OLDER), native.rowReads.toList())
         assertEquals(0, native.creates.get())
     }
 
@@ -244,6 +265,7 @@ class KnownDirectChatPickerTest {
         val creates = AtomicInteger()
         val indexReads = AtomicInteger()
         val rowReads = CopyOnWriteArrayList<String>()
+        val rowReadFailures = AtomicInteger()
 
         @Volatile var indexStalls = false
 
@@ -264,6 +286,7 @@ class KnownDirectChatPickerTest {
                     groupIdHex: String,
                 ): PresentedChatRowFfi {
                     rowReads += groupIdHex
+                    check(rowReadFailures.getAndDecrement() <= 0) { "row read failed" }
                     return directRow(groupIdHex)
                 }
 

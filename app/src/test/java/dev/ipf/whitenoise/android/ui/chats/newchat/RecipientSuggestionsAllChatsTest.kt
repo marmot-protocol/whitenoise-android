@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.MembershipRemoval
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatRow
+import dev.ipf.whitenoise.android.state.foldGroupRecordForTest
 import dev.ipf.whitenoise.android.state.presentedRow
 import dev.ipf.whitenoise.android.state.removeChatRow
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_HEX
@@ -155,6 +156,27 @@ class RecipientSuggestionsAllChatsTest {
         }
         composeRule.waitForIdle()
         assertEquals(listOf(PEER_A, PEER_B), suggestedPeople())
+    }
+
+    /** Someone joining or leaving an older chat while the picker is open updates the people it suggests. */
+    @Test
+    fun aChangedOlderRosterUpdatesTheOpenSuggestions() {
+        var older = roster(PEER_B)
+        val state = suggestionsState(olderRoster = { older })
+        val controller = controllers.single()
+        collect(state)
+        composeRule.waitUntil(WAIT_MS) { suggestedPeople() == listOf(PEER_A, PEER_B) }
+
+        older = roster(PEER_C)
+        composeRule.runOnIdle {
+            controller.foldGroupRecordForTest(group(OLDER).copy(name = "Older group"))
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.waitUntil(WAIT_MS) {
+            Snapshot.sendApplyNotifications()
+            suggestedPeople() == listOf(PEER_A, PEER_C)
+        }
+        assertEquals(1, listReads)
     }
 
     /** Older-chat suggestions stay visible while a window change triggers a fresh account-wide read. */
@@ -308,5 +330,6 @@ class RecipientSuggestionsAllChatsTest {
         val OTHER_HEX = "b0".repeat(32)
         val LOADED = "c2".repeat(32)
         val OLDER = "c3".repeat(32)
+        val PEER_C = "d7".repeat(32)
     }
 }

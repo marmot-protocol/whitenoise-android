@@ -4,13 +4,18 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import dev.ipf.marmotkit.BlockListSnapshotFfi
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.GROUP_ID
+import dev.ipf.whitenoise.android.state.ConversationActionFixtures.MESSAGE_ID
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.TARGET_ID
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.TARGET_REF
 import dev.ipf.whitenoise.android.state.ProfileGroupContext
 import dev.ipf.whitenoise.android.state.ProfileGroupLastMessageResult
+import dev.ipf.whitenoise.android.state.hydratedRecord
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -70,6 +75,53 @@ class ProfileGroupLastMessageLoadedExpiryTest {
         composeRule.onNodeWithTag(PROFILE_GROUP_LAST_MESSAGE_OPEN_TAG).assertDoesNotExist()
         composeRule.onNodeWithText("soon gone", substring = true).assertDoesNotExist()
         assertEquals(0, reads)
+    }
+
+    /** A deletion the open chat has applied removes the preview before the subscription or any read starts. */
+    @Test
+    fun aDeletedFirstFramePreviewLeavesWhileTheSubscriptionOpens() {
+        var reads = 0
+        val appState =
+            ConversationActionFixtures.appState(
+                ConversationActionFixtures.native { name, _ ->
+                    if (name == "subscribeEvents") subscriptionMayOpen.await(HOLD_SECONDS, TimeUnit.SECONDS)
+                    error("unexpected or released native call: $name")
+                },
+            )
+        appState.runtimeMirrors.blocks.install(BlockListSnapshotFfi(1uL, emptyList()), TARGET_REF)
+        val message = hydratedRecord(MESSAGE_ID, 7uL, "soon gone", TARGET_ID).copy(groupIdHex = GROUP_ID)
+        val controller = runBlocking { ConversationActionFixtures.controller(appState) }
+
+        fun publish(record: TimelineMessageRecordFfi) {
+            val page = TimelinePageFfi(listOf(record), hasMoreBefore = false, hasMoreAfter = false)
+            runBlocking { controller.applyTimelinePage(page, replaceWindow = true, updatePagination = true) }
+        }
+        publish(message)
+        controller.markAuthoritativeTimelinePublishedForTest()
+        appState.attachConversationController(controller)
+        composeRule.setUiOtherContent {
+            val preview =
+                rememberProfileGroupLastMessageController(
+                    appState = appState,
+                    context = ProfileGroupContext(TARGET_REF, GROUP_ID, TARGET_ID),
+                    presentationId = 1L,
+                    canApply = { true },
+                    find = { _, _ ->
+                        reads++
+                        ProfileGroupLastMessageResult.Exhausted
+                    },
+                )
+            ProfileGroupLastMessageRow(state = preview.state, onOpen = {}, onRetry = {})
+        }
+        composeRule.onNodeWithTag(PROFILE_GROUP_LAST_MESSAGE_OPEN_TAG).assertExists()
+
+        composeRule.runOnIdle { publish(message.copy(deleted = true)) }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(PROFILE_GROUP_LAST_MESSAGE_OPEN_TAG).assertDoesNotExist()
+        composeRule.onNodeWithText("soon gone", substring = true).assertDoesNotExist()
+        assertEquals(0, reads)
+        controller.onCleared()
     }
 
     private companion object {

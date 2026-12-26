@@ -104,7 +104,9 @@ class AppStateSendLockCoverageTest {
         val chats = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatsController.kt")
         assertTrue("isForwardTargetDmPeerBlocked(item, blocks)" in chats.functionBody("forwardTargets"))
         val accountWide = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AccountWideForwardTargets.kt")
-        assertTrue("controller.isForwardTargetDmPeerBlocked(it, blocks)" in accountWide.functionBody("items"))
+        assertTrue(
+            "controller.isForwardTargetDmPeerBlocked(it, blocks)" in accountWide.functionBody("eligibleBeyondWindow"),
+        )
         val pickerSource =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/share/ShareChatPickerDataSource.kt")
         assertTrue("missingMemberGroupIds()" in pickerSource)
