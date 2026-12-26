@@ -46,7 +46,7 @@ class AutomaticAvStartTimeoutTest {
 
     /** The lane opens again for one new worker, but only once Android's record and the kernel both say so. */
     @Test
-    fun aStartThatAndroidStoppedFreesTheLaneForANewWorker() {
+    fun aVisibleStartTimeoutRecordFreesTheLaneForANewWorker() {
         val (instance, connection) = start()
         connection.onBindingDied(COMPONENT)
         assertHeld()

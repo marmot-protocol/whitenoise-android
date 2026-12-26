@@ -66,7 +66,7 @@ class AvStreamStartTimeoutTest {
 
     /** The lane opens again for one new worker, but only once Android's record and the kernel both say so. */
     @Test
-    fun aStartThatAndroidStoppedFreesTheLaneForANewWorker() {
+    fun aVisibleStartTimeoutRecordFreesTheLaneForANewWorker() {
         for (lane in AvStreamLane.entries) {
             val first = start(lane)
             first.connection.onBindingDied(COMPONENT)

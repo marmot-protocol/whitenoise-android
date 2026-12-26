@@ -4,7 +4,7 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "Android's record of a decoder that it stopped while the decoder was still starting",
+        "surface": "Android's record of a decoder's start timeout, which Android does not always show the app",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/media/sandbox/WorkerStartTimeout.kt",
         "anchor": "internal class WorkerStartTimeout(",
         "test_ids": [

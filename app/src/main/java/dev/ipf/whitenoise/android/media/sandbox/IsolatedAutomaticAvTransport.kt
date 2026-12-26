@@ -340,7 +340,7 @@ internal class IsolatedAutomaticAvTransport(
         if (closed && retirementThread.isInitialized()) retirementExecutor.shutdown()
     }
 
-    /** Repeat the release check, and end the binding of a worker that Android recorded as stopped while it started. */
+    /** Repeat the release check. A start timeout ends the binding only once Android shows the app its record. */
     private fun observeAgain(selected: Worker) {
         val stopped = selected.startTimeout.recorded(selected.processWitness)
         synchronized(bindingLock) {

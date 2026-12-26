@@ -14,6 +14,11 @@ import java.util.UUID
  * leaves the service with that dead process until the app unbinds. Other failed starts have the same reason but another
  * text, and Android may start the service again after them, so they prove nothing here.
  *
+ * This works only when Android shows the app the record, which it does not promise. From Android 13 on it forgets which
+ * app the killed process belonged to right after the kill, while another thread files the record. A record filed too
+ * late belongs to the worker's isolated UID, so the app never sees it. Without a record the lane stays blocked until
+ * the app restarts.
+ *
  * All calls belong on the callback thread of the lane that owns the worker.
  */
 internal class WorkerStartTimeout(
@@ -31,9 +36,9 @@ internal class WorkerStartTimeout(
     private var recorded = false
 
     /**
-     * True once Android has the record. From then on [witness] observes every process that Android started for this
-     * worker, so the lane still waits until the kernel no longer knows any of them. A missing, different or unreadable
-     * record changes nothing, and a worker that identified itself needs none.
+     * True once Android showed the app the record. From then on [witness] observes every process that Android started
+     * for this worker, so the lane still waits until the kernel no longer knows any of them. A missing, different or
+     * unreadable record leaves the lane blocked, and a worker that identified itself needs none.
      */
     fun recorded(witness: KernelProcessWitness): Boolean {
         val now = SystemClock.elapsedRealtime()
@@ -45,7 +50,7 @@ internal class WorkerStartTimeout(
         return recorded
     }
 
-    /** Every exit Android still remembers for this worker's process name, or none when it cannot be asked. */
+    /** Every exit Android shows this app for this worker's process name, or none when it cannot be asked. */
     private fun exitRecords(): List<ApplicationExitInfo> =
         try {
             context

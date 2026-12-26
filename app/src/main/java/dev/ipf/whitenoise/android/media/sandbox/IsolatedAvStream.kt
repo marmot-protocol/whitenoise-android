@@ -618,7 +618,10 @@ internal class IsolatedAvStream private constructor(
         }
     }
 
-    /** Permits the unbind of a worker that Android recorded as stopped while it was still starting. */
+    /**
+     * Permits the unbind of a worker that Android stopped while it was still starting, but only once Android shows the
+     * app its record of that. Without the record the lane stays blocked until the app restarts.
+     */
     private fun endStoppedStart() {
         if (lifetime.closed && startTimeout.recorded(processWitness)) lifetime.bindingUnavailable()
     }
