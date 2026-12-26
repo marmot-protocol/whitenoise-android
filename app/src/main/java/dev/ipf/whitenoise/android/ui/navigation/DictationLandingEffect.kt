@@ -1,0 +1,54 @@
+package dev.ipf.whitenoise.android.ui.navigation
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.ipf.whitenoise.android.audio.ConversationDictationController
+import dev.ipf.whitenoise.android.audio.ConversationDictationKey
+import dev.ipf.whitenoise.android.audio.DictationLanding
+import dev.ipf.whitenoise.android.audio.onShellLanded
+
+/**
+ * The screen this route settled on, or null while it still changes: during a routed open or an account switch, and
+ * until the selected chat is also the rendered one.
+ */
+internal fun ConversationDictationComposerRoute.landing(): DictationLanding? {
+    val accountRef = renderedAccountRef
+    val groupIdHex = selectedGroupIdHex
+    return when {
+        routing || !navigationAccountStable -> null
+        selectedChatId == null -> DictationLanding(chat = null)
+        selectedChatId != renderedChatId || accountRef == null || groupIdHex == null -> null
+        else -> DictationLanding(ConversationDictationKey.from(accountRef, groupIdHex))
+    }
+}
+
+/**
+ * Tells dictation where the person is, so a recording that failed while nobody looked is mentioned once, and never over
+ * the chat that shows it.
+ *
+ * A return counts from the composition after it, because a notification that opened the app has changed the route by
+ * then. App Lock takes the shell out of the composition, which ends the landing like leaving the app does.
+ */
+@Composable
+@Suppress("FunctionNaming")
+internal fun DictationLandingEffect(
+    controller: ConversationDictationController,
+    route: ConversationDictationComposerRoute,
+) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val landing = route.landing()
+    var returns by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { returns += 1 }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { controller.onShellLanded(null) }
+    DisposableEffect(controller, landing, returns) {
+        controller.onShellLanded(landing.takeIf { lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) })
+        onDispose { controller.onShellLanded(null) }
+    }
+}

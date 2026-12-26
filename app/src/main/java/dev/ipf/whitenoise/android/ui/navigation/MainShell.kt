@@ -1051,7 +1051,8 @@ internal fun MainShell(
 
     // Notification, share, update and read-aloud routes cover the whole frame, as on a phone,
     // so the previous account's list cannot be tapped while they resolve.
-    val listBesideConversation = twoPane && !routingAnySpecial && pendingTtsDestinationNavigation == null
+    val routing = routingAnySpecial || pendingTtsDestinationNavigation != null
+    val listBesideConversation = twoPane && !routing
     val relayChatsVisible = {
         navAccountStable &&
             shellStateHolder.sectionState.sectionName == MainSection.Chats.name &&
@@ -1175,9 +1176,10 @@ internal fun MainShell(
                 } == true &&
                     appState.pendingProfileNpub == null &&
                     profileGroupForegroundState.initialMember == null &&
-                    !routingAnySpecial &&
-                    pendingTtsDestinationNavigation == null,
+                    !routing,
+            routing = routing || inboundChatLinkPending,
         )
+    DictationLandingEffect(appState.conversationDictation, dictationComposerRoute)
     val attachmentOpenSelectedChat = selectedChat
     val attachmentOpenDestinationAccountRef =
         selectedConversationController
@@ -1188,8 +1190,7 @@ internal fun MainShell(
                     attachmentOpenChatSelectionMatches(attachmentOpenSelectedChat?.id, controllerChatId) &&
                     appState.pendingProfileNpub == null &&
                     profileGroupForegroundState.initialMember == null &&
-                    !routingAnySpecial &&
-                    pendingTtsDestinationNavigation == null
+                    !routing
             }
     val attachmentOpenDestinationGroupId =
         attachmentOpenSelectedChat?.group?.groupIdHex.takeIf { attachmentOpenDestinationAccountRef != null }
@@ -1303,10 +1304,7 @@ internal fun MainShell(
         handoffOwner = appState.activeAccountRef to appState.runtimeGeneration,
         handoffDestination =
             when {
-                !navAccountStable ||
-                    appState.appLock.screenVisible ||
-                    routingAnySpecial ||
-                    pendingTtsDestinationNavigation != null -> null
+                !navAccountStable || appState.appLock.screenVisible || routing -> null
                 // The morph between the list's New message button and the composer assumes one
                 // pane replaces the other. Beside each other both stay put.
                 twoPane -> null

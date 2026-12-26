@@ -144,8 +144,11 @@ focus and a recorder failure end in the same place as unrecognized speech: known
 words are already in the draft and the recording waits. When the app is in front
 but another part of it is open, one top notice says that a recording waits in its
 original chat. When the app is not in front, that is said on the next return, once
-for every recording that still waits. The notice comes before the recording is set
-aside for a dictation that is already queued, so a queue does not swallow it.
+for every recording that still waits. The shell reports the screen the person lands
+on, and until it has settled there nothing is said: not behind App Lock, not while a
+notification, a link or an account switch still changes the screen. Landing in the
+chat that shows the recording needs no notice. The notice comes before the recording
+is set aside for a dictation that is already queued, so a queue does not swallow it.
 
 A new dictation never destroys a waiting recording. It sets the recording aside
 under its own chat, records at once and offers the older recording again

@@ -86,13 +86,17 @@ internal fun ConversationDictationController.discardOfferedRecording() {
     if (recoveryHandedToComposer) cancelSession()
 }
 
-/** Mentions every failed recording that still waits once, as soon as someone in front of the app can read it. */
+/**
+ * Mentions every failed recording that still waits once, as soon as someone who can read it has landed somewhere else
+ * than in its chat. Until the shell knows where that is, nothing is said: the chat that was open before proves nothing.
+ */
 internal fun ConversationDictationController.mentionUnseenRecovery() {
+    val place = landing ?: return
     unseenRecoverySessions.removeAll { sessionId ->
         val waiting =
             (state as? ConversationDictationState.Failed)?.takeIf { it.sessionId == sessionId }
                 ?: parkedRecoveries.map { it.failure }.firstOrNull { it.sessionId == sessionId }
-        waiting == null || onRecoveryElsewhere(waiting.target)
+        waiting == null || place.shows(waiting.target) || onRecoveryElsewhere(waiting.target)
     }
 }
 

@@ -169,7 +169,7 @@ internal class AppConversationDictation(
                     val cause = failure?.let { AppText.Resource(dictationFailureLabelResource(appContext, it)) }
                     host.presentDictationSendBlocked(appContext, cause)
                 },
-                onRecoveryElsewhere = host::presentDictationRecoveryElsewhere,
+                onRecoveryElsewhere = { host.presentDictationRecoveryElsewhere() },
             ).also { initialized = it }
         }
 

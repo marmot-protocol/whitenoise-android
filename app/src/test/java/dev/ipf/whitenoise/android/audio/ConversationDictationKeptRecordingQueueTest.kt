@@ -19,6 +19,7 @@ class ConversationDictationKeptRecordingQueueTest : ConversationDictationControl
     fun aFailureWithAnotherDictationQueuedIsMentionedOnce() {
         val mentioned = mutableListOf<String>()
         val f = queueFixture(onRecoveryElsewhere = { mentioned.add(it.groupIdHex) })
+        f.controller.onShellLanded(CHAT_LIST)
 
         failWith(f, GROUP) { f.queue(OTHER_GROUP) }
 
@@ -42,9 +43,29 @@ class ConversationDictationKeptRecordingQueueTest : ConversationDictationControl
         assertEquals(emptyList<String>(), mentioned)
 
         inFront = true
-        repeat(2) { f.controller.onAppForegrounded() }
+        repeat(2) {
+            f.controller.onAppForegrounded()
+            f.controller.onShellLanded(CHAT_LIST)
+        }
 
         assertEquals(listOf(GROUP, OTHER_GROUP), mentioned)
+    }
+
+    /** Until the app has settled on a screen it is not known who still has to hear about which recording. */
+    @Test
+    fun theLandingDecidesWhichRecordingsAreMentioned() {
+        val mentioned = mutableListOf<String>()
+        val f = queueFixture(onRecoveryElsewhere = { mentioned.add(it.groupIdHex) })
+        failWith(f, GROUP) { f.queue(OTHER_GROUP) }
+        f.failActive()
+        f.controller.onAppForegrounded()
+        assertEquals("the app is still on its way", emptyList<String>(), mentioned)
+
+        f.controller.onShellLanded(DictationLanding(ConversationDictationKey.from(ACCOUNT, GROUP)))
+        f.controller.onShellLanded(null)
+        f.controller.onShellLanded(CHAT_LIST)
+
+        assertEquals("its own chat shows the recording", listOf(OTHER_GROUP), mentioned)
     }
 
     /** A recording that was discarded in the meantime is no longer worth a notice. */
@@ -60,7 +81,7 @@ class ConversationDictationKeptRecordingQueueTest : ConversationDictationControl
         f.controller.discardComposerAudio(f.controller.composerAccess(ACCOUNT, GROUP))
 
         inFront = true
-        f.controller.onAppForegrounded()
+        f.controller.onShellLanded(CHAT_LIST)
 
         assertEquals(emptyList<String>(), mentioned)
     }
@@ -232,6 +253,9 @@ class ConversationDictationKeptRecordingQueueTest : ConversationDictationControl
     private companion object {
         /** More attempts than the retry budget of one recording allows. */
         const val MAX_ATTEMPTS = 5
+
+        /** The app shows no chat at all. */
+        val CHAT_LIST = DictationLanding(chat = null)
 
         /** One chat more than recordings can be set aside. */
         val CHATS = (1..MAX_PARKED_RECOVERIES + 1).map { "chat-$it" }

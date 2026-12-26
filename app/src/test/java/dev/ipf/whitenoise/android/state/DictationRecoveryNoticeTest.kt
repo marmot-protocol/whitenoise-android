@@ -3,13 +3,9 @@ package dev.ipf.whitenoise.android.state
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.audio.ConversationDictationMode
-import dev.ipf.whitenoise.android.audio.ConversationDictationTarget
 import dev.ipf.whitenoise.android.audio.cancelDictationNotSent
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -24,23 +20,15 @@ import java.lang.reflect.Proxy
 /** What the app says about a kept recording or an unsent message when their chat is not on screen. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
-internal class DictationRecoveryNoticeTest : ComposerExpansionDestructiveLifecycleFixture() {
-    private val notices = TransientNotices { NoticeOwner(ACCOUNT_REF, runtime = 1) }
+internal class DictationRecoveryNoticeTest {
+    private val notices = TransientNotices { NoticeOwner("account", runtime = 1) }
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val notifications = context.getSystemService(NotificationManager::class.java)
-    private val target =
-        ConversationDictationTarget(
-            accountRef = ACCOUNT_REF,
-            groupIdHex = GROUP_ID,
-            capturedDraft = TextFieldValue(""),
-            capturedDraftRevision = 0L,
-            mode = ConversationDictationMode.entries.first(),
-        )
 
     /** Another part of the app says that a recording waits, without the chat's name or its words. */
     @Test
     fun anotherScreenSaysThatARecordingWaitsInItsChat() {
-        assertTrue(host().presentDictationRecoveryElsewhere(target))
+        assertTrue(host().presentDictationRecoveryElsewhere())
 
         val shown = requireNotNull(notices.transient)
         assertEquals(AppText.Resource(R.string.dictation_recovery_title), shown.title)
@@ -48,23 +36,12 @@ internal class DictationRecoveryNoticeTest : ComposerExpansionDestructiveLifecyc
         assertNull("the notice is not limited to a chat that is closed", shown.conversation)
     }
 
-    /** The open chat offers Retry and Discard itself, so nothing repeats it on top. */
-    @Test
-    fun theOpenChatNeedsNoNotice() =
-        runBlocking {
-            val chat = fixture().conversationController
-
-            assertTrue(host(mounted = chat).presentDictationRecoveryElsewhere(target))
-
-            assertNull(notices.transient)
-        }
-
     /** Behind another app or App Lock nobody can read a notice, so it stays unsaid until the next return. */
     @Test
     fun aHiddenAppKeepsTheNoticeForLater() {
-        assertFalse(host(foreground = false).presentDictationRecoveryElsewhere(target))
-        assertFalse(host(lockScreen = true).presentDictationRecoveryElsewhere(target))
-        assertFalse(host(lockPending = true).presentDictationRecoveryElsewhere(target))
+        assertFalse(host(foreground = false).presentDictationRecoveryElsewhere())
+        assertFalse(host(lockScreen = true).presentDictationRecoveryElsewhere())
+        assertFalse(host(lockPending = true).presentDictationRecoveryElsewhere())
 
         assertNull(notices.transient)
     }
@@ -103,7 +80,6 @@ internal class DictationRecoveryNoticeTest : ComposerExpansionDestructiveLifecyc
         foreground: Boolean = true,
         lockScreen: Boolean = false,
         lockPending: Boolean = false,
-        mounted: ConversationController? = null,
     ): AppConversationDictationHost =
         Proxy.newProxyInstance(
             AppConversationDictationHost::class.java.classLoader,
@@ -113,7 +89,6 @@ internal class DictationRecoveryNoticeTest : ComposerExpansionDestructiveLifecyc
                 "getAppInForeground" -> foreground
                 "getAppLockScreenVisible" -> lockScreen
                 "getAppLockEvaluationPending" -> lockPending
-                "newestMatchingController" -> mounted
                 "getNotices" -> notices
                 else -> error("Unexpected host call: ${method.name}")
             }

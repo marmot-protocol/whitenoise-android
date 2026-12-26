@@ -235,6 +235,9 @@ internal class ConversationDictationController internal constructor(
 
     /** The sessions whose failed recording [onRecoveryElsewhere] still has to mention. */
     internal val unseenRecoverySessions = linkedSetOf<Long>()
+
+    /** Where the person is, or null while the shell cannot say, as behind App Lock or while a notification opens. */
+    internal var landing: DictationLanding? = null
     internal var draftTargetRemoved = false
     internal var recoveryTimeoutHandle: ConversationDictationTimeoutHandle? = null
     internal var recoveryDeadlineElapsedMillis: Long? = null
