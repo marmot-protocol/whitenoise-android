@@ -365,7 +365,9 @@ class FileBackedPicksTest {
     fun signOutWipeRemovesEveryStagedSnapshot() {
         val cache = temporary.newFolder("cache")
         val own = File(uploadSourcesDirectory(cache).apply { mkdirs() }, "upload-source-own").apply { writeText("own") }
-        wipeSessionAttachmentPlaintext(cache, File(cache, "no-backup")) { name, failure -> throw AssertionError(name, failure) }
+        wipeSessionAttachmentPlaintext(cache, File(cache, "no-backup")) { name, failure ->
+            throw AssertionError(name, failure)
+        }
         assertFalse(own.exists())
         assertFalse(File(cache, MediaCacheDirs.UPLOAD_SOURCES).exists())
     }

@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 import android.content.Context
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.OutgoingMediaDirs
 import dev.ipf.whitenoise.android.media.clearInactivePlaybackAndCheckRemaining
 import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
@@ -10,17 +11,24 @@ import dev.ipf.whitenoise.android.media.wipeSessionAttachmentPlaintext
 import dev.ipf.whitenoise.android.media.wipeSharedPlaintext
 import dev.ipf.whitenoise.android.state.AttachmentCollectionJournal
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
+import dev.ipf.whitenoise.android.state.CollectionChunkState
 import dev.ipf.whitenoise.android.state.CollectionDraftSourceFiles
 import dev.ipf.whitenoise.android.state.CollectionItem
 import dev.ipf.whitenoise.android.state.CollectionItemKind
+import dev.ipf.whitenoise.android.state.CollectionItemState
 import dev.ipf.whitenoise.android.state.PlannedCollectionItem
+import dev.ipf.whitenoise.android.state.attachmentCollectionJournalDirectory
 import dev.ipf.whitenoise.android.state.clearLastAccountDeviceResidue
+import dev.ipf.whitenoise.android.state.journaledOriginalNames
 import dev.ipf.whitenoise.android.state.planAttachmentChunks
+import dev.ipf.whitenoise.android.state.withChunkState
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -124,19 +132,94 @@ class OutgoingMediaDurabilityTest {
         val old = System.currentTimeMillis() - OUTGOING_ORIGINAL_MAX_AGE_MS - 60_000L
         listOf(journaled, loose).forEach { assertTrue(it.setLastModified(old)) }
         val fresh = requireNotNull(createImageCaptureFile(context))
+        val legacyPaste = legacyPaste(old)
         val journal = AttachmentCollectionJournal(noBackup)
         assertTrue(journal.write(operation("account", fileProviderUri(context, journaled))))
+        assertTrue(journal.write(operation("upgraded", fileProviderUri(context, legacyPaste))))
 
         sweepStaleSharedMedia(context, SHARED_MEDIA_MAX_AGE_MS)
 
         assertTrue(journaled.exists())
         assertFalse(loose.exists())
         assertTrue(fresh.exists())
+        assertTrue(legacyPaste.exists())
 
         clearMediaTempFiles(context)
 
         assertTrue(journaled.exists())
         assertFalse(fresh.exists())
+    }
+
+    /** While a record cannot be read, no cleanup pass can tell which originals are still needed. */
+    @Test
+    fun anUnreadableRecordKeepsEveryOriginal() {
+        val old = System.currentTimeMillis() - OUTGOING_ORIGINAL_MAX_AGE_MS - 60_000L
+        val capture = requireNotNull(createImageCaptureFile(context))
+        assertTrue(capture.setLastModified(old))
+        val legacyPaste = legacyPaste(old)
+        assertTrue(AttachmentCollectionJournal(noBackup).write(operation("account", fileProviderUri(context, capture))))
+        val directory = attachmentCollectionJournalDirectory(noBackup)
+        val record = directory.walkTopDown().single(File::isFile)
+        assertTrue(record.setReadable(false))
+        try {
+            assumeFalse(record.canRead())
+            assertNull(journaledOriginalNames(directory))
+
+            sweepStaleSharedMedia(context, SHARED_MEDIA_MAX_AGE_MS)
+            clearMediaTempFiles(context)
+
+            assertTrue(capture.exists())
+            assertTrue(legacyPaste.exists())
+        } finally {
+            assertTrue(record.setReadable(true))
+        }
+    }
+
+    /** A send that finishes leaves no copy of its capture behind. */
+    @Test
+    fun aFinishedSendRemovesItsCapture() {
+        val capture = requireNotNull(createImageCaptureFile(context))
+        val journal = AttachmentCollectionJournal(noBackup, draftSources = CollectionDraftSourceFiles(context))
+        val sending = operation("account", fileProviderUri(context, capture))
+        assertTrue(journal.write(sending))
+        assertTrue(capture.exists())
+
+        val finished =
+            sending.withChunkState(
+                sending.chunks.single().id,
+                CollectionChunkState.ACCEPTED,
+                CollectionItemState.PUBLISHED,
+                System.currentTimeMillis(),
+            )
+        assertTrue(journal.write(finished))
+
+        assertFalse(capture.exists())
+    }
+
+    /** A discarded send removes its capture, but not one another send still names. */
+    @Test
+    fun aDiscardedSendRemovesItsCapture() {
+        val discarded = requireNotNull(createImageCaptureFile(context))
+        val shared = requireNotNull(createImageCaptureFile(context))
+        val journal = AttachmentCollectionJournal(noBackup, draftSources = CollectionDraftSourceFiles(context))
+        assertTrue(journal.write(operation("first", fileProviderUri(context, discarded))))
+        assertTrue(journal.write(operation("second", fileProviderUri(context, shared))))
+        assertTrue(journal.write(operation("third", fileProviderUri(context, shared))))
+
+        journal.delete("first", "group", "op-first")
+        journal.delete("second", "group", "op-second")
+
+        assertFalse(discarded.exists())
+        assertTrue(shared.exists())
+    }
+
+    /** A paste an older build left in the cache, last written at [modifiedMs]. */
+    private fun legacyPaste(modifiedMs: Long): File {
+        val directory = File(context.cacheDir, MediaCacheDirs.COMPOSER_PASTE).apply { mkdirs() }
+        return File(directory, "paste_123.jpg").apply {
+            writeBytes(bytes)
+            assertTrue(setLastModified(modifiedMs))
+        }
     }
 
     /** Pastes [bytes] from another app and returns the composer's own URI for the retained copy. */

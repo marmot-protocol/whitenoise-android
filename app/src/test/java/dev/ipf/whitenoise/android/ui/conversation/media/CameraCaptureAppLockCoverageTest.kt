@@ -270,7 +270,8 @@ private class CameraCaptureFixture(
         composeRule.waitForIdle()
         captured = checkNotNull(registry.uri)
         if (!writeAfterLock) writeCapture()
-        abandoned = File(OutgoingMediaDirs.camera(context.noBackupFilesDir), "abandoned.jpg").apply { writeText("abandoned") }
+        val cameraDir = OutgoingMediaDirs.camera(context.noBackupFilesDir)
+        abandoned = File(cameraDir, "abandoned.jpg").apply { writeText("abandoned") }
         if (resultBeforeLock) {
             composeRule.runOnIdle {
                 if (replaceBeforeCallback) account.value = "different-account"
@@ -348,10 +349,11 @@ private class CameraCaptureFixture(
                 assertTrue(it.readBytes().contentEquals(byteArrayOf(3, 5, 7)))
             }
         }
-        val video = File(OutgoingMediaDirs.camera(context.noBackupFilesDir), "${checkNotNull(registry.videoUri).lastPathSegment}")
+        val cameraDir = OutgoingMediaDirs.camera(context.noBackupFilesDir)
+        val video = File(cameraDir, "${checkNotNull(registry.videoUri).lastPathSegment}")
         assertFalse("the video output the camera did not use is removed", video.exists())
         if (fullComposer) {
-            val reused = File(OutgoingMediaDirs.camera(context.noBackupFilesDir), "${captured.lastPathSegment}").apply { writeText("reused") }
+            val reused = File(cameraDir, "${captured.lastPathSegment}").apply { writeText("reused") }
             dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
                 .clearUnheldFiles(reused.parentFile!!)
             assertFalse("a rejected result must release its exact cache hold", reused.exists())
@@ -367,7 +369,9 @@ private class CameraCaptureFixture(
         composeRule.waitForIdle()
         controller.onCleared()
         app.mutationsScope.cancel()
-        if (::captured.isInitialized) File(OutgoingMediaDirs.camera(context.noBackupFilesDir), "${captured.lastPathSegment}").delete()
+        if (::captured.isInitialized) {
+            File(OutgoingMediaDirs.camera(context.noBackupFilesDir), "${captured.lastPathSegment}").delete()
+        }
     }
 }
 

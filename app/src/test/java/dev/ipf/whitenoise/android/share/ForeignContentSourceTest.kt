@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.share
 import android.content.Context
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.media.OutgoingMediaDirs
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeReceiveContentImageUri
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -56,7 +57,10 @@ class ForeignContentSourceTest {
                     isAppOwnedProvider = { true },
                 ),
             )
-            assertTrue(File(context.cacheDir, "composer_paste").listFiles().isNullOrEmpty())
+            val durable = OutgoingMediaDirs.composerPaste(context.noBackupFilesDir)
+            listOf(durable, File(context.cacheDir, "composer_paste")).forEach { directory ->
+                assertTrue(directory.path, directory.listFiles().isNullOrEmpty())
+            }
         } finally {
             secret.delete()
         }

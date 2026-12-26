@@ -25,4 +25,25 @@ internal object OutgoingMediaDirs {
 
     /** Where pictures pasted or dropped into the composer are kept. */
     fun composerPaste(noBackupFilesDir: File): File = File(root(noBackupFilesDir), MediaCacheDirs.COMPOSER_PASTE)
+
+    /** Every camera and paste folder, the older builds' cache ones included, each with its cleanup area name. */
+    fun originals(
+        cacheDir: File,
+        noBackupFilesDir: File,
+    ): List<Pair<String, File>> =
+        listOf(
+            MediaCacheDirs.CAMERA to File(cacheDir, MediaCacheDirs.CAMERA),
+            MediaCacheDirs.COMPOSER_PASTE to File(cacheDir, MediaCacheDirs.COMPOSER_PASTE),
+            MediaCacheDirs.CAMERA to camera(noBackupFilesDir),
+            MediaCacheDirs.COMPOSER_PASTE to composerPaste(noBackupFilesDir),
+        )
+}
+
+/** Deletes everything in one camera or paste folder except [kept] names; false when anything else may remain. */
+internal fun deleteUnkeptOriginals(
+    directory: File,
+    kept: Set<String>,
+): Boolean {
+    directory.walkBottomUp().filter { it.name !in kept }.forEach { it.delete() }
+    return !directory.exists() || directory.listFiles()?.all { it.name in kept } == true
 }

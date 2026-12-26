@@ -46,13 +46,20 @@ internal fun clearProcessImageCachesForInteractiveSwitch() {
     ImageSearchCache.shared.clear()
 }
 
-/** Plain sign-out: clears owned sensitive clipboard copies, stops queued actions and retires session media. */
-internal suspend fun WhiteNoiseAppState.clearSignedOutAccountResidue(accountRef: String): Boolean {
+/**
+ * Plain sign-out: clears owned sensitive clipboard copies, stops queued actions and retires session media, then
+ * settles the saved obligation when those and the earlier [voiceCleared] step succeeded.
+ */
+internal suspend fun WhiteNoiseAppState.clearSignedOutAccountResidue(
+    accountRef: String,
+    voiceCleared: Boolean,
+): Boolean {
     ImageSearchCache.shared.clear()
     attemptResidueCleanup("clipboard") { clearOwnedSensitiveClipboard(appContext) }
     cancelNotificationActionsFor(accountRef)
     val cursorCleared = clearAttachmentRemovalAccount(accountRef)
     val mediaCleared = wipeSignedOutMedia(accountRef)
+    settleSignOutCleanup(accountRef, cleared = voiceCleared && mediaCleared)
     return cursorCleared && mediaCleared
 }
 

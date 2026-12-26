@@ -140,7 +140,7 @@ internal fun fileProviderUri(
 
 /**
  * Best-effort wipe of camera-capture and paste files the composer no longer holds. A file that a journaled
- * collection send still points to is kept.
+ * collection send still points to is kept, and nothing is deleted while the journal cannot be read.
  *
  * Intentionally does NOT touch `shared_media`. Those entries back live
  * FileProvider URIs the system may still be reading after the user backs
@@ -152,7 +152,7 @@ internal fun fileProviderUri(
  */
 internal fun clearMediaTempFiles(context: android.content.Context) {
     val journal = attachmentCollectionJournalDirectory(context.noBackupFilesDir)
-    val kept = runCatching { journaledOriginalNames(journal) }.getOrDefault(emptySet())
+    val kept = journaledOriginalNames(journal) ?: return
     listOf(
         java.io.File(context.cacheDir, MediaCacheDirs.CAMERA),
         OutgoingMediaDirs.camera(context.noBackupFilesDir),
@@ -224,9 +224,12 @@ internal fun sweepStaleSharedMedia(
     runCatching {
         val cutoff = System.currentTimeMillis() - maxAgeMillis
         val pasteDir = java.io.File(context.cacheDir, MediaCacheDirs.COMPOSER_PASTE)
-        if (pasteDir.isDirectory) {
+        // A send journaled before the upgrade may still point here; unknown ownership keeps everything.
+        val kept = journaledOriginalNames(attachmentCollectionJournalDirectory(context.noBackupFilesDir))
+        if (kept != null && pasteDir.isDirectory) {
             pasteDir.listFiles()?.forEach { entry ->
-                if (entry.isFile && entry.lastModified() < cutoff && !isCollectionDraftSource(entry.name)) {
+                val owned = entry.name in kept || isCollectionDraftSource(entry.name)
+                if (entry.isFile && entry.lastModified() < cutoff && !owned) {
                     runCatching { AttachmentPlaintextCache.deleteNowOrOnRelease(entry) }
                 }
             }
@@ -251,7 +254,7 @@ internal fun sweepStaleSharedMedia(
  */
 private fun sweepAgedOutgoingOriginals(context: android.content.Context) {
     val cutoff = System.currentTimeMillis() - OUTGOING_ORIGINAL_MAX_AGE_MS
-    val kept = journaledOriginalNames(attachmentCollectionJournalDirectory(context.noBackupFilesDir))
+    val kept = journaledOriginalNames(attachmentCollectionJournalDirectory(context.noBackupFilesDir)) ?: return
     listOf(
         OutgoingMediaDirs.camera(context.noBackupFilesDir),
         OutgoingMediaDirs.composerPaste(context.noBackupFilesDir),

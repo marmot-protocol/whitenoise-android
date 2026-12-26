@@ -24,11 +24,11 @@ internal data class AccountWipeCleanup(
     val shareAccount: String?,
     /** Native removal (or sign-out for [voiceOnly]) was confirmed; until then the account may still own its drafts. */
     val removed: Boolean = false,
-    /** Plain sign-out retires only voice drafts while preserving retained shares and editor data. */
+    /** Plain sign-out retires only voice drafts and outgoing media, preserving retained shares and editor data. */
     val voiceOnly: Boolean = false,
     /** Wiped photo-editor sessions and source leases still require removal and reconciliation. */
     val editorPending: Boolean = false,
-    /** An earlier plain sign-out still owes voice-draft deletion even if this wipe fails or crashes. */
+    /** An earlier plain sign-out still owes voice-draft and media deletion even if this wipe fails or crashes. */
     val voicePending: Boolean = false,
     /** Last-signer wipe still owes durable FCM token invalidation once native removal commits (#5129). */
     val fcmTokenDelete: Boolean = false,
@@ -446,19 +446,12 @@ internal suspend fun WhiteNoiseAppState.clearWipedDrafts(
                 unrecordedVoices = unrecordedSignedOutVoiceCleanups,
             )
         }
-    return if (!unreadable && pending?.removed != true && pending?.voicePending != true) {
+    val needsCleanup = needsActivationWipeCleanup(account, pending, unreadable)
+    return if (!needsCleanup) {
         true
     } else {
         // Without the share identity the shares cannot be released, so the record and the closed session both stay.
-        val cleanup =
-            when {
-                unreadable ->
-                    shareAccountOf(account)?.let {
-                        AccountWipeCleanup(account, it, removed = true, editorPending = true, fcmTokenDelete = true)
-                    }
-                pending?.removed == true -> pending
-                else -> pending?.copy(voiceOnly = true)
-            }
+        val cleanup = buildActivationWipeCleanup(account, pending, unreadable)
         val finished =
             cleanup != null &&
                 runCatchingCancellable {
@@ -470,7 +463,7 @@ internal suspend fun WhiteNoiseAppState.clearWipedDrafts(
 }
 
 /** The share identity of [account], derived from its label when the account list no longer has it. */
-private suspend fun WhiteNoiseAppState.shareAccountOf(account: String): String? =
+internal suspend fun WhiteNoiseAppState.shareAccountOf(account: String): String? =
     accounts.firstOrNull { it.label == account }?.accountIdHex
         ?: runCatchingCancellable { resolveAccountIdHex(account) }.getOrNull()
 

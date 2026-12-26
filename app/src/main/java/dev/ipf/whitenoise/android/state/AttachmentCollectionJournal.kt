@@ -23,17 +23,24 @@ private val originalName = Regex("""(?:capture|paste)_-?[0-9]+\.[a-zA-Z0-9]+""")
 
 /**
  * Camera and paste files that records at or under [directory] still point to, so cleanup of composer files and age
- * sweeps leave them for their send. An unreadable record names nothing.
+ * sweeps leave them for their send; [excluding] skips one record. Null when any folder or record cannot be read,
+ * because ownership is then unknown and the caller must not delete on the strength of this answer.
  */
-internal fun journaledOriginalNames(directory: File): Set<String> =
-    directory
-        .walkBottomUp()
-        .filter(File::isFile)
-        .flatMap { file -> originalName.findAll(runCatching(file::readText).getOrDefault("")).map { it.value } }
-        .toSet()
+internal fun journaledOriginalNames(
+    directory: File,
+    excluding: File? = null,
+): Set<String>? =
+    runCatching {
+        directory
+            .walkBottomUp()
+            .onFail { _, failure -> throw failure }
+            .filter { it.isFile && it != excluding }
+            .flatMap { file -> originalName.findAll(file.readText()).map { it.value } }
+            .toSet()
+    }.getOrNull()
 
 /** The folder under `noBackupFilesDir` that holds every collection record. */
-internal fun attachmentCollectionJournalDirectory(noBackupDirectory: File): File = File(noBackupDirectory, JOURNAL_DIRECTORY)
+internal fun attachmentCollectionJournalDirectory(noBackupDir: File): File = File(noBackupDir, JOURNAL_DIRECTORY)
 
 /**
  * Metadata-only record of in-progress collection sends, so a restarted process can tell what MDK already
@@ -74,6 +81,7 @@ internal class AttachmentCollectionJournal(
             check(temporary.renameTo(target)) { "journal rename failed" }
             if (operation.phase == CollectionOperationPhase.FINISHED) {
                 draftSources?.deleteKey(target.nameWithoutExtension)
+                releaseOriginals(journaledOriginalNames(target).orEmpty(), finished = target)
             }
         }.isSuccess
     }
@@ -109,14 +117,17 @@ internal class AttachmentCollectionJournal(
             }.sortedBy { it.createdAtMs }
     }
 
-    /** Deletes one operation's record, after terminal success, discard or destination invalidation. */
+    /** Deletes one operation's record and unshared originals, after success, discard or destination invalidation. */
     @Synchronized
     fun delete(
         accountRef: String,
         groupIdHex: String,
         operationId: String,
     ) {
-        deleteRecord(fileFor(accountRef, groupIdHex, operationId))
+        val file = fileFor(accountRef, groupIdHex, operationId)
+        val released = journaledOriginalNames(file).orEmpty()
+        deleteRecord(file)
+        releaseOriginals(released)
     }
 
     /** Deletes every record of a conversation whose destination is gone. */
@@ -128,11 +139,13 @@ internal class AttachmentCollectionJournal(
         deleteRecordsUnder(conversationDirectory(accountRef, groupIdHex))
     }
 
-    /** Deletes every record of a signed-out account. */
+    /** Deletes every record of a signed-out account; false when any of them is still on disk. */
     @Synchronized
-    fun deleteAccount(accountRef: String) {
-        deleteRecordsUnder(File(root, journalHash(accountRef)))
-    }
+    fun deleteAccount(accountRef: String): Boolean = deleteRecordsUnder(File(root, journalHash(accountRef)))
+
+    /** The camera and paste files every remaining record names, or null when that cannot be read. */
+    @Synchronized
+    fun originalNames(): Set<String>? = journaledOriginalNames(root)
 
     /** Deletes expired or malformed records across conversations, retaining [protectedIds] and unreadable files. */
     @Synchronized
@@ -198,11 +211,22 @@ internal class AttachmentCollectionJournal(
     }
 
     /** Releases every operation-owned body before removing the enclosing account or conversation metadata. */
-    private fun deleteRecordsUnder(directory: File) {
-        val released = journaledOriginalNames(directory)
+    private fun deleteRecordsUnder(directory: File): Boolean {
+        val released = journaledOriginalNames(directory).orEmpty()
         directory.walkBottomUp().filter(File::isFile).forEach(::deleteRecord)
-        directory.deleteRecursively()
-        draftSources?.deleteOriginals(released - journaledOriginalNames(root))
+        val deleted = directory.deleteRecursively() && !directory.exists()
+        releaseOriginals(released)
+        return deleted
+    }
+
+    /** Deletes the [released] originals no other record names; keeps them all when another record is unreadable. */
+    private fun releaseOriginals(
+        released: Set<String>,
+        finished: File? = null,
+    ) {
+        if (released.isEmpty()) return
+        val named = journaledOriginalNames(root, excluding = finished) ?: return
+        draftSources?.deleteOriginals(released - named)
     }
 
     /** The directory that holds one conversation's records, named by hashes rather than raw ids. */

@@ -8,7 +8,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** Runs per-account voice, share, editor and scoped-settings wipe cleanup under the journal lock. */
+/** Runs per-account voice, outgoing-media, share, editor and scoped-settings wipe cleanup under the journal lock. */
 @Suppress("CyclomaticComplexMethod", "LongParameterList")
 internal suspend fun WhiteNoiseAppState.runAccountPrivateCleanupSteps(
     cleanup: AccountWipeCleanup,
@@ -33,10 +33,12 @@ internal suspend fun WhiteNoiseAppState.runAccountPrivateCleanupSteps(
             runCatchingCancellable {
                 removeWipedScopedSettings(cleanup.account, cleanup.shareAccount).getOrThrow()
             }.isSuccess
+    val leaving = voiceOnlyAttempt || cleanup.removed || pending.removed
+    val outgoingMedia = !leaving || deleteDepartingOutgoingMedia(cleanup.account)
     return if (settlePendingVoiceOnly) {
-        voice
+        voice && outgoingMedia
     } else {
-        voice && shares && editor && scopedSettingsCleared
+        voice && shares && editor && scopedSettingsCleared && outgoingMedia
     }
 }
 

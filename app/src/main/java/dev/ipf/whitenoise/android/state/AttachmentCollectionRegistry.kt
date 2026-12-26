@@ -20,6 +20,7 @@ import java.util.concurrent.Future
  * one background thread in the same order, so no caller encodes or writes the journal on the main thread and
  * a write from an earlier transition can never land after a later deletion.
  */
+@Suppress("TooManyFunctions") // Single serialized owner for collection send state and journal cleanup.
 internal class AttachmentCollectionRegistry(
     private val journal: AttachmentCollectionJournal,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -153,17 +154,16 @@ internal class AttachmentCollectionRegistry(
         }
     }
 
-    /** Forgets every operation of a signed-out account. */
-    fun forgetAccount(accountRef: String) {
+    /** Forgets every operation of a signed-out account; the result reports whether its records left the disk. */
+    fun forgetAccount(accountRef: String): Future<Boolean> =
         synchronized(lock) {
             admissions.invalidate(accountRef)
             state.update { current -> current.filterValues { it.accountRef != accountRef } }
-            journaled {
-                journal.deleteAccount(accountRef)
-                true
-            }
+            journaled { journal.deleteAccount(accountRef) }
         }
-    }
+
+    /** The originals still named after every queued effect, or null when unreadable. Blocks; call from I/O. */
+    fun journaledOriginals(): Set<String>? = JOURNAL_EFFECTS.submit(Callable { journal.originalNames() }).get()
 
     /**
      * Journaled operations of one conversation that this process does not already run, with expired

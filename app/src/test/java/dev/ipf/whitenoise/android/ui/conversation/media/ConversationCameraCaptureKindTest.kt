@@ -133,7 +133,9 @@ class ConversationCameraCaptureKindTest {
         context.contentResolver.openOutputStream(uri)!!.use { it.write(byteArrayOf(1, 2, 3)) }
     }
 
-    private fun output(uri: Uri): File = File(OutgoingMediaDirs.camera(context.noBackupFilesDir), "${uri.lastPathSegment}")
+    private val cameraDir get() = OutgoingMediaDirs.camera(context.noBackupFilesDir)
+
+    private fun output(uri: Uri): File = File(cameraDir, "${uri.lastPathSegment}")
 
     @Test
     fun captureRotationFollowsHowThePhoneIsHeld() {

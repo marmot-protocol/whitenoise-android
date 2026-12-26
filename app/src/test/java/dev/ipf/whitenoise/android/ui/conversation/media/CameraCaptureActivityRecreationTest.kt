@@ -66,7 +66,9 @@ class CameraCaptureActivityRecreationTest {
     fun tearDown() {
         scenario.close()
         captures.releaseAll()
-        if (::output.isInitialized) File(OutgoingMediaDirs.camera(context.noBackupFilesDir), "${output.lastPathSegment}").delete()
+        if (::output.isInitialized) {
+            File(OutgoingMediaDirs.camera(context.noBackupFilesDir), "${output.lastPathSegment}").delete()
+        }
     }
 
     @Test

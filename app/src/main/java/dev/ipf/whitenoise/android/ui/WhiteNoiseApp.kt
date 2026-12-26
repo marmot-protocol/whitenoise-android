@@ -331,8 +331,8 @@ internal fun WhiteNoiseApp(
     LaunchedEffect(Unit) {
         appState.bootstrap()
         withContext(Dispatchers.IO) {
-            sweepStaleSharedMedia(context, SHARED_MEDIA_MAX_AGE_MS)
             appState.attachmentCollections.sweepExpired()
+            sweepStaleSharedMedia(context, SHARED_MEDIA_MAX_AGE_MS)
         }
     }
     LaunchedEffect(
