@@ -24,6 +24,8 @@ import dev.ipf.whitenoise.android.state.planAttachmentChunks
 import dev.ipf.whitenoise.android.state.withChunkState
 import dev.ipf.whitenoise.android.ui.conversation.releaseDraftPresentationFiles
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -223,13 +225,26 @@ class OutgoingMediaDurabilityTest {
             val mainThread = Thread.currentThread()
             var cleanupThread: Thread? = null
             val job =
-                releaseDraftPresentationFiles(context = context, empty = true) { appContext ->
+                releaseDraftPresentationFiles(context = context, empty = true) { appContext, _ ->
                     cleanupThread = Thread.currentThread()
                     clearMediaTempFiles(appContext)
                 }
             job.join()
             assertFalse(capture.exists())
             assertTrue(cleanupThread != null && cleanupThread != mainThread)
+        }
+
+    /** A departing composer's late cleanup spares what the next composer has since pasted. */
+    @Test
+    fun aLateDisposalKeepsTheNextComposersPaste() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val cleanup = releaseDraftPresentationFiles(context, empty = true, scope = this, dispatcher = dispatcher)
+            val pasted = paste()
+
+            cleanup.join()
+
+            assertArrayEquals(bytes, context.contentResolver.openInputStream(pasted)!!.use { it.readBytes() })
         }
 
     /** A paste an older build left in the cache, last written at [modifiedMs]. */

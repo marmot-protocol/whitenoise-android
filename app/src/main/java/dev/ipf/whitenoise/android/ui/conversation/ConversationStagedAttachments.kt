@@ -251,7 +251,7 @@ internal class ConversationStagedAttachments(
         pendingMediaSlots = pendingMediaSlots.filterNot { it.id in acceptedIds }
         pendingDocumentUris =
             removeAcceptedDocumentOccurrences(pendingDocumentUris, sendingDocuments)
-        owner.appState.releaseReplacedOriginals(sendingMedia, pendingMediaSlots)
+        owner.appState.releaseSentOriginals(sendingMedia, pendingMediaSlots)
     }
 
     /**

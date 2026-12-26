@@ -168,8 +168,12 @@ internal class AttachmentCollectionRegistry(
             journaled { journal.deleteAccount(accountRef) }
         }
 
-    /** The originals still named after every queued effect, or null when unreadable. Blocks; call from I/O. */
-    fun journaledOriginals(): Set<String>? = JOURNAL_EFFECTS.submit(Callable { journal.originalNames() }).get()
+    /**
+     * Runs [effect] on the journal thread with the originals still named after every queued effect, or null when
+     * unreadable, so no send can be journaled between that read and a deletion. Blocks; call from I/O, and do not
+     * call back into the registry from [effect].
+     */
+    fun <T> withJournaledOriginals(effect: (Set<String>?) -> T): T = onAttachmentCollectionJournal { effect(journal.originalNames()) }
 
     /**
      * Journaled operations of one conversation that this process does not already run, with expired
@@ -303,6 +307,9 @@ private fun journaled(effect: () -> Boolean): Future<Boolean> {
     val task = Callable { runCatching(effect).getOrDefault(false) }
     return JOURNAL_EFFECTS.submit(task)
 }
+
+/** Runs [block] on the journal thread, after every queued effect and before any later one. Blocks; call from I/O. */
+internal fun <T> onAttachmentCollectionJournal(block: () -> T): T = JOURNAL_EFFECTS.submit(Callable(block)).get()
 
 /** Waits until every journal effect queued so far has run; tests use it before reading the files. */
 internal fun awaitAttachmentCollectionJournal() {

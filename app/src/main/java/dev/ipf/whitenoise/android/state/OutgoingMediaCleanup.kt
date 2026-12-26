@@ -7,25 +7,42 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
  * Deletes a leaving account's collection records and waits for it, then its collection copies and every camera or
- * paste file no surviving account's record names. False when anything may remain, so the saved obligation is kept.
- * Blocks on the journal, so call it from I/O. Safe to repeat.
+ * paste file no surviving account's record names. [includeLegacyCache] also sweeps older builds' cache folders, for
+ * an account whose session is retired. [delete] empties one folder on the journal thread. False when anything may
+ * remain, so the saved obligation is kept. Blocks on the journal, so call it from I/O. Safe to repeat.
  */
-internal fun WhiteNoiseAppState.deleteDepartingOutgoingMedia(accountRef: String): Boolean =
+internal fun WhiteNoiseAppState.deleteDepartingOutgoingMedia(
+    accountRef: String,
+    includeLegacyCache: Boolean = false,
+    delete: (File, Set<String>) -> Boolean = ::deleteUnkeptOriginals,
+): Boolean =
     attemptResidueCleanup("outgoing media") {
         val records = attachmentCollections.forgetAccount(accountRef).get()
         val prefix = sharedPlaintextPrefix(appContext, accountRef)
         val copies = CollectionDraftSourceFiles(appContext).deleteOwnedBy(prefix)
-        val kept = checkNotNull(attachmentCollections.journaledOriginals()) { "outgoing media ownership unknown" }
         val noBackup = appContext.noBackupFilesDir
-        // Older builds' cache folders stay with the session wipe: an inactive account's removal keeps and reports them.
+        // An inactive account's removal keeps and reports older builds' cache folders, which name no owner.
+        val directories =
+            if (includeLegacyCache) {
+                OutgoingMediaDirs.originals(appContext.cacheDir, noBackup).map { it.second }
+            } else {
+                listOf(OutgoingMediaDirs.camera(noBackup), OutgoingMediaDirs.composerPaste(noBackup))
+            }
         val originals =
-            listOf(OutgoingMediaDirs.camera(noBackup), OutgoingMediaDirs.composerPaste(noBackup))
-                .map { deleteUnkeptOriginals(it, kept) }
-        check(records && copies && originals.all { it }) { "outgoing media cleanup incomplete" }
+            attachmentCollections.withJournaledOriginals { named ->
+                val kept = checkNotNull(named) { "outgoing media ownership unknown" }
+                directories.map { delete(it, kept) }.all { it }
+            }
+        check(records && copies && originals) { "outgoing media cleanup incomplete" }
     }
+
+/** Whether this cleanup belongs to a retired session, whose older cache files must go too. */
+internal val AccountWipeCleanup.retiresSession: Boolean
+    get() = sessionRetired || voiceOnly || voicePending || signOutPending
 
 /**
  * Saves the plain sign-out obligation (voice drafts and outgoing media) before native sign-out, so a restart that

@@ -19,8 +19,10 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.attachmentCollectionJournalDirectory
 import dev.ipf.whitenoise.android.state.isCollectionDraftSource
 import dev.ipf.whitenoise.android.state.journaledOriginalNames
+import dev.ipf.whitenoise.android.state.onAttachmentCollectionJournal
 import dev.ipf.whitenoise.android.ui.conversation.nostr.sweepOrphanedNostrVideoFiles
 import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 
 // Persist a multi-pick selection across rotation / process death. Empty list
 // encodes "no preview shown" so the parent re-render skips the sheet on
@@ -57,6 +59,12 @@ internal fun validatedAttachmentCacheFile(file: java.io.File?): java.io.File? =
         ?.takeIf { it.isFile && it.length() > 0L }
         ?.also(AttachmentPlaintextCache::touch)
 
+/**
+ * Advances before a composer writes a capture, paste or presentation file, so a departing composer's delayed cleanup
+ * can tell that newer files may be on disk.
+ */
+internal val composerFileGeneration = AtomicLong()
+
 /** Create a private file for a camera photo. Returns null if it can't be made. */
 internal fun createImageCaptureFile(context: Context): File? = createCaptureFile(context, ".jpg")
 
@@ -69,6 +77,7 @@ private fun createCaptureFile(
     suffix: String,
 ): java.io.File? =
     try {
+        composerFileGeneration.incrementAndGet()
         val dir = OutgoingMediaDirs.camera(context.noBackupFilesDir).apply { mkdirs() }
         java.io.File.createTempFile("capture_", suffix, dir)
     } catch (_: Throwable) {
@@ -100,6 +109,7 @@ internal fun materializeReceiveContentImageUri(
         if (!ForeignContentSource.isForeign(uri, isAppOwnedProvider)) return@runCatching null
         val resolver = context.contentResolver
         val suffix = receiveContentImageCacheSuffix(resolvedMime)
+        composerFileGeneration.incrementAndGet()
         val dir = OutgoingMediaDirs.composerPaste(context.noBackupFilesDir).apply { mkdirs() }
         val file = java.io.File.createTempFile("paste_", suffix, dir)
         val handle = ProviderReadHandle.current()
@@ -147,7 +157,8 @@ internal fun fileProviderUri(
 
 /**
  * Best-effort wipe of camera-capture and paste files the composer no longer holds. A file that a journaled
- * collection send still points to is kept, and nothing is deleted while the journal cannot be read.
+ * collection send still points to is kept, and nothing is deleted while the journal cannot be read. Deletion stops
+ * once [stillCurrent] turns false, and runs on the journal thread so no send is journaled part-way through.
  *
  * Intentionally does NOT touch `shared_media`. Those entries back live
  * FileProvider URIs the system may still be reading after the user backs
@@ -157,20 +168,24 @@ internal fun fileProviderUri(
  * class of bug. The [sweepStaleSharedMedia] janitor handles expiry at app
  * startup, and Sign Out & Wipe explicitly revokes access and deletes them.
  */
-internal fun clearMediaTempFiles(context: android.content.Context) {
+internal fun clearMediaTempFiles(
+    context: android.content.Context,
+    stillCurrent: () -> Boolean = { true },
+) = onAttachmentCollectionJournal {
     val journal = attachmentCollectionJournalDirectory(context.noBackupFilesDir)
-    val kept = journaledOriginalNames(journal) ?: return
+    val kept = journaledOriginalNames(journal) ?: return@onAttachmentCollectionJournal
+    val spared = { file: java.io.File -> file.name in kept || !stillCurrent() }
     listOf(
         java.io.File(context.cacheDir, MediaCacheDirs.CAMERA),
         OutgoingMediaDirs.camera(context.noBackupFilesDir),
     ).forEach { directory ->
-        runCatching { AttachmentPlaintextCache.clearUnheldFiles(directory, shouldSkip = { it.name in kept }) }
+        runCatching { AttachmentPlaintextCache.clearUnheldFiles(directory, shouldSkip = spared) }
     }
     listOf(
         java.io.File(context.cacheDir, MediaCacheDirs.COMPOSER_PASTE),
         OutgoingMediaDirs.composerPaste(context.noBackupFilesDir),
     ).forEach { directory ->
-        runCatching { directory.walkBottomUp().filter { it.name !in kept }.forEach(java.io.File::delete) }
+        runCatching { directory.walkBottomUp().filterNot(spared).forEach(java.io.File::delete) }
     }
 }
 

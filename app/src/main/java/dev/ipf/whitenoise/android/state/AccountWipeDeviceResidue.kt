@@ -34,7 +34,8 @@ internal suspend fun WhiteNoiseAppState.runAccountPrivateCleanupSteps(
                 removeWipedScopedSettings(cleanup.account, cleanup.shareAccount).getOrThrow()
             }.isSuccess
     val leaving = voiceOnlyAttempt || cleanup.removed || pending.removed
-    val outgoingMedia = !leaving || deleteDepartingOutgoingMedia(cleanup.account)
+    val legacyCache = voiceOnlyAttempt || cleanup.retiresSession || pending.retiresSession
+    val outgoingMedia = !leaving || deleteDepartingOutgoingMedia(cleanup.account, includeLegacyCache = legacyCache)
     return if (settlePendingVoiceOnly) {
         voice && outgoingMedia
     } else {

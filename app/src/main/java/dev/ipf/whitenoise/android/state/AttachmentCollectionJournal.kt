@@ -170,13 +170,14 @@ internal class AttachmentCollectionJournal(
 
     /**
      * Deletes expired records across conversations, retaining [protectedIds]. A malformed or unreadable record stays
-     * and keeps its copies, however old it is.
+     * and keeps its copies, however old it is. While any folder cannot be listed, no orphaned copy is deleted.
      */
     @Synchronized
     fun sweepExpired(protectedIds: Set<String> = emptySet()) {
         val now = clock()
         val held = protectedIds.mapTo(HashSet(), ::journalHash)
-        root.walkBottomUp().filter(File::isFile).forEach { file ->
+        var listedAll = true
+        root.walkBottomUp().onFail { _, _ -> listedAll = false }.filter(File::isFile).forEach { file ->
             if (file.extension == "json" && file.nameWithoutExtension in held) return@forEach
             when (readRecoverable(file, now)) {
                 is RecordReadOutcome.Valid -> held += file.nameWithoutExtension
@@ -186,7 +187,7 @@ internal class AttachmentCollectionJournal(
                 RecordReadOutcome.Removable -> deleteRecord(file)
             }
         }
-        draftSources?.sweepOrphans(held, now - ttlMs)
+        if (listedAll) draftSources?.sweepOrphans(held, now - ttlMs)
         root.walkBottomUp().filter { it.isDirectory && it != root && it.list().isNullOrEmpty() }.forEach(File::delete)
     }
 

@@ -55,6 +55,24 @@ class OutgoingMediaUnknownOwnershipTest {
         assertEquals(true, record.exists())
     }
 
+    /** A conversation folder that cannot be listed hides its records, so no copy is treated as an orphan. */
+    @Test
+    fun anUnlistableConversationFolderKeepsEveryOutgoingFile() {
+        val files = seed()
+        val conversation = checkNotNull(record().parentFile)
+        check(conversation.setReadable(false))
+        try {
+            assumeFalse(conversation.canRead())
+
+            runStartupSweep()
+
+            assertEquals(files, files.filter(File::exists))
+        } finally {
+            check(conversation.setReadable(true))
+        }
+        assertEquals(true, record().exists())
+    }
+
     /** The two sweeps the app runs when it starts, in the same order. */
     private fun runStartupSweep() {
         val journal = AttachmentCollectionJournal(noBackup, draftSources = CollectionDraftSourceFiles(context))

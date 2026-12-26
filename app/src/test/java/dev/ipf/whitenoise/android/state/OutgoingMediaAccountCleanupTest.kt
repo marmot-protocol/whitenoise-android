@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.OutgoingMediaDirs
+import dev.ipf.whitenoise.android.media.deleteUnkeptOriginals
 import dev.ipf.whitenoise.android.media.recordSharedPlaintextWipe
 import dev.ipf.whitenoise.android.media.recoverSharedPlaintextWipes
 import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
@@ -51,13 +52,14 @@ class OutgoingMediaAccountCleanupTest {
             val original = appState(listOf(account(LEAVING), account(SURVIVING)))
             val leaving = seed(LEAVING, 'a')
             val surviving = seed(SURVIVING, 'b')
+            val legacy = seedLegacyCache()
             val shareAccount = account(LEAVING).accountIdHex
             assertTrue(original.prepareAccountWipeCleanup(LEAVING, shareAccount, retireSession = true))
 
             recover(appState(listOf(account(SURVIVING))))
 
-            assertGone(leaving.journaled + leaving.loose)
-            assertPresent(surviving.journaled)
+            assertGone(leaving.journaled + leaving.loose + legacy.loose)
+            assertPresent(surviving.journaled + legacy.journaled)
         }
 
     /** A restart after an interrupted plain sign-out finishes removing the account's photos. */
@@ -67,13 +69,41 @@ class OutgoingMediaAccountCleanupTest {
             val original = appState(listOf(account(LEAVING), account(SURVIVING)))
             val leaving = seed(LEAVING, 'a')
             val surviving = seed(SURVIVING, 'b')
+            val legacy = seedLegacyCache()
             original.prepareSignOutCleanup(LEAVING)
 
             recover(appState(listOf(account(LEAVING, signedOut = true), account(SURVIVING))))
 
-            assertGone(leaving.journaled + leaving.loose)
-            assertPresent(surviving.journaled)
+            assertGone(leaving.journaled + leaving.loose + legacy.loose)
+            assertPresent(surviving.journaled + legacy.journaled)
         }
+
+    /** A survivor's send cannot be journaled between cleanup reading ownership and deleting. */
+    @Test
+    fun aSurvivorsAdmissionWaitsForTheCleanupDeletion() {
+        val state = appState(listOf(account(LEAVING), account(SURVIVING)))
+        val admitted = seed(SURVIVING, 'b')
+        val late = requireNotNull(createImageCaptureFile(context)).apply { writeText("late") }
+        val send = sentEarly(SURVIVING, fileProviderUri(context, late), id = "op-late")
+        val admission = Thread { state.attachmentCollections.start(send) }
+        var admittedDuringDeletion = false
+
+        assertTrue(
+            state.deleteDepartingOutgoingMedia(LEAVING) { directory, kept ->
+                if (admission.state == Thread.State.NEW) {
+                    admission.start()
+                    admission.join(ADMISSION_WAIT_MS)
+                    admittedDuringDeletion = !admission.isAlive
+                }
+                deleteUnkeptOriginals(directory, kept)
+            },
+        )
+        admission.join(TIMEOUT_MS)
+
+        assertFalse("the admission ran inside the cleanup", admittedDuringDeletion)
+        assertFalse("the admission finished", admission.isAlive)
+        assertPresent(admitted.journaled)
+    }
 
     /** Signing out of the active account keeps what another account's send still needs. */
     @Test
@@ -240,18 +270,29 @@ class OutgoingMediaAccountCleanupTest {
         return Seeded(journaled = listOf(capture, copy), loose = listOf(loose))
     }
 
+    /** Older builds' cache captures: one a survivor's send names, and one no record names. */
+    private fun seedLegacyCache(): Seeded {
+        val directory = File(context.cacheDir, MediaCacheDirs.CAMERA).apply { mkdirs() }
+        val named = File(directory, "capture_101.jpg").apply { writeText("survivor") }
+        val loose = File(directory, "capture_102.jpg").apply { writeText("loose") }
+        val uri = Uri.parse("content://${context.packageName}.fileprovider/camera/${named.name}")
+        assertTrue(AttachmentCollectionJournal(noBackup).write(sentEarly(SURVIVING, uri, id = "op-legacy")))
+        return Seeded(journaled = listOf(named), loose = listOf(loose))
+    }
+
     private fun sentEarly(
         account: String,
         uri: Uri,
+        id: String = "op-$account",
     ): AttachmentCollectionOperation {
         val planned = listOf(PlannedCollectionItem("item", CollectionItemKind.DOCUMENT, 1L))
         val now = System.currentTimeMillis()
         return AttachmentCollectionOperation(
-            id = "op-$account",
+            id = id,
             accountRef = account,
             groupIdHex = "group",
             items = listOf(CollectionItem("item", uri.toString(), CollectionItemKind.DOCUMENT)),
-            chunks = planAttachmentChunks("op-$account", planned),
+            chunks = planAttachmentChunks(id, planned),
             createdAtMs = now,
             updatedAtMs = now,
             sentEarly = true,
@@ -326,5 +367,6 @@ class OutgoingMediaAccountCleanupTest {
         const val SURVIVING = "surviving"
         const val TIMEOUT_MS = 20_000L
         const val POLL_MS = 10L
+        const val ADMISSION_WAIT_MS = 500L
     }
 }

@@ -67,7 +67,6 @@ internal suspend fun WhiteNoiseAppState.wipeDecryptedMediaFromDisk(
         }
         // The leaving account's records go first, so what is still named afterwards belongs to a surviving account.
         if (wipedAccountRef != null && !deleteDepartingOutgoingMedia(wipedAccountRef)) failed = true
-        val kept = runCatching { attachmentCollections.journaledOriginals() }.getOrNull()
         if (retireSession) {
             dev.ipf.whitenoise.android.core.Nip05Resolver
                 .clearCache()
@@ -79,7 +78,9 @@ internal suspend fun WhiteNoiseAppState.wipeDecryptedMediaFromDisk(
             try {
                 val reportDiskFailure: (Throwable) -> Unit = { onFailure("disk media cache", it) }
                 runCatching { clearMediaDiskCaches(reportDiskFailure) }.onFailure(reportDiskFailure)
-                wipeSessionAttachmentPlaintext(appContext.cacheDir, appContext.noBackupFilesDir, kept, onFailure)
+                attachmentCollections.withJournaledOriginals { kept ->
+                    wipeSessionAttachmentPlaintext(appContext.cacheDir, appContext.noBackupFilesDir, kept, onFailure)
+                }
                 if (wipedAccountRef == null) {
                     runCatching { forwardRequestPersistence.clear() }
                         .onFailure { onFailure("pending forward request", it) }
@@ -90,7 +91,9 @@ internal suspend fun WhiteNoiseAppState.wipeDecryptedMediaFromDisk(
         } else if (wipedAccountRef != null) {
             retained =
                 runCatching {
-                    clearInactivePlaybackAndCheckRemaining(appContext.cacheDir, appContext.noBackupFilesDir, kept)
+                    attachmentCollections.withJournaledOriginals { kept ->
+                        clearInactivePlaybackAndCheckRemaining(appContext.cacheDir, appContext.noBackupFilesDir, kept)
+                    }
                 }.onFailure { onFailure("unattributed media", it) }
                     .getOrDefault(true)
         }

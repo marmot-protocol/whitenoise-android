@@ -153,6 +153,28 @@ class OutgoingOriginalOwnershipTest {
             assertTrue(composer.pendingMediaSlots.isEmpty())
         }
 
+    /** A single prepared photo goes as one message, and its originals still go while the chat stays open. */
+    @Test
+    fun aDirectSendReleasesItsOriginalWhileTheChatStaysOpen() =
+        earlyPhotoConversation { fixture ->
+            val context = fixture.state.appContext
+            val capture = requireNotNull(createImageCaptureFile(context)).apply { writeBytes(png(PICKED_WIDTH)) }
+            val paste = fixture.pasted("paste_4.png")
+            val cameras = PendingCameraCaptureFiles()
+            cameras.hold(capture, fileProviderUri(context, capture), "composer")
+            listOf(capture, paste).forEachIndexed { index, file ->
+                val slot = PendingMediaSlot("direct-$index", fileProviderUri(context, file))
+                val composer = fixture.composerWith(listOf(slot), cameras)
+                awaitUntil("photo prepared") { slot.id in composer.mediaDraftState.preparedAttachments() }
+
+                composer.sendWithCaption("", { fixture.events += "accepted $it" }, keepPdfMetadata = emptySet())
+                awaitUntil("original released") { !file.exists() }
+
+                assertTrue(composer.pendingMediaSlots.isEmpty())
+                assertTrue("no collection ran", fixture.operation == null && fixture.copies.isEmpty())
+            }
+        }
+
     /** A pasted picture named [name] in the durable paste folder. */
     private fun EarlyPhotoFixture.pasted(name: String): File {
         val directory = OutgoingMediaDirs.composerPaste(state.appContext.noBackupFilesDir).apply { mkdirs() }

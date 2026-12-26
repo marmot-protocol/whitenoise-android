@@ -41,6 +41,8 @@ internal data class AccountWipeCleanup(
     val deviceResiduePending: Boolean = false,
     /** Account-private cleanup already finished; only [deviceResiduePending] remains in this record (#5398). */
     val deviceResidueOnly: Boolean = false,
+    /** The wiped account held the session, so a restart must also sweep older builds' cache camera and paste files. */
+    val sessionRetired: Boolean = false,
 )
 
 /** Snapshot of all wipe-journal entries on disk, identifying any unreadable or mismatched records (#5129). */
@@ -76,6 +78,7 @@ internal class AccountWipeCleanupJournal(
                         .put("fcmTokenDelete", cleanup.fcmTokenDelete)
                         .put("deviceResiduePending", cleanup.deviceResiduePending)
                         .put("deviceResidueOnly", cleanup.deviceResidueOnly)
+                        .put("sessionRetired", cleanup.sessionRetired)
                         .toString()
                         .toByteArray(Charsets.UTF_8)
                 val output = file.startWrite()
@@ -207,6 +210,7 @@ internal class AccountWipeCleanupJournal(
                     fcmTokenDelete = value.optBoolean("fcmTokenDelete", false),
                     deviceResiduePending = value.optBoolean("deviceResiduePending", false),
                     deviceResidueOnly = value.optBoolean("deviceResidueOnly", false),
+                    sessionRetired = value.optBoolean("sessionRetired", false),
                 )
             check(fileFor(cleanup.account).baseFile.name == name)
             cleanup
@@ -267,7 +271,10 @@ internal suspend fun WhiteNoiseAppState.prepareAccountWipeCleanup(
                         accountRef = accountRef,
                         shareAccount = shareAccount,
                         owed = owed,
-                    ).copy(fcmTokenDelete = fcmTokenDelete)
+                    ).copy(
+                        fcmTokenDelete = fcmTokenDelete,
+                        sessionRetired = retireSession || existing?.sessionRetired == true,
+                    )
                 journal.record(record).also { recorded ->
                     if (recorded) unrecordedAccountWipeRemovals -= accountRef
                     if (recorded) {

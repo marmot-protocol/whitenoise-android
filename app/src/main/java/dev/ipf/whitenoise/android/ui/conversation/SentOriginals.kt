@@ -26,27 +26,25 @@ internal fun ConversationMediaDraftState.leaveOriginalsToSend(
 }
 
 /**
- * Deletes the camera and pasted originals of [sent] picks that the accepted send replaced with its own copies, once
- * no send reads them and none of the [remaining] shelf slots shows them.
+ * Deletes the camera and pasted originals of [sent] picks once the accepted send no longer needs them: a collection
+ * replaced them with its own copies, or a direct send carries its own bytes. One that a send in memory or in the
+ * journal still names, or that a [remaining] shelf slot shows, stays.
  */
-internal fun WhiteNoiseAppState.releaseReplacedOriginals(
+internal fun WhiteNoiseAppState.releaseSentOriginals(
     sent: List<PendingMediaSlot>,
     remaining: List<PendingMediaSlot>,
 ) {
-    val items = collectionItems()
-    val needed = items.mapTo(HashSet()) { it.uri }
+    val needed = collectionItems().mapTo(HashSet()) { it.uri }
     remaining.forEach { needed += it.uri.toString() }
-    val copied = items.associate { it.id to it.uri }
-    val replaced =
-        sent.filter { slot ->
-            val uri = slot.uri.toString()
-            copied[slot.id]?.let { it != uri } == true && uri !in needed
-        }
-    if (replaced.isEmpty()) return
+    val released = sent.filter { it.uri.toString() !in needed }
+    if (released.isEmpty()) return
     launchMutation {
         withContext(Dispatchers.IO) {
-            replaced.forEach { slot ->
-                appOwnedOriginal(appContext, slot.uri)?.let(AttachmentPlaintextCache::deleteNowOrOnRelease)
+            val originals = released.mapNotNull { appOwnedOriginal(appContext, it.uri) }
+            attachmentCollections.withJournaledOriginals { named ->
+                if (named != null) {
+                    originals.filter { it.name !in named }.forEach(AttachmentPlaintextCache::deleteNowOrOnRelease)
+                }
             }
         }
     }
