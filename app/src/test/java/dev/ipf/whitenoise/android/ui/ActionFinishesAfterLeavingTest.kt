@@ -50,6 +50,7 @@ import dev.ipf.whitenoise.android.ui.devices.COMPROMISE_CARD_HIDE_TAG
 import dev.ipf.whitenoise.android.ui.devices.SignInAlertChatListNotice
 import dev.ipf.whitenoise.android.ui.settings.DiagnosticsImprovementsScreen
 import dev.ipf.whitenoise.android.ui.settings.PrivacyAuditFixture
+import dev.ipf.whitenoise.android.ui.settings.RELAY_HEALTH_RESTORE_TAG
 import dev.ipf.whitenoise.android.ui.settings.RelaysScreen
 import dev.ipf.whitenoise.android.ui.settings.health
 import dev.ipf.whitenoise.android.ui.settings.privacyAppState
@@ -139,6 +140,47 @@ class ActionFinishesAfterLeavingTest {
 
         await { finished.size == warnings.size }
         assertEquals(List(warnings.size) { DISMISS_RELAY }, finished)
+    }
+
+    /** Restoring dismissed relay warnings finishes after Relays closes. */
+    @Test fun showingDismissedRelayWarningsFinishes() {
+        val warning = warning(kind = RelayWarningKindFfi.INBOX_RELAY_FAILING, relays = listOf(RELAY))
+        val dismissed = listOf(warning.copy(dismissed = true))
+        val state = appState { method, _ -> relayAnswer(method, dismissed) }
+        show { RelaysScreen(appState = state, onBack = {}) }
+        await { compose.onAllNodesWithTag(RELAY_HEALTH_RESTORE_TAG).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag(RELAY_HEALTH_RESTORE_TAG).performScrollTo().performClick()
+        await { started.isNotEmpty() }
+
+        leave()
+        answer.complete(Unit)
+
+        await { finished.isNotEmpty() }
+        assertEquals(listOf(RESTORE_RELAYS), finished)
+    }
+
+    /** A queued dismissal from before reopening Relays cannot undo a later Show dismissed warnings tap. */
+    @Test fun queuedDismissalDoesNotUndoLaterRestoreAfterReopen() {
+        val kinds = listOf(RelayWarningKindFfi.INBOX_RELAY_FAILING, RelayWarningKindFfi.NIP65_RELAY_UNREACHABLE)
+        val initialWarnings = kinds.map { warning(kind = it, relays = listOf(RELAY)) }
+        var shownWarnings = initialWarnings
+        val state = appState { method, _ -> relayAnswer(method, shownWarnings) }
+        show { RelaysScreen(appState = state, onBack = {}) }
+        val buttons = kinds.map { "relay-warning.${it.name}.dismiss" }
+        await { buttons.all { compose.onAllNodesWithTag(it).fetchSemanticsNodes().isNotEmpty() } }
+        buttons.forEach { compose.onNodeWithTag(it).performScrollTo().performClick() }
+        await { started.size == 1 }
+
+        leave()
+        shownWarnings = listOf(initialWarnings.first().copy(dismissed = true), initialWarnings.last())
+        compose.runOnIdle { open = true }
+        await { compose.onAllNodesWithTag(RELAY_HEALTH_RESTORE_TAG).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag(RELAY_HEALTH_RESTORE_TAG).performScrollTo().performClick()
+
+        answer.complete(Unit)
+
+        await { RESTORE_RELAYS in finished }
+        assertEquals(listOf(DISMISS_RELAY, RESTORE_RELAYS), finished)
     }
 
     /** Saying that a chat's upgrade will not arrive finishes after the chat closes. */
@@ -309,7 +351,7 @@ class ActionFinishesAfterLeavingTest {
                         started += name
                         answer.await()
                         finished += name
-                        if (name == DISMISS_RELAY) health() else Unit
+                        if (name == DISMISS_RELAY || name == RESTORE_RELAYS) health() else Unit
                     }
                     @Suppress("UNCHECKED_CAST")
                     change.startCoroutineUninterceptedOrReturn(args.last() as Continuation<Any?>)
@@ -396,8 +438,9 @@ class ActionFinishesAfterLeavingTest {
         const val RELAY = "wss://relay.example.com"
         const val HIDE_WARNING = "dismissCompromiseWarning"
         const val DISMISS_RELAY = "dismissRelayWarning"
+        const val RESTORE_RELAYS = "clearDismissedRelayWarnings"
         const val DISMISS_UPGRADE = "dismissReinitSuccessorNotice"
         const val CONFIRM_KEY = "confirmPeerPqKey"
-        val HELD = setOf(HIDE_WARNING, DISMISS_RELAY, DISMISS_UPGRADE, CONFIRM_KEY)
+        val HELD = setOf(HIDE_WARNING, DISMISS_RELAY, RESTORE_RELAYS, DISMISS_UPGRADE, CONFIRM_KEY)
     }
 }

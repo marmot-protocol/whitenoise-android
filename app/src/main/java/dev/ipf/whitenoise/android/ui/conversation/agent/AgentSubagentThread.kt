@@ -42,17 +42,22 @@ internal fun rememberSubagentThreadTask(
     controller: ConversationController,
     page: TimelinePageFfi?,
     taskId: String?,
+    onReadSettled: (() -> Unit)? = null,
 ): AgentItem? {
     val account = controller.conversationAccountRef
     val input =
         key(controller, account, taskId) {
             produceState<AgentItemReader.Input?>(null, page) {
                 if (taskId == null || account == null) return@produceState
-                runCatchingCancellable {
-                    controller.appState.marmotIo {
-                        retainedThreadParent(account, controller.group.groupIdHex, taskId)
-                    }
-                }.onSuccess { value = it?.subagentTaskInput() }
+                try {
+                    runCatchingCancellable {
+                        controller.appState.marmotIo {
+                            retainedThreadParent(account, controller.group.groupIdHex, taskId)
+                        }
+                    }.onSuccess { value = it?.subagentTaskInput() }
+                } finally {
+                    onReadSettled?.invoke()
+                }
             }.value
         }
     return remember(controller, input, taskId) {

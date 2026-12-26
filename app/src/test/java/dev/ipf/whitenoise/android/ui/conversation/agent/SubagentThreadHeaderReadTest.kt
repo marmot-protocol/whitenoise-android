@@ -33,7 +33,7 @@ class SubagentThreadHeaderReadTest {
     @get:Rule val compose = createComposeRule()
 
     private val controllers = mutableListOf<ConversationController>()
-    private val reads = AtomicInteger()
+    private val settledReads = AtomicInteger()
     private var page by mutableStateOf(TimelinePageFfi(emptyList(), hasMoreBefore = false, hasMoreAfter = false))
     private var taskId by mutableStateOf<String?>(null)
     private val shown = CopyOnWriteArrayList<AgentItem?>()
@@ -76,9 +76,9 @@ class SubagentThreadHeaderReadTest {
         openThread()
 
         read = { throw MarmotKitException.AccountWorkerResponseTimedOut() }
-        val before = reads.get()
+        val before = settledReads.get()
         compose.runOnIdle { taskId = "ef".repeat(32) }
-        await { reads.get() > before }
+        await { settledReads.get() > before }
         compose.waitForIdle()
 
         assertNull(shown.last())
@@ -89,27 +89,27 @@ class SubagentThreadHeaderReadTest {
         val controller =
             createForwardLocalProbeController(
                 controllers = controllers,
-                onOpenMessageWindow = {
-                    reads.incrementAndGet()
-                    read()
-                },
+                onOpenMessageWindow = { read() },
             ) { emptyList() }
         val task = subagentTask(controller.group.groupIdHex)
         read = { task }
         taskId = task.messageIdHex
         compose.setContent {
-            val current = rememberSubagentThreadTask(controller, page, taskId)
+            val current =
+                rememberSubagentThreadTask(controller, page, taskId) {
+                    settledReads.incrementAndGet()
+                }
             SideEffect { shown += current }
         }
         await { shown.lastOrNull()?.rowId == task.messageIdHex }
         return task
     }
 
-    /** Delivers a changed activity page, as a new row does, and waits for the read it causes. */
+    /** Delivers a changed activity page, as a new row does, and waits for the read it causes to settle. */
     private fun pageChanges() {
-        val before = reads.get()
+        val before = settledReads.get()
         compose.runOnIdle { page = page.copy(hasMoreBefore = !page.hasMoreBefore) }
-        await { reads.get() > before }
+        await { settledReads.get() > before }
         compose.waitForIdle()
     }
 

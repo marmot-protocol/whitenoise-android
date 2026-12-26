@@ -36,12 +36,38 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.WeakHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 /** How often Relays re-reads health while a check it did not start is running; that check may end without an event. */
 private const val BACKGROUND_CHECK_POLL_MS = 2_000L
 
 /** How long Relays waits before reopening a liveness stream that ended or failed to open. */
 private const val LIVENESS_RETRY_MS = 2_000L
+
+/**
+ * Serializes warning dismissals and restores for one account across Relays remounts, and tracks restores so a queued
+ * dismissal from before a restore cannot re-dismiss warnings after the restore clears them.
+ */
+internal class RelayWarningMutations {
+    val lock = Mutex()
+    val restoreGeneration = AtomicLong(0L)
+}
+
+private val sharedRelayWarningMutations =
+    WeakHashMap<WhiteNoiseAppState, MutableMap<Pair<Int, String>, RelayWarningMutations>>()
+
+/** Returns the shared warning-mutation queue for [account] in [appState]'s current runtime. */
+private fun relayWarningMutations(
+    appState: WhiteNoiseAppState,
+    runtimeGeneration: Int,
+    account: String,
+): RelayWarningMutations =
+    synchronized(sharedRelayWarningMutations) {
+        sharedRelayWarningMutations
+            .getOrPut(appState) { mutableMapOf() }
+            .getOrPut(runtimeGeneration to account) { RelayWarningMutations() }
+    }
 
 /**
  * MDK's relay health for one account while Relays shows it: a status per relay and warnings about the inbox list.
@@ -55,6 +81,7 @@ internal class AccountRelayHealthState(
     private val inboxCheck: suspend () -> AccountRelayHealthFfi,
     private val dismissWarning: suspend (AccountRelayWarningFfi) -> AccountRelayHealthFfi = { read() },
     private val restoreWarnings: suspend () -> AccountRelayHealthFfi = { read() },
+    private val warningMutations: RelayWarningMutations = RelayWarningMutations(),
 ) {
     var health by mutableStateOf<AccountRelayHealthFfi?>(null)
         private set
@@ -65,7 +92,6 @@ internal class AccountRelayHealthState(
     // Advances on every read and every check answer, so a read that resumes after a newer answer drops its own.
     private var answer = 0L
     private var activeRefresh: CompletableDeferred<Unit>? = null
-    private val mutations = Mutex()
 
     /** A check this screen asked for is waiting, or MDK reports one running on some relay. */
     val checking: Boolean get() = requested || backgroundChecking
@@ -98,19 +124,32 @@ internal class AccountRelayHealthState(
 
     /**
      * Dismisses [warning] in MDK, which keeps it dismissed until its snooze ends, its severity rises or its relays
-     * change. A refused or stale dismissal re-reads, so the screen shows what MDK reports now.
+     * change. A refused or stale dismissal re-reads, so the screen shows what MDK reports now. A dismissal queued
+     * before a later restore does not apply after that restore.
      */
-    suspend fun dismiss(warning: AccountRelayWarningFfi) = answerWith { dismissWarning(warning) }
+    suspend fun dismiss(warning: AccountRelayWarningFfi) {
+        val generationAtTap = warningMutations.restoreGeneration.get()
+        answerWith {
+            if (warningMutations.restoreGeneration.get() != generationAtTap) {
+                read()
+            } else {
+                dismissWarning(warning)
+            }
+        }
+    }
 
     /** Brings back every warning dismissed for this account; a failure re-reads what MDK reports now. */
-    suspend fun restoreDismissed() = answerWith { restoreWarnings() }
+    suspend fun restoreDismissed() {
+        warningMutations.restoreGeneration.incrementAndGet()
+        answerWith { restoreWarnings() }
+    }
 
     /**
      * Shows the health [call] returns over any read still in flight; a failed call re-reads instead. Calls run one at a
-     * time, so a slow earlier answer cannot replace a newer one.
+     * time per account across Relays remounts, so a slow earlier answer cannot replace a newer one.
      */
     private suspend fun answerWith(call: suspend () -> AccountRelayHealthFfi) =
-        mutations.withLock {
+        warningMutations.lock.withLock {
             runCatchingCancellable { call() }
                 .onSuccess {
                     answer++
@@ -222,6 +261,7 @@ internal fun rememberRelayHealthEvents(
                         }
                     },
                     restoreWarnings = { appState.marmotIo { clearDismissedRelayWarnings(ref) } },
+                    warningMutations = relayWarningMutations(appState, appState.runtimeGeneration, ref),
                 )
             }
         }
