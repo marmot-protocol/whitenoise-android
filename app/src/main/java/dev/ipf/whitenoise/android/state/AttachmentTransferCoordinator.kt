@@ -116,6 +116,15 @@ internal class AttachmentTransferCoordinator(
         read: NativeOutcomeRead,
     ): Boolean = synchronized(lock) { policyBlocks.storeOutcomeReadIfCurrent(key, expectedHeld, read) }
 
+    /** Clears any superseded pending or unconfirmed Cancel claim once a native Retry is accepted. */
+    fun clearPendingCancellation(key: String) {
+        synchronized(lock) {
+            cancellations.remove(key)
+            cancellationStates[key]?.value = AttachmentCancellationState.None
+            retireStateIfUnused(key)
+        }
+    }
+
     /**
      * Publishes an immediate explicit retry-admission failure when no transfer for [key] can be joined. The retry
      * superseded any pending Cancel, whose acknowledgement will not arrive, so its claim is dropped. A body verified
@@ -250,12 +259,14 @@ internal class AttachmentTransferCoordinator(
                 if (stateBeforeDownload != AttachmentTransferState.Available) {
                     state.value = AttachmentTransferState.Downloading
                 }
-                scope
-                    .async(start = CoroutineStart.LAZY) {
+                lateinit var owner: Deferred<ByteArray>
+                owner =
+                    scope.async(start = CoroutineStart.LAZY) {
                         runTransfer(
                             key,
                             state,
                             stateBeforeDownload,
+                            owner,
                             lifetime,
                             token,
                             load,
@@ -263,10 +274,10 @@ internal class AttachmentTransferCoordinator(
                             automatic,
                             referenceKey,
                         )
-                    }.also {
-                        active[key] = it
-                        created = true
                     }
+                active[key] = owner
+                created = true
+                owner
             }
         if (created) {
             deferred.invokeOnCompletion {
@@ -289,6 +300,7 @@ internal class AttachmentTransferCoordinator(
         key: String,
         state: MutableStateFlow<AttachmentTransferState>,
         stateBeforeDownload: AttachmentTransferState,
+        owner: Deferred<ByteArray>,
         lifetime: StalenessGuard,
         token: Long,
         load: suspend () -> ByteArray,
@@ -301,16 +313,18 @@ internal class AttachmentTransferCoordinator(
             // MDK rejects empty plaintext when creating media; receiving an empty result violates that contract.
             check(bytes.isNotEmpty()) { "attachment download returned empty plaintext" }
             val retained = probeAvailability(availableAfterLoad)
-            publishOwnedTerminalState(key, state, lifetime, token, attachmentStateAfterRetention(retained))
+            publishOwnedTerminalState(key, state, owner, lifetime, token, attachmentStateAfterRetention(retained))
             bytes
         } catch (cancellation: CancellationException) {
-            publishOwnedTerminalState(key, state, lifetime, token, cancellationTerminalState(stateBeforeDownload))
+            val terminal = cancellationTerminalState(stateBeforeDownload)
+            publishOwnedTerminalState(key, state, owner, lifetime, token, terminal)
             throw cancellation
         } catch (exception: Exception) {
             val allowAutoDeferral = automatic && !isTapped(key)
             publishLoadFailure(
                 key,
                 state,
+                owner,
                 lifetime,
                 token,
                 exception,
@@ -345,7 +359,7 @@ internal class AttachmentTransferCoordinator(
                 cancellations[key] = claim
                 cancellationFlow(key).value = AttachmentCancellationState.Pending
                 policyBlocks.clear(key)
-                terminalLifetime(key).advance()
+                ackLifetime(key).advance()
                 policyBlocks.setInteractiveActive(key, false)
                 active.remove(key)?.also { tapped -= it }
             }
@@ -374,6 +388,7 @@ internal class AttachmentTransferCoordinator(
     private suspend fun publishLoadFailure(
         key: String,
         state: MutableStateFlow<AttachmentTransferState>,
+        owner: Deferred<ByteArray>,
         lifetime: StalenessGuard,
         token: Long,
         exception: Exception,
@@ -388,7 +403,7 @@ internal class AttachmentTransferCoordinator(
             }
         // A tap can join while the availability probe suspends, so it is read again when the result publishes.
         val tappedTerminal = reason?.let { exception.failedTransferState(automatic = false) }
-        publishOwnedTerminalState(key, state, lifetime, token, terminal, reason, referenceKey, tappedTerminal)
+        publishOwnedTerminalState(key, state, owner, lifetime, token, terminal, reason, referenceKey, tappedTerminal)
     }
 
     /**
@@ -399,6 +414,7 @@ internal class AttachmentTransferCoordinator(
     private fun publishOwnedTerminalState(
         key: String,
         state: MutableStateFlow<AttachmentTransferState>,
+        owner: Deferred<ByteArray>,
         lifetime: StalenessGuard,
         token: Long,
         value: AttachmentTransferState,
@@ -407,10 +423,9 @@ internal class AttachmentTransferCoordinator(
         tappedValue: AttachmentTransferState? = null,
     ) {
         synchronized(lock) {
-            if (terminalLifetimes[key] === lifetime && states[key] === state) {
-                // Not filtered to joinable owners: any replacement advances the token, so while it is current the
-                // slot holds only the publisher, whose tap still counts if it was cancelled from outside.
-                val tapJoined = tappedValue != null && active[key]?.let { it in tapped } == true
+            if (active[key] === owner && terminalLifetimes[key] === lifetime && states[key] === state) {
+                // active[key] === owner fences cancelled or replaced owners before their coroutine finishes unwinding.
+                val tapJoined = tappedValue != null && owner in tapped
                 lifetime.runIfCurrent(token) {
                     if (tapJoined) {
                         publishTerminalState(key, state, checkNotNull(tappedValue), null, referenceKey)

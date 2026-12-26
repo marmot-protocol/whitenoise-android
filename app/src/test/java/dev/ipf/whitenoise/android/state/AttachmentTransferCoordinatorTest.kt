@@ -26,6 +26,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicInteger
 
+@Suppress("LargeClass") // Cohesive attachment transfer lifecycle, retry, and cancellation test matrix.
 class AttachmentTransferCoordinatorTest {
     @Test
     fun availabilityPublishedAfterRegistrationBeforeSuspensionIsNotLost() =
@@ -639,6 +640,53 @@ class AttachmentTransferCoordinatorTest {
             acknowledge(true)
             assertEquals(AttachmentTransferState.Cancelled, state.value)
             assertEquals(AttachmentCancellationState.None, coordinator.cancellationState("file").value)
+        }
+
+    /** A verified cache hit started before Cancel still promotes to Available while a miss stays fenced. */
+    @Test
+    fun cacheHitStartedBeforeCancelPromotesToAvailableWhileUnwinding() =
+        withCoordinator { coordinator ->
+            listOf(
+                true to AttachmentTransferState.Available,
+                false to AttachmentTransferState.Downloading,
+            ).forEach { (cached, expected) ->
+                val key = "pre-cancel-$cached"
+                val state = coordinator.acquireState(key, initiallyAvailable = false)
+                val probe = CompletableDeferred<Boolean>()
+                val refresh = async(start = CoroutineStart.UNDISPATCHED) { coordinator.refresh(key) { probe.await() } }
+                val acknowledge = coordinator.cancel(key, nativeActive = true)
+
+                probe.complete(cached)
+                refresh.await()
+                assertEquals(expected, state.value)
+                if (cached) {
+                    assertEquals(AttachmentCancellationState.None, coordinator.cancellationState(key).value)
+                    acknowledge(true)
+                    assertEquals(AttachmentTransferState.Available, state.value)
+                } else {
+                    assertEquals(AttachmentCancellationState.Pending, coordinator.cancellationState(key).value)
+                }
+            }
+        }
+
+    /** An accepted in-place retry clears a retained unconfirmed Cancel claim even without starting a load. */
+    @Test
+    fun clearPendingCancellationClearsUnconfirmedClaimForInPlaceRetry() =
+        withCoordinator { coordinator ->
+            coordinator.acquireState("file", initiallyAvailable = false)
+            val unwinding = unwindingTransfer(coordinator)
+            val acknowledge = coordinator.cancel("file")
+            acknowledge(false)
+            unwinding.finish()
+            coordinator.releaseState("file")
+
+            val state = coordinator.acquireState("file", initiallyAvailable = false)
+            assertEquals(AttachmentCancellationState.Unconfirmed, coordinator.cancellationState("file").value)
+
+            coordinator.clearPendingCancellation("file")
+            assertEquals(AttachmentCancellationState.None, coordinator.cancellationState("file").value)
+            acknowledge(true)
+            assertEquals(AttachmentTransferState.Failed, state.value)
         }
 
     /** A transfer whose load keeps running after cancellation until [finish] is called. */
