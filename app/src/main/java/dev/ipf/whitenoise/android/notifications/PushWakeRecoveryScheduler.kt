@@ -37,20 +37,18 @@ internal object PushWakeRecoveryScheduler {
         nowMs: () -> Long = System::currentTimeMillis,
     ): Boolean =
         runCatching {
+            val workManager = WorkManager.getInstance(context)
+            var queued = emptyList<WorkInfo>()
             schedule(
                 store = PushTokenStore.create(context),
                 states = {
-                    WorkManager
-                        .getInstance(context)
-                        .getWorkInfosForUniqueWork(WORK_NAME)
-                        .get()
-                        .filter { it.id != caller }
-                        .map { it.state }
+                    queued = workManager.getWorkInfosForUniqueWork(WORK_NAME).get().filter { it.id != caller }
+                    queued.map { it.state }
                 },
                 nowMs = nowMs,
+                advance = { queued.forEach { advanceDelayedPushWake(workManager, it) } },
                 enqueue = { delayMs ->
-                    WorkManager
-                        .getInstance(context)
+                    workManager
                         .enqueueUniqueWork(
                             WORK_NAME,
                             ExistingWorkPolicy.APPEND_OR_REPLACE,
@@ -64,18 +62,27 @@ internal object PushWakeRecoveryScheduler {
             false
         }
 
-    /** Injectable transaction boundary used by both real database integration and deterministic race tests. */
+    /**
+     * Injectable transaction boundary used by both real database integration and deterministic race tests.
+     * When recovery is due now but a queued successor still waits out a backoff or cooldown that no longer applies,
+     * [advance] pulls it forward instead of leaving every later wake behind it.
+     */
     internal fun schedule(
         store: PushTokenStore,
         states: () -> List<WorkInfo.State>,
         nowMs: () -> Long = System::currentTimeMillis,
+        advance: () -> Unit = {},
         enqueue: (Long) -> Unit,
     ): Boolean =
         synchronized(lock) {
             runCatching {
                 if (!store.pushWakeRecoveryOwed()) return@synchronized true
                 val current = states()
-                if (!hasQueuedPushWake(current)) enqueue(pushWakeSuccessorDelayMs(store, current, nowMs()))
+                val delayMs = pushWakeSuccessorDelayMs(store, current, nowMs())
+                when {
+                    !hasQueuedPushWake(current) -> enqueue(delayMs)
+                    delayMs == 0L -> advance()
+                }
                 PushWakeDiagnostics.event(PushWakeEvent.Scheduled)
             }.onFailure { PushWakeDiagnostics.event(PushWakeEvent.ScheduleFailed) }.isSuccess
         }
@@ -103,13 +110,28 @@ internal fun hasQueuedPushWake(states: List<WorkInfo.State>): Boolean =
         state == WorkInfo.State.ENQUEUED || state == WorkInfo.State.BLOCKED
     }
 
+/**
+ * Rewrites a queued request that has not run yet to start without its initial delay. A retried request keeps
+ * WorkManager's backoff, and running or blocked work is left alone.
+ */
+private fun advanceDelayedPushWake(
+    workManager: WorkManager,
+    info: WorkInfo,
+) {
+    if (info.state != WorkInfo.State.ENQUEUED || info.runAttemptCount > 0 || info.initialDelayMillis == 0L) return
+    // Best effort: the queued request still owns the obligation if the rewrite loses a race with its start.
+    runCatching { workManager.updateWork(pushWakeWorkRequest(false, Build.VERSION.SDK_INT, id = info.id)).get() }
+}
+
 /** Builds one connected-network request; quota rejection downgrades to regular work. */
 internal fun pushWakeWorkRequest(
     expedited: Boolean,
     sdk: Int,
     delayMs: Long = 0L,
+    id: UUID? = null,
 ): OneTimeWorkRequest =
     OneTimeWorkRequestBuilder<PushWakeRecoveryWorker>()
+        .apply { if (id != null) setId(id) }
         .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
         .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, PUSH_WAKE_BACKOFF_MS, TimeUnit.MILLISECONDS)
         .apply {

@@ -173,7 +173,7 @@ class PushTokenStoreTest {
         assertTrue(store.pushWakeReopenRequested())
     }
 
-    /** Success, acknowledgement and an abandoned reservation each drop an owed reopen with the episode it belonged to. */
+    /** Success, acknowledgement and an abandoned reservation each drop an owed reopen with its episode. */
     @Test
     fun endedEpisodeDropsItsOwedReopen() {
         val endings =

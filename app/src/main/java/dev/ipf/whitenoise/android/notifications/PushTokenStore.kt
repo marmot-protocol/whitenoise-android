@@ -233,9 +233,7 @@ class PushTokenStore(
             .edit()
             .remove(KEY_PENDING_PUSH_WAKE_CATCH_UP_GENERATION)
             .remove(KEY_PENDING_PUSH_WAKE_CATCH_UP)
-            .remove(KEY_WAKE_ATTEMPTS)
-            .remove(KEY_WAKE_RETRY_AT)
-            .remove(KEY_WAKE_REOPEN_REQUESTED)
+            .clearPushWakeEpisode()
             .commit()
 
     /** Returns the shared service/worker budget; changing owners never resets it. */
@@ -326,12 +324,7 @@ class PushTokenStore(
     @SuppressLint("ApplySharedPref")
     internal fun completePushWakeAttempt(): Boolean =
         synchronized(LOCK) {
-            preferences
-                .edit()
-                .remove(KEY_WAKE_ATTEMPTS)
-                .remove(KEY_WAKE_RETRY_AT)
-                .remove(KEY_WAKE_REOPEN_REQUESTED)
-                .commit()
+            preferences.edit().clearPushWakeEpisode().commit()
         }
 
     /**

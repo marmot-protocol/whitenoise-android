@@ -29,9 +29,7 @@ internal fun PushTokenStore.admitSpentPushWakeEpisodeLocked(
 ) {
     if (pushWakeAttempts() < PUSH_WAKE_MAX_ATTEMPTS) return
     if (pushWakeRetryDelay(nowMs) == 0L) {
-        editor.remove(KEY_WAKE_ATTEMPTS)
-        editor.remove(KEY_WAKE_RETRY_AT)
-        editor.remove(KEY_WAKE_REOPEN_REQUESTED)
+        editor.clearPushWakeEpisode()
     } else {
         editor.putBoolean(KEY_WAKE_REOPEN_REQUESTED, true)
     }
@@ -49,10 +47,13 @@ internal fun PushTokenStore.reopenRequestedPushWakeEpisode(nowMs: Long): Boolean
                 pushWakeReopenRequested() &&
                 pushWakeRetryDelay(nowMs) == 0L
         if (!due) return@synchronized true
-        preferences
-            .edit()
-            .remove(KEY_WAKE_ATTEMPTS)
-            .remove(KEY_WAKE_RETRY_AT)
-            .remove(KEY_WAKE_REOPEN_REQUESTED)
-            .commit()
+        preferences.edit().clearPushWakeEpisode().commit()
     }
+
+/** Ends the episode in this editor: its attempt count, its backoff or cooldown and any reopen it owes. */
+internal fun SharedPreferences.Editor.clearPushWakeEpisode(): SharedPreferences.Editor {
+    remove(KEY_WAKE_ATTEMPTS)
+    remove(KEY_WAKE_RETRY_AT)
+    remove(KEY_WAKE_REOPEN_REQUESTED)
+    return this
+}

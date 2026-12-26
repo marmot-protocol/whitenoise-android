@@ -187,7 +187,9 @@ class PushWakeExhaustedCooldownCoverageTest {
             assertEquals(WorkInfo.State.BLOCKED, unfinished().single { it.state != WorkInfo.State.RUNNING }.state)
 
             releaseNative.countDown()
-            awaitCondition { unfinished().none { it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.BLOCKED } }
+            awaitCondition {
+                unfinished().none { it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.BLOCKED }
+            }
             val cooldownEndsAt = clock.get() + store.pushWakeRetryDelay(clock.get())
             assertTrue(cooldownEndsAt > clock.get())
             runDueWorkAndSettle(initialDelayMet = false)
@@ -217,12 +219,34 @@ class PushWakeExhaustedCooldownCoverageTest {
 
             releaseNative.countDown()
             awaitCondition { unfinished().none { it.state == WorkInfo.State.RUNNING } }
-            assertTrue(unfinished().all { it.initialDelayMillis == 0L })
+            assertEquals(0L, unfinished().single().initialDelayMillis)
             runDueWorkAndSettle(initialDelayMet = false)
 
             assertEquals(2, nativeCatchUps.get())
             assertFalse(store.pushWakeCatchUpPending())
             assertEquals(0, store.pushWakeAttempts())
+        }
+
+    /**
+     * Interleaving: the final attempt runs outside WorkManager (the service or the app owns it), a wake during it
+     * queues a successor timed for the cooldown, then that attempt succeeds. The next wake pulls the queued successor
+     * forward, so neither wake waits out the cooldown the attempt pre-set.
+     */
+    @Test
+    fun successOutsideWorkManagerPullsTheCooldownSuccessorForward() =
+        runBlocking {
+            failAllButTheFinalAttempt()
+            assertTrue(store.claimPushWakeAttempt(clock.get()) != null)
+            assertEquals(PushWakeDispatch.Scheduled, coordinator().receive(PushWakePriority.High))
+            assertEquals(COOLDOWN_MS, unfinished().single().initialDelayMillis)
+
+            assertTrue(store.completePushWakeAttempt())
+            assertEquals(PushWakeDispatch.Scheduled, coordinator().receive(PushWakePriority.Normal))
+            assertEquals(0L, unfinished().single().initialDelayMillis)
+            runDueWorkAndSettle(initialDelayMet = false)
+
+            assertEquals(1, nativeCatchUps.get())
+            assertFalse(store.pushWakeCatchUpPending())
         }
 
     /** Spends the four-attempt budget through the store and returns when the resulting cooldown ends. */
@@ -237,14 +261,19 @@ class PushWakeExhaustedCooldownCoverageTest {
         return clock.get() + COOLDOWN_MS
     }
 
-    /** Spends three attempts, then runs a worker whose fourth attempt holds inside the native catch-up. */
-    private suspend fun holdFinalAttempt(failing: Boolean) {
+    /** Records a wake and fails every attempt but the last, leaving the clock where the final attempt may start. */
+    private fun failAllButTheFinalAttempt() {
         assertTrue(store.recordPendingPushWakeCatchUp())
         repeat(PUSH_WAKE_MAX_ATTEMPTS - 1) {
             assertTrue(store.claimPushWakeAttempt(clock.get()) != null)
             assertTrue(store.deferPushWakeRetry(clock.get()))
             clock.addAndGet(store.pushWakeRetryDelay(clock.get()))
         }
+    }
+
+    /** Spends three attempts, then runs a worker whose fourth attempt holds inside the native catch-up. */
+    private suspend fun holdFinalAttempt(failing: Boolean) {
+        failAllButTheFinalAttempt()
         val started = CompletableDeferred<Unit>()
         onNativeCatchUp = {
             started.complete(Unit)
