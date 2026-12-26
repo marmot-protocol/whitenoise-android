@@ -412,10 +412,10 @@ internal class MediaDownloadIntegrationFixture(
                     nativeAssetReads.incrementAndGet()
                     onReadAttachmentAsset()
                     val assetKey = args!![1] as String
-                    if (assetKey in unreadableRetainedKeys && jobs[assetKey]?.bytes == null) {
+                    if (assetKey in unreadableRetainedKeys) {
                         throw java.io.IOException("corrupt retained body")
                     }
-                    if (assetKey in unavailableChunkKeys && jobs[assetKey]?.bytes == null) {
+                    if (assetKey in unavailableChunkKeys) {
                         return@newProxyInstance AttachmentLocalBytesFfi(false, byteArrayOf())
                     }
                     val bytes = jobs[assetKey]?.bytes
@@ -612,8 +612,9 @@ internal class MediaDownloadIntegrationFixture(
         check(entered.trySend(call).isSuccess)
     }
 
-    /** Marks attachment [index] as having a retained descriptor whose body fails to read until redownloaded. */
+    /** Marks attachment [index] as a READY retained descriptor whose body fails to read. */
     fun markRetainedBodyUnreadable(index: Int) {
+        retainNatively(index, ByteArray(64))
         val request = qualifiedRequest(index)
         val target =
             AttachmentLocalTargetFfi(
@@ -624,8 +625,9 @@ internal class MediaDownloadIntegrationFixture(
         unreadableRetainedKeys.add(key(request.accountRef, request.groupIdHex, target))
     }
 
-    /** Marks attachment [index] as having a retained descriptor whose chunk read returns available=false. */
+    /** Marks attachment [index] as a READY retained descriptor whose chunk read returns available=false. */
     fun markRetainedChunkUnavailable(index: Int) {
+        retainNatively(index, ByteArray(64))
         val request = qualifiedRequest(index)
         val target =
             AttachmentLocalTargetFfi(

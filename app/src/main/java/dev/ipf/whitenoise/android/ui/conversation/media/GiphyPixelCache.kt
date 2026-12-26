@@ -29,14 +29,23 @@ internal fun clearGiphyPictures() {
     GiphyPreviewLoader.sharedPreviews.clear()
 }
 
-/** Observes [giphyByteCache] mutations so mounted GIPHY rows notice evicted bytes immediately. */
+/** Observes [giphyByteCache] mutations so mounted GIPHY rows notice evicted bytes even while queued behind a GIF. */
 @Composable
 internal fun rememberCachedGiphyBytes(
+    identity: Any,
     url: String?,
     retryToken: Int,
+    animationSource: InlineAnimationSource,
 ): ByteArray? {
     val cacheRevision by giphyByteCache.revisions.collectAsStateWithLifecycle()
-    return remember(url, retryToken, cacheRevision) { url?.let(giphyByteCache::get) }
+    val cached = remember(url, retryToken, cacheRevision) { url?.let(giphyByteCache::get) }
+    LaunchedEffect(identity, url, cached == null, animationSource.fileArrived) {
+        val evictedBeforeStart = cached == null && animationSource.fileArrived && !animationSource.playbackStarted
+        if (url != null && evictedBeforeStart) {
+            animationSource.reportMissingFile()
+        }
+    }
+    return cached
 }
 
 /** The still a returning row shows at once. Playback asks for the bytes again when they are gone. */

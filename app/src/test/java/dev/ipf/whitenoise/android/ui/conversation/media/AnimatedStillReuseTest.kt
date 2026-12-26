@@ -225,25 +225,29 @@ class AnimatedStillReuseTest {
         verifyFileIsFetchedToPlay()
     }
 
-    /** A retained descriptor whose body repeatedly fails to read falls back to network download when allowed. */
+    /** A retained READY descriptor whose body cannot be read does not loop and surfaces Retry without downloading. */
     @Test
-    fun aRememberedGifWhoseRetainedBodyCannotBeReadFallsBackToNetwork() {
+    fun aRememberedGifWhoseRetainedBodyCannotBeReadShowsRetryWithoutDownloading() {
         fixture.markRetainedBodyUnreadable(0)
         focused = true
         composeRule.runOnIdle(::rememberMovingStill)
         mount { Attachment("image/gif") }
-        verifyFileIsFetchedToPlay()
+        awaitRetry()
+        idleFrames()
+        assertEquals("MDK keeps READY rows intact, so no download starts", 0, fixture.calls.size)
         assertTrue(fixture.nativeAssetReads.get() > 0)
     }
 
-    /** A retained descriptor whose chunk returns available=false also triggers network recovery. */
+    /** A retained READY descriptor whose chunk returns available=false also settles on Retry without downloading. */
     @Test
-    fun aRememberedGifWhoseRetainedChunkIsUnavailableFallsBackToNetwork() {
+    fun aRememberedGifWhoseRetainedChunkIsUnavailableShowsRetryWithoutDownloading() {
         fixture.markRetainedChunkUnavailable(0)
         focused = true
         composeRule.runOnIdle(::rememberMovingStill)
         mount { Attachment("image/gif") }
-        verifyFileIsFetchedToPlay()
+        awaitRetry()
+        idleFrames()
+        assertEquals("MDK keeps READY rows intact, so no download starts", 0, fixture.calls.size)
         assertTrue(fixture.nativeAssetReads.get() > 0)
     }
 

@@ -396,6 +396,58 @@ class CustomEmojiLazyRenderTest {
         assertEquals("reopening Settings must not decode past the retry limit", 2, decodes.get())
     }
 
+    /** Another emoji failing while a first retry decode is suspended (even with two collectors) never cancels it. */
+    @Test
+    fun aLaterEmojiFailureDuringSuspendedRetryDoesNotCancelTheFirstRetry() {
+        val directory = folder.newFolder("emoji-concurrent-retry")
+        val waveBytes = samplePng(Color.RED)
+        val starBytes = samplePng(Color.BLUE)
+        directory.resolve("wave.png").writeBytes(waveBytes)
+        directory.resolve("star.png").writeBytes(starBytes)
+        val waveDecodes = AtomicInteger()
+        val starDecodes = AtomicInteger()
+        val retryEntered = java.util.concurrent.CountDownLatch(1)
+        val releaseRetry = java.util.concurrent.CountDownLatch(1)
+        val store =
+            CustomEmojiStore(directory, decodeImage = { bytes, _ ->
+                if (bytes.contentEquals(waveBytes)) {
+                    if (waveDecodes.incrementAndGet() == 1) {
+                        null
+                    } else {
+                        retryEntered.countDown()
+                        check(releaseRetry.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                        solidBitmap()
+                    }
+                } else {
+                    starDecodes.incrementAndGet()
+                    null
+                }
+            }).also { runBlocking { it.load() } }
+        var showStar by mutableStateOf(false)
+        composeRule.setContent {
+            // Two concurrent retryFailedDecodes collectors mirror MainShell + Settings mounted together.
+            LaunchedEffect(store) { store.retryFailedDecodes() }
+            LaunchedEffect(store) { store.retryFailedDecodes() }
+            Column {
+                store.emoji[WAVE]?.let { LoneCustomEmojiImage(LoneCustomEmoji(WAVE, it.art)) } ?: Text(WAVE)
+                if (showStar) {
+                    store.emoji[STAR]?.let { LoneCustomEmojiImage(LoneCustomEmoji(STAR, it.art)) } ?: Text(STAR)
+                }
+            }
+        }
+        awaitRendered({ "waveDecodes=${waveDecodes.get()} undrawable=${store.emoji.undrawable}" }) {
+            waveDecodes.get() == 1 && store.emoji[WAVE] == null
+        }
+        composeRule.mainClock.advanceTimeBy(CustomEmojiStore.FAILED_DECODE_RETRY_MS)
+        awaitRendered({ "waiting for wave retry decode to enter" }) { retryEntered.count == 0L }
+        composeRule.runOnIdle { showStar = true }
+        awaitRendered({ "starDecodes=${starDecodes.get()}" }) { starDecodes.get() >= 1 }
+        releaseRetry.countDown()
+        awaitRendered({ "waveDecodes=${waveDecodes.get()} cached=${store.cachedArtworkCount}" }) {
+            store.cachedArtworkCount == 1 && store.emoji[WAVE] != null
+        }
+    }
+
     /** A later failure on another emoji must not postpone the first emoji's already scheduled retry deadline. */
     @Test
     fun aLaterEmojiFailureDoesNotPostponeAnEarlierRetryDeadline() {

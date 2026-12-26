@@ -223,6 +223,77 @@ class HeldGifRetryTest {
         verifyLostFileNeedsATap(fetched = 1, played = 1)
     }
 
+    /** On Wi-Fi, evicting a retried GIPHY file while another GIF holds the inline slot immediately shows Retry. */
+    @Test
+    fun aTwiceEvictedGiphyOnWifiOffersRetryWhileAnotherGifPlays() {
+        fixture.enableAutomaticImages()
+        val accountId =
+            fixture.state.accounts
+                .single()
+                .accountIdHex
+        runBlocking { assertTrue(fixture.state.remoteGiphyAutoLoadPreferences.setEnabled(accountId, true)) }
+        giphyStills.put(PLAYING.url, still(moves = true), giphyStills.generation)
+        giphyByteCache.put(PLAYING.url, twoFrameGif())
+        mount {
+            Column {
+                if (playingShown) GiphyMessage(PLAYING)
+                if (heldShown) GiphyMessage()
+            }
+        }
+        awaitPlaying(started = 1)
+        composeRule.runOnIdle { heldShown = true }
+        awaitCondition { giphyFetches.size == 1 }
+        composeRule.runOnIdle { giphyFetches.single().complete(twoFrameGif()) }
+        awaitCondition { giphyByteCache.get(GIPHY.url) != null }
+        // First eviction while queued auto-reloads once; second eviction must surface Retry immediately while queued.
+        giphyByteCache.trimToSize(0L)
+        awaitCondition { giphyFetches.size == 2 }
+        composeRule.runOnIdle { giphyFetches.last().complete(twoFrameGif()) }
+        awaitCondition { giphyByteCache.get(GIPHY.url) != null }
+        giphyByteCache.trimToSize(0L)
+        awaitRetry()
+        composeRule.runOnIdle { assertEquals("Second eviction must wait for a tap", 2, giphyFetches.size) }
+    }
+
+    /** Enlarging a twice-evicted attachment tile must not reuse the earlier Retry consent without a fresh tap. */
+    @Test
+    fun resizingATwiceEvictedAttachmentGifDoesNotBypassRetryConsent() {
+        var tileSize by mutableStateOf(160.dp)
+        rememberAttachment(moves = true)
+        mount {
+            MediaImageGridTile(
+                messageIdHex = MESSAGE,
+                attachmentIndex = 0,
+                reference = GIF,
+                controller = controller,
+                appState = fixture.state,
+                mine = false,
+                onTap = {},
+                overflowCount = 0,
+                modifier = Modifier.size(tileSize),
+            )
+        }
+        awaitRetry()
+        retryButtons().onFirst().performClick()
+        awaitCondition { fixture.calls.size == 1 }
+        composeRule.runOnIdle { fixture.calls.single().succeed(twoFrameGif()) }
+        awaitPlaying(started = 1)
+
+        // Evict file from both host and native storage and let playback discover it missing (sets lostAgain = true).
+        composeRule.runOnIdle { focused = false }
+        idleFrames()
+        runBlocking { controller.evictCachedAttachment(MESSAGE, 0) }
+        fixture.evictNativeAsset(0)
+        composeRule.runOnIdle { focused = true }
+        awaitRetry()
+
+        // Enlarge the tile to raise requestedMaxEdgePx; must NOT auto-fetch without a new Retry tap.
+        composeRule.runOnIdle { tileSize = 320.dp }
+        idleFrames()
+        composeRule.runOnIdle { assertEquals("Resize must not reuse earlier Retry", 1, fixture.calls.size) }
+        retryButtons().assertCountEquals(1)
+    }
+
     /** Regaining automatic permission while a twice-evicted GIPHY card stays mounted must not fetch without a tap. */
     @Test
     fun aGiphyFileLostAgainDoesNotAutoFetchWhenAutomaticPermissionReturns() {

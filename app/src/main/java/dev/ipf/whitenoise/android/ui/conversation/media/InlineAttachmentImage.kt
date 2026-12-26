@@ -63,7 +63,7 @@ internal class InlineFileState {
     var autoReloadEpoch by mutableIntStateOf(0)
 
     /** Whether the file was present after playback last missed it. */
-    var arrived = false
+    var arrived by mutableStateOf(false)
 }
 
 /** A row-owned, local-only source. Holding this capability never grants permission to download bytes. */

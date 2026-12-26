@@ -203,7 +203,11 @@ internal fun RemoteGiphyMediaBubble(
     var retryToken by remember(identity) { mutableIntStateOf(0) }
     var handledRetryToken by remember(identity) { mutableIntStateOf(0) }
     val (viewerOpen, setViewerOpen) = rememberGiphyViewer(identity)
-    val cachedBytes = rememberCachedGiphyBytes(imageRequest?.url, retryToken)
+    val animationSource =
+        rememberInlineAnimationSource(identity, appState, controller.boundAccountRef, controller.group.groupIdHex) {
+            imageRequest?.url?.let(giphyByteCache::get)
+        }
+    val cachedBytes = rememberCachedGiphyBytes(identity, imageRequest?.url, retryToken, animationSource)
     val networkAllowed = remoteGiphyNetworkAllowed(controller, manualRequest, senderPubkeyHex, media.url)
     val shouldLoad =
         shouldLoadRemoteGiphyMedia(
@@ -213,10 +217,6 @@ internal fun RemoteGiphyMediaBubble(
             cachedAvailable = cachedBytes != null,
             ownerEligible = controller.ownsRetainedForegroundPresentation,
         )
-    val animationSource =
-        rememberInlineAnimationSource(identity, appState, controller.boundAccountRef, controller.group.groupIdHex) {
-            imageRequest?.url?.let(giphyByteCache::get)
-        }
     val clear = {
         failed = false
         animationSource.fileRestored()

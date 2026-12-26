@@ -170,6 +170,10 @@ internal class CustomEmojiStore(
     /** Cache keys currently permitted one retry decode while staying marked undrawable until decode succeeds. */
     private val retryAllowedKeys = HashSet<String>()
 
+    /** Cache keys currently running their timed retry decode so concurrent failures never cancel them. */
+    private val inFlightRetries = HashSet<String>()
+    private val retryOwner = Mutex()
+
     /** The [undrawableKeys] that still have their timed retry. */
     private val timedRetries = MutableStateFlow<Set<String>>(emptySet())
 
@@ -243,50 +247,51 @@ internal class CustomEmojiStore(
      * the next [trimMemory], so a broken one neither flickers nor costs a decode every minute.
      */
     suspend fun retryFailedDecodes() {
-        coroutineScope {
-            val timers = HashMap<String, Job>()
-            launch {
-                trimRetryVersion.collect { version ->
-                    if (version == 0L) return@collect
-                    val entriesToRetry =
-                        synchronized(cacheLock) {
-                            emoji.entries.filter { it.cacheKey in retryAllowedKeys }
+        retryOwner.withLock {
+            coroutineScope {
+                val timers = HashMap<String, Job>()
+                launch {
+                    trimRetryVersion.collect { version ->
+                        if (version == 0L) return@collect
+                        val entriesToRetry =
+                            synchronized(cacheLock) { emoji.entries.filter { it.cacheKey in retryAllowedKeys } }
+                        entriesToRetry.forEach { entry ->
+                            entry.cacheKey?.let { key -> launch { decodeAndCache(key, entry.file) } }
                         }
-                    entriesToRetry.forEach { entry ->
-                        val key = entry.cacheKey ?: return@forEach
-                        launch { decodeAndCache(key, entry.file) }
                     }
                 }
-            }
-            timedRetries.collect { keys ->
-                val iterator = timers.entries.iterator()
-                while (iterator.hasNext()) {
-                    val (key, job) = iterator.next()
-                    if (key !in keys) {
-                        job.cancel()
-                        iterator.remove()
-                    }
-                }
-                for (key in keys) {
-                    if (key !in timers) {
-                        timers[key] =
-                            launch {
-                                delay(FAILED_DECODE_RETRY_MS)
-                                val entry =
-                                    synchronized(cacheLock) {
-                                        if (key in undrawableKeys && key !in retriedKeys) {
-                                            retriedKeys.add(key)
-                                            retryAllowedKeys.add(key)
-                                            emoji.entries.firstOrNull { it.cacheKey == key }
-                                        } else {
-                                            null
+                timedRetries.collect { keys ->
+                    cancelStaleRetryTimers(timers, keys) { key -> synchronized(cacheLock) { key in inFlightRetries } }
+                    for (key in keys) {
+                        if (timers[key]?.isActive != true) {
+                            timers[key] =
+                                launch {
+                                    delay(FAILED_DECODE_RETRY_MS)
+                                    val entry =
+                                        synchronized(cacheLock) {
+                                            val eligible =
+                                                key in undrawableKeys &&
+                                                    key !in retriedKeys &&
+                                                    key !in inFlightRetries
+                                            if (eligible) {
+                                                inFlightRetries.add(key)
+                                                retryAllowedKeys.add(key)
+                                                emoji.entries.firstOrNull { it.cacheKey == key }
+                                            } else {
+                                                null
+                                            }
+                                        } ?: return@launch
+                                    try {
+                                        decodeAndCache(key, entry.file)
+                                    } finally {
+                                        synchronized(cacheLock) {
+                                            inFlightRetries.remove(key)
+                                            if (key in undrawableKeys) retriedKeys.add(key)
+                                            timedRetries.value = undrawableKeys - retriedKeys
                                         }
                                     }
-                                if (entry != null) decodeAndCache(key, entry.file)
-                                synchronized(cacheLock) {
-                                    timedRetries.value = undrawableKeys - retriedKeys
                                 }
-                            }
+                        }
                     }
                 }
             }
@@ -504,6 +509,22 @@ internal fun decodeSoftwareEmojiBitmap(
 ): android.graphics.Bitmap? =
     dev.ipf.whitenoise.android.media.MediaPipeline
         .decodeSampledBitmap(bytes, EMOJI_DECODE_PX, domain = domain)
+
+/** Cancels pending retry timers whose emoji are no longer waiting and not currently decoding. */
+private fun cancelStaleRetryTimers(
+    timers: MutableMap<String, Job>,
+    keys: Set<String>,
+    isInFlight: (String) -> Boolean,
+) {
+    val iterator = timers.entries.iterator()
+    while (iterator.hasNext()) {
+        val (key, job) = iterator.next()
+        if (key !in keys && !isInFlight(key)) {
+            job.cancel()
+            iterator.remove()
+        }
+    }
+}
 
 /**
  * [bytes] without EXIF, XMP, IPTC or comment metadata, or null when they cannot be cleaned safely: an

@@ -214,6 +214,22 @@ class SharedMediaRetryTest {
         retryButtons().assertCountEquals(1)
     }
 
+    /** Under held policy with motion off, a retained GIF still with an unreadable local body still offers Retry. */
+    @Test
+    fun anUnreadableGifStillUnderHeldPolicyShowsRetryWithMotionOff() {
+        motionEnabled = false
+        composeRule.runOnIdle {
+            fixture.holdAutomaticImages()
+            fixture.markRetainedBodyUnreadable(0)
+            val still = DecodedAttachmentPresentation.Static(animations.pixels(Color.RED), animationDeferred = true)
+            val token = controller.boundAccountRef?.let(AttachmentBodyFence::capture)
+            controller.cacheDecodedStill(MESSAGE, 0, still, maxEdgePx = 1, token)
+        }
+        mountTile("image/gif")
+        composeRule.waitUntil(WAIT_MS) { retryButtons().fetchSemanticsNodes().isNotEmpty() }
+        composeRule.runOnIdle { assertEquals("held policy must not fetch before a tap", 0, fixture.calls.size) }
+    }
+
     /** Tapping Retry hides the Retry button immediately while native admission is still pending acknowledgement. */
     @Test
     fun retryHidesImmediatelyWhileNativeAdmissionIsPending() {

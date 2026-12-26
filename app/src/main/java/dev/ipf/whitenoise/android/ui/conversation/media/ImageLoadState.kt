@@ -63,7 +63,10 @@ internal class ImageLoadState(
                 animationSource.keepsStill(presentation) &&
                 (
                     (failed && (animationSource.motionAllowed || allowStillRetryWithoutMotion)) ||
-                        (animationSource.enabled && (fileAwaitsTap || animationSource.lostAgain))
+                        (
+                            (animationSource.enabled || allowStillRetryWithoutMotion) &&
+                                (fileAwaitsTap || animationSource.lostAgain)
+                        )
                 )
 
     /** Whether the lookup finished with no file on this device and the row may not load the file by itself. */
@@ -74,13 +77,38 @@ internal class ImageLoadState(
         }
 }
 
-/** True when a missing-file signal must stay tap-only instead of restarting automatic downloads. */
+/** Tracks auto-reload and explicit Retry tap epochs so layout resizes cannot reuse an earlier tap after re-eviction. */
+internal class GifReloadEpochs {
+    private var handledAutoReload = 0
+    private var readerTaps = 0
+    private var handledReaderTaps = 0
+
+    /** Records one fresh explicit Retry tap from the user. */
+    fun recordReaderTap() {
+        readerTaps++
+    }
+
+    /** Consumes pending epochs for one load-effect pass and returns whether auto-reload/resize must be skipped. */
+    fun shouldSkip(
+        autoReloadEpoch: Int,
+        failed: Boolean,
+        source: InlineAnimationSource,
+    ): Boolean {
+        val autoReloadTriggered = autoReloadEpoch != handledAutoReload
+        handledAutoReload = autoReloadEpoch
+        val freshReaderTap = readerTaps != handledReaderTaps
+        handledReaderTaps = readerTaps
+        return skipGifAutoReload(autoReloadTriggered, failed, source, freshReaderTap)
+    }
+}
+
+/** True when a missing-file signal or layout resize must stay tap-only instead of restarting downloads. */
 internal fun skipGifAutoReload(
     autoReloadTriggered: Boolean,
     failed: Boolean,
     source: InlineAnimationSource,
-    intent: AttachmentMaterializationIntent,
-): Boolean = (autoReloadTriggered && (failed || source.lostAgain)) || (source.lostAgain && !intent.readerRequested)
+    freshReaderTap: Boolean,
+): Boolean = (autoReloadTriggered && (failed || source.lostAgain)) || (source.lostAgain && !freshReaderTap)
 
 /** Forwards [target] to [persistedAttachmentDownloadEffect] without repeating target fields. */
 @Composable

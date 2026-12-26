@@ -671,15 +671,11 @@ internal fun rememberImageLoadState(
         }
     }
 
-    var handledAutoReloadEpoch by remember(*keys) { mutableIntStateOf(0) }
+    val reloadEpochs = remember(*keys) { GifReloadEpochs() }
     val autoReloadEpoch = animationSource.autoReloadEpoch
     LaunchedEffect(*keys, materializationIntent, reloadToken, requestedMaxEdgePx, owner, autoReloadEpoch) {
         if (isSeededPreview || requestedMaxEdgePx == 0) return@LaunchedEffect
-        val autoReloadTriggered = autoReloadEpoch != handledAutoReloadEpoch
-        handledAutoReloadEpoch = autoReloadEpoch
-        if (skipGifAutoReload(autoReloadTriggered, failed, animationSource, materializationIntent)) {
-            return@LaunchedEffect
-        }
+        if (reloadEpochs.shouldSkip(autoReloadEpoch, failed, animationSource)) return@LaunchedEffect
         val thumbnailRequest = controller.displayThumbnailRequest(messageIdHex, attachmentIndex, reference)
         val bodyToken = controller.captureThumbnailBodyToken(thumbnailRequest)
         val sourceCurrent = {
@@ -804,6 +800,7 @@ internal fun rememberImageLoadState(
         promoteImageInteractiveMaterialization(loadTarget, admission.tracker, materializationIntent.readerRequested)
         if (failed || animationSource.lostAgain) reloadToken++
         failed = false
+        reloadEpochs.recordReaderTap()
         animationSource.requestFile(presentation)
         materializationIntent = materializationIntent.afterInteractiveRequest()
         availabilityProbe++
