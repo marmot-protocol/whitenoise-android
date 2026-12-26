@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Make Android stop one starting decoder with "start timeout" and report where it filed the exit record (MED-124).
+"""Make Android stop one starting decoder with "start timeout" and report where it filed the exit record (MED-128).
 
 Use it on a disposable emulator after `adb root`:
 

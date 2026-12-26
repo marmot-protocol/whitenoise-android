@@ -1,4 +1,4 @@
-"""Checks that the MED-124 script names every way a run can go wrong, and never reports one of them as a success."""
+"""Checks that the MED-128 script names every way a run can go wrong, and never reports one of them as a success."""
 from contextlib import redirect_stdout
 import io
 from pathlib import Path
