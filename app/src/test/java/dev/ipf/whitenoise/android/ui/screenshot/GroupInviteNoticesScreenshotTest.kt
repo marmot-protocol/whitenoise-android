@@ -268,6 +268,59 @@ class GroupInviteNoticesScreenshotTest : ShotsComposeTest() {
             .assertIsDisplayed()
     }
 
+    /**
+     * At 200% font scale in RTL, expired-invitation recipient names wrap without visual truncation beside Dismiss on
+     * both roster [GroupMemberRosterRow] and off-roster [ExpiredInviteRowContent].
+     */
+    @Test
+    @Config(qualifiers = "en-w360dp-h1800dp-mdpi")
+    fun expiredInviteRecipientNamesWrapWithoutTruncationAtLargeRtl() {
+        val fixture = detailsController(detailsGroup(), verifiedRoster = true)
+        val linusNpub = "npub1linus0000000000000000000000000000000000000000000000000000"
+        fixture.appState.profiles.apply {
+            npubs.put(LINUS, linusNpub)
+            seedPresentationForTest(LINUS, ProfilePresentation("Linus Torvalds", null))
+        }
+        val notices = fixtureNotices()
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = true, fontScale = 2f, rtl = true) {
+                Surface(modifier = Modifier.width(360.dp)) {
+                    Column {
+                        GroupMemberRosterRow(
+                            appState = fixture.appState,
+                            controller = fixture.controller,
+                            member = detailsMember(LINUS),
+                            index = 0,
+                            count = 1,
+                            isSelfRow = false,
+                            mutationPending = false,
+                            nativeGroup = Any(),
+                            suppressChrome = { false },
+                            inviteNotices = notices,
+                        )
+                        ExpiredInviteRowContent(
+                            row = ExpiredInviteRow(MARGARET, MARGARET, ExpiredInviteRowKind.OFF_ROSTER),
+                            title = "Margaret Hamilton",
+                            avatarUrl = null,
+                            dismissing = false,
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+        }
+        listOf("Linus Torvalds", "Margaret Hamilton").forEach { name ->
+            val layouts = mutableListOf<TextLayoutResult>()
+            composeRule
+                .onNodeWithText(name, useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .config[SemanticsActions.GetTextLayoutResult]
+                .action
+                ?.invoke(layouts)
+            assertFalse("$name must wrap without overflow at 200% RTL", layouts.single().hasVisualOverflow)
+        }
+    }
+
     /** Banner and status labels use TextDirection.Content so English fallback renders cleanly in RTL layouts. */
     @Test fun expiredNoticeAndStatusUseContentTextDirectionInRtl() {
         val expired = GroupInviteNotice.Expired(listOf("c-linus"))
@@ -353,6 +406,7 @@ class GroupInviteNoticesScreenshotTest : ShotsComposeTest() {
                             secondaryContent = notice?.let { inviteNoticeStatusLine(it, memberIdHex) },
                             avatarSeed = memberIdHex,
                             avatarUrl = null,
+                            titleMaxLines = if (notice is GroupInviteNotice.Expired) Int.MAX_VALUE else 1,
                         )
                     }
                     if (notice is GroupInviteNotice.Expired) {

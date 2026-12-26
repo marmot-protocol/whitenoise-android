@@ -36,6 +36,7 @@ import dev.ipf.whitenoise.android.state.InviteDeliveryNote
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.authoredDisplayNameOrNull
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
+import dev.ipf.whitenoise.android.state.cachedUnnamedTitle
 import dev.ipf.whitenoise.android.state.canCancelPendingInvite
 import dev.ipf.whitenoise.android.state.defaultPseudonymOrNull
 import dev.ipf.whitenoise.android.state.inviteDeliveryNote
@@ -200,6 +201,7 @@ internal fun GroupPendingInviteRow(
         PendingGroupInviteRow(appState.displayName(ref), null, ref, avatarUrl, null, status, allowRemoteAvatar)
         return
     }
+    val accountRef = controller.conversationAccountRef
     val label = controller.pendingInviteLabel(ref)
     val inviteNpub = label?.npub?.takeIf(String::isNotBlank) ?: appState.npubForDisplay(ref)
     val authoredName = appState.authoredDisplayNameOrNull(ref)?.takeIf(String::isNotBlank)
@@ -209,11 +211,12 @@ internal fun GroupPendingInviteRow(
     val nameCollides =
         normalized.isNotEmpty() &&
             controller.pendingInviteMemberRefs.any { other ->
+                if (other.equals(ref, ignoreCase = true)) return@any false
                 val otherName =
-                    appState.authoredDisplayNameOrNull(other)?.takeIf(String::isNotBlank)
+                    appState.contactDisplayNameCachedOrNull(accountRef, other)?.takeIf(String::isNotBlank)
                         ?: controller.pendingInviteLabel(other)?.displayName?.takeIf(String::isNotBlank)
-                        ?: appState.displayName(other)
-                !other.equals(ref, ignoreCase = true) && otherName.trim().lowercase(Locale.ROOT) == normalized
+                        ?: appState.profiles.cachedUnnamedTitle(other)
+                otherName.trim().lowercase(Locale.ROOT) == normalized
             }
     val canCancel = controller.canCancelPendingInvite(ref)
     var menuOpen by remember(ref, canCancel) { mutableStateOf(false) }

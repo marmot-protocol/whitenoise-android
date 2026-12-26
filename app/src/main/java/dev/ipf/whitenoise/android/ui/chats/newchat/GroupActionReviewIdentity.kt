@@ -134,8 +134,8 @@ internal fun GroupReviewPersonText(
 
 /**
  * Compact captured actor; the full canonical npub remains accessible and copyable. When [preferDisplayName] is true,
- * displays a plain "Account" label with the account's resolved profile name, appending its shortened key when another
- * signed-in account shares the same displayed name.
+ * displays a plain "Account" label with the account's resolved profile name, appending its shortened key whenever
+ * another signed-in account shares the same displayed name or has an unresolved cached profile name.
  */
 @Composable
 internal fun GroupActingAccountIdentity(
@@ -156,21 +156,22 @@ internal fun GroupActingAccountIdentity(
         val resolvedName: (String, String) -> String? = { idHex, npub ->
             appState.profiles
                 .accountDisplayNameCachedOrNull(idHex)
-                ?.trim()
-                ?.takeIf(String::isNotEmpty)
-                ?.takeUnless { abbreviatesPublicKey(it, npub) }
+                .orEmpty()
+                .trim()
+                .takeUnless { it.isEmpty() || abbreviatesPublicKey(it, npub) }
         }
         val displayName =
             remember(appState, account.accountIdHex, revision, preferDisplayName) {
                 if (preferDisplayName) resolvedName(account.accountIdHex, identifier) else null
             }
-        val collides =
+        val hasIdentifier = identifier.isNotBlank()
+        val otherAccounts = appState.accounts.filter { it.isSignedInSigningAccount() } - account
+        val ambiguous =
             displayName != null &&
-                appState.accounts.any { other ->
-                    other.isSignedInSigningAccount() &&
-                        other.label != account.label &&
-                        resolvedName(other.accountIdHex, appState.npubForDisplay(other.accountIdHex))
-                            ?.equals(displayName, ignoreCase = true) == true
+                hasIdentifier &&
+                otherAccounts.any { other ->
+                    val otherName = resolvedName(other.accountIdHex, appState.npubForDisplay(other.accountIdHex))
+                    otherName == null || otherName.equals(displayName, ignoreCase = true)
                 }
         val bodySmall = MaterialTheme.typography.bodySmall
         when {
@@ -179,18 +180,18 @@ internal fun GroupActingAccountIdentity(
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(role, style = bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         EmojiLabel(displayName, style = bodySmall)
-                        if (collides && identifier.isNotBlank()) {
+                        if (ambiguous) {
                             GroupReviewKeyText(identifier, compact = true, textDirection = TextDirection.Ltr)
                         }
                     }
                 }
-                if (identifier.isNotBlank()) {
+                if (hasIdentifier) {
                     GroupReviewCopyRow(identifier, emojiPlainText("$role, $displayName, $identifier")) { content() }
                 } else {
                     content()
                 }
             }
-            identifier.isNotBlank() -> GroupReviewNpub(identifier, role, compact = true, showRole = showRole)
+            hasIdentifier -> GroupReviewNpub(identifier, role, compact = true, showRole = showRole)
             else -> Text(stringResource(R.string.group_action_account_label, account.label), style = bodySmall)
         }
     }

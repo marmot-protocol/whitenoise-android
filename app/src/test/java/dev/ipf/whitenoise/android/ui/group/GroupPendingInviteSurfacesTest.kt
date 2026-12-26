@@ -25,6 +25,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.AppInvitePlanFfi
 import dev.ipf.marmotkit.AppInvitePlanMemberStatusFfi
 import dev.ipf.marmotkit.AppInvitePlanStatusFfi
+import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -258,6 +259,64 @@ class GroupPendingInviteSurfacesTest : ShotsComposeV2Test() {
             ).assertIsDisplayed()
     }
 
+    /** Scanning pending invitees for duplicate names must not trigger network profile lookups for other invitees. */
+    @Test fun duplicatePendingInviteeScanDoesNotRequestOffScreenProfiles() {
+        val requestedProfiles = mutableListOf<String>()
+        val firstHex = "e1".repeat(32)
+        val secondHex = "e2".repeat(32)
+        val thirdHex = "e3".repeat(32)
+        val firstNpub = "npub1scanfirst00000000000000000000000000000000000000000000001"
+        val secondNpub = "npub1scansecond0000000000000000000000000000000000000000000002"
+        val thirdNpub = "npub1scanthird00000000000000000000000000000000000000000000003"
+        val state =
+            appState(
+                profileReader = { hex ->
+                    requestedProfiles += hex
+                    null
+                },
+            )
+        state.profiles.npubs.put(firstHex, firstNpub)
+        state.profiles.npubs.put(secondHex, secondNpub)
+        state.profiles.npubs.put(thirdHex, thirdNpub)
+        val controller = groupController(state)
+        val invite =
+            OptimisticGroupRosterMutation.Invite(
+                memberRefs = listOf(firstHex, secondHex, thirdHex),
+                memberLabels =
+                    mapOf(
+                        firstHex to SubmittedMemberLabel("Ada Lovelace", firstNpub),
+                        secondHex to SubmittedMemberLabel("Ada Lovelace", secondNpub),
+                        thirdHex to SubmittedMemberLabel("Ben Okri", thirdNpub),
+                    ),
+            )
+        scope.launch {
+            controller.refreshManagementState()
+            val owner = checkNotNull(controller.currentRosterChangeOwner())
+            controller.appState.groupRosterChanges.submit(owner, invite) { _, _ ->
+                release.await()
+                GroupRosterChangeResult(listOf(false))
+            }
+        }
+        await {
+            controller.memberRosterState == GroupRosterLoadState.READY &&
+                controller.pendingInviteMemberRefs.size == 3
+        }
+        composeRule.setThemedContent(ShotsLook.Light) {
+            GroupPendingInviteRow(
+                appState = state,
+                invite = GroupPendingInvite(firstHex, queued = false),
+                controller = controller,
+                onCopy = {},
+                onCancel = {},
+            )
+        }
+        composeRule.onNodeWithText(pendingFallbackText(firstNpub)).assertIsDisplayed()
+        assertTrue(
+            "Duplicate-name scan must not trigger profile lookups for off-screen pending invitees: $requestedProfiles",
+            secondHex !in requestedProfiles && thirdHex !in requestedProfiles,
+        )
+    }
+
     /** A large invite composes only the rows near the screen, and its last person can still be reached. */
     @Test fun groupManagementComposesOnlyThePendingRowsNearTheScreen() {
         val crowd = List(CROWD_SIZE) { "%064x".format(it + 1) to "npub1crowd%04d".format(it) }
@@ -458,7 +517,7 @@ class GroupPendingInviteSurfacesTest : ShotsComposeV2Test() {
         }
 
     /** An app state for the group's admin that resolves both invitees' keys. */
-    private fun appState(): WhiteNoiseAppState {
+    private fun appState(profileReader: (String) -> UserProfileMetadataFfi? = { null }): WhiteNoiseAppState {
         val account = GroupInvitePlanControllerTest.ACCOUNT
         val self = GroupInvitePlanControllerTest.SELF
         val state =
@@ -475,7 +534,7 @@ class GroupPendingInviteSurfacesTest : ShotsComposeV2Test() {
                 },
                 accounts = listOf(UiOtherFixtures.account(account, self)),
                 activeAccountRef = account,
-                profileReader = { null },
+                profileReader = profileReader,
             )
         state.profiles.npubs.put(ADA, ADA_NPUB)
         state.profiles.npubs.put(BEN, BEN_NPUB)

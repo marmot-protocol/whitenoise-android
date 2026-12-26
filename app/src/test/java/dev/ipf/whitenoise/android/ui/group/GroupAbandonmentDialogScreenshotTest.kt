@@ -359,6 +359,35 @@ class GroupAbandonmentDialogScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithText(otherShortKey, useUnmergedTree = true).assertDoesNotExist()
     }
 
+    /** When another signed-in account has a cold/unresolved profile, keep the captured account's short key visible. */
+    @Test fun unresolvedOtherSignedInAccountKeepsCapturedShortKey() {
+        val otherHex = "d".repeat(64)
+        val otherNpub = "npub1cold00000000000000000000000000000000000000000000000000000"
+        val coldState =
+            emptyAppState(
+                accounts =
+                    listOf(
+                        testAccount(GROUP.accountRef, GROUP_REVIEW_ACTOR_HEX),
+                        testAccount(otherNpub, otherHex),
+                    ),
+                activeAccountRef = GROUP.accountRef,
+            ).withGroupReviewActorNpub()
+        coldState.profiles.npubs.put(otherHex, otherNpub)
+        coldState.profiles.seedPresentationForTest(GROUP_REVIEW_ACTOR_HEX, ProfilePresentation("Maya Lin", null))
+        composeRule.setFeatureShotContent {
+            GroupAbandonmentDialog(
+                target = GROUP,
+                status = GroupAbandonmentStatus.Review,
+                onConfirm = {},
+                onDismiss = {},
+                appState = coldState,
+            )
+        }
+        val expectedShortKey = IdentityFormatter.short(GROUP_REVIEW_ACTOR_NPUB, prefix = 8, suffix = 4)
+        composeRule.onNodeWithText("Maya Lin", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText(expectedShortKey, useUnmergedTree = true).assertIsDisplayed()
+    }
+
     /** While the forget runs, confirm is disabled so repeated taps cannot submit again. */
     @Test fun runningDisablesConfirmAndFailureOffersRetry() {
         val status = mutableStateOf(GroupAbandonmentStatus.Running)

@@ -283,7 +283,7 @@ internal fun GroupMemberRosterRow(
                         statusLine,
                         accountDeviceBlock.takeIf { controller.isSelfAdmin && !isSelfRow },
                         selection,
-                        showChevron = !expired,
+                        expired = expired,
                     )
                 }
                 if (expired) {
@@ -332,22 +332,17 @@ private fun GroupMemberPersonRow(
     secondary: (@Composable () -> Unit)?,
     deviceBlock: AccountDevicesBlockFfi?,
     selection: GroupMemberRowSelection?,
-    showChevron: Boolean = true,
+    expired: Boolean = false,
 ) {
     val open = selection?.takeIf { it.selecting }
     val start = selection?.onSelect?.takeIf { open == null }
-    // Only another member with a presentable identity has a profile to
-    // open, so self and unresolved rows stay inert and chevron-free.
     val profileNpub = if (isSelfRow) "" else appState.npubForDisplay(member.memberIdHex)
     val opensProfile = profileNpub.isNotBlank()
     val memberTitle = if (isSelfRow) stringResource(R.string.you) else controller.memberDisplayName(member)
-    // The title actually shown decides: a member titled by their own key copies it (#3565).
     val titleIsKey = opensProfile && abbreviatesPublicKey(memberTitle, profileNpub)
     val copyKey = if (titleIsKey) publicKeyCopyAction(profileNpub) else null
     val profileLaunch =
         rememberMeasuredControlClick { origin ->
-            // The member list is already the group context (#4892); the sheet keeps it for this
-            // presentation only, so opening anyone else afterwards is an ordinary profile.
             controller.openingProfile {
                 appState.presentProfileInGroup(
                     profileNpub,
@@ -380,7 +375,8 @@ private fun GroupMemberPersonRow(
         publicKeyCopyEnabled = open == null,
         onClick = if (open == null) profileLaunch.second.takeIf { opensProfile } else open.onSelect,
         onLongClick = start,
-        trailing = memberRowTrailing(memberTitle, deviceBlock, chevron = showChevron && opensProfile && open == null),
+        trailing = memberRowTrailing(memberTitle, deviceBlock, chevron = !expired && opensProfile && open == null),
+        titleMaxLines = if (expired) Int.MAX_VALUE else 1,
         avatarDomain = AvatarImageLoader.publicProfiles(),
         allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(member.memberIdHex),
     )

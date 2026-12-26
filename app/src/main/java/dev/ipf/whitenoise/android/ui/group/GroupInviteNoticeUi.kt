@@ -369,6 +369,7 @@ internal fun ExpiredInviteRowContent(
                 avatarUrl = avatarUrl,
                 officialAccount = row.inviteeHex.takeIf { row.kind != ExpiredInviteRowKind.OWN_DEVICE },
                 onClick = null,
+                titleMaxLines = Int.MAX_VALUE,
                 avatarDomain = AvatarImageLoader.publicProfiles(),
                 allowRemoteAvatarFetch = allowRemoteAvatarFetch,
             )
