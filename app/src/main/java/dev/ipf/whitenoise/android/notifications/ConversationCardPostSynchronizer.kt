@@ -422,6 +422,47 @@ internal object ConversationCardPostedRegistry {
             true
         }
 
+    /**
+     * Retires removed entries from [expectedRevision] before a paced rewrite or fallback runs, so a concurrent newer
+     * message reading a stale tray card cannot carry expired entries forward onto a replacement card.
+     */
+    @Suppress("LongParameterList")
+    fun retireDisallowedEntries(
+        tag: String,
+        id: Int,
+        expectedRevision: String?,
+        keptEntryIds: Set<String>,
+        generationId: String?,
+        recordedAtMs: Long,
+    ): Boolean {
+        val key = NotificationCardKey(tag, id)
+        return synchronized(lock) {
+            val record = postedCards[key]
+            val current = record?.payload
+            val matchesExpected =
+                current == null ||
+                    current.revision == expectedRevision ||
+                    (expectedRevision != null && current.supersedesRevision == expectedRevision)
+            if (!matchesExpected) return@synchronized true
+            val retired =
+                PayloadSnapshot(
+                    revision = newPayloadRevision(),
+                    entryIds = keptEntryIds.toSet(),
+                    supersedesRevision = expectedRevision,
+                )
+            if (record != null) {
+                postedCards[key] = record.copy(payload = retired)
+                true
+            } else if (canAcceptPost(tag, id)) {
+                postedCards[key] = PostedCard(recordedAtMs, generationId, retired, posted = true)
+                if (trimPostedCardRecords(postedCards, CAPACITY)) untrackedPreviousProcessAllowed = false
+                true
+            } else {
+                false
+            }
+        }
+    }
+
     /** Detects an accepted app write newer than the asynchronously visible tray snapshot. */
     fun latestGeneration(
         tag: String,

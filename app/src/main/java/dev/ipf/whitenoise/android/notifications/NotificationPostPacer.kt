@@ -1,8 +1,11 @@
 package dev.ipf.whitenoise.android.notifications
 
 import androidx.annotation.VisibleForTesting
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -28,7 +31,14 @@ class NotificationPostPacer(
     private val nowMillis: () -> Long = { System.nanoTime() / NANOS_PER_MILLI },
     private val sleep: suspend (Long) -> Unit = { delay(it) },
 ) {
-    private val turns = Mutex()
+    private class TurnWaiter {
+        val signal = CompletableDeferred<Unit>()
+        var granted = false
+    }
+
+    private val turnLock = Any()
+    private var turnHeld = false
+    private val turnWaiters = ArrayDeque<TurnWaiter>()
     private val mutex = Mutex()
     private var tokens = burstCapacity.toDouble()
     private var lastRefillAtMillis = Long.MIN_VALUE
@@ -41,8 +51,9 @@ class NotificationPostPacer(
      * Waiting writes go in turn, and each looks again after its wait: first cards posted meanwhile count toward
      * Android's rate, so a write that ignored them could be shed.
      */
-    suspend fun awaitSlot(): Long =
-        turns.withLock {
+    suspend fun awaitSlot(): Long {
+        acquireTurn()
+        try {
             var waited = 0L
             var wait = takeTokenOrWait()
             while (wait > 0L) {
@@ -50,25 +61,111 @@ class NotificationPostPacer(
                 waited += wait
                 wait = takeTokenOrWait()
             }
-            waited
+            return waited
+        } finally {
+            releaseTurn()
         }
+    }
 
     /**
-     * Takes one write token if one becomes available within [maxWaitMillis]. Returns false when unpaced writes keep
-     * the bucket empty past the budget so bounded sweep cleanup can fall back and continue instead of stalling.
+     * Takes one write token if one becomes available within [maxWaitMillis], covering both waiting for a turn and
+     * token refill. Returns false when contention or unpaced writes exceed the budget so bounded sweep cleanup can
+     * fall back and continue instead of stalling.
      */
-    suspend fun awaitSlotWithin(maxWaitMillis: Long): Boolean =
-        turns.withLock {
-            val deadline = nowMillis() + maxWaitMillis.coerceAtLeast(0L)
+    suspend fun awaitSlotWithin(maxWaitMillis: Long): Boolean {
+        val deadline = nowMillis() + maxWaitMillis.coerceAtLeast(0L)
+        if (!acquireTurnWithin(deadline)) return false
+        try {
             var wait = takeTokenOrWait()
             while (wait > 0L) {
                 val remaining = deadline - nowMillis()
-                if (remaining <= 0L) return@withLock false
+                if (remaining <= 0L) return false
                 sleep(minOf(wait, remaining))
                 wait = takeTokenOrWait()
             }
-            true
+            return true
+        } finally {
+            releaseTurn()
         }
+    }
+
+    /** Enters the FIFO turn queue unconditionally, cleaning up cleanly if cancelled while waiting. */
+    private suspend fun acquireTurn() {
+        val waiter =
+            synchronized(turnLock) {
+                if (!turnHeld) {
+                    turnHeld = true
+                    null
+                } else {
+                    TurnWaiter().also(turnWaiters::addLast)
+                }
+            } ?: return
+        var completed = false
+        try {
+            waiter.signal.await()
+            completed = true
+        } finally {
+            if (!completed) cancelTurnWaiter(waiter)
+        }
+    }
+
+    /** Enters the FIFO turn queue only while time remains before [deadline]. */
+    private suspend fun acquireTurnWithin(deadline: Long): Boolean {
+        val waiter =
+            synchronized(turnLock) {
+                if (!turnHeld) {
+                    turnHeld = true
+                    return true
+                }
+                if (deadline - nowMillis() <= 0L) return false
+                TurnWaiter().also(turnWaiters::addLast)
+            }
+        return coroutineScope {
+            val timer =
+                launch {
+                    while (true) {
+                        val remaining = deadline - nowMillis()
+                        if (remaining <= 0L) {
+                            synchronized(turnLock) { waiter.signal.complete(Unit) }
+                            return@launch
+                        }
+                        sleep(remaining)
+                    }
+                }
+            var granted = false
+            try {
+                waiter.signal.await()
+                granted = synchronized(turnLock) { waiter.granted }
+            } finally {
+                timer.cancel()
+                if (!granted) cancelTurnWaiter(waiter)
+            }
+            granted
+        }
+    }
+
+    /** Removes a cancelled or timed-out waiter, or hands the turn on if it was already granted. */
+    private fun cancelTurnWaiter(waiter: TurnWaiter) {
+        val handedOver =
+            synchronized(turnLock) {
+                if (turnWaiters.remove(waiter)) false else waiter.granted
+            }
+        if (handedOver) releaseTurn()
+    }
+
+    /** Hands the turn to the next live waiter, or marks the pacer idle when none remain. */
+    private fun releaseTurn() {
+        synchronized(turnLock) {
+            while (turnWaiters.isNotEmpty()) {
+                val next = turnWaiters.removeFirst()
+                if (next.signal.complete(Unit)) {
+                    next.granted = true
+                    return
+                }
+            }
+            turnHeld = false
+        }
+    }
 
     /**
      * Counts a write Android accepts at any rate, without waiting. The debt stops at [MAX_UNPACED_DEBT], so however

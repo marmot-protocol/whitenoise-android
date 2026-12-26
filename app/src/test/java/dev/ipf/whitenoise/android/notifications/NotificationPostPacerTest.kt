@@ -1,12 +1,14 @@
 package dev.ipf.whitenoise.android.notifications
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -123,6 +125,30 @@ class NotificationPostPacerTest {
                 listOf("first" to first, "second" to first + NotificationPostPacer.REFILL_INTERVAL_MILLIS),
                 written,
             )
+        }
+
+    /** A bounded wait counts time spent waiting for an ordinary update holding the turn and never leaks it. */
+    @Test
+    fun awaitSlotWithinBoundsTurnContentionAndPreservesFairness() =
+        runTest {
+            val pacer = productionPacer()
+            repeat(NotificationPostPacer.BURST_CAPACITY) { pacer.awaitSlot() }
+            repeat(10) { pacer.recordUnpaced() }
+            var ordinaryDoneAt = -1L
+            val ordinary =
+                launch {
+                    pacer.awaitSlot()
+                    ordinaryDoneAt = currentTime
+                }
+            val bounded = async { pacer.awaitSlotWithin(500L) }
+            testScheduler.advanceTimeBy(500L)
+            testScheduler.runCurrent()
+            assertFalse("bounded wait must expire while ordinary update holds the turn", bounded.await())
+            assertEquals(-1L, ordinaryDoneAt)
+            testScheduler.advanceUntilIdle()
+            ordinary.join()
+            assertEquals(LONGEST_UPDATE_WAIT_MS, ordinaryDoneAt)
+            assertTrue("subsequent bounded wait succeeds once the turn is released", pacer.awaitSlotWithin(500L))
         }
 
     /**

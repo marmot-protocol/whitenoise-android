@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.app.Notification
 import androidx.core.app.NotificationManagerCompat
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.RetentionSweepGroupOutcomeFfi
 import dev.ipf.marmotkit.RetentionSweepStatusFfi
@@ -21,6 +22,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -30,6 +33,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -381,9 +386,282 @@ internal class PrunedNotificationEdgeCasesTest : NotificationCandidateRetryTestB
             }
         }
 
+    /** Locked reads failing after restart and recovering during fallback still cancel expired text. */
+    @Test
+    fun aTrayReadRecoveringDuringFallbackStillCancelsPostRestartExpiredCard() =
+        withStoredRows { fixture ->
+            show(fixture.message(OLDER_ID, PRUNED_TEXT))
+            restartProcess()
+            val messageKeyLockedReads = AtomicInteger(0)
+            val lockedKey = AtomicReference<NotificationDismissalKey?>()
+            ConversationCardPostSynchronizer.testHook =
+                object : ConversationCardTestHook {
+                    override fun onLockAcquired(
+                        op: ConversationCardOp,
+                        notificationTag: String,
+                        notificationId: Int,
+                    ) {
+                        if (op == ConversationCardOp.DISMISS_CANCEL) {
+                            lockedKey.set(NotificationDismissalKey(notificationTag, notificationId))
+                        }
+                    }
+
+                    override fun onLockReleased(
+                        op: ConversationCardOp,
+                        notificationTag: String,
+                        notificationId: Int,
+                    ) {
+                        if (op == ConversationCardOp.DISMISS_CANCEL) lockedKey.set(null)
+                    }
+                }
+            try {
+                usePresenter(
+                    fixture,
+                    LocalNotificationPresenter(
+                        context,
+                        activeNotificationsProvider = { nm ->
+                            if (lockedKey.get() == cardKey && messageKeyLockedReads.incrementAndGet() <= 3) {
+                                error("locked tray read failed during reconciliation")
+                            }
+                            nm.activeNotifications
+                        },
+                    ),
+                )
+                sweep(fixture)
+            } finally {
+                ConversationCardPostSynchronizer.testHook = null
+            }
+            assertTrue("all three reconciliation reads on the message key must fail", messageKeyLockedReads.get() >= 4)
+            assertFalse("recovered fallback must cancel the post-restart expired card", cardActive())
+            assertPrunedTextGone()
+        }
+
+    /** A replacement posted through the normal history path after failed rewrites never carries expired text. */
+    @Test
+    fun aReplacementThroughNormalHistoryPathAfterFailedRewriteDropsExpiredText() =
+        withStoredRows { fixture ->
+            val freshId = "04".repeat(32)
+            val freshText = "normal history replacement"
+            show(fixture.message(OLDER_ID, PRUNED_TEXT))
+            show(fixture.message(MESSAGE_ID, NEWER_TEXT))
+            val rewriteAttempts = AtomicInteger(0)
+            val replaced = AtomicBoolean(false)
+            ConversationCardPostSynchronizer.testHook =
+                object : ConversationCardTestHook {
+                    override fun onAwaitingLock(
+                        op: ConversationCardOp,
+                        notificationTag: String,
+                        notificationId: Int,
+                    ) {
+                        val onMessageCard =
+                            op == ConversationCardOp.DISMISS_CANCEL &&
+                                notificationTag == cardKey.tag &&
+                                notificationId == cardKey.id
+                        if (onMessageCard && rewriteAttempts.get() >= 3 && replaced.compareAndSet(false, true)) {
+                            // Before fallback acquires the card lock, post a new message via the normal history path.
+                            kotlinx.coroutines.runBlocking {
+                                LocalNotificationPresenter(context)
+                                    .show(fixture.message(freshId, freshText), redactContent = false) { "sender" }
+                            }
+                        }
+                    }
+                }
+            try {
+                usePresenter(
+                    fixture,
+                    LocalNotificationPresenter(
+                        context,
+                        notificationPoster = { _, _, _, _ ->
+                            rewriteAttempts.incrementAndGet()
+                            error("rewrite post failed")
+                        },
+                    ),
+                )
+                timeline.set(listOf(record(MESSAGE_ID, 12uL), record(freshId, 13uL)))
+                sweep(fixture)
+            } finally {
+                ConversationCardPostSynchronizer.testHook = null
+            }
+            assertTrue("replacement must have posted through the normal path", replaced.get())
+            assertEquals(listOf(NEWER_TEXT, freshText), cardMessages())
+            assertPrunedTextGone()
+        }
+
+    /** A stale tray listing during fallback must not cancel a newer clean notification accepted under the lock. */
+    @Test
+    fun aStaleTrayListingDuringFallbackDoesNotCancelNewerCleanNotification() =
+        withStoredRows { fixture ->
+            val freshId = "04".repeat(32)
+            val freshText = "newer clean replacement"
+            show(fixture.message(OLDER_ID, PRUNED_TEXT))
+            show(fixture.message(MESSAGE_ID, NEWER_TEXT))
+            val staleSnapshot = manager().activeNotifications
+            val rewriteAttempts = AtomicInteger(0)
+            val replaced = AtomicBoolean(false)
+            ConversationCardPostSynchronizer.testHook =
+                object : ConversationCardTestHook {
+                    override fun onAwaitingLock(
+                        op: ConversationCardOp,
+                        notificationTag: String,
+                        notificationId: Int,
+                    ) {
+                        val onMessageCard =
+                            op == ConversationCardOp.DISMISS_CANCEL &&
+                                notificationTag == cardKey.tag &&
+                                notificationId == cardKey.id
+                        if (onMessageCard && rewriteAttempts.get() >= 3 && replaced.compareAndSet(false, true)) {
+                            kotlinx.coroutines.runBlocking {
+                                LocalNotificationPresenter(context)
+                                    .show(fixture.message(freshId, freshText), redactContent = false) { "sender" }
+                            }
+                        }
+                    }
+                }
+            try {
+                usePresenter(
+                    fixture,
+                    LocalNotificationPresenter(
+                        context,
+                        activeNotificationsProvider = { nm ->
+                            if (replaced.get()) staleSnapshot else nm.activeNotifications
+                        },
+                        notificationPoster = { _, _, _, _ ->
+                            rewriteAttempts.incrementAndGet()
+                        },
+                    ),
+                )
+                timeline.set(listOf(record(MESSAGE_ID, 12uL), record(freshId, 13uL)))
+                sweep(fixture)
+            } finally {
+                ConversationCardPostSynchronizer.testHook = null
+            }
+            assertTrue("clean replacement must have been accepted before fallback", replaced.get())
+            assertEquals(listOf(NEWER_TEXT, freshText), cardMessages())
+            assertPrunedTextGone()
+        }
+
+    /** A transient untyped fault during post-sweep first-post retry spends budget and posts the message. */
+    @Test
+    fun aTransientUntypedFaultDuringPostSweepFirstPostRetryStillPostsNewerMessage() {
+        val injectFault = AtomicBoolean(false)
+        val faultInjected = AtomicBoolean(false)
+        withFixture(
+            onTimelineQuery = { _, query ->
+                if (injectFault.get() &&
+                    query.beforeMessageId == MESSAGE_ID &&
+                    faultInjected.compareAndSet(false, true)
+                ) {
+                    throw MarmotKitException.Runtime("transient storage fault")
+                }
+                steppedPage(query, timeline.get())
+            },
+        ) { fixture ->
+            show(fixture.message(OLDER_ID, PRUNED_TEXT))
+            timeline.set(listOf(record(MESSAGE_ID, 12uL)))
+            val paused = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val pausedOnce = AtomicBoolean(false)
+            ConversationCardPostSynchronizer.testHook =
+                object : ConversationCardTestHook {
+                    override fun onAwaitingLock(
+                        op: ConversationCardOp,
+                        notificationTag: String,
+                        notificationId: Int,
+                    ) {
+                        if (op == ConversationCardOp.SHOW_NOTIFY && pausedOnce.compareAndSet(false, true)) {
+                            paused.countDown()
+                            check(release.await(10, TimeUnit.SECONDS))
+                        }
+                    }
+                }
+            try {
+                fixture.emitUpdate(fixture.message(MESSAGE_ID, NEWER_TEXT))
+                awaitMain("newer candidate reaches its first-post write barrier") { paused.count == 0L }
+                sweep(fixture)
+                injectFault.set(true)
+                release.countDown()
+                awaitMain("newer message retries past the single untyped fault and posts") {
+                    cardMessages() == listOf(NEWER_TEXT) && !fixture.retryPending()
+                }
+            } finally {
+                release.countDown()
+                ConversationCardPostSynchronizer.testHook = null
+            }
+            assertTrue("the transient untyped fault must have been exercised on retry", faultInjected.get())
+            assertEquals(listOf(NEWER_TEXT), cardMessages())
+            assertPrunedTextGone()
+        }
+    }
+
+    /** An ordinary update holding the pacer turn cannot stall sweep fallback or delay later groups past budget. */
+    @Test
+    fun anOrdinaryUpdateHoldingPacerTurnDoesNotStallSweepFallback() =
+        withStoredRows { fixture ->
+            val secondGroupId = "22".repeat(32)
+            val secondKey = LocalNotificationFormatter.conversationDismissalKey(ACCOUNT_REF, secondGroupId)
+            val clock = AtomicLong(1_000L)
+            val holderEntered = CompletableDeferred<Unit>()
+            val releaseHolder = CompletableDeferred<Unit>()
+            val pacer =
+                NotificationPostPacer(
+                    refillIntervalMillis = 10_000L,
+                    burstCapacity = 1,
+                    nowMillis = clock::get,
+                    sleep = { millis ->
+                        if (millis == 10_000L) {
+                            holderEntered.complete(Unit)
+                            releaseHolder.await()
+                        } else {
+                            clock.addAndGet(millis)
+                            delay(1)
+                        }
+                    },
+                )
+            pacer.awaitSlot()
+            val holder =
+                kotlinx.coroutines.CoroutineScope(Dispatchers.Default).launch {
+                    pacer.awaitSlot()
+                }
+            try {
+                holderEntered.await()
+                show(fixture.message(OLDER_ID, PRUNED_TEXT))
+                show(fixture.message(MESSAGE_ID, NEWER_TEXT))
+                show(fixture.message(OLDER_ID, PRUNED_TEXT).copy(groupIdHex = secondGroupId))
+                usePresenter(fixture, LocalNotificationPresenter(context, postPacer = pacer))
+                timeline.set(listOf(record(MESSAGE_ID, 12uL)))
+                val outcomes =
+                    listOf(
+                        RetentionSweepGroupOutcomeFfi(
+                            GROUP_ID,
+                            RetentionSweepStatusFfi.PRUNED,
+                            1uL,
+                            0uL,
+                            emptyList(),
+                            null,
+                        ),
+                        RetentionSweepGroupOutcomeFfi(
+                            secondGroupId,
+                            RetentionSweepStatusFfi.PRUNED,
+                            1uL,
+                            0uL,
+                            emptyList(),
+                            null,
+                        ),
+                    )
+                fixture.appState.applyRetentionSweepOutcomes(ACCOUNT_REF, outcomes, null)
+                assertNull("contended rewrite falls back and cancels expired card", liveCard(cardKey))
+                assertNull("second group cancels promptly without waiting on holder", liveCard(secondKey))
+            } finally {
+                releaseHolder.complete(Unit)
+                holder.cancel()
+            }
+        }
+
+    /** Runs [block] against a fixture backed by [timeline]. */
     private fun withStoredRows(block: suspend (NotificationBootstrapTestFixture) -> Unit) =
         withFixture(onTimelineQuery = { _, query -> steppedPage(query, timeline.get()) }, block = block)
 
+    /** Replaces [fixture]'s notification presenter with [presenter] for tray or poster fault injection. */
     private fun usePresenter(
         fixture: NotificationBootstrapTestFixture,
         presenter: LocalNotificationPresenter,
@@ -392,9 +670,11 @@ internal class PrunedNotificationEdgeCasesTest : NotificationCandidateRetryTestB
         .apply { isAccessible = true }
         .set(fixture.appState, presenter)
 
+    /** Posts [update] directly into the test notification tray. */
     private suspend fun show(update: NotificationUpdateFfi) =
         assertTrue(LocalNotificationPresenter(context).show(update, redactContent = false, shortNpub = { "sender" }))
 
+    /** Applies a single pruned-message retention sweep outcome for [GROUP_ID]. */
     private suspend fun sweep(fixture: NotificationBootstrapTestFixture) {
         val outcome =
             RetentionSweepGroupOutcomeFfi(
@@ -408,6 +688,7 @@ internal class PrunedNotificationEdgeCasesTest : NotificationCandidateRetryTestB
         fixture.appState.applyRetentionSweepOutcomes(ACCOUNT_REF, listOf(outcome), null)
     }
 
+    /** Simulates a process restart leaving an earlier-process notification card in the tray. */
     private fun restartProcess() {
         val card = requireNotNull(liveCard(cardKey)).clone()
         card.extras.putString(EXTRA_PAYLOAD_REVISION, "earlier-process:1")
@@ -415,11 +696,14 @@ internal class PrunedNotificationEdgeCasesTest : NotificationCandidateRetryTestB
         ConversationCardPostedRegistry.resetForTests()
     }
 
+    /** Returns the live notification currently posted for [key], or null if absent. */
     private fun liveCard(key: NotificationDismissalKey): Notification? =
         manager().activeNotifications.firstOrNull { it.tag == key.tag && it.id == key.id }?.notification
 
+    /** Reads the payload revision extra stamped on [card]. */
     private fun revision(card: Notification?): String? = requireNotNull(card).extras.getString(EXTRA_PAYLOAD_REVISION)
 
+    /** Asserts that no active notification card still displays [PRUNED_TEXT]. */
     private fun assertPrunedTextGone() = assertFalse(activeCardText().orEmpty().contains(PRUNED_TEXT))
 
     private companion object {

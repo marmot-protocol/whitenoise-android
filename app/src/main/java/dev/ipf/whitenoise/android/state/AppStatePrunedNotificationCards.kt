@@ -91,7 +91,8 @@ private suspend fun WhiteNoiseAppState.removePrunedMessages(
             waitingKeys.forEach { key ->
                 merged.putIfAbsent(
                     key,
-                    lastResult.observedTargets[key] ?: FailedCardFallbackTarget(null, null, System.currentTimeMillis()),
+                    lastResult.observedTargets[key]
+                        ?: FailedCardFallbackTarget(null, null, System.currentTimeMillis(), unknownIdentity = true),
                 )
             }
             PrunedCardsCheckResult(failedTargets = merged, observedTargets = lastResult.observedTargets)

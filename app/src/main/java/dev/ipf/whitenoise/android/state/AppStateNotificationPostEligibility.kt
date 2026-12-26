@@ -103,8 +103,11 @@ internal suspend fun WhiteNoiseAppState.notificationStateAfterWait(
     val messageIdHex = update.messageIdHex?.takeIf { isMessage && it.isNotBlank() }
     if (!unread || messageIdHex == null || removals == firstPost.contentRemovalVersion) return state
     return runCatchingCancellable {
-        val row = marmotIo { timelineRowById(update.accountRef, update.groupIdHex, messageIdHex) }
-        if (row == null) NotificationCandidateState.Removed else state
+        when (marmotIo { lookupTimelineRowById(update.accountRef, update.groupIdHex, messageIdHex) }) {
+            is TimelineRowLookup.Found -> state
+            TimelineRowLookup.Absent -> NotificationCandidateState.Removed
+            TimelineRowLookup.Ambiguous -> NotificationCandidateState.Unknown
+        }
     }.getOrDefault(NotificationCandidateState.Unknown)
 }
 

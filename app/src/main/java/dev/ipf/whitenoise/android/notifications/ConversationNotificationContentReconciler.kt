@@ -188,7 +188,9 @@ internal class ConversationNotificationContentReconciler(
             }
             attempt.target?.let { observedTargets[key] = it }
             if (attempt.outcome == CardContentOutcome.FAILED) {
-                failedTargets[key] = attempt.target ?: FailedCardFallbackTarget(null, null, System.currentTimeMillis())
+                failedTargets[key] =
+                    attempt.target
+                        ?: FailedCardFallbackTarget(null, null, System.currentTimeMillis(), unknownIdentity = true)
             }
         }
         return PrunedCardsCheckResult(failedTargets = failedTargets, observedTargets = observedTargets)
@@ -212,13 +214,18 @@ internal class ConversationNotificationContentReconciler(
         // This label groups dismiss/reconcile test barriers only. Ordering uses the same tag/id lock;
         // a silent rewrite must not advance the dismissal generation of the entries it retains.
         ConversationCardPostSynchronizer.withLock(key.tag, key.id, ConversationCardOp.DISMISS_CANCEL) {
+            val latestGeneration = ConversationCardPostedRegistry.latestGeneration(key.tag, key.id)
             val activeCards =
                 context
                     .getSystemService(NotificationManager::class.java)
                     ?.let(publisher::readActiveNotifications)
-                    ?: return@withLock ReconcileCardAttempt(CardContentOutcome.FAILED)
-            val liveCard = activeCards.firstOrNull { it.tag == key.tag && it.id == key.id }
-            val latestGeneration = ConversationCardPostedRegistry.latestGeneration(key.tag, key.id)
+            if (sweepCancellation && activeCards == null && latestGeneration == null) {
+                return@withLock ReconcileCardAttempt(
+                    CardContentOutcome.FAILED,
+                    FailedCardFallbackTarget(null, null, System.currentTimeMillis(), unknownIdentity = true),
+                )
+            }
+            val liveCard = activeCards?.firstOrNull { it.tag == key.tag && it.id == key.id }
             val target =
                 FailedCardFallbackTarget(
                     generation = liveCard?.notification?.extras?.getString(EXTRA_GENERATION) ?: latestGeneration,
@@ -254,18 +261,48 @@ internal class ConversationNotificationContentReconciler(
                             cancelUnverifiedContentCard(compat, key, platformHasCard = true, sweepCancellation)
                         ReconcileCardAttempt(outcome, target)
                     }
-                    !allowRewrite -> ReconcileCardAttempt(CardContentOutcome.UNCHANGED, target, needsRewrite = true)
-                    else -> {
-                        val outcome =
-                            rewriteWithEntries(compat, key, live, kept, dismissalTime(liveCard), confirmInTray)
-                        ReconcileCardAttempt(outcome, target)
-                    }
+                    else ->
+                        retireAndMaybeRewrite(compat, key, liveCard, kept, target, confirmInTray, allowRewrite)
                 }
             } catch (expectedPlatformFailure: RuntimeException) {
                 notificationDebug { "reconcile card failed type=${expectedPlatformFailure.javaClass.simpleName}" }
                 ReconcileCardAttempt(CardContentOutcome.FAILED, target)
             }
         }
+
+    /** Retires pruned entries from history carry before either deferring to pacing or rewriting [liveCard]. */
+    @Suppress("LongParameterList")
+    private fun retireAndMaybeRewrite(
+        compat: NotificationManagerCompat,
+        key: NotificationDismissalKey,
+        liveCard: StatusBarNotification,
+        kept: List<List<NotificationCompat.MessagingStyle.Message>>,
+        target: FailedCardFallbackTarget,
+        confirmInTray: Boolean,
+        allowRewrite: Boolean,
+    ): ReconcileCardAttempt {
+        val live = liveCard.notification
+        val retiredTarget =
+            if (confirmInTray) {
+                val retired =
+                    ConversationCardPostedRegistry.retireDisallowedEntries(
+                        key.tag,
+                        key.id,
+                        live.extras.getString(EXTRA_PAYLOAD_REVISION),
+                        kept.mapNotNull(publisher::entryMessageId).toSet(),
+                        live.extras.getString(EXTRA_GENERATION),
+                        dismissalTime(liveCard),
+                    )
+                if (retired) target else target.copy(unknownIdentity = true)
+            } else {
+                target
+            }
+        if (!allowRewrite) {
+            return ReconcileCardAttempt(CardContentOutcome.UNCHANGED, retiredTarget, needsRewrite = true)
+        }
+        val outcome = rewriteWithEntries(compat, key, live, kept, dismissalTime(liveCard), confirmInTray)
+        return ReconcileCardAttempt(outcome, retiredTarget)
+    }
 
     /** True when the tray omits the card or shows an older generation than this process last wrote. */
     private fun isUnverifiedLiveCard(
