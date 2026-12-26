@@ -25,7 +25,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -59,7 +58,6 @@ internal fun rememberMessageTranslationSource(
     text: String,
     account: String?,
     group: String,
-    automaticEligible: Boolean,
     sourceRevision: String = "",
     incomingRecordedAt: ULong? = null,
     recording: String? = null,
@@ -85,19 +83,8 @@ internal fun rememberMessageTranslationSource(
         fallbackSource?.takeIf {
             session?.pendingSources?.contains(it) == true || session?.renditions?.containsKey(it) == true
         } ?: defaultSource
-    // Session epoch, failure and capacity are watched inside the effect rather than keyed in composition: every
-    // bubble reads this, and one source's removal would otherwise recompose every visible message.
-    val automaticEnabled = automaticEligible && choice?.enabled == true
     if (session != null) {
         SideEffect { session.replyLanguage.sourceChanged(messageId, source) }
-    }
-    if (session != null && defaultSource != null && automaticEnabled) {
-        LaunchedEffect(defaultSource, session, choice) {
-            if (!OfflineTranslatorLanguageCatalog.supportsTarget(defaultSource.target)) return@LaunchedEffect
-            snapshotFlow { Triple(session.epoch, session.failure, session.capacityRevision) }.collect {
-                session.request(defaultSource, automatic = true)
-            }
-        }
     }
     if (defaultSource != null && session != null) {
         DisposableEffect(defaultSource, fallbackSource, session) {

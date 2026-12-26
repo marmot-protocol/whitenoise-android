@@ -6,6 +6,10 @@
 
 Rows that scroll away cancel pending work and keep finished translations within the loaded conversation. Selected reply language survives scrolling and loaded-window changes. Offscreen edits, deletions and expirations retire stale results and selected reply language.
 
+When paging evicts a row, a translated transcript and the reader's choice stay, within the same bounded cache, while its message can still exist outside the loaded rows and the transcript is still on the device. A message that is missing between the loaded rows or beyond an end without more history is gone, and so is its translation. A disappearing message's translation ends at its deadline wherever the row is, or with the row when no deadline is known. Typed text is not kept without its row, except a caption beside a translated transcript. [Paging coverage](../../app/src/test/java/dev/ipf/whitenoise/android/translation/TranscriptTranslationPagingTest.kt)
+
+Automatic translation starts a message only when the cache can keep all its parts beside what is on screen or promised a place. Otherwise the message waits until room is freed. Each part is requested once and automatic work never replaces a translation on screen, so the requests come to an end however many parts are visible. [Capacity coverage](../../app/src/test/java/dev/ipf/whitenoise/android/translation/AutomaticTranslationCapacityTest.kt)
+
 ## Owning primitive or boundary
 
-`translation/ConversationTranslationSession.kt` requests, cache and reply evidence, `translation/ReplyLanguageObservation.kt` observation
+`translation/ConversationTranslationSession.kt` requests, cache and reply evidence, `translation/ReplyLanguageObservation.kt` observation, `translation/SeenMessage.kt` the place of a missing row

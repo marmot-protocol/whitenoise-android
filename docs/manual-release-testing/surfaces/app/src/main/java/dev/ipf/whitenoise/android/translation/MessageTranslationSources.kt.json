@@ -11,6 +11,14 @@
           "MED-121",
           "SET-033"
         ]
+      },
+      {
+        "surface": "AutomaticTranslationEffect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/MessageTranslationSources.kt",
+        "anchor": "private fun AutomaticTranslationEffect(",
+        "test_ids": [
+          "MED-121"
+        ]
       }
     ]
   },

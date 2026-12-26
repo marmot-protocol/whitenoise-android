@@ -7,8 +7,10 @@ import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.whitenoise.android.core.EditState
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.DisappearingMessageSweep.FOREGROUND_SWEEP_MAX_DELAY_MS
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.publishedTimelineMatchesIndexRevision
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -76,19 +78,16 @@ internal suspend fun ConversationTranslationSession.observeReplyLanguage(control
 
 /** Follows the loaded transcript, including rows outside the lazy list's composition window. */
 internal suspend fun ConversationTranslationSession.observeRenditions(controller: ConversationController) {
+    val seen = mutableMapOf<String, SeenMessage>()
     snapshotFlow { trackedSources }.collectLatest { sources ->
-        if (sources.isNotEmpty()) observeTrackedRenditions(controller, sources)
+        seen.keys.retainAll(sources.mapTo(HashSet(), TranslationSource::messageId))
+        if (sources.isNotEmpty()) observeTrackedRenditions(controller, sources, seen)
     }
 }
 
 /** The transcript this device still keeps for a [recording] of this conversation, shown or hidden. */
 private fun ConversationController.finishedTranscript(recording: String): String? =
     appState.receivedVoiceTranscripts.finishedText(boundAccountRef.orEmpty(), group.groupIdHex, recording)
-
-private enum class TranslationDiscardReason {
-    LEFT_WINDOW,
-    INVALIDATED,
-}
 
 /**
  * Use the loaded row's version and authoritative removals to distinguish a window change from invalidation.
@@ -99,26 +98,28 @@ private fun TranslationSource.discardReason(
     edit: EditState?,
     transcript: String?,
     removed: Boolean,
-    retainedRowGone: () -> Boolean,
+    missingRow: () -> TranslationDiscardReason,
 ): TranslationDiscardReason? =
     when {
         removed || row?.projected?.deleted == true -> TranslationDiscardReason.INVALIDATED
         recording != null && text != transcript -> TranslationDiscardReason.INVALIDATED
-        row == null ->
-            if (edit == null && !retainedRowGone()) {
-                TranslationDiscardReason.LEFT_WINDOW
-            } else {
-                TranslationDiscardReason.INVALIDATED
-            }
+        row == null -> if (edit == null) missingRow() else TranslationDiscardReason.INVALIDATED
         revision != translationSourceRevision(row.record, edit) -> TranslationDiscardReason.INVALIDATED
         recording == null && text != (edit?.latestText ?: row.record.plaintext) -> TranslationDiscardReason.INVALIDATED
         else -> null
     }
 
+/** What one look at the timeline says about the tracked messages it holds and the translations to give up. */
+private data class RenditionObservation(
+    val loaded: Map<String, SeenMessage?>,
+    val stale: Map<TranslationSource, TranslationDiscardReason>,
+)
+
 /** Revalidates tracked keys when the timeline changes. A row's viewport and toggle changes keep the same keys. */
 private suspend fun ConversationTranslationSession.observeTrackedRenditions(
     controller: ConversationController,
     sources: Set<TranslationSource>,
+    seen: MutableMap<String, SeenMessage>,
 ) {
     val ids = sources.mapTo(HashSet(), TranslationSource::messageId)
     snapshotFlow {
@@ -133,29 +134,59 @@ private suspend fun ConversationTranslationSession.observeTrackedRenditions(
                 timeline.asSequence().filter { it.record.messageIdHex in ids }
             }
         val rows = candidates.associateBy { it.record.messageIdHex }
+        val span = lazy(LazyThreadSafetyMode.NONE) { controller.loadedSpan() }
         val removed = controller.pendingTimelineRemovedMessageIds
         val deleted = controller.deletedMessageIds
         val edits = controller.editsByTarget
-        buildMap {
-            sources.forEach { source ->
+        val stale =
+            sources.mapNotNull { source ->
                 val id = source.messageId
-                val reason =
-                    source.discardReason(
+                source
+                    .discardReason(
                         rows[id],
                         edits[id],
                         source.recording?.let(controller::finishedTranscript),
                         removed = id in removed || MessageProjector.isDeleted(id, deleted),
-                    ) { controller.isRetainedRowGone(id) }
-                if (reason != null) put(source, reason)
+                    ) { controller.missingRowReason(id, seen[id], span) }
+                    ?.let { source to it }
             }
+        RenditionObservation(rows.mapValues { controller.seenMessage(it.value) }, stale.toMap())
+    }.collectLatest { (loaded, stale) ->
+        loaded.forEach { (id, message) -> if (message == null) seen.remove(id) else seen[id] = message }
+        // Window changes come last: a caption stays only beside a transcript that is not given up in the same look.
+        val (outside, gone) = stale.entries.partition { it.value == TranslationDiscardReason.LEFT_WINDOW }
+        (gone + outside).forEach { (source, reason) -> discard(source, reason) }
+        removeAtDeadlines(controller, outside.associate { it.key to seen[it.key.messageId]?.disappearsAtMillis })
+    }
+}
+
+/**
+ * Gives up [source], except that paging alone keeps a translated transcript and the reader's choice. The transcript
+ * stays on this device too and is deleted with its message or recording wherever the row is. Typed text has no such
+ * signal, so a caption only stays beside a translated transcript of its message.
+ */
+private fun ConversationTranslationSession.discard(
+    source: TranslationSource,
+    reason: TranslationDiscardReason,
+) {
+    val rendition = renditions[source]
+    if (reason != TranslationDiscardReason.INVALIDATED) rendition?.let { replyLanguage.retain(source, it) }
+    val spoken = rendition != null && translatedParts(source).any { it.recording != null }
+    if (reason != TranslationDiscardReason.LEFT_WINDOW || !spoken) remove(source)
+}
+
+/** Ends the translations of disappearing messages at their [deadlines] while no loaded row can announce that. */
+private suspend fun ConversationTranslationSession.removeAtDeadlines(
+    controller: ConversationController,
+    deadlines: Map<TranslationSource, Long?>,
+) {
+    deadlines.entries.sortedBy { it.value ?: Long.MAX_VALUE }.forEach { (source, deadline) ->
+        if (deadline == null) return
+        while (controller.clockMillis() < deadline) {
+            // The wait does not follow a changed wall clock, so it looks again at the pace of the timeline's sweep.
+            delay((deadline - controller.clockMillis()).coerceAtMost(FOREGROUND_SWEEP_MAX_DELAY_MS))
         }
-    }.collect { stale ->
-        stale.forEach { (source, reason) ->
-            if (reason == TranslationDiscardReason.LEFT_WINDOW) {
-                renditions[source]?.let { replyLanguage.retain(source, it) }
-            }
-            remove(source)
-        }
+        remove(source)
     }
 }
 

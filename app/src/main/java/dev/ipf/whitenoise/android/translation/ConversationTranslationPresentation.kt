@@ -25,7 +25,7 @@ internal fun ConversationTranslationSession.messageShowsTranslation(source: Tran
     translatedParts(source).none { renditions[it]?.showTranslation == false }
 
 /** The finished parts of the same message, revision and target, including a transcript that is hidden for now. */
-private fun ConversationTranslationSession.translatedParts(source: TranslationSource): List<TranslationSource> =
+internal fun ConversationTranslationSession.translatedParts(source: TranslationSource): List<TranslationSource> =
     renditions.keys.filter {
         it.messageId == source.messageId && it.revision == source.revision && it.target == source.target
     }

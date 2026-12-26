@@ -107,7 +107,7 @@ class MessageTranslationAutomaticEligibilityTest {
                 LocalConversationTranslation provides session,
                 LocalTranslationPreferences provides preferences,
             ) {
-                rememberMessageTranslationSource(
+                rememberMessageTranslationSources(
                     messageId = ordinary.record.messageIdHex,
                     text = ordinary.record.plaintext,
                     account = "acct",
@@ -115,13 +115,13 @@ class MessageTranslationAutomaticEligibilityTest {
                     automaticEligible = automaticallyEligibleIncoming(ordinary),
                 )
                 disappearingSource =
-                    rememberMessageTranslationSource(
+                    rememberMessageTranslationSources(
                         messageId = disappearing.record.messageIdHex,
                         text = disappearing.record.plaintext,
                         account = "acct",
                         group = "group",
                         automaticEligible = automaticallyEligibleIncoming(disappearing),
-                    )
+                    ).singleOrNull()
             }
         }
         composeRule.waitForIdle()
@@ -245,13 +245,13 @@ class MessageTranslationAutomaticEligibilityTest {
                     item(key = "translated") {
                         val text = "Bonjour"
                         val source =
-                            rememberMessageTranslationSource(
+                            rememberMessageTranslationSources(
                                 "message",
                                 text,
                                 "acct",
                                 "group",
                                 automaticEligible = automatic,
-                            )
+                            ).singleOrNull()
                         DisposableEffect(Unit) { onDispose { disposals++ } }
                         val rendition = session.renditions[source]
                         Text(rendition?.takeIf { it.showTranslation }?.text ?: text, Modifier.height(48.dp))

@@ -77,11 +77,11 @@ internal class ConversationTranslationSession(
 
     // Messages whose language the translator could not detect, so their rows do not ask again on their own.
     private val undetectable = LinkedHashSet<TranslationAttempt>()
+    private val room = AutomaticTranslationRoom()
     private val slots = Semaphore(2)
     var epoch by mutableStateOf(0L)
         private set
-    var capacityRevision by mutableStateOf(0L)
-        private set
+    val capacityRevision: Long get() = room.revision
     private val renditionOrder = LinkedHashSet<TranslationSource>()
     val replyLanguage = ReplyLanguageEvidence()
 
@@ -95,7 +95,6 @@ internal class ConversationTranslationSession(
         val full = if (automatic) pending.size >= MAX_PENDING_REQUESTS - 1 else explicit.refuseTapOn(source.messageId)
         val occupied = source in pending || source in renditions || full
         // Automatic work also stops while the translator is failing, and never repeats an undetectable message.
-        val translatorFailed = failure != null && failure != TranslationFailure.DETECTION
         val declined = automatic && (translatorFailed || TranslationAttempt(source) in undetectable)
         val admitted = ownerCurrent() && !occupied && !declined
         if (!automatic && (admitted || source in pending)) explicit += source
@@ -106,12 +105,25 @@ internal class ConversationTranslationSession(
         job.start()
     }
 
+    private val translatorFailed: Boolean get() = failure != null && failure != TranslationFailure.DETECTION
+
+    /**
+     * Translates the [parts] of a message on screen without being asked, once the cache has [room] to keep all of
+     * them beside what is on screen. Until then the whole message stays original and asks again when room is freed.
+     */
+    fun requestAutomatic(parts: List<TranslationSource>) {
+        val wanted = parts.filter { it !in renditions && it !in pending && TranslationAttempt(it) !in undetectable }
+        if (wanted.isEmpty() || translatorFailed || !ownerCurrent()) return
+        val onScreen = renditions.values.count { it.rowComposed }
+        if (room.admit(wanted.toSet(), onScreen, pending.keys)) wanted.forEach { request(it, automatic = true) }
+    }
+
     private suspend fun currentRequest(
         source: TranslationSource,
         generation: Long,
     ): Boolean = generation == epoch && ownerCurrent() && pending[source] === currentCoroutineContext().job
 
-    /** Keep completed results in the bounded conversation cache. */
+    /** Keep completed results in the bounded conversation cache. Only a tap may replace a result on screen. */
     private suspend fun publishRendition(
         source: TranslationSource,
         generation: Long,
@@ -122,9 +134,9 @@ internal class ConversationTranslationSession(
         // cache may drop the only part that still records it, so it is read first.
         val showTranslation = messageShowsTranslation(source)
         if (renditions.size >= MAX_RENDITIONS) {
-            val eviction =
-                renditionOrder.firstOrNull { renditions[it]?.rowComposed == false }
-                    ?: renditionOrder.firstOrNull()
+            val offScreen = renditionOrder.firstOrNull { renditions[it]?.rowComposed == false }
+            if (offScreen == null && source !in explicit) return
+            val eviction = offScreen ?: renditionOrder.firstOrNull()
             eviction?.let { oldest ->
                 renditionOrder.remove(oldest)
                 renditions.remove(oldest)?.let { replyLanguage.retain(oldest, it) }
@@ -158,7 +170,7 @@ internal class ConversationTranslationSession(
             if (pending[source] === currentCoroutineContext().job) {
                 pending.remove(source)
                 explicit.remove(source)
-                capacityRevision += 1L
+                room.requestEnded(source)
             }
         }
     }
@@ -194,6 +206,7 @@ internal class ConversationTranslationSession(
             replyLanguage.retain(source, it)
             renditions[source] = it.copy(rowComposed = false)
         }
+        room.left(source)
     }
 
     /** Discard all work and cached text for an invalidated source. */
@@ -201,6 +214,7 @@ internal class ConversationTranslationSession(
         cancelPending(source)
         renditions.remove(source)
         renditionOrder.remove(source)
+        room.left(source)
     }
 
     /** Free a pending slot and wake visible rows waiting for capacity. */
@@ -208,17 +222,8 @@ internal class ConversationTranslationSession(
         pending.remove(source)?.let { job ->
             explicit.remove(source)
             job.cancel()
-            capacityRevision += 1L
+            room.requestEnded(source)
         }
-    }
-
-    /** Retire the cached plaintext and selected reply evidence before acknowledging an authoritative removal. */
-    fun retireRemovals(
-        messageIds: Set<String>,
-        acknowledge: (Set<String>) -> Unit,
-    ) {
-        trackedSources.filter { it.messageId in messageIds }.forEach(::remove)
-        replyLanguage.retireRemovals(messageIds, acknowledge)
     }
 
     fun retry() {
@@ -232,6 +237,7 @@ internal class ConversationTranslationSession(
         pending.clear()
         explicit.clear()
         undetectable.clear()
+        room.clear()
         renditions.clear()
         renditionOrder.clear()
         replyLanguage.clear()
@@ -239,12 +245,20 @@ internal class ConversationTranslationSession(
     }
 
     private companion object {
-        const val MAX_RENDITIONS = 64
         const val MAX_UNDETECTABLE = 256
     }
 }
 
 private const val MAX_PENDING_REQUESTS = 16
+
+/** Retire the cached plaintext and selected reply evidence before acknowledging an authoritative removal. */
+internal fun ConversationTranslationSession.retireRemovals(
+    messageIds: Set<String>,
+    acknowledge: (Set<String>) -> Unit,
+) {
+    trackedSources.filter { it.messageId in messageIds }.forEach(::remove)
+    replyLanguage.retireRemovals(messageIds, acknowledge)
+}
 
 /**
  * Whether these requests of the reader leave no room for a tap on [messageId]. They count by message, so a tap that
