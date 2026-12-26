@@ -650,12 +650,18 @@
     <string name="forward_payload_too_large">These attachments are too large to forward together</string>
     <string name="forward_failed_expired">The attachment expired before it could be forwarded</string>
     <string name="forward_failed_session_changed">Account changed. Close and try again.</string>
-    <string name="forward_failed_after_partial">%1$s · Sent %2$d of %3$d messages</string>
+    <plurals name="forward_failed_after_partial">
+        <item quantity="one">%1$s · Sent %2$d of %3$d message</item>
+        <item quantity="other">%1$s · Sent %2$d of %3$d messages</item>
+    </plurals>
     <plurals name="forward_completed_summary">
         <item quantity="one">Forwarded to %1$d chat</item>
         <item quantity="other">Forwarded to %1$d chats</item>
     </plurals>
-    <string name="forward_partial_summary">Forwarded to %1$d of %2$d chats</string>
+    <plurals name="forward_partial_summary">
+        <item quantity="one">Forwarded to %1$d of %2$d chat</item>
+        <item quantity="other">Forwarded to %1$d of %2$d chats</item>
+    </plurals>
     <string name="forward_failed_summary">Couldn’t forward to the selected chats</string>
     <string name="forward_start_failed">Couldn’t start forwarding. Close and try again.</string>
     <string name="forward_restore_discarded">Couldn’t safely restore the unfinished forward, so it was discarded</string>
@@ -1106,7 +1112,10 @@
     <string name="event">Event</string>
     <string name="ref">Ref</string>
     <string name="size">Size</string>
-    <string name="bytes_count">%1$d bytes</string>
+    <plurals name="bytes_count">
+        <item quantity="one">%1$d byte</item>
+        <item quantity="other">%1$d bytes</item>
+    </plurals>
     <string name="local">Local</string>
     <string name="relay">Relay</string>
     <string name="unknown">Unknown</string>
@@ -1338,7 +1347,10 @@
     <string name="toast_notification_permission_denied">Notification permission denied</string>
     <string name="toast_signed_out">Signed out</string>
     <string name="group_title_invite_from">Invite from %1$s</string>
-    <string name="group_title_people_count">Group of %1$d people</string>
+    <plurals name="group_title_people_count">
+        <item quantity="one">Group of %1$d person</item>
+        <item quantity="other">Group of %1$d people</item>
+    </plurals>
     <string name="just_you">Just you</string>
     <string name="unnamed_group">Unnamed group</string>
     <string name="conversation_unavailable">Conversation unavailable</string>
@@ -1516,7 +1528,10 @@
         <item quantity="other">This hides %1$d messages from this profile\'s chat timeline on this device. Other people can still see them.</item>
     </plurals>
     <string name="batch_delete_complete">Selected messages removed</string>
-    <string name="batch_delete_failure_progress">%1$d of %2$d selected messages removed</string>
+    <plurals name="batch_delete_failure_progress">
+        <item quantity="one">%1$d of %2$d selected message removed</item>
+        <item quantity="other">%1$d of %2$d selected messages removed</item>
+    </plurals>
     <string name="batch_delete_failures_local">Local removals failed: %1$d</string>
     <string name="batch_delete_failures_everyone">Deletes for everyone failed: %1$d</string>
     <string name="batch_delete_failures_mixed">Local removals failed: %1$d · Deletes for everyone failed: %2$d</string>
@@ -2383,7 +2398,10 @@
     <string name="setup_title">Account setup</string>
     <string name="setup_working">Connecting your account…</string>
     <string name="setup_stage_label">Stage %1$d of %2$d · %3$s</string>
-    <string name="setup_stage_completed">%1$d of %2$d stages complete</string>
+    <plurals name="setup_stage_completed">
+        <item quantity="one">%1$d of %2$d stage complete</item>
+        <item quantity="other">%1$d of %2$d stages complete</item>
+    </plurals>
     <string name="setup_stage_time_help">Some checks take longer.</string>
     <string name="setup_stage_unavailable">Setup stage progress unavailable</string>
     <string name="setup_acknowledge_single_device">I understand — continue</string>

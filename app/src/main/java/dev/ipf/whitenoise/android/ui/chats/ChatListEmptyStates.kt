@@ -20,13 +20,33 @@ import dev.ipf.whitenoise.android.share.activeAccountInvite
 import dev.ipf.whitenoise.android.share.shareAppInvite
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.folderNeedsCompleteChatList
+import dev.ipf.whitenoise.android.state.heldRowsPartial
 import dev.ipf.whitenoise.android.state.isJoiningChats
+import dev.ipf.whitenoise.android.state.smartFolderAccountFacts
 import dev.ipf.whitenoise.android.ui.common.StateAction
 import dev.ipf.whitenoise.android.ui.common.StatePage
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.devices.linkChatProgressText
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+
+/**
+ * Whether the selected [folderId] shows loading rather than "no chats": it asked the list for every chat, which
+ * the rows [controller] holds may still be missing (#6387). Unread-only and search answer from their own reads
+ * ([ownRead]). The check matches the shell's own request, so a folder that did not ask never waits on it.
+ */
+internal fun loadedRowFolderPending(
+    appState: WhiteNoiseAppState,
+    controller: ChatsController,
+    folderId: String?,
+    ownRead: Boolean,
+): Boolean {
+    if (folderId == null || ownRead || !controller.heldRowsPartial()) return false
+    val account = appState.activeAccountRef ?: return false
+    val facts = appState.smartFolderAccountFacts(account)
+    return appState.chatFolderPreferences.folderNeedsCompleteChatList(account, folderId, facts)
+}
 
 /** Empty filtering remains specific to query, unread folder, or the selected folder's contents. */
 @Composable

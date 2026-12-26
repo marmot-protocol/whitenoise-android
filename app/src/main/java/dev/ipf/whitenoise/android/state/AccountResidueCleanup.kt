@@ -26,6 +26,17 @@ import kotlinx.coroutines.withContext
 private const val DEVICE_RESIDUE_FAILURE_REASON =
     "Some local diagnostics or notification cache files could not be removed"
 
+/**
+ * Plain sign-out keeps the account's nicknames, notes, contact pictures and chat folders for signing back in, as the
+ * sign-out sheet promises (#6382). It only drops stored avatar pixels and invalidates display revisions, and Sign out
+ * & wipe deletes the data itself.
+ */
+internal suspend fun WhiteNoiseAppState.resetContactDisplayAfterSignOut() {
+    withContext(Dispatchers.IO) { AvatarImageLoader.clearStoredAvatars() }
+    contactDetails.bumpContactNicknameRevision()
+    profiles.revisions.resetAccounts()
+}
+
 /** Clears process-wide image and web image-search caches at account boundaries. */
 internal fun clearProcessImageCaches() {
     AvatarImageLoader.clearStoredAvatars()

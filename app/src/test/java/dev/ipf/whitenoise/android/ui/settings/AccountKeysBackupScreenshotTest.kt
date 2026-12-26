@@ -88,7 +88,37 @@ class AccountKeysBackupScreenshotTest : ShotsRobolectricTest() {
     /** The session sheet uses a logout glyph and retains its labelled action. */
     @Test fun signOutActionsLight() = capture("profile_keys_signout_actions_light", Stage.SignOut)
 
-    /** The wipe sheet retains all review text and its destructive action. */
+    /** A key with no saved copy recorded gets the backup step, with its three labelled actions, before the sheet. */
+    @Test fun wipeBackupStepLight() = capture("profile_keys_wipe_backup_step_light", Stage.WipeBackupStep)
+
+    /** At 200% RTL the backup step's body scrolls and its actions wrap without clipping. */
+    @Test fun wipeBackupStepLargeRtl() =
+        capture(
+            "profile_keys_wipe_backup_step_large_rtl",
+            Stage.WipeBackupStep,
+            dark = true,
+            amoled = true,
+            largeRtl = true,
+        )
+
+    /** After Wipe without saving the sheet says no saved copy is recorded instead of promising a second sign-in. */
+    @Test fun wipeSheetNoSavedCopyLight() =
+        capture(
+            "profile_keys_wipe_sheet_no_saved_copy_light",
+            Stage.WipeSheetNoSavedCopy,
+        )
+
+    /** At 200% RTL the no-saved-copy sheet scrolls to its displayed action. */
+    @Test fun wipeSheetNoSavedCopyLargeRtl() =
+        capture(
+            "profile_keys_wipe_sheet_no_saved_copy_large_rtl",
+            Stage.WipeSheetNoSavedCopy,
+            dark = true,
+            amoled = true,
+            largeRtl = true,
+        )
+
+    /** For a key with a saved copy, the wipe sheet retains all review text and its destructive action. */
     @Test fun wipeSheetLight() = capture("profile_keys_wipe_sheet_light", Stage.WipeSheet)
 
     /** At 200% RTL the real sheet scrolls to its displayed action. */
@@ -194,6 +224,8 @@ class AccountKeysBackupScreenshotTest : ShotsRobolectricTest() {
         largeRtl: Boolean = false,
     ) {
         val appState = fixtureState()
+        // Only a recorded saved copy skips the backup step and keeps the sheet's promise of a second sign-in.
+        if (stage == Stage.WipeSheet) appState.privateKeyReminders.markKeySaved(FIXTURE_ACCOUNT_ID)
         composeRule.setContent {
             ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
                 AccountKeysScreen(
@@ -203,7 +235,11 @@ class AccountKeysBackupScreenshotTest : ShotsRobolectricTest() {
                 )
             }
         }
-        if (stage == Stage.SignOut || stage == Stage.WipeSheet) {
+        if (stage == Stage.WipeBackupStep) {
+            openSessionStage(stage)
+            composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/$name.png")
+            return
+        } else if (stage in SESSION_STAGES) {
             openSessionStage(stage)
             captureScreenRoboImage("src/test/snapshots/$name.png")
             return
@@ -235,6 +271,7 @@ class AccountKeysBackupScreenshotTest : ShotsRobolectricTest() {
         composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/$name.png")
     }
 
+    /** Opens the sign-out sheet, or the wipe flow up to the backup step or sheet that [stage] captures. */
     private fun openSessionStage(stage: Stage) {
         val tag = if (stage == Stage.SignOut) "profile_keys.sign_out" else WIPE_ACTION_TAG
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(tag))
@@ -243,6 +280,9 @@ class AccountKeysBackupScreenshotTest : ShotsRobolectricTest() {
             composeRule.onNodeWithTag("profile_keys.signout_invitation_keys").assertIsDisplayed()
             return
         }
+        if (stage != Stage.WipeSheet) composeRule.onNodeWithTag(WIPE_BACKUP_STEP_TAG).assertIsDisplayed()
+        if (stage == Stage.WipeBackupStep) return
+        if (stage == Stage.WipeSheetNoSavedCopy) composeRule.onNodeWithTag(WIPE_BACKUP_WIPE_TAG).performClick()
         composeRule
             .onNode(hasText(context.getString(R.string.sign_out_and_wipe)) and !hasClickAction())
             .assertIsDisplayed()
@@ -273,11 +313,18 @@ class AccountKeysBackupScreenshotTest : ShotsRobolectricTest() {
             draftStore = DraftStore.forContext(context),
             accountIdHexResolver = { null },
             accounts =
-                listOf(ShotsFixtures.account("backup-screenshot", "a".repeat(64))),
+                listOf(ShotsFixtures.account("backup-screenshot", FIXTURE_ACCOUNT_ID)),
             activeAccountRef = "backup-screenshot",
             initialMarmotRuntime = AppMarmotRuntime(rootPath = "test", marmot = native),
         )
     }
 
-    private enum class Stage { Preview, Raw, Password, SignOut, WipeSheet }
+    private enum class Stage { Preview, Raw, Password, SignOut, WipeSheet, WipeBackupStep, WipeSheetNoSavedCopy }
+
+    private companion object {
+        val FIXTURE_ACCOUNT_ID = "a".repeat(64)
+
+        // Stages captured as the whole screen, since their sheet is not a dialog window.
+        val SESSION_STAGES = setOf(Stage.SignOut, Stage.WipeSheet, Stage.WipeSheetNoSavedCopy)
+    }
 }

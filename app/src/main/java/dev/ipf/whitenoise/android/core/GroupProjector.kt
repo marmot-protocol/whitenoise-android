@@ -9,7 +9,8 @@ import dev.ipf.whitenoise.android.state.isPeerSourced
 
 data class GroupTitleCopy(
     val inviteFromFormat: String,
-    val groupOfPeopleFormat: String,
+    /** Titles an unnamed group by its headcount, such as "Group of 3 people", in the locale's plural form. */
+    val peopleCount: CountCopy,
     val unknownTitle: String,
     val soleMemberTitle: String = "Just you",
     val unnamedGroupTitle: String = "Unnamed group",
@@ -17,13 +18,14 @@ data class GroupTitleCopy(
 ) {
     fun inviteFrom(name: String): String = String.format(inviteFromFormat, name)
 
-    fun groupOfPeople(count: Int): String = String.format(groupOfPeopleFormat, count)
+    /** The unnamed-group title for [count] people. */
+    fun groupOfPeople(count: Int): String = peopleCount.format(count)
 
     companion object {
         val Default =
             GroupTitleCopy(
                 inviteFromFormat = "Invite from %1\$s",
-                groupOfPeopleFormat = "Group of %1\$d people",
+                peopleCount = { count -> "Group of $count people" },
                 unknownTitle = "Unknown",
             )
     }

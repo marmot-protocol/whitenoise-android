@@ -154,7 +154,7 @@ internal suspend fun WhiteNoiseAppState.purgeWipedAccountSources(
     wipedShareAccount?.let { id ->
         publicJpegPreviewPreferences.removeAccount(id)
         remoteGiphyAutoLoadPreferences.removeAccount(id)
-        forgetAccountLeftovers(id)
+        forgetWipedAccountLeftovers(id)
         publicJpegPreviewLoader.clearPixels(id)
     }
     dev.ipf.whitenoise.android.media.RemoteGiphyAutoLoadSession
