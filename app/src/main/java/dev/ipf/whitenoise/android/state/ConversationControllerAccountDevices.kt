@@ -11,6 +11,7 @@ import kotlinx.coroutines.CancellationException
 /** Whether this conversation can read and display readiness for the active account and runtime. */
 internal fun ConversationController.ownsAccountDevicesRead(): Boolean =
     conversationAccountRef != null &&
+        appState.marmotOrNull() != null &&
         appState.activeAccountRef == conversationAccountRef &&
         appState.runtimeGeneration == conversationRuntimeGeneration
 

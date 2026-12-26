@@ -162,27 +162,25 @@ internal fun rememberRecipientCandidates(
     LaunchedEffect(holder, accountWide.snapshot, ownsChats, withoutMembers, invalidationRevision) {
         if (ownsChats && withoutMembers.isNotEmpty()) holder.readMembersLocally(withoutMembers)
     }
-    // The last successful read, held until a replacement settles. It is observed, so a failed one drops it at once.
-    val lastRead = holder.value.snapshot
-    val membershipRevision = chatsController?.materializedGroupsRevision
+    readMissingRetainedRecipientRosters(chatsController, chatsRevision, rosterRevision, invalidationRevision)
     val olderChats =
+        rememberSurvivingRecipientChats(
+            holder.value.snapshot,
+            chatsController,
+            rosterRevision,
+            invalidationRevision,
+            blocks,
+        )
+    val activeChats =
         remember(
-            lastRead,
-            ownsChats,
-            membershipRevision,
+            olderChats,
+            chatsController,
+            chatsRevision,
             rosterRevision,
             invalidationRevision,
             blockRevision,
             blocksAvailable,
         ) {
-            lastRead
-                ?.takeIf { ownsChats }
-                ?.survivingItems()
-                .orEmpty()
-                .filterNot { it.group.archived }
-        }
-    val activeChats =
-        remember(olderChats, chatsController, chatsRevision, rosterRevision, blockRevision, blocksAvailable) {
             chatsController
                 ?.let { controller ->
                     mergeForwardTargets(controller.forwardTargets(), olderChats).filterNot { it.group.archived }

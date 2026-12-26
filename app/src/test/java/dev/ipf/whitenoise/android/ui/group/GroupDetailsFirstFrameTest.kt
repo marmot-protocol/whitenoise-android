@@ -194,6 +194,48 @@ class GroupDetailsFirstFrameTest {
         compose.onNodeWithText(confirmTitle).assertExists()
     }
 
+    /** The first visible read can fail before the eligible action exists. */
+    @Test fun aColdReadFailureOffersRetryBeforeAnyActivation() {
+        val eligible = AccountDevicesReadinessFfi(AccountDevicesActivationFfi.ELIGIBLE, null, emptyList())
+        val retried = CompletableDeferred<AccountDevicesReadinessFfi>()
+        var reads = 0
+        val controller =
+            overviewController(admin = true) {
+                if (++reads == 1) error("first readiness read failed")
+                retried.await()
+            }
+        runBlocking { controller.refreshManagementState() }
+        try {
+            compose.setUiOtherContent {
+                GroupDetailsScreen(controller.appState, controller, onBack = {}, onLeft = {})
+            }
+            compose.waitUntil { controller.accountDevices.freshReadFailed }
+            compose.onNodeWithTag("chat_info.group_management").performScrollTo().performClick()
+            val confirmTitle = context.getString(R.string.group_account_devices_confirm_title)
+            compose.onNodeWithTag(GROUP_ACCOUNT_DEVICES_ENABLE_TAG).assertDoesNotExist()
+            compose
+                .onNodeWithTag(GROUP_ACCOUNT_DEVICES_RETRY_TAG)
+                .performScrollTo()
+                .assertIsEnabled()
+                .performClick()
+
+            compose.waitUntil { reads == 2 }
+            compose.onNodeWithTag(GROUP_ACCOUNT_DEVICES_RETRY_TAG).assertDoesNotExist()
+            compose.onNodeWithTag(GROUP_ACCOUNT_DEVICES_ENABLE_TAG).assertDoesNotExist()
+            compose.onNodeWithText(confirmTitle).assertDoesNotExist()
+
+            compose.runOnIdle { retried.complete(eligible) }
+            compose
+                .onNodeWithTag(GROUP_ACCOUNT_DEVICES_ENABLE_TAG)
+                .performScrollTo()
+                .assertIsEnabled()
+                .performClick()
+            compose.onNodeWithText(confirmTitle).assertExists()
+        } finally {
+            compose.runOnIdle { controller.onCleared() }
+        }
+    }
+
     /** Before MDK answers, only the height of the encryption line is there: no text, tag or description. */
     @Test fun encryptionLineKeepsItsPlaceAndClaimsNothingUntilItIsRead() {
         val controller = overviewController { enabled }

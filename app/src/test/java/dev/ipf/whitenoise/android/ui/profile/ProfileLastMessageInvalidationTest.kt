@@ -110,6 +110,44 @@ class ProfileLastMessageInvalidationTest {
             assertEquals("new", (controller.state as ProfileGroupLastMessageUiState.Found).messageIdHex)
         }
 
+    /** A read that already includes the newest arrival settles even when arrivals continue. */
+    @Test fun eachReadCanSettleWithTheMessageThatArrivedDuringIt() =
+        runTest {
+            var pending = CompletableDeferred<ProfileGroupLastMessageResult>()
+            var reads = 0
+            val member = "ab".repeat(32)
+            val context = ProfileGroupContext(ACCOUNT, GROUP, member)
+            val controller =
+                ProfileGroupLastMessageController(
+                    find = { _, _ ->
+                        reads++
+                        pending.await()
+                    },
+                    canApply = { true },
+                )
+            controller.start(this, context)
+            runCurrent()
+            for (index in 1..3) {
+                val timestamp = index.toULong() * 10uL
+                val id = "newest-$index"
+                val arrived = record(GROUP, id, at = timestamp, sender = member)
+                controller.onProjectionEvent(projectionEvent(listOf(upsert(arrived))), context)
+                val olderTie = arrived.copy(messageIdHex = "less-recent-$index")
+                controller.onProjectionEvent(projectionEvent(listOf(upsert(olderTie))), context)
+                pending.complete(ProfileGroupLastMessageResult.Found(id, timestamp, "Message $index", null))
+                runCurrent()
+                assertEquals(index, reads)
+                assertEquals(id, (controller.state as ProfileGroupLastMessageUiState.Found).messageIdHex)
+
+                if (index < 3) {
+                    pending = CompletableDeferred()
+                    val next = record(GROUP, "first-arrival", at = timestamp + 1uL, sender = member)
+                    controller.onProjectionEvent(projectionEvent(listOf(upsert(next))), context)
+                    runCurrent()
+                }
+            }
+        }
+
     private fun upsert(
         message: TimelineMessageRecordFfi,
         trigger: TimelineUpdateTriggerFfi = TimelineUpdateTriggerFfi.NEW_MESSAGE,

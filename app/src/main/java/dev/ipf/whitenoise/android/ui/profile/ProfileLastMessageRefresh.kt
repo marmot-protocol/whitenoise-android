@@ -41,23 +41,35 @@ internal fun profileLastMessageAffectedIds(
         }
     }
 
-/** Refreshes a settled preview for a new eligible message, or invalidates it when its source changed. */
+/** The local history order, including a stable message-ID tie break within the same second. */
+internal data class ProfileLastMessagePosition(
+    val timelineAt: ULong,
+    val messageIdHex: String,
+) : Comparable<ProfileLastMessagePosition> {
+    override fun compareTo(other: ProfileLastMessagePosition): Int {
+        val timeOrder = timelineAt.compareTo(other.timelineAt)
+        return if (timeOrder == 0) messageIdHex.compareTo(other.messageIdHex) else timeOrder
+    }
+}
+
+/** Refreshes a settled preview for a new eligible message and withdraws a changed or removed source. */
 internal fun ProfileGroupLastMessageController.onProjectionEvent(
     event: MarmotEventFfi,
     context: ProfileGroupContext,
     nowMillis: Long = System.currentTimeMillis(),
 ) {
-    val hasNewMessage =
-        event.profileTimelineChanges(context.accountRef, context.groupIdHex).any { change ->
-            change is TimelineMessageChangeFfi.Upsert &&
-                change.trigger == TimelineUpdateTriggerFfi.NEW_MESSAGE &&
-                change.message.isEligibleGroupMemberMessage(context.memberIdHex, emptySet(), nowMillis)
-        }
-    if (hasNewMessage) {
-        refreshForNewMessage()
-    } else {
-        refreshIfShownAffected(profileLastMessageAffectedIds(event, context.accountRef, context.groupIdHex))
-    }
+    val affected = profileLastMessageAffectedIds(event, context.accountRef, context.groupIdHex)
+    if (affected.isNotEmpty()) refreshIfShownAffected(affected)
+    event
+        .profileTimelineChanges(context.accountRef, context.groupIdHex)
+        .asSequence()
+        .filterIsInstance<TimelineMessageChangeFfi.Upsert>()
+        .filter {
+            it.trigger == TimelineUpdateTriggerFfi.NEW_MESSAGE &&
+                it.message.isEligibleGroupMemberMessage(context.memberIdHex, emptySet(), nowMillis)
+        }.map { ProfileLastMessagePosition(it.message.timelineAt, it.message.messageIdHex) }
+        .maxOrNull()
+        ?.let { refreshForNewMessage(it) }
 }
 
 /** Only consume the projected changes of this profile's account and conversation. */

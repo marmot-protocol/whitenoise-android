@@ -15,6 +15,7 @@ import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.MembershipRemoval
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.applyLocalArchiveUpdate
 import dev.ipf.whitenoise.android.state.applyLocalGroupProjection
 import dev.ipf.whitenoise.android.state.chatRow
 import dev.ipf.whitenoise.android.state.foldGroupRecordForTest
@@ -98,9 +99,13 @@ class RecipientSuggestionsAllChatsTest {
     @Test
     fun archivingAndUnarchivingAnOlderChatRefreshesAnOpenPicker() {
         var archived = false
+        val archiveRead = CompletableDeferred<Unit>()
         val state =
             suggestionsState(
-                presented = { listOf(presentedRow(LOADED), olderRow("Older group", archived)) },
+                presented = {
+                    if (archived) archiveRead.await()
+                    listOf(presentedRow(LOADED), olderRow("Older group", archived))
+                },
             )
         val controller = controllers.single()
         collect(state)
@@ -109,14 +114,18 @@ class RecipientSuggestionsAllChatsTest {
 
         composeRule.runOnIdle {
             archived = true
-            controller.applyLocalGroupProjection(group(OLDER).copy(archived = true), members = null)
+            controller.applyLocalArchiveUpdate(group(OLDER).copy(archived = true))
             Snapshot.sendApplyNotifications()
         }
-        composeRule.waitUntil(WAIT_MS) { listReads == 2 && suggestedPeople() == listOf(PEER_A) }
+        composeRule.waitUntil(WAIT_MS) { listReads == 2 }
+        composeRule.waitForIdle()
+        assertEquals(listOf(PEER_A), suggestedPeople())
+        composeRule.runOnIdle { archiveRead.complete(Unit) }
+        composeRule.waitForIdle()
 
         composeRule.runOnIdle {
             archived = false
-            controller.applyLocalGroupProjection(group(OLDER), members = null)
+            controller.applyLocalArchiveUpdate(group(OLDER))
             Snapshot.sendApplyNotifications()
         }
         composeRule.waitUntil(WAIT_MS) { listReads == 3 && suggestedPeople() == listOf(PEER_A, PEER_B) }
@@ -195,6 +204,34 @@ class RecipientSuggestionsAllChatsTest {
         }
         composeRule.waitForIdle()
         assertEquals(setOf(PEER_A, PEER_B), suggestedPeople().toSet())
+    }
+
+    /** Share user fills a retained roster invalidated behind it while the chat list stays hidden. */
+    @Test
+    fun aHiddenRetainedChatSuggestsItsReplacementRoster() {
+        val retainedRoster = CompletableDeferred<List<AppGroupMemberRecordFfi>>()
+        var retainedReads = 0
+        val state =
+            suggestionsState(
+                retainedRoster = {
+                    retainedReads++
+                    retainedRoster.await()
+                },
+            )
+        val controller = controllers.single()
+        collect(state)
+        composeRule.waitUntil(WAIT_MS) { suggestedPeople().toSet() == setOf(PEER_A, PEER_B) }
+
+        composeRule.runOnIdle {
+            controller.setChatListVisible(false)
+            controller.invalidateMemberCacheForGroup(LOADED)
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.waitUntil(WAIT_MS) { retainedReads == 1 && suggestedPeople() == listOf(PEER_B) }
+        composeRule.runOnIdle { retainedRoster.complete(roster(PEER_C)) }
+        composeRule.waitUntil(WAIT_MS) { suggestedPeople().toSet() == setOf(PEER_B, PEER_C) }
+        assertEquals(1, listReads)
+        assertEquals(1, retainedReads)
     }
 
     /** A hidden chat list may keep its old rows while Share user follows the current archive state. */
@@ -400,6 +437,7 @@ class RecipientSuggestionsAllChatsTest {
         olderName: String = "Older group",
         olderArchived: Boolean = false,
         olderRoster: suspend () -> List<AppGroupMemberRecordFfi> = { roster(PEER_B) },
+        retainedRoster: suspend () -> List<AppGroupMemberRecordFfi> = { roster(PEER_A) },
         presented: suspend () -> List<PresentedChatRowFfi> = {
             listOf(presentedRow(LOADED), olderRow(olderName, olderArchived))
         },
@@ -433,7 +471,7 @@ class RecipientSuggestionsAllChatsTest {
                         emptyList(),
                         emptyList(),
                     ),
-                memberSnapshotLoader = { _, _ -> olderRoster() },
+                memberSnapshotLoader = { _, id -> if (id == LOADED) retainedRoster() else olderRoster() },
             ).also(controllers::add)
         controller.applyChatListRow(chatRow(LOADED))
         controller.applyLocalGroupDetails(group(LOADED), roster(PEER_A))

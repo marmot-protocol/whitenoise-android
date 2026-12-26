@@ -1,8 +1,17 @@
 package dev.ipf.whitenoise.android.ui.chats.newchat
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.core.Nip05Address
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
+import dev.ipf.whitenoise.android.state.AccountWideForwardTargets
+import dev.ipf.whitenoise.android.state.BlockListMirror
+import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.missingRetainedRosters
+import dev.ipf.whitenoise.android.state.readRetainedPickerMembersLocally
 
 /**
  * Combines the resolved identity with the current viewer's local picture while preserving unresolved/loading
@@ -44,3 +53,49 @@ internal fun canInviteFromEmptyGroup(
         isSelfAdmin &&
         membersLoaded &&
         memberCount == 1
+
+/** Keeps retained people current even while Share user overlays the conversation. */
+@Composable
+internal fun readMissingRetainedRecipientRosters(
+    chatsController: ChatsController?,
+    chatsRevision: Long?,
+    rosterRevision: Long,
+    invalidationRevision: Long?,
+) {
+    val withoutMembers =
+        remember(chatsController, chatsRevision, rosterRevision, invalidationRevision) {
+            chatsController?.missingRetainedRosters { !it.group.archived }.orEmpty()
+        }
+    LaunchedEffect(chatsController, withoutMembers, invalidationRevision) {
+        if (withoutMembers.isNotEmpty()) chatsController?.readRetainedPickerMembersLocally(withoutMembers)
+    }
+}
+
+/** Keeps eligible older chats from the last successful read while its replacement is pending. */
+@Composable
+internal fun rememberSurvivingRecipientChats(
+    lastRead: AccountWideForwardTargets?,
+    chatsController: ChatsController?,
+    rosterRevision: Long,
+    invalidationRevision: Long?,
+    blocks: BlockListMirror,
+): List<ChatListItem> {
+    val membershipRevision = chatsController?.materializedGroupsRevision
+    val archiveRevision = chatsController?.archiveActions?.committedArchives?.revision
+    return remember(
+        lastRead,
+        chatsController,
+        membershipRevision,
+        archiveRevision,
+        rosterRevision,
+        invalidationRevision,
+        blocks.revision,
+        blocks.available,
+    ) {
+        lastRead
+            ?.takeIf { chatsController != null }
+            ?.survivingItems(blocks)
+            .orEmpty()
+            .filterNot { it.group.archived }
+    }
+}

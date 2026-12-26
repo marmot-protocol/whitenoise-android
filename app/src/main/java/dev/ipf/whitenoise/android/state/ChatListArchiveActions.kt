@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import kotlinx.coroutines.withTimeoutOrNull
@@ -35,6 +38,8 @@ internal class ChatListArchiveActions(
     private val onSuccess: (Boolean) -> Unit,
 ) {
     private val intentsByGroup = mutableMapOf<String, OptimisticArchiveIntent>()
+
+    val committedArchives = CommittedChatArchives()
 
     /** Moves the whole eligible selection before I/O and settles each intent independently. */
     suspend fun setArchived(
@@ -202,7 +207,29 @@ internal class ChatListArchiveActions(
     /** Drops presentation intents when the controller resets its account binding or is cleared. */
     fun clear() {
         intentsByGroup.clear()
+        committedArchives.clear()
     }
+}
+
+/** Archive commits this binding can use to reject an older picker snapshot. */
+internal class CommittedChatArchives {
+    private val archivedAt = mutableMapOf<String, Long>()
+    var revision by mutableLongStateOf(0L)
+        private set
+
+    fun record(record: AppGroupRecordFfi) {
+        revision++
+        val key = record.groupIdHex.lowercase()
+        if (record.archived) archivedAt[key] = revision else archivedAt.remove(key)
+    }
+
+    /** A snapshot opened after the commit can trust its own archive flags. */
+    fun archivedSince(
+        groupIdHex: String,
+        snapshotRevision: Long,
+    ): Boolean = (archivedAt[groupIdHex] ?: 0L) > snapshotRevision
+
+    fun clear() = archivedAt.clear()
 }
 
 /** Bounds one native attempt; a timeout stays uncertain for explicit read-only recovery. */

@@ -23,6 +23,7 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsGroupScope
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.settings.SettingsValue
 
+internal const val GROUP_ACCOUNT_DEVICES_RETRY_TAG = "group.account_devices.retry"
 internal const val GROUP_ACCOUNT_DEVICES_ENABLE_TAG = "group.account_devices.enable"
 internal const val GROUP_ACCOUNT_DEVICES_STATUS_TAG = "group.account_devices.status"
 

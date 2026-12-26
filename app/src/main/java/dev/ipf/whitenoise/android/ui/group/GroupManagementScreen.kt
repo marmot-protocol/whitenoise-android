@@ -169,7 +169,20 @@ private fun SettingsGroupScope.groupPolicyAccountDevicesRows(
     if (!controller.isSelfMember) return
     val devices = controller.accountDevices
     val confirmed = devices.confirmedForVisit
-    val enabled = !mutationsBlocked && (confirmed || devices.freshReadFailed)
+    val readFailed = devices.freshReadFailed
+    if (readiness == null && readFailed) {
+        actionRow(
+            "retry_account_devices_readiness",
+            R.string.retry,
+            { devices.revision?.let(devices::request) },
+            iconRes = R.drawable.ic_device,
+            subtitleRes = R.string.group_account_devices_title,
+            modifier = Modifier.testTag(GROUP_ACCOUNT_DEVICES_RETRY_TAG),
+            enabled = !mutationsBlocked,
+        )
+        return
+    }
+    val enabled = !mutationsBlocked && (confirmed || readFailed)
     groupAccountDevicesRows(readiness, controller.waitingNames(), enabled) {
         if (confirmed) onEnableRequested() else devices.revision?.let(devices::request)
     }

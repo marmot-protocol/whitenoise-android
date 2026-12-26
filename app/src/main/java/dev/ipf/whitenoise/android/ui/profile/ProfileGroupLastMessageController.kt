@@ -81,7 +81,7 @@ internal class ProfileGroupLastMessageController(
     private var scope: CoroutineScope? = null
     private var context: ProfileGroupContext? = null
     private val affectedDuringRead = mutableSetOf<String>()
-    private var newMessageDuringRead = false
+    private var newestArrivalDuringRead: ProfileLastMessagePosition? = null
 
     /** Starts a read for [context], replacing any earlier one and cancelling its work. */
     fun start(
@@ -143,12 +143,14 @@ internal class ProfileGroupLastMessageController(
     }
 
     /** New messages can supersede an answer even when its own row did not change. */
-    fun refreshForNewMessage() {
-        if (state == ProfileGroupLastMessageUiState.Loading && job?.isActive == true) {
-            newMessageDuringRead = true
-        } else {
-            launchRead()
+    fun refreshForNewMessage(arrival: ProfileLastMessagePosition) {
+        val current = state as? ProfileGroupLastMessageUiState.Found
+        if (job?.isActive == true && (current == null || unconfirmed != null)) {
+            newestArrivalDuringRead = newestArrivalDuringRead?.let { maxOf(it, arrival) } ?: arrival
+            return
         }
+        val currentPosition = current?.let { ProfileLastMessagePosition(it.timelineAtSeconds, it.messageIdHex) }
+        if (currentPosition == null || arrival > currentPosition) launchRead()
     }
 
     /** Keeps changes that arrive while a read is running, so its answer can be checked against them. */
@@ -164,6 +166,7 @@ internal class ProfileGroupLastMessageController(
         affectedDuringRead.clear()
         scope = null
         context = null
+        newestArrivalDuringRead = null
     }
 
     /**
@@ -174,7 +177,7 @@ internal class ProfileGroupLastMessageController(
         val attempt = ++generation
         job?.cancel()
         affectedDuringRead.clear()
-        newMessageDuringRead = false
+        newestArrivalDuringRead = null
         if (!keepUnconfirmed) show(ProfileGroupLastMessageUiState.Loading)
         val scope = scope ?: return
         val context = context ?: return
@@ -191,12 +194,7 @@ internal class ProfileGroupLastMessageController(
                 val result = find(context, nowMillis())
                 if (!canPublishRead(context, attempt)) return
                 val found = result as? ProfileGroupLastMessageResult.Found
-                val wasAffected = found != null && found.messageIdHex.lowercase(Locale.ROOT) in affectedDuringRead
-                affectedDuringRead.clear()
-                if (wasAffected || newMessageDuringRead) {
-                    newMessageDuringRead = false
-                    continue
-                }
+                if (shouldReread(found)) continue
                 val deadline = found?.expiresAtMillis
                 // Briefly wait before retrying an already expired answer to avoid spinning.
                 if (deadline != null && deadline <= nowMillis()) {
@@ -213,6 +211,20 @@ internal class ProfileGroupLastMessageController(
             throw cancellation
         } catch (_: Exception) {
             if (isCurrent(attempt)) show(ProfileGroupLastMessageUiState.Unavailable)
+        }
+    }
+
+    /** Consumes changes reported during the read and checks whether its result already includes them. */
+    private fun shouldReread(found: ProfileGroupLastMessageResult.Found?): Boolean {
+        val affected = found != null && found.messageIdHex.lowercase(Locale.ROOT) in affectedDuringRead
+        affectedDuringRead.clear()
+        val arrival = newestArrivalDuringRead
+        newestArrivalDuringRead = null
+        return when {
+            affected -> true
+            arrival == null -> false
+            found == null -> true
+            else -> ProfileLastMessagePosition(found.timelineAt, found.messageIdHex) < arrival
         }
     }
 

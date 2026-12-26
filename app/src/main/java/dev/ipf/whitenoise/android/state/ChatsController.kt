@@ -1141,7 +1141,7 @@ class ChatsController private constructor(
             if (!archiveActions.ownsIntent(groupIdHex, intent)) return@withGroupCommitLock false
             val updated = groupArchivedUpdater(account, groupIdHex, archived)
             if (currentCoroutineContext().isActive && archiveActions.ownsCompletion(groupIdHex, intent)) {
-                applyLocalGroupUpdate(updated)
+                applyLocalArchiveUpdate(updated)
                 true
             } else {
                 false
