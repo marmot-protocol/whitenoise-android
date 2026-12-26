@@ -4,7 +4,6 @@ package dev.ipf.whitenoise.android.media.sandbox
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
 import android.os.Binder
 import android.os.Handler
 import android.os.HandlerThread
@@ -27,28 +26,6 @@ import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicIntegerArray
-
-internal sealed interface AvStreamFrame {
-    data class Video(
-        val bitmap: Bitmap,
-        val timestampUs: Long,
-    ) : AvStreamFrame
-
-    data class Audio(
-        val bytes: ByteArray,
-        val sampleRate: Int,
-        val channels: Int,
-        val timestampUs: Long,
-    ) : AvStreamFrame
-
-    data object End : AvStreamFrame
-
-    data object VideoEnd : AvStreamFrame
-
-    data object AudioEnd : AvStreamFrame
-
-    data object AudioDeferred : AvStreamFrame
-}
 
 /**
  * One app-process playback capability. Parsing and decoded buffers remain in the isolated worker;
