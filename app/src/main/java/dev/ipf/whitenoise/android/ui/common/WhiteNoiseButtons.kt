@@ -186,6 +186,7 @@ internal fun WhiteNoiseCompactButton(
     enabled: Boolean = true,
     shape: Shape = ButtonDefaults.shape,
     colors: ButtonColors = WhiteNoiseButtonDefaults.colors(loading = false),
+    border: BorderStroke? = amoledOutlineBorder(enabled),
     content: @Composable RowScope.() -> Unit,
 ) {
     Button(
@@ -194,7 +195,7 @@ internal fun WhiteNoiseCompactButton(
         enabled = enabled,
         shape = shape,
         colors = colors,
-        border = amoledOutlineBorder(enabled),
+        border = border,
         content = content,
     )
 }

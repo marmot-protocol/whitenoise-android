@@ -661,7 +661,7 @@
     <string name="native_push">Notificações push</string>
     <string name="native_push_subtitle">Usa os servidores do Google (Firebase Cloud Messaging) para ativar o app quando o relay tem novos eventos.</string>
     <string name="native_push_missing_server_subtitle">Notificações push não estão disponíveis nesta versão.</string>
-    <string name="native_push_google_play_unavailable_subtitle">Notificações push requerem os serviços do Google Play.</string>
+    <string name="native_push_google_play_unavailable_subtitle">Notificações push requerem serviços do Google Play compatíveis.</string>
     <string name="native_push_firebase_unavailable_subtitle">Notificações push não estão disponíveis porque o Firebase não está configurado ou falhou ao iniciar.</string>
     <string name="notification_categories">Categorias de notificações</string>
     <string name="notification_scope_default_all_chats">Usar padrão global</string>
@@ -1040,7 +1040,7 @@
     <string name="private_key">Chave privada</string>
     <string name="profile_public_key_help">Compartilhe para que as pessoas possam encontrar e conectar-se com você.</string>
     <string name="profile_private_key_help">Mantenha-a privada. Quem a tiver controla seu perfil, e ela não pode ser recuperada.</string>
-    <string name="profile_private_key_use_help">Use-a para entrar em outros apps Nostr com a mesma identidade. Entregue-a apenas a apps em que confia para guardá-la, ou mantenha-a em um app de assinatura como o Amber para assinar sem entregar a chave aos apps.</string>
+    <string name="profile_private_key_use_help">Use-a para entrar em outros apps Nostr com a mesma identidade. Entregue-a apenas a apps em que confia para guardá-la, ou mantenha-a em um app de assinatura para assinar sem entregar a chave aos apps.</string>
     <string name="public_key_copied">Chave pública copiada</string>
     <string name="private_key_revealed">Chave privada revelada. Use Copiar para obtê-la.</string>
     <string name="private_key_hidden">Chave privada oculta</string>
@@ -1062,8 +1062,8 @@
     <string name="choose_another_location_and_try_again">Escolha outro local e tente novamente.</string>
     <string name="key_export_expired_title">Exportação expirada</string>
     <string name="key_export_expired_body">Inicie a exportação novamente em Chaves do perfil. Nenhum dado de chave foi gravado.</string>
-    <string name="access_amber_signed_in">Conectado com Amber</string>
-    <string name="access_amber_owns_key">O Amber guarda esta chave privada. Gerencie backups no Amber.</string>
+    <string name="access_amber_signed_in">Conectado com um app de assinatura</string>
+    <string name="access_amber_owns_key">Seu app de assinatura guarda esta chave privada. Gerencie backups nele.</string>
     <string name="allow_notifications">Permitir notificações</string>
     <string name="allow_notifications_detail">Receba avisos de novas mensagens e use estas opções.</string>
     <string name="notifications_are_off">As notificações estão desativadas</string>
@@ -1720,12 +1720,14 @@
     <string name="member_list_role_members">Membros comuns</string>
     <string name="recent_chats">Conversas recentes</string>
     <string name="onboarding_login">Entrar</string>
-    <string name="onboarding_login_with_amber">Entrar com Amber</string>
+    <string name="onboarding_login_with_amber">Entrar com app de assinatura</string>
     <string name="onboarding_continue_as">Continuar como %1$s</string>
+    <string name="onboarding_saved_profile_continue">Continuar</string>
+    <string name="onboarding_saved_profile_remove">Remover perfil</string>
     <string name="onboarding_offline_setup_message">Sem conexão com a internet. Conecte-se por Wi-Fi, dados móveis ou outra rede e tente novamente.</string>
-    <string name="toast_couldnt_login_amber">Não foi possível entrar com Amber</string>
+    <string name="toast_couldnt_login_amber">Não foi possível entrar com o app de assinatura</string>
     <string name="amber_identity_already_added">Esta conta já foi adicionada ao White Noise. Selecione-a no seletor de contas.</string>
-    <string name="toast_amber_sign_in_cancelled">Entrada com Amber cancelada</string>
+    <string name="toast_amber_sign_in_cancelled">Entrada com app de assinatura cancelada</string>
     <string name="onboarding_sign_up">Cadastrar</string>
     <string name="sign_in_error_public_key">Essa é uma chave pública. Insira sua chave secreta (nsec) para entrar.</string>
     <string name="sign_in_error_setup_retry">A configuração da conta não foi concluída. Toque em entrar novamente para retomá-la.</string>
@@ -1863,7 +1865,7 @@
     <string name="more_options">Mais opções</string>
 
     <string name="tts_warning_title">Motor de texto para fala externo</string>
-    <string name="tts_warning_message">Este motor de texto para fala é um app separado que pode enviar o texto descriptografado das mensagens aos servidores do desenvolvedor. Para fala offline, instale um motor offline como RHVoice ou eSpeak NG e escolha-o nas definições.</string>
+    <string name="tts_warning_message">Este motor de texto para fala é um app separado que pode enviar o texto descriptografado das mensagens aos servidores do desenvolvedor. Para fala offline, instale o RHVoice ou o eSpeak NG pelo F-Droid ou Zapstore e escolha-o nas definições.</string>
     <string name="tts_warning_proceed">Falar mesmo assim</string>
     <string name="tts_settings_engine_title">Motor</string>
     <string name="tts_settings_rate_title">Velocidade da fala</string>
@@ -2244,7 +2246,7 @@
     <string name="setup_status_passed">Pronto</string>
     <string name="setup_status_needs_input">Precisa de atenção</string>
     <string name="setup_status_retryable_failure">Tentar novamente</string>
-    <string name="setup_status_waiting_for_signer">Aguardando o Amber</string>
+    <string name="setup_status_waiting_for_signer">Aguardando o app de assinatura</string>
     <string name="setup_status_skipped">Ignorado</string>
     <string name="setup_action_retry">Tentar novamente</string>
     <string name="setup_action_continue_without">Agora não</string>
@@ -2255,7 +2257,7 @@
     <string name="setup_action_edit_follows">Editar pessoas seguidas</string>
     <string name="setup_action_approve_repair">Salvar alterações</string>
     <string name="setup_action_cancel_repair">Descartar proposta</string>
-    <string name="setup_action_reconnect_signer">Reconectar o Amber</string>
+    <string name="setup_action_reconnect_signer">Reconectar app de assinatura</string>
     <string name="setup_action_edit_discovery_relays">Tentar outro relay de descoberta</string>
     <string name="setup_action_continue_anyway">Usar este dispositivo</string>
     <string name="setup_action_cancel_onboarding">Cancelar configuração</string>
@@ -2273,7 +2275,7 @@
     <string name="setup_finding_access_restricted">O acesso a este relay é restrito.</string>
     <string name="setup_finding_no_usable_route">Nenhuma rota utilizável de relays foi encontrada.</string>
     <string name="setup_finding_publication_failed">A publicação não foi concluída. Tentar novamente retomará a operação salva.</string>
-    <string name="setup_finding_signer_unavailable">O Amber está indisponível. Reconecte-o para continuar.</string>
+    <string name="setup_finding_signer_unavailable">Seu app de assinatura está indisponível. Reconecte-o para continuar.</string>
     <string name="setup_finding_signer_rejected">A solicitação de assinatura foi negada. Você pode tentar novamente quando quiser.</string>
     <string name="setup_finding_record_changed">O registro publicado mudou. Revise o resultado mais recente antes de continuar.</string>
     <string name="setup_finding_interrupted">A configuração foi interrompida. Você pode retomar a etapa salva.</string>
@@ -2310,7 +2312,7 @@
     <string name="onboarding_recover_setup_title">Não foi possível abrir este perfil</string>
     <string name="onboarding_recover_setup_for">Redefinir a configuração de %1$s</string>
     <string name="onboarding_recover_setup_confirm">Redefinir configuração</string>
-    <string name="onboarding_recover_setup_explanation">A configuração de login salva não pôde ser concluída. A redefinição apaga esta configuração incompleta e encerra a sessão deste perfil neste dispositivo. Os dados nos relays permanecem intactos e nada novo é publicado.\n\nAntes de redefinir, verifique se você tem a chave privada ou o aplicativo de assinatura deste perfil para entrar novamente.</string>
+    <string name="onboarding_recover_setup_explanation">A configuração de login salva não pôde ser concluída. A redefinição apaga esta configuração incompleta e encerra a sessão deste perfil neste dispositivo. Os dados nos relays permanecem intactos e nada novo é publicado.\n\nAntes de redefinir, verifique se você tem acesso à chave privada ou ao aplicativo de assinatura deste perfil para entrar novamente.</string>
     <string name="onboarding_recover_setup_success">Configuração apagada. Entre novamente para configurar este perfil.</string>
     <string name="onboarding_recover_setup_failed">Não foi possível redefinir a configuração. Tente novamente.</string>
     <string name="group_recovery_automatic_failed">Falha na recuperação automática.</string>
@@ -2551,7 +2553,7 @@
     <string name="audit_upload_title">Compartilhar logs de diagnóstico de grupos</string>
     <string name="audit_upload_subtitle">Compartilha logs de diagnóstico de grupos de todos os perfis aqui.</string>
     <string name="audit_upload_confirm_title">Compartilhar logs de diagnóstico</string>
-    <string name="audit_upload_disclosure">• O que é compartilhado: logs de diagnóstico de grupos sensíveis de todos os perfis aqui são enviados ao coletor de auditoria do White Noise, operado pela Internet Privacy Foundation, para investigar confiabilidade (logs armazenados elegíveis também podem ser enviados). Incluem IDs de grupos e mensagens, endereços de relays, carimbos de data e hora, referências pseudônimas de contas, ID de instalação, modelo do dispositivo e versão do app.\n\n• Nunca compartilhado: conteúdo de mensagens ou chaves privadas. Separado do compartilhamento de uso.\n\n• Ao desativar: interrompe novas gravações e envios (um em andamento pode terminar). Logs existentes, aqui ou enviados, permanecem. Cancelar mantém o compartilhamento desativado.</string>
+    <string name="audit_upload_disclosure">• O que é compartilhado: logs sensíveis de diagnóstico de grupos de todos os perfis aqui são enviados ao coletor de auditoria do White Noise, operado pela Internet Privacy Foundation, para investigar confiabilidade (logs armazenados elegíveis também podem ser enviados). Incluem IDs de grupos e mensagens, endereços de relays, carimbos de data e hora, referências pseudônimas de contas, ID de instalação, modelo do dispositivo e versão do app.\n\n• Nunca compartilhado: conteúdo de mensagens ou chaves privadas. Separado do compartilhamento de uso.\n\n• Ao desativar: interrompe novas gravações e envios (um em andamento pode terminar). Logs existentes, aqui ou enviados, permanecem. Cancelar mantém o compartilhamento desativado.</string>
     <string name="audit_upload_confirm">Ativar envio automático</string>
     <string name="audit_upload_renew">Os detalhes de compartilhamento mudaram. Revise-os antes de reativar os logs.</string>
     <string name="diagnostics_group_disclosure">Usamos isso para rastrear envios que falharam, mensagens perdidas e problemas de sincronização. As pessoas aparecem apenas como referências com hash. Os logs contêm IDs técnicos e mudanças de membros com data e hora. Nunca o conteúdo das mensagens, nomes de perfil ou de grupo, nem chaves privadas.</string>

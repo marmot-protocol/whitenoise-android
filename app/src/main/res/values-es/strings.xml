@@ -661,7 +661,7 @@
     <string name="native_push">Notificaciones push</string>
     <string name="native_push_subtitle">Usa servidores de Google (Firebase Cloud Messaging) para despertar la app cuando el relé tenga eventos nuevos.</string>
     <string name="native_push_missing_server_subtitle">Las notificaciones push no están disponibles en esta versión.</string>
-    <string name="native_push_google_play_unavailable_subtitle">Las notificaciones push requieren los servicios de Google Play.</string>
+    <string name="native_push_google_play_unavailable_subtitle">Las notificaciones push requieren servicios de Google Play compatibles.</string>
     <string name="native_push_firebase_unavailable_subtitle">Las notificaciones push no están disponibles porque Firebase no está configurado o no pudo iniciarse.</string>
     <string name="notification_categories">Categorías de notificaciones</string>
     <string name="notification_scope_default_all_chats">Usar valor predeterminado global</string>
@@ -1040,7 +1040,7 @@
     <string name="private_key">Clave privada</string>
     <string name="profile_public_key_help">Compártela para que otros te encuentren y se conecten contigo.</string>
     <string name="profile_private_key_help">Mantenla en secreto. Quien la tenga controla tu perfil y no se puede recuperar.</string>
-    <string name="profile_private_key_use_help">Úsala para iniciar sesión en otras apps de Nostr con la misma identidad. Entrégala solo a apps en las que confíes para guardarla, o consérvala en una app de firma como Amber para que firme sin entregarles la clave.</string>
+    <string name="profile_private_key_use_help">Úsala para iniciar sesión en otras apps de Nostr con la misma identidad. Entrégala solo a apps en las que confíes para guardarla, o consérvala en una app de firma para que firme sin entregarles la clave.</string>
     <string name="public_key_copied">Clave pública copiada</string>
     <string name="private_key_revealed">Clave privada visible. Usa Copiar para obtenerla.</string>
     <string name="private_key_hidden">Clave privada oculta</string>
@@ -1062,8 +1062,8 @@
     <string name="choose_another_location_and_try_again">Elige otra ubicación e inténtalo de nuevo.</string>
     <string name="key_export_expired_title">Exportación caducada</string>
     <string name="key_export_expired_body">Vuelve a Claves del perfil y empieza la exportación de nuevo. No se escribió ningún dato de clave.</string>
-    <string name="access_amber_signed_in">Sesión iniciada con Amber</string>
-    <string name="access_amber_owns_key">Amber guarda esta clave privada. Gestiona las copias de seguridad en Amber.</string>
+    <string name="access_amber_signed_in">Sesión iniciada con una app de firma</string>
+    <string name="access_amber_owns_key">Tu app de firma guarda esta clave privada. Gestiona las copias de seguridad allí.</string>
     <string name="allow_notifications">Permitir notificaciones</string>
     <string name="allow_notifications_detail">Recibe avisos de mensajes nuevos y usa estas opciones.</string>
     <string name="notifications_are_off">Las notificaciones están desactivadas</string>
@@ -1720,12 +1720,14 @@
     <string name="member_list_role_members">Miembros regulares</string>
     <string name="recent_chats">Chats recientes</string>
     <string name="onboarding_login">Iniciar sesión</string>
-    <string name="onboarding_login_with_amber">Iniciar sesión con Amber</string>
+    <string name="onboarding_login_with_amber">Iniciar sesión con app de firma</string>
     <string name="onboarding_continue_as">Continuar como %1$s</string>
+    <string name="onboarding_saved_profile_continue">Continuar</string>
+    <string name="onboarding_saved_profile_remove">Quitar perfil</string>
     <string name="onboarding_offline_setup_message">Sin conexión a internet. Conéctate por Wi-Fi, datos móviles u otra red y vuelve a intentarlo.</string>
-    <string name="toast_couldnt_login_amber">No se pudo iniciar sesión con Amber</string>
+    <string name="toast_couldnt_login_amber">No se pudo iniciar sesión con la app de firma</string>
     <string name="amber_identity_already_added">Esta cuenta ya está añadida a White Noise. Selecciónala en el selector de cuentas.</string>
-    <string name="toast_amber_sign_in_cancelled">Inicio de sesión con Amber cancelado</string>
+    <string name="toast_amber_sign_in_cancelled">Inicio de sesión con app de firma cancelado</string>
     <string name="onboarding_sign_up">Registrarse</string>
     <string name="sign_in_error_public_key">Esa es una clave pública. Introduce tu clave secreta (nsec) para iniciar sesión.</string>
     <string name="sign_in_error_setup_retry">La configuración de la cuenta no terminó. Toca iniciar sesión otra vez para reanudarla.</string>
@@ -1863,7 +1865,7 @@
     <string name="more_options">Más opciones</string>
 
     <string name="tts_warning_title">Motor de texto a voz externo</string>
-    <string name="tts_warning_message">Este motor de texto a voz es una aplicación aparte que puede enviar el texto descifrado del mensaje a los servidores de su desarrollador. Para voz sin conexión, instala un motor sin conexión como RHVoice o eSpeak NG y elígelo en Ajustes.</string>
+    <string name="tts_warning_message">Este motor de texto a voz es una aplicación aparte que puede enviar el texto descifrado del mensaje a los servidores de su desarrollador. Para voz sin conexión, instala RHVoice o eSpeak NG desde F-Droid o Zapstore y elígelo en Ajustes.</string>
     <string name="tts_warning_proceed">Hablar de todos modos</string>
     <string name="tts_settings_engine_title">Motor</string>
     <string name="tts_settings_rate_title">Velocidad de voz</string>
@@ -2244,7 +2246,7 @@
     <string name="setup_status_passed">Listo</string>
     <string name="setup_status_needs_input">Requiere atención</string>
     <string name="setup_status_retryable_failure">Volver a intentar</string>
-    <string name="setup_status_waiting_for_signer">Esperando a Amber</string>
+    <string name="setup_status_waiting_for_signer">Esperando a la app de firma</string>
     <string name="setup_status_skipped">Omitido</string>
     <string name="setup_action_retry">Reintentar</string>
     <string name="setup_action_continue_without">Ahora no</string>
@@ -2255,7 +2257,7 @@
     <string name="setup_action_edit_follows">Editar seguidos</string>
     <string name="setup_action_approve_repair">Guardar cambios</string>
     <string name="setup_action_cancel_repair">Descartar propuesta</string>
-    <string name="setup_action_reconnect_signer">Reconectar Amber</string>
+    <string name="setup_action_reconnect_signer">Reconectar app de firma</string>
     <string name="setup_action_edit_discovery_relays">Probar otro relé de descubrimiento</string>
     <string name="setup_action_continue_anyway">Usar este dispositivo</string>
     <string name="setup_action_cancel_onboarding">Cancelar configuración</string>
@@ -2273,7 +2275,7 @@
     <string name="setup_finding_access_restricted">El acceso a este relé está restringido.</string>
     <string name="setup_finding_no_usable_route">No se encontró una ruta de relés utilizable.</string>
     <string name="setup_finding_publication_failed">La publicación no se completó. Reintentar reanudará la operación guardada.</string>
-    <string name="setup_finding_signer_unavailable">Amber no está disponible. Reconéctalo para continuar.</string>
+    <string name="setup_finding_signer_unavailable">Tu app de firma no está disponible. Reconéctala para continuar.</string>
     <string name="setup_finding_signer_rejected">Se rechazó la solicitud de firma. Puedes volver a intentarlo cuando quieras.</string>
     <string name="setup_finding_record_changed">El registro publicado cambió. Revisa el resultado más reciente antes de continuar.</string>
     <string name="setup_finding_interrupted">La configuración se interrumpió. Puedes reanudar el paso guardado.</string>
@@ -2310,7 +2312,7 @@
     <string name="onboarding_recover_setup_title">No se puede abrir este perfil</string>
     <string name="onboarding_recover_setup_for">Restablecer la configuración de %1$s</string>
     <string name="onboarding_recover_setup_confirm">Restablecer configuración</string>
-    <string name="onboarding_recover_setup_explanation">No se pudo completar la configuración guardada para iniciar sesión. Al restablecerla se borra esta configuración incompleta y se cierra la sesión de este perfil en este dispositivo. Los datos en los relés permanecen intactos y no se publica nada nuevo.\n\nAntes de restablecer, asegúrate de tener la clave privada o la aplicación de firma de este perfil para volver a iniciar sesión.</string>
+    <string name="onboarding_recover_setup_explanation">No se pudo completar la configuración guardada para iniciar sesión. Al restablecerla se borra esta configuración incompleta y se cierra la sesión de este perfil en este dispositivo. Los datos en los relés permanecen intactos y no se publica nada nuevo.\n\nAntes de restablecer, asegúrate de tener acceso a la clave privada o la aplicación de firma de este perfil para volver a iniciar sesión.</string>
     <string name="onboarding_recover_setup_success">Se borró la configuración. Vuelve a iniciar sesión para configurar este perfil.</string>
     <string name="onboarding_recover_setup_failed">No se pudo restablecer la configuración. Inténtalo de nuevo.</string>
     <string name="group_recovery_automatic_failed">Error en la recuperación automática.</string>

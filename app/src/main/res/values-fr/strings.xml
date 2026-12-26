@@ -661,7 +661,7 @@
     <string name="native_push">Notifications push</string>
     <string name="native_push_subtitle">Utilise les serveurs de Google (Firebase Cloud Messaging) pour réveiller l’app quand le relais a de nouveaux événements.</string>
     <string name="native_push_missing_server_subtitle">Les notifications push ne sont pas disponibles dans cette version.</string>
-    <string name="native_push_google_play_unavailable_subtitle">Les notifications push nécessitent les services Google Play.</string>
+    <string name="native_push_google_play_unavailable_subtitle">Les notifications push nécessitent des services Google Play compatibles.</string>
     <string name="native_push_firebase_unavailable_subtitle">Les notifications push ne sont pas disponibles car Firebase n’est pas configuré ou n’a pas pu démarrer.</string>
     <string name="notification_categories">Catégories de notifications</string>
     <string name="notification_scope_default_all_chats">Utiliser le réglage global</string>
@@ -1040,7 +1040,7 @@
     <string name="private_key">Clé privée</string>
     <string name="profile_public_key_help">Partagez-la pour que les autres vous trouvent et se connectent à vous.</string>
     <string name="profile_private_key_help">Gardez-la secrète. Qui la détient contrôle votre profil, et elle est irrécupérable.</string>
-    <string name="profile_private_key_use_help">Utilisez-la pour vous connecter à d’autres applications Nostr avec la même identité. Confiez-la uniquement aux applications auxquelles vous faites confiance pour la garder, ou conservez-la dans une application de signature comme Amber qui signe sans leur donner la clé.</string>
+    <string name="profile_private_key_use_help">Utilisez-la pour vous connecter à d’autres applications Nostr avec la même identité. Confiez-la uniquement aux applications auxquelles vous faites confiance pour la garder, ou conservez-la dans une application de signature qui signe sans leur donner la clé.</string>
     <string name="public_key_copied">Clé publique copiée</string>
     <string name="private_key_revealed">Clé privée affichée. Utilisez Copier pour la récupérer.</string>
     <string name="private_key_hidden">Clé privée masquée</string>
@@ -1062,8 +1062,8 @@
     <string name="choose_another_location_and_try_again">Choisissez un autre emplacement et réessayez.</string>
     <string name="key_export_expired_title">Export expiré</string>
     <string name="key_export_expired_body">Revenez aux Clés du profil et relancez l’export. Aucune donnée de clé n’a été écrite.</string>
-    <string name="access_amber_signed_in">Connecté avec Amber</string>
-    <string name="access_amber_owns_key">Amber détient cette clé privée. Gérez les sauvegardes dans Amber.</string>
+    <string name="access_amber_signed_in">Connecté avec une application de signature</string>
+    <string name="access_amber_owns_key">Votre application de signature détient cette clé privée. Gérez les sauvegardes dans celle-ci.</string>
     <string name="allow_notifications">Autoriser les notifications</string>
     <string name="allow_notifications_detail">Soyez alerté des nouveaux messages et utilisez ces options.</string>
     <string name="notifications_are_off">Les notifications sont désactivées</string>
@@ -1731,12 +1731,14 @@
     <string name="member_list_role_members">Membres standard</string>
     <string name="recent_chats">Discussions récentes</string>
     <string name="onboarding_login">Connexion</string>
-    <string name="onboarding_login_with_amber">Se connecter avec Amber</string>
+    <string name="onboarding_login_with_amber">Se connecter avec une app de signature</string>
     <string name="onboarding_continue_as">Continuer en tant que %1$s</string>
+    <string name="onboarding_saved_profile_continue">Continuer</string>
+    <string name="onboarding_saved_profile_remove">Retirer le profil</string>
     <string name="onboarding_offline_setup_message">Pas de connexion Internet. Connectez-vous au Wi-Fi, activez les données mobiles ou utilisez un autre réseau, puis réessayez.</string>
-    <string name="toast_couldnt_login_amber">Impossible de se connecter avec Amber</string>
+    <string name="toast_couldnt_login_amber">Impossible de se connecter avec l’application de signature</string>
     <string name="amber_identity_already_added">Ce compte est déjà ajouté à White Noise. Sélectionnez-le dans le sélecteur de comptes.</string>
-    <string name="toast_amber_sign_in_cancelled">Connexion avec Amber annulée</string>
+    <string name="toast_amber_sign_in_cancelled">Connexion avec l’application de signature annulée</string>
     <string name="onboarding_sign_up">S\'inscrire</string>
     <string name="sign_in_error_public_key">Ceci est une clé publique. Saisissez votre clé secrète (nsec) pour vous connecter.</string>
     <string name="sign_in_error_setup_retry">La configuration du compte n’est pas allée au bout. Touchez à nouveau Se connecter pour la reprendre.</string>
@@ -1874,7 +1876,7 @@
     <string name="more_options">Plus d’options</string>
 
     <string name="tts_warning_title">Moteur de synthèse vocale externe</string>
-    <string name="tts_warning_message">Ce moteur de synthèse vocale est une application distincte qui peut envoyer le texte déchiffré des messages aux serveurs de son développeur. Pour une synthèse hors ligne, installez un moteur hors ligne comme RHVoice ou eSpeak NG et choisissez-le dans les réglages.</string>
+    <string name="tts_warning_message">Ce moteur de synthèse vocale est une application distincte qui peut envoyer le texte déchiffré des messages aux serveurs de son développeur. Pour une synthèse hors ligne, installez RHVoice ou eSpeak NG depuis F-Droid ou Zapstore et choisissez-le dans les réglages.</string>
     <string name="tts_warning_proceed">Lire quand même</string>
     <string name="tts_settings_engine_title">Moteur</string>
     <string name="tts_settings_rate_title">Débit de parole</string>
@@ -2244,7 +2246,7 @@
     <string name="setup_status_passed">Prêt</string>
     <string name="setup_status_needs_input">Action requise</string>
     <string name="setup_status_retryable_failure">Réessayer</string>
-    <string name="setup_status_waiting_for_signer">En attente d’Amber</string>
+    <string name="setup_status_waiting_for_signer">En attente de l’application de signature</string>
     <string name="setup_status_skipped">Ignoré</string>
     <string name="setup_action_retry">Réessayer</string>
     <string name="setup_action_continue_without">Pas maintenant</string>
@@ -2255,7 +2257,7 @@
     <string name="setup_action_edit_follows">Modifier les abonnements</string>
     <string name="setup_action_approve_repair">Enregistrer les modifications</string>
     <string name="setup_action_cancel_repair">Abandonner la proposition</string>
-    <string name="setup_action_reconnect_signer">Reconnecter Amber</string>
+    <string name="setup_action_reconnect_signer">Reconnecter l’application de signature</string>
     <string name="setup_action_edit_discovery_relays">Essayer un autre relais de découverte</string>
     <string name="setup_action_continue_anyway">Utiliser cet appareil</string>
     <string name="setup_action_cancel_onboarding">Annuler la configuration</string>
@@ -2273,7 +2275,7 @@
     <string name="setup_finding_access_restricted">L’accès à ce relais est restreint.</string>
     <string name="setup_finding_no_usable_route">Aucune connexion utilisable via les relais n’a été trouvée.</string>
     <string name="setup_finding_publication_failed">La publication n’est pas terminée. Réessayer reprendra l’opération enregistrée.</string>
-    <string name="setup_finding_signer_unavailable">Amber est indisponible. Reconnectez Amber pour continuer.</string>
+    <string name="setup_finding_signer_unavailable">Votre application de signature est indisponible. Reconnectez-la pour continuer.</string>
     <string name="setup_finding_signer_rejected">La demande de signature a été refusée. Vous pourrez réessayer lorsque vous serez prêt.</string>
     <string name="setup_finding_record_changed">Les données publiées ont changé. Vérifiez le dernier résultat avant de continuer.</string>
     <string name="setup_finding_interrupted">La configuration a été interrompue. Vous pouvez reprendre l’étape enregistrée.</string>
@@ -2310,7 +2312,7 @@
     <string name="onboarding_recover_setup_title">Impossible d’ouvrir ce profil</string>
     <string name="onboarding_recover_setup_for">Réinitialiser la configuration de %1$s</string>
     <string name="onboarding_recover_setup_confirm">Réinitialiser la configuration</string>
-    <string name="onboarding_recover_setup_explanation">La configuration de connexion enregistrée n’a pas pu se terminer. La réinitialisation efface cette configuration inachevée et déconnecte ce profil sur cet appareil. Les données sur les relais restent intactes et rien de nouveau n’est publié.\n\nAvant de réinitialiser, assurez-vous d’avoir la clé privée ou l’application de signature de ce profil pour vous reconnecter.</string>
+    <string name="onboarding_recover_setup_explanation">La configuration de connexion enregistrée n’a pas pu se terminer. La réinitialisation efface cette configuration inachevée et déconnecte ce profil sur cet appareil. Les données sur les relais restent intactes et rien de nouveau n’est publié.\n\nAvant de réinitialiser, assurez-vous d’avoir accès à la clé privée ou à l’application de signature de ce profil pour vous reconnecter.</string>
     <string name="onboarding_recover_setup_success">Configuration effacée. Reconnectez-vous pour configurer ce profil.</string>
     <string name="onboarding_recover_setup_failed">Impossible de réinitialiser la configuration. Réessayez.</string>
     <string name="group_recovery_automatic_failed">Échec de la récupération automatique.</string>

@@ -26,10 +26,10 @@ class OnboardingContentScreenshotTest : ShotsComposeV2Test() {
             savedAccounts =
                 listOf(
                     OnboardingSavedAccountUi(
-                        label = "amber-account",
+                        label = "alice-account",
                         accountIdHex = "01".repeat(32),
-                        displayName = "Amber User",
-                        shortIdentity = "npub1amber…user",
+                        displayName = "Alice",
+                        shortIdentity = "npub1alice…user",
                         avatarUrl = null,
                     ),
                 ),

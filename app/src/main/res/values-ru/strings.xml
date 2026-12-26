@@ -707,7 +707,7 @@
     <string name="native_push">Push-уведомления</string>
     <string name="native_push_subtitle">Использует серверы Google (Firebase Cloud Messaging), чтобы разбудить приложение, когда у реле появляются новые события.</string>
     <string name="native_push_missing_server_subtitle">Push-уведомления недоступны в этой сборке.</string>
-    <string name="native_push_google_play_unavailable_subtitle">Для push-уведомлений требуются сервисы Google Play.</string>
+    <string name="native_push_google_play_unavailable_subtitle">Для push-уведомлений требуются совместимые сервисы Google Play.</string>
     <string name="native_push_firebase_unavailable_subtitle">Push-уведомления недоступны, так как Firebase не настроен или не удалось запустить.</string>
     <string name="notification_categories">Категории уведомлений</string>
     <string name="notification_scope_default_all_chats">Использовать общие настройки</string>
@@ -1098,7 +1098,7 @@
     <string name="private_key">Закрытый ключ</string>
     <string name="profile_public_key_help">Поделитесь, чтобы люди могли вас найти и связаться с вами.</string>
     <string name="profile_private_key_help">Держите её в секрете. Тот, у кого она есть, управляет вашим профилем, а восстановить её нельзя.</string>
-    <string name="profile_private_key_use_help">Используйте его для входа в другие приложения Nostr с той же личностью. Передавайте его только приложениям, которым доверяете его хранение, или храните в приложении для подписи, например Amber, чтобы оно подписывало, не передавая ключ приложениям.</string>
+    <string name="profile_private_key_use_help">Используйте его для входа в другие приложения Nostr с той же личностью. Передавайте его только приложениям, которым доверяете его хранение, или храните в приложении для подписи, чтобы оно подписывало, не передавая ключ приложениям.</string>
     <string name="public_key_copied">Открытый ключ скопирован.</string>
     <string name="private_key_revealed">Закрытый ключ показан. Используйте «Копировать», чтобы получить его.</string>
     <string name="private_key_hidden">Закрытый ключ скрыт</string>
@@ -1120,8 +1120,8 @@
     <string name="choose_another_location_and_try_again">Выберите другое место и повторите попытку.</string>
     <string name="key_export_expired_title">Срок экспорта истек</string>
     <string name="key_export_expired_body">Запустите экспорт снова из раздела «Ключи профиля». Данные ключа не записывались.</string>
-    <string name="access_amber_signed_in">Вход выполнен через Amber</string>
-    <string name="access_amber_owns_key">Amber хранит этот закрытый ключ. Управляйте копиями в Amber.</string>
+    <string name="access_amber_signed_in">Вход выполнен через приложение для подписи</string>
+    <string name="access_amber_owns_key">Этот закрытый ключ хранится в вашем приложении для подписи. Управляйте копиями там.</string>
     <string name="allow_notifications">Разрешить уведомления</string>
     <string name="allow_notifications_detail">Получайте уведомления о новых сообщениях и пользуйтесь этими параметрами.</string>
     <string name="notifications_are_off">Уведомления отключены</string>
@@ -1828,12 +1828,14 @@
     <string name="member_list_role_members">Обычные участники</string>
     <string name="recent_chats">Недавние чаты</string>
     <string name="onboarding_login">Войти</string>
-    <string name="onboarding_login_with_amber">Войти через Amber</string>
+    <string name="onboarding_login_with_amber">Войти через приложение для подписи</string>
     <string name="onboarding_continue_as">Продолжить как %1$s</string>
+    <string name="onboarding_saved_profile_continue">Продолжить</string>
+    <string name="onboarding_saved_profile_remove">Удалить профиль</string>
     <string name="onboarding_offline_setup_message">Нет подключения к интернету. Подключитесь по Wi-Fi, через мобильную сеть или другую сеть и повторите попытку.</string>
-    <string name="toast_couldnt_login_amber">Не удалось войти через Amber</string>
+    <string name="toast_couldnt_login_amber">Не удалось войти через приложение для подписи</string>
     <string name="amber_identity_already_added">Эта учётная запись уже добавлена в White Noise. Выберите её в переключателе учётных записей.</string>
-    <string name="toast_amber_sign_in_cancelled">Вход через Amber отменён</string>
+    <string name="toast_amber_sign_in_cancelled">Вход через приложение для подписи отменён</string>
     <string name="onboarding_sign_up">Регистрация</string>
     <string name="sign_in_error_public_key">Это открытый ключ. Введите свой секретный ключ (nsec) для входа.</string>
     <string name="sign_in_error_setup_retry">Настройка аккаунта не завершилась. Нажмите «Войти» ещё раз, чтобы продолжить её.</string>
@@ -1979,7 +1981,7 @@
     <string name="more_options">Больше возможностей</string>
 
     <string name="tts_warning_title">Внешний движок синтеза речи</string>
-    <string name="tts_warning_message">Этот движок синтеза речи — отдельное приложение, которое может отправлять расшифрованный текст сообщений на серверы разработчика. Для автономной речи установите офлайн-движок, например RHVoice или eSpeak NG, и выберите его в настройках.</string>
+    <string name="tts_warning_message">Этот движок синтеза речи — отдельное приложение, которое может отправлять расшифрованный текст сообщений на серверы разработчика. Для автономной речи установите RHVoice или eSpeak NG из F-Droid или Zapstore и выберите его в настройках.</string>
     <string name="tts_warning_proceed">Всё равно озвучить</string>
     <string name="tts_settings_engine_title">Движок</string>
     <string name="tts_settings_rate_title">Скорость речи</string>
@@ -2356,7 +2358,7 @@
     <string name="setup_status_passed">Готово</string>
     <string name="setup_status_needs_input">Требуется внимание</string>
     <string name="setup_status_retryable_failure">Попробовать снова</string>
-    <string name="setup_status_waiting_for_signer">Ожидание Amber</string>
+    <string name="setup_status_waiting_for_signer">Ожидание приложения для подписи</string>
     <string name="setup_status_skipped">Пропущено</string>
     <string name="setup_action_retry">Повторить</string>
     <string name="setup_action_continue_without">Не сейчас</string>
@@ -2367,7 +2369,7 @@
     <string name="setup_action_edit_follows">Изменить подписки</string>
     <string name="setup_action_approve_repair">Сохранить изменения</string>
     <string name="setup_action_cancel_repair">Отклонить предложение</string>
-    <string name="setup_action_reconnect_signer">Подключить Amber заново</string>
+    <string name="setup_action_reconnect_signer">Подключить приложение для подписи заново</string>
     <string name="setup_action_edit_discovery_relays">Попробовать другое реле для поиска</string>
     <string name="setup_action_continue_anyway">Использовать это устройство</string>
     <string name="setup_action_cancel_onboarding">Отменить настройку</string>
@@ -2385,7 +2387,7 @@
     <string name="setup_finding_access_restricted">Доступ к этому реле ограничен.</string>
     <string name="setup_finding_no_usable_route">Пригодный маршрут через реле не найден.</string>
     <string name="setup_finding_publication_failed">Публикация не завершена. Повторная попытка продолжит сохранённую операцию.</string>
-    <string name="setup_finding_signer_unavailable">Amber недоступен. Подключите его заново, чтобы продолжить.</string>
+    <string name="setup_finding_signer_unavailable">Ваше приложение для подписи недоступно. Подключите его заново, чтобы продолжить.</string>
     <string name="setup_finding_signer_rejected">Запрос подписи отклонён. Вы можете повторить попытку, когда будете готовы.</string>
     <string name="setup_finding_record_changed">Опубликованная запись изменилась. Проверьте последний результат, прежде чем продолжать.</string>
     <string name="setup_finding_interrupted">Настройка прервана. Вы можете продолжить сохранённый шаг.</string>
@@ -2422,7 +2424,7 @@
     <string name="onboarding_recover_setup_title">Не удалось открыть этот профиль</string>
     <string name="onboarding_recover_setup_for">Сбросить настройку для %1$s</string>
     <string name="onboarding_recover_setup_confirm">Сбросить настройку</string>
-    <string name="onboarding_recover_setup_explanation">Не удалось завершить сохранённую настройку входа. Сброс очистит эту незавершённую настройку и выйдет из этого профиля на данном устройстве. Данные в реле останутся нетронутыми, ничего нового не публикуется.\n\nПеред сбросом убедитесь, что у вас есть закрытый ключ или приложение для подписи этого профиля, чтобы войти снова.</string>
+    <string name="onboarding_recover_setup_explanation">Не удалось завершить сохранённую настройку входа. Сброс очистит эту незавершённую настройку и выйдет из этого профиля на данном устройстве. Данные в реле останутся нетронутыми, ничего нового не публикуется.\n\nПеред сбросом убедитесь, что у вас есть доступ к закрытому ключу или приложению для подписи этого профиля, чтобы войти снова.</string>
     <string name="onboarding_recover_setup_success">Настройка сброшена. Войдите снова, чтобы настроить этот профиль.</string>
     <string name="onboarding_recover_setup_failed">Не удалось сбросить настройку. Попробуйте ещё раз.</string>
     <string name="group_recovery_automatic_failed">Автоматическое восстановление не удалось.</string>

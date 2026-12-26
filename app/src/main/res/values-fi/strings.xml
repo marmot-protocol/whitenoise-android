@@ -838,7 +838,7 @@
     <string name="native_push">Push-ilmoitukset</string>
     <string name="native_push_subtitle">Käyttää Googlen palvelimia (Firebase Cloud Messaging) herättämään sovelluksen, kun releellä on uusia tapahtumia.</string>
     <string name="native_push_missing_server_subtitle">Push-ilmoitukset eivät ole käytettävissä tässä koontiversiossa.</string>
-    <string name="native_push_google_play_unavailable_subtitle">Push-ilmoitukset vaativat Google Play -palvelut.</string>
+    <string name="native_push_google_play_unavailable_subtitle">Push-ilmoitukset vaativat yhteensopivat Google Play -palvelut.</string>
     <string name="native_push_firebase_unavailable_subtitle">Push-ilmoitukset eivät ole käytettävissä, koska Firebasea ei ole määritetty tai sen käynnistys epäonnistui.</string>
     <string name="notification_categories">Ilmoitusluokat</string>
     <string name="notification_scope_default_all_chats">Käytä yleistä oletusta</string>
@@ -1277,7 +1277,7 @@
     <string name="onboarding_recover_setup_title">Profiilia ei voi avata</string>
     <string name="onboarding_recover_setup_for">Nollaa profiilin %1$s käyttöönotto</string>
     <string name="onboarding_recover_setup_confirm">Nollaa käyttöönotto</string>
-    <string name="onboarding_recover_setup_explanation">Tallennettua käyttöönottoa ei voitu viimeistellä. Nollaus tyhjentää keskeneräisen käyttöönoton ja kirjaa tämän profiilin ulos tältä laitteelta. Releiden tiedot säilyvät ennallaan, eikä mitään uutta julkaista.\n\nVarmista ennen nollausta, että sinulla on tämän profiilin yksityinen avain tai allekirjoitussovellus uudelleenkirjautumista varten.</string>
+    <string name="onboarding_recover_setup_explanation">Tallennettua käyttöönottoa ei voitu viimeistellä. Nollaus tyhjentää keskeneräisen käyttöönoton ja kirjaa tämän profiilin ulos tältä laitteelta. Releiden tiedot säilyvät ennallaan, eikä mitään uutta julkaista.\n\nVarmista ennen nollausta, että sinulla on pääsy tämän profiilin yksityiseen avaimeen tai allekirjoitussovellukseen uudelleenkirjautumista varten.</string>
     <string name="onboarding_recover_setup_success">Käyttöönotto nollattu. Kirjaudu uudelleen sisään ottaaksesi profiilin käyttöön.</string>
     <string name="onboarding_recover_setup_failed">Käyttöönoton nollaus ei onnistunut. Yritä uudelleen.</string>
     <string name="group_recovery_automatic_failed">Automaattinen palautus epäonnistui.</string>
@@ -1367,8 +1367,8 @@
     <string name="choose_another_location_and_try_again">Valitse toinen sijainti ja yritä uudelleen.</string>
     <string name="key_export_expired_title">Vienti vanheni</string>
     <string name="key_export_expired_body">Aloita vienti uudelleen kohdasta Profiili &gt; Avaimet. Avaintietoja ei kirjoitettu.</string>
-    <string name="access_amber_signed_in">Kirjauduttu Amberilla</string>
-    <string name="access_amber_owns_key">Amber säilyttää tämän yksityisen avaimen. Hallitse varmuuskopioita Amberissa.</string>
+    <string name="access_amber_signed_in">Kirjauduttu allekirjoitussovelluksella</string>
+    <string name="access_amber_owns_key">Allekirjoitussovelluksesi säilyttää tämän yksityisen avaimen. Hallitse varmuuskopioita siellä.</string>
     <string name="allow_notifications">Salli ilmoitukset</string>
     <string name="allow_notifications_detail">Saat ilmoitukset uusista viesteistä ja voit käyttää näitä asetuksia.</string>
     <string name="notifications_are_off">Ilmoitukset ovat pois päältä</string>
@@ -1928,12 +1928,14 @@
     <string name="recent_chats">Viimeaikaiset keskustelut</string>
     <string name="onboarding_login">Kirjaudu sisään</string>
     <string name="onboarding_sign_up">Rekisteröidy</string>
-    <string name="onboarding_login_with_amber">Kirjaudu sisään Amberilla</string>
+    <string name="onboarding_login_with_amber">Kirjaudu allekirjoitussovelluksella</string>
     <string name="onboarding_continue_as">Jatka käyttäjänä %1$s</string>
+    <string name="onboarding_saved_profile_continue">Jatka</string>
+    <string name="onboarding_saved_profile_remove">Poista profiili</string>
     <string name="onboarding_offline_setup_message">Ei internetyhteyttä. Muodosta yhteys Wi-Fin, mobiilidatan tai muun verkon kautta ja yritä uudelleen.</string>
-    <string name="toast_couldnt_login_amber">Amberilla ei voitu kirjautua sisään</string>
+    <string name="toast_couldnt_login_amber">Allekirjoitussovelluksella ei voitu kirjautua sisään</string>
     <string name="amber_identity_already_added">Tämä tili on jo lisätty White Noiseen. Valitse se tilinvaihtimesta.</string>
-    <string name="toast_amber_sign_in_cancelled">Amber-kirjautuminen peruttu</string>
+    <string name="toast_amber_sign_in_cancelled">Allekirjoitussovelluksen kirjautuminen peruttu</string>
     <string name="sign_in_error_public_key">Tämä on julkinen avain. Kirjaudu sisään syöttämällä salainen avaimesi (nsec).</string>
     <string name="sign_in_error_setup_retry">Tilin käyttöönotto jäi kesken. Jatka sitä napauttamalla Kirjaudu sisään uudelleen.</string>
     <string name="sign_in_error_setup_key_package_retry">Tilin käyttöönotto on vielä kesken. Viimeistele se napauttamalla Kirjaudu sisään uudelleen.</string>
@@ -2071,7 +2073,7 @@
     <string name="chat_bubble_colors_global_amoled_detail">AMOLEDin ääriviivojen värit. Kuplat pysyvät sisältä puhtaan mustina.</string>
     <string name="more_options">Lisää vaihtoehtoja</string>
     <string name="tts_warning_title">Ulkoinen tekstistä puheeksi -moottori</string>
-    <string name="tts_warning_message">Tämä tekstistä puheeksi -moottori on erillinen sovellus, joka voi lähettää salauksesta puretun viestitekstin kehittäjänsä palvelimille. Jos haluat offline-puheen, asenna offline-moottori, kuten RHVoice tai eSpeak NG, ja valitse se Asetuksissa.</string>
+    <string name="tts_warning_message">Tämä tekstistä puheeksi -moottori on erillinen sovellus, joka voi lähettää salauksesta puretun viestitekstin kehittäjänsä palvelimille. Jos haluat offline-puheen, asenna RHVoice tai eSpeak NG F-Droidista tai Zapstoresta ja valitse se Asetuksissa.</string>
     <string name="tts_warning_proceed">Puhu silti</string>
     <string name="tts_settings_engine_title">Moottori</string>
     <string name="tts_settings_rate_title">Puhenopeus</string>
@@ -2965,7 +2967,7 @@
     <string name="settings_search_alias_date_time_format">ajan muoto|päivämäärän muoto|kello|12 tunnin|24 tunnin|AM/PM</string>
     <string name="invited_as_account">Kutsuttu tilinä %1$s</string>
     <string name="notification_reacted_hidden">reagoi viestiin</string>
-    <string name="profile_private_key_use_help">Kirjaudu sillä muihin Nostr-sovelluksiin samalla identiteetillä. Anna se vain sovelluksille, joihin luotat sen säilyttämisessä, tai pidä se allekirjoitussovelluksessa, kuten Amberissa, joka allekirjoittaa antamatta sovelluksille avainta.</string>
+    <string name="profile_private_key_use_help">Kirjaudu sillä muihin Nostr-sovelluksiin samalla identiteetillä. Anna se vain sovelluksille, joihin luotat sen säilyttämisessä, tai pidä se allekirjoitussovelluksessa, joka allekirjoittaa antamatta sovelluksille avainta.</string>
     <string name="conversation_pane_placeholder">Valitse keskustelu</string>
     <string name="notification_preview_full">Nimi ja viesti</string>
     <string name="notification_preview_full_detail">Näyttää lähettäjän ja viestin tekstin</string>
