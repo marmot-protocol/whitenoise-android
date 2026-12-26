@@ -14,7 +14,7 @@
       {
         "surface": "A waiting mute from chat details is still sent after an account switch",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateConversationMuteCommands.kt",
-        "anchor": "private fun WhiteNoiseAppState.canStillSendMute(",
+        "anchor": "fun WhiteNoiseAppState.canStillSendMute(",
         "test_ids": [
           "GRP-015"
         ]

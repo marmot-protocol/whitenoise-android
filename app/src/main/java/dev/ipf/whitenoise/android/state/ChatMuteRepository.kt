@@ -76,6 +76,9 @@ internal class ChatMuteRepository(
     private val lockTable = mutableMapOf<Key, Entry>()
     private val commandQueueGuard = Any()
     private val commandTails = mutableMapOf<Key, CompletableDeferred<Unit>>()
+
+    /** Each chat's multi-step notification changes, so one runs from its first read to its last write alone. */
+    private val transitions = KeyedMutexPool()
     private val _modeWrites = MutableStateFlow<Map<Pair<String, String>, ChatNotificationModeFfi>>(emptyMap())
 
     /**
@@ -118,13 +121,28 @@ internal class ChatMuteRepository(
             ) { gateway.unmute(accountRef, groupIdHex) }
         }
 
-    /** Writes [mode] to MDK, an ambiguous failure succeeds only when MDK already reports [mode]. */
+    /**
+     * Runs [block] as the chat's only multi-step notification change, after every earlier one has finished, in the
+     * order the calls arrived. Single commands keep their own queue, so [block] may still call them.
+     */
+    suspend fun <T> transition(
+        accountRef: String,
+        groupIdHex: String,
+        block: suspend () -> T,
+    ): T = transitions.withLock(ChatMutePreferences.compositeKey(accountRef, groupIdHex), block)
+
+    /**
+     * Writes [mode] to MDK, an ambiguous failure succeeds only when MDK already reports [mode]. A write that
+     * [isCurrent] no longer allows when its turn comes fails without reaching MDK.
+     */
     suspend fun setMode(
         accountRef: String,
         groupIdHex: String,
         mode: ChatNotificationModeFfi,
+        isCurrent: () -> Boolean = { true },
     ): Result<ChatNotificationSettingsFfi> =
         command(accountRef, groupIdHex) {
+            check(isCurrent()) { "Chat notification write retired" }
             resolveAmbiguous(
                 accountRef = accountRef,
                 groupIdHex = groupIdHex,

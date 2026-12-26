@@ -9,9 +9,13 @@ import dev.ipf.marmotkit.NotificationUserFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.ConversationAlertPreferences
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -20,6 +24,8 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -29,6 +35,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.security.MessageDigest
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Moves Android's stored All/Only-mentions choices into MDK's per-chat mode (#5283) through the production code. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -246,6 +255,92 @@ class ChatNotifyModeMigrationTest {
             }
         }
 
+    /**
+     * Two saves for one chat run in tap order: turning Group messages off while an earlier save that turns it on is
+     * still inside MDK leaves it off, because the later save waits for the earlier one instead of finishing first.
+     */
+    @Test
+    fun overlappingSavesForOneChatKeepTapOrder() =
+        runTest {
+            val (state, gateway) = freshState(mdk = Dispatchers.IO)
+            val release = CountDownLatch(1)
+            try {
+                val group = NotificationChannelSpec.GROUP_MESSAGES
+                gateway.settings["alice" to "group"] =
+                    gateway.read("alice", "group").copy(mode = ChatNotificationModeFfi.DIRECT_MENTIONS_ONLY)
+                val inMdk = CompletableDeferred<Unit>()
+                gateway.duringModeWrite = { holdInMdk(inMdk, release) }
+                state.joiningOwnedWork {
+                    val on = launch { state.saveAlertChoice("alice", "group", group, true) }
+                    inMdk.await()
+                    val off = launch { state.saveAlertChoice("alice", "group", group, false) }
+                    awaitInRealTime { state.conversationAlertPreferences.choice("alice", "group", group) != null }
+                    release.countDown()
+                    joinAll(on, off)
+                }
+                assertEquals(false, state.conversationAlertPreferences.choice("alice", "group", group))
+                assertEquals(ChatNotificationModeFfi.ALL, gateway.mode("alice", "group"))
+            } finally {
+                release.countDown()
+                joinScopesAndResetMain(state)
+            }
+        }
+
+    /**
+     * A save still inside MDK when its account is signed out and wiped writes nothing once it resumes: the wiped
+     * account gets no alert choice or plaintext group id back on disk, and no rollback reaches MDK.
+     */
+    @Test
+    fun saveResumingAfterTheAccountWipeWritesNothing() =
+        runTest {
+            val (state, gateway) = freshState(mdk = Dispatchers.IO)
+            val release = CountDownLatch(1)
+            try {
+                val group = NotificationChannelSpec.GROUP_MESSAGES
+                gateway.settings["alice" to "group"] =
+                    gateway.read("alice", "group").copy(mode = ChatNotificationModeFfi.DIRECT_MENTIONS_ONLY)
+                val inMdk = CompletableDeferred<Unit>()
+                gateway.duringModeWrite = { holdInMdk(inMdk, release) }
+                var mdkWrites = 0
+                state.joiningOwnedWork {
+                    val save = launch { state.saveAlertChoice("alice", "group", group, true) }
+                    inMdk.await()
+                    mdkWrites = gateway.writes
+                    state.accountSession.teardownSuppression.suppressing("alice") {
+                        assertTrue(state.conversationAlertPreferences.clearAccount("alice"))
+                        release.countDown()
+                        save.join()
+                    }
+                }
+                val alerts = state.appContext.getSharedPreferences(ALERTS, Context.MODE_PRIVATE)
+                assertEquals(emptyList<String>(), alerts.all.keys.filter { it.startsWith(sha256Hex("alice")) })
+                assertNull(state.conversationAlertPreferences.choice("alice", "group", group))
+                assertEquals(mdkWrites, gateway.writes)
+            } finally {
+                release.countDown()
+                joinScopesAndResetMain(state)
+            }
+        }
+
+    /** Switching to another account while a save is inside MDK still finishes it, because the user already chose it. */
+    @Test
+    fun switchingAccountsDuringASaveStillFinishesIt() =
+        runTest {
+            val (state, gateway) = freshState()
+            try {
+                val group = NotificationChannelSpec.GROUP_MESSAGES
+                gateway.settings["alice" to "group"] =
+                    gateway.read("alice", "group").copy(mode = ChatNotificationModeFfi.DIRECT_MENTIONS_ONLY)
+                gateway.duringModeWrite = { state.switchActiveAccount("bob") }
+                assertTrue(state.joiningOwnedWork { state.saveAlertChoice("alice", "group", group, true) })
+                assertEquals(ChatNotificationModeFfi.ALL, gateway.mode("alice", "group"))
+                assertEquals(true, state.conversationAlertPreferences.choice("alice", "group", group))
+                assertNull(state.toast)
+            } finally {
+                joinScopesAndResetMain(state)
+            }
+        }
+
     /** Runs [block], then waits for every job it started on the account-owned mutation scope. */
     private suspend fun <T> WhiteNoiseAppState.joiningOwnedWork(block: suspend () -> T): T {
         val before =
@@ -257,6 +352,34 @@ class ChatNotifyModeMigrationTest {
                     .toSet() - before
             ).joinAll()
         }
+    }
+
+    /** Signals [inMdk] from inside an MDK write, then holds that write on its real thread until [release] opens. */
+    private fun holdInMdk(
+        inMdk: CompletableDeferred<Unit>,
+        release: CountDownLatch,
+    ) {
+        inMdk.complete(Unit)
+        release.await(HOLD_SECONDS, TimeUnit.SECONDS)
+    }
+
+    /** Waits up to [OVERLAP_MILLIS] of real time for [condition], since the writes it watches run on real threads. */
+    private suspend fun awaitInRealTime(condition: () -> Boolean) {
+        withContext(Dispatchers.Default) { withTimeoutOrNull(OVERLAP_MILLIS) { while (!condition()) delay(5) } }
+    }
+
+    /** Makes [accountRef] the active account through the private setter an account switch uses. */
+    private fun WhiteNoiseAppState.switchActiveAccount(accountRef: String) {
+        WhiteNoiseAppState::class.java
+            .getDeclaredMethod("setActiveAccountRef", String::class.java)
+            .apply { isAccessible = true }
+            .invoke(this, accountRef)
+    }
+
+    /** The lowercase SHA-256 hex the alert store prefixes an account's keys with. */
+    private fun sha256Hex(value: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray())
+        return digest.joinToString("") { "%02x".format(it) }
     }
 
     /** Points the process-wide alert-choice adapter for this state's context at [prefs], and returns it. */
@@ -292,11 +415,12 @@ class ChatNotifyModeMigrationTest {
             .map { state.shouldPostNotification(it, engineMuted = false) }
 
     /**
-     * Builds an app state whose MDK mute boundary is [ModeGateway], with no runtime or network. Main runs on the
-     * test scheduler, so work on the account-owned mutation scope runs under [runTest] — tear down with
-     * [joinScopesAndResetMain].
+     * Builds an app state for signed-in alice and bob whose MDK mute boundary is [ModeGateway] on [mdk], or on the
+     * test scheduler when it is null, with no runtime or network. Main runs on the test scheduler, so work on the
+     * account-owned mutation scope runs under [runTest] — tear down with [joinScopesAndResetMain]. Pass a real
+     * dispatcher as [mdk] to hold an MDK call.
      */
-    private fun TestScope.freshState(): Pair<WhiteNoiseAppState, ModeGateway> {
+    private fun TestScope.freshState(mdk: CoroutineDispatcher? = null): Pair<WhiteNoiseAppState, ModeGateway> {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val context = RuntimeEnvironment.getApplication()
         context
@@ -309,13 +433,13 @@ class ChatNotifyModeMigrationTest {
                 context = context,
                 draftStore = DraftStore.forContext(context),
                 accountIdHexResolver = { null },
-                accounts = emptyList(),
+                accounts = listOf("alice", "bob").map { UiOtherFixtures.account(it, it) },
                 activeAccountRef = "alice",
             )
         val gateway = ModeGateway()
         WhiteNoiseAppState::class.java.getDeclaredField("chatMuteRepository").apply {
             isAccessible = true
-            set(state, ChatMuteRepository(gateway, UnconfinedTestDispatcher(testScheduler)))
+            set(state, ChatMuteRepository(gateway, mdk ?: UnconfinedTestDispatcher(testScheduler)))
         }
         return state to gateway
     }
@@ -394,5 +518,11 @@ class ChatNotifyModeMigrationTest {
     private companion object {
         /** The file behind the production alert-choice adapter. */
         const val ALERTS = "whitenoise.conversation_alerts"
+
+        /** How long an overlapping save gets to finish when nothing holds it back. */
+        const val OVERLAP_MILLIS = 300L
+
+        /** The longest an MDK write is held before the test lets it go anyway. */
+        const val HOLD_SECONDS = 10L
     }
 }
