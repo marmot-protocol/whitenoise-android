@@ -362,7 +362,8 @@ class TextAttachmentReaderScreenshotTest : ShotsComposeV2Test() {
             fontScale = 1.6f,
             onReadAloud = { read += 1 },
         )
-        composeRule.onNodeWithText(context.getString(R.string.bytes_count, 1_024L)).assertIsDisplayed()
+        val size = context.resources.getQuantityString(R.plurals.bytes_count, 1_024, 1_024L)
+        composeRule.onNodeWithText(size).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(string(R.string.copy_text)).assertIsDisplayed().assertIsEnabled()
         composeRule.onNodeWithContentDescription(string(R.string.share)).assertIsDisplayed().assertIsEnabled()
         composeRule.onNodeWithContentDescription(string(R.string.read_aloud)).assertIsEnabled().performClick()

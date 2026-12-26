@@ -12,7 +12,10 @@
     <string name="share_import_metadata">Bir dosyanın meta verileri geçersiz veya boyutu değişti.</string>
     <string name="share_import_storage">Özel depolama kullanılamıyor veya dolu.</string>
     <string name="share_import_interrupted">İçe aktarma kesildi. Dosyaları yeniden paylaşın.</string>
-    <string name="share_import_progress">%2$d dosyadan %1$d: %3$d bayt</string>
+    <plurals name="share_import_progress">
+        <item quantity="one">%2$d dosyadan %1$d: %3$d bayt</item>
+        <item quantity="other">%2$d dosyadan %1$d: %3$d bayt</item>
+    </plurals>
     <string name="share_import_rejected_count">İçe aktarılmayan dosyalar: %1$d</string>
     <string name="share_import_recovered_limit">Seçilen ek sayısı 100 sınırını aşıyor. Göndermeden önce fazla ekleri kaldırın.</string>
 </resources>

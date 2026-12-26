@@ -513,12 +513,18 @@
     <string name="forward_payload_too_large">Estos archivos adjuntos son demasiado grandes para reenviarlos juntos</string>
     <string name="forward_failed_expired">El archivo adjunto caducó antes de poder reenviarlo</string>
     <string name="forward_failed_session_changed">La cuenta cambió. Cierra y vuelve a intentarlo.</string>
-    <string name="forward_failed_after_partial">%1$s · Enviados %2$d de %3$d mensajes</string>
+    <plurals name="forward_failed_after_partial">
+        <item quantity="one">%1$s · Enviados %2$d de %3$d mensaje</item>
+        <item quantity="other">%1$s · Enviados %2$d de %3$d mensajes</item>
+    </plurals>
     <plurals name="forward_completed_summary">
         <item quantity="one">Reenviado a %1$d chat</item>
         <item quantity="other">Reenviado a %1$d chats</item>
     </plurals>
-    <string name="forward_partial_summary">Reenviado a %1$d de %2$d chats</string>
+    <plurals name="forward_partial_summary">
+        <item quantity="one">Reenviado a %1$d de %2$d chat</item>
+        <item quantity="other">Reenviado a %1$d de %2$d chats</item>
+    </plurals>
     <string name="forward_failed_summary">No se pudo reenviar a los chats seleccionados</string>
     <string name="forward_start_failed">No se pudo iniciar el reenvío. Cierra y vuelve a intentarlo.</string>
     <string name="forward_restore_discarded">No se pudo restaurar de forma segura el reenvío sin terminar, así que se descartó</string>
@@ -773,7 +779,10 @@
     <string name="event">Evento</string>
     <string name="ref">Árbitro</string>
     <string name="size">Tamaño</string>
-    <string name="bytes_count">%1$d bytes</string>
+    <plurals name="bytes_count">
+        <item quantity="one">%1$d byte</item>
+        <item quantity="other">%1$d bytes</item>
+    </plurals>
     <string name="local">locales</string>
     <string name="relay">Relé</string>
     <string name="unknown">Grupo desconocido</string>
@@ -984,7 +993,10 @@
     <string name="toast_notification_permission_denied">Permiso de notificación denegado</string>
     <string name="toast_signed_out">Cerrar sesión</string>
     <string name="group_title_invite_from">Invitación de %1$s</string>
-    <string name="group_title_people_count">Grupo de %1$d personas</string>
+    <plurals name="group_title_people_count">
+        <item quantity="one">Grupo de %1$d persona</item>
+        <item quantity="other">Grupo de %1$d personas</item>
+    </plurals>
     <string name="just_you">Solo tú</string>
     <string name="one_member">1 miembro</string>
     <plurals name="members_count">
@@ -1099,7 +1111,10 @@
         <item quantity="other">Esto oculta %1$d mensajes en la vista del chat de este perfil en este dispositivo. Las demás personas aún pueden verlos.</item>
     </plurals>
     <string name="batch_delete_complete">Mensajes seleccionados retirados</string>
-    <string name="batch_delete_failure_progress">Se quitaron %1$d de %2$d mensajes seleccionados</string>
+    <plurals name="batch_delete_failure_progress">
+        <item quantity="one">Se quitaron %1$d de %2$d mensaje seleccionado</item>
+        <item quantity="other">Se quitaron %1$d de %2$d mensajes seleccionados</item>
+    </plurals>
     <string name="batch_delete_failures_local">Fallos al quitar localmente: %1$d</string>
     <string name="batch_delete_failures_everyone">Fallos al eliminar para todos: %1$d</string>
     <string name="batch_delete_failures_mixed">Fallos al quitar localmente: %1$d · Fallos al eliminar para todos: %2$d</string>
@@ -2132,7 +2147,10 @@
     <string name="setup_title">Configurar cuenta</string>
     <string name="setup_working">Comprobando tu cuenta…</string>
     <string name="setup_stage_label">Etapa %1$d de %2$d · %3$s</string>
-    <string name="setup_stage_completed">%1$d de %2$d etapas completadas</string>
+    <plurals name="setup_stage_completed">
+        <item quantity="one">%1$d de %2$d etapa completada</item>
+        <item quantity="other">%1$d de %2$d etapas completadas</item>
+    </plurals>
     <string name="setup_stage_time_help">Algunas comprobaciones tardan más.</string>
     <string name="setup_stage_unavailable">El progreso de la etapa de configuración no está disponible</string>
     <string name="setup_acknowledge_single_device">Entiendo — continuar</string>

@@ -8,4 +8,5 @@
     <string name="widget_conversation">Conversazione</string>
     <string name="widget_unread">Messaggi non letti</string>
     <string name="widget_recent">Conversazione recente</string>
+    <string name="widget_row_account_chat">%1$s: %2$s</string>
 </resources>

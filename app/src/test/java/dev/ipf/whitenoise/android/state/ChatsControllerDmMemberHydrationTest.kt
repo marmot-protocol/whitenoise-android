@@ -59,12 +59,13 @@ class ChatsControllerDmMemberHydrationTest {
         return controller
     }
 
+    /** A cached member snapshot keeps the resolved direct-chat title while the roster hydrates. */
     @Test
     fun cachedMemberSnapshotKeepsResolvedTitleWhileRosterHydrates() {
         val copy =
             GroupTitleCopy(
                 inviteFromFormat = "Invite from %1\$s",
-                groupOfPeopleFormat = "Group of %1\$d people",
+                peopleCount = { count -> "Group of $count people" },
                 unknownTitle = "Unknown",
             )
         val appState = testAppState()
@@ -465,12 +466,13 @@ class ChatsControllerDmMemberHydrationTest {
         assertEquals(1, attempts)
     }
 
+    /** A direct chat reads Unknown until its peer snapshot arrives, then shows the peer's name. */
     @Test
     fun displayTitleLeavesUnknownUntilPeerSnapshotThenResolves() {
         val copy =
             GroupTitleCopy(
                 inviteFromFormat = "Invite from %1\$s",
-                groupOfPeopleFormat = "Group of %1\$d people",
+                peopleCount = { count -> "Group of $count people" },
                 unknownTitle = "Unknown",
             )
         var releaseRoster = false

@@ -126,7 +126,7 @@
       {
         "surface": "Inbound share recovery: share_import_progress",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/share/ShareImportStatus.kt",
-        "anchor": "R.string.share_import_progress",
+        "anchor": "R.plurals.share_import_progress",
         "test_ids": [
           "SYS-004",
           "SYS-005"

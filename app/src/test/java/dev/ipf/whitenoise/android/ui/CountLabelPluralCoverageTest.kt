@@ -1,19 +1,26 @@
 package dev.ipf.whitenoise.android.ui
 
+import android.content.res.Configuration
+import android.os.LocaleList
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.ipf.whitenoise.android.appModuleFile
+import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.ui.chats.ChatDepartureReview
+import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
 import dev.ipf.whitenoise.android.ui.group.groupDetailsSubtitle
 import dev.ipf.whitenoise.android.ui.group.requiredPluralQuantities
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -71,6 +78,41 @@ class CountLabelPluralCoverageTest {
         assertEquals(expected, departureMessages(expected.keys, forgetsDm = true))
     }
 
+    /** English titles an unnamed group of one person in the singular and a group of three in the plural. */
+    @Test fun englishUnnamedGroupTitleAgreesWithThePeopleCount() {
+        val expected = mapOf(1 to "Group of 1 person", 3 to "Group of 3 people")
+        assertEquals(expected, groupTitles(expected.keys))
+    }
+
+    /** Russian titles an unnamed group in the genitive its count takes, so 21 reads like 1 and 11 like 5. */
+    @Test
+    @Config(qualifiers = "ru")
+    fun russianUnnamedGroupTitleAgreesWithThePeopleCount() {
+        val people = listOf("участника", "участников", "участников")
+        val expected = RUSSIAN_FORMS.mapValues { (count, form) -> "Группа из $count ${people[form]}" }
+        assertEquals(expected, groupTitles(RUSSIAN_FORMS.keys))
+    }
+
+    /** A title copy rebuilt for a font change stays an equal remember key, and one rebuilt for a language does not. */
+    @Test fun groupTitleCopyStaysAnEqualKeyUntilTheLanguageChanges() {
+        val copies = mutableMapOf<String, GroupTitleCopy>()
+        composeRule.setContent {
+            val base = LocalConfiguration.current
+            copies["base"] = rememberGroupTitleCopy()
+            val larger = Configuration(base).apply { fontScale = base.fontScale * 2 }
+            CompositionLocalProvider(LocalConfiguration provides larger) {
+                copies["font"] = rememberGroupTitleCopy()
+            }
+            val russian = Configuration(base).apply { setLocales(LocaleList.forLanguageTags("ru")) }
+            CompositionLocalProvider(LocalConfiguration provides russian) {
+                copies["ru"] = rememberGroupTitleCopy()
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(copies["base"], copies["font"])
+        assertNotEquals(copies["base"], copies["ru"])
+    }
+
     /** Every locale defines each count label as a plural with its CLDR categories, never as a plain string. */
     @Test fun everyLocaleDefinesEachCountLabelAsAPlural() {
         val locales = localeResources()
@@ -97,6 +139,14 @@ class CountLabelPluralCoverageTest {
         composeRule.setContent { counts.forEach { labels[it] = groupDetailsSubtitle(it) } }
         composeRule.waitForIdle()
         return labels
+    }
+
+    /** Titles an unnamed group of each headcount with the copy the chat list composes. */
+    private fun groupTitles(counts: Collection<Int>): Map<Int, String> {
+        lateinit var copy: GroupTitleCopy
+        composeRule.setContent { copy = rememberGroupTitleCopy() }
+        composeRule.waitForIdle()
+        return counts.associateWith { copy.groupOfPeople(it) }
     }
 
     /** Shows the real departure confirmation for each count and returns the message it displays. */
@@ -148,6 +198,14 @@ class CountLabelPluralCoverageTest {
                 "toast_share_staged_other_chats",
                 "share_preview_text_and_attachments",
                 "dictation_finish_after_silence",
+                "group_title_people_count",
+                "bytes_count",
+                "forward_partial_summary",
+                "forward_failed_after_partial",
+                "batch_delete_failure_progress",
+                "setup_stage_completed",
+                "share_import_progress",
+                "agent_tool_output_cut",
             )
 
         val ENGLISH_SUBTITLES = mapOf(1 to "Group · 1 member", 2 to "Group · 2 members")

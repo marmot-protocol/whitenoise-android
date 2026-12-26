@@ -244,10 +244,11 @@ internal object ZeroFetchGuardFixtures {
             byteCount = 0uL,
         )
 
+    /** Title copy with short English placeholders for zero-fetch guard rows. */
     fun testTitleCopy(): GroupTitleCopy =
         GroupTitleCopy(
             inviteFromFormat = "Invite from %1\$s",
-            groupOfPeopleFormat = "%1\$d people",
+            peopleCount = { count -> "$count people" },
             unknownTitle = "Chat",
         )
 }

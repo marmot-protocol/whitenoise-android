@@ -58,6 +58,7 @@ import dev.ipf.whitenoise.android.ui.common.TopNoticeSlot
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
+import dev.ipf.whitenoise.android.ui.common.byteCountText
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.nativePageBody
 import dev.ipf.whitenoise.android.ui.common.publicSelectionClipboard
@@ -443,9 +444,7 @@ private fun TextAttachmentMetadata(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        byteCount?.let {
-            Text(stringResource(R.string.bytes_count, it), style = MaterialTheme.typography.labelMedium)
-        }
+        byteCount?.let { Text(byteCountText(it), style = MaterialTheme.typography.labelMedium) }
         TextButton(onClick = { showFullFilename = true }) {
             Text(viewFullFilenameLabel)
         }

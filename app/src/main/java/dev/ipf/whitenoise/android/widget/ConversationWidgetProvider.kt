@@ -120,6 +120,7 @@ internal fun conversationWidgetViews(
     return views
 }
 
+/** One widget row: the chat title, prefixed with its account in an all-accounts widget, and its status line. */
 private fun conversationWidgetRowViews(
     context: Context,
     id: Int,
@@ -136,7 +137,7 @@ private fun conversationWidgetRowViews(
     item.setTextViewText(
         R.id.widget_row_title,
         if (allAccounts) {
-            "$accountTitle: $title"
+            context.getString(R.string.widget_row_account_chat, accountTitle, title)
         } else {
             title
         },

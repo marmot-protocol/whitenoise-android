@@ -50,7 +50,7 @@ internal val sourceFileSizeBaseline: Map<String, Int> =
         "dev/ipf/whitenoise/android/ui/conversation/media/MediaImageBubbles.kt" to 959,
         "dev/ipf/whitenoise/android/ui/conversation/media/MediaViewer.kt" to 948,
         "dev/ipf/whitenoise/android/ui/conversation/media/MediaVoice.kt" to 1156,
-        "dev/ipf/whitenoise/android/ui/conversation/media/TextAttachmentReader.kt" to 620,
+        "dev/ipf/whitenoise/android/ui/conversation/media/TextAttachmentReader.kt" to 612,
         "dev/ipf/whitenoise/android/ui/conversation/media/editor/PhotoEditorScreen.kt" to 894,
         "dev/ipf/whitenoise/android/ui/conversation/messages/BubbleContentBlocks.kt" to 785,
         "dev/ipf/whitenoise/android/ui/conversation/messages/ForwardMessagePicker.kt" to 726,

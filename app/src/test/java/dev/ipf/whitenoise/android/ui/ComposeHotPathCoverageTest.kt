@@ -217,11 +217,12 @@ class ComposeHotPathCoverageTest {
         )
     }
 
+    /** Chat-list search projects once per result dataset and language, and scroll reads stay out of the screen body. */
     @Test fun chatListScrollAndRowSearchWorkAreIsolatedFromScreenComposition() {
         val source = source("chats/ChatsScreen.kt").motionOwnerSource()
         val searchProjectionRemember =
             "remember\\(\\s*scopedSourceList,\\s*normalizedSearchQuery,\\s*effectiveFolderChatIds,\\s*" +
-                "groupTitleCopy,\\s*profileRev,\\s*messageSearchConstraints,?\\s*\\)"
+                "groupTitleCopy,\\s*messageCopy,\\s*profileRev,\\s*messageSearchConstraints,?\\s*\\)"
         assertTrue(
             "scroll index must be observed from snapshotFlow",
             "snapshotFlow { chatListState.firstVisibleItemIndex }" in source,
