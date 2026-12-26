@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AccountKeyPackageFfi
 import dev.ipf.marmotkit.AccountKeyPackageRelayEventFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.common.byteCountText
 import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
 import dev.ipf.whitenoise.android.ui.theme.statusColors
 import java.util.Locale
@@ -271,7 +272,7 @@ private fun SettingsGroupScope.slotPublishedAndRelayRows(slot: KeyPackageCurrent
             SettingsValue(
                 context = context,
                 title = stringResource(R.string.size),
-                value = stringResource(R.string.bytes_count, bytes.toLong()),
+                value = byteCountText(bytes.toLong()),
                 leading = { SettingsLeadingIcon(R.drawable.ic_settings_hard_drive) },
             )
         }

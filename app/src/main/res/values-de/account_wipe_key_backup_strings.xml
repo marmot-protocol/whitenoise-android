@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sign_out_and_wipe_backup_title">Zuerst deinen privaten Schlüssel speichern?</string>
+    <string name="sign_out_and_wipe_backup_body">White Noise hat keinen Hinweis auf eine gespeicherte Kopie des privaten Schlüssels dieses Kontos. Beim Löschen wird der auf diesem Gerät gespeicherte Schlüssel entfernt, und ohne Kopie kannst du dich nicht mehr bei diesem Konto anmelden.</string>
+    <string name="sign_out_and_wipe_backup_wipe">Ohne Speichern löschen</string>
+    <string name="sign_out_and_wipe_sheet_no_saved_copy">White Noise hat keinen Hinweis auf eine gespeicherte Kopie deines privaten Schlüssels. Ohne Kopie kannst du dich nicht mehr bei diesem Konto anmelden, und frühere Gruppen, Nachrichten und Medien sind von diesem Gerät weg.</string>
+    <string name="sign_out_and_wipe_auth_title">Bestätige deine Identität, um dieses Konto zu löschen</string>
+</resources>

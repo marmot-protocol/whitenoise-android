@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="chat_folder_chat_count_at_least">
+        <item quantity="one">Как минимум %1$d чат</item>
+        <item quantity="few">Как минимум %1$d чата</item>
+        <item quantity="many">Как минимум %1$d чатов</item>
+        <item quantity="other">Как минимум %1$d чатов</item>
+    </plurals>
+</resources>

@@ -704,7 +704,7 @@ class ChatsController private constructor(
                 val subscriptionAttempt = ChatListSubscriptionOwner.Attempt()
                 var lastFailureNotReady = false
                 var receivedLiveUpdate = false
-                val completeChatList = folderSource.complete.value
+                val completeChatList = folderSource.wantsComplete
                 var folderSourceChanged = false
                 try {
                     // Install upfront so account-switch teardown immediately closes in-flight handles.
@@ -783,7 +783,7 @@ class ChatsController private constructor(
                             }
                             chatListStream.publishIfCurrent(initialFrame) { rows ->
                                 replacePresentedChatRows(rows, chatListStream.installed(ChatListViewFfi.CHATS))
-                                stagedChatListFrame = ChatListFrameMark(chatListStream, initialFrame.revision)
+                                stagedChatListFrame = stagedChatListFrameMark(chatListStream, initialFrame.revision)
                             }
                             appState.schedulePendingLocalGroupDeleteCleanup()
                             appState.recordAccountSwitchLocalRowsReady(accountRef, chatRows.size)
@@ -863,7 +863,7 @@ class ChatsController private constructor(
                     withContext(NonCancellable + Dispatchers.IO) { subscriptionAttempt.close() }
                 }
                 if (!coroutineContext.isActive || !isActiveBindEpoch(epoch)) break
-                if (folderSourceChanged || folderSource.complete.value != completeChatList) {
+                if (folderSourceChanged || folderSource.wantsComplete != completeChatList) {
                     initialSubscriptionProjection = true
                     continue
                 }

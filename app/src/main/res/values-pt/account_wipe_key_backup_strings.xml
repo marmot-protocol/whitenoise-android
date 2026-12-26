@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sign_out_and_wipe_backup_title">Salvar sua chave privada primeiro?</string>
+    <string name="sign_out_and_wipe_backup_body">O White Noise não tem registro de uma cópia salva da chave privada desta conta. Apagar remove a chave armazenada neste dispositivo e, sem uma cópia, você não poderá entrar nesta conta de novo.</string>
+    <string name="sign_out_and_wipe_backup_wipe">Apagar sem salvar</string>
+    <string name="sign_out_and_wipe_sheet_no_saved_copy">O White Noise não tem registro de uma cópia salva da sua chave privada. Sem uma cópia, você não poderá entrar nesta conta de novo, e grupos, mensagens e mídia anteriores somem deste dispositivo.</string>
+    <string name="sign_out_and_wipe_auth_title">Confirme sua identidade para apagar esta conta</string>
+</resources>
