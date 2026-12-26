@@ -271,6 +271,47 @@ internal class AgentFailureNotificationTest : NotificationContentRetractionTestB
             assertFalse(notificationActionTargetDigest(firstAction) == notificationActionTargetDigest(secondAction))
         }
 
+    /**
+     * When the initial 30-row timeline page holds the failed turn but misses a newer later-epoch chat head whose
+     * wall-clock timestamp is earlier, the candidate gate refreshes before deciding the read-through cursor.
+     */
+    @Test
+    fun staleInitialPageMissingLaterEpochHeadRefreshesBeforeResolvingCursor() =
+        runBlocking {
+            val failedTurn = turnRow().copy(timelineAt = 100uL)
+            val laterEpochHead = chatMessage(NEWEST_ID, OTHER_MEMBER).copy(timelineAt = 95uL)
+            val row =
+                readRow(REQUEST_ID, unread = 2uL).copy(
+                    lastMessage = StateRecords.chatListPreview(NEWEST_ID).copy(timelineAt = 95uL),
+                )
+            NotificationBootstrapTestFixture(
+                context = context,
+                groupIdHex = GROUP_ID,
+                messageIdHex = MESSAGE_ID,
+                emitStartupNotification = false,
+                accounts = listOf(stateBAccount(ACCOUNT_REF, ME)),
+                onChatListRow = { _, _ -> row },
+                onTimelineQuery = { _, query ->
+                    val rows =
+                        if (query.limit == 30u) {
+                            listOf(request.get(), failedTurn)
+                        } else {
+                            listOf(request.get(), failedTurn, laterEpochHead)
+                        }
+                    TimelinePageFfi(rows, hasMoreBefore = false, hasMoreAfter = false)
+                },
+                onChatNotificationSettings = { account, group ->
+                    ChatNotificationSettingsFfi(account, ME, group, false, null, 0L, ChatNotificationModeFfi.ALL)
+                },
+            ).use { fixture ->
+                fixture.bootstrap()
+                fixture.awaitRuntimeEventSubscription()
+                deliver(fixture, failure(fixture))
+                val markRead = cardAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
+                assertEquals(NEWEST_ID, markRead.markReadMessageIdHex)
+            }
+        }
+
     /** Two local accounts in one chat are decided by their own requests and remembered separately. */
     @Test
     fun eachLocalAccountHasItsOwnAlert() =

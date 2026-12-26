@@ -218,8 +218,11 @@ internal class NotificationCandidateGate(
         val latest =
             readScope?.takeLatestTimelinePage()
                 ?: host.timelinePage(update.accountRef, update.groupIdHex, NOTIFICATION_CANDIDATE_PAGE_LIMIT)
+        val rowHeadId = row?.lastMessage?.messageIdHex?.takeIf(String::isNotBlank)
+        val hasTurn = latest.any { it.messageIdHex.equals(messageIdHex, ignoreCase = true) }
+        val hasRowHead = rowHeadId == null || latest.any { it.messageIdHex.equals(rowHeadId, ignoreCase = true) }
         val page =
-            if (latest.any { it.messageIdHex.equals(messageIdHex, ignoreCase = true) }) {
+            if (hasTurn && hasRowHead) {
                 latest
             } else {
                 host.timelinePage(update.accountRef, update.groupIdHex, NOTIFICATION_RECONCILIATION_PAGE_LIMIT)
