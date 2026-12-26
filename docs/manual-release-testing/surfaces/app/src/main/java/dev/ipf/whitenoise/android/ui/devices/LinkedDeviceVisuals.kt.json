@@ -12,26 +12,9 @@
         ]
       },
       {
-        "surface": "DeviceHeaderGlyph",
+        "surface": "LinkedDeviceMetadataHeader",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDeviceVisuals.kt",
-        "anchor": "fun DeviceHeaderGlyph(",
-        "test_ids": [
-          "SET-060",
-          "SET-064"
-        ]
-      },
-      {
-        "surface": "LinkedDevicesIntro",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDeviceVisuals.kt",
-        "anchor": "fun LinkedDevicesIntro(",
-        "test_ids": [
-          "SET-060"
-        ]
-      },
-      {
-        "surface": "LinkedDeviceHero",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDeviceVisuals.kt",
-        "anchor": "fun LinkedDeviceHero(",
+        "anchor": "fun LinkedDeviceMetadataHeader(",
         "test_ids": [
           "SET-064"
         ]

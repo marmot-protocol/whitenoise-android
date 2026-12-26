@@ -129,21 +129,25 @@ class SignInReviewExternalSignerCoverageTest {
         val management =
             DeviceManagement(LinkedDeviceManagementController(ACCOUNT_REF, NoOpManagementNative()), signIns)
         val rejectingSlot = mutableStateOf<String?>(null)
+        val showSignIns = mutableStateOf(false)
         compose.setContent {
             CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
                 WhiteNoiseTheme {
                     val scope = rememberCoroutineScope()
                     val review = SignInReviewState(signIns.list, mine = alerts.mine(ACCOUNT_ID))
-                    LinkedDevicesContent(
-                        fixtureRosterState(),
-                        onBack = {},
-                        health = LinkedDevicesHealth(review = review),
-                        actions =
-                            LinkedDevicesActions(
-                                review =
-                                    signInReviewActions(management, scope) { rejectingSlot.value = it.rejectingSlot },
-                            ),
-                    )
+                    val reviewActions =
+                        signInReviewActions(management, scope) { rejectingSlot.value = it.rejectingSlot }
+                    if (showSignIns.value) {
+                        SignInReviewPage(review, reviewActions) { showSignIns.value = false }
+                    } else {
+                        LinkedDevicesContent(
+                            fixtureRosterState(),
+                            onBack = {},
+                            health = LinkedDevicesHealth(review = review),
+                            actions = LinkedDevicesActions(review = reviewActions),
+                            onOpenSignInReview = { showSignIns.value = true },
+                        )
+                    }
                     LinkedDevicesDialogs(
                         management = management,
                         auth = DeviceLinkActionAuth { _, _ -> },
@@ -155,6 +159,7 @@ class SignInReviewExternalSignerCoverageTest {
                 }
             }
         }
+        compose.onNodeWithTag(SIGN_INS_REVIEW_ROW_TAG).performClick()
         return ExternalSignerFixture(alerts, notifications, native, signIns).also(ExternalSignerFixture::publish)
     }
 

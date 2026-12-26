@@ -89,6 +89,7 @@ class SentenceCaseStringsTest {
                 "add_conversation_to_home_screen",
                 "allow_chat_screenshots_subtitle",
                 "audio_transcription_provider_unavailable",
+                "device_repair_confirm_in_screen",
                 "dictation_finish_manual",
                 "dictation_notification_text",
                 "dictation_ostt_recommendation_title",
