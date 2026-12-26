@@ -2,7 +2,7 @@ package dev.ipf.whitenoise.android.audio.tts
 
 import android.util.Log
 import dev.ipf.whitenoise.android.audio.tts.speech.SpeechContext
-import kotlinx.coroutines.CancellationException
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import java.util.Locale
 
 private const val LOG_TAG = "TtsQueuePreparation"
@@ -38,8 +38,7 @@ internal class TtsQueuePreparation(
             spokenTextSpans.isEmpty() && speechRoles.isEmpty() -> legacyQueuedMessage(locale)
             senderAnnouncementReserve() >= maxChunkLength -> null
             else ->
-                runCatching { renderedQueuedMessage(locale, isCancelled) }.getOrElse { failure ->
-                    if (failure is CancellationException) throw failure
+                runCatchingCancellable { renderedQueuedMessage(locale, isCancelled) }.getOrElse { failure ->
                     // An unexpected failure in the speech pipeline, an Error such as a stack overflow included, reads
                     // the plain text instead of escaping to the calling thread and ending the app. The log names the
                     // class only, because an exception message can quote the text being read.

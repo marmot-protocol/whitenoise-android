@@ -10,8 +10,8 @@ import java.util.jar.JarFile
 import java.util.regex.Pattern
 
 /**
- * Invariant gate: Read Aloud's regular expressions cost time and memory in line with the length of the text they read,
- * on the JVM's regex engine and on Android's.
+ * Invariant gate: Read Aloud's regular expressions neither recurse once per repetition of their input nor copy the
+ * input once per match, on the JVM's regex engine or on Android's.
  *
  * Read Aloud reads whatever a message holds, up to the speakable-text cap, so two costs that grow faster than the text
  * are checked here.
