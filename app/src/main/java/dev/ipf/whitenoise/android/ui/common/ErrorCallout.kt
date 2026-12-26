@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.common
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -20,14 +21,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ErrorPresentation
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
+import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 
 /**
  * A persistent error inside content: [WhiteNoiseCallout] in its error tone with the shared Copy, Retry and Dismiss
@@ -114,45 +118,83 @@ fun WhiteNoiseCallout(
     trailing: (@Composable () -> Unit)? = null,
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
+    val style = calloutStyle(isError)
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = if (isError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainer,
-        contentColor =
-            if (isError) {
-                MaterialTheme.colorScheme.onErrorContainer
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-        border = amoledOutlineBorder(),
+        color = style.containerColor,
+        contentColor = style.contentColor,
+        border = style.border,
         shape = MaterialTheme.shapes.large,
     ) {
         Row(
-            modifier = Modifier.padding(WhiteNoiseSpacing.CompactScreenMargin),
-            horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField),
+            modifier =
+                Modifier.padding(
+                    horizontal = WhiteNoiseSpacing.CompactScreenMargin,
+                    vertical = Dimens.spaceMd,
+                ),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.spaceMd),
             verticalAlignment = Alignment.Top,
         ) {
             if (leading != null) {
                 leading()
             } else {
-                Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(CalloutIconSize))
+                Icon(
+                    painterResource(icon),
+                    contentDescription = null,
+                    tint = style.accentColor,
+                    modifier = Modifier.size(CalloutIconSize),
+                )
             }
             Column(Modifier.weight(1f)) {
-                title?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
+                title?.let { Text(it, style = MaterialTheme.typography.titleSmall, color = style.accentColor) }
                 text?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                 if (content != null) {
+                    val contentModifier =
+                        if (title != null || text != null) Modifier.padding(top = Dimens.spaceXs) else Modifier
                     Column(
-                        modifier =
-                            if (title != null || text != null) {
-                                Modifier.padding(top = WhiteNoiseSpacing.Related)
-                            } else {
-                                Modifier
-                            },
+                        modifier = contentModifier,
                         verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
                     ) { content() }
                 }
             }
             trailing?.invoke()
         }
+    }
+}
+
+private data class CalloutStyle(
+    val containerColor: Color,
+    val contentColor: Color,
+    val border: BorderStroke?,
+    val accentColor: Color,
+)
+
+@Composable
+private fun calloutStyle(isError: Boolean): CalloutStyle {
+    val amoled = isAmoledSurfaceTheme()
+    val scheme = MaterialTheme.colorScheme
+    return when {
+        isError && amoled ->
+            CalloutStyle(
+                containerColor = scheme.surface,
+                contentColor = scheme.onSurface,
+                border = BorderStroke(1.dp, scheme.error),
+                accentColor = scheme.error,
+            )
+        isError ->
+            CalloutStyle(
+                containerColor = scheme.errorContainer,
+                contentColor = scheme.onErrorContainer,
+                border = null,
+                accentColor = scheme.onErrorContainer,
+            )
+        else ->
+            CalloutStyle(
+                containerColor = if (amoled) scheme.surface else scheme.surfaceContainer,
+                contentColor = scheme.onSurfaceVariant,
+                border = amoledOutlineBorder(),
+                accentColor = scheme.onSurfaceVariant,
+            )
     }
 }
 

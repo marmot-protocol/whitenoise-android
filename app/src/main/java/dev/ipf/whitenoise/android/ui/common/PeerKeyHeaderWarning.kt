@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.PeerKeyDecision
+import dev.ipf.whitenoise.android.ui.theme.statusColors
 
 /** Reserve the first action slot for a warning, leaving the other shortcuts their existing capacity. */
 @Composable
@@ -41,15 +42,19 @@ internal fun RowScope.PeerKeyHeaderActions(
 @Composable
 private fun PeerKeyHeaderWarning(warning: PeerKeyWarningState) {
     val (notice, npub) = warning.presentation ?: return
+    val pinned = notice.alert.pinnedPqKeyHashHex != null
     key(notice, npub) {
         var open by remember { mutableStateOf(false) }
         SlotIconButton(
             onClick = { open = true },
             enabled = !warning.busy,
             modifier = Modifier.testTag("peer.key.header.warning").semantics { liveRegion = LiveRegionMode.Polite },
-            contentColor = MaterialTheme.colorScheme.error,
+            contentColor = if (pinned) MaterialTheme.colorScheme.error else MaterialTheme.statusColors.warning,
         ) {
-            Icon(painterResource(R.drawable.ic_warning), contentDescription = peerKeyTitle(true, warning.contactName))
+            Icon(
+                painterResource(R.drawable.ic_warning),
+                contentDescription = peerKeyTitle(missing = true, contactName = warning.contactName, pinned = pinned),
+            )
         }
         if (open) {
             val onDismiss = { open = false }

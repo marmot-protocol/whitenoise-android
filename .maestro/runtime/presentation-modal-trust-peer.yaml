@@ -3,27 +3,27 @@ name: presentation-modal-trust-peer
 ---
 - runFlow: ../fixtures/emulator-interruption.yaml
 - assertVisible:
-    text: "Compare keys"
+    text: "Details"
 - tapOn:
-    text: "Compare keys"
+    text: "Details"
 - assertVisible:
     id: "confirmation.confirm"
     containsChild:
-      text: "^It matches$"
+      text: "^Yes, they confirmed$"
 - tapOn:
     id: "confirmation.cancel"
 - assertNotVisible:
     id: "confirmation.confirm"
     containsChild:
-      text: "^It matches$"
+      text: "^Yes, they confirmed$"
 - assertVisible:
-    text: "Compare keys"
+    text: "Details"
 - tapOn:
-    text: "Compare keys"
+    text: "Details"
 - assertVisible:
     id: "confirmation.confirm"
     containsChild:
-      text: "^It matches$"
+      text: "^Yes, they confirmed$"
 - tapOn:
     id: "confirmation.confirm"
 - assertVisible:
