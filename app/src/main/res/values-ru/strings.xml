@@ -543,7 +543,7 @@
     <string name="forward_failed_publish_timeout">Отправка не завершена и ещё может пройти. Повторная попытка проверит её, не отправляя сообщение дважды.</string>
     <string name="forward_failed_publish">Не удалось отправить сообщения</string>
     <string name="forward_payload_too_large">Эти вложения слишком велики для совместной пересылки</string>
-    <string name="forward_failed_expired">Срок действия вложения истёк до пересылки</string>
+    <string name="forward_failed_expired">Срок действия сообщения истёк до пересылки</string>
     <string name="forward_failed_session_changed">Аккаунт изменился. Закройте окно и повторите попытку.</string>
     <plurals name="forward_failed_after_partial">
         <item quantity="one">%1$s · Отправлено %2$d из %3$d сообщения</item>

@@ -517,7 +517,7 @@
     <string name="forward_failed_publish_timeout">L’invio non è terminato e potrebbe ancora andare a buon fine. Riprova lo verifica senza inviarlo due volte.</string>
     <string name="forward_failed_publish">Impossibile inviare i messaggi</string>
     <string name="forward_payload_too_large">Questi allegati sono troppo grandi per essere inoltrati insieme</string>
-    <string name="forward_failed_expired">L’allegato è scaduto prima di poter essere inoltrato</string>
+    <string name="forward_failed_expired">Il messaggio è scaduto prima di poter essere inoltrato</string>
     <string name="forward_failed_session_changed">L’account è cambiato. Chiudi e riprova.</string>
     <plurals name="forward_failed_after_partial">
         <item quantity="one">%1$s · %2$d di %3$d messaggio inviato</item>

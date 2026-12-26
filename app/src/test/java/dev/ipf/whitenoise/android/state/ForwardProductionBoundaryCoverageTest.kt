@@ -17,10 +17,11 @@ class ForwardProductionBoundaryCoverageTest {
         assertTrue("uploadMedia(" in body)
         assertTrue("send = false" in body)
         assertTrue("uploadedReferences[messageIndex]" in body)
-        assertTrue("sendPreparedMediaWithClientToken(" in body)
+        val admit = transportSource().readText().functionBody("MarmotInterface.admitForward")
+        assertTrue("sendPreparedMediaWithClientToken(" in admit)
         assertFalse(
             Regex("sendPreparedMediaWithClientToken\\([^)]*source\\.reference", RegexOption.DOT_MATCHES_ALL)
-                .containsMatchIn(body),
+                .containsMatchIn(admit),
         )
     }
 
@@ -143,8 +144,10 @@ class ForwardProductionBoundaryCoverageTest {
         assertTrue("clientTokenFor(messageIndex)" in body)
         assertTrue("admitForwardPublish(" in body)
         assertTrue("detachedNative { localSendStatus(account, targetGroupIdHex, token) }" in body)
-        assertTrue("sendTextWithClientToken(account, targetGroupIdHex, message.text, token)" in body)
-        assertTrue("sendPreparedMediaWithClientToken(" in body)
+        val admit = transportSource().readText().functionBody("MarmotInterface.admitForward")
+        assertTrue("admitForward(account, targetGroupIdHex, message, references, token)" in body)
+        assertTrue("sendTextWithClientToken(account, targetGroupIdHex, message.text, token)" in admit)
+        assertTrue("sendPreparedMediaWithClientToken(" in admit)
         assertTrue("beforeAdmit = ::requireDestinationAccount" in body)
         assertFalse("retryGroupConvergence" in transportSource().readText())
         assertFalse("onvergence" in forwardDiagnosticsSource().readText())

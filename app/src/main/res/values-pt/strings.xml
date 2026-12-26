@@ -517,7 +517,7 @@
     <string name="forward_failed_publish_timeout">O envio não terminou e ainda pode ser concluído. Tentar novamente verifica-o sem o enviar duas vezes.</string>
     <string name="forward_failed_publish">Não foi possível enviar as mensagens</string>
     <string name="forward_payload_too_large">Estes anexos são grandes demais para serem encaminhados juntos</string>
-    <string name="forward_failed_expired">O anexo expirou antes de poder ser encaminhado</string>
+    <string name="forward_failed_expired">A mensagem expirou antes de poder ser encaminhada</string>
     <string name="forward_failed_session_changed">A conta mudou. Feche e tente novamente.</string>
     <plurals name="forward_failed_after_partial">
         <item quantity="one">%1$s · Enviada %2$d de %3$d mensagem</item>

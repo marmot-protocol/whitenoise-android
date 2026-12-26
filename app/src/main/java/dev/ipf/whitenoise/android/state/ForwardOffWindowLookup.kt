@@ -45,7 +45,7 @@ internal class VersionedState<T>(
     }
 }
 
-/** Authoritative off-window validation outcome for one restored media forward source. */
+/** Authoritative off-window validation outcome for one restored text or media forward source. */
 internal enum class ForwardOffWindowSourceOutcome {
     /** Source message exists in MDK, is unchanged, non-expired and forward-eligible aside from local bytes. */
     Valid,
@@ -56,6 +56,12 @@ internal enum class ForwardOffWindowSourceOutcome {
     /** Lookup failed transiently or ownership changed before settling; retry rather than discarding. */
     Indeterminate,
 }
+
+/** One text source's verdict and the disappearing deadline its row carries, when a row was read. */
+internal data class TextSourceCheck(
+    val outcome: ForwardOffWindowSourceOutcome,
+    val expiresAtSeconds: ULong? = null,
+)
 
 /** Result of an indexed single-row lookup in MDK's group timeline. */
 internal sealed interface TimelineRecordLookupResult {
@@ -72,7 +78,7 @@ internal sealed interface TimelineRecordLookupResult {
  * Validates one restored media payload against live controller state first, falling back to an owner-scoped
  * authoritative MDK lookup when the source row is outside the controller's bounded timeline window.
  */
-@Suppress("ReturnCount") // Distinct local/owner/lookup branches fail closed without nesting.
+@Suppress("ReturnCount") // Live verdicts and an unowned lookup each settle without nesting.
 internal suspend fun ConversationController.validateOffWindowMediaForwardPayload(
     payload: ForwardMessagePayload.Media,
     nowSeconds: ULong = (System.currentTimeMillis() / OFF_WINDOW_MILLIS_PER_SECOND).toULong(),
@@ -82,24 +88,38 @@ internal suspend fun ConversationController.validateOffWindowMediaForwardPayload
         ForwardMediaSourceState.Invalid -> return ForwardOffWindowSourceOutcome.Invalid
         ForwardMediaSourceState.Pending -> Unit
     }
-    val account = boundAccountRef ?: return ForwardOffWindowSourceOutcome.Indeterminate
+    val lookup =
+        lookupOffWindowForwardSource(payload.sourceMessageIdHex) ?: return ForwardOffWindowSourceOutcome.Indeterminate
+    return evaluateOffWindowLookupResult(lookup, payload, nowSeconds)
+}
+
+/**
+ * Looks one forward source up in MDK for this controller's bound owner, fenced by the hidden-message set read before
+ * and after, so a row hidden meanwhile reads as missing. Returns null when the owner, runtime or group changed before
+ * the lookup settled, which callers treat as indeterminate rather than as absence.
+ */
+@Suppress("ReturnCount") // Distinct local/owner/lookup branches fail closed without nesting.
+internal suspend fun ConversationController.lookupOffWindowForwardSource(
+    messageIdHex: String,
+): TimelineRecordLookupResult? {
+    val account = boundAccountRef ?: return null
     val generation = appState.runtimeGeneration
     val groupIdHex = group.groupIdHex
-    if (appState.activeAccountRef != account) return ForwardOffWindowSourceOutcome.Indeterminate
+    if (appState.activeAccountRef != account) return null
     val lookup =
         runCatchingCancellable {
             appState.marmotIo {
                 val hiddenBefore =
                     appState.hiddenMessageIdsInGroupOrNull(account, groupIdHex)
                         ?: return@marmotIo TimelineRecordLookupResult.TransientError
-                if (!isTimelineMessageVisible(payload.sourceMessageIdHex, hiddenBefore)) {
+                if (!isTimelineMessageVisible(messageIdHex, hiddenBefore)) {
                     return@marmotIo TimelineRecordLookupResult.Missing
                 }
-                val result = lookupTimelineMessageRecord(account, groupIdHex, payload.sourceMessageIdHex)
+                val result = lookupTimelineMessageRecord(account, groupIdHex, messageIdHex)
                 val hiddenAfter =
                     appState.hiddenMessageIdsInGroupOrNull(account, groupIdHex)
                         ?: return@marmotIo TimelineRecordLookupResult.TransientError
-                if (!isTimelineMessageVisible(payload.sourceMessageIdHex, hiddenAfter)) {
+                if (!isTimelineMessageVisible(messageIdHex, hiddenAfter)) {
                     return@marmotIo TimelineRecordLookupResult.Missing
                 }
                 result
@@ -109,8 +129,7 @@ internal suspend fun ConversationController.validateOffWindowMediaForwardPayload
         appState.activeAccountRef == account &&
             appState.runtimeGeneration == generation &&
             group.groupIdHex == groupIdHex
-    if (!stillOwned) return ForwardOffWindowSourceOutcome.Indeterminate
-    return evaluateOffWindowLookupResult(lookup, payload, nowSeconds)
+    return lookup.takeIf { stillOwned }
 }
 
 /** Projects a completed off-window lookup result into a tri-state forward validation outcome. */

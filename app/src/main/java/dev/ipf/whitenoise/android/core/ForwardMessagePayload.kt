@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.core
 
 import androidx.compose.runtime.Immutable
+import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaAttachmentRejectionFfi
 import dev.ipf.marmotkit.MediaAttachmentRejectionKindFfi
@@ -33,11 +34,15 @@ internal sealed interface ForwardMessagePayload {
     val sourceGroupIdHex: String
     val sourceMessageIdHex: String
 
+    /** The source's disappearing-message deadline in epoch seconds, or null when none was recorded. */
+    val expiresAtSeconds: ULong?
+
     @Immutable
     data class Text(
         override val sourceGroupIdHex: String,
         override val sourceMessageIdHex: String,
         val text: String,
+        override val expiresAtSeconds: ULong? = null,
     ) : ForwardMessagePayload
 
     @Immutable
@@ -46,9 +51,32 @@ internal sealed interface ForwardMessagePayload {
         override val sourceMessageIdHex: String,
         val caption: String?,
         val attachments: List<ForwardAttachmentSource>,
-        val expiresAtSeconds: ULong? = null,
+        override val expiresAtSeconds: ULong? = null,
     ) : ForwardMessagePayload
 }
+
+/** True when this payload's source deadline has passed at [nowSeconds], so it must not be forwarded (#6383). */
+internal fun ForwardMessagePayload.isSourceExpiredAt(nowSeconds: ULong): Boolean {
+    val deadline = expiresAtSeconds ?: return false
+    return deadline in 1uL..nowSeconds
+}
+
+/** The wall clock in whole epoch seconds, the unit forward deadlines use. */
+internal fun forwardEpochSecondsNow(): ULong = (System.currentTimeMillis() / MILLIS_PER_SECOND).toULong()
+
+/** The text forward of [message]'s [body], carrying the source's identity and disappearing deadline. */
+internal fun forwardTextPayload(
+    message: AppMessageRecordFfi,
+    body: String,
+): ForwardMessagePayload.Text =
+    ForwardMessagePayload.Text(
+        sourceGroupIdHex = message.groupIdHex,
+        sourceMessageIdHex = message.messageIdHex,
+        text = body,
+        expiresAtSeconds = message.retentionExpiresAt,
+    )
+
+private const val MILLIS_PER_SECOND = 1_000L
 
 internal enum class ForwardBlockedReason {
     Unsupported,
@@ -71,6 +99,16 @@ internal sealed interface ForwardEligibility {
     data class Blocked(
         val reason: ForwardBlockedReason,
     ) : ForwardEligibility
+}
+
+/**
+ * This eligibility with [deadlineSeconds] as an eligible text's source deadline when its record carried none, as a
+ * pending send's does until MDK projects it (#6383). [deadlineSeconds] is read only when it is needed.
+ */
+internal fun ForwardEligibility.withTextDeadline(deadlineSeconds: () -> ULong?): ForwardEligibility {
+    val text = (this as? ForwardEligibility.Eligible)?.payload as? ForwardMessagePayload.Text
+    if (text == null || text.expiresAtSeconds != null) return this
+    return deadlineSeconds()?.let { ForwardEligibility.Eligible(text.copy(expiresAtSeconds = it)) } ?: this
 }
 
 /** A host-era attachment whose source has no remote locator can only be forwarded from local bytes. */

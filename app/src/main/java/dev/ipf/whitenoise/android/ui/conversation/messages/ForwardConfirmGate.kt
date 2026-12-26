@@ -13,13 +13,17 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.EditState
 import dev.ipf.whitenoise.android.core.ForwardEligibility
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
+import dev.ipf.whitenoise.android.core.forwardEpochSecondsNow
+import dev.ipf.whitenoise.android.core.isSourceExpiredAt
 import dev.ipf.whitenoise.android.core.usesPersistedFailurePresentation
+import dev.ipf.whitenoise.android.core.withTextDeadline
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.PendingForwardRequest
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentSetFor
 import dev.ipf.whitenoise.android.state.isForwardOwnerSignedIn
+import dev.ipf.whitenoise.android.state.localExpirySeconds
 import dev.ipf.whitenoise.android.state.matchesForwardMediaPayload
 import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
 import dev.ipf.whitenoise.android.ui.share.DestinationPickerConfirmButton
@@ -144,19 +148,24 @@ internal fun MessageBubbleForwardAvailability.overlayState(
         localActionsRestricted = localActionsRestricted,
     )
 
-/** Computes the bubble's live forward overlay state from explicit sheet-open and snapshot fields. */
+/**
+ * Computes the bubble's live forward overlay state from explicit sheet-open and snapshot fields. The bubble recomposes
+ * at its source's disappearing deadline, and a text snapshot whose source is gone or past [nowSeconds] closes the
+ * picker (#6383).
+ */
 internal fun MessageBubbleForwardAvailability.overlayState(
     isActionMenuOpen: Boolean,
     forwardSheetOpen: Boolean,
     forwardSnapshot: ForwardMessagePayload?,
     deleted: Boolean,
     localActionsRestricted: Boolean = false,
+    nowSeconds: ULong = forwardEpochSecondsNow(),
 ): MessageBubbleForwardOverlayState {
     val currentEligibility = if (isActionMenuOpen || forwardSheetOpen) eligibility.value else null
     val livePayload = (currentEligibility as? ForwardEligibility.Eligible)?.payload
-    // Text is self-contained; a media snapshot still needs an unchanged live source.
+    // Text keeps its body until its source is gone, and a media snapshot still needs an unchanged live source.
     val openPayload =
-        forwardSnapshot?.takeIf { !localActionsRestricted && it.matchesLiveBubblePayload(livePayload) }
+        forwardSnapshot?.takeIf { !localActionsRestricted && matchesLiveBubblePayload(it, livePayload, nowSeconds) }
     val pickerVisible = forwardSheetOpen && !deleted && openPayload != null
     val reprobing = if (forwardSheetOpen) isReprobing.value else false
     val confirmEnabled = !reprobing || openPayload is ForwardMessagePayload.Text
@@ -165,29 +174,39 @@ internal fun MessageBubbleForwardAvailability.overlayState(
         openPayload = openPayload,
         pickerVisible = pickerVisible,
         confirmEnabled = confirmEnabled,
+        // Confirm re-reads the current row and clock, so a change not yet recomposed still stops the send (#6383).
         canConfirm = {
+            val now = forwardEpochSecondsNow()
             !localActionsRestricted &&
-                (
-                    openPayload is ForwardMessagePayload.Text ||
-                        (
-                            openPayload != null &&
-                                !isReprobing.value &&
-                                openPayload.matchesLiveBubblePayload(resolvePayload())
-                        )
-                )
+                when (openPayload) {
+                    null -> false
+                    is ForwardMessagePayload.Text -> matchesLiveBubblePayload(openPayload, null, now)
+                    is ForwardMessagePayload.Media ->
+                        !isReprobing.value && matchesLiveBubblePayload(openPayload, resolvePayload(), now)
+                }
         },
     )
 }
 
-/** True when a captured bubble snapshot is self-contained text or matches [live] on forward-relevant media fields. */
-private fun ForwardMessagePayload.matchesLiveBubblePayload(live: ForwardMessagePayload?): Boolean =
-    when (this) {
-        is ForwardMessagePayload.Text -> true
+/**
+ * True when a captured bubble snapshot can still be sent: text whose source is not gone or past its deadline at
+ * [nowSeconds] (#6383), or media that matches [live] on forward-relevant fields.
+ */
+private fun MessageBubbleForwardAvailability.matchesLiveBubblePayload(
+    snapshot: ForwardMessagePayload,
+    live: ForwardMessagePayload?,
+    nowSeconds: ULong,
+): Boolean =
+    when (snapshot) {
+        is ForwardMessagePayload.Text -> !isTextSourceGone() && !snapshot.isSourceExpiredAt(nowSeconds)
         is ForwardMessagePayload.Media ->
-            live is ForwardMessagePayload.Media && matchesForwardMediaPayload(live, this)
+            live is ForwardMessagePayload.Media && matchesForwardMediaPayload(live, snapshot)
     }
 
-/** Recomputes bubble forward eligibility from live controller state so pre-recomposition edits cannot confirm. */
+/**
+ * Recomputes bubble forward eligibility from live controller state so pre-recomposition edits cannot confirm. A text
+ * whose record has no deadline from MDK yet, such as a pending send's, takes the deadline its row hides at (#6383).
+ */
 @Suppress("LongParameterList")
 internal fun resolveLiveBubbleForwardPayload(
     controller: ConversationController,
@@ -225,7 +244,7 @@ internal fun resolveLiveBubbleForwardPayload(
             cachedAttachmentIndices = cachedAttachmentIndices,
             retainedLocalOnlyIndices = retainedLocalOnlyIndices,
             nowSeconds = (System.currentTimeMillis() / BUBBLE_FORWARD_MILLIS_PER_SECOND).toULong(),
-        )
+        ).withTextDeadline { controller.localExpirySeconds(liveItem) }
     return (eligibility as? ForwardEligibility.Eligible)?.payload
 }
 
@@ -271,8 +290,8 @@ internal fun persistForwardSheetState(
 }
 
 /**
- * Validates restored media forward requests against authoritative controller state, off-window MDK lookup for
- * unloaded rows, and off-main native availability before allowing confirmation. Preserves requests through
+ * Validates restored media and text forward requests against authoritative controller state, off-window MDK lookup
+ * for unloaded rows, and off-main native availability before allowing confirmation. Preserves requests through
  * transient errors with bounded retry and discards only on authoritative invalidity or absence.
  */
 @Composable
@@ -294,7 +313,7 @@ internal fun RestoredForwardMediaSheetHost(
     if (!validation.gate.shouldDiscard) {
         ForwardMessageSheet(
             appState = appState,
-            payloads = request.payloads,
+            payloads = validation.payloads,
             sourceAccountRef = request.sourceAccountRef,
             originGroupIdHex = request.originGroupIdHex,
             onDismiss = restoration::dismiss,

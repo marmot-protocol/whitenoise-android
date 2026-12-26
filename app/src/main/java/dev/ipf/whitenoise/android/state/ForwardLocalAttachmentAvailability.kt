@@ -55,7 +55,7 @@ internal suspend fun awaitNextForwardFreshnessCheck(
     lifecycle?.currentStateFlow?.first { it.isAtLeast(Lifecycle.State.STARTED) }
 }
 
-/** Tri-state live non-cache source validation for an open or restored media forward payload. */
+/** Tri-state live non-cache source validation for an open or restored media or text forward payload. */
 internal enum class ForwardMediaSourceState {
     /** Authoritative timeline state for this source message has not been established yet. */
     Pending,

@@ -49,7 +49,9 @@ private val LocalSendStatusFfi?.handedOff: Boolean
  * it, so a message that is merely queued and later rejected can never be reported as sent.
  *
  * An owned token is never admitted again: an earlier admission is waited on, and only a token MDK does not know is
- * admitted, after [beforeAdmit] re-checks the owner. [onAdmitted] runs right after a new admission, for timing only.
+ * admitted, after [beforeAdmit] re-checks the owner. [beforeRejection] runs before a rejection of this token is
+ * reported, so a failure it throws, such as a source deadline that passed meanwhile, is reported instead (#6383).
+ * [onAdmitted] runs right after a new admission, for timing only.
  * The whole sequence, including every status read, is bounded by [deadlineMillis] and ends in
  * [ForwardPublishTimeoutException]; the callers' probe and admission must therefore be cancellable while their
  * native call is still running. A healthy forward never asks for convergence: stalled and rejected publishes are
@@ -62,6 +64,7 @@ internal suspend fun admitForwardPublish(
     probe: suspend () -> LocalSendStatusFfi?,
     admit: suspend () -> LocalSendAcceptanceFfi,
     beforeAdmit: () -> Unit = {},
+    beforeRejection: () -> Unit = {},
     onAdmitted: suspend () -> Unit = {},
     deadlineMillis: Long = FORWARD_PUBLISH_ADMISSION_MILLIS,
     pollMillis: Long = FORWARD_PUBLISH_STATUS_POLL_MILLIS,
@@ -70,22 +73,35 @@ internal suspend fun admitForwardPublish(
         val existing = probeOrNull(probe)
         when {
             existing.handedOff -> return@withTimeoutOrNull
-            existing.isTerminalLocalSendFailure -> throw ForwardPublishRejectedException(messageIndex)
+            existing.isTerminalLocalSendFailure -> rejectForwardPublish(messageIndex, beforeRejection)
         }
         if (existing == null) {
             beforeAdmit()
             admitOrClassify(messageIndex, token, probe, admit)
             onAdmitted()
         }
-        awaitEngineHandoff(messageIndex, probe, pollMillis)
+        awaitEngineHandoff(messageIndex, probe, pollMillis, beforeRejection)
     } ?: throw ForwardPublishTimeoutException()
+}
+
+/**
+ * Reports MDK's rejection of message [messageIndex] once [beforeRejection] has passed. A rejected message was never
+ * sent, so a failure that check reports instead, such as an expired source, is the more exact reason.
+ */
+private fun rejectForwardPublish(
+    messageIndex: Int,
+    beforeRejection: () -> Unit,
+): Nothing {
+    beforeRejection()
+    throw ForwardPublishRejectedException(messageIndex)
 }
 
 /**
  * Admits a token MDK does not yet know. A failed admission is classified from the token's status afterwards: owned
  * continues to the handoff wait, rejected is reported, a stale-epoch refusal is reported as rejected so Retry uploads
  * again, and anything else absent or unreadable means nothing was admitted. A successful acceptance for a different
- * token fails loudly instead of being counted.
+ * token fails loudly instead of being counted. A source deadline that [admit] reports before its native call passes
+ * through unchanged, since nothing was admitted (#6383).
  */
 @Suppress("ThrowsCount", "TooGenericExceptionCaught")
 private suspend fun admitOrClassify(
@@ -99,6 +115,8 @@ private suspend fun admitOrClassify(
             admit()
         } catch (cancellation: CancellationException) {
             throw cancellation
+        } catch (expired: ForwardAttachmentExpiredException) {
+            throw expired
         } catch (failure: Exception) {
             when (probeOrNull(probe)) {
                 LocalSendStatusFfi.Rejected, LocalSendStatusFfi.RefusedNewMembers ->
@@ -115,16 +133,20 @@ private suspend fun admitOrClassify(
     check(acceptance.clientToken == token) { "forward admission changed the caller token" }
 }
 
-/** Polls the token until MDK's engine owns it; a rejection while queued is reported, an unreadable read retried. */
+/**
+ * Polls the token until MDK's engine owns it; a rejection while queued is reported after [beforeRejection], an
+ * unreadable read retried.
+ */
 private suspend fun awaitEngineHandoff(
     messageIndex: Int,
     probe: suspend () -> LocalSendStatusFfi?,
     pollMillis: Long,
+    beforeRejection: () -> Unit,
 ) {
     while (true) {
         val status = probeOrNull(probe)
         if (status.handedOff) return
-        if (status.isTerminalLocalSendFailure) throw ForwardPublishRejectedException(messageIndex)
+        if (status.isTerminalLocalSendFailure) rejectForwardPublish(messageIndex, beforeRejection)
         delay(pollMillis)
     }
 }

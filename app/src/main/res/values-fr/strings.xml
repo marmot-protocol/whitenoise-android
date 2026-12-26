@@ -517,7 +517,7 @@
     <string name="forward_failed_publish_timeout">L’envoi n’est pas terminé et peut encore aboutir. Réessayer le vérifie sans l’envoyer deux fois.</string>
     <string name="forward_failed_publish">Impossible d’envoyer les messages</string>
     <string name="forward_payload_too_large">Ces pièces jointes sont trop volumineuses pour être transférées ensemble</string>
-    <string name="forward_failed_expired">La pièce jointe a expiré avant de pouvoir être transférée</string>
+    <string name="forward_failed_expired">Le message a expiré avant de pouvoir être transféré</string>
     <string name="forward_failed_session_changed">Le compte a changé. Fermez et réessayez.</string>
     <plurals name="forward_failed_after_partial">
         <item quantity="one">%1$s · %2$d/%3$d message envoyé</item>
