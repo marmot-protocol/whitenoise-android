@@ -8,7 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -18,7 +17,6 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.dismissMissingSuccessor
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
-import kotlinx.coroutines.launch
 
 /** The same read-only composer gate covers an ended group and an upgrade awaiting a new group. */
 @Composable
@@ -28,12 +26,11 @@ internal fun TerminalGroupComposerNotice(controller: ConversationController) {
         DisbandedGroupComposerNotice(disbanded = group.disbanded)
         return
     }
-    val scope = rememberCoroutineScope()
     var busy by remember(controller, group.groupIdHex) { mutableStateOf(false) }
     UpgradeComposerNotice(group.successorStatus, busy) {
         if (!busy) {
             busy = true
-            scope.launch {
+            controller.appState.launchMutation {
                 try {
                     controller.dismissMissingSuccessor(group)
                 } finally {

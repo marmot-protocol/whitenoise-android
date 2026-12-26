@@ -177,11 +177,13 @@ internal class AccountRelayHealthState(
 }
 
 /**
- * What the Relays list renders from this state, with its check and dismissals run on [scope] and what [repair] can do
- * about the warnings; null until MDK's first answer.
+ * What the Relays list renders from this state and what [repair] can do about the warnings; null until MDK's first
+ * answer. The check only informs this page, so it runs on the page's [scope]. Dismissing and restoring warnings run on
+ * [mutations], which outlives the page: they wait for each other, and leaving must not drop one still waiting.
  */
 internal fun AccountRelayHealthState.view(
     scope: CoroutineScope,
+    mutations: CoroutineScope,
     repair: RelayRepairState?,
 ): RelayHealthView? =
     health?.let { health ->
@@ -193,8 +195,8 @@ internal fun AccountRelayHealthState.view(
             repair = repair?.proposal?.mode,
             repairHeldBack = repair?.heldBack == true,
             onFixSetup = { repair?.open() },
-            onDismissWarning = { warning -> scope.launch { dismiss(warning) } },
-            onRestoreWarnings = { scope.launch { restoreDismissed() } },
+            onDismissWarning = { warning -> mutations.launch { dismiss(warning) } },
+            onRestoreWarnings = { mutations.launch { restoreDismissed() } },
         )
     }
 

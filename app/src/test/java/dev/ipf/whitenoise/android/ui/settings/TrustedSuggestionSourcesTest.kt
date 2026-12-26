@@ -377,6 +377,33 @@ class TrustedSuggestionSourcesTest {
         assertFalse(sawFailure)
     }
 
+    /** A screen that opens after the change, while the outdated first read still runs, waits for its repeat as well. */
+    @Test
+    fun aDiscardedFirstReadIsNotAFailureForAScreenOpenedLater() {
+        val state = suggestionState(loadedMembersCached = false)
+        val first = holdNextRead(LOADED)
+        composeRule.runOnUiThread { controllers.single().requestMemberSnapshots(listOf(LOADED)) }
+        awaitHeldRead(LOADED)
+        composeRule.runOnUiThread { controllers.single().applyLocalGroupDetails(group(GROUP), roster(PEER_C)) }
+        render(state)
+        composeRule.waitUntil(WAIT_MS) { controllers.single().hasMemberSnapshot(OLDER) }
+        composeRule.waitForIdle()
+        // Only the read that the change made outdated is still running, and the screen waits for it.
+        assertEquals(1, rosterReads.count { it == LOADED })
+
+        val repeated = holdNextRead(LOADED)
+        composeRule.runOnUiThread { first.complete(Unit) }
+        awaitHeldRead(LOADED)
+        composeRule.waitForIdle()
+        assertFalse(sawFailure)
+
+        composeRule.runOnUiThread { repeated.complete(Unit) }
+        composeRule.waitUntil(WAIT_MS) { controllers.single().hasMemberSnapshot(LOADED) }
+        composeRule.waitForIdle()
+        assertFalse(sawFailure)
+        assertEquals(setOf(PEER_A, PEER_B), suggested(state))
+    }
+
     /** A screen that finds another one waiting leaves the second read to it, even when that read fails. */
     @Test
     fun aFailedSecondReadElsewhereIsNotRepeated() {

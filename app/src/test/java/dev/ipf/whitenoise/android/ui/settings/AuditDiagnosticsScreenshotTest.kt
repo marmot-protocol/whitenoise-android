@@ -56,7 +56,11 @@ class AuditDiagnosticsScreenshotTest : ShotsComposeTest() {
             .onNodeWithTag("audit.delivery.group")
             .captureRoboImage("src/test/snapshots/audit_delivery_paused_light.png")
         composeRule.onNodeWithText("Resume delivery").performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) { audit.resumeCalls == 1 && audit.deliveryReads >= 3 }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            // The app, not the page, runs the change, so its own queue needs a turn.
+            composeRule.waitForIdle()
+            audit.resumeCalls == 1 && audit.deliveryReads >= 3
+        }
         composeRule.onNodeWithText("Active").assertIsDisplayed()
         composeRule.onNodeWithText("Resume delivery").assertDoesNotExist()
     }

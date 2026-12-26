@@ -16,7 +16,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyWarning.kt",
         "anchor": "fun PeerKeyObserver(",
         "test_ids": [
-          "SEC-025"
+          "SEC-025",
+          "SET-134"
         ]
       },
       {

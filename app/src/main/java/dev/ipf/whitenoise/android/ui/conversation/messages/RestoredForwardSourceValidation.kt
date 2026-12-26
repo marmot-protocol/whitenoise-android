@@ -2,6 +2,7 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
+import androidx.lifecycle.Lifecycle
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.FORWARD_INDETERMINATE_RETRY_BASE_DELAY_MS
@@ -9,6 +10,7 @@ import dev.ipf.whitenoise.android.state.FORWARD_INDETERMINATE_RETRY_LIMIT
 import dev.ipf.whitenoise.android.state.ForwardMediaSourceState
 import dev.ipf.whitenoise.android.state.ForwardOffWindowSourceOutcome
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.awaitNextForwardFreshnessCheck
 import dev.ipf.whitenoise.android.state.validateLiveMediaForwardPayload
 import dev.ipf.whitenoise.android.state.validateOffWindowMediaForwardPayload
 import kotlinx.coroutines.async
@@ -158,6 +160,7 @@ internal suspend fun observeRestoredSourceValidation(
     generation: Int,
     pendingPayloads: List<ForwardMessagePayload.Media>,
     freshnessIntervalMs: Long,
+    lifecycle: Lifecycle,
     trackers: RestoredForwardTrackers,
 ) {
     var invalidationEpochBefore = trackers.sourceInvalidationEpoch
@@ -168,7 +171,7 @@ internal suspend fun observeRestoredSourceValidation(
     while (keepRetrying) {
         val nextRetries =
             verdict?.let {
-                nextRestoredSourceRetryCount(it, pendingPayloads, immediateRetries, freshnessIntervalMs)
+                nextRestoredSourceRetryCount(it, pendingPayloads, immediateRetries, freshnessIntervalMs, lifecycle)
             }
         val canRetry =
             nextRetries != null &&
@@ -192,6 +195,7 @@ private suspend fun nextRestoredSourceRetryCount(
     pendingPayloads: List<ForwardMessagePayload.Media>,
     immediateRetries: Int,
     freshnessIntervalMs: Long,
+    lifecycle: Lifecycle,
 ): Int? =
     when {
         verdict.isMissingMdkProofOnly(pendingPayloads) &&
@@ -200,7 +204,7 @@ private suspend fun nextRestoredSourceRetryCount(
             immediateRetries + 1
         }
         freshnessIntervalMs > 0L -> {
-            delay(freshnessIntervalMs)
+            awaitNextForwardFreshnessCheck(freshnessIntervalMs, lifecycle)
             0
         }
         else -> null

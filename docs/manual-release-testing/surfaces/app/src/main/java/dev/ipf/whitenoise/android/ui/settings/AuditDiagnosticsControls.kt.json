@@ -16,7 +16,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AuditDiagnosticsControls.kt",
         "anchor": "fun AuditDeliverySection(",
         "test_ids": [
-          "SEC-018"
+          "SEC-018",
+          "SET-134"
         ]
       },
       {
@@ -24,7 +25,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AuditDiagnosticsControls.kt",
         "anchor": "fun AuditRetentionRow(",
         "test_ids": [
-          "SEC-018"
+          "SEC-018",
+          "SET-134"
         ]
       },
       {
@@ -82,7 +84,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AuditDiagnosticsControls.kt",
         "anchor": "R.string.audit_delivery_resume",
         "test_ids": [
-          "SEC-018"
+          "SEC-018",
+          "SET-134"
         ]
       },
       {

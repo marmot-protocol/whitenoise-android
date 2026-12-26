@@ -82,8 +82,8 @@ internal suspend fun ChatsController.resolveForwardTargetMembers(
         if (alreadyInFlight.isNotEmpty() && isActiveBindEpoch(epoch)) {
             memberFetches.awaitInFlight(alreadyInFlight)
         }
-        val retryUnresolved =
-            alreadyInFlight.any { memberSnapshotNeedsFetch(it) && !memberFetches.isInFlight(it) && !left(it) }
+        // A read discarded after another chat's list changed may already be running again, so that one is awaited too.
+        val retryUnresolved = alreadyInFlight.any { memberSnapshotNeedsFetch(it) && !left(it) }
         // A live roster invalidation or cancelled sibling fetch supersedes this read; retry under this coroutine.
     } while (isActiveBindEpoch(epoch) && (!memberCacheLifetime.isCurrent(cacheEpoch) || retryUnresolved))
 }
