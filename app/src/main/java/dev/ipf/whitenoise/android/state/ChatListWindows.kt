@@ -50,11 +50,15 @@ internal fun requireCompleteChatListWindowRows(complete: Boolean) {
     if (!complete) throw IncompleteChatListReplacement()
 }
 
-/** One window set's frame revision, naming which bounded window a published projection came from (#3555). */
+/**
+ * One window set's frame revision, naming which bounded window a published projection came from (#3555).
+ * [rowsPartial] records, when rows are staged, whether a window stopped short of either end (#6387).
+ */
 internal data class ChatListFrameMark(
     val windows: ChatListWindowSet,
     val revision: Long,
     val observedSequence: ULong? = null,
+    val rowsPartial: Boolean = false,
 )
 
 internal enum class ChatListHeadReadiness { Presented, Retry, Retired }
