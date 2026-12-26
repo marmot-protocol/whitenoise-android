@@ -34,7 +34,7 @@ object AvatarImageLoader {
     private val inFlight = mutableMapOf<ProfileFetchKey, AvatarInFlightRequest>()
 
     // staleness-exempt: captured request-lifetime tokens for bounded queued work, not a counter owner.
-    private val preWarmQueuedGeneration = mutableMapOf<ProfileFetchKey, Long>()
+    private val preWarmQueuedGeneration = mutableMapOf<ProfileFetchKey, QueuedPreWarm>()
     private val failureExpiresAt = AvatarFailureExpiryCache(FAILURE_CACHE_MAX_ENTRIES)
 
     // Encoded GIF bytes behind an already-cached first frame, so a visible surface can animate
@@ -173,7 +173,8 @@ object AvatarImageLoader {
 
     /**
      * Queue an avatar fetch in [domain] without delaying the caller. Rechecks [allowPreWarm] before queuing
-     * and both [allowPreWarm] and [allowRemoteFetch] off-main before and after network permit admission.
+     * and both [allowPreWarm] and [allowRemoteFetch] off-main before and after network permit admission. Someone
+     * who asks for a picture that is already on its way joins it, so it loads while one of its callers may have it.
      */
     @Suppress("LongParameterList") // Domain, ownership, and synchronous/off-main pre-warm admission predicates.
     fun preWarm(
@@ -186,16 +187,16 @@ object AvatarImageLoader {
     ) {
         val key = url?.trim()?.takeIf { it.isNotEmpty() && allowPreWarm?.invoke() != false } ?: return
         val queued = avatarRequest(key, domain, owner).copy(publicUrl = publicUrl)
-        val scheduledGeneration =
+        val allowed: () -> Boolean = { allowPreWarm?.invoke() != false && allowRemoteFetch?.invoke() != false }
+        val preWarm =
             synchronized(lock) {
-                val nowMillis = System.currentTimeMillis()
-                val busy = inFlight.containsKey(queued.flight) || preWarmQueuedGeneration.containsKey(queued.flight)
-                val full = preWarmQueuedGeneration.size >= PREWARM_MAX_QUEUED
-                val cached = cache.get(key) != null || isFailureFresh(key, nowMillis)
-                if (cached || busy || full) return
-                requestLifetime.capture().also { preWarmQueuedGeneration[queued.flight] = it }
+                if (cache.get(key) != null || isFailureFresh(key, System.currentTimeMillis())) return
+                val underway = inFlight[queued.flight]?.callers ?: preWarmQueuedGeneration[queued.flight]?.callers
+                underway?.add(allowed)
+                if (underway != null || preWarmQueuedGeneration.size >= PREWARM_MAX_QUEUED) return
+                QueuedPreWarm(requestLifetime.capture(), allowed).also { preWarmQueuedGeneration[queued.flight] = it }
             }
-        val ioAllowed: () -> Boolean = { allowPreWarm?.invoke() != false && allowRemoteFetch?.invoke() != false }
+        val ioAllowed = { !preWarm.callers.allRefuse(lock) { preWarmQueuedGeneration.remove(queued.flight, preWarm) } }
         scope.launch {
             try {
                 if (!AvatarPreWarmPolicy.allowed() || !ioAllowed()) return@launch
@@ -203,18 +204,14 @@ object AvatarImageLoader {
                     if (!ioAllowed()) return@withPreWarmAdmission
                     load(
                         request = queued,
-                        expectedGeneration = scheduledGeneration,
+                        expectedGeneration = preWarm.generation,
                         fetchLane = AvatarFetchLane.PREWARM_ADMITTED,
                         waitForDetachedFetch = true,
                         allowRemoteFetch = ioAllowed,
                     )
                 }
             } finally {
-                synchronized(lock) {
-                    if (preWarmQueuedGeneration[queued.flight] == scheduledGeneration) {
-                        preWarmQueuedGeneration.remove(queued.flight)
-                    }
-                }
+                synchronized(lock) { preWarmQueuedGeneration.remove(queued.flight, preWarm) }
             }
         }
     }
@@ -379,14 +376,13 @@ object AvatarImageLoader {
     /** Keys that currently have a mounted waiter, for cleanup assertions. */
     internal fun waitingPublicationKeyCount(): Int = synchronized(lock) { publications.waitingKeyCount }
 
-    /** Whether [key] still has a fetch or decode in flight, so tests can wait for a skip without sleeping. */
-    internal fun isInFlightForTest(key: String) = synchronized(lock) { inFlight.keys.any { it.cacheKey == key } }
+    /** Whether [key], or any picture when it is null, is being fetched or decoded, so tests need not sleep. */
+    internal fun isInFlightForTest(key: String? = null) =
+        synchronized(lock) { inFlight.keys.any { key == null || it.cacheKey == key } }
 
-    /** Whether [key] still has a queued pre-warm job pending completion, even if denied before inFlight. */
-    internal fun isPreWarmQueuedForTest(key: String): Boolean =
-        synchronized(lock) {
-            preWarmQueuedGeneration.keys.any { it.cacheKey == key }
-        }
+    /** Whether [key], or any picture when it is null, has a queued pre-warm, even if denied before inFlight. */
+    internal fun isPreWarmQueuedForTest(key: String? = null) =
+        synchronized(lock) { preWarmQueuedGeneration.keys.any { key == null || it.cacheKey == key } }
 
     /** Encoded GIF behind [url]'s cached first frame, or null when static, uncached, or evicted. */
     fun peekAnimatedSource(url: String?): ByteArray? = url?.let { synchronized(lock) { animatedSources.get(it) } }

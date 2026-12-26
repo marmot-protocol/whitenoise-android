@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -32,7 +33,17 @@ class SharedPictureDownloadTest(
     private val route: Route,
 ) {
     /** Every way the app downloads a picture that other downloads can delay. */
-    enum class Route { PROFILE_PICTURE, BANNER, GROUP_IMAGE }
+    enum class Route {
+        PROFILE_PICTURE,
+        BANNER,
+        GROUP_IMAGE,
+
+        /** Two chats load a picture ahead that neither of them shows yet. */
+        PRE_WARM,
+
+        /** The second chat loads a picture ahead that the first one already shows. */
+        PRE_WARM_OF_A_SHOWN_PICTURE,
+    }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val elsewhere = HeldPictureDownloads(scope)
@@ -135,13 +146,29 @@ class SharedPictureDownloadTest(
                         GroupAvatarImageLoader.load(PICTURE, allowRemoteFetch) { mayStart ->
                             if (mayStart()) serve(PICTURE) else null
                         }
+                    Route.PRE_WARM -> preWarmed(allowRemoteFetch)
+                    Route.PRE_WARM_OF_A_SHOWN_PICTURE ->
+                        if (waits()) {
+                            preWarmed(allowRemoteFetch)
+                        } else {
+                            AvatarImageLoader.load(PICTURE, UNIQUE, allowRemoteFetch = allowRemoteFetch)
+                        }
                 }
             }.also { if (awaitQueued) await(::waits) }
+
+    /** Loads the picture ahead, which tells its caller nothing, and returns what is there once nobody waits for it. */
+    private suspend fun preWarmed(allowRemoteFetch: (() -> Boolean)?): Any? {
+        AvatarImageLoader.preWarm(PICTURE, UNIQUE, allowRemoteFetch = allowRemoteFetch)
+        while (waits()) delay(5L)
+        return AvatarImageLoader.peek(PICTURE)
+    }
 
     /** Whether the shared download is queued. */
     private fun waits(): Boolean =
         when (route) {
             Route.PROFILE_PICTURE -> AvatarImageLoader.isInFlightForTest(PICTURE)
+            Route.PRE_WARM, Route.PRE_WARM_OF_A_SHOWN_PICTURE ->
+                AvatarImageLoader.isPreWarmQueuedForTest(PICTURE) || AvatarImageLoader.isInFlightForTest(PICTURE)
             Route.BANNER ->
                 AvatarImageLoader.isInFlightForTest(bannerRequest(PICTURE, BANNER_WIDTH, UNIQUE).cacheKey)
             Route.GROUP_IMAGE -> GroupAvatarImageLoader.isInFlightForTest(PICTURE)

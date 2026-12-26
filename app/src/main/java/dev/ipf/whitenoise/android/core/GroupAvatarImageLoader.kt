@@ -192,8 +192,9 @@ internal object GroupAvatarImageLoader {
         fetchBytes: suspend () -> ByteArray,
     ): ImageBitmap? = load(key, allowRemoteFetch = null) { fetchBytes() }
 
-    /** Whether [key] currently has a load registered in flight, for deterministic concurrency tests. */
-    internal fun isInFlightForTest(key: String): Boolean = synchronized(lock) { inFlight.containsKey(key) }
+    /** Whether [key], or any image when it is null, has a load in flight, for deterministic concurrency tests. */
+    internal fun isInFlightForTest(key: String? = null): Boolean =
+        synchronized(lock) { if (key == null) inFlight.isNotEmpty() else inFlight.containsKey(key) }
 
     /** Rejects work retired by either an account clear or a connectivity recovery. */
     private fun isCurrentGeneration(

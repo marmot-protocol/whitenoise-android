@@ -107,3 +107,11 @@ internal class PictureFlightCallers {
         }
     }
 }
+
+/** A picture that waits to be loaded ahead in the request lifetime [generation], for [first] and whoever joins. */
+internal class QueuedPreWarm(
+    val generation: Long,
+    first: () -> Boolean,
+) {
+    val callers = PictureFlightCallers().apply { add(first) }
+}
