@@ -184,6 +184,25 @@ class KnownDirectChatPickerTest {
         assertDeletionSupersedes { native.detailsGate = it }
     }
 
+    /** An unrelated chat arriving while the older chat's row is being read still opens that direct chat. */
+    @Test fun anUnrelatedChatAddedDuringTheRowReadStillOpensTheChat() {
+        val gate = CompletableDeferred<Unit>()
+        native.rowGate = gate
+        val state = state()
+        show { NewMessage(state) }
+
+        tapPerson(PEER_B)
+        composeRule.waitUntil(WAIT_MS) { settled { native.held.get() == 1 } }
+        composeRule.runOnIdle {
+            controllers.single().materializedGroupsRevision += 1L
+            gate.complete(Unit)
+        }
+        composeRule.waitUntil(WAIT_MS) { settled { opened.isNotEmpty() } }
+
+        assertEquals(listOf(OLDER), opened)
+        assertEquals(0, native.creates.get())
+    }
+
     /** Holds one read open, admits a local deletion meanwhile and expects Retry instead of an open chat. */
     private fun assertDeletionSupersedes(hold: (CompletableDeferred<Unit>) -> Unit) {
         val gate = CompletableDeferred<Unit>()

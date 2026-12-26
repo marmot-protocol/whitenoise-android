@@ -247,14 +247,18 @@ internal suspend fun ChatsController.resolveProvenanceDirectChat(
     val account = accountRef ?: return unavailable
     val epoch = bindEpoch
     val named = provenanceGroupIdHex?.trim()?.takeIf { it.isNotEmpty() }
-    val revision = materializedGroupsRevision
+    val removals = ambiguousMembershipRemovalsRevision
+    val deleted = locallyDeletedGroupCount
+    val unchangedRemovals = {
+        ambiguousMembershipRemovalsRevision == removals && locallyDeletedGroupCount == deleted
+    }
     var outsideWindow: ChatListItem? = null
     if (named != null && chatItemForGroup(named) == null) {
         val read = readKeyedDirectChatRow(account, named, diagnosticAttempt)
         if (read == null || accountRef != account || !isActiveBindEpoch(epoch)) return unavailable
         val row =
             read.singleOrNull()?.row?.takeIf { it.groupIdHex.equals(named, ignoreCase = true) }
-                ?: return if (materializedGroupsRevision == revision) {
+                ?: return if (unchangedRemovals()) {
                     NewMessageDirectChatResolution(item = null, createRequired = true)
                 } else {
                     unavailable
@@ -271,7 +275,7 @@ internal suspend fun ChatsController.resolveProvenanceDirectChat(
             chatItemForGroup = { id -> chatItemForGroup(id) ?: outsideWindow?.takeIf { it.id.equals(id, true) } },
             diagnosticAttempt = diagnosticAttempt,
         )
-    return if (materializedGroupsRevision == revision) resolution else unavailable
+    return if (unchangedRemovals()) resolution else unavailable
 }
 
 /** Revalidates one candidate against its current row and an authoritative local group-details read. */
