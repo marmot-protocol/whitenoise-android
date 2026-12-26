@@ -119,20 +119,21 @@ class AccountWipePhotoRecoveryDeviceTest {
                 app.prepareAccountWipeCleanup(account, shareAccount, retireSession = true)
             },
         )
-        assertEditorCleanupOwed(app, account)
+        assertEditorCleanupOwed(app, account, removed = false)
         val outcome = withContext(Dispatchers.Main) { app.wipeAccountAndPurgeVoiceDrafts(account) }
         assertTrue("Native local cleanup must finish", outcome.localCleanup.completed)
-        assertEditorCleanupOwed(app, account)
+        assertEditorCleanupOwed(app, account, removed = true)
     }
 
-    /** The journal still owes editor cleanup even though no native removal confirmation has been written to it. */
+    /** The journal owes editor cleanup on both sides of the native confirmation. */
     private suspend fun assertEditorCleanupOwed(
         app: WhiteNoiseAppState,
         account: String,
+        removed: Boolean,
     ) {
         val pending = checkNotNull(app.readAccountWipeCleanup { pendingFor(account) })
         assertTrue("The disk journal must owe editor cleanup", pending.editorPending)
-        assertFalse("No post-removal Android step may run yet", pending.removed)
+        assertEquals("Only the successful native wipe confirms removal", removed, pending.removed)
     }
 
     /** Creates a self-owned chat, stages two unique originals and commits a visible edit on the first attachment. */

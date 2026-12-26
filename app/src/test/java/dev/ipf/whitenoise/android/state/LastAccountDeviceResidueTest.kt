@@ -83,14 +83,7 @@ class LastAccountDeviceResidueTest {
     fun preRemovalRefreshPreservesWipeJournalObligationAcrossRestartBeforeAndroidCleanup() =
         runBlocking {
             val dirs = seedAllDeviceDiagnostics()
-            val beforeCrash =
-                WhiteNoiseAppState(
-                    context = context,
-                    draftStore = DraftStore.forContext(context),
-                    accountIdHexResolver = { null },
-                    accounts = listOf(account("only-account")),
-                    activeAccountRef = "only-account",
-                )
+            val beforeCrash = appStateWithEmptyPostWipeRuntime(cachedAccounts = listOf(account("only-account")))
             assertTrue(beforeCrash.prepareAccountWipeCleanup("only-account", shareAccount = null, retireSession = true))
             assertEqualsTrue(beforeCrash.readAccountWipeCleanup { pendingFor("only-account")?.deviceResiduePending })
 
@@ -101,7 +94,9 @@ class LastAccountDeviceResidueTest {
             assertEqualsTrue(beforeCrash.readAccountWipeCleanup { pendingFor("only-account")?.deviceResiduePending })
             assertTrue("pre-removal refresh must not delete active diagnostics", dirs.startupFiles.exists())
 
-            // Simulate process restart after native removal committed and before Android cleanup ran.
+            // Restart after Android recorded native removal and before cleaning the device residue.
+            assertTrue(beforeCrash.wipeAccountAndPurgeVoiceDrafts("only-account").localCleanup.completed)
+            assertEqualsTrue(beforeCrash.readAccountWipeCleanup { pendingFor("only-account")?.removed })
             val restarted = appStateWithEmptyPostWipeRuntime(cachedAccounts = emptyList(), initiallyWiped = true)
             val restartToken = restarted.accountListLifetime.advance()
             restarted.scheduleAccountResidueReconciliation(emptyList(), restartToken)

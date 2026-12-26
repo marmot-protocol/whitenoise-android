@@ -4,8 +4,10 @@ import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import dev.ipf.marmotkit.LocalCleanupReportFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.WipeOutcomeFfi
 import dev.ipf.whitenoise.android.audio.VoiceDraftStore
 import dev.ipf.whitenoise.android.audio.VoiceNoteKey
 import dev.ipf.whitenoise.android.audio.minimalCleanM4aBytes
@@ -78,19 +80,37 @@ class AccountWipeEditorCrashTest {
 
     /** A crash after editor purge but before clearing the wipe record settles the record cleanly on restart. */
     @Test
-    fun aCrashBeforeTheCleanupRecordIsSettledStillSettlesIt() {
+    fun replaySettlesTheRecordAfterEditorPurgeAlreadyCompleted() {
         crashAfterRemoval { state -> assertTrue(state.purgeWipedAccountEditorState(WIPED).complete) }
     }
 
-    /** With its only account gone the phone lists none, and the record alone says whose originals to delete. */
     @Test
-    fun aCrashWhileWipingTheOnlyAccountStillRemovesTheOriginals() =
+    fun anEmptyInventoryAndUnknownLastAccountDoNotConfirmRemoval() =
         runBlocking {
             seedPhotoEdits(WIPED)
             assertTrue(open(WIPED).prepareAccountWipeCleanup(WIPED, null, retireSession = false))
 
             val restarted = open().apply { reconcileResidue() }
 
+            val importSettlement = runCatching { restarted.settleInterruptedWipes() }
+            assertTrue(importSettlement.exceptionOrNull() is AccountWipeCleanupPending)
+            restarted.assertKept(WIPED)
+            assertEquals(false, restarted.readAccountWipeCleanup { pendingFor(WIPED)?.removed })
+        }
+
+    @Test
+    fun aCompletedNativeWipeOfTheLastAccountIsReplayedFromItsConfirmation() =
+        runBlocking {
+            seedPhotoEdits(WIPED)
+            val interrupted = open(WIPED)
+            assertTrue(interrupted.prepareAccountWipeCleanup(WIPED, null, retireSession = false))
+            assertTrue(interrupted.wipeAccountAndPurgeVoiceDrafts(WIPED).localCleanup.completed)
+            assertEquals(true, interrupted.readAccountWipeCleanup { pendingFor(WIPED)?.removed })
+            interrupted.assertKept(WIPED)
+
+            val restarted = open().apply { reconcileResidue() }
+
+            assertFalse(restarted.readAccountWipeCleanup { hasRecord(WIPED) })
             assertEquals(emptySet<Any>(), restarted.editorSessionStore.attachmentKeys())
             assertEquals(emptySet<String>(), payloads.values.keys)
             assertEquals(emptySet<String>(), sourceRecords.values.keys)
@@ -223,6 +243,53 @@ class AccountWipeEditorCrashTest {
             assertFalse(restarted.readAccountWipeCleanup { hasRecord(WIPED) })
             assertNull(payloads.values[WIPED])
             assertArrayEquals(bytes, restarted.editorSourceStore.bytes(success.photo.sourceLeaseId))
+        }
+
+    @Test
+    fun aWipesOwnStagedPickKeepsCleanupOwedUntilItsSourceIsRetired() =
+        runBlocking {
+            seedPhotoEdits()
+            val state = open(SURVIVING)
+            assertTrue(state.prepareAccountWipeCleanup(WIPED, null, retireSession = false))
+            state.recordNativeWipeCompleted(WIPED)
+            val bytes = pngBytes()
+            val uri = Uri.parse("content://photo-editor/wiped-in-flight-pick")
+            shadowOf(context.contentResolver).registerInputStreamSupplier(uri) { ByteArrayInputStream(bytes) }
+            val stager =
+                PhotoDraftStager(
+                    contentResolver = context.contentResolver,
+                    sources = state.editorSourceStore,
+                    sessions = state.editorSessionStore,
+                    renderer = PhotoEditorRenderer(),
+                    drafts = MessageDraftRepository(InMemoryMessageDraftGateway(), state.editorSessionStore),
+                    ioDispatcher = Dispatchers.Unconfined,
+                )
+            var stillOwned = true
+            val staged =
+                stager.stage(
+                    uri = uri,
+                    attachmentSlotId = "slot-1",
+                    accountRef = WIPED,
+                    groupIdHex = "aa11bb22",
+                    quality = MediaQuality.Standard,
+                    canCommit = { stillOwned },
+                    beforeCommit = {
+                        stillOwned = false
+                        state.reconcileResidue()
+                        val owed = checkNotNull(state.readAccountWipeCleanup { pendingFor(WIPED) })
+                        assertTrue(owed.removed && owed.editorPending)
+                        assertNull(payloads.values[WIPED])
+                        val inFlight = (payloads.values.keys - SURVIVING).single()
+                        assertArrayEquals(bytes, state.editorSourceStore.bytes(inFlight))
+                        state.assertKept(SURVIVING)
+                    },
+                )
+
+            assertEquals(PhotoDraftStageResult.SourceUnavailable, staged)
+            assertEquals(setOf(SURVIVING), payloads.values.keys)
+            state.reconcileResidue()
+            assertFalse(state.readAccountWipeCleanup { hasRecord(WIPED) })
+            state.assertKept(SURVIVING)
         }
 
     /**
@@ -504,7 +571,10 @@ class AccountWipeEditorCrashTest {
                 arrayOf(MarmotInterface::class.java),
             ) { proxy, method, arguments ->
                 when (method.name) {
+                    "listAccounts" -> labels.map { StateRecords.accountSummary(label = it, accountIdHex = "id-$it") }
                     "accountNip65Relays" -> onLookup(arguments?.firstOrNull() as? String ?: "")
+                    "signOutAndWipe" ->
+                        WipeOutcomeFfi(0u, emptyList(), 1u, emptyList(), LocalCleanupReportFfi(true, null), 0u, false)
                     "toString" -> "AccountWipeEditorCrashMarmotFake"
                     "hashCode" -> System.identityHashCode(proxy)
                     "equals" -> proxy === arguments?.firstOrNull()

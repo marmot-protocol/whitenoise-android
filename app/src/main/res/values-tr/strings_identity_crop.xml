@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="identity_crop_area">Kırpma alanı</string>
+    <string name="identity_crop_move_left">Resmi sola taşı</string>
+    <string name="identity_crop_move_right">Resmi sağa taşı</string>
+    <string name="identity_crop_move_up">Resmi yukarı taşı</string>
+    <string name="identity_crop_move_down">Resmi aşağı taşı</string>
+    <string name="identity_crop_moved_left">Sola taşındı</string>
+    <string name="identity_crop_moved_right">Sağa taşındı</string>
+    <string name="identity_crop_moved_up">Yukarı taşındı</string>
+    <string name="identity_crop_moved_down">Aşağı taşındı</string>
+</resources>

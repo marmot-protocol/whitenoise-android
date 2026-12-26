@@ -38,6 +38,11 @@ internal data class EditorSourceLease(
     val createdAtMs: Long,
 )
 
+/** A single pick admitted for [accountRef], including the time spent waiting for its provider. */
+internal class EditorSourceStaging internal constructor(
+    val accountRef: String,
+)
+
 internal sealed interface EditorSourceStageResult {
     /**
      * The stored [lease] and the [sourceBytes] it holds, which a caller prepares from instead of reading the
@@ -69,7 +74,14 @@ internal class EditorSourceStore(
     private val lock = Any()
     private var loaded = false
     private var leases = linkedMapOf<String, EditorSourceLease>()
-    private val pinnedInFlight = linkedMapOf<String, Int>()
+    private val staging = linkedMapOf<EditorSourceStaging, String?>()
+
+    /** Opens the pick before provider I/O so an account wipe can see it even before the lease exists. */
+    fun beginStaging(accountRef: String): EditorSourceStaging {
+        val pick = EditorSourceStaging(accountRef)
+        synchronized(lock) { staging[pick] = null }
+        return pick
+    }
 
     fun prepare() {
         payloads.prepare()
@@ -81,7 +93,7 @@ internal class EditorSourceStore(
     fun stageUri(
         contentResolver: ContentResolver,
         uri: Uri,
-        pinInFlight: Boolean = false,
+        pick: EditorSourceStaging? = null,
         openStream: (ContentResolver, Uri) -> InputStream? = { resolver, source -> resolver.openInputStream(source) },
     ): EditorSourceStageResult {
         val bytes =
@@ -95,22 +107,23 @@ internal class EditorSourceStore(
             } catch (_: SecurityException) {
                 return EditorSourceStageResult.Unavailable
             }
-        return stageBytes(bytes, pinInFlight = pinInFlight)
+        return stageBytes(bytes, pick)
     }
 
     /**
      * Stores [bytes] encrypted under a new lease, or adds a reference to a lease with the same digest and size, and
-     * returns them with the lease. When [pinInFlight] is true, pins the lease in memory under the same lock until
-     * [finishStaging] runs, so a concurrent wipe reconciliation cannot delete an uncommitted pick's source.
+     * returns them with the lease. A live [pick] pins that lease under the same lock until [finishStaging] runs.
+     * An abandoned provider read cannot create another lease after its pick closes.
      */
     fun stageBytes(
         bytes: ByteArray,
-        pinInFlight: Boolean = false,
+        pick: EditorSourceStaging? = null,
     ): EditorSourceStageResult {
         if (bytes.isEmpty()) return EditorSourceStageResult.Empty
         if (bytes.size > maxSourceBytes) return EditorSourceStageResult.TooLarge
         val digest = sha256Hex(bytes)
         synchronized(lock) {
+            if (pick != null && (pick !in staging || staging[pick] != null)) return EditorSourceStageResult.Unavailable
             if (!ensureLoadedLocked()) return EditorSourceStageResult.Unavailable
             leases.values
                 .firstOrNull { it.sha256Hex == digest && it.plaintextBytes == bytes.size && payloads.contains(it.id) }
@@ -120,8 +133,7 @@ internal class EditorSourceStore(
                         return EditorSourceStageResult.Unavailable
                     }
                     leases[existing.id] = retained
-                    pinIfRequestedLocked(existing.id, pinInFlight)
-                    return EditorSourceStageResult.Success(retained, bytes)
+                    return stageResultLocked(retained, bytes, pick)
                 }
             val resident = leases.values.sumOf { it.plaintextBytes.toLong() }
             if (resident + bytes.size > maxTotalBytes) return EditorSourceStageResult.BudgetExceeded
@@ -133,36 +145,44 @@ internal class EditorSourceStore(
                     references = 1,
                     createdAtMs = nowMs(),
                 )
-            // The record goes first: a crash before the payload leaves a lease the next reconcile drops, while a
-            // payload without a record could never be found again.
-            if (!persistLocked(leases + (lease.id to lease))) return EditorSourceStageResult.Unavailable
-            if (!payloads.put(lease.id, bytes)) {
-                persistLocked(leases)
-                return EditorSourceStageResult.Unavailable
-            }
-            leases[lease.id] = lease
-            pinIfRequestedLocked(lease.id, pinInFlight)
-            return EditorSourceStageResult.Success(lease, bytes)
+            if (!storeNewLeaseLocked(lease, bytes)) return EditorSourceStageResult.Unavailable
+            return stageResultLocked(lease, bytes, pick)
         }
     }
 
-    /** Records an in-flight staging pin under [lock] when [pinInFlight] is true. */
-    private fun pinIfRequestedLocked(
-        leaseId: String,
-        pinInFlight: Boolean,
-    ) {
-        if (pinInFlight) pinnedInFlight[leaseId] = (pinnedInFlight[leaseId] ?: 0) + 1
+    /** Returns the stored bytes and pins the lease for an admitted pick until its callback finishes. */
+    private fun stageResultLocked(
+        lease: EditorSourceLease,
+        bytes: ByteArray,
+        pick: EditorSourceStaging?,
+    ): EditorSourceStageResult.Success {
+        if (pick != null) staging[pick] = lease.id
+        return EditorSourceStageResult.Success(lease, bytes)
     }
 
-    /** Drops one staging pin and keeps its original only if a session or another pick still needs it. */
+    /** Records the lease before writing encrypted bytes and unwinds a failed write only after checked deletion. */
+    private fun storeNewLeaseLocked(
+        lease: EditorSourceLease,
+        bytes: ByteArray,
+    ): Boolean {
+        if (!persistLocked(leases + (lease.id to lease))) return false
+        val stored = payloads.put(lease.id, bytes)
+        if (!stored && payloads.remove(lease.id)) {
+            persistLocked(leases)
+        } else {
+            leases[lease.id] = lease
+        }
+        return stored
+    }
+
+    /** Closes the pick and keeps its original only if a session or another pick still needs it. */
     fun finishStaging(
-        leaseId: String,
+        pick: EditorSourceStaging,
         sessions: EditorSessionStore,
     ): Boolean =
-        withLoaded(false) {
-            val remaining = (pinnedInFlight[leaseId] ?: return true) - 1
-            if (remaining > 0) pinnedInFlight[leaseId] = remaining else pinnedInFlight.remove(leaseId)
-            reconcileLeaseLocked(leaseId, sessions)
+        synchronized(lock) {
+            val leaseId = staging.remove(pick) ?: return true
+            ensureLoadedLocked() && reconcileLeaseLocked(leaseId, sessions)
         }
 
     /** The payload for a known lease, or null. */
@@ -216,7 +236,7 @@ internal class EditorSourceStore(
         val current = leases[leaseId] ?: return true
         val liveSessions = sessions.sourceLeaseReferenceCounts() ?: return false
         val live = liveSessions[leaseId] ?: 0
-        val pinned = pinnedInFlight[leaseId] ?: 0
+        val pinned = staging.values.count { it == leaseId }
         val desired = if (pinned > 0) (live + pinned).coerceAtMost(current.references) else live
         if (desired == 0) return retireLocked(leases - leaseId, setOf(leaseId))
         if (current.references == desired) return true
@@ -238,18 +258,25 @@ internal class EditorSourceStore(
             reconcileLocked(liveLeaseReferences)
         }
 
+    /** A wipe stays owed while its own picks can still commit. Other accounts' picks remain pinned. */
+    fun reconcileAfterAccountWipe(
+        accountRef: String,
+        sessions: EditorSessionStore,
+    ): Boolean =
+        synchronized(lock) {
+            reconcile(sessions) != null && staging.keys.none { it.accountRef == accountRef } && clearIfUnused()
+        }
+
     /** Reconciles both ownership and deduplicated reference counts, preserving leases pinned by in-flight picks. */
     fun reconcile(liveReferences: Map<String, Int>): Int? = withLoaded(null) { reconcileLocked(liveReferences) }
 
-    /** Reconciles loaded leases against [liveLeaseReferences] and [pinnedInFlight] while holding [lock]. */
+    /** Reconciles loaded leases against [liveLeaseReferences] and picks while holding [lock]. */
     private fun reconcileLocked(liveLeaseReferences: Map<String, Int>): Int? {
         val validReferences = linkedMapOf<String, Int>()
         liveLeaseReferences.forEach { (id, count) -> if (count > 0) validReferences[id] = count }
-        pinnedInFlight.forEach { (id, count) ->
-            if (count > 0) {
-                val combined = (validReferences[id] ?: 0) + count
-                validReferences[id] = leases[id]?.references?.let { combined.coerceAtMost(it) } ?: combined
-            }
+        staging.values.filterNotNull().forEach { id ->
+            val combined = (validReferences[id] ?: 0) + 1
+            validReferences[id] = leases[id]?.references?.let { combined.coerceAtMost(it) } ?: combined
         }
         val stale = leases.keys - validReferences.keys
         val updated =
@@ -291,13 +318,13 @@ internal class EditorSourceStore(
      */
     fun clearIfUnused(): Boolean =
         withLoaded(false) {
-            leases.isNotEmpty() || pinnedInFlight.isNotEmpty() || runCatching { payloads.clear() }.isSuccess
+            leases.isNotEmpty() || runCatching { payloads.clear() }.isSuccess
         }
 
     fun clear() {
         synchronized(lock) {
             leases.clear()
-            pinnedInFlight.clear()
+            staging.clear()
             loaded = true
             records.clear()
             payloads.clear()

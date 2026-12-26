@@ -28,6 +28,7 @@ internal data class ConversationCardShowToken(
     val notificationId: Int,
     val conversationScope: ConversationCardScope,
     val dismissalGeneration: Long,
+    val sweepGeneration: Long,
     val showGeneration: Long,
     val notificationGeneration: NotificationCardGeneration,
 )
@@ -112,6 +113,7 @@ internal object ConversationCardPostSynchronizer {
                     notificationId = notificationId,
                     conversationScope = conversationScope,
                     dismissalGeneration = state.dismissals.capture(),
+                    sweepGeneration = state.sweeps.capture(),
                     showGeneration = state.shows.advance(),
                     notificationGeneration = NotificationCardGenerations.register(),
                 )
@@ -129,7 +131,7 @@ internal object ConversationCardPostSynchronizer {
             val state = inFlightShows[NotificationCardKey(token.notificationTag, token.notificationId)]
             val current =
                 state != null &&
-                    state.dismissals.isCurrent(token.dismissalGeneration) &&
+                    state.isUndismissed(token) &&
                     state.shows.isCurrent(token.showGeneration)
             (current && NotificationCardGenerations.retain(token.notificationGeneration)).also { retained ->
                 if (retained) requireNotNull(state).increment(token.conversationScope)
@@ -158,7 +160,7 @@ internal object ConversationCardPostSynchronizer {
         synchronized(inFlightShowsLock) {
             inFlightShows[NotificationCardKey(token.notificationTag, token.notificationId)]
                 ?.let { state ->
-                    state.dismissals.isCurrent(token.dismissalGeneration) &&
+                    state.isUndismissed(token) &&
                         state.shows.isCurrent(token.showGeneration) &&
                         !token.notificationGeneration.dismissed.get()
                 } == true
@@ -168,34 +170,58 @@ internal object ConversationCardPostSynchronizer {
     fun isShowNotDismissed(token: ConversationCardShowToken): Boolean =
         synchronized(inFlightShowsLock) {
             inFlightShows[NotificationCardKey(token.notificationTag, token.notificationId)]
-                ?.dismissals
-                ?.isCurrent(token.dismissalGeneration) == true &&
+                ?.isUndismissed(token) == true &&
                 !token.notificationGeneration.dismissed.get()
         }
 
-    /** Invalidates every registered post that predates a conversation-card dismissal. */
+    /**
+     * Whether only a sweep of expired messages invalidated [token]. That refuses a write not made yet, because its
+     * content may predate the sweep, but says nothing about whether the message itself is still wanted.
+     */
+    fun isShowOnlySwept(token: ConversationCardShowToken): Boolean =
+        synchronized(inFlightShowsLock) {
+            val state = inFlightShows[NotificationCardKey(token.notificationTag, token.notificationId)]
+            state != null &&
+                !state.sweeps.isCurrent(token.sweepGeneration) &&
+                state.dismissals.isCurrent(token.dismissalGeneration) &&
+                !token.notificationGeneration.dismissed.get()
+        }
+
+    /**
+     * Invalidates every registered post that predates a conversation-card dismissal. When [swept] is true, marks active
+     * registrations as swept and advances [sweepGeneration] so a newer unread message that registered before the sweep
+     * cancelled the expired card retries with fresh content instead of being dropped.
+     */
     fun markDismissed(
         notificationTag: String,
         notificationId: Int,
+        swept: Boolean = false,
     ) {
         synchronized(inFlightShowsLock) {
-            inFlightShows[NotificationCardKey(notificationTag, notificationId)]?.dismissals?.advance()
+            if (swept) sweepGeneration += 1L
+            val state = inFlightShows[NotificationCardKey(notificationTag, notificationId)] ?: return
+            (if (swept) state.sweeps else state.dismissals).advance()
         }
     }
 
     /**
      * Invalidates every registered card for one account/conversation, including opaque invite keys. It also ends the
      * wait of a message not posted yet, unless [endsWaits] is false because the chat was not opened, read or removed.
+     * When [checkedBySweep] is true, in-flight message cards are marked as swept rather than dismissed so the sweep
+     * can check their messages afterwards; fallback cleanup passes false so unchecked in-flight writes are cancelled.
      */
     fun markConversationDismissed(
         scope: ConversationCardScope,
         endsWaits: Boolean = true,
+        checkedBySweep: Boolean = !endsWaits,
     ) {
         synchronized(inFlightShowsLock) {
             if (!endsWaits) sweepGeneration += 1L
             inFlightShows.forEach { (key, state) ->
                 val keepsWaiting = !endsWaits && key.tag.startsWith(WAIT_TAG_PREFIX)
-                if (!keepsWaiting && state.activeScopes.containsKey(scope)) state.dismissals.advance()
+                if (!keepsWaiting && state.activeScopes.containsKey(scope)) {
+                    (if (checkedBySweep) state.sweeps else state.dismissals).advance()
+                }
             }
         }
     }
@@ -237,6 +263,7 @@ internal object ConversationCardPostSynchronizer {
         var activeShows: Int = 0,
         val activeScopes: MutableMap<ConversationCardScope, Int> = mutableMapOf(),
         val dismissals: StalenessGuard = StalenessGuard(),
+        val sweeps: StalenessGuard = StalenessGuard(),
         val shows: StalenessGuard = StalenessGuard(),
     ) {
         /** Counts one more active show, overall and for [scope]. */
@@ -244,6 +271,10 @@ internal object ConversationCardPostSynchronizer {
             activeShows += 1
             activeScopes[scope] = activeScopes.getOrDefault(scope, 0) + 1
         }
+
+        /** Whether neither a dismissal nor a sweep has invalidated [token]. */
+        fun isUndismissed(token: ConversationCardShowToken): Boolean =
+            dismissals.isCurrent(token.dismissalGeneration) && sweeps.isCurrent(token.sweepGeneration)
     }
 }
 
@@ -267,15 +298,16 @@ internal object ConversationCardPostedRegistry {
     /** Opaque identity for one accepted Android payload, independent of dismissal generation and age. */
     fun newPayloadRevision(): String = processRevisionPrefix + UUID.randomUUID()
 
-    /** A copied payload may rewrite only the exact accepted revision, including after a silent cleanup. */
+    /** A copied payload may rewrite only the exact accepted revision, or a shed rewrite's superseded tray revision. */
     fun isCurrentPayload(
         tag: String,
         id: Int,
         revision: String?,
+        allowSuperseded: Boolean = false,
     ): Boolean =
         synchronized(lock) {
             val snapshot = postedCards[NotificationCardKey(tag, id)]?.payload
-            snapshot?.let { it.revision == revision }
+            snapshot?.let { it.revision == revision || (allowSuperseded && it.supersedesRevision == revision) }
                 ?: allowsUntrackedCardRevision(untrackedPreviousProcessAllowed, processRevisionPrefix, revision)
         }
 
@@ -290,12 +322,17 @@ internal object ConversationCardPostedRegistry {
         id: Int,
         revision: String?,
         entryId: String?,
+        allowStorageVerifiedPriorProcess: Boolean = false,
     ): Boolean =
         synchronized(lock) {
             val snapshot = postedCards[NotificationCardKey(tag, id)]?.payload
             when {
                 snapshot == null ->
-                    allowsUntrackedCardRevision(untrackedPreviousProcessAllowed, processRevisionPrefix, revision)
+                    allowsUntrackedCardRevision(
+                        untrackedPreviousProcessAllowed || allowStorageVerifiedPriorProcess,
+                        processRevisionPrefix,
+                        revision,
+                    )
                 snapshot.revision == revision -> true
                 else -> entryId != null && entryId in snapshot.entryIds
             }
@@ -326,7 +363,7 @@ internal object ConversationCardPostedRegistry {
             postedCards.remove(key)
             postedCards[key] =
                 PostedCard(recordedAtMs, generationId, payload?.copy(entryIds = payload.entryIds.toSet()))
-            trimRecords()
+            if (trimPostedCardRecords(postedCards, CAPACITY)) untrackedPreviousProcessAllowed = false
         }
     }
 
@@ -386,18 +423,48 @@ internal object ConversationCardPostedRegistry {
                     cancellationPending = true,
                     payload = PayloadSnapshot(newPayloadRevision(), emptySet()),
                 )
-            trimRecords()
+            if (trimPostedCardRecords(postedCards, CAPACITY)) untrackedPreviousProcessAllowed = false
             true
         }
 
-    /** Evicting a retirement record cannot make its unknown old-process payload eligible again. */
-    private fun trimRecords() {
-        while (postedCards.size > CAPACITY) {
-            val oldest =
-                postedCards.entries.firstOrNull { !it.value.posted && !it.value.cancellationPending }?.key
-                    ?: postedCards.entries.first { !it.value.cancellationPending }.key
-            postedCards.remove(oldest)
-            untrackedPreviousProcessAllowed = false
+    /**
+     * Retires removed entries from [expectedRevision] before a paced rewrite or fallback runs, so a concurrent newer
+     * message reading a stale tray card cannot carry expired entries forward onto a replacement card.
+     */
+    @Suppress("LongParameterList")
+    fun retireDisallowedEntries(
+        tag: String,
+        id: Int,
+        expectedRevision: String?,
+        keptEntryIds: Set<String>,
+        generationId: String?,
+        recordedAtMs: Long,
+    ): Boolean {
+        val key = NotificationCardKey(tag, id)
+        return synchronized(lock) {
+            val record = postedCards[key]
+            val current = record?.payload
+            val matchesExpected =
+                current == null ||
+                    current.revision == expectedRevision ||
+                    (expectedRevision != null && current.supersedesRevision == expectedRevision)
+            if (!matchesExpected) return@synchronized true
+            val retired =
+                PayloadSnapshot(
+                    revision = newPayloadRevision(),
+                    entryIds = keptEntryIds.toSet(),
+                    supersedesRevision = expectedRevision,
+                )
+            if (record != null) {
+                postedCards[key] = record.copy(payload = retired)
+                true
+            } else if (canAcceptPost(tag, id)) {
+                postedCards[key] = PostedCard(recordedAtMs, generationId, retired, posted = true)
+                if (trimPostedCardRecords(postedCards, CAPACITY)) untrackedPreviousProcessAllowed = false
+                true
+            } else {
+                false
+            }
         }
     }
 
@@ -410,19 +477,36 @@ internal object ConversationCardPostedRegistry {
             postedCards[NotificationCardKey(tag, id)]?.takeIf { it.posted }?.generationId
         }
 
-    private data class PostedCard(
-        val writtenAtMs: Long,
-        val generationId: String?,
-        val payload: PayloadSnapshot?,
-        val posted: Boolean = true,
-        val cancellationPending: Boolean = false,
-    )
-
     /** Metadata describing the accepted Android payload; not a second source of message state. */
     data class PayloadSnapshot(
         val revision: String,
         val entryIds: Set<String>,
+        val supersedesRevision: String? = null,
     )
+}
+
+private data class PostedCard(
+    val writtenAtMs: Long,
+    val generationId: String?,
+    val payload: ConversationCardPostedRegistry.PayloadSnapshot?,
+    val posted: Boolean = true,
+    val cancellationPending: Boolean = false,
+)
+
+/** Evicting a retirement record cannot make its unknown old-process payload eligible again. */
+private fun trimPostedCardRecords(
+    postedCards: LinkedHashMap<NotificationCardKey, PostedCard>,
+    capacity: Int,
+): Boolean {
+    var evicted = false
+    while (postedCards.size > capacity) {
+        val oldest =
+            postedCards.entries.firstOrNull { !it.value.posted && !it.value.cancellationPending }?.key
+                ?: postedCards.entries.first { !it.value.cancellationPending }.key
+        postedCards.remove(oldest)
+        evicted = true
+    }
+    return evicted
 }
 
 /** Whether an untracked card may be revised: only when allowed, and never for a revision this process wrote. */

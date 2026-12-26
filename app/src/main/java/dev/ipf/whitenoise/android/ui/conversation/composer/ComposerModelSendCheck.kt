@@ -3,80 +3,90 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import dev.ipf.whitenoise.android.state.AgentModelHeldSend
-import dev.ipf.whitenoise.android.state.AgentModelPromptChoices
 import dev.ipf.whitenoise.android.state.ComposerAgentPrompt
-import dev.ipf.whitenoise.android.state.HeldAgentModelPrompt
 import dev.ipf.whitenoise.android.translation.ComposerTranslationState
 import dev.ipf.whitenoise.android.ui.conversation.agent.ComposerAgentMention
 import dev.ipf.whitenoise.android.ui.conversation.agent.ComposerAgentRecipientPreview
 
-/** Whether an agent's model choice lets Send go, and where Send is held until the person resolves the choice. */
+/** Whether an agent's model choice lets Send go. */
 internal typealias ComposerModelGate = @Composable (String) -> ComposerModelSendCheck
 
-/** Preview eligibility belongs to the exact outgoing draft checked in this composition. */
+/**
+ * Whether the agents' model choices for [outgoing] allow a prompt now. The Send button is enabled by [allowed], and
+ * Enter submits through [submission], so both refuse the same draft. [modelAnswers] counts the model choices
+ * answered with Use or Dismiss, and a new answer ends a Send still waiting for its recipients. Until
+ * [recipientsKnown], the check cannot tell which agents the draft addresses, so it refuses the draft without that
+ * being a model refusal: a Send waits instead. [captureTap] captures the reply, edit, files and saved agent at such a
+ * Send, and its result turns false once any of them changes, so a Send waits for the draft it was pressed on even
+ * when no recipient preview exists.
+ */
 internal data class ComposerModelSendCheck(
     val outgoing: String,
     val allowed: Boolean,
-    val held: AgentModelHeldSend,
-    val composer: Any,
-    val readChoices: () -> AgentModelPromptChoices?,
-    val captureOwner: () -> (() -> Boolean)?,
+    val modelAnswers: Long = 0L,
+    val recipientsKnown: Boolean = true,
+    val captureTap: () -> () -> Boolean = { { true } },
 ) {
+    /** True when the model choices of the agents [text] addresses refuse it. Such a Send never waits. */
+    fun refuses(text: String): Boolean = !allowed && recipientsKnown && text == outgoing
+
     /**
-     * A keyboard action can arrive before recomposition. Text admission rechecks that new outgoing content. A blocked
-     * Send is held, so choosing the agent's current model can send it.
+     * The prompt for [text], or null while the model check refuses it, which leaves the draft in the composer as the
+     * disabled Send button does. A keyboard action can arrive before recomposition with text this check has not seen,
+     * so that text goes on to native admission, which checks its models again.
      */
     fun submission(
         text: String,
-        released: HeldAgentModelPrompt? = null,
         draftText: String = text,
-    ): ComposerAgentPrompt? {
-        if (released != null) {
-            val onHeld = held.captureRefusal(text, composer, released.isCurrent)
-            return ComposerAgentPrompt(text, released, onHeld, draftText = draftText).takeIf { released.isCurrent() }
-        }
-        held.hold(null)
-        val owner = captureOwner()
-        val onHeld = owner?.let { held.captureRefusal(text, composer, it) }
-        val choices = readChoices().takeIf { text == outgoing }
-        return if (!allowed && choices != null) {
-            onHeld?.invoke(choices)
-            null
-        } else {
-            ComposerAgentPrompt(text, onHeld = onHeld, draftText = draftText)
-        }
-    }
+    ): ComposerAgentPrompt? = ComposerAgentPrompt(text, draftText = draftText).takeIf { allowed || text != outgoing }
 }
 
-/** Ordinary composers submit directly; a model-aware composer can hold an attempted Send. */
+/** Ordinary composers submit directly; a model-aware composer refuses a draft its model check refuses. */
 internal fun ComposerModelSendCheck?.submissionFor(
     outgoing: String,
-    released: HeldAgentModelPrompt?,
     draftText: String = outgoing,
 ): ComposerAgentPrompt? =
     if (this == null) {
         ComposerAgentPrompt(outgoing, draftText = draftText)
     } else {
-        submission(outgoing, released, draftText)
+        submission(outgoing, draftText)
     }
+
+/**
+ * The check for [outgoing] once the agents it addresses are read: [mentions] is null while that read runs, and
+ * [allows] says whether the model choices for the mentioned agents allow a prompt. [captureTap] pins a Send that waits
+ * for that read to the draft it was pressed on.
+ */
+internal fun composerModelSendCheckFor(
+    outgoing: String,
+    mentions: Set<String>?,
+    modelAnswers: Long,
+    captureTap: () -> () -> Boolean = { { true } },
+    allows: (Set<String>) -> Boolean,
+): ComposerModelSendCheck =
+    ComposerModelSendCheck(
+        outgoing = outgoing,
+        allowed = mentions?.let(allows) == true,
+        modelAnswers = modelAnswers,
+        recipientsKnown = mentions != null,
+        captureTap = captureTap,
+    )
+
+/** True when the latest model check refuses [outgoing] for the agents it addresses, not while it still reads them. */
+internal fun ComposerModelSendHolder.refuses(outgoing: String): Boolean = current?.refuses(outgoing) == true
 
 /** Delegates submission gating through the holder's latest observed [ComposerModelSendCheck]. */
 internal fun ComposerModelSendHolder.submissionFor(
     outgoing: String,
-    released: HeldAgentModelPrompt?,
     draftText: String = outgoing,
     recipientPreview: ComposerAgentRecipientPreview? = null,
 ): ComposerAgentPrompt? =
     current
-        .submissionFor(outgoing, released, draftText)
+        .submissionFor(outgoing, draftText)
         ?.copy(recipientPreviewIsCurrent = recipientPreview?.isCurrent)
 
 /** Keeps the live model-send check readable at submit time while isolating keystroke reads from [ComposerBar]. */
@@ -89,6 +99,9 @@ internal class ComposerModelSendHolder {
 
     var recipientPreview: ComposerAgentRecipientPreview? = null
         private set
+
+    /** The last answer count a model check reported. The check stays once a choice was answered, so it keeps count. */
+    private var modelAnswersSeen: Long? = null
 
     /** The Send that waits for [recipientPreview]. */
     var waitingTap by mutableStateOf<ComposerWaitingTap?>(null)
@@ -105,13 +118,21 @@ internal class ComposerModelSendHolder {
         if (!seeded) commit(check, recipients)
     }
 
-    /** Commits the latest draft checks after composition and keeps recipient reads scoped to the agent button. */
+    /**
+     * Commits the latest draft checks after composition and keeps recipient reads scoped to the agent button. A model
+     * choice answered with Use or Dismiss while a Send waits ends that Send, so an answer never publishes the draft.
+     * Only a new answer does that: a prompt that uses up the last choice leaves the count, and the waiting Send, alone.
+     */
     fun commit(
         check: ComposerModelSendCheck?,
         recipients: ComposerAgentRecipientPreview?,
     ) {
         seeded = true
         current = check
+        check?.modelAnswers?.let { answers ->
+            if (modelAnswersSeen?.let { it != answers } == true) waitingTap = null
+            modelAnswersSeen = answers
+        }
         recipientPreview = recipients
         agentMention = recipients?.let { preview -> preview.addressed?.let(::ComposerAgentMention) ?: agentMention }
         val nextAllowed = check?.allowed != false
@@ -121,7 +142,9 @@ internal class ComposerModelSendHolder {
 
 /**
  * Observes the model gate and recipient preview outside [ComposerBar]'s restart scope. [holder] supplies the
- * current results to submission callbacks and lets the agent button update independently of Send.
+ * current results to submission callbacks and lets the agent button update independently of Send. A Send tapped
+ * before its recipients, or the model check's own read of them, were known calls [submit] again once both settle,
+ * which rechecks the model.
  */
 @Composable
 internal fun ComposerModelSendObserver(
@@ -130,16 +153,13 @@ internal fun ComposerModelSendObserver(
     textState: ComposerTextState,
     translation: ComposerTranslationState?,
     holder: ComposerModelSendHolder,
-    submit: (HeldAgentModelPrompt?) -> Unit,
+    submit: () -> Unit,
 ) {
     val check = composerModelSendCheck(gate, textState, translation)
     val recipients = composerRecipientPreview(preview, textState, translation)
     holder.seedInitial(check, recipients)
     SideEffect { holder.commit(check, recipients) }
-    // Send delivers only a ready translation, the same check it makes when pressed, so a pending one sends nothing.
-    val sendable = translation.outgoingForSubmission(textState.valueState.value.text, null)
-    check?.let { it.SendReleasedDraft(sendable, { recipients?.canSend(it.outgoing) != false }, submit) }
-    holder.SendWaitingTap(recipients) { submit(null) }
+    holder.SendWaitingTap(recipients, check, submit)
 }
 
 /** Evaluates the active draft or translated text for model-aware Send. */
@@ -155,46 +175,21 @@ internal fun composerModelSendCheck(
     return gate(outgoing)
 }
 
-/** Revalidates the live translation before an automatic release can send it. */
-internal fun ComposerTranslationState?.outgoingForSubmission(
-    draft: String,
-    heldOutgoing: String?,
-): String? = (if (this == null) draft else outgoingFor(draft))?.takeIf { heldOutgoing == null || heldOutgoing == it }
+/** The text Send delivers for [draft]: the draft itself, or its current translation, or null while none is ready. */
+internal fun ComposerTranslationState?.outgoingForSubmission(draft: String): String? =
+    if (this == null) {
+        draft
+    } else {
+        outgoingFor(draft)
+    }
 
 /**
  * True when Send would dispatch the draft now: a new message with attachments needs [attachmentSendEnabled], and
- * anything else needs [text]. Send checks this before the model check can hold it, so a held Send is always one its
- * release can send, and the recovery never says "Send with" for a draft that would stay in the composer.
+ * anything else needs [text]. Send checks this before the model check, so an empty draft or attachments that are still
+ * being prepared or already sending never reach it.
  */
 internal fun composerSendGoesOut(
     text: String,
     sendsAttachments: Boolean,
     attachmentSendEnabled: Boolean,
 ): Boolean = if (sendsAttachments) attachmentSendEnabled else text.isNotBlank()
-
-/**
- * Sends the held draft through [submit] once it is released, if it is still this composition's draft. [submit] checks
- * the model again, so a choice that still blocks holds the draft again. [sendable] is the text Send would deliver now,
- * or null while there is none, such as during a pending translation. It is published with the draft's choices for the
- * recovery label and the release, and a claim matches the same text, so all three compare the same draft.
- */
-@Composable
-internal fun ComposerModelSendCheck.SendReleasedDraft(
-    sendable: String?,
-    recipientsReady: () -> Boolean,
-    submit: (HeldAgentModelPrompt) -> Unit,
-) {
-    val releases = held.releases
-    // A composer that opens later must not send a draft released before it was there.
-    val opened = remember(held) { releases }
-    val dispatch by rememberUpdatedState {
-        if (recipientsReady()) held.take(sendable, readChoices(), composer)?.let(submit)
-    }
-    val choices = readChoices()
-    val ready = allowed && choices != null && recipientsReady()
-    SideEffect { held.showOutgoing(composer, sendable, choices) }
-    LaunchedEffect(held, releases, ready) {
-        // Each recovery can settle one recipient. Leave the send held until all its choices are ready.
-        if (releases > opened && ready) dispatch()
-    }
-}

@@ -13,7 +13,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.util.concurrent.atomic.AtomicReference
 
 // Stall-bounded provider reads and the draft commit PhotoDraftStager.stage runs around its lock (#5847).
 
@@ -105,34 +104,31 @@ internal suspend fun acquirePermittedUriSource(
     sources: EditorSourceStore,
     uri: Uri,
     limits: ProviderReadLimits,
-    owned: AtomicReference<String?>,
+    pick: EditorSourceStaging,
     readGate: PhotoSourceReadGate?,
-    onAbandonedLease: (String) -> Unit,
 ): ProviderReadResult<EditorSourceStageResult.Success?> =
     if (readGate != null) {
-        readGate.read { acquireBoundedUriSource(contentResolver, sources, uri, limits, owned, onAbandonedLease) }
+        readGate.read { acquireBoundedUriSource(contentResolver, sources, uri, limits, pick) }
     } else {
-        acquireBoundedUriSource(contentResolver, sources, uri, limits, owned, onAbandonedLease)
+        acquireBoundedUriSource(contentResolver, sources, uri, limits, pick)
     }
 
-/** Reads [uri] behind a stall watchdog, recording its lease in [owned] or releasing late abandoned leases. */
+/** Reads [uri] behind a stall watchdog. The store admits the write only while [pick] is open. */
 @Suppress("LongParameterList", "MissingUseCall") // The store or abort handle closes the stream.
 private suspend fun acquireBoundedUriSource(
     contentResolver: ContentResolver,
     sources: EditorSourceStore,
     uri: Uri,
     limits: ProviderReadLimits,
-    owned: AtomicReference<String?>,
-    onAbandonedLease: (String) -> Unit,
+    pick: EditorSourceStaging,
 ): ProviderReadResult<EditorSourceStageResult.Success?> =
     runCatchingException {
         runBoundedProviderRead(
             timeoutMs = limits.idleMs,
             authority = uri.authority,
             firstByteTimeoutMs = limits.firstByteMs,
-            onAbandoned = { late -> (late as? EditorSourceStageResult.Success)?.lease?.id?.let(onAbandonedLease) },
         ) { handle ->
-            sources.stageUri(contentResolver, uri, pinInFlight = true) { resolver, source ->
+            sources.stageUri(contentResolver, uri, pick) { resolver, source ->
                 resolver.openBoundedInputStream(source, handle)
             }
         }
@@ -141,10 +137,8 @@ private suspend fun acquireBoundedUriSource(
             when (read) {
                 ProviderReadResult.TimedOut -> ProviderReadResult.TimedOut
                 ProviderReadResult.Saturated -> ProviderReadResult.Saturated
-                is ProviderReadResult.Completed -> {
-                    val success = (read.value as? EditorSourceStageResult.Success)?.also { owned.set(it.lease.id) }
-                    ProviderReadResult.Completed(success)
-                }
+                is ProviderReadResult.Completed ->
+                    ProviderReadResult.Completed(read.value as? EditorSourceStageResult.Success)
             }
         },
         onFailure = { ProviderReadResult.Completed(null) },

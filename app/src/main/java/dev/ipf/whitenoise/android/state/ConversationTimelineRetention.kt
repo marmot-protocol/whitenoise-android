@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Rows the app keeps beyond MDK's bounded window.
@@ -139,6 +141,9 @@ internal fun ConversationController.pruneRetainedTimelineRows(prepared: Prepared
             .take(excess)
             .map { (id, _) -> id }
             .toList()
+    if (evicted.any { authoritativeTimelineOrderByMessageId.getValue(it) < windowLow }) {
+        window.pagePosition.onOldestRowsEvicted()
+    }
     evicted.forEach(::removeProjectedRecord)
     return evicted
 }
@@ -172,6 +177,89 @@ internal fun departedRetainedIds(
                     else -> true
                 }
         }.keys
+}
+
+/** Whether rows held from before an extending page stay, which they do unless the page starts the history. */
+internal fun keepsRowsBefore(
+    page: TimelinePageFfi,
+    heldOrder: Map<String, ULong>,
+    pageOrder: Map<String, ULong>,
+): Boolean {
+    val low = pageOrder.values.minOrNull() ?: return false
+    return page.hasMoreBefore && heldOrder.values.any { it < low }
+}
+
+/**
+ * The oldest retained authoritative row when [handle]'s window does not reach it. MDK starts again from the opening
+ * size when a window returns to the newest message, while the timeline keeps the rows it has shown. Reading from
+ * [ConversationController.authoritativeTimelineOrderByMessageId] stays aligned with [keepsRowsBefore],
+ * [pruneRetainedTimelineRows], and `progressPageLoad`, even when locally hidden or expired rows sit at the older edge.
+ * Rows in [goneIds] are passed over.
+ */
+internal fun ConversationController.oldestShownRowOutsideWindow(
+    handle: PagingHandle,
+    goneIds: Set<String> = emptySet(),
+): String? {
+    val windowRows = handle.latestInstalledPage?.messages ?: return null
+    val oldestRetained =
+        authoritativeTimelineOrderByMessageId.entries
+            .asSequence()
+            .filter { (id, _) -> id !in goneIds && retainsTimelineRecord(id) }
+            .minByOrNull { (_, ordinal) -> ordinal }
+            ?.key
+    return oldestRetained?.takeIf { id -> windowRows.none { it.messageIdHex == id } }
+}
+
+/**
+ * Moves the window to the oldest retained row; callers hold the active-call guard. Null when it reaches that row
+ * already or cannot jump, or once [handle] has retired. Rows MDK dropped while its window was elsewhere stay until
+ * the search is over, because live windows are published meanwhile. They then go in one step, without the 200-row
+ * trimming of live changes, and are named to the screen, which drops a selected one.
+ */
+internal suspend fun ConversationController.moveToOldestShownRow(handle: PagingHandle): TimelinePageOutcome? {
+    val goneIds = linkedSetOf<String>()
+    var outcome: TimelinePageOutcome? = null
+    var target = if (ownsTimelineHandle(handle)) oldestShownRowOutsideWindow(handle) else null
+    try {
+        while (target != null && ownsTimelineHandle(handle)) {
+            val currentTarget = target
+            val jump = withContext(Dispatchers.IO) { handle.jumpToMessage(currentTarget) }
+            target =
+                when {
+                    jump is ConversationJumpOutcome.Window -> {
+                        outcome = jump.outcome
+                        null
+                    }
+                    jump == ConversationJumpOutcome.Missing && ownsTimelineHandle(handle) -> {
+                        goneIds += currentTarget
+                        oldestShownRowOutsideWindow(handle, goneIds)
+                    }
+                    else -> null
+                }
+        }
+    } finally {
+        if (goneIds.isNotEmpty() && ownsTimelineHandle(handle)) {
+            // A window still being prepared stays valid so its new rows still land, but it must drop the rows just
+            // confirmed missing instead of reinserting them or retiring their removal notice.
+            window.pagePosition.noteMissingRows(timelineWindowGeneration.capture(), goneIds)
+            pendingTimelineRemovedMessageIds = pendingTimelineRemovedMessageIds + goneIds
+            goneIds.forEach { id ->
+                removeProjectedRecord(id)
+                messageById.remove(id)
+                optimisticMessages.remove("msg:$id")
+            }
+            cachedWindowIndexSnapshot = null
+            protectedTimelineMessageIds.removeAll(goneIds)
+            pruneConfirmedOptimisticMessages()
+            reactionState.pruneConfirmedOptimisticReactions()
+            reactionState.recomputeReactions(goneIds)
+            messageById.retainTimelineWindow()
+            optimisticEdits.retainTimelineWindow()
+            pruneMessageOverlaysToWindow()
+            publishTimelineFromIndexes()
+        }
+    }
+    return outcome
 }
 
 /** How far [order] lies outside the closed range, zero when inside it. */

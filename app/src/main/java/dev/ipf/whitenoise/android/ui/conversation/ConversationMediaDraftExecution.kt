@@ -110,7 +110,10 @@ private suspend fun ConversationMediaDraftState.stagePhotoSlot(
                 groupIdHex,
                 appState.mediaQuality,
                 occurrence,
-                canCommit = { canPreparePhoto(slot, accountRef) },
+                canCommit = {
+                    canPreparePhoto(slot, accountRef) &&
+                        !appState.accountSession.teardownSuppression.isSuppressed(accountRef)
+                },
                 onLockedResult = { result -> openedPhoto = handleLockedStageResult(slot, accountRef, result) },
                 beforeCommit = prep::awaitCommitTurn,
                 readGate = prep.photoSourceGate { reservation = it },

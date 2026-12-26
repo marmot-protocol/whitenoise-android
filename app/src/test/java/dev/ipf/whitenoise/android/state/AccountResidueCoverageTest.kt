@@ -46,6 +46,9 @@ class AccountResidueCoverageTest {
         data object SessionPlaintext : Decision
     }
 
+    private val photoEditorSourceWipe =
+        Decision.Own("editorSourceStore.reconcileAfterAccountWipe(wipedRef, editorSessionStore)")
+
     /** Resolved preference or encrypted-store file name -> decision. */
     internal val preferenceFiles: Map<String, Decision> =
         mapOf(
@@ -78,7 +81,7 @@ class AccountResidueCoverageTest {
             "whitenoise.chat_folders.keystore" to Decision.Registry("chatFolderPreferences.removeAccounts("),
             "whitenoise.chat_mute" to Decision.Registry("chatMutePreferences.removeAccounts("),
             "whitenoise.composer_dictation" to Decision.Device("dictation setting"),
-            "whitenoise.contact_details.keystore" to Decision.Own("clearContactPrivateDetails("),
+            "whitenoise.contact_details.keystore" to Decision.Registry("contactPictureStore.removeAccounts("),
             "whitenoise.conversation_alerts" to Decision.Own("conversationAlertPreferences.clearAccount("),
             "whitenoise.conversation_channel_owners" to Decision.Own("deleteAccountNotificationChannels("),
             "whitenoise.conversation_notification_routing" to
@@ -105,8 +108,7 @@ class AccountResidueCoverageTest {
             "whitenoise.notification_replies" to
                 Decision.Registry("NotificationReplyCompletionStore.create(appContext).removeAccounts("),
             "whitenoise.photo_editor_sessions" to Decision.Own("editorSessionStore.removeAccount(wipedRef)"),
-            "whitenoise.photo_editor_source_records" to
-                Decision.Own("editorSourceStore.reconcile(editorSessionStore)"),
+            "whitenoise.photo_editor_source_records" to photoEditorSourceWipe,
             "whitenoise.profile_notification_overrides" to Decision.Own("profileNotificationOverrides.clearAccount("),
             PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME to Decision.Own("publicJpegPreviewPreferences.removeAccount(id)"),
             REMOTE_GIPHY_AUTO_LOAD_PREFERENCES_NAME to Decision.Own("remoteGiphyAutoLoadPreferences.removeAccount(id)"),
@@ -164,9 +166,9 @@ class AccountResidueCoverageTest {
             "collapse_long_messages:" to Decision.MainKey,
             "committed_message_id_" to Decision.OwnFile("whitenoise.notification_replies"),
             "completed_" to Decision.OwnFile("whitenoise.notification_replies"),
-            "contact_nickname:" to Decision.Own("clearContactPrivateDetails("),
-            "contact_notes:" to Decision.Own("clearContactPrivateDetails("),
-            "contact_picture:" to Decision.Own("clearContactPrivateDetails("),
+            "contact_nickname:" to Decision.Registry("contactPictureStore.removeAccounts("),
+            "contact_notes:" to Decision.Registry("contactPictureStore.removeAccounts("),
+            "contact_picture:" to Decision.Registry("contactPictureStore.removeAccounts("),
             "conversation-" to Decision.Device("conversation shortcut id prefix, not a preference key"),
             "default_disappearing_messages:" to Decision.MainKey,
             "failure_count_" to Decision.OwnFile("whitenoise.notification_action_retries"),
@@ -228,7 +230,7 @@ class AccountResidueCoverageTest {
             "filesDir/startup_diagnostics" to Decision.Registry("StartupDiagnostics.clear("),
             "noBackupFilesDir/account-wipe-cleanup" to
                 Decision.Own("settleAccountWipeJournal("),
-            "noBackupFilesDir/contact-pictures" to Decision.Own("clearContactPrivateDetails("),
+            "noBackupFilesDir/contact-pictures" to Decision.Registry("contactPictureStore.removeAccounts("),
             "noBackupFilesDir/dictation-diagnostics" to Decision.Registry("DictationDiagnostics.wipe("),
             "noBackupFilesDir/display_avatars_dek_v1.bin" to Decision.Device("wrapping key of the avatar cache"),
             "noBackupFilesDir/dm-create-diagnostics" to Decision.Registry("DmCreationDiagnostics.wipe("),
@@ -237,10 +239,9 @@ class AccountResidueCoverageTest {
             "noBackupFilesDir/pending-forward-requests" to
                 Decision.Own("forwardRequestPersistence.removeForAccount(wipedAccountRef)"),
             "noBackupFilesDir/pending-share-requests" to Decision.Device("one inbound share awaiting a destination"),
-            "noBackupFilesDir/photo-editor-sources" to Decision.Own("editorSourceStore.reconcile(editorSessionStore)"),
-            "noBackupFilesDir/photo-editor-sources-v2" to
-                Decision.Own("editorSourceStore.reconcile(editorSessionStore)"),
-            "noBackupFilesDir/photo_editor_sources_dek_v1.bin" to Decision.Own("editorSourceStore.clearIfUnused()"),
+            "noBackupFilesDir/photo-editor-sources" to photoEditorSourceWipe,
+            "noBackupFilesDir/photo-editor-sources-v2" to photoEditorSourceWipe,
+            "noBackupFilesDir/photo_editor_sources_dek_v1.bin" to photoEditorSourceWipe,
             "noBackupFilesDir/voice-draft-evictions" to Decision.Own("voiceDraftEvictions.completeAccount(account)"),
             "noBackupFilesDir/voice-drafts" to Decision.Own("voiceNotes.purgeAccountDrafts(account)"),
         )

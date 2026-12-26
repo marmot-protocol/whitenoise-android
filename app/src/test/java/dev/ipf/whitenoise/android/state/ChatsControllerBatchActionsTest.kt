@@ -5,11 +5,13 @@ import androidx.compose.runtime.MutableIntState
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
+import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi.NOT_APPLICABLE
 import dev.ipf.marmotkit.ChatListViewFfi
 import dev.ipf.marmotkit.ChatNotificationModeFfi
 import dev.ipf.marmotkit.ChatNotificationSettingsFfi
 import dev.ipf.marmotkit.ChatPinStateFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.whitenoise.android.state.OptimisticSentPreviewFixtures.preview
 import dev.ipf.whitenoise.android.ui.chats.reconcileChatListSelection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -76,6 +78,23 @@ class ChatsControllerBatchActionsTest {
             assertEquals(1, cumulative.satisfied)
             assertEquals(0, cumulative.failed)
             assertEquals(listOf(A to false, B to false, B to false), fixture.commands)
+            fixture.controller.onCleared()
+        }
+
+    @Test fun markReadUsesTheFreshNativeTailInsteadOfTheWaitingRowsCachedTail() =
+        runTest {
+            val fixture = Fixture(this)
+            val baseline = preview("older", "before send", 10uL, NOT_APPLICABLE)
+            val older = fixture.rows.getValue(A).copy(lastMessage = baseline)
+            fixture.controller.applyChatListRow(older)
+            fixture.controller.applyOptimisticSentPreview(A, preview("temp", "waiting", 20uL))
+            fixture.rows[A] = older.copy(lastMessage = preview("fresh", "arrived during send", 20uL, NOT_APPLICABLE))
+
+            val owner = checkNotNull(fixture.controller.captureChatListActionOwner())
+            val result = checkNotNull(fixture.controller.runChatListBatch(listOf(A), ChatListBatchCommand.READ, owner))
+
+            assertEquals(listOf("fresh"), fixture.readTargets)
+            assertEquals(1, result.changed)
             fixture.controller.onCleared()
         }
 
@@ -808,6 +827,7 @@ class ChatsControllerBatchActionsTest {
                 ),
             )
         val commands = java.util.Collections.synchronizedList(mutableListOf<Pair<String, Boolean>>())
+        val readTargets = java.util.Collections.synchronizedList(mutableListOf<String>())
         var lastPinOrder = emptyList<String>()
         var throwOrderBeforeCommit = false
         var throwOrderAfterCommit = false
@@ -855,6 +875,12 @@ class ChatsControllerBatchActionsTest {
                     arrayOf(MarmotInterface::class.java),
                 ) { _, method, args ->
                     when (method.name.substringBefore('-')) {
+                        "markTimelineMessageRead" -> {
+                            check(args!![0] == ACCOUNT)
+                            val id = args[1] as String
+                            readTargets += args[2] as String
+                            rows.getValue(id).copy(manuallyMarkedUnread = false).also { rows[id] = it }
+                        }
                         "setChatManuallyUnread" -> {
                             check(args!![0] == ACCOUNT)
                             val id = args[1] as String

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="identity_crop_area">裁切區域</string>
+    <string name="identity_crop_move_left">向左移動圖片</string>
+    <string name="identity_crop_move_right">向右移動圖片</string>
+    <string name="identity_crop_move_up">向上移動圖片</string>
+    <string name="identity_crop_move_down">向下移動圖片</string>
+    <string name="identity_crop_moved_left">已向左移動</string>
+    <string name="identity_crop_moved_right">已向右移動</string>
+    <string name="identity_crop_moved_up">已向上移動</string>
+    <string name="identity_crop_moved_down">已向下移動</string>
+</resources>

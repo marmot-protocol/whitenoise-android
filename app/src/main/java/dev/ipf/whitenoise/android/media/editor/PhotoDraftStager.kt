@@ -21,7 +21,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import java.security.MessageDigest
-import java.util.concurrent.atomic.AtomicReference
 
 internal data class DraftBackedPhoto(
     val attachment: MessageDraftAttachmentFfi,
@@ -146,10 +145,10 @@ internal class PhotoDraftStager(
                 findExisting(attachmentId, accountRef, groupIdHex, domain, candidateIds)
             }?.let { return it }
 
-        val owned = AtomicReference<String?>(null)
+        if (!canCommit()) return PhotoDraftStageResult.SourceUnavailable
+        val pick = sources.beginStaging(accountRef)
         try {
-            val read =
-                acquirePermittedUriSource(contentResolver, sources, uri, readLimits, owned, readGate, ::finishSource)
+            val read = acquirePermittedUriSource(contentResolver, sources, uri, readLimits, pick, readGate)
             val staged =
                 when (read) {
                     ProviderReadResult.TimedOut,
@@ -185,7 +184,7 @@ internal class PhotoDraftStager(
                 }
             }
         } finally {
-            withContext(NonCancellable + ioDispatcher) { owned.getAndSet(null)?.let(::finishSource) }
+            withContext(NonCancellable) { finishSource(pick) }
         }
     }
 
@@ -205,10 +204,11 @@ internal class PhotoDraftStager(
     ): PhotoDraftStageResult {
         val domain = outgoingDomain(pick)
         findExisting(attachmentId, accountRef, groupIdHex, domain)?.let { return it }
-        val owned = AtomicReference<String?>(null)
+        val source = sources.beginStaging(accountRef)
         try {
             val staged =
-                acquireSource(owned) { sources.stageBytes(sourceBytes, pinInFlight = true) }
+                runCatchingException { withContext(ioDispatcher) { sources.stageBytes(sourceBytes, source) } }
+                    .getOrNull() as? EditorSourceStageResult.Success
                     ?: return PhotoDraftStageResult.SourceUnavailable
             return stageLease(
                 leaseId = staged.lease.id,
@@ -220,28 +220,15 @@ internal class PhotoDraftStager(
                 domain = domain,
             )
         } finally {
-            withContext(NonCancellable + ioDispatcher) { owned.getAndSet(null)?.let(::finishSource) }
+            withContext(NonCancellable) { finishSource(source) }
         }
     }
 
-    /**
-     * Stages a source on the IO dispatcher and records its lease in [owned] before the dispatcher hands back. A
-     * cancellation that lands after the store took its reference still leaves the lease where the caller's cleanup
-     * finds it, so an abandoned pick never keeps its source.
-     */
-    private suspend fun acquireSource(
-        owned: AtomicReference<String?>,
-        stage: () -> EditorSourceStageResult,
-    ): EditorSourceStageResult.Success? =
-        runCatchingException {
-            withContext(ioDispatcher) {
-                (stage() as? EditorSourceStageResult.Success)?.also { owned.set(it.lease.id) }
-            }
-        }.getOrNull()
-
-    /** Settles [leaseId] on the I/O or provider cleanup dispatcher after staging, including a late abandoned read. */
-    private fun finishSource(leaseId: String) {
-        runCatching { sources.finishStaging(leaseId, sessions) }
+    /** Retires the pick and any original it owns even when the caller cancels or abandons a provider read. */
+    private suspend fun finishSource(pick: EditorSourceStaging) {
+        withContext(ioDispatcher) {
+            runCatching { sources.finishStaging(pick, sessions) }
+        }
     }
 
     /**

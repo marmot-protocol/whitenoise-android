@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="identity_crop_area">Crop area</string>
+    <string name="identity_crop_move_left">Move picture left</string>
+    <string name="identity_crop_move_right">Move picture right</string>
+    <string name="identity_crop_move_up">Move picture up</string>
+    <string name="identity_crop_move_down">Move picture down</string>
+    <string name="identity_crop_moved_left">Moved left</string>
+    <string name="identity_crop_moved_right">Moved right</string>
+    <string name="identity_crop_moved_up">Moved up</string>
+    <string name="identity_crop_moved_down">Moved down</string>
+</resources>

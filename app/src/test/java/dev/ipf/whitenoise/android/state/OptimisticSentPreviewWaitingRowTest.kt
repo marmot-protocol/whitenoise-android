@@ -1,10 +1,15 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi.DELIVERED
 import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi.FAILED
+import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi.NOT_APPLICABLE
 import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi.PENDING
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatListUpdateTriggerFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.TimelineMessageQueryFfi
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.state.OptimisticSentPreviewFixtures.applySubscriptionChatListRow
 import dev.ipf.whitenoise.android.state.OptimisticSentPreviewFixtures.controllerWithRows
 import dev.ipf.whitenoise.android.state.OptimisticSentPreviewFixtures.preview
@@ -168,59 +173,154 @@ class OptimisticSentPreviewWaitingRowTest {
             assertEquals("temp", withoutNativeTail.projection().lastMessage?.messageIdHex)
         }
 
-    /** Once MDK folds a waiting row with unread messages past the baseline, Mark as read targets that native tail. */
     @Test
-    fun markAllReadTargetsTheFoldedNativeWaitingTailIncludingEmptyBaseline() =
+    fun markAllReadPagesPastUnpublishedSendsWithoutReadingFutureIncomingMessages() =
         runBlocking {
+            val pending = localSend("pending")
+            val failed = localSend("failed").copy(invalidationStatus = "local_publish_failed")
+            val peerConfirmed = localSend("peer-confirmed").copy(recipientConfirmed = true)
+            val newestReceived = received("previously-unread", 10uL)
+            val queryCursors = mutableListOf<String?>()
             val readTargets = mutableListOf<String>()
-            val manualClears = mutableListOf<Boolean>()
-            val cleared = waitingRow()
-            val foldedWithUnread =
-                waitingRow().copy(hasUnread = true, unreadCount = 2uL, manuallyMarkedUnread = false)
-
-            val withBaseline =
-                controllerWithFakeMarmot(
-                    initialRow = row(CHAT, "Beta", 10uL),
-                    onMarkRead = {
-                        readTargets += it
-                        cleared
-                    },
-                    onSetManualUnread = {
-                        manualClears += it
-                        cleared
-                    },
-                )
-            withBaseline.applyOptimisticSentPreview(CHAT, preview("temp", "hello", 20uL))
-            withBaseline.setChatListVisible(false)
-            replaceRows(withBaseline, listOf(foldedWithUnread))
-            withBaseline.setChatListVisible(true)
-
-            assertTrue(withBaseline.markAllRead(withBaseline.items.single()))
-            assertEquals(listOf("native"), readTargets)
-            assertEquals(emptyList<Boolean>(), manualClears)
-
-            readTargets.clear()
-            manualClears.clear()
-            val emptyBaseline =
+            val folded = waitingRow().copy(hasUnread = true, unreadCount = 1uL)
+            val controller =
                 controllerWithFakeMarmot(
                     initialRow = row(CHAT, "Beta", 10uL).copy(lastMessage = null),
                     onMarkRead = {
                         readTargets += it
-                        cleared
+                        waitingRow()
                     },
-                    onSetManualUnread = {
-                        manualClears += it
-                        cleared
+                    onSetManualUnread = { error("The chat has an accepted message") },
+                    readTimeline = { _, query ->
+                        queryCursors += query.beforeMessageId
+                        when (query.beforeMessageId) {
+                            null -> TimelinePageFfi(listOf(pending, failed, peerConfirmed), true, false)
+                            pending.messageIdHex -> {
+                                assertEquals(pending.timelineAt, query.before)
+                                wholeHistory(newestReceived)
+                            }
+                            else -> error("Unexpected cursor ${query.beforeMessageId}")
+                        }
                     },
                 )
-            emptyBaseline.applyOptimisticSentPreview(CHAT, preview("temp", "hello", 20uL))
-            emptyBaseline.setChatListVisible(false)
-            replaceRows(emptyBaseline, listOf(foldedWithUnread))
-            emptyBaseline.setChatListVisible(true)
+            controller.applyOptimisticSentPreview(CHAT, preview("temp", "hello", 20uL))
+            controller.setChatListVisible(false)
+            replaceRows(controller, listOf(folded))
+            controller.setChatListVisible(true)
 
-            assertTrue(emptyBaseline.markAllRead(emptyBaseline.items.single()))
-            assertEquals(listOf("native"), readTargets)
-            assertEquals(emptyList<Boolean>(), manualClears)
+            assertTrue(controller.markAllRead(controller.items.single()))
+            assertEquals(listOf(null, pending.messageIdHex), queryCursors)
+            assertEquals(listOf(newestReceived.messageIdHex), readTargets)
+            assertFalse(controller.projection().hasUnread)
+
+            controller.failOptimisticSentPreview(CHAT, "temp")
+            controller.rollbackOptimisticSentPreview(CHAT, "temp")
+            val future = received("future", 11uL)
+            // MDK sorts rows with no source id or epoch after every accepted row.
+            val unread =
+                readTargets.single() == newestReceived.messageIdHex &&
+                    future.sourceEpoch!! > newestReceived.sourceEpoch!!
+            val update =
+                row(CHAT, "Beta", 30uL)
+                    .withLast(future.messageIdHex, "arrived after Mark as read", NOT_APPLICABLE)
+                    .copy(hasUnread = unread, unreadCount = if (unread) 1uL else 0uL)
+            applySubscriptionChatListRow(controller, update, ChatListUpdateTriggerFfi.NEW_LAST_MESSAGE)
+            assertTrue(controller.projection().hasUnread)
+            assertEquals(1uL, controller.projection().unreadCount)
+        }
+
+    @Test
+    fun markAllReadClearsOnlyManualUnreadWhenAStoredSendIsStillUnpublished() =
+        runBlocking {
+            val manualClears = mutableListOf<Boolean>()
+            val failed =
+                waitingRow()
+                    .withLast("failed", "hello", FAILED)
+                    .copy(manuallyMarkedUnread = true, hasUnread = true)
+            val controller =
+                controllerWithFakeMarmot(
+                    initialRow = failed,
+                    onMarkRead = { error("Unpublished ID $it must never become the read watermark") },
+                    onSetManualUnread = {
+                        manualClears += it
+                        failed.copy(manuallyMarkedUnread = false, hasUnread = false)
+                    },
+                    readTimeline = { _, _ ->
+                        wholeHistory(localSend("failed").copy(invalidationStatus = "local_publish_failed"))
+                    },
+                )
+
+            assertTrue(controller.markAllRead(controller.items.single()))
+            assertEquals(listOf(false), manualClears)
+            assertFalse(controller.projection().manuallyMarkedUnread)
+            assertFalse(controller.projection().hasUnread)
+        }
+
+    @Test
+    fun markAllReadChecksCanonicalOrderingEvenWhenANativePreviewShowsDelivered() =
+        runBlocking {
+            val targets = mutableListOf<String>()
+            val controller =
+                controllerWithFakeMarmot(
+                    initialRow = waitingRow().withLast("peer-confirmed", "hello", DELIVERED),
+                    onMarkRead = {
+                        targets += it
+                        waitingRow()
+                    },
+                    onSetManualUnread = { error("There is an accepted message") },
+                    readTimeline = { _, _ ->
+                        val receipt = localSend("peer-confirmed").copy(recipientConfirmed = true)
+                        wholeHistory(received("canonical", 10uL), receipt)
+                    },
+                )
+
+            assertTrue(controller.markAllRead(controller.items.single()))
+            assertEquals(listOf("canonical"), targets)
+        }
+
+    @Test
+    fun markAllReadTargetsTheConfirmedSendBeforeItsListEcho() =
+        runBlocking {
+            val targets = mutableListOf<String>()
+            val controller =
+                controllerWithFakeMarmot(
+                    initialRow = row(CHAT, "Beta", 10uL),
+                    onMarkRead = {
+                        targets += it
+                        waitingRow()
+                    },
+                    onSetManualUnread = { error("The send has a native ID") },
+                    readTimeline = { _, _ ->
+                        wholeHistory(localSend("confirmed").copy(sourceMessageIdHex = "source", sourceEpoch = 10uL))
+                    },
+                )
+            controller.applyOptimisticSentPreview(CHAT, preview("temp", "hello", 20uL))
+            controller.commitOptimisticSentPreview(CHAT, "temp", "confirmed")
+
+            assertTrue(controller.markAllRead(controller.items.single()))
+            assertEquals(listOf("confirmed"), targets)
+        }
+
+    @Test
+    fun markAllReadUsesTheNewerSameSecondIncomingTail() =
+        runBlocking {
+            val targets = mutableListOf<String>()
+            val incoming = row(CHAT, "Beta", 20uL).withLast("aa-incoming", "incoming", NOT_APPLICABLE)
+            val controller =
+                controllerWithFakeMarmot(
+                    initialRow = row(CHAT, "Beta", 10uL),
+                    onMarkRead = {
+                        targets += it
+                        incoming
+                    },
+                    onSetManualUnread = { error("The incoming message has a native ID") },
+                )
+            controller.applyOptimisticSentPreview(CHAT, preview("temp", "hello", 20uL))
+            controller.applyChatListActionRow(waitingRow().withLast("zz-waiting", "hello", PENDING))
+            applySubscriptionChatListRow(controller, incoming, ChatListUpdateTriggerFfi.NEW_LAST_MESSAGE)
+
+            assertTrue(controller.markAllRead(controller.items.single()))
+            assertEquals(listOf("aa-incoming"), targets)
         }
 
     /** Builds a controller backed by a fake native runtime that records read-action calls. */
@@ -228,6 +328,7 @@ class OptimisticSentPreviewWaitingRowTest {
         initialRow: ChatListRowFfi,
         onMarkRead: (String) -> ChatListRowFfi,
         onSetManualUnread: (Boolean) -> ChatListRowFfi,
+        readTimeline: TimelineReads = { _, query -> error("Unexpected timeline read: $query") },
     ): ChatsController {
         val marmot =
             Proxy.newProxyInstance(
@@ -237,6 +338,7 @@ class OptimisticSentPreviewWaitingRowTest {
                 when (method.name) {
                     "markTimelineMessageRead" -> onMarkRead(args!![2] as String)
                     "setChatManuallyUnread" -> onSetManualUnread(args!![2] as Boolean)
+                    "timelineMessages" -> readTimeline(args!![0] as String, args[1] as TimelineMessageQueryFfi)
                     "toString" -> "OptimisticSentPreviewWaitingRowFake"
                     "hashCode" -> System.identityHashCode(proxy)
                     "equals" -> proxy === args?.firstOrNull()
@@ -262,6 +364,26 @@ class OptimisticSentPreviewWaitingRowTest {
             boundAccountRef = OptimisticSentPreviewFixtures.ACCOUNT_REF
         }
     }
+
+    private fun localSend(id: String): TimelineMessageRecordFfi =
+        stateBTimelineRecord().copy(
+            groupIdHex = CHAT,
+            messageIdHex = id,
+            direction = "sent",
+            timelineAt = 20uL,
+        )
+
+    private fun received(
+        id: String,
+        epoch: ULong,
+    ): TimelineMessageRecordFfi =
+        stateBTimelineRecord().copy(
+            groupIdHex = CHAT,
+            messageIdHex = id,
+            sourceMessageIdHex = "source-$id",
+            sourceEpoch = epoch,
+            timelineAt = epoch,
+        )
 
     /** A visible one-chat list whose newest message is still waiting to be sent. */
     private fun controllerWithAWaitingSend(before: ChatListRowFfi.() -> ChatListRowFfi = { this }): ChatsController =
