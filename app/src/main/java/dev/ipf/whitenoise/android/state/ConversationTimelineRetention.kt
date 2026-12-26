@@ -239,8 +239,9 @@ internal suspend fun ConversationController.moveToOldestShownRow(handle: PagingH
         }
     } finally {
         if (goneIds.isNotEmpty() && ownsTimelineHandle(handle)) {
-            // A window still being prepared stays valid: its commit checks the rows again (see [planCommit]), and
-            // nothing else would show the messages it brings.
+            // A window still being prepared stays valid so its new rows still land, but it must drop the rows just
+            // confirmed missing instead of reinserting them or retiring their removal notice.
+            window.pagePosition.noteMissingRows(timelineWindowGeneration.capture(), goneIds)
             pendingTimelineRemovedMessageIds = pendingTimelineRemovedMessageIds + goneIds
             goneIds.forEach { id ->
                 removeProjectedRecord(id)

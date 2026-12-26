@@ -158,6 +158,54 @@ class ReturnedWindowPagingTest {
         }
 
     /**
+     * An older window already in preparation must not resurrect a row that Load older confirmed missing or retire its
+     * removal notice when both the paused publication and the fresher tail that omitted the row later commit.
+     */
+    @Test
+    fun anOlderWindowInPreparationDoesNotRestoreRemovedRows() =
+        withWindow(rowCount = 200) { window, controller ->
+            preparation.holding = true
+            window.receive(message(201))
+            awaitCondition { preparation.held.size == 1 }
+
+            window.receive(message(202))
+            window.receive(message(203))
+            awaitCondition {
+                controller.timelineSubscription
+                    ?.latestInstalledPage
+                    ?.messages
+                    ?.lastOrNull()
+                    ?.messageIdHex == message(203).messageIdHex
+            }
+
+            val dropped = List(2) { window.rows.removeAt(150).messageIdHex }.toSet()
+            val timeout = CompletableDeferred<Unit>().also { window.jumpTimeout = it }
+            val page = CoroutineScope(Dispatchers.Main.immediate).async { controller.loadOlderPageInternal() }
+            awaitCondition { window.commands.takeLast(3) == listOf("JUMP", "JUMP", "JUMP") }
+            timeout.complete(Unit)
+            awaitCondition { page.isCompleted }
+            assertEquals(ConversationPageLoad.TIMED_OUT, runBlocking { page.await() })
+
+            // Release the older paused window first, then wait for and release the fresher tail publication.
+            preparation.held.poll()!!.run()
+            awaitCondition { preparation.held.isNotEmpty() }
+            preparation.release()
+            settle()
+
+            assertEquals("the fresh tail did not appear", message(203).messageIdHex, controller.newestShown())
+            assertTrue(
+                "removed rows must stay absent after both publications commit",
+                controller.timeline.none { it.record.messageIdHex in dropped },
+            )
+            assertEquals("removal notice must survive", dropped, controller.pendingTimelineRemovedMessageIds)
+            assertEquals(message(153).messageIdHex, controller.oldestShown())
+
+            window.jumpTimeout = null
+            assertEquals(ConversationPageLoad.ADVANCED, controller.pageOlderFromTheTop())
+            assertTrue(controller.timeline.none { it.record.messageIdHex in dropped })
+        }
+
+    /**
      * When 25+ locally expired/hidden rows sit at the oldest retained edge, recentering must anchor on the oldest
      * retained authoritative row rather than the oldest visible row so MDK loads unretained history.
      */
