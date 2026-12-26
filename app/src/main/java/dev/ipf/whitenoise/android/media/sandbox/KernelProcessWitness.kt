@@ -13,6 +13,7 @@ internal class KernelProcessWitness(
 ) {
     private var identity: Pair<Int, Int>? = null
     private var calibrated = false
+    private var stopped = emptySet<Int>()
     private var gone = false
 
     /** Called while the synchronous READY sender is blocked and must still be alive. */
@@ -37,11 +38,27 @@ internal class KernelProcessWitness(
         pid: Int,
     ): Boolean = calibrated && identity?.first == uid && identity?.second == pid
 
+    /** True once the worker named itself, even if this witness then could not observe it. */
+    @Synchronized fun identified(): Boolean = identity != null
+
+    /**
+     * Observes the processes that Android itself recorded as stopped for a worker that never identified itself. They
+     * grant no reply capability. Init always exists, so it shows that the kernel answers this app truthfully.
+     */
+    @Synchronized fun watchStopped(pids: Collection<Int>): Boolean {
+        val foreign = pids.isNotEmpty() && pids.all { it > 0 && it != ownPid }
+        if (identity != null || !foreign || observe(INIT_PID) != Presence.Alive) return false
+        stopped = pids.toSet()
+        return true
+    }
+
     /** PID reuse, zombies, permission denial and unknown errors remain held without a TTL. */
     @Synchronized fun confirmedGone(): Boolean {
         if (!gone) {
-            val pid = identity?.second
-            if (pid != null && calibrated) gone = observe(pid) == Presence.Gone
+            val named = identity?.second
+            val watched = if (named == null) stopped else stopped + named
+            val observable = watched.isNotEmpty() && (named == null || calibrated)
+            gone = observable && watched.all { observe(it) == Presence.Gone }
         }
         return gone
     }
@@ -67,4 +84,8 @@ internal class KernelProcessWitness(
         }
 
     private enum class Presence { Alive, Gone, Unknown }
+
+    private companion object {
+        const val INIT_PID = 1
+    }
 }

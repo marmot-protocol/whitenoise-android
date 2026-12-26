@@ -330,10 +330,7 @@ internal class IsolatedAutomaticAvTransport(
                 if (!selected.observationScheduled) {
                     selected.observationScheduled = true
                     val delay = AutomaticAvIdentity.automaticObservationDelay(selected.observationPolls++)
-                    handler.postDelayed({
-                        synchronized(bindingLock) { selected.observationScheduled = false }
-                        disposeAutomatic(selected)
-                    }, delay)
+                    handler.postDelayed({ observeAgain(selected) }, delay)
                 }
                 return
             }
@@ -341,6 +338,16 @@ internal class IsolatedAutomaticAvTransport(
         selected.binder?.let { binder -> runCatching { binder.unlinkToDeath(selected.deathRecipient, 0) } }
         if (closed && callbackThread.isInitialized()) callbacks.quitSafely()
         if (closed && retirementThread.isInitialized()) retirementExecutor.shutdown()
+    }
+
+    /** Repeat the release check, and end the binding of a worker that Android recorded as stopped while it started. */
+    private fun observeAgain(selected: Worker) {
+        val stopped = selected.startTimeout.recorded(selected.processWitness)
+        synchronized(bindingLock) {
+            selected.observationScheduled = false
+            if (stopped) selected.connectionEnded = true
+        }
+        disposeAutomatic(selected)
     }
 
     /** This lane accepts only A/V probes and waveforms; still images use their domain-bound transport. */
@@ -672,7 +679,7 @@ internal class IsolatedAutomaticAvTransport(
                 context.bindIsolatedService(
                     Intent(context, MediaAvDecodeService::class.java),
                     Context.BIND_AUTO_CREATE,
-                    workerInstanceName(instanceName, bindingSequence.incrementAndGet()),
+                    selected.startTimeout.instance,
                     callbackExecutor,
                     selected.connection,
                 )
@@ -749,6 +756,7 @@ internal class IsolatedAutomaticAvTransport(
         var disposed = false
         var holdReported = false
         val processWitness = processWitnessFactory()
+        val startTimeout = WorkerStartTimeout(context, instanceName, bindingSequence.incrementAndGet())
         val identityReady = CountDownLatch(1)
         val capability = responseCapability(this, reply)
 

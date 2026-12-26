@@ -42,6 +42,14 @@
         "test_ids": [
           "MED-046"
         ]
+      },
+      {
+        "surface": "Playback and transcription start again after Android stopped a decoder that was still starting",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/media/sandbox/IsolatedAvStream.kt",
+        "anchor": "startTimeout.recorded(processWitness)",
+        "test_ids": [
+          "MED-124"
+        ]
       }
     ]
   },

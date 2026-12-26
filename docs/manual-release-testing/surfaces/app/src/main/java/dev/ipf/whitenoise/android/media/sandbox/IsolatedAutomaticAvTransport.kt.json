@@ -26,6 +26,14 @@
         "test_ids": [
           "MED-046"
         ]
+      },
+      {
+        "surface": "Automatic previews start again after Android stopped a decoder that was still starting",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/media/sandbox/IsolatedAutomaticAvTransport.kt",
+        "anchor": "private fun observeAgain(selected: Worker)",
+        "test_ids": [
+          "MED-124"
+        ]
       }
     ]
   },

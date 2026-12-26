@@ -41,7 +41,12 @@ internal class IsolatedAvStream private constructor(
     private val lane: AvStreamLane,
 ) : AutoCloseable {
     private val token = UUID.randomUUID().toString().replace("-", "")
-    private val instance = ids.incrementAndGet()
+    private val startTimeout =
+        WorkerStartTimeout(
+            context,
+            if (lane == AvStreamLane.Playback) "av_playback" else "av_analysis",
+            ids.incrementAndGet(),
+        )
     private val lifetime = AvStreamLifetime()
     private val processWitness = KernelProcessWitness()
     private val parentResources = MediaParentResources()
@@ -327,7 +332,7 @@ internal class IsolatedAvStream private constructor(
                 context.bindIsolatedService(
                     Intent(context, MediaAvPlaybackService::class.java),
                     lane.bindFlags(wantVideo),
-                    workerInstanceName(if (lane == AvStreamLane.Playback) "av_playback" else "av_analysis", instance),
+                    startTimeout.instance,
                     { command -> callbackHandler.post(command) },
                     connection,
                 )
@@ -613,6 +618,11 @@ internal class IsolatedAvStream private constructor(
         }
     }
 
+    /** Permits the unbind of a worker that Android recorded as stopped while it was still starting. */
+    private fun endStoppedStart() {
+        if (lifetime.closed && startTimeout.recorded(processWitness)) lifetime.bindingUnavailable()
+    }
+
     /**
      * Releases admission only after process absence, connection cleanup, settled work and parent
      * resource closure.
@@ -628,6 +638,7 @@ internal class IsolatedAvStream private constructor(
             }
             return
         }
+        endStoppedStart()
         if (lifetime.beginUnbind()) {
             val success =
                 try {
