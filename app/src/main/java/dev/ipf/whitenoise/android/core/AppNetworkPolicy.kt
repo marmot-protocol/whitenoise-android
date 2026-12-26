@@ -1,0 +1,251 @@
+package dev.ipf.whitenoise.android.core
+
+import android.content.Context
+import androidx.annotation.VisibleForTesting
+import dev.ipf.marmotkit.MarmotAndroid
+import dev.ipf.marmotkit.NetworkModeFfi
+import dev.ipf.marmotkit.NetworkStatusFfi
+import dev.ipf.marmotkit.loadNetworkPolicy
+import dev.ipf.marmotkit.networkStatus
+import java.io.File
+import java.io.IOException
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.util.concurrent.atomic.AtomicReference
+
+/** Effective outbound network route for Android-owned HTTP and DNS callers outside MDK. */
+internal sealed interface AppNetworkRoute {
+    /** Direct clearnet routing with standard host-safety DNS pinning. */
+    data object Direct : AppNetworkRoute
+
+    /** Required unauthenticated SOCKS5 proxy at a validated numeric IP and port. */
+    data class Socks5(
+        val host: String,
+        val port: Int,
+        val torEgress: Boolean,
+    ) : AppNetworkRoute {
+        /** Builds the proxy socket address from a numeric IP literal without invoking local DNS. */
+        fun toSocketAddress(): InetSocketAddress = InetSocketAddress(InetAddress.getByName(host), port)
+    }
+
+    /** Fail-closed state refusing all Android-owned network and DNS calls without direct fallback. */
+    data class FailClosed(
+        val reason: String,
+    ) : AppNetworkRoute
+
+    /** True when Android must skip local relay DNS resolution so hostnames never leak outside the proxy. */
+    val skipsLocalRelayDns: Boolean
+        get() = this !is Direct
+}
+
+/** Raised when Android-owned networking is blocked by an active or unavailable installation network policy. */
+internal class ProxyRouteBlockedException(
+    message: String,
+    cause: Throwable? = null,
+) : IOException(message, cause)
+
+/** Parses a numeric IPv4 or bracketed IPv6 `host:port` endpoint with port in `1..65535`, performing no DNS. */
+internal fun parseNumericProxyEndpoint(endpoint: String?): Pair<String, Int>? {
+    val trimmed = endpoint?.trim().orEmpty()
+    val hostAndPort =
+        when {
+            trimmed.isEmpty() -> null
+            trimmed.startsWith("[") -> splitBracketedIpv6Endpoint(trimmed)
+            else -> splitIpv4Endpoint(trimmed)
+        }
+    return hostAndPort?.let { (host, portText) ->
+        val port = portText.toIntOrNull()?.takeIf { it in MIN_PORT..MAX_PORT } ?: return@let null
+        host to port
+    }
+}
+
+/** Converts MDK's installation-wide [NetworkStatusFfi] into an [AppNetworkRoute], failing closed on auth/errors. */
+internal fun NetworkStatusFfi.toAppNetworkRoute(): AppNetworkRoute =
+    when (mode) {
+        NetworkModeFfi.OFF -> AppNetworkRoute.Direct
+        NetworkModeFfi.REQUIRED ->
+            if (authenticated) {
+                AppNetworkRoute.FailClosed("authenticated_proxy_credentials_unavailable")
+            } else {
+                parseNumericProxyEndpoint(proxyEndpoint)?.let { (host, port) ->
+                    AppNetworkRoute.Socks5(host = host, port = port, torEgress = torEgress)
+                } ?: AppNetworkRoute.FailClosed("invalid_proxy_endpoint")
+            }
+    }
+
+/**
+ * Process-wide bridge to MDK's installation network policy for Android-owned HTTP and DNS callers.
+ *
+ * [attach] runs synchronously in `WhiteNoiseApplication.onCreate()` without touching disk or JNI on Main.
+ * Once bound, every off-main [currentRoute] read checks MDK's installed process policy (cached once non-null)
+ * or falls back to MDK's saved policy before `MarmotClient` opens, failing closed on any native/policy error.
+ */
+internal object AppNetworkPolicy {
+    @Volatile
+    private var appContext: Context? = null
+
+    @Volatile
+    private var rootPath: String? = null
+
+    @Volatile
+    private var runtimeBound: Boolean = false
+
+    private val installedRoute = AtomicReference<AppNetworkRoute?>(null)
+    private val testRouteOverride = AtomicReference<AppNetworkRoute?>(null)
+    private val preClientLoadLock = Any()
+
+    /** Binds the Android application context without performing disk or JNI work on the main thread. */
+    fun attach(context: Context) {
+        val app = context.applicationContext
+        appContext = app
+        rootPath = File(app.filesDir, MarmotClient.ROOT_DIRECTORY).absolutePath
+        runtimeBound = true
+    }
+
+    /** Clears the cached installed route after tests or a pre-client policy installation. */
+    fun invalidateCache() {
+        installedRoute.set(null)
+    }
+
+    /** Returns the active [AppNetworkRoute] for this process, failing closed if the policy cannot be verified. */
+    fun currentRoute(): AppNetworkRoute =
+        testRouteOverride.get()
+            ?: if (!runtimeBound) {
+                AppNetworkRoute.Direct
+            } else {
+                installedRoute.get() ?: resolveBoundRoute()
+            }
+
+    /** Runs [block] with [route] pinned as the active policy in unit tests. */
+    @VisibleForTesting
+    fun <T> withRouteForTest(
+        route: AppNetworkRoute,
+        block: () -> T,
+    ): T {
+        val previous = testRouteOverride.getAndSet(route)
+        return try {
+            block()
+        } finally {
+            testRouteOverride.set(previous)
+        }
+    }
+
+    /** Sets a test override route; pair with [clearRouteForTest] in tear-down. */
+    @VisibleForTesting
+    fun setRouteForTest(route: AppNetworkRoute) {
+        testRouteOverride.set(route)
+    }
+
+    /** Removes any active test route override. */
+    @VisibleForTesting
+    fun clearRouteForTest() {
+        testRouteOverride.set(null)
+    }
+
+    private fun resolveBoundRoute(): AppNetworkRoute {
+        val context = appContext
+        val root = rootPath
+        return when {
+            context == null -> AppNetworkRoute.FailClosed("runtime_context_missing")
+            root == null -> AppNetworkRoute.FailClosed("runtime_root_missing")
+            else -> resolveRuntimeRoute(context, root)
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun resolveRuntimeRoute(
+        context: Context,
+        root: String,
+    ): AppNetworkRoute {
+        val initialized = runCatching { MarmotAndroid.initialize(context) }.isSuccess
+        return if (!initialized) {
+            AppNetworkRoute.FailClosed("native_init_failed")
+        } else {
+            readInstalledRoute() ?: synchronized(preClientLoadLock) {
+                readInstalledRoute() ?: loadPreClientRoute(root)
+            }
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun readInstalledRoute(): AppNetworkRoute? =
+        installedRoute.get()
+            ?: try {
+                val route = networkStatus()?.toAppNetworkRoute()
+                if (route != null) {
+                    installedRoute.compareAndSet(null, route)
+                    installedRoute.get() ?: route
+                } else {
+                    null
+                }
+            } catch (_: Throwable) {
+                AppNetworkRoute.FailClosed("installed_network_policy_invalid")
+            }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun loadPreClientRoute(root: String): AppNetworkRoute =
+        try {
+            loadNetworkPolicy(root)?.toAppNetworkRoute() ?: AppNetworkRoute.Direct
+        } catch (_: Throwable) {
+            // A concurrent MarmotClient open may have claimed the root lease and installed the policy.
+            readInstalledRoute() ?: AppNetworkRoute.FailClosed("saved_network_policy_unavailable")
+        }
+}
+
+/** Parses a strict numeric IPv4 or IPv6 literal into an [InetAddress] without invoking DNS. */
+internal fun parseNumericIpLiteral(host: String): InetAddress? {
+    val trimmed = host.trim().removeSurrounding("[", "]")
+    return when {
+        trimmed.isEmpty() -> null
+        isStrictIpv4Literal(trimmed) -> runCatching { InetAddress.getByName(trimmed) }.getOrNull()
+        isStrictIpv6Literal(trimmed) -> runCatching { InetAddress.getByName("[$trimmed]") }.getOrNull()
+        else -> null
+    }
+}
+
+private fun splitBracketedIpv6Endpoint(trimmed: String): Pair<String, String>? {
+    val closeIndex = trimmed.indexOf(']')
+    val validBrackets = closeIndex > 1 && closeIndex + 2 <= trimmed.length && trimmed[closeIndex + 1] == ':'
+    val host = if (validBrackets) trimmed.substring(1, closeIndex) else ""
+    return if (validBrackets && isStrictIpv6Literal(host)) {
+        host to trimmed.substring(closeIndex + 2)
+    } else {
+        null
+    }
+}
+
+private fun splitIpv4Endpoint(trimmed: String): Pair<String, String>? {
+    val colonIndex = trimmed.lastIndexOf(':')
+    val singleColon = colonIndex > 0 && colonIndex == trimmed.indexOf(':')
+    val host = if (singleColon) trimmed.substring(0, colonIndex) else ""
+    return if (singleColon && isStrictIpv4Literal(host)) {
+        host to trimmed.substring(colonIndex + 1)
+    } else {
+        null
+    }
+}
+
+private fun isStrictIpv4Literal(host: String): Boolean {
+    val parts = host.split('.')
+    return parts.size == IPV4_PART_COUNT && parts.all(::isValidIpv4Octet)
+}
+
+private fun isValidIpv4Octet(part: String): Boolean {
+    val noLeadingZero = part.length == 1 || !part.startsWith('0')
+    return part.isNotEmpty() && part.all(Char::isDigit) && noLeadingZero && part.toIntOrNull() in 0..MAX_OCTET
+}
+
+private fun isStrictIpv6Literal(host: String): Boolean {
+    val hasValidShape = host.isNotEmpty() && host.contains(':') && '%' !in host
+    return hasValidShape && host.all(::isIpv6HostChar) && runCatching { InetAddress.getByName("[$host]") }.isSuccess
+}
+
+private fun isIpv6HostChar(ch: Char): Boolean {
+    val isHex = ch.isDigit() || ch in 'a'..'f' || ch in 'A'..'F'
+    return isHex || ch == ':' || ch == '.'
+}
+
+private const val MIN_PORT = 1
+private const val MAX_PORT = 65535
+private const val IPV4_PART_COUNT = 4
+private const val MAX_OCTET = 255

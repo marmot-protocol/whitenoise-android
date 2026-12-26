@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.updates
 
 import dev.ipf.whitenoise.android.core.HostSafety
+import dev.ipf.whitenoise.android.core.applyAppNetworkPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -496,7 +497,7 @@ class AppSelfUpdateDownloader(
                 .followRedirects(false)
                 .followSslRedirects(false)
                 .addInterceptor(strictDownloadUrlInterceptor)
-                .dns(ssrfSafeDns)
+                .applyAppNetworkPolicy(ssrfSafeDns)
                 .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                 .readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                 .build()

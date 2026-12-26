@@ -1,0 +1,303 @@
+package dev.ipf.whitenoise.android.core
+
+import dev.ipf.marmotkit.NetworkModeFfi
+import dev.ipf.marmotkit.NetworkStatusFfi
+import dev.ipf.whitenoise.android.state.RelayResolveTimeCheckResult
+import dev.ipf.whitenoise.android.state.relayUrlResolveTimeCheckResult
+import okhttp3.Dns
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import java.io.DataInputStream
+import java.io.IOException
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.URL
+import java.net.UnknownHostException
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+
+/** Verifies SOCKS5/Tor policy parsing, Tor RESOLVE, tunnel CONNECT, fail-closed auth, and relay DNS gating. */
+class AppNetworkPolicyTransportTest {
+    @After
+    fun tearDown() {
+        AppNetworkPolicy.clearRouteForTest()
+    }
+
+    /** Verifies strict numeric IPv4 and IPv6 proxy endpoint parsing with zero DNS fallback. */
+    @Test
+    fun parsesNumericProxyEndpointsAndRejectsHostnamesOrZeroPort() {
+        assertEquals("127.0.0.1" to 9050, parseNumericProxyEndpoint("127.0.0.1:9050"))
+        assertEquals("::1" to 9050, parseNumericProxyEndpoint("[::1]:9050"))
+        assertNull(parseNumericProxyEndpoint("localhost:9050"))
+        assertNull(parseNumericProxyEndpoint("proxy.example:1080"))
+        assertNull(parseNumericProxyEndpoint("127.0.0.1:0"))
+        assertNull(parseNumericProxyEndpoint("127.0.0.1:70000"))
+        assertNull(parseNumericProxyEndpoint("[::1%eth0]:9050"))
+        assertNull(parseNumericProxyEndpoint(""))
+    }
+
+    /** Verifies MDK NetworkStatusFfi maps Off, unauthenticated Required, and authenticated Required fail-closed. */
+    @Test
+    fun mapsMdkNetworkStatusToRouteWithFailClosedAuth() {
+        assertEquals(
+            AppNetworkRoute.Direct,
+            NetworkStatusFfi(
+                mode = NetworkModeFfi.OFF,
+                proxyEndpoint = null,
+                authenticated = false,
+                torEgress = false,
+            ).toAppNetworkRoute(),
+        )
+        assertEquals(
+            AppNetworkRoute.Socks5("127.0.0.1", 9050, torEgress = true),
+            NetworkStatusFfi(
+                mode = NetworkModeFfi.REQUIRED,
+                proxyEndpoint = "127.0.0.1:9050",
+                authenticated = false,
+                torEgress = true,
+            ).toAppNetworkRoute(),
+        )
+        val authenticatedRoute =
+            NetworkStatusFfi(
+                mode = NetworkModeFfi.REQUIRED,
+                proxyEndpoint = "127.0.0.1:1080",
+                authenticated = true,
+                torEgress = false,
+            ).toAppNetworkRoute()
+        assertTrue(authenticatedRoute is AppNetworkRoute.FailClosed)
+        assertTrue(authenticatedRoute.skipsLocalRelayDns)
+    }
+
+    /** Verifies Tor mode resolves via SOCKS5 RESOLVE (0xF0) without touching local DNS and vets private replies. */
+    @Test
+    fun torEgressUsesTorResolveWithoutLocalDnsAndRejectsPrivateReplies() {
+        val localDnsCalled = AtomicBoolean(false)
+        val requestedHost = AtomicReference<String?>()
+        withMockSocks5Server(resolveReplyIp = byteArrayOf(93, 184.toByte(), 216.toByte(), 34)) { port, record ->
+            AppNetworkPolicy.withRouteForTest(AppNetworkRoute.Socks5("127.0.0.1", port, torEgress = true)) {
+                val resolved =
+                    AppNetworkTransport.resolveHost("example.com") {
+                        localDnsCalled.set(true)
+                        arrayOf(InetAddress.getByAddress(byteArrayOf(1, 1, 1, 1)))
+                    }
+                requestedHost.set(record.resolvedHost.get())
+                assertEquals(1, resolved.size)
+                assertEquals("93.184.216.34", resolved.first().hostAddress)
+            }
+        }
+        assertFalse("Tor egress must never call local DNS", localDnsCalled.get())
+        assertEquals("example.com", requestedHost.get())
+
+        withMockSocks5Server(resolveReplyIp = byteArrayOf(127, 0, 0, 1)) { port, _ ->
+            AppNetworkPolicy.withRouteForTest(AppNetworkRoute.Socks5("127.0.0.1", port, torEgress = true)) {
+                try {
+                    AppNetworkTransport.resolveHost("rebind.example") {
+                        fail("Local DNS must not run in Tor mode")
+                        emptyArray()
+                    }
+                    fail("Expected private Tor RESOLVE reply to be rejected")
+                } catch (_: UnknownHostException) {
+                    // Expected SSRF block.
+                }
+            }
+        }
+    }
+
+    /** Verifies OkHttp AppProxySocketFactory tunnels TCP CONNECT through SOCKS5 and relays payload bytes. */
+    @Test
+    fun socks5SocketFactoryTunnelsConnectThroughProxy() {
+        val targetIp = InetAddress.getByAddress("example.com", byteArrayOf(93, 184.toByte(), 216.toByte(), 34))
+        withMockSocks5Server(connectPayload = "PONG".toByteArray(Charsets.US_ASCII)) { port, record ->
+            AppNetworkPolicy.withRouteForTest(AppNetworkRoute.Socks5("127.0.0.1", port, torEgress = false)) {
+                val socket = AppProxySocketFactory().createSocket()
+                socket.use { s ->
+                    s.connect(InetSocketAddress(targetIp, 443), 5_000)
+                    val reply = ByteArray(4)
+                    DataInputStream(s.getInputStream()).readFully(reply)
+                    assertEquals("PONG", String(reply, Charsets.US_ASCII))
+                }
+            }
+            assertArrayEquals(targetIp.address, record.connectedIp.get())
+            assertEquals(443, record.connectedPort.get())
+        }
+    }
+
+    /** Verifies unreachable SOCKS5 proxy fails closed instead of falling back to direct connections. */
+    @Test
+    fun unreachableProxyFailsClosedWithoutDirectFallback() {
+        val unusedPort = ServerSocket(0).use { it.localPort }
+        AppNetworkPolicy.withRouteForTest(AppNetworkRoute.Socks5("127.0.0.1", unusedPort, torEgress = true)) {
+            val localDnsCalled = AtomicBoolean(false)
+            try {
+                AppProxyDns(
+                    localDns =
+                        Dns {
+                            localDnsCalled.set(true)
+                            listOf(InetAddress.getByAddress(byteArrayOf(93, 184.toByte(), 216.toByte(), 34)))
+                        },
+                ).lookup("example.com")
+                fail("Expected unreachable Tor proxy to fail DNS lookup")
+            } catch (_: UnknownHostException) {
+                // Expected fail-closed behavior.
+            }
+            assertFalse("Unreachable Tor proxy must not fall back to local DNS", localDnsCalled.get())
+
+            try {
+                val target = InetAddress.getByAddress(byteArrayOf(93, 184.toByte(), 216.toByte(), 34))
+                AppProxySocketFactory().createSocket().use { socket ->
+                    socket.connect(InetSocketAddress(target, 443), 2_000)
+                }
+                fail("Expected unreachable SOCKS5 proxy to fail socket connect")
+            } catch (_: IOException) {
+                // Expected fail-closed behavior.
+            }
+        }
+    }
+
+    /** Verifies authenticated/unavailable FailClosed route blocks DNS, sockets, and HTTPS before any I/O. */
+    @Test
+    fun failClosedRouteBlocksAllAndroidTransportsBeforeIo() {
+        AppNetworkPolicy.withRouteForTest(AppNetworkRoute.FailClosed("authenticated_proxy_credentials_unavailable")) {
+            val localDnsCalled = AtomicBoolean(false)
+            try {
+                AppNetworkTransport.resolveHost("example.com") {
+                    localDnsCalled.set(true)
+                    arrayOf(InetAddress.getByAddress(byteArrayOf(93, 184.toByte(), 216.toByte(), 34)))
+                }
+                fail("Expected FailClosed to block resolveHost")
+            } catch (_: ProxyRouteBlockedException) {
+                // Expected.
+            }
+            assertFalse(localDnsCalled.get())
+
+            try {
+                AppNetworkTransport.openHttpsConnection(URL("https://93.184.216.34/test"))
+                fail("Expected FailClosed to block openHttpsConnection")
+            } catch (_: ProxyRouteBlockedException) {
+                // Expected.
+            }
+
+            try {
+                AppProxySocketFactory().createSocket()
+                fail("Expected FailClosed to block createSocket")
+            } catch (_: ProxyRouteBlockedException) {
+                // Expected.
+            }
+        }
+    }
+
+    /** Verifies RelayUrlPolicy skips local DNS under required proxy routes and keeps running it in Direct mode. */
+    @Test
+    fun relayUrlResolveTimeCheckSkipsLocalDnsUnderRequiredProxy() {
+        val calls = AtomicInteger(0)
+        val countingResolver: (String) -> Array<InetAddress>? = {
+            calls.incrementAndGet()
+            arrayOf(InetAddress.getByAddress(byteArrayOf(93, 184.toByte(), 216.toByte(), 34)))
+        }
+
+        AppNetworkPolicy.withRouteForTest(AppNetworkRoute.Socks5("127.0.0.1", 9050, torEgress = true)) {
+            assertEquals(
+                RelayResolveTimeCheckResult.Passed,
+                relayUrlResolveTimeCheckResult("wss://relay.example.com", countingResolver),
+            )
+        }
+        assertEquals(0, calls.get())
+
+        AppNetworkPolicy.withRouteForTest(AppNetworkRoute.FailClosed("authenticated_proxy_credentials_unavailable")) {
+            assertEquals(
+                RelayResolveTimeCheckResult.Passed,
+                relayUrlResolveTimeCheckResult("wss://relay.example.com", countingResolver),
+            )
+        }
+        assertEquals(0, calls.get())
+
+        AppNetworkPolicy.withRouteForTest(AppNetworkRoute.Direct) {
+            assertEquals(
+                RelayResolveTimeCheckResult.Passed,
+                relayUrlResolveTimeCheckResult("wss://relay.example.com", countingResolver),
+            )
+        }
+        assertEquals(1, calls.get())
+    }
+
+    private class MockSocks5Record {
+        val resolvedHost = AtomicReference<String?>()
+        val connectedIp = AtomicReference<ByteArray?>()
+        val connectedPort = AtomicInteger(-1)
+    }
+
+    private fun withMockSocks5Server(
+        resolveReplyIp: ByteArray = byteArrayOf(93, 184.toByte(), 216.toByte(), 34),
+        connectPayload: ByteArray = ByteArray(0),
+        block: (port: Int, record: MockSocks5Record) -> Unit,
+    ) {
+        val server = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"))
+        val record = MockSocks5Record()
+        val executor = Executors.newSingleThreadExecutor()
+        val task =
+            executor.submit {
+                server.accept().use { client ->
+                    handleMockSocks5Client(client, resolveReplyIp, connectPayload, record)
+                }
+            }
+        try {
+            block(server.localPort, record)
+            task.get()
+        } finally {
+            runCatching { server.close() }
+            executor.shutdownNow()
+        }
+    }
+
+    private fun handleMockSocks5Client(
+        client: Socket,
+        resolveReplyIp: ByteArray,
+        connectPayload: ByteArray,
+        record: MockSocks5Record,
+    ) {
+        val input = DataInputStream(client.getInputStream())
+        val output = client.getOutputStream()
+        assertEquals(0x05, input.readUnsignedByte())
+        val methodCount = input.readUnsignedByte()
+        val methods = ByteArray(methodCount).also(input::readFully)
+        assertTrue(methods.contains(0x00))
+        output.write(byteArrayOf(0x05, 0x00))
+        output.flush()
+
+        assertEquals(0x05, input.readUnsignedByte())
+        val command = input.readUnsignedByte()
+        assertEquals(0x00, input.readUnsignedByte())
+        val atyp = input.readUnsignedByte()
+        when (command) {
+            0xF0 -> {
+                assertEquals(0x03, atyp)
+                val len = input.readUnsignedByte()
+                val hostBytes = ByteArray(len).also(input::readFully)
+                input.readUnsignedShort()
+                record.resolvedHost.set(String(hostBytes, Charsets.US_ASCII))
+                val replyAtyp: Byte = if (resolveReplyIp.size == 16) 0x04 else 0x01
+                output.write(byteArrayOf(0x05, 0x00, 0x00, replyAtyp) + resolveReplyIp + byteArrayOf(0x00, 0x00))
+                output.flush()
+            }
+            0x01 -> {
+                val ipLen = if (atyp == 0x04) 16 else 4
+                record.connectedIp.set(ByteArray(ipLen).also(input::readFully))
+                record.connectedPort.set(input.readUnsignedShort())
+                output.write(byteArrayOf(0x05, 0x00, 0x00, 0x01, 127, 0, 0, 1, 0, 0))
+                if (connectPayload.isNotEmpty()) output.write(connectPayload)
+                output.flush()
+            }
+            else -> fail("Unexpected SOCKS5 command: $command")
+        }
+    }
+}

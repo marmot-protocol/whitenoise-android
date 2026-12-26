@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.RelayEndpointClassificationFfi
 import dev.ipf.marmotkit.RelayEndpointPolicyFfi
+import dev.ipf.whitenoise.android.core.AppNetworkPolicy
 import dev.ipf.whitenoise.android.core.HostSafety
 import dev.ipf.whitenoise.android.core.MarmotClient
 import java.net.IDN
@@ -178,6 +179,9 @@ internal fun relayUrlResolveTimeCheckResult(
             .getOrNull()
             ?.takeIf { it.isNotBlank() }
             ?: return RelayResolveTimeCheckResult.Blocked
+    // Under a required proxy (or fail-closed policy), never leak relay hostnames to local DNS;
+    // MDK owns proxy-side relay resolution and safety checks.
+    if (AppNetworkPolicy.currentRoute().skipsLocalRelayDns) return RelayResolveTimeCheckResult.Passed
     val resolved = resolve(host) ?: return RelayResolveTimeCheckResult.Unavailable
     if (resolved.isEmpty()) return RelayResolveTimeCheckResult.Unavailable
     return if (resolved.none { HostSafety.isPrivateOrLoopbackAddress(it) }) {

@@ -120,7 +120,7 @@ object SafeHttpsGet {
 
     internal val defaultDependencies =
         SafeHttpsGetDependencies(
-            resolve = { host -> InetAddress.getAllByName(host) },
+            resolve = { host -> AppNetworkTransport.resolveHost(host) },
             openPinnedConnection = { request -> openPinnedConnection(request) },
         )
 
@@ -335,7 +335,7 @@ object SafeHttpsGet {
     ): HttpsURLConnection? =
         parsed.host?.let { host ->
             pinnedUrl(parsed, address)
-                ?.let { runCatching { it.openConnection() }.getOrNull() as? HttpsURLConnection }
+                ?.let { runCatching { AppNetworkTransport.openHttpsConnection(it) }.getOrNull() }
                 ?.apply {
                     connectTimeout = connectTimeoutMillis
                     readTimeout = readTimeoutMillis
