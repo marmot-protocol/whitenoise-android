@@ -4,9 +4,9 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "The composer reports a waiting recording as seen once someone had it in front of them",
+        "surface": "The composer reports a waiting recording as seen once someone had exactly its card in front of them",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationControllerLanding.kt",
-        "anchor": "internal fun ConversationDictationController.onRecoveriesSeen(",
+        "anchor": "internal fun ConversationDictationController.onRecoverySeen(",
         "test_ids": [
           "DIC-033"
         ]

@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationController
 import dev.ipf.whitenoise.android.audio.ConversationDictationKey
 import dev.ipf.whitenoise.android.audio.DictationLanding
 import dev.ipf.whitenoise.android.audio.onShellLanded
+import dev.ipf.whitenoise.android.ui.keyboard.currentHardwareShortcutRouter
 
 /**
  * The screen this route settled on, or null while it still changes: during a routed open or an account switch, and
@@ -37,7 +38,8 @@ internal fun ConversationDictationComposerRoute.landing(): DictationLanding? {
  * A return counts from the composition after it, because a notification that opened the app has changed the route by
  * then. App Lock takes the shell out of the composition, which ends the landing like leaving the app does. So does a
  * window over the shell, such as a profile, a chat picker or a sheet: a notice lasts two seconds and would be over
- * before that window closes.
+ * before that window closes. The menu of a message and the sheets that keep the keyboard open leave the focus where it
+ * is, so those are known from the keyboard shortcuts they suspend.
  */
 @Composable
 @Suppress("FunctionNaming")
@@ -47,7 +49,8 @@ internal fun DictationLandingEffect(
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val landing = route.landing()
-    val focused = LocalWindowInfo.current.isWindowFocused
+    val covered = currentHardwareShortcutRouter()?.screenCovered == true
+    val focused = LocalWindowInfo.current.isWindowFocused && !covered
     var returns by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { returns += 1 }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { controller.onShellLanded(null) }

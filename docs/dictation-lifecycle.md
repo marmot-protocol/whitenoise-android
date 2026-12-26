@@ -151,16 +151,25 @@ original chat. When the app is not in front, that is said on the next return, on
 for every recording that still waits. The shell reports the screen the person lands
 on, and until it has settled there nothing is said: not behind App Lock, not while a
 notification, a link or an account switch still changes the screen. Landing in the
-chat that shows the recording needs no notice. The composer of that chat reports the
-recording as seen once its Retry and Discard have been in front of the person for a
-second. A shorter look does not count, and leaving starts the second again, so
-whoever only passes through still gets the notice in the next place. With a screen
-reader it takes ten seconds, because the card is read after the name of the chat, and
-a longer reading time from the system settings counts for everyone. A search, chat
-info, a new group or another page that takes its place keeps the notice for the next
-screen. While another window has the focus, such as a profile, a chat picker, a sheet
-or a dialog, nothing is said either, because a notice underneath would be over before
-that window closes. The notice comes before the recording is set aside for a dictation
+chat that shows the recording needs no notice. The composer of that chat reports a
+recording as seen once the card with its own Retry and Discard has been drawn in front
+of the person for a second. A shorter look does not count, and leaving starts the
+second again, so whoever only passes through still gets the notice in the next place.
+With a screen reader it takes ten seconds, because the card is read after the name of
+the chat, and a longer reading time from the system settings counts for everyone.
+
+Only the card of exactly that recording counts. A new dictation in the same chat, a
+Retry that runs, the controls of words that are not saved yet, a voice note and the
+card of a newer recording take its place, so they keep its notice for the next screen.
+So does a search, chat info, a new group or another page that replaces the composer.
+A composer that still fades in does not count either, nor does a window that is too
+short to show the card with both buttons. While another window has the focus, such as a
+profile, a chat picker, a sheet or a dialog, nothing is said, because a notice
+underneath would be over before that window closes. The same goes for a message menu or
+a sheet that leaves the focus and the keyboard where they are. Whoever is in doubt
+about a look gets one notice too many, never one too few.
+
+The notice comes before the recording is set aside for a dictation
 that is already queued, so a queue does not swallow it.
 
 A new dictation never destroys a waiting recording. It sets the recording aside

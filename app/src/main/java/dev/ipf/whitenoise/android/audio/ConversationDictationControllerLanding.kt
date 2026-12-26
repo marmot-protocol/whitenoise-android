@@ -10,23 +10,20 @@ internal fun ConversationDictationController.onShellLanded(landing: DictationLan
 }
 
 /**
- * The recordings of [chat] that no notice has mentioned and nobody has seen there yet. The composer of that chat reads
- * this to know for which of them the time in front of someone still counts.
+ * Whether someone can have the recording of [sessionId] in front of them now: no notice has mentioned it yet, and the
+ * chat whose composer offers it is the screen in front. The composer has to know in addition that its card is visible.
  */
-internal fun ConversationDictationController.unseenRecoveriesOf(chat: ConversationDictationKey): List<Long> =
-    unseenRecoverySessions.filter { sessionId ->
-        waitingFailure(sessionId)?.target?.matchesConversation(chat.accountRef, chat.groupIdHex) == true
-    }
+internal fun ConversationDictationController.canBeSeenNow(sessionId: Long): Boolean {
+    val waiting = waitingFailure(sessionId).takeIf { sessionId in unseenRecoverySessions }
+    return waiting != null && landing?.shows(waiting.target) == true
+}
 
 /**
- * Someone had the Retry and Discard of these recordings of [chat] in front of them, so no notice has to mention them
- * any more. Being in the chat is not enough: a search, chat info or another page takes the place of the composer.
+ * Someone had the Retry and Discard of exactly this recording in front of them, so no notice has to mention it any
+ * more. Being in its chat is not enough: a search, a new dictation or another recording takes the place of its card.
  */
-internal fun ConversationDictationController.onRecoveriesSeen(
-    chat: ConversationDictationKey,
-    sessionIds: List<Long>,
-) {
-    if (landing?.chat == chat) unseenRecoverySessions.removeAll(sessionIds)
+internal fun ConversationDictationController.onRecoverySeen(sessionId: Long) {
+    if (canBeSeenNow(sessionId)) unseenRecoverySessions.remove(sessionId)
 }
 
 /** The failure of [sessionId] while its recording waits in a chat, in the controller or set aside. */

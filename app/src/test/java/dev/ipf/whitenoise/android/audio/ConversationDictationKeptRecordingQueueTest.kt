@@ -62,7 +62,7 @@ class ConversationDictationKeptRecordingQueueTest : ConversationDictationControl
         assertEquals("the app is still on its way", emptyList<String>(), mentioned)
 
         f.controller.onShellLanded(ORIGIN_CHAT)
-        f.controller.onRecoveriesSeen(ORIGIN, f.controller.unseenRecoveriesOf(ORIGIN))
+        f.controller.onRecoverySeen(f.offeredIn(GROUP))
         f.controller.onShellLanded(null)
         f.controller.onShellLanded(CHAT_LIST)
 
@@ -87,19 +87,37 @@ class ConversationDictationKeptRecordingQueueTest : ConversationDictationControl
     /** A late report from a chat that is no longer in front proves nothing, and neither does one of another chat. */
     @Test
     fun onlyTheChatInFrontCanReportItsRecordingAsSeen() {
+        var readable = false
+        val mentioned = mutableListOf<String>()
+        val f =
+            queueFixture { target ->
+                readable.also { if (it) mentioned += target.groupIdHex }
+            }
+        failWith(f, GROUP) { f.queue(OTHER_GROUP) }
+        f.failActive()
+
+        f.controller.onRecoverySeen(f.offeredIn(GROUP))
+        f.controller.onShellLanded(ORIGIN_CHAT)
+        f.controller.onRecoverySeen(f.offeredIn(OTHER_GROUP))
+        readable = true
+        f.controller.onShellLanded(CHAT_LIST)
+
+        assertEquals(listOf(GROUP, OTHER_GROUP), mentioned)
+    }
+
+    /** Two recordings can wait in one chat, and its composer shows only the card of the newer one. */
+    @Test
+    fun aRecordingIsNotSeenBecauseAnotherOneOfItsChatIs() {
         val mentioned = mutableListOf<String>()
         val f = queueFixture(onRecoveryElsewhere = { mentioned.add(it.groupIdHex) })
         failWith(f, GROUP) {}
-        val waiting = f.controller.unseenRecoveriesOf(ORIGIN)
-        assertEquals(1, waiting.size)
-        val other = ConversationDictationKey.from(ACCOUNT, OTHER_GROUP)
-        assertEquals(emptyList<Long>(), f.controller.unseenRecoveriesOf(other))
+        failWith(f, GROUP) {}
 
-        f.controller.onRecoveriesSeen(ORIGIN, waiting)
-        assertEquals("the app is still on its way", waiting, f.controller.unseenRecoveriesOf(ORIGIN))
+        f.controller.onShellLanded(ORIGIN_CHAT)
+        f.controller.onRecoverySeen(f.offeredIn(GROUP))
         f.controller.onShellLanded(CHAT_LIST)
 
-        assertEquals(listOf(GROUP), mentioned)
+        assertEquals("the older one is still to be mentioned", listOf(GROUP), mentioned)
     }
 
     /** A recording that was discarded in the meantime is no longer worth a notice. */
@@ -219,6 +237,13 @@ class ConversationDictationKeptRecordingQueueTest : ConversationDictationControl
         }
         val stillTrying = controller.inActiveRecognitionState && controller.state.sessionId == session
         assertFalse("the retry budget never ended", stillTrying)
+    }
+
+    /** The recording whose card the composer of [chat] shows. */
+    private fun Fixture.offeredIn(chat: String): Long {
+        val access = controller.composerAccess(ACCOUNT, chat)
+        assertEquals(ConversationDictationComposerPhase.RemainingAudio, access.phase)
+        return checkNotNull(access.sessionId)
     }
 
     /** Records and finishes another dictation behind the active one. */

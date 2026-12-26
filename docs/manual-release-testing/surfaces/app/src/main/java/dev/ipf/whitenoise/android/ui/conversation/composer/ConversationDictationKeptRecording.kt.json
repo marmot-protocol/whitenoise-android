@@ -12,14 +12,6 @@
         ]
       },
       {
-        "surface": "RecoverySeenEffect",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationKeptRecording.kt",
-        "anchor": "fun RecoverySeenEffect(",
-        "test_ids": [
-          "DIC-033"
-        ]
-      },
-      {
         "surface": "ConversationDictationKeptRecordingNotice",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationKeptRecording.kt",
         "anchor": "fun ConversationDictationKeptRecordingNotice(",

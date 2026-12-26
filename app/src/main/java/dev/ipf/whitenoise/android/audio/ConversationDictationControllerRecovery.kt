@@ -95,8 +95,8 @@ internal fun ConversationDictationController.lostTheChatOf(target: ConversationD
 /**
  * Mentions every failed recording that still waits once, as soon as someone who can read it has landed somewhere else
  * than in its chat. Until the shell knows where that is, nothing is said: the chat that was open before proves nothing.
- * In its own chat the composer shows the recording and reports with [onRecoveriesSeen] when someone has seen it. While
- * something covers it, the notice is neither shown nor used up.
+ * In its own chat the composer offers the recording and reports with [onRecoverySeen] when someone has seen exactly
+ * its card. While something covers or replaces that card, the notice is neither shown nor used up.
  * Words whose chat is gone wait in the shell itself, so no chat is named for them.
  */
 internal fun ConversationDictationController.mentionUnseenRecovery() {

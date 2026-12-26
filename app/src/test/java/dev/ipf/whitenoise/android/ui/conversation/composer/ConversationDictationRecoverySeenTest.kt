@@ -42,7 +42,8 @@ import androidx.compose.ui.platform.AccessibilityManager as ComposeAccessibility
 
 /**
  * How long the card of a waiting recording has to be in front of someone before no notice mentions the recording any
- * more. Every time here is the test's own clock, which stands still unless a test moves it.
+ * more. Every time here is the test's own clock, which stands still unless a test moves it. What can keep the card out
+ * of sight is the table of [DictationRecoverySightCoverageTest].
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
@@ -112,29 +113,6 @@ class ConversationDictationRecoverySeenTest : ConversationDictationControllerHar
         land(null)
 
         assertEquals(listOf(GROUP), mentioned)
-    }
-
-    /** A screen reader says the chat's name first and then the card, so leaving halfway keeps the notice. */
-    @Test
-    fun aScreenReaderIsNotDoneAfterASecond() {
-        assertEquals(listOf(GROUP), mentionsAfterListening(HALF_SPOKEN))
-    }
-
-    /** Ten seconds are enough to hear why the dictation failed and what can be done. */
-    @Test
-    fun whoeverHeardTheCardGetsNoNotice() {
-        assertEquals(emptyList<String>(), mentionsAfterListening(SPOKEN))
-    }
-
-    /** Stays with the card for [millis] while a screen reader is on, and returns what the next screen mentions. */
-    private fun mentionsAfterListening(millis: Long): List<String> {
-        shadowOf(context.getSystemService(AccessibilityManager::class.java)).setTouchExplorationEnabled(true)
-        show()
-        fail()
-        land(ORIGIN)
-        look(millis)
-        land(null)
-        return mentioned
     }
 
     /** A screen reader says a live region when it hears of a change in it, and the card is one from its first frame. */
@@ -238,8 +216,6 @@ class ConversationDictationRecoverySeenTest : ConversationDictationControllerHar
         const val SHORTLY_BEFORE_A_SECOND = 900L
         const val SHORTLY_AFTER_A_SECOND = 1_100L
         const val LONG = 5_000L
-        const val HALF_SPOKEN = 5_000L
-        const val SPOKEN = 11_000L
         const val TWO_MINUTES = 120_000L
 
         /** The upper half of an accessibility node id is the id that Compose gave the node. */

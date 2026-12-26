@@ -11,23 +11,19 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import dev.ipf.whitenoise.android.MainActivity
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
-import dev.ipf.whitenoise.android.audio.ConversationDictationController
 import dev.ipf.whitenoise.android.audio.ConversationDictationFailure
-import dev.ipf.whitenoise.android.audio.ConversationDictationMode
-import dev.ipf.whitenoise.android.audio.ConversationDictationParkedAudio
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
-import dev.ipf.whitenoise.android.audio.ConversationDictationTarget
-import dev.ipf.whitenoise.android.audio.ParkedRecovery
-import dev.ipf.whitenoise.android.audio.mentionUnseenRecovery
 import dev.ipf.whitenoise.android.notifications.NotificationNavigation
 import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
@@ -35,7 +31,6 @@ import dev.ipf.whitenoise.android.notifications.NotificationTargetKind
 import dev.ipf.whitenoise.android.share.SharePayload
 import dev.ipf.whitenoise.android.share.ShareRequest
 import dev.ipf.whitenoise.android.state.AppLockDelay
-import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.state.HeaderShortcut
@@ -48,9 +43,10 @@ import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_HEADER_SEARCH_TAG
 import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_RESIZE_GESTURE_TAG
 import dev.ipf.whitenoise.android.ui.conversation.composer.DICTATION_KEPT_RECORDING_TAG
+import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestTag
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -177,6 +173,17 @@ class DictationReturnNoticeCoverageTest {
         }
     }
 
+    /** A menu leaves the focus where it is, and still nobody sees what lies underneath it. */
+    @Test
+    fun aMenuOverItsChatKeepsTheNoticeForTheNextScreen() {
+        visit("a message menu", Landing.OriginChat) { visit ->
+            visit.comeBack(look = 0L)
+            visit.openMessageMenu()
+            visit.follow(visit.tapOn(Landing.OtherChat))
+            visit.assertMentioned(Landing.OtherChat)
+        }
+    }
+
     /** Its chat was open long before the dictation failed, but someone who only glances at it may miss the card. */
     @Test
     fun aGlanceAtItsChatKeepsTheNoticeForTheNextScreen() {
@@ -254,7 +261,7 @@ class DictationReturnNoticeCoverageTest {
                 distinctGroupsPerRow = true,
             )
         val seededBootstrap = CompletableDeferred<Unit>()
-        seedStartup(fixture.appState, seededBootstrap)
+        seedDictationReturn(fixture.appState, seededBootstrap)
         ContractShellTestApplication.fixtureAppState = fixture.appState
         try {
             withGlobalSnapshotApply {
@@ -374,6 +381,15 @@ class DictationReturnNoticeCoverageTest {
             assertTrue("$label: $cover covers nothing", windowOnTop() || composerCount() == 0)
         }
 
+        /** Holds the message in front until its menu is open, and stays longer than a look at the card takes. */
+        fun openMessageMenu() {
+            val message = composeRule.onNodeWithTag(messageBubbleRowTestTag(MESSAGE.messageIdHex))
+            message.performTouchInput { longClick() }
+            repeat(SETTLE_ROUNDS) { settle() }
+            assertTrue("$label: no menu over the shell", activity.get().hardwareShortcuts.screenCovered)
+            assertFalse("$label: a window of its own", windowOnTop())
+        }
+
         /** Closes [cover] again. */
         fun uncover(cover: Cover) {
             when (cover) {
@@ -432,9 +448,10 @@ class DictationReturnNoticeCoverageTest {
         /** Leaves unsaved words of the other chat in charge, after this person was removed from it. */
         fun loseTheOtherChat() =
             with(app.conversationDictation) {
-                val target = dictationTarget(groupOf(Landing.OtherChat))
+                val target = dictationReturnTarget(groupOf(Landing.OtherChat))
                 val reason = ConversationDictationFailure.Unknown
-                state = ConversationDictationState.Failed(SESSION + 1, target, reason, retainedTranscript = "words")
+                val lost = DICTATION_RETURN_SESSION + 1
+                state = ConversationDictationState.Failed(lost, target, reason, retainedTranscript = "words")
                 draftTargetRemoved = true
             }
 
@@ -540,48 +557,7 @@ class DictationReturnNoticeCoverageTest {
         }
     }
 
-    /** Keeps a recording of [groupIdHex] that nobody has heard about yet. */
-    private fun ConversationDictationController.setAside(groupIdHex: String) {
-        val target = dictationTarget(groupIdHex)
-        val failed = ConversationDictationState.Failed(SESSION, target, ConversationDictationFailure.NoMatch)
-        val audio =
-            object : ConversationDictationParkedAudio {
-                /** Nothing is retried here. */
-                override fun restore(): Boolean = false
-
-                /** Nothing was recorded. */
-                override fun discard() = Unit
-            }
-        parkedRecoveries += ParkedRecovery(failed, audio, completion.parkDraftRecovery(), 0L, recognition.snapshot())
-        unseenRecoverySessions += SESSION
-        mentionUnseenRecovery()
-        assertTrue("nobody can read a notice behind another app", SESSION in unseenRecoverySessions)
-    }
-
-    /** A dictation into the empty draft of [groupIdHex]. */
-    private fun dictationTarget(groupIdHex: String) =
-        ConversationDictationTarget(
-            accountRef = ConversationTimelineTestIds.ACCOUNT_REF,
-            groupIdHex = groupIdHex,
-            capturedDraft = TextFieldValue(""),
-            capturedDraftRevision = 0L,
-            mode = ConversationDictationMode.InApp,
-        )
-
-    /** Puts [appState] on its ready surface with a bootstrap in flight, so the Activity starts no native runtime. */
-    private fun seedStartup(
-        appState: WhiteNoiseAppState,
-        attempt: CompletableDeferred<Unit>,
-    ) {
-        WhiteNoiseAppState::class.java
-            .getDeclaredMethod("setPhase", AppPhase::class.java)
-            .apply { isAccessible = true }
-            .invoke(appState, AppPhase.Ready)
-        runBlocking { appState.accountSession.bootstrapAttempts.currentOrStart { attempt } }
-    }
-
     private companion object {
-        const val SESSION = 7L
         const val OPENS = 8
         const val SETTLE_ROUNDS = 3
         const val SETTLE_MILLIS = 1_000L
